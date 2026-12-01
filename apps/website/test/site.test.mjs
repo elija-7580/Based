@@ -10,6 +10,17 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
+// The artboard markup sits as a string in the page script (build.mjs, htmlString). For the checks below it is put
+// back behind the page as readable markup, one <template> per artboard.
+function readPage(file) {
+  const tpls = [];
+  const s = readFileSync(file, "utf8").replace(/\{template:("[^"]*"),html:("(?:[^"\\]|\\.)*"),mobile:/g, (_, id, html) => {
+    tpls.push(`<template id=${id}>${JSON.parse(html)}</template>`);
+    return `{template:${id},mobile:`;
+  });
+  return tpls.length ? s.replace("<script>window.__dcPages=", tpls.join("\n") + "\n<script>window.__dcPages=") : s;
+}
+
 function walk(dir) {
   return readdirSync(dir).flatMap((f) => {
     const p = join(dir, f);
@@ -25,13 +36,13 @@ test("build: every page exists, nothing points back to the design canvas or to G
     assert.ok(statSync(join(out, p)).size > 0, p);
   }
   for (const f of walk(out).filter((x) => /\.(html|css|js)$/.test(x))) {
-    const s = readFileSync(f, "utf8");
+    const s = readPage(f);
     assert.ok(!s.includes("/_blob/"), `${f}: canvas asset left`);
     assert.ok(!s.includes(".dc.html"), `${f}: canvas link left`);
     assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(s), `${f}: Google Fonts left`);
     assert.ok(!s.includes("[LINK]"), `${f}: placeholder left`);
   }
-  const home = readFileSync(join(out, "index.html"), "utf8");
+  const home = readPage(join(out, "index.html"));
   assert.match(home, /window\.basedSite\.waitlist\(this, e\)/, "home sends the waitlist");
   assert.match(home, /dc-tpl-mobile/, "home carries the phone version");
   const runtime = readdirSync(join(out, "assets")).find((f) => f.startsWith("dc-lite."));
@@ -39,8 +50,8 @@ test("build: every page exists, nothing points back to the design canvas or to G
     "home swaps desktop/phone version when the window crosses the breakpoint");
   assert.match(home, /href="\/privacy"/);
   // Logo intro: every page types the mark once (line, stem, bowl, caret); the canvas's pop animations are off.
-  const workspace = readFileSync(join(out, "workspace", "index.html"), "utf8");
-  const legal = readFileSync(join(out, "imprint", "index.html"), "utf8");
+  const workspace = readPage(join(out, "workspace", "index.html"));
+  const legal = readPage(join(out, "imprint", "index.html"));
   for (const [name, html] of [["home", home], ["workspace", workspace], ["imprint", legal]]) {
     assert.match(html, /<html lang="[a-z-]+" class="lg-intro"/, `${name} plays the logo intro`);
     for (const cls of ["lg-base", "lg-stem", "lg-bowl", "lg-caret"]) assert.ok(html.includes(`class="${cls}"`), `${name}: ${cls} in the header mark`);
@@ -53,7 +64,7 @@ test("build: every page exists, nothing points back to the design canvas or to G
   assert.ok(off > sheet.lastIndexOf("animation:bsdStem") && off > sheet.lastIndexOf("animation:bsdBowl2"), "old pop animation is switched off after the canvas rules");
   const siteJs = readFileSync(join(out, "assets", readdirSync(join(out, "assets")).find((f) => /^site\..*\.js$/.test(f))), "utf8");
   assert.match(siteJs, /classList\.remove\("lg-intro"\)/, "the mark rests when the intro is over");
-  const imprint = readFileSync(join(out, "imprint", "index.html"), "utf8");
+  const imprint = readPage(join(out, "imprint", "index.html"));
   assert.match(imprint, /Offenlegung gemäß § 25 Mediengesetz/);
   assert.match(imprint, /hello@basednotes\.app/);
 });
@@ -78,7 +89,7 @@ test("seo (BSD-457): short descriptions, structured data, FAQ indexed, download 
     "manifesto/index.html", "faq/index.html", "download/index.html"];
   const titles = new Set();
   for (const p of pages) {
-    const s = readFileSync(join(out, p), "utf8");
+    const s = readPage(join(out, p));
     const d = /<meta name="description" content="([^"]*)">/.exec(s);
     assert.ok(d, `${p}: description`);
     assert.ok(d[1].length >= 50 && d[1].length <= 155, `${p}: description has ${d[1].length} characters`);
@@ -89,12 +100,12 @@ test("seo (BSD-457): short descriptions, structured data, FAQ indexed, download 
   }
   assert.equal(titles.size, pages.length, "every page has its own title");
 
-  const home = readFileSync(join(out, "index.html"), "utf8");
+  const home = readPage(join(out, "index.html"));
   const app = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(home)[1]);
   assert.equal(app["@type"], "SoftwareApplication");
   assert.equal(app.offers.price, "0");
 
-  const faq = readFileSync(join(out, "faq", "index.html"), "utf8");
+  const faq = readPage(join(out, "faq", "index.html"));
   assert.match(faq, /<html lang="en"[ >]/);
   const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(faq)[1]);
   assert.equal(ld["@type"], "FAQPage");
@@ -102,7 +113,7 @@ test("seo (BSD-457): short descriptions, structured data, FAQ indexed, download 
   for (const q of ld.mainEntity) assert.ok(q.name.endsWith("?") && q.acceptedAnswer.text.length > 10, q.name);
   assert.doesNotMatch(faq, /noindex/);
 
-  const download = readFileSync(join(out, "download", "index.html"), "utf8");
+  const download = readPage(join(out, "download", "index.html"));
   assert.match(download, /<meta name="robots" content="noindex">/);
   // BSD-553: invite-only. No public DMG link; the button goes to /api/download with the token from ?i=, without a
   // token the page says so and points to the waitlist.
@@ -113,13 +124,42 @@ test("seo (BSD-457): short descriptions, structured data, FAQ indexed, download 
   assert.match(download, /The beta is invite-only\.<\/strong>[\s\S]*href="\/#waitlist"/);
   assert.match(download, /Download Based Notes Beta for Mac/);
   assert.doesNotMatch(download, /Based Beta\b/);
-  assert.match(readFileSync(join(out, "privacy", "index.html"), "utf8"), /personal download link with its expiry date/);
+  assert.match(readPage(join(out, "privacy", "index.html")), /personal download link with its expiry date/);
 
   const sitemap = readFileSync(join(out, "sitemap.xml"), "utf8");
-  assert.match(sitemap, /basednotes\.app\/faq</);
+  assert.match(sitemap, /basednotes\.app\/faq\/</);
   assert.doesNotMatch(sitemap, /download/);
-  assert.match(readFileSync(join(out, "imprint", "index.html"), "utf8"), /<html lang="en"[ >]/);
-  assert.match(readFileSync(join(out, "imprint", "index.html"), "utf8"), /§ 25 Mediengesetz/);
+  assert.match(readPage(join(out, "imprint", "index.html")), /<html lang="en"[ >]/);
+  assert.match(readPage(join(out, "imprint", "index.html")), /§ 25 Mediengesetz/);
+});
+
+test("seo audit (1.12.2026): one h1 per page, no template markup for crawlers, addresses with the closing slash", () => {
+  const out = mkdtempSync(join(tmpdir(), "based-site-audit-"));
+  execFileSync(process.execPath, [join(ROOT, "scripts", "build.mjs")], { env: { ...process.env, WEBSITE_OUT: out, NO_PRERENDER: "1" }, stdio: "pipe" });
+  const pages = { "index.html": "/", "workspace/index.html": "/workspace/", "agents/index.html": "/agents/",
+    "leaving-notion/index.html": "/leaving-notion/", "roadmap/index.html": "/roadmap/", "manifesto/index.html": "/manifesto/",
+    "faq/index.html": "/faq/", "imprint/index.html": "/imprint/", "privacy/index.html": "/privacy/" };
+  for (const [file, path] of Object.entries(pages)) {
+    const s = readFileSync(join(out, file), "utf8");
+    // Without prerendering the artboard pages have no h1 in the markup at all; with it exactly one (checked on public/ below).
+    assert.ok((s.match(/<h1[\s>]/g) ?? []).length <= 1, `${file}: more than one h1 in the markup`);
+    assert.doesNotMatch(s, /<template/, `${file}: template element left`);
+    assert.doesNotMatch(s, /(href|src)="[^"]*\{\{/, `${file}: a {{…}} address a crawler would follow`);
+    assert.ok(s.includes(`<link rel="canonical" href="https://basednotes.app${path}">`), `${file}: canonical`);
+    const d = /<meta name="description" content="([^"]*)">/.exec(s);
+    assert.ok(d && d[1].length >= 50 && d[1].length <= 155, `${file}: description`);
+  }
+  const sitemap = readFileSync(join(out, "sitemap.xml"), "utf8");
+  const locs = [...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
+  assert.equal(locs.length, 9);
+  for (const l of locs) assert.ok(l.endsWith("/"), `${l}: sitemap address would redirect`);
+
+  // The committed, prerendered pages: exactly one h1 each.
+  for (const file of Object.keys(pages)) {
+    const s = readFileSync(join(ROOT, "public", file), "utf8");
+    assert.equal((s.match(/<h1[\s>]/g) ?? []).length, 1, `public/${file}: h1 count`);
+    assert.doesNotMatch(s, /(href|src)="[^"]*\{\{/, `public/${file}: a {{…}} address`);
+  }
 });
 
 test("claims (BSD-434): no promise the Mac beta can't keep", () => {
@@ -135,16 +175,16 @@ test("claims (BSD-434): no promise the Mac beta can't keep", () => {
     "221 * ease", "178 * ease", "through the CLI or MCP"
   ];
   for (const p of ["index.html", "workspace/index.html", "agents/index.html", "leaving-notion/index.html", "roadmap/index.html", "manifesto/index.html"]) {
-    const s = readFileSync(join(out, p), "utf8");
+    const s = readPage(join(out, p));
     for (const b of banned) assert.ok(!s.includes(b), `${p}: "${b}"`);
   }
-  const home = readFileSync(join(out, "index.html"), "utf8");
+  const home = readPage(join(out, "index.html"));
   assert.match(home, /Sync between your Macs through iCloud Drive \(preview\)/);
   // BSD-502 (Elija 18.11.): transcription is part of the beta again (BSD-231), on desktop and phone, and the FAQ agrees
   assert.match(home, /<li>Meeting notes transcribed on your device<\/li>/, "desktop list");
   assert.match(home, /'Meeting notes transcribed on your device'/, "phone list");
   assert.ok(!home.includes("comes after the beta"), "no 'transcription after the beta' line");
-  const faq = readFileSync(join(out, "faq", "index.html"), "utf8");
+  const faq = readPage(join(out, "faq", "index.html"));
   const notYet = /<h2>What is not in the beta yet\?<\/h2>\s*<p>([^<]*)<\/p>/.exec(faq)[1];
   assert.ok(!/meeting/i.test(notYet), "FAQ no longer lists meeting notes as missing");
   assert.match(faq, /<li>Meeting notes, transcribed on your Mac\./);
@@ -154,7 +194,7 @@ test("claims (BSD-434): no promise the Mac beta can't keep", () => {
 test("framing (17.11.2026): own brand first, the notes app before agents", () => {
   const out = mkdtempSync(join(tmpdir(), "based-site-framing-"));
   execFileSync(process.execPath, [join(ROOT, "scripts", "build.mjs")], { env: { ...process.env, WEBSITE_OUT: out, NO_PRERENDER: "1" }, stdio: "pipe" });
-  const home = readFileSync(join(out, "index.html"), "utf8");
+  const home = readPage(join(out, "index.html"));
   assert.match(home, /aria-label="\{\{heroLabel\}\}"/);
   // Elija 17.11., 22:17: own brand first ("Your data. Based."), Notion only as the way in, "we build together" for the open section
   assert.match(home, /heroLabel: 'Your data\. Based\.'/, "desktop headline");
@@ -174,7 +214,7 @@ test("framing (17.11.2026): own brand first, the notes app before agents", () =>
   }
   // header menus without Agents, footer keeps it
   for (const p of ["index.html", "workspace/index.html", "imprint/index.html"]) {
-    const s = readFileSync(join(out, p), "utf8");
+    const s = readPage(join(out, p));
     const header = /<header[\s\S]*?<\/header>/.exec(s)[0];
     assert.ok(!header.includes('href="/agents"'), `${p}: Agents in the header`);
     assert.match(/<footer[\s\S]*?<\/footer>/.exec(s)[0], /href="\/agents"/, `${p}: Agents in the footer`);
@@ -188,14 +228,14 @@ test("donations in focus (17.11.2026): sponsor link in header and footer, card o
   execFileSync(process.execPath, [join(ROOT, "scripts", "build.mjs")], { env: { ...process.env, WEBSITE_OUT: out, NO_PRERENDER: "1" }, stdio: "pipe" });
   const SP = "https://github.com/sponsors/elija-7580";
   for (const p of ["index.html", "workspace/index.html", "faq/index.html"]) {
-    const s = readFileSync(join(out, p), "utf8");
+    const s = readPage(join(out, p));
     assert.ok(/<header[\s\S]*?<\/header>/.exec(s)[0].includes(SP), `${p}: sponsor link in the header`);
     assert.ok(/<footer[\s\S]*?<\/footer>/.exec(s)[0].includes(SP), `${p}: sponsor link in the footer`);
   }
-  const home = readFileSync(join(out, "index.html"), "utf8");
+  const home = readPage(join(out, "index.html"));
   assert.equal((home.match(/Keep it <span class="hl">independent\.<\/span>/g) || []).length, 2, "sponsor card on desktop and phone");
   assert.match(home, /You get nothing extra for it/, "worded as a donation");
-  const faq = readFileSync(join(out, "faq", "index.html"), "utf8");
+  const faq = readPage(join(out, "faq", "index.html"));
   assert.match(faq, /<h2>How is Based funded\?<\/h2>/);
 });
 

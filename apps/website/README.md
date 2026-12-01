@@ -24,6 +24,10 @@ sie aus den Seitenquellen). Nach einer Änderung dort die Dateien hierher kopier
   Die Hüpf-Animationen aus dem Canvas (`bsdStem`, `bsdBowl`) sind überall abgeschaltet.
 - Nur heller Modus: kein dunkler Modus, auch nicht per Systemeinstellung.
 - Mit Google Chrome auf dem Rechner werden alle Seiten vorgerendert (Inhalt ohne JavaScript sichtbar, gut für Suchmaschinen).
+- Für Suchmaschinen (SEO-Audit 1.12.2026): Die Artboard-Vorlage steht als Zeichenkette im Seitenskript, nicht als
+  `<template>`; sonst zählen Crawler jede Überschrift doppelt und folgen `href="{{p.url}}"`. Canonical, `og:url` und Sitemap
+  nennen die Adresse mit Schrägstrich am Ende (`/workspace/`), weil der Server `/workspace` dorthin umleitet. Impressum und
+  Datenschutz haben eine eigene Beschreibung (`LEGAL` in `build.mjs`). Test: `seo audit (1.12.2026)`.
 - `src/legal/`: Impressum (Offenlegung § 25 MedienG) und Datenschutzerklärung, Deutsch mit kurzer englischer Zusammenfassung.
 
 ```bash

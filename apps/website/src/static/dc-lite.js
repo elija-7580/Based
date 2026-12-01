@@ -201,7 +201,9 @@
 
   var dispatching = false;
   function mount(meta, root) {
-    var tpl = document.getElementById(meta.template);
+    // The markup comes as a string in the page script (see build.mjs: crawlers read <template> content as page content).
+    var tpl = document.createElement("template");
+    tpl.innerHTML = meta.html;
     var Component = meta.make(DCLogic);
     var props = readProps(meta);
     props.theme = "light"; // the site is light only (no dark mode)
