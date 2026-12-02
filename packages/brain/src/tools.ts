@@ -61,6 +61,8 @@ export interface WorkspaceToolsOptions {
   brain?: () => AgentBrain;
   /** Vektor-Index und Modell für die Suche nach Bedeutung, wenn eingeschaltet und geladen. */
   vectors?: RecallDeps["vectors"];
+  /** Bild-Vektoren für `recall` (Fotos nach ihrem Inhalt finden), wenn der Host ein Modell dafür hat. */
+  images?: RecallDeps["images"];
   /**
    * BSD-522: Als wer die Werkzeuge schreiben (Herkunft: Seite „ai“/„mixed“, Autor je Block). Ohne: wer gerade am Store
    * eingetragen ist (z. B. der MCP-Client), sonst „Based agent“ – diese Werkzeuge benutzen immer Agenten.
@@ -360,7 +362,7 @@ export class WorkspaceTools implements ToolHost {
       },
       graph,
       brain,
-      recall: () => new Recall(store, brain(), { search: () => this.index(), graph, vectors: () => this.opts.vectors?.() }),
+      recall: () => new Recall(store, brain(), { search: () => this.index(), graph, vectors: () => this.opts.vectors?.(), images: () => this.opts.images?.() }),
       callSync: (name: string, input: Args, actor?: Author) => this.callSync(name, input, actor),
     };
   }

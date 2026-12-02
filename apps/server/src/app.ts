@@ -22,6 +22,7 @@ import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
 import { registerTranscribeRoutes, type WhisperConfig } from "./transcribe.js";
 import { BrainIndex, registerBrainRoutes, type BrainIndexOptions } from "./brain-index.js";
+import { ImageIndex, type ImageIndexOptions } from "./image-index.js";
 import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
 import { Scheduler } from "./scheduler.js";
@@ -78,6 +79,8 @@ export interface AppOptions extends SyncServiceOptions {
    * Embedder. Ohne Angaben gibt es die Routen, aber kein Modell (recall nutzt Wörter und Nachbarn).
    */
   brain?: Pick<BrainIndexOptions, "modelsDir" | "indexFile" | "embedder" | "runtime" | "fetch" | "threads" | "pauseMs"> | undefined;
+  /** Bilder im Abruf (`ImageIndex`): Texterkennung und/oder Modell für Bildinhalt, Dateien der abgeleiteten Daten. */
+  images?: Pick<ImageIndexOptions, "reader" | "embedder" | "textsFile" | "vectorsFile" | "pauseMs" | "retryMs"> | undefined;
 }
 
 export interface App {
@@ -88,6 +91,7 @@ export interface App {
   pages: Pages;
   /** BSD-541: Vektor-Index für `recall` (läuft nur mit geladenem Modell). */
   brain: BrainIndex;
+  images: ImageIndex;
   /** Freigaben, Links, Veröffentlichen (docs/sharing.md). */
   share: ShareService;
   /** BSD-243: fällige Zeitpläne → Run-Records, auch ohne offene App. */
@@ -292,9 +296,12 @@ export function createApp(opts: AppOptions): App {
   registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL });
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
-  const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
+  // Bilder im Abruf: läuft nur, wenn ein Modell übergeben wird (noch keines im Katalog).
+  const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => referencedAssets(sync.store), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
+  const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   void brain.start();
+  void images.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
 
   // MARK: Backups (BSD-274)
@@ -424,6 +431,7 @@ export function createApp(opts: AppOptions): App {
     collectAssets,
     pages,
     brain,
+    images,
     share,
     scheduler,
     collab,
@@ -465,6 +473,7 @@ export function createApp(opts: AppOptions): App {
       unobserveRequests();
       if (requestTimer) clearTimeout(requestTimer);
       brain.close();
+      images.close();
       pages.dispose();
       await collab.close();
       await new Promise<void>((resolve) => {
