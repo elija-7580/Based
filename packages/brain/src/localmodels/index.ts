@@ -11,7 +11,7 @@ export { E5Embedder, dot, type E5Options, type OnnxFeeds, type OnnxRunner } from
 // ADR 0018, Nachtrag „Bilder im Abruf“: Rasterbilder und SigLIP (Bild und Text in einem Raum).
 export { MAX_RASTER_SIDE, cropRaster, normalizePlanes, resizeRGB, rotateLeft, validRaster, type ImageDecoder, type Raster, type ResizeFilter } from "./raster.js";
 export { SIGLIP_DIM, SIGLIP_SIDE, SIGLIP_TOKENS, SiglipEmbedder, siglipText, type SiglipOptions, type SiglipRunner } from "./siglip.js";
-export { PaddleOcrReader, ctcDecode, textBoxes, type OcrBox, type OcrMap, type OcrOptions, type OcrRunner } from "./ocr.js";
+export { PaddleOcrReader, ctcDecode, parseCharacterDict, textBoxes, type OcrBox, type OcrMap, type OcrOptions, type OcrRunner } from "./ocr.js";
 // BSD-231 Teil 3c: Transkription mit whisper.cpp auf dem eigenen Server.
 export { CHUNK_SECONDS, WHISPER_RATE, WhisperServerTranscriber, encodeWav, parseWhisperJSON, splitAtQuiet, toMono16k, type WhisperJSON, type WhisperTranscriberOptions } from "./whisper.js";
 

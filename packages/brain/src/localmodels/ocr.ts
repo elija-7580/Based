@@ -205,3 +205,31 @@ export class PaddleOcrReader implements ImageTextReader {
     return lines.join("\n");
   }
 }
+
+/**
+ * Zeichenliste aus der `inference.yml` des Lesemodells (`PostProcess.character_dict`, ein Zeichen je Zeile).
+ * Nur dieser eine Listen-Abschnitt wird gelesen – kein allgemeiner YAML-Leser. Einträge können in einfachen oder
+ * doppelten Anführungszeichen stehen. Dubletten bleiben (der Platz in der Liste ist die Klasse des Modells).
+ */
+export function parseCharacterDict(yml: string): string[] {
+  const lines = yml.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^\s*character_dict:\s*$/.test(l));
+  if (at < 0) throw new Error("character_dict not found");
+  const out: string[] = [];
+  for (let i = at + 1; i < lines.length; i++) {
+    const m = /^\s*- ?(.*)$/.exec(lines[i]!);
+    if (!m) {
+      if (lines[i]!.trim() === "") continue;
+      break;
+    }
+    let v = m[1]!;
+    if (v.length >= 2 && v.startsWith("'") && v.endsWith("'")) v = v.slice(1, -1).replaceAll("''", "'");
+    else if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
+      v = v.slice(1, -1).replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g, (_, e: string) =>
+        e[0] === "x" || e[0] === "u" || e[0] === "U" ? String.fromCodePoint(parseInt(e.slice(1), 16)) : e === "n" ? "\n" : e === "t" ? "\t" : e);
+    } else v = v.trim();
+    out.push(v);
+  }
+  if (out.length === 0) throw new Error("character_dict is empty");
+  return out;
+}

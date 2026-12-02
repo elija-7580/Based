@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { localModels } from "../src/index.js";
 
-const { PaddleOcrReader, cropRaster, ctcDecode, rotateLeft, textBoxes } = localModels;
+const { PaddleOcrReader, cropRaster, ctcDecode, parseCharacterDict, rotateLeft, textBoxes } = localModels;
 
 /** Karte mit gefüllten Rechtecken [x, y, Breite, Höhe, Wert]. */
 function mapOf(w: number, h: number, rects: [number, number, number, number, number][]): Float32Array {
@@ -70,6 +70,15 @@ describe("Schrift im Bild: Zeile lesen", () => {
     const turned = rotateLeft(src);
     expect([turned.width, turned.height]).toEqual([2, 3]);
     expect(red(turned)).toEqual([3, 6, 2, 5, 1, 4]);
+  });
+});
+
+describe("Zeichenliste aus inference.yml", () => {
+  it("liest die Liste in Reihenfolge, mit Anführungszeichen, Dubletten und Zeichen außerhalb der BMP", () => {
+    const yml = ["Global:", "  model_name: x", "PostProcess:", "  name: CTCLabelDecode", "  character_dict:", "  - a", "  - ä", "  - ''''", "  - '-'", '  - "\\\\"', '  - "\\u20AC"', "  - '#'", "  - 𝑢", "  - a", ""].join("\n");
+    expect(parseCharacterDict(yml)).toEqual(["a", "ä", "'", "-", "\\", "€", "#", "𝑢", "a"]);
+    expect(() => parseCharacterDict("PostProcess:\n  name: x\n")).toThrow(/not found/);
+    expect(() => parseCharacterDict("  character_dict:\nOther: 1\n")).toThrow(/empty/);
   });
 });
 
