@@ -2,7 +2,7 @@
 // nichts), Formatierung bleibt beim Ersetzen.
 import { describe, expect, it } from "vitest";
 import { addOption, addProperty, appendTranscript, createMeeting, type Block, createDatabase, createPage, keyOf, makeBlock, plainText, restorePages, rowsOf, trashPages, type WorkspaceStore } from "@based/core";
-import { AgentStore, WorkspaceTools } from "../src/index.js";
+import { AgentBrain, AgentStore, WorkspaceTools } from "../src/index.js";
 import { MAIN_AGENT_ID } from "../src/agents/records.js";
 import { memoryStore } from "./helpers.js";
 
@@ -196,7 +196,7 @@ describe("WorkspaceTools – Seiten", () => {
     const { tools } = setup();
     const write = tools.specs.map((s) => s.name).filter((n) => tools.isWrite(n));
     expect([...write].sort()).toEqual([
-      "add_row", "add_rows", "append_markdown", "ask_main_agent", "create_database", "create_page", "create_project", "create_schedule", "create_teamspace", "create_view", "delete_forever", "delete_teamspace", "delete_view",
+      "add_log", "add_row", "add_rows", "append_markdown", "ask_main_agent", "create_database", "create_page", "create_project", "create_schedule", "create_teamspace", "create_view", "delete_forever", "delete_teamspace", "delete_view",
       "draw_board", "duplicate_page", "edit_blocks", "empty_trash", "find_replace", "move_page", "remember", "replace_page_content", "resolve_inbox", "restore_page", "save_skill", "set_favorite", "trash_page", "undo_last",
       "update_database", "update_meeting", "update_page", "update_project", "update_project_status", "update_row", "update_rows", "update_schedule", "update_teamspace", "update_view", "update_workspace",
     ]);
@@ -950,5 +950,50 @@ describe("Whiteboard für Agenten", () => {
     const page = createPage(store, { title: "Plain" });
     expect(call("read_board", { page_id: page }).isError).toBe(true);
     expect(call("draw_board", { page_id: page, script: "note a: x" }).isError).toBe(true);
+  });
+});
+
+describe("Dev Log: Arbeitsprotokolle für Agenten (add_log)", () => {
+  it("legt die Datenbank beim ersten Eintrag an, schreibt Tag, Art, Projekt und Text; recall findet den Eintrag", async () => {
+    const { store, tools, ok, idIn } = setup();
+    const brain = new AgentBrain(store);
+    expect(brain.devLog()).toBeUndefined();
+    const page = idIn(ok("create_page", { title: "Sync engine" }));
+    const text = ok("add_log", { title: "Fixed the reconnect loop in the sync client", text: "Cause: the backoff timer was never reset.\n\n- commit `ab12cd3`\n- open: test on WebKit", project: "Based", date: "2026-12-02", about: [page] });
+    const id = idIn(text);
+    expect(text).toBe(`Logged “Fixed the reconnect loop in the sync client” (id: ${id}) in “Dev Log”.`);
+    const db = brain.devLog()!;
+    expect(plainText(store.databases.get(db)!.title)).toBe("Dev Log");
+    expect(rowsOf(store, db).map((r) => r.id)).toEqual([id]);
+    const row = ok("query_database", { id: db });
+    expect(row).toContain("2026-12-02");
+    expect(row).toContain("Session");
+    expect(row).toContain("Based");
+    expect(store.blocks.get(id)?.origin).toBe("ai");
+    expect(ok("read_page", { id })).toContain("backoff timer was never reset");
+    // Die Seite, um die es geht, kennt den Eintrag als Nachbarn (Erwähnung → Kante im Graphen).
+    expect(ok("related", { id: page })).toContain(id);
+    const found = await tools.call("recall", { query: "reconnect loop backoff" } as never);
+    expect(found.isError, found.text).toBe(false);
+    expect(found.text).toContain("Fixed the reconnect loop");
+    // Zweiter Eintrag: dieselbe Datenbank, neues Projekt wird als Option ergänzt, ohne Datum gilt heute.
+    const second = idIn(ok("add_log", { title: "Decided to keep vectors out of sync", kind: "Decision", project: "Website" }));
+    expect(brain.devLog()).toBe(db);
+    expect(rowsOf(store, db)).toHaveLength(2);
+    expect(ok("query_database", { id: db })).toMatch(/Decision/);
+    expect(body(store, second)).toHaveLength(0);
+  });
+
+  it("prüft Eingaben, bevor etwas entsteht; der Brain bleibt ohne Dev Log gültig", () => {
+    const { store, call } = setup();
+    const before = snapshot(store);
+    expect(call("add_log", { title: "x", date: "yesterday" }).text).toBe("`date` must look like 2026-12-02.");
+    expect(call("add_log", { title: "x", kind: "Diary" }).text).toBe("Argument kind must be one of: Session, Decision, Bug, Release, Note.");
+    expect(call("add_log", { title: "x", about: ["nope"] }).isError).toBe(true);
+    expect(snapshot(store)).toBe(before);
+    const brain = new AgentBrain(store);
+    brain.ensure();
+    expect(brain.devLog()).toBeUndefined();
+    expect(brain.exists).toBe(true);
   });
 });

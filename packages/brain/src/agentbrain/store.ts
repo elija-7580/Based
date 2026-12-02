@@ -73,7 +73,12 @@ export function sameFact(a: string, b: string): boolean {
 
 export const BRAIN_TITLE = "Agent Brain";
 const BASE64_LANGUAGE = "base64";
-type Role = "root" | "about" | "memories" | "skills";
+type Role = "root" | "about" | "memories" | "skills" | "devlog";
+
+/** Datenbank für Arbeitsprotokolle (eine Zeile je Eintrag; Rumpf = der Text). Entsteht erst mit dem ersten Eintrag. */
+export const DEVLOG_TITLE = "Dev Log";
+export const LOG_KINDS = ["Session", "Decision", "Bug", "Release", "Note"] as const;
+export type LogKind = (typeof LOG_KINDS)[number];
 
 export interface SkillRecord {
   id: string;
@@ -231,12 +236,36 @@ export class AgentBrain {
     if (role === "memories") {
       const pid = addProperty(s, made.databaseID, "Type", "select");
       if (pid) for (const k of MEMORY_KINDS) addOption(s, made.databaseID, pid, k);
+    } else if (role === "devlog") {
+      addProperty(s, made.databaseID, "Date", "date");
+      addProperty(s, made.databaseID, "Project", "select");
+      const pid = addProperty(s, made.databaseID, "Kind", "select");
+      if (pid) for (const k of LOG_KINDS) addOption(s, made.databaseID, pid, k);
     } else {
       addProperty(s, made.databaseID, "Description", "text");
       addProperty(s, made.databaseID, "Enabled", "checkbox");
       addProperty(s, made.databaseID, "Frontmatter", "text");
     }
     return made.databaseID;
+  }
+
+  /**
+   * Die Datenbank „Dev Log“ im Brain (Markierung, sonst Titel). Kein Pflichtteil: sie entsteht mit dem ersten
+   * Eintrag (`create`), ist nicht gegen Löschen geschützt und fehlt in älteren Workspaces einfach.
+   */
+  devLog(create = false): string | undefined {
+    const root = create ? this.ensure().root : this.find()?.root;
+    if (!root) return undefined;
+    let byTitle: string | undefined;
+    for (const id of this.store.children("b:" + root)) {
+      const b = this.store.blocks.get(id);
+      const dbID = b?.props?.databaseID;
+      const db = dbID ? this.store.databases.get(dbID) : undefined;
+      if (!b || !db || (b.type !== "databaseInline" && b.type !== "databasePage")) continue;
+      if (brainRole(b) === "devlog") return db.id;
+      if (!brainRole(b) && plainText(db.title) === DEVLOG_TITLE) byTitle ??= db.id;
+    }
+    return byTitle ?? (create ? this.makeDB(root, DEVLOG_TITLE, "devlog") : undefined);
   }
 
   /** Seiten des Brains, die nicht gelöscht werden dürfen (Seite, About me, die Blöcke der Datenbanken). */

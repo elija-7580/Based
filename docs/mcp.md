@@ -155,6 +155,7 @@ One call for context, a few tools to keep it. Everything lives in ordinary pages
 | `related` | A page's neighbours with ids: database relations (column name, both directions), mentions and backlinks, parent, sub-pages |
 | `about_me` | The user's profile ("About me") and their Profile / Preference memories |
 | `remember` | `{fact, type?, about?, source?, replaces?, detail?}` – one durable fact per call. `about` links the pages it concerns (they become mentions, so the fact shows up around those pages). The same fact is never stored twice; `replaces` sets the old memory to Superseded; health, money and similar private facts are stored as "To review" and only count once the user sets them to Active |
+| `add_log` | `{title, text?, project?, kind?, date?, about?}` – one entry in the database "Dev Log" inside the Agent Brain (created with the first entry; columns Date, Project, Kind; the text is the row's page). For work logs of coding agents: what was done, decided or found. `recall` finds entries like any page; `about` links the pages an entry concerns |
 | `list_skills` / `load_skill` | Skills (reusable instructions) and one skill's full text; also offered as MCP prompts |
 | `read_skill_file` / `save_skill` | A skill's extra files; add, change, switch on or off (asks the user in the inbox unless agents work freely) |
 

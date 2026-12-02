@@ -33,7 +33,12 @@ sense on its own ("Elija prefers answers in German"). Not for things that only m
 - Call recall first. If a fact changed, pass the old memory's id as \`replaces\`: the old one is kept as Superseded.
 - The same fact is never stored twice; you get the existing memory back.
 - Health, money and similar private facts are stored as "To review" and only count once the user sets them to Active.
-Types: Profile, Preference, Work, People, Notes.`,
+Types: Profile, Preference, Work, People, Notes.
+
+add_log(title, text?, project?, kind?, date?, about?) – one entry in the database "Dev Log" (created with the first entry):
+what was done, decided or found in a piece of work, as Markdown with commit ids and links. One entry per piece of work,
+not per step. recall finds entries like any page; list them with query_database. Kinds: Session, Decision, Bug, Release,
+Note. Facts about the user go to remember, not here.`,
   blocks: `# Editing a page block by block (edit_blocks)
 ${BLOCK_SCRIPT_HELP}
 Example:

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Agent Brain (BSD-541): Abruf mit Relationen, Profil, Skills, Tatsachen merken. Alles liegt in gewöhnlichen Seiten.
+import { putMarkdownBlocks, sortKeys } from "@based/core";
+import { DEVLOG_TITLE, LOG_KINDS, PAGE_LINK } from "../agentbrain/store.js";
 import { MEMORY_KINDS, looksSensitive } from "../memory/suggestions.js";
 import { Recall } from "../recall/recall.js";
 import { needStr, obj, optStr, pageID, str, ToolError, type ToolDef } from "./base.js";
@@ -107,6 +109,41 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         if (r.outcome === "duplicate") return `Already remembered: “${r.title}” (id: ${r.id}). Nothing added.`;
         if (r.outcome === "linked") return `Already remembered: “${r.title}” (id: ${r.id}). Added the new links.`;
         return `Remembered (id: ${r.id})${r.status === "To review" ? " as “To review”: it looks private, so it only counts once the user sets it to Active in Based" : ""}${replaces ? `; the old memory is now Superseded` : ""}.`;
+      },
+    },
+    {
+      group: "brain", write: true,
+      spec: {
+        name: "add_log",
+        description:
+          "Write one entry into the user's “Dev Log” (a database in the Agent Brain): what was done, decided or found in this session, so it can be found again with `recall`. " +
+          "One entry per piece of work, not per step. Durable facts about the user still go to `remember`.",
+        inputSchema: obj({
+          title: { type: "string", minLength: 1, maxLength: 200, description: "One line that says what happened" },
+          text: { type: "string", maxLength: 20000, description: "The entry as Markdown: what changed, why, what is open, links and commit ids" },
+          project: { type: "string", maxLength: 80, description: "Project or repository name (a new one is added to the list)" },
+          kind: { type: "string", enum: [...LOG_KINDS], description: "Session (default), Decision, Bug, Release or Note" },
+          date: str("Day of the work as YYYY-MM-DD (default: today)"),
+          about: { type: "array", maxItems: 10, items: { type: "string" }, description: "Ids of pages this entry concerns" },
+        }, ["title"]),
+      },
+      run: (a) => {
+        const title = needStr(a, "title").replace(/\s+/g, " ").trim();
+        if (!title) throw new ToolError("Give the entry a title.");
+        const date = optStr(a, "date")?.trim();
+        if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ToolError("`date` must look like 2026-12-02.");
+        const about = Array.isArray(a.about) ? [...new Set(a.about as string[])] : [];
+        for (const id of about) ctx.page(id);
+        const project = optStr(a, "project")?.replace(/\s+/g, " ").trim();
+        const db = ctx.brain().devLog(true)!;
+        // Der Tag steht im Record (docs/data-format.md): ohne Angabe der Kalendertag des schreibenden Geräts.
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        const id = ctx.databases.addRow(db, { Date: date ?? today, Kind: optStr(a, "kind") ?? "Session", ...(project ? { Project: project } : {}) }, title);
+        const body = [optStr(a, "text")?.trim() ?? "", about.length ? `About: ${about.map((p) => `[${(ctx.title(p) || "Untitled").replace(/[[\]]/g, "")}](${PAGE_LINK}${p})`).join(", ")}` : ""].filter(Boolean).join("\n\n");
+        const blocks = body ? ctx.markdown(body) : [];
+        if (blocks.length > 0) store.transact("Agent: log", (tx) => putMarkdownBlocks(store, tx, blocks, "b:" + id, sortKeys(store, "b:" + id, { kind: "end" }, blocks.length)));
+        return `Logged “${title}” (id: ${id}) in “${DEVLOG_TITLE}”.`;
       },
     },
     {
