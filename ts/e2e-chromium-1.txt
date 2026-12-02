@@ -1,61 +1,61 @@
-success 094eb631b42cc6153246d43eb9b89355ea58b89f
-  ✓  326 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (light, 900×600) (1.4s)
-  ✓  327 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (light, 1728×1000) (1.5s)
-  ✓  328 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (dark, 1280×820) (1.4s)
-  ✓  329 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (dark, 900×600) (2.0s)
-  ✓  330 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (dark, 1728×1000) (1.5s)
-  ✓  325 [chromium] › e2e/home.spec.ts:203:3 › Screenshots Startseite (dark) (11.0s)
-  ✓  331 [chromium] › e2e/html-block-file.spec.ts:116:1 › HTML-Ergebnis: Karte, Based-Grundstil, Schnipsel nicht abgeschnitten, 100vh-Datei wächst nicht endlos (3.0s)
-  ✓  332 [chromium] › e2e/home.spec.ts:285:3 › Home: Notizen zuerst, Agenten darunter (light) (2.0s)
-  ✓  333 [chromium] › e2e/image-block.spec.ts:128:1 › Importiertes Notion-Bild erscheint mit Caption und Breite (2.2s)
-  ✓  334 [chromium] › e2e/home.spec.ts:285:3 › Home: Notizen zuerst, Agenten darunter (dark) (2.5s)
-  ✓  335 [chromium] › e2e/image-block.spec.ts:154:1 › Bild aus der Zwischenablage: Caption, Mitte, Größe, Vollbild; nach Neuladen und offline bleibt alles (2.7s)
-  ✓  336 [chromium] › e2e/interop.spec.ts:54:1 › Volltextsuche findet Text aus dem Seiteninhalt, auch frisch geschriebenen @smoke (2.0s)
-  ✓  337 [chromium] › e2e/image-block.spec.ts:234:1 › Bilddatei ablegen; Ausrichtung rechts und zurück nach links; Ersetzen und Herunterladen (1.4s)
-  -  339 [chromium] › e2e/image-block.spec.ts:270:1 › Bildschirmfotos: Bild-Block mit Leiste und Vollbild
-  ✓  338 [chromium] › e2e/interop.spec.ts:82:1 › Import eines Notion-HTML-Exports (ZIP) legt die Seiten an (2.6s)
-  ✓  340 [chromium] › e2e/interop.spec.ts:106:1 › Import eines Obsidian-Vaults (ZIP): Ordner, Wikilinks als Erwähnungen, Bild (BSD-260) (2.1s)
+success 81ff614b1d378814f0bc0209970027fed3ba11b2
+  ✓  327 [chromium] › e2e/html-block-file.spec.ts:79:1 › HTML-Datei öffnen ersetzt den Code; HTML-Datei auf die Seite ziehen legt einen HTML-Block an (2.0s)
+  ✓  329 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (light, 1280×820) (1.6s)
+  ✓  328 [chromium] › e2e/image-block.spec.ts:154:1 › Bild aus der Zwischenablage: Caption, Mitte, Größe, Vollbild; nach Neuladen und offline bleibt alles (3.0s)
+  ✓  330 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (light, 900×600) (1.3s)
+  ✓  331 [chromium] › e2e/image-block.spec.ts:234:1 › Bilddatei ablegen; Ausrichtung rechts und zurück nach links; Ersetzen und Herunterladen (1.5s)
+  ✓  332 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (light, 1728×1000) (1.6s)
+  -  333 [chromium] › e2e/image-block.spec.ts:270:1 › Bildschirmfotos: Bild-Block mit Leiste und Vollbild
+  ✓  334 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (dark, 1280×820) (1.6s)
+  ✓  335 [chromium] › e2e/interop.spec.ts:54:1 › Volltextsuche findet Text aus dem Seiteninhalt, auch frisch geschriebenen @smoke (1.5s)
+  ✓  336 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (dark, 900×600) (1.6s)
+  ✓  337 [chromium] › e2e/interop.spec.ts:82:1 › Import eines Notion-HTML-Exports (ZIP) legt die Seiten an (2.2s)
+  ✓  338 [chromium] › e2e/html-block-file.spec.ts:103:5 › Griffe beim Überfahren (dark, 1728×1000) (1.4s)
+  ✓  339 [chromium] › e2e/interop.spec.ts:106:1 › Import eines Obsidian-Vaults (ZIP): Ordner, Wikilinks als Erwähnungen, Bild (BSD-260) (2.1s)
+  ✓  340 [chromium] › e2e/html-block-file.spec.ts:116:1 › HTML-Ergebnis: Karte, Based-Grundstil, Schnipsel nicht abgeschnitten, 100vh-Datei wächst nicht endlos (3.0s)
   ✓  341 [chromium] › e2e/interop.spec.ts:136:1 › Import eines Logseq-Graphs (ZIP): Journale, Namensräume, Alias-Links, Block-Verweise (BSD-260 Teil 8) (1.9s)
   ✓  342 [chromium] › e2e/interop.spec.ts:163:1 › Import eines Bear-Exports (ZIP mit TextBundles): Seiten, Link, Hervorheben (BSD-260 Teil 9) (1.9s)
-  ✓  343 [chromium] › e2e/interop.spec.ts:189:1 › Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text bleiben (BSD-260 Teil 10) (2.0s)
-  ✓  344 [chromium] › e2e/interop.spec.ts:210:1 › Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link ohne Google-Umleitung (BSD-260 Teil 11) (1.9s)
-  ✓  345 [chromium] › e2e/interop.spec.ts:230:1 › Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260) (1.8s)
-  ✓  346 [chromium] › e2e/interop.spec.ts:249:1 › OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260) (2.4s)
+  ✓  343 [chromium] › e2e/interop.spec.ts:189:1 › Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text bleiben (BSD-260 Teil 10) (1.9s)
+  ✓  344 [chromium] › e2e/interop.spec.ts:210:1 › Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link ohne Google-Umleitung (BSD-260 Teil 11) (1.4s)
+  ✓  345 [chromium] › e2e/interop.spec.ts:230:1 › Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260) (1.9s)
+  ✓  346 [chromium] › e2e/interop.spec.ts:249:1 › OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260) (2.3s)
   ✓  347 [chromium] › e2e/interop.spec.ts:280:1 › Word-Dokument (.docx) importieren (BSD-260) (1.9s)
-  ✓  348 [chromium] › e2e/interop.spec.ts:297:1 › JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7) (2.0s)
+  ✓  348 [chromium] › e2e/interop.spec.ts:297:1 › JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7) (1.8s)
   ✓  349 [chromium] › e2e/interop.spec.ts:330:1 › Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird Erwähnung (BSD-563) (1.9s)
-  ✓  350 [chromium] › e2e/interop.spec.ts:354:1 › Import eines ChatGPT-Exports (ZIP): Unterhaltungen werden eine Datenbank (BSD-563) (1.9s)
+  ✓  350 [chromium] › e2e/interop.spec.ts:354:1 › Import eines ChatGPT-Exports (ZIP): Unterhaltungen werden eine Datenbank (BSD-563) (1.8s)
   ✓  351 [chromium] › e2e/interop.spec.ts:373:1 › Export: Markdown mit Frontmatter und JSON (BSD-260) (1.2s)
   ✓  352 [chromium] › e2e/interop.spec.ts:392:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (2.3s)
-  ✓  353 [chromium] › e2e/interop.spec.ts:418:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (2.5s)
+  ✓  353 [chromium] › e2e/interop.spec.ts:418:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (2.6s)
 
 
-  1) [chromium] › e2e/ai-switch.spec.ts:166:1 › ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der Home-Seite 
+  1) [chromium] › e2e/hangs.spec.ts:142:1 › Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start zeigt, wo es hing 
 
-    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toContainText(expected) failed
 
-    Locator: getByTestId('home-plain')
-    Expected: visible
+    Locator: getByTestId('settings-section-diagnostics-status')
+    Expected substring: "Based hung for more than 2 s during route settings and was then closed or reloaded."
+    Received string:    "Overview2 things to look atCopy the report and pass it on. It holds the state, hangs and log — never page content.Copy reportLast sessionBased hung for more than 3 s during route settings and was then closed or reloaded.Ended in a hangWarningsLast: Based didn't close normally last time (last sign of life 2026-12-02 19:25 UTC, last activity: route settings, memory 21 MB).1VersionDevelopment build · commit 81ff614SyncOn this deviceStoragePersistent (OPFS)ShellWeb browserPages1 page · 0 databases"
     Timeout: 5000ms
-    Error: element(s) not found
 
     Call log:
-      - Expect "toBeVisible" getByTestId('home-plain') with timeout 5000ms
-      - waiting for getByTestId('home-plain')
+      - Expect "toContainText" getByTestId('settings-section-diagnostics-status') with timeout 5000ms
+      - waiting for getByTestId('settings-section-diagnostics-status')
+        14 × locator resolved to <div data-gap="2" tabindex="-1" data-direction="vertical" data-testid="settings-section-diagnostics-status" class="astryx-stack x78zum5 xdt5ytf xak3so x1x7z4sm settings-section">…</div>
+           - unexpected value "Overview2 things to look atCopy the report and pass it on. It holds the state, hangs and log — never page content.Copy reportLast sessionBased hung for more than 3 s during route settings and was then closed or reloaded.Ended in a hangWarningsLast: Based didn't close normally last time (last sign of life 2026-12-02 19:25 UTC, last activity: route settings, memory 21 MB).1VersionDevelopment build · commit 81ff614SyncOn this deviceStoragePersistent (OPFS)ShellWeb browserPages1 page · 0 databases"
 
 
-      207 |   await menu.getByRole("menuitem", { name: "Move to Trash" }).click();
-      208 |   await nav(page).getByRole("button", { name: "Home" }).click();
-    > 209 |   await expect(plain).toBeVisible();
-          |                       ^
-      210 |   await page.waitForTimeout(500);
-      211 |   await expect(page.getByLabel("Page title")).toHaveCount(0);
-      212 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/ai-switch.spec.ts:209:23
+      159 |   }
+      160 |   await expect(problems.getByTestId("diagnostics-last-session")).toHaveText("Ended in a hang", { timeout: 15_000 });
+    > 161 |   await expect(problems).toContainText("Based hung for more than 2 s during route settings and was then closed or reloaded.");
+          |                          ^
+      162 |   const prev = next.getByTestId("diagnostics-tab-hangs").getByTestId("hang-session").first();
+      163 |   await prev.getByRole("button", { name: "Show hangs" }).click();
+      164 |   await expect(prev.getByTestId("hang-item").first()).toContainText("still blocked when the session ended");
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:161:26
 
-    Error Context: test-results/ai-switch-ohne-AI-Home-ble-d0eab-nach-Löschen-der-Home-Seite-chromium/error-context.md
+    Error Context: test-results/hangs-Fenster-mitten-im-Hä-84cf4-hste-Start-zeigt-wo-es-hing-chromium/error-context.md
 
   1 flaky
-    [chromium] › e2e/ai-switch.spec.ts:166:1 › ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der Home-Seite 
+    [chromium] › e2e/hangs.spec.ts:142:1 › Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start zeigt, wo es hing 
   22 skipped
-  329 passed (8.2m)
+  329 passed (8.3m)
