@@ -35,7 +35,9 @@ describe("Server-Scheduler (BSD-243)", () => {
   });
 
   it("Monatsbudget aufgebraucht → Lauf „cancelled“ mit Grund", async () => {
-    const now = Date.UTC(2026, 10, 11, 8, 0);
+    // Der teure Lauf bekommt die echte Uhrzeit des Stores (startedAt), also muss „jetzt“ im selben Monat liegen.
+    // Mit dem festen 11.11.2026 wurde der Test am 1.12. rot.
+    const now = Date.now();
     const app = await startApp({ nowMillis: () => now, scheduleEvery: false });
     apps.push(app);
     const store = app.sync.store;
