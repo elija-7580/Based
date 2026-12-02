@@ -24,6 +24,8 @@ export class Pages {
    * eingeschaltet und geladen ist (`BrainIndex`). Ohne bleibt `recall` bei Wörtern und Nachbarn.
    */
   vectors: RecallDeps["vectors"];
+  /** Bild-Vektoren und ihr Modell (`ImageIndex`), wenn ein Modell für Bildinhalt geladen ist. */
+  images: RecallDeps["images"];
   /**
    * BSD-609 (ersetzt die Ablehnung aus BSD-608): wo der Mensch Rückfragen beantwortet, für den Satz an die KI-App.
    * Vor dem ersten `tools()` setzen; der Server setzt es bei BASED_CHANNEL=beta (`BETA_REQUEST_PLACE`).
@@ -54,7 +56,7 @@ export class Pages {
 
   /** Abruf für Agenten: Wörter, Bedeutung (falls geladen) und Nachbarn in einer Antwort. */
   recall(): Recall {
-    return new Recall(this.store, this.brain, { search: () => this.index, graph: () => this.graph, vectors: () => this.vectors?.() });
+    return new Recall(this.store, this.brain, { search: () => this.index, graph: () => this.graph, vectors: () => this.vectors?.(), images: () => this.images?.() });
   }
 
   private get index(): SearchIndex {
@@ -74,7 +76,7 @@ export class Pages {
     if (!t) {
       const assets = opts.assets;
       t = new WorkspaceTools(this.store, {
-        index: () => this.index, graph: () => this.graph, brain: () => this.brain, vectors: () => this.vectors?.(),
+        index: () => this.index, graph: () => this.graph, brain: () => this.brain, vectors: () => this.vectors?.(), images: () => this.images?.(),
         ...(this.requestPlace ? { requestPlace: this.requestPlace } : {}),
         ...(assets ? { fileInfo: (ref: string) => assetFileInfo(assets, ref), extra: (ctx: ToolCtx) => [...fileTools(assets, opts.localFiles === true)(ctx), ...exportTools(assets, opts.localFiles === true)(ctx), ...importTools(assets, opts.localFiles === true)(ctx), ...(this.shareTools?.(ctx) ?? [])], before: (name: string, input: JSONValue) => prepareForTool(assets, this.store, this.previews)(name, input), linkPreview: (url: string) => this.previews.get(url) } : {}),
       });
