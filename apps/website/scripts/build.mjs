@@ -30,6 +30,10 @@ const PAGES = [
   { file: "Roadmap.dc.html", path: "/roadmap", out: "roadmap/index.html" },
   { file: "Manifesto.dc.html", path: "/manifesto", out: "manifesto/index.html" }
 ];
+// The server answers /workspace with a redirect to /workspace/ (static folders), so the address search engines
+// should keep (canonical, og:url, sitemap) is the one with the slash. Otherwise the declared canonical is a redirect
+// and gets ignored.
+const pageUrl = (path) => SITE + (path.endsWith("/") ? path : path + "/");
 const LINKS = Object.fromEntries(PAGES.map((p) => [p.file, p.path]));
 LINKS["Mobile.dc.html"] = "/";
 
@@ -86,6 +90,14 @@ const INFO = [
   { name: "download", path: "/download", index: false,
     title: "Download the Based Notes beta for Mac",
     description: "Download Based Notes Beta for macOS, install it and send feedback." }
+];
+
+// Imprint and privacy policy: their search descriptions (the pages themselves are in src/legal).
+const LEGAL = [
+  { name: "imprint", path: "/imprint",
+    description: "Who is behind Based Notes: media owner, contact and the disclosure required by Austrian media law." },
+  { name: "privacy", path: "/privacy",
+    description: "How basednotes.app handles your data: no cookies, no ads, no third-party scripts. Waitlist emails stay on our own server in Germany." }
 ];
 
 const stripTags = (s) => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()
@@ -291,14 +303,19 @@ const FONT_CSS = `@font-face{font-family:"Schibsted Grotesk";font-style:normal;f
 @font-face{font-family:"Schibsted Grotesk";font-style:normal;font-display:swap;font-weight:400 900;src:url(/fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 `;
 
+// The artboard markup travels as a string inside the page script (with "<" escaped), not as a <template> element:
+// crawlers read a template's content as part of the page and then count every heading twice and follow
+// href="{{p.url}}" as if it were a real link.
+const htmlString = (s) => JSON.stringify(s).replace(/</g, "\\u003c");
+
 function scriptFor(id, p, mobile) {
   // The artboard's class is evaluated in its own function scope, so two pages
   // (desktop + mobile home) can each define `class Component`.
-  return `{template:${JSON.stringify(id)},mobile:${mobile},props:${JSON.stringify(p.props)},make:function(DCLogic){\n${p.code}\nreturn Component;}}`;
+  return `{template:${JSON.stringify(id)},html:${htmlString(p.body)},mobile:${mobile},props:${JSON.stringify(p.props)},make:function(DCLogic){\n${p.code}\nreturn Component;}}`;
 }
 
-function htmlPage({ title, description, path, cssHref, assets, root, templates, pages, extraHead = "" }) {
-  const url = SITE + path;
+function htmlPage({ title, description, path, cssHref, assets, root, pages, extraHead = "" }) {
+  const url = pageUrl(path);
   return `<!doctype html>
 <html lang="en" class="lg-intro" data-lg-intro-ms="${LOGO_INTRO_MS}">
 <head>
@@ -326,7 +343,6 @@ function htmlPage({ title, description, path, cssHref, assets, root, templates, 
 ${extraHead}</head>
 <body>
 <div id="dc-root">${root}</div>
-${templates}
 <script>window.__dcPages=[${pages}];</script>
 <script src="${assets.site}" defer></script>
 <script src="${assets.runtime}" defer></script>
@@ -352,7 +368,7 @@ function prerender(chrome, file) {
   writeFileSync(tmp, html);
   const dom = execFileSync(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run",
     "--virtual-time-budget=3000", "--dump-dom", pathToFileURL(tmp).href], { encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] });
-  const m = /<div id="dc-root">([\s\S]*?)<\/div>\s*<template/.exec(dom);
+  const m = /<div id="dc-root">([\s\S]*?)<\/div>\s*<script>window\.__dcPages=/.exec(dom);
   if (!m || m[1].length < 200) throw new Error("prerender produced no markup for " + file);
   return m[1];
 }
@@ -403,18 +419,13 @@ function main() {
 
   for (const page of PAGES) {
     const main = parsed[page.file];
-    let templates = `<template id="dc-tpl-main">${main.body}</template>`;
     let pages = scriptFor("dc-tpl-main", main, false);
-    if (page.mobile) {
-      const mob = parsed[page.mobile];
-      templates += `\n<template id="dc-tpl-mobile">${mob.body}</template>`;
-      pages += "," + scriptFor("dc-tpl-mobile", mob, true);
-    }
+    if (page.mobile) pages += "," + scriptFor("dc-tpl-mobile", parsed[page.mobile], true);
     const out = join(OUT, page.out);
     mkdirSync(dirname(out), { recursive: true });
     const meta = META[page.path] ?? { title: main.title, description: main.description };
     const extraHead = page.path === "/" ? ldScript(APP_LD) + "\n" : "";
-    const args = { title: meta.title, description: meta.description, path: page.path, cssHref, assets, templates, pages, extraHead };
+    const args = { title: meta.title, description: meta.description, path: page.path, cssHref, assets, pages, extraHead };
     writeFileSync(out, htmlPage({ ...args, root: "" }));
     if (chrome) writeFileSync(out, htmlPage({ ...args, root: prerender(chrome, out) }));
     console.log("built", page.path);
@@ -426,14 +437,14 @@ function main() {
     .replace(/\{\{markSrc\}\}/g, "/mark.svg");
   const header = /<header[\s\S]*?<\/header>/.exec(parsed["Workspace.dc.html"].body)[0]
     .replace(' class="navlink on"', ' class="navlink"');
-  for (const [name, path] of [["imprint", "/imprint"], ["privacy", "/privacy"]]) {
+  for (const { name, path, description } of LEGAL) {
     const src = read(join(SRC, "legal", name + ".html"));
     const title = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(src)[1].replace(/<[^>]+>/g, "");
     const html = shell
       .replace("%LANG%", "en")
-      .replace("%HEAD%", analyticsTag)
+      .replace("%HEAD%", `<meta name="description" content="${description}">\n` + analyticsTag)
       .replace(/%TITLE%/g, title + " · Based Notes")
-      .replace("%CANONICAL%", SITE + path)
+      .replace("%CANONICAL%", pageUrl(path))
       .replace("%CSS%", cssHref)
       .replace("%HEADER%", header)
       .replace("%MAIN%", src)
@@ -456,7 +467,7 @@ function main() {
       .replace("%LANG%", "en")
       .replace("%HEAD%", head + "\n" + analyticsTag)
       .replace(/%TITLE%/g, info.title)
-      .replace("%CANONICAL%", SITE + info.path)
+      .replace("%CANONICAL%", pageUrl(info.path))
       .replace("%CSS%", cssHref)
       .replace("%HEADER%", header)
       .replace("%MAIN%", src)
@@ -469,7 +480,7 @@ function main() {
   const urls = PAGES.map((p) => p.path).concat(INFO.filter((i) => i.index).map((i) => i.path), ["/imprint", "/privacy"]);
   writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join("\n")}
+${urls.map((u) => `  <url><loc>${pageUrl(u)}</loc></url>`).join("\n")}
 </urlset>
 `);
   writeFileSync(join(OUT, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
