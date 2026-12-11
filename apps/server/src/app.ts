@@ -13,9 +13,10 @@ import { createLogger, type Logger } from "./log.js";
 import { createMcpServer, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
-import type { AgentRunnerOptions, CodingSessions, PtyFactory } from "@based/brain";
+import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import type { MailApi } from "@based/brain/mail";
+import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import type { ServerProviderStatus } from "./agent-engine.js";
@@ -77,7 +78,7 @@ export interface AppOptions extends SyncServiceOptions {
   scheduleEvery?: number | false;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
-  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
   /** BSD-231 Teil 3c: whisper.cpp für POST /local/transcribe (Meeting Notes); ohne: keine Route. */
@@ -92,6 +93,8 @@ export interface AppOptions extends SyncServiceOptions {
    * und kürzere Takte; `false` = keine /mail/v1-Routen, der Dienst verbindet nie.
    */
   mail?: MailAppOptions | false | undefined;
+  /** Kalender mit Schreibrecht über CalDAV (iCloud …): Konten in `<db>.caldav.json`; `false` = keine Routen. */
+  caldav?: CalDavAccountsOptions | false | undefined;
 }
 
 export interface App {
@@ -104,6 +107,8 @@ export interface App {
   brain: BrainIndex;
   /** Mail: Konten, Abgleich, `mail.received` (docs/mail.md); erfüllt `MailApi`. */
   mail: MailService;
+  /** CalDAV-Konten (iCloud …) und ihre Werkzeuge. */
+  caldav: CalDavAccounts;
   /** Freigaben, Links, Veröffentlichen (docs/sharing.md). */
   share: ShareService;
   /** BSD-243: fällige Zeitpläne → Run-Records, auch ohne offene App. */
@@ -148,8 +153,9 @@ export function createApp(opts: AppOptions): App {
   share.onScopeChange = () => sync.wake();
   // Mail (docs/mail.md): vor dem Scheduler, damit Läufe auf dem Server die Mail-Werkzeuge bekommen.
   const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
+  const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
   const scheduler = new Scheduler(sync.store, { log, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
-    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail }) } : {}) });
+    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }) }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const agentProviders = opts.agentProviders?.(sync.store);
   if (opts.scheduleEvery !== false) scheduler.start();
@@ -314,6 +320,9 @@ export function createApp(opts: AppOptions): App {
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
+  // MARK: Kalender mit Schreibrecht (CalDAV)
+  if (opts.caldav !== false) registerCalDavRoutes(router, caldav);
+
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
     registerMailRoutes(router, mail);
@@ -456,6 +465,7 @@ export function createApp(opts: AppOptions): App {
     pages,
     brain,
     mail,
+    caldav,
     share,
     scheduler,
     collab,
