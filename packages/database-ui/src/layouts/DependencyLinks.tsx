@@ -7,8 +7,9 @@
 /** Ein Pfeil vom Ende der Aufgabe, auf die gewartet wird, zum Anfang der wartenden. `late`: sie endet erst danach. */
 export interface DependencyLink { key: string; d: string; head: string; late: boolean }
 
-export function DependencyLinks({ links, width, height }: { links: readonly DependencyLink[]; width: number; height: number }) {
-  if (links.length === 0) return null;
+/** `pending`: Weg einer Abhängigkeit, die gerade gezogen wird (vom Balken zum Zeiger). */
+export function DependencyLinks({ links, pending, width, height }: { links: readonly DependencyLink[]; pending?: string | undefined; width: number; height: number }) {
+  if (links.length === 0 && !pending) return null;
   return (
     <svg className="dbui-tl-links" width={width} height={height} aria-hidden data-testid="timeline-links">
       {links.map((l) => (
@@ -17,6 +18,7 @@ export function DependencyLinks({ links, width, height }: { links: readonly Depe
           <path d={l.head} className="head" />
         </g>
       ))}
+      {pending && <g className="dbui-tl-link pending"><path d={pending} fill="none" /></g>}
     </svg>
   );
 }

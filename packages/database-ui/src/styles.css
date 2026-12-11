@@ -590,6 +590,13 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-tl-bar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dbui-tl-bar.narrow { padding: 0; }
 .dbui-tl-bar.narrow .dbui-tl-bar-title { position: absolute; left: calc(100% + var(--space-2)); overflow: visible; color: var(--ink-2); }
+/* Punkt unter dem Balkenende: von hier zieht man eine Abhängigkeit auf einen anderen Balken (Fläche 14 px, Punkt 10 px). */
+.dbui-tl-connect { position: absolute; right: 0; top: calc(100% - var(--space-1)); width: calc(var(--space-3) + var(--space-half)); height: calc(var(--space-3) + var(--space-half)); cursor: crosshair; touch-action: none; opacity: 0; z-index: 2; }
+.dbui-tl-connect::after { content: ""; position: absolute; inset: var(--space-half); border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 var(--space-half) var(--bg); }
+.dbui-tl-bar:hover .dbui-tl-connect, .dbui-tl-bar:focus-visible .dbui-tl-connect, .dbui-tl-connect:hover { opacity: 1; }
+.dbui-tl-bar.link-target { box-shadow: 0 0 0 var(--space-half) var(--focus-ring); }
+.dbui-tl-link.pending { opacity: 1; }
+.dbui-tl-link.pending path { stroke-dasharray: 4 3; }
 .dbui-tl-handle { position: absolute; top: 0; bottom: 0; width: var(--space-2); cursor: ew-resize; touch-action: none; border-radius: var(--radius-sm); }
 .dbui-tl-handle.start { left: 0; }
 .dbui-tl-handle.end { right: 0; }
