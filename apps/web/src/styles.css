@@ -690,7 +690,8 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .shell-database.full { height: calc(100vh - var(--space-8) * 4); min-height: calc(var(--page-measure) / 2); }
 /* Tasten einer ganzen Datenbank: stehen unter der Ansicht; die Ansicht wird um ihre Höhe kürzer, damit die Leiste im
    Fenster bleibt und nichts überdeckt (die Tabelle rollt in sich). */
-.shell-database.full:has(+ .shell-database-keys) { height: calc(100vh - var(--space-8) * 4 - var(--control-sm) - var(--space-2) * 2); }
+/* 11.12.2026: dazu der Rand der Fläche (oben und unten je 12 px) – sonst lag die Leiste bei 1280 × 820 halb unter dem Rand. */
+.shell-database.full:has(+ .shell-database-keys) { height: calc(100vh - var(--space-8) * 4 - var(--control-sm) - var(--space-2) * 2 - var(--space-5)); }
 .shell-database-keys { padding-block: var(--space-2); }
 .shell-database.inline { margin-block: var(--space-2); }
 
