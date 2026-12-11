@@ -1,61 +1,61 @@
-success a65429c9f245f92d4bd220a86f2ff7858c9a0416
-  ✓  186 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (6.8s)
-  ✓  188 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (3.0s)
-  ✓  187 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (9.9s)
-  ✓  190 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (2.8s)
-  -  191 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
-  ✓  192 [webkit] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (11.8s)
-  ✓  189 [webkit] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (20.5s)
-  ✓  193 [webkit] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (3.0s)
-  ✓  195 [webkit] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (4.5s)
-  -  196 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light)
-  -  197 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark)
-  ✓  198 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (5.7s)
-  ✓  199 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (4.2s)
-  ✓  200 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (3.8s)
-  ✓  194 [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (23.1s)
-  ✓  201 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (3.7s)
-  ✓  202 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (5.0s)
-  ✓  203 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (7.3s)
-  ✓  205 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.2s)
-  ✓  206 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.1s)
-  ✓  204 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.3s)
-  ✓  207 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (6.5s)
-  ✓  208 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (3.6s)
-  ✓  210 [webkit] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (4.1s)
-  ✓  209 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (7.2s)
-  ✓  212 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (2.9s)
-  ✓  213 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (2.6s)
-  ✓  211 [webkit] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.4s)
-  ✓  215 [webkit] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (6.2s)
-  ✓  214 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (9.3s)
-  ✓  217 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (1.3s)
-  ✓  218 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.9s)
-  ✓  219 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.9s)
-  ✓  216 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (9.2s)
-  ✓  220 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.3s)
-  ✓  221 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (1.7s)
+failure 2a6a911c8cc4e29465aaa3760869dd3c3c718867
+  ✓  184 [webkit] › e2e/native-free.spec.ts:325:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (2.2s)
+  ✓  185 [webkit] › e2e/native-free.spec.ts:325:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (2.1s)
+  ✓  180 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (33.8s)
+  ✓  186 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (22.5s)
+  ✓  187 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (7.9s)
+  ✓  189 [webkit] › e2e/old-webkit-esc.spec.ts:31:1 › WebKit ohne :popover-open: Esc schließt den Side Peek ohne Fehler (5.5s)
+  ✓  190 [webkit] › e2e/old-webkit-esc.spec.ts:50:1 › WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne Fehler (2.1s)
+  ✓  188 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (11.6s)
+  ✓  192 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (5.7s)
+  -  193 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
+  ✓  191 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (9.6s)
+  ✓  195 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (5.6s)
+  ✓  194 [webkit] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (25.1s)
+  ✓  196 [webkit] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (23.2s)
+  ✓  198 [webkit] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (4.9s)
+  ✓  199 [webkit] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (4.3s)
+  -  200 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light)
+  -  201 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark)
+  ✓  202 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (11.6s)
+  ✓  197 [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (28.3s)
+  ✓  203 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (6.6s)
+  ✓  204 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (6.8s)
+  ✓  205 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (7.1s)
+  ✓  207 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (5.7s)
+  ✓  206 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (16.5s)
+  ✓  208 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (9.5s)
+  ✓  209 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (4.7s)
+  ✓  210 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.5s)
+  ✓  212 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (2.1s)
+  ✓  211 [webkit] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (6.1s)
+  ✓  214 [webkit] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (7.8s)
+  ✓  213 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (11.2s)
+  ✓  215 [webkit] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (9.1s)
+  ✓  216 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (11.5s)
+  ✓  217 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (4.2s)
+  ✓  219 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (6.0s)
+  ✓  218 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (13.9s)
+  ✓  221 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (2.0s)
+  ✓  220 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (12.0s)
 
 
-  1) [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen 
+  1) [webkit] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (light) 
 
-    Error: expect(received).toBeLessThan(expected)
+    Test timeout of 30000ms exceeded.
 
-    Expected: < 12
-    Received:   58
+    Error Context: test-results/kit-states-Zustands-Galeri-bed3c-zen-nur-Token-Farben-light--webkit/error-context.md
 
-      391 |     });
-      392 |     expect(look.bg).toBe(look.ink2);
-    > 393 |     expect(Math.abs(look.top - a.y)).toBeLessThan(12);
-          |                                      ^
-      394 |     if (SHOTS && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-editor-drag-${theme}.png` });
-      395 |     await page.mouse.up();
-      396 |     await expect.poll(() => editor(page).locator("[data-editable-id]").allInnerTexts()).toEqual(["Gamma", "Alpha", "Beta"]);
-        at /home/runner/work/Based/Based/apps/web/e2e/editor-polish.spec.ts:393:38
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error Context: test-results/editor-polish-Ziehen-Einfü-96a0c-eisterbild-mitten-im-Ziehen-webkit/error-context.md
+    Test timeout of 30000ms exceeded.
 
-  1 flaky
-    [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen 
+    Error Context: test-results/kit-states-Zustands-Galeri-bed3c-zen-nur-Token-Farben-light--webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (light) 
   25 skipped
-  194 passed (9.6m)
+  194 passed (14.2m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/3 --grep-invert @perf
