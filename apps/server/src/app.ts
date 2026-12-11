@@ -15,6 +15,7 @@ import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory } from "@based/brain";
 import { registerCalendarRoutes } from "./calendar-routes.js";
+import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { TerminalSockets } from "./terminal-ws.js";
 import { OwnerDevices } from "./devices.js";
@@ -81,6 +82,11 @@ export interface AppOptions extends SyncServiceOptions {
    * Embedder. Ohne Angaben gibt es die Routen, aber kein Modell (recall nutzt Wörter und Nachbarn).
    */
   brain?: Pick<BrainIndexOptions, "modelsDir" | "indexFile" | "embedder" | "runtime" | "fetch" | "threads" | "pauseMs"> | undefined;
+  /**
+   * Mail (docs/mail.md): IMAP/SMTP im Server, Zwischenspeicher `<db>.mail.sqlite`. Tests geben einen Transport (Attrappe)
+   * und kürzere Takte; `false` = keine /mail/v1-Routen, der Dienst verbindet nie.
+   */
+  mail?: MailAppOptions | false | undefined;
 }
 
 export interface App {
@@ -91,6 +97,8 @@ export interface App {
   pages: Pages;
   /** BSD-541: Vektor-Index für `recall` (läuft nur mit geladenem Modell). */
   brain: BrainIndex;
+  /** Mail: Konten, Abgleich, `mail.received` (docs/mail.md); erfüllt `MailApi`. */
+  mail: MailService;
   /** Freigaben, Links, Veröffentlichen (docs/sharing.md). */
   share: ShareService;
   /** BSD-243: fällige Zeitpläne → Run-Records, auch ohne offene App. */
@@ -298,6 +306,12 @@ export function createApp(opts: AppOptions): App {
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
+  // MARK: Mail (docs/mail.md)
+  const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
+  if (opts.mail !== false) {
+    registerMailRoutes(router, mail);
+    mail.start();
+  }
   void brain.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
 
@@ -428,6 +442,7 @@ export function createApp(opts: AppOptions): App {
     collectAssets,
     pages,
     brain,
+    mail,
     share,
     scheduler,
     collab,
@@ -469,6 +484,7 @@ export function createApp(opts: AppOptions): App {
       unobserveRequests();
       if (requestTimer) clearTimeout(requestTimer);
       brain.close();
+      await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
       pages.dispose();
       await collab.close();
       await new Promise<void>((resolve) => {

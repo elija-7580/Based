@@ -1,0 +1,405 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Mail: der Zwischenspeicher `<db>.mail.sqlite` – Konten, Ordner, Nachrichten (Kopf, Flags, Unterhaltung, auf Wunsch
+// Text/HTML/Angaben zu Anhängen). Eine abgeleitete Datei: nie im Sync, nie im Workspace, darf gelöscht werden (die
+// Mails liegen beim Anbieter; nur die Konten müsste man neu eintragen). Passwörter stehen verschlüsselt darin
+// (AES-256-GCM); der Schlüssel liegt in einer eigenen Datei `<db>.mail.key` (0600), damit eine Kopie der SQLite-Datei
+// allein kein Passwort verrät.
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import type { MailAccountState, MailAddress, MailAttachment, MailFolderRole, MailServerSettings } from "@based/brain/mail";
+import type { SqlDatabase, SqlRow, SqlValue } from "@based/sync";
+
+// MARK: Passwörter
+
+/** Verschlüsselt Passwörter mit einem Schlüssel aus einer Datei (oder, ohne Datei, nur für diesen Prozess). */
+export class MailVault {
+  private readonly key: Buffer;
+  constructor(keyFile?: string) {
+    if (keyFile && existsSync(keyFile)) {
+      const raw = readFileSync(keyFile);
+      if (raw.length !== 32) throw new Error("mail key file has the wrong length");
+      this.key = raw;
+    } else {
+      this.key = randomBytes(32);
+      if (keyFile) {
+        writeFileSync(keyFile, this.key, { mode: 0o600, flag: "wx" });
+        try { chmodSync(keyFile, 0o600); } catch { /* Windows */ }
+      }
+    }
+  }
+
+  /** `v1 | iv(12) | tag(16) | Geheimtext`; die Kontokennung ist mitgesichert (kein Vertauschen zwischen Konten). */
+  seal(accountId: string, secret: string): Uint8Array {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", this.key, iv);
+    cipher.setAAD(Buffer.from(accountId, "utf8"));
+    const body = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+    return Buffer.concat([Buffer.from([1]), iv, cipher.getAuthTag(), body]);
+  }
+
+  /** `undefined`, wenn der Schlüssel nicht (mehr) passt. */
+  open(accountId: string, sealed: Uint8Array): string | undefined {
+    try {
+      const b = Buffer.from(sealed);
+      if (b[0] !== 1 || b.length < 29) return undefined;
+      const decipher = createDecipheriv("aes-256-gcm", this.key, b.subarray(1, 13));
+      decipher.setAAD(Buffer.from(accountId, "utf8"));
+      decipher.setAuthTag(b.subarray(13, 29));
+      return Buffer.concat([decipher.update(b.subarray(29)), decipher.final()]).toString("utf8");
+    } catch {
+      return undefined;
+    }
+  }
+}
+
+// MARK: Zeilen
+
+export interface AccountRow {
+  id: string;
+  name: string;
+  senderName?: string | undefined;
+  email: string;
+  user: string;
+  imap: MailServerSettings;
+  smtp: MailServerSettings;
+  paused: boolean;
+  state: MailAccountState;
+  stateText?: string | undefined;
+  syncedAt?: number | undefined;
+  /** Der erste Abgleich ist durch – ab jetzt gibt es `mail.received`. */
+  firstSyncDone: boolean;
+}
+
+export interface FolderRow {
+  accountId: string;
+  path: string;
+  name: string;
+  role: MailFolderRole;
+  uidValidity: string;
+  unread: number;
+  total: number;
+  /** Wird abgeglichen (Rollen-Ordner immer, andere erst, wenn jemand hineinschaut). */
+  wanted: boolean;
+  syncedAt?: number | undefined;
+}
+
+export interface MessageBody {
+  text: string;
+  html?: string | undefined;
+  remoteImages: boolean;
+  bcc: MailAddress[];
+  replyTo: MailAddress[];
+  attachments: MailAttachment[];
+}
+
+export interface MessageRow {
+  id: string;
+  accountId: string;
+  folder: string;
+  uid: number;
+  threadId: string;
+  /** Message-ID der Mail (mit Klammern, klein). */
+  messageId?: string | undefined;
+  inReplyTo?: string | undefined;
+  references: string[];
+  from: MailAddress;
+  to: MailAddress[];
+  cc: MailAddress[];
+  subject: string;
+  snippet: string;
+  date: number;
+  unread: boolean;
+  flagged: boolean;
+  answered: boolean;
+  hasAttachments: boolean;
+  body?: MessageBody | undefined;
+}
+
+/** Kennung einer Nachricht: fest für (Konto, Ordner, UIDVALIDITY, UID) – nach einem Neuaufbau dieselbe. */
+export function messageIdFor(accountId: string, folder: string, uidValidity: string, uid: number): string {
+  return "m" + createHash("sha256").update([accountId, folder, uidValidity, String(uid)].join("\n")).digest("hex").slice(0, 24);
+}
+
+const str = (v: SqlValue | undefined): string => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
+const opt = (v: SqlValue | undefined): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
+const num = (v: SqlValue | undefined): number => (typeof v === "number" ? v : typeof v === "bigint" ? Number(v) : 0);
+const parse = <T>(v: SqlValue | undefined, fallback: T): T => {
+  if (typeof v !== "string" || !v) return fallback;
+  try { return JSON.parse(v) as T; } catch { return fallback; }
+};
+
+/** Suchtext einer Nachricht: klein geschrieben, Absender + Empfänger + Betreff + Vorschau (+ Text, wenn geladen). */
+export function searchText(m: Pick<MessageRow, "from" | "to" | "subject" | "snippet">, text?: string): string {
+  return [m.from.name ?? "", m.from.address, ...m.to.map((a) => `${a.name ?? ""} ${a.address}`), m.subject, m.snippet, (text ?? "").slice(0, 20_000)].join("\n").toLowerCase();
+}
+
+const MESSAGE_COLUMNS = "id, account_id, folder, uid, thread_id, message_id, in_reply_to, refs, sender, recipients, cc, subject, snippet, date, unread, flagged, answered, has_attachments";
+
+export interface ThreadFilter {
+  /** (Konto, Ordner)-Paare, in denen gesucht wird. */
+  folders: readonly { accountId: string; path: string }[];
+  terms?: readonly string[] | undefined;
+  unread?: boolean | undefined;
+  flagged?: boolean | undefined;
+  before?: number | undefined;
+  limit: number;
+}
+
+export class MailStore {
+  constructor(readonly db: SqlDatabase) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS mail_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS mail_accounts (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, sender_name TEXT, email TEXT NOT NULL, user TEXT NOT NULL, password BLOB NOT NULL,
+        imap_host TEXT NOT NULL, imap_port INTEGER NOT NULL, imap_secure INTEGER NOT NULL,
+        smtp_host TEXT NOT NULL, smtp_port INTEGER NOT NULL, smtp_secure INTEGER NOT NULL,
+        paused INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'connecting', state_text TEXT, synced_at REAL,
+        first_sync_done INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
+      CREATE TABLE IF NOT EXISTS mail_folders (
+        account_id TEXT NOT NULL, path TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, uid_validity TEXT NOT NULL DEFAULT '',
+        unread INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, wanted INTEGER NOT NULL DEFAULT 0, synced_at REAL,
+        PRIMARY KEY (account_id, path));
+      CREATE TABLE IF NOT EXISTS mail_messages (
+        id TEXT PRIMARY KEY, account_id TEXT NOT NULL, folder TEXT NOT NULL, uid INTEGER NOT NULL, thread_id TEXT NOT NULL,
+        message_id TEXT, in_reply_to TEXT, refs TEXT, sender TEXT NOT NULL, recipients TEXT NOT NULL, cc TEXT NOT NULL,
+        subject TEXT NOT NULL, snippet TEXT NOT NULL, date REAL NOT NULL, unread INTEGER NOT NULL, flagged INTEGER NOT NULL,
+        answered INTEGER NOT NULL, has_attachments INTEGER NOT NULL, search TEXT NOT NULL DEFAULT '',
+        body_at REAL, body_text TEXT, body_html TEXT, body_meta TEXT,
+        UNIQUE (account_id, folder, uid));
+      CREATE INDEX IF NOT EXISTS mail_messages_thread ON mail_messages (thread_id, date);
+      CREATE INDEX IF NOT EXISTS mail_messages_folder ON mail_messages (account_id, folder, date);
+      CREATE INDEX IF NOT EXISTS mail_messages_mid ON mail_messages (account_id, message_id);
+    `);
+  }
+
+  /** Mehrere Schreibzugriffe als einer (schneller, und ein Abbruch lässt nichts Halbes zurück). */
+  transaction<T>(f: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const r = f();
+      this.db.exec("COMMIT");
+      return r;
+    } catch (e) {
+      try { this.db.exec("ROLLBACK"); } catch { /* schon zurückgerollt */ }
+      throw e;
+    }
+  }
+
+  // MARK: Meta
+
+  meta(key: string): string | undefined {
+    return opt(this.db.all("SELECT value FROM mail_meta WHERE key = ?", [key])[0]?.value);
+  }
+  setMeta(key: string, value: string) {
+    this.db.run("INSERT OR REPLACE INTO mail_meta(key, value) VALUES(?, ?)", [key, value]);
+  }
+
+  // MARK: Konten
+
+  private account(r: SqlRow): AccountRow {
+    return {
+      id: str(r.id), name: str(r.name), senderName: opt(r.sender_name), email: str(r.email), user: str(r.user),
+      imap: { host: str(r.imap_host), port: num(r.imap_port), secure: num(r.imap_secure) === 1 },
+      smtp: { host: str(r.smtp_host), port: num(r.smtp_port), secure: num(r.smtp_secure) === 1 },
+      paused: num(r.paused) === 1, state: (str(r.state) || "connecting") as MailAccountState, stateText: opt(r.state_text),
+      syncedAt: r.synced_at === null || r.synced_at === undefined ? undefined : num(r.synced_at), firstSyncDone: num(r.first_sync_done) === 1,
+    };
+  }
+  accounts(): AccountRow[] {
+    return this.db.all("SELECT * FROM mail_accounts ORDER BY created, id").map((r) => this.account(r));
+  }
+  getAccount(id: string): AccountRow | undefined {
+    const r = this.db.all("SELECT * FROM mail_accounts WHERE id = ?", [id])[0];
+    return r ? this.account(r) : undefined;
+  }
+  sealedPassword(id: string): Uint8Array | undefined {
+    const v = this.db.all("SELECT password FROM mail_accounts WHERE id = ?", [id])[0]?.password;
+    return v instanceof Uint8Array ? v : undefined;
+  }
+  saveAccount(a: AccountRow, sealedPassword?: Uint8Array) {
+    const exists = this.db.all("SELECT 1 AS x FROM mail_accounts WHERE id = ?", [a.id]).length > 0;
+    if (!exists) {
+      if (!sealedPassword) throw new Error("a new mail account needs a password");
+      this.db.run("INSERT INTO mail_accounts(id, name, email, user, password, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure, created) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [a.id, a.name, a.email, a.user, sealedPassword, a.imap.host, a.imap.port, a.imap.secure ? 1 : 0, a.smtp.host, a.smtp.port, a.smtp.secure ? 1 : 0, Date.now()]);
+    }
+    this.db.run(
+      "UPDATE mail_accounts SET name = ?, sender_name = ?, user = ?, imap_host = ?, imap_port = ?, imap_secure = ?, smtp_host = ?, smtp_port = ?, smtp_secure = ?, paused = ?, state = ?, state_text = ?, synced_at = ?, first_sync_done = ? WHERE id = ?",
+      [a.name, a.senderName ?? null, a.user, a.imap.host, a.imap.port, a.imap.secure ? 1 : 0, a.smtp.host, a.smtp.port, a.smtp.secure ? 1 : 0, a.paused ? 1 : 0, a.state, a.stateText ?? null, a.syncedAt ?? null, a.firstSyncDone ? 1 : 0, a.id],
+    );
+    if (exists && sealedPassword) this.db.run("UPDATE mail_accounts SET password = ? WHERE id = ?", [sealedPassword, a.id]);
+  }
+  /** Konto mit allem, was dazu zwischengespeichert ist. */
+  removeAccount(id: string) {
+    this.transaction(() => {
+      this.db.run("DELETE FROM mail_messages WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_folders WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_accounts WHERE id = ?", [id]);
+    });
+  }
+
+  // MARK: Ordner
+
+  private folder(r: SqlRow): FolderRow {
+    return {
+      accountId: str(r.account_id), path: str(r.path), name: str(r.name), role: (str(r.role) || "other") as MailFolderRole, uidValidity: str(r.uid_validity),
+      unread: num(r.unread), total: num(r.total), wanted: num(r.wanted) === 1, syncedAt: r.synced_at === null || r.synced_at === undefined ? undefined : num(r.synced_at),
+    };
+  }
+  folders(accountId?: string): FolderRow[] {
+    const rows = accountId === undefined ? this.db.all("SELECT * FROM mail_folders ORDER BY account_id, path") : this.db.all("SELECT * FROM mail_folders WHERE account_id = ? ORDER BY path", [accountId]);
+    return rows.map((r) => this.folder(r));
+  }
+  getFolder(accountId: string, path: string): FolderRow | undefined {
+    const r = this.db.all("SELECT * FROM mail_folders WHERE account_id = ? AND path = ?", [accountId, path])[0];
+    return r ? this.folder(r) : undefined;
+  }
+  folderByRole(accountId: string, role: MailFolderRole): FolderRow | undefined {
+    const r = this.db.all("SELECT * FROM mail_folders WHERE account_id = ? AND role = ? ORDER BY length(path), path LIMIT 1", [accountId, role])[0];
+    return r ? this.folder(r) : undefined;
+  }
+  saveFolder(f: FolderRow) {
+    this.db.run("INSERT OR REPLACE INTO mail_folders(account_id, path, name, role, uid_validity, unread, total, wanted, synced_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [f.accountId, f.path, f.name, f.role, f.uidValidity, f.unread, f.total, f.wanted ? 1 : 0, f.syncedAt ?? null]);
+  }
+  removeFolder(accountId: string, path: string) {
+    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ?", [accountId, path]);
+    this.db.run("DELETE FROM mail_folders WHERE account_id = ? AND path = ?", [accountId, path]);
+  }
+  adjustUnread(accountId: string, path: string, delta: number) {
+    if (delta !== 0) this.db.run("UPDATE mail_folders SET unread = max(0, unread + ?) WHERE account_id = ? AND path = ?", [delta, accountId, path]);
+  }
+  /** Ungelesene im Posteingang je Konto. */
+  inboxUnread(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const r of this.db.all("SELECT account_id, SUM(unread) AS n FROM mail_folders WHERE role = 'inbox' GROUP BY account_id")) out.set(str(r.account_id), num(r.n));
+    return out;
+  }
+
+  // MARK: Nachrichten
+
+  private message(r: SqlRow): MessageRow {
+    return {
+      id: str(r.id), accountId: str(r.account_id), folder: str(r.folder), uid: num(r.uid), threadId: str(r.thread_id),
+      messageId: opt(r.message_id), inReplyTo: opt(r.in_reply_to), references: parse<string[]>(r.refs, []),
+      from: parse<MailAddress>(r.sender, { address: "" }), to: parse<MailAddress[]>(r.recipients, []), cc: parse<MailAddress[]>(r.cc, []),
+      subject: str(r.subject), snippet: str(r.snippet), date: num(r.date),
+      unread: num(r.unread) === 1, flagged: num(r.flagged) === 1, answered: num(r.answered) === 1, hasAttachments: num(r.has_attachments) === 1,
+    };
+  }
+  private withBody(r: SqlRow): MessageRow {
+    const m = this.message(r);
+    if (r.body_at !== null && r.body_at !== undefined) {
+      const meta = parse<Omit<MessageBody, "text" | "html">>(r.body_meta, { remoteImages: false, bcc: [], replyTo: [], attachments: [] });
+      m.body = { text: str(r.body_text), html: opt(r.body_html), ...meta };
+    }
+    return m;
+  }
+
+  /** Mit Inhalt, wenn er zwischengespeichert ist. */
+  getMessage(id: string): MessageRow | undefined {
+    const r = this.db.all("SELECT * FROM mail_messages WHERE id = ?", [id])[0];
+    return r ? this.withBody(r) : undefined;
+  }
+  /** Ohne Inhalt; unbekannte Kennungen fehlen einfach. */
+  getMessages(ids: readonly string[]): MessageRow[] {
+    const out: MessageRow[] = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const part = ids.slice(i, i + 200);
+      out.push(...this.db.all(`SELECT ${MESSAGE_COLUMNS} FROM mail_messages WHERE id IN (${part.map(() => "?").join(", ")})`, [...part]).map((r) => this.message(r)));
+    }
+    return out;
+  }
+  /** UID → (Kennung, Flags) eines Ordners, für den Abgleich. */
+  folderIndex(accountId: string, folder: string): Map<number, { id: string; unread: boolean; flagged: boolean; answered: boolean }> {
+    const out = new Map<number, { id: string; unread: boolean; flagged: boolean; answered: boolean }>();
+    for (const r of this.db.all("SELECT id, uid, unread, flagged, answered FROM mail_messages WHERE account_id = ? AND folder = ?", [accountId, folder]))
+      out.set(num(r.uid), { id: str(r.id), unread: num(r.unread) === 1, flagged: num(r.flagged) === 1, answered: num(r.answered) === 1 });
+    return out;
+  }
+  /** Unterhaltung einer schon bekannten Mail mit dieser Message-ID (im selben Konto). */
+  threadOfMessageId(accountId: string, messageId: string): string | undefined {
+    return opt(this.db.all("SELECT thread_id FROM mail_messages WHERE account_id = ? AND message_id = ? LIMIT 1", [accountId, messageId.toLowerCase()])[0]?.thread_id);
+  }
+  /** Neu anlegen oder Kopf und Flags auffrischen; ein zwischengespeicherter Inhalt bleibt. */
+  upsertMessage(m: MessageRow) {
+    this.db.run(
+      `INSERT INTO mail_messages(${MESSAGE_COLUMNS}, search) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET thread_id = excluded.thread_id, unread = excluded.unread, flagged = excluded.flagged, answered = excluded.answered`,
+      [m.id, m.accountId, m.folder, m.uid, m.threadId, m.messageId?.toLowerCase() ?? null, m.inReplyTo ?? null, JSON.stringify(m.references), JSON.stringify(m.from), JSON.stringify(m.to), JSON.stringify(m.cc),
+        m.subject, m.snippet, m.date, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.answered ? 1 : 0, m.hasAttachments ? 1 : 0, searchText(m)],
+    );
+    if (m.body) this.saveBody(m, m.body);
+  }
+  setFlags(id: string, flags: { unread?: boolean | undefined; flagged?: boolean | undefined; answered?: boolean | undefined }) {
+    const sets: string[] = [], values: SqlValue[] = [];
+    for (const k of ["unread", "flagged", "answered"] as const) if (flags[k] !== undefined) { sets.push(`${k} = ?`); values.push(flags[k] ? 1 : 0); }
+    if (sets.length > 0) this.db.run(`UPDATE mail_messages SET ${sets.join(", ")} WHERE id = ?`, [...values, id]);
+  }
+  deleteMessages(ids: readonly string[]) {
+    for (let i = 0; i < ids.length; i += 200) {
+      const part = ids.slice(i, i + 200);
+      this.db.run(`DELETE FROM mail_messages WHERE id IN (${part.map(() => "?").join(", ")})`, [...part]);
+    }
+  }
+  deleteFolderMessages(accountId: string, folder: string) {
+    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ?", [accountId, folder]);
+  }
+  /** Inhalt ablegen; die Vorschau und der Suchtext kommen dann aus dem ganzen Text. */
+  saveBody(m: Pick<MessageRow, "id" | "from" | "to" | "subject">, body: MessageBody, snippet?: string) {
+    const { text, html, ...meta } = body;
+    const row = this.db.all("SELECT snippet FROM mail_messages WHERE id = ?", [m.id])[0];
+    if (!row) return;
+    const shown = snippet || str(row.snippet);
+    this.db.run("UPDATE mail_messages SET body_at = ?, body_text = ?, body_html = ?, body_meta = ?, snippet = ?, search = ?, has_attachments = ? WHERE id = ?",
+      [Date.now(), text, html ?? null, JSON.stringify(meta), shown, searchText({ ...m, snippet: shown }, text), meta.attachments.some((a) => !a.inline) ? 1 : 0, m.id]);
+  }
+  /** Nur die Inhalte der `keep` neuesten Nachrichten eines Kontos behalten. Gibt zurück, wie viele geleert wurden. */
+  trimBodies(accountId: string, keep: number): number {
+    const edge = this.db.all("SELECT date FROM mail_messages WHERE account_id = ? AND body_at IS NOT NULL ORDER BY date DESC LIMIT 1 OFFSET ?", [accountId, keep])[0];
+    if (!edge) return 0;
+    const n = num(this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ? AND body_at IS NOT NULL AND date <= ?", [accountId, num(edge.date)])[0]?.n);
+    this.db.run("UPDATE mail_messages SET body_at = NULL, body_text = NULL, body_html = NULL, body_meta = NULL WHERE account_id = ? AND body_at IS NOT NULL AND date <= ?", [accountId, num(edge.date)]);
+    return n;
+  }
+  /** Nur die `keep` neuesten Nachrichten eines Ordners behalten. */
+  trimFolder(accountId: string, folder: string, keep: number): number {
+    const edge = this.db.all("SELECT uid FROM mail_messages WHERE account_id = ? AND folder = ? ORDER BY uid DESC LIMIT 1 OFFSET ?", [accountId, folder, keep])[0];
+    if (!edge) return 0;
+    const n = num(this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ?", [accountId, folder, num(edge.uid)])[0]?.n);
+    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ?", [accountId, folder, num(edge.uid)]);
+    return n;
+  }
+  countMessages(accountId?: string): number {
+    return num((accountId === undefined ? this.db.all("SELECT COUNT(*) AS n FROM mail_messages") : this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ?", [accountId]))[0]?.n);
+  }
+
+  // MARK: Unterhaltungen
+
+  /** Unterhaltungen in den Ordnern, neueste zuerst: je Unterhaltung ihre Nachrichten dort, älteste zuerst. Eine mehr als `limit`, wenn es weitere gibt. */
+  threads(filter: ThreadFilter): MessageRow[][] {
+    if (filter.folders.length === 0) return [];
+    const where = "(" + filter.folders.map(() => "(account_id = ? AND folder = ?)").join(" OR ") + ")";
+    const scope: SqlValue[] = filter.folders.flatMap((f) => [f.accountId, f.path]);
+    const having: string[] = [], hv: SqlValue[] = [];
+    // Eine Unterhaltung passt, wenn eine ihrer Nachrichten im Ordner passt.
+    if (filter.unread) having.push("SUM(unread) > 0");
+    if (filter.flagged) having.push("SUM(flagged) > 0");
+    if (filter.terms?.length) {
+      having.push("SUM(CASE WHEN " + filter.terms.map(() => "instr(search, ?) > 0").join(" AND ") + " THEN 1 ELSE 0 END) > 0");
+      hv.push(...filter.terms.map((t) => t.toLowerCase()));
+    }
+    if (filter.before !== undefined) { having.push("MAX(date) < ?"); hv.push(filter.before); }
+    const heads = this.db.all(
+      `SELECT thread_id, MAX(date) AS newest FROM mail_messages WHERE ${where} GROUP BY thread_id ${having.length ? "HAVING " + having.join(" AND ") : ""} ORDER BY newest DESC, thread_id LIMIT ?`,
+      [...scope, ...hv, filter.limit + 1],
+    );
+    return heads.map((h) => this.db.all(`SELECT ${MESSAGE_COLUMNS} FROM mail_messages WHERE thread_id = ? AND ${where} ORDER BY date, uid`, [str(h.thread_id), ...scope]).map((r) => this.message(r)));
+  }
+  /** Alle Nachrichten einer Unterhaltung in allen Ordnern, älteste zuerst, mit Inhalt (soweit gespeichert). */
+  threadMessages(threadId: string): MessageRow[] {
+    return this.db.all("SELECT * FROM mail_messages WHERE thread_id = ? ORDER BY date, uid", [threadId]).map((r) => this.withBody(r));
+  }
+}

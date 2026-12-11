@@ -7,7 +7,7 @@
 // Die Tasten selbst verarbeiten weiterhin die Stellen, an denen sie gelten (shortcuts.ts für die App, der
 // Block-Editor, die Datenbank-Tabelle, die Seitenleiste). Wer dort eine Taste ändert, ändert sie auch hier.
 
-export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu";
+export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "mail" | "menu";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -124,6 +124,20 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "table.down", label: "Cell below", keys: "Enter", scope: "table", group: "Simple table", hud: true },
   { id: "table.leave", label: "Select the table", keys: "Escape", scope: "table", group: "Simple table", hud: true },
 
+  // MARK: Mail (apps/web/src/mail/MailScreen.tsx)
+  { id: "mail.move", label: "Next or previous conversation", keys: "J / K", scope: "mail", group: "Mail", hud: true },
+  { id: "mail.open", label: "Open the conversation", keys: "Enter / O", scope: "mail", group: "Mail", hud: true },
+  { id: "mail.archive", label: "Archive", keys: "E", scope: "mail", group: "Mail", hud: true },
+  { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "mail", group: "Mail", hud: true },
+  { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "mail", group: "Mail", hud: true },
+  { id: "mail.flag", label: "Flag", keys: "S", scope: "mail", group: "Mail" },
+  { id: "mail.reply", label: "Reply, reply all, forward", keys: "R / A / F", scope: "mail", group: "Mail", hud: true },
+  { id: "mail.compose", label: "New message", keys: "C", scope: "mail", group: "Mail" },
+  { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "mail", group: "Mail" },
+  { id: "mail.search", label: "Search mail", keys: "/", scope: "mail", group: "Mail" },
+  { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "mail", group: "Mail" },
+  { id: "mail.back", label: "Back to the list", keys: "Escape", scope: "mail", group: "Mail" },
+
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
@@ -132,7 +146,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Mail", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
@@ -160,12 +174,13 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
+  if (el.closest("[data-testid=mail-screen]")) return "mail";
   return "global";
 }
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
   global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
-  database: "In a database table", table: "In a table", menu: "In menus and dialogs",
+  database: "In a database table", table: "In a table", mail: "In Mail", menu: "In menus and dialogs",
 };
 
 /** Kurzanzeige: die wichtigsten Tasten der Stelle, dazu (außer in Menüs) die wichtigsten von überall. */

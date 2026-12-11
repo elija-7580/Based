@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { describe, expect, it } from "vitest";
+import { fileSize, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
+
+const frame = { images: false, ink: "black", muted: "gray", bg: "white", line: "silver", font: "system-ui", dark: false };
+
+describe("Mail anzeigen", () => {
+  it("trennt das Zitat am Ende ab, samt „On … wrote:“", () => {
+    const text = "I'm in.\n\nOn Tue, 8 Dec 2026 at 09:12, Mara <mara@x.example> wrote:\n> Hi all,\n>\n> I booked the house.\n";
+    expect(splitQuoted(text)).toEqual({ body: "I'm in.", quoted: "On Tue, 8 Dec 2026 at 09:12, Mara <mara@x.example> wrote:\n> Hi all,\n>\n> I booked the house." });
+    // Gmail bricht die Zeile vor „wrote:“ um
+    expect(splitQuoted("Yes.\n\nOn Tue, 8 Dec 2026 at 09:12, Mara Lindqvist\n<mara@x.example> wrote:\n> Hi").body).toBe("Yes.");
+    expect(splitQuoted("Sure.\n\n-----Original Message-----\nFrom: A\nSubject: B\n\nOld text")).toEqual({ body: "Sure.", quoted: "-----Original Message-----\nFrom: A\nSubject: B\n\nOld text" });
+  });
+
+  it("lässt Zitate mitten im Text und Mails ohne eigenen Text ganz", () => {
+    const inline = "> Shall we meet at ten?\nTen works.\n> And bring the slides?\nWill do.";
+    expect(splitQuoted(inline)).toEqual({ body: inline, quoted: "" });
+    expect(splitQuoted("> only a quote\n> nothing else")).toEqual({ body: "> only a quote\n> nothing else", quoted: "" });
+    expect(splitQuoted("Plain text.\n")).toEqual({ body: "Plain text.", quoted: "" });
+  });
+
+  it("findet Links und Adressen, ohne das Satzzeichen dahinter", () => {
+    expect(linkParts("See https://x.example/a?b=1, or write to ann@x.example.")).toEqual([
+      { text: "See " }, { text: "https://x.example/a?b=1", href: "https://x.example/a?b=1" }, { text: ", or write to " }, { text: "ann@x.example", href: "mailto:ann@x.example" }, { text: "." },
+    ]);
+    expect(linkParts("(https://en.wikipedia.org/wiki/Mail_(armour))")[1]).toEqual({ text: "https://en.wikipedia.org/wiki/Mail_(armour)", href: "https://en.wikipedia.org/wiki/Mail_(armour)" });
+    expect(linkParts("javascript:alert(1) ftp://x.example")).toEqual([{ text: "javascript:alert(1) ftp://x.example" }]);
+  });
+
+  it("zeigt die Original-Formatierung nur zuerst, wenn der Text die Mail schlecht wiedergibt", () => {
+    expect(prefersHtml({ text: "Hello Ann, a normal mail with enough words to read.", html: "<p>Hello <b>Ann</b>, a normal mail with enough words to read.</p>" })).toBe(false);
+    expect(prefersHtml({ text: "Hello Ann, no HTML at all." })).toBe(false);
+    expect(prefersHtml({ text: "", html: "<img src=\"data:image/png;base64,AA\">" })).toBe(true);
+    expect(prefersHtml({ text: "View https://n.example/1?u=1\nMore https://n.example/2?u=1\nUnsubscribe https://n.example/3", html: "<p>…</p>" })).toBe(true);
+    expect(prefersHtml({ text: "A newsletter with words that read fine as plain text, honestly.", html: "<table><tr><td><table><tr><td><img src=a><img src=b></td></tr></table></td></tr></table>" })).toBe(true);
+    expect(prefersHtml({ text: "<div style=\"x\">left over markup</div> in what should be plain text", html: "<div>x</div>" })).toBe(true);
+  });
+
+  it("baut das Dokument für den Rahmen: strenge CSP, Bilder erst nach Erlaubnis, Links in neuem Fenster", () => {
+    const html = "<p>Hi</p><img alt=\"Logo\" src=\"https://t.example/p.gif\"><img src='data:image/png;base64,AA'>";
+    const closed = mailDocument(html, frame);
+    expect(closed).toContain("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">");
+    expect(closed).toContain("<base target=\"_blank\">");
+    expect(closed).not.toContain(" src=\"https://t.example/p.gif\"");
+    expect(closed).toContain("data-blocked-src=\"https://t.example/p.gif\"");
+    expect(closed).toContain("src='data:image/png;base64,AA'");
+    expect(closed.indexOf("Content-Security-Policy")).toBeLessThan(closed.indexOf("<p>Hi</p>"));
+    const open = mailDocument(html, { ...frame, images: true });
+    expect(open).toContain("img-src data: https:;");
+    expect(open).toContain(" src=\"https://t.example/p.gif\"");
+    expect(open).not.toContain("script-src");
+  });
+
+  it("Mails mit eigenen Farben stehen auf hellem Papier, schlichte in den Farben der App", () => {
+    expect(hasOwnColors("<p style=\"color: #222\">x</p>")).toBe(true);
+    expect(hasOwnColors("<table bgcolor=\"#fff\">")).toBe(true);
+    expect(hasOwnColors("<p>The colour of the sky</p>")).toBe(false);
+    expect(mailDocument("<p style=\"color:#222\">x</p>", { ...frame, dark: true, bg: "black", ink: "white" })).toContain("color-scheme:light}body{background:Canvas;color:CanvasText}");
+    const themed = mailDocument("<p>x</p>", { ...frame, dark: true, bg: "black", ink: "white; } body { display:none" });
+    expect(themed).toContain("color-scheme:dark}body{background:black;color:white  body  display:none}");
+  });
+
+  it("Zeit, Absender, Empfänger und Größe in Kurzform", () => {
+    const now = new Date(2026, 11, 11, 15, 0);
+    expect(listTime(new Date(2026, 11, 11, 9, 5).getTime(), now)).toBe("09:05");
+    expect(listTime(new Date(2026, 11, 3, 9, 5).getTime(), now)).toBe("Dec 3");
+    expect(listTime(new Date(2025, 1, 12, 9, 5).getTime(), now)).toBe("Feb 12, 2025");
+    const self = new Set(["ann@x.example"]);
+    const a = (name: string) => ({ name, address: `${name.toLowerCase()}@x.example` });
+    expect(senderLine([a("Mara"), a("Ann"), a("Tom")], self)).toBe("Mara, me, Tom");
+    expect(senderLine([a("Mara"), a("Tom"), a("Lena"), a("Ann"), a("Priya")], self)).toBe("Mara … me, Priya");
+    expect(senderLine([], self)).toBe("(no sender)");
+    expect(recipientLine([a("Ann")], [], self)).toBe("to me");
+    expect(recipientLine([a("Ann"), a("Tom")], [a("Lena"), a("Mara")], self)).toBe("to me, Tom and 2 more");
+    expect([fileSize(512), fileSize(482_113), fileSize(1_932_004), fileSize(25_000_000)]).toEqual(["512 B", "482 KB", "1.9 MB", "25 MB"]);
+  });
+});

@@ -7,7 +7,7 @@ import { compactionChanged, compactionNotice, ContextBudget } from "./context.js
 import type { ChatEvent } from "./events.js";
 import { AbortError, isAbort, isTruncated, type AIProvider, type AIResponse, type ChatMessage, type ToolCall, type ToolSpec } from "./messages.js";
 import { estimateCost } from "./pricing.js";
-import { alwaysAsks } from "./agents/permissions.js";
+import { alwaysAsks, mustAsk } from "./agents/permissions.js";
 import { unwrap } from "./tools/gateway.js";
 
 // MARK: Schnittstellen
@@ -127,7 +127,8 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   // BSD-403 (Swift `alwaysAsks`): endgültig löschen, Inbox beantworten, nach außen senden, Shell ohne Sandbox – auch
   // in „Work freely“ nur mit ausdrücklicher allow-Regel ohne Rückfrage.
   const always = verdict === undefined && policy.mode === "free" && host.isWrite(call.name) && alwaysAsks({ tool: call.name }) !== undefined;
-  const needsAsk = always || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
+  // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
+  const needsAsk = always || mustAsk(call.name) !== undefined || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
   if (needsAsk) {
     if (!policy.approve) return { text: "This action needs the user's approval, and nobody can be asked right now.", isError: true };
     emit({ type: "permissionRequest", id: call.id, name: call.name });

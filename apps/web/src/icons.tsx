@@ -68,6 +68,16 @@ const P = {
   // Aufgaben: Kreis mit Haken (eigener Bereich in der Leiste)
   tasks: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM8.5 12.3l2.4 2.4 4.6-4.9",
   lock: "M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-6A1.5 1.5 0 0 1 5.5 11z",
+  // Mail (Elija 11.12.2026): Umschlag, Büroklammer, Fahne, Archivkasten, Antworten/Allen antworten/Weiterleiten, Ordner, Laden
+  mail: "M5.5 5.5h13A1.5 1.5 0 0 1 20 7v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17V7a1.5 1.5 0 0 1 1.5-1.5zM4.5 7.5 12 13l7.5-5.5",
+  attach: "M19 11.5l-6.8 6.8a4.2 4.2 0 0 1-6-6L13 5.5a2.8 2.8 0 0 1 4 4l-6.8 6.8a1.4 1.4 0 0 1-2-2l6.3-6.3",
+  flag: "M6 20.5V4.5M6 5h11l-2.5 4 2.5 4H6",
+  archive: "M4.5 5h15a1 1 0 0 1 1 1v2.5h-17V6a1 1 0 0 1 1-1zM5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4",
+  reply: "M10 6l-5 5 5 5M5 11h8a6 6 0 0 1 6 6v1.5",
+  replyAll: "M8.5 6.5l-4.5 4.5 4.5 4.5M13.5 6.5 9 11l4.5 4.5M9 11h5.5a5.5 5.5 0 0 1 5.5 5.5v2",
+  forwardMail: "M14 6l5 5-5 5M19 11h-8a6 6 0 0 0-6 6v1.5",
+  folder: "M4 7.5A1.5 1.5 0 0 1 5.5 6h4l2 2.5h7A1.5 1.5 0 0 1 20 10v7.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z",
+  download: "M12 4v11M8 11.5l4 4 4-4M5 19.5h14",
 } as const;
 
 export type IconName = keyof typeof P;
