@@ -139,8 +139,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(agents.getByRole("listitem")).toHaveCount(2);
     await expect(page.getByTestId("team-work").getByRole("listitem", { name: "Draft the launch post from the notes." })).toContainText("Removed agent");
 
-    // Neuladen: alles ist noch da
-    await page.reload();
-    await expect(page.getByTestId("team-count")).toHaveText("2 agents · 1 squad", { timeout: 10_000 });
+    // Neuladen: alles ist noch da (WebKit behält den Workspace nur in einem dauerhaften Profil, siehe home.spec.ts)
+    if (browserName !== "webkit") {
+      await page.reload();
+      await expect(page.getByTestId("team-count")).toHaveText("2 agents · 1 squad", { timeout: 10_000 });
+    }
   });
 }
