@@ -174,9 +174,11 @@ for (const theme of ["light", "dark"] as const) {
       (globalThis as unknown as { __based: { calendarICS?: (u: string) => Promise<string> } }).__based.calendarICS = async () => work;
     });
     const settings = page.getByTestId("settings-page");
-    await settings.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
-    await settings.getByRole("button", { name: "Connect calendar" }).click();
-    await expect(settings.getByText("Work").first()).toBeVisible();
+    await settings.getByRole("button", { name: "Connect Google Calendar" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
+    await dialog.getByRole("button", { name: "Connect calendar" }).click();
+    await expect(page.getByTestId("connections-message")).toContainText("Connected Work");
     await customers(page, { op: "createContact", name: "Jane Doe", email: "jane@acme.com" });
     await page.evaluate(() => { location.hash = "customers-sales"; });
     await expect(list(page)).toHaveAttribute("data-loaded", "");
