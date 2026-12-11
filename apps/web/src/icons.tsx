@@ -50,6 +50,8 @@ const P = {
   move: "M4 12h13M12 6l6 6-6 6M20.5 5v14",
   edit: "M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17zM13.5 8.5l3 3",
   sidebar: "M5.5 4.5h13A1.5 1.5 0 0 1 20 6v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V6a1.5 1.5 0 0 1 1.5-1.5zM9.5 4.5v15",
+  // Geteilte Ansicht: Fenster mit Trennlinie in der Mitte
+  split: "M5.5 4.5h13A1.5 1.5 0 0 1 20 6v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V6a1.5 1.5 0 0 1 1.5-1.5zM12 4.5v15",
   terminal: "M4.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5zM7 9.5l3 2.5-3 2.5M12.5 15H17",
   // Gliederung: drei Zeilen wie die Balken am Seitenrand; Link: Kettenglied; Export: Pfeil aus der Ablage
   outline: "M4.5 6.5h15M9 12h10.5M13.5 17.5h6",
