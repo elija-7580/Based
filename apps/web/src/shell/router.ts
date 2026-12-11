@@ -16,6 +16,12 @@ export type Route =
   | { name: "team" }
   /** Termine aller verbundenen Kalender als eigener Bereich. */
   | { name: "calendar" }
+  /** Aufnahmen (Meetings, Sprachnotizen) als eigener Bereich; `call` = eine Aufnahme (ID des Meeting-Blocks). */
+  | { name: "calls" }
+  | { name: "call"; id: string }
+  /** Firmen, Personen, Pipelines; `view` = people | pipeline-<id>; `customer` = eine Firma oder Person. */
+  | { name: "customers"; view?: string }
+  | { name: "customer"; id: string }
   /** Coding-Agenten auf dem Server (BSD-223). */
   | { name: "coding" }
   /** Agent-Detail (ein Lauf) und Projekt-Detail der Startseite (BSD-133). */
@@ -36,6 +42,10 @@ export function routeToHash(r: Route): string {
     case "tasks": return "tasks";
     case "team": return "team";
     case "calendar": return "calendar";
+    case "calls": return "calls";
+    case "call": return "call-" + r.id;
+    case "customers": return r.view ? "customers-" + r.view : "customers";
+    case "customer": return "customer-" + r.id;
     case "coding": return "coding";
     case "agent": return "agent-" + r.id;
     case "project": return "project-" + r.id;
@@ -51,6 +61,9 @@ export function routeFromHash(hash: string): Route {
   }
   if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: decodeURIComponent(h.slice(6)) };
   if (h.startsWith("project-") && h.length > 8) return { name: "project", id: decodeURIComponent(h.slice(8)) };
+  if (h.startsWith("call-") && h.length > 5) return { name: "call", id: decodeURIComponent(h.slice(5)) };
+  if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: decodeURIComponent(h.slice(10)) };
+  if (h.startsWith("customer-") && h.length > 9) return { name: "customer", id: decodeURIComponent(h.slice(9)) };
   if (h.startsWith("prefs-") && h.length > 6) return { name: "settings", page: decodeURIComponent(h.slice(6)) };
   switch (h) {
     case "graph": return { name: "graph" };
@@ -62,6 +75,8 @@ export function routeFromHash(hash: string): Route {
     case "tasks": return { name: "tasks" };
     case "team": return { name: "team" };
     case "calendar": return { name: "calendar" };
+    case "calls": return { name: "calls" };
+    case "customers": return { name: "customers" };
     case "coding": return { name: "coding" };
     default: return { name: "home" };
   }

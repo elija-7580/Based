@@ -13,7 +13,7 @@ async function ready(page: Page) {
 const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 // Elija 11.12.2026 (Aufbau wie Macro): oben steht eine Icon-Leiste mit einem Knopf je Bereich; der Name ist das Label.
 const topNames = (page: Page) => nav(page).getByTestId("rail").locator(":scope > .rail-btn:not(.rail-create)").evaluateAll((bs) => bs.map((b) => (b.getAttribute("aria-label") ?? "").split(",")[0]!));
-const ALL = ["Search", "Home", "Chat", "Library", "Tasks", "Calendar", "Agents"];
+const ALL = ["Search", "Home", "Chat", "Library", "Tasks", "Calendar", "Agents", "Calls", "Customers"];
 
 test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; Graph und Coding bleiben über Library und ⌘K erreichbar", { tag: "@smoke" }, async ({ page }) => {
   await ready(page);

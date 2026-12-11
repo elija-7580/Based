@@ -6,7 +6,7 @@
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "coding" | "graph" | "library" | "trash" | "settings";
+export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings";
 
 export interface NavDef {
   id: NavID;
@@ -31,6 +31,9 @@ export const NAV: readonly NavDef[] = [
   { id: "graph", name: "Graph", home: "none" },
   { id: "trash", name: "Trash", home: "footer" },
   { id: "settings", name: "Settings", home: "footer" },
+  // Bereiche nach Vorbild Macro (Elija 11.12.2026): Aufnahmen mit Transkript und Zusammenfassung; Firmen, Personen, Pipelines.
+  { id: "calls", name: "Calls", home: "top" },
+  { id: "customers", name: "Customers", home: "top" },
 ];
 
 export interface NavPrefs {
@@ -164,6 +167,8 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "tasks", label: "All tasks", keywords: ["tasks", "agents", "inbox"] },
   { id: "calendar", label: "Calendar", keywords: ["events", "agenda", "schedule"] },
   { id: "team", label: "Agents", keywords: ["team", "squads", "assign", "routines", "automations"] },
+  { id: "calls", label: "Calls", keywords: ["recordings", "transcripts", "voice notes", "summaries"] },
+  { id: "customers", label: "Customers", keywords: ["crm", "companies", "people", "contacts", "pipelines", "deals"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "recordings", "transcripts"] },
