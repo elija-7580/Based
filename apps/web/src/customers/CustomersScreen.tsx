@@ -16,6 +16,7 @@ import type { CompanyItem, ImportResult, PersonItem, PipelineInfo } from "../wor
 import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
 import { DEFAULT_SORT, countLabel, filterCompanies, filterPeople, fullDate, parseView, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
+import { useListKeys } from "../shell/areaKeys.js";
 import "./customers.css";
 
 const LISTS: readonly { id: ListName; label: string }[] = [{ id: "companies", label: "Companies" }, { id: "people", label: "People" }, { id: "pipelines", label: "Pipelines" }];
@@ -86,6 +87,9 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
   const fileRef = useRef<HTMLInputElement>(null);
   const importing = useRef<"companies" | "contacts">("companies");
   const searchRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // j/k und Pfeile wandern durch die Zeilen, Enter öffnet (shell/areaKeys.ts).
+  useListKeys(rootRef, "ul.group a.row");
 
   const setSort = (s: Sort) => { keptSort = s; setSortState(s); };
   const go = (list: ListName, pipelineID?: string) => onNavigate({ name: "customers", ...(viewFor(list, pipelineID) ? { view: viewFor(list, pipelineID)! } : {}) });
@@ -197,7 +201,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
   const rows = at.list === "people" ? people : companies;
 
   return (
-    <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined}>
+    <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined} ref={rootRef} data-arrow-nav="off">
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <header className="trash-head">
           <div className="trash-title">

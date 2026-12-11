@@ -255,6 +255,20 @@ for (const theme of ["light", "dark"] as const) {
     // ⌘F / Strg-F führt ins Suchfeld
     await page.keyboard.press("ControlOrMeta+f");
     await expect(search).toBeFocused();
+    // Tastatur: Esc verlässt die Suche, j/k wandern durch die Zeilen, Enter öffnet, Esc führt zurück
+    await page.keyboard.press("Escape");
+    await expect(search).not.toBeFocused();
+    await page.keyboard.press("j");
+    await expect(list.locator("a.row").first()).toBeFocused();
+    await page.keyboard.press("j");
+    await expect(list.locator("a.row").nth(1)).toBeFocused();
+    await page.keyboard.press("k");
+    await expect(list.locator("a.row").first()).toBeFocused();
+    expect(await page.evaluate(() => document.querySelectorAll(":focus-visible").length)).toBe(1);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("customer-screen")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("customers-screen")).toBeVisible();
 
     // Pipeline-Board mit zwölf Deals in fünf Stufen; zweite Pipeline über die Auswahl
     await page.goto("/#customers-pipeline-" + seeded.pipelineID);

@@ -121,6 +121,13 @@ for (const theme of ["light", "dark"] as const) {
     const call = page.getByTestId("call-screen");
     await expect(call.getByTestId("call-title")).toHaveText("Weekly sync with Northwind");
     await expect(call.locator(".call-line[data-active]")).toContainText("warehouse");
+    // Tastatur: Esc führt zurück zur Liste, ⌘F ins Suchfeld, Esc wieder heraus
+    await page.keyboard.press("Escape");
+    await expect(screen).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(screen.getByRole("searchbox", { name: "Search calls" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(screen.getByRole("searchbox", { name: "Search calls" })).not.toBeFocused();
   });
 
   test(`Calls: Seite einer Aufnahme – Zusammenfassung, Transkript, umbenennen, löschen mit Undo (${theme})`, async ({ page, browserName }) => {

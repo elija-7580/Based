@@ -19,6 +19,7 @@ import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import { takeJump } from "./jump.js";
 import { TITLE_SYSTEM, activeIndex, askPrompt, cleanTitle, dateTimeLabel, durationLabel, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
+import { useDetailKeys } from "../shell/areaKeys.js";
 import "./calls.css";
 
 const SWIFT_EPOCH_MS = 978_307_200_000;
@@ -130,6 +131,9 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
     if (active < 0 || !ps.playing) return;
     lines.current?.querySelector(`[data-line="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active, ps.playing]);
+  // Tastatur: Esc zurück zur Liste, Leertaste spielt ab oder hält an, Pfeile springen 10 s.
+  const keys = useMemo(() => ({ " ": () => { if (hasRecording) player.toggle(); }, ArrowLeft: () => player.skip(-10), ArrowRight: () => player.skip(10) }), [player, hasRecording]);
+  useDetailKeys(onBack, keys);
   const playFrom = useCallback((s: number) => { if (hasRecording) void player.play(s); else player.seek(s, false); }, [player, hasRecording]);
 
   const [view, setView] = useState<"summary" | "transcript">("summary");

@@ -5,7 +5,7 @@
 // einer Liste nach Datum, mit Suche in Titeln und Transkripten. Eine Aufnahme ist ein Meeting-Block; die Zeile führt
 // auf ihre Call-Seite (CallScreen.tsx). Lokal: aufgenommen wird auf diesem Gerät, es gibt keine Anrufe über Based.
 import { BasedButton, BasedField, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { timecode } from "@based/core";
 import { meetingHost } from "../editorSlot.js";
 import { Icon } from "../icons.js";
@@ -15,6 +15,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem, CallSearchHit } from "../worker/calls.js";
 import { setJump } from "./jump.js";
 import { FILTERS, callRows, countLabel, groupCalls, rowDuration, rowTime, speakersLabel, statusBadge, type CallFilter, type CallRow } from "./model.js";
+import { useListKeys } from "../shell/areaKeys.js";
 import "./calls.css";
 
 const SEARCH_DELAY_MS = 150;
@@ -111,29 +112,14 @@ export function CallsScreen({ client, state, onNavigate }: { client: StoreClient
     }
   }, [client, onNavigate]);
 
-  // j/k und Pfeile wandern durch die Zeilen (der Fokus liegt auf der Zeile, Enter öffnet sie als Link).
-  const onKeyDown = (e: ReactKeyboardEvent) => {
-    const target = e.target as HTMLElement;
-    const typing = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const down = e.key === "ArrowDown" || (!typing && e.key === "j");
-    const up = e.key === "ArrowUp" || (!typing && e.key === "k");
-    const edge = !typing && (e.key === "Home" || e.key === "End");
-    if (!down && !up && !edge) return;
-    const links = [...(root.current?.querySelectorAll<HTMLAnchorElement>("a.calls-row") ?? [])];
-    if (links.length === 0) return;
-    const at = links.indexOf(document.activeElement as HTMLAnchorElement);
-    const next = e.key === "Home" ? 0 : e.key === "End" ? links.length - 1 : at < 0 ? 0 : Math.max(0, Math.min(links.length - 1, at + (down ? 1 : -1)));
-    e.preventDefault();
-    links[next]!.focus();
-    links[next]!.scrollIntoView({ block: "nearest" });
-  };
+  // j/k und Pfeile wandern durch die Zeilen (shell/areaKeys.ts).
+  useListKeys(root, "a.calls-row");
 
   const canRecord = meetingHost()?.canRecord() ?? false;
   const total = calls?.length ?? 0;
 
   return (
-    <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} onKeyDown={onKeyDown}>
+    <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">

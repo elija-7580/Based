@@ -5,7 +5,8 @@
 // Overview (Pipelines, Angaben), People (nur Firma), Calls (Aufnahmen mit diesen Personen) und Notes – die Notizen
 // sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
 import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDetailKeys } from "../shell/areaKeys.js";
 import { loadChatRuntime } from "../chat/load.js";
 import { EmbeddedPage } from "../components/Embedded.js";
 import { useNow } from "../home/hooks.js";
@@ -76,8 +77,13 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
   const people: PersonItem[] = useMemo(() => (detail?.kind === "company" ? detail.people : detail?.kind === "person" ? [detail.person] : []), [detail]);
   const linked = useMemo(() => (calls ? matchCalls(calls, people.filter((p) => !p.archived || detail?.kind === "person")) : undefined), [calls, people, detail]);
 
+  // Tastatur: Esc führt zurück zur Liste.
+  const person = detail?.kind === "person";
+  const goBack = useCallback(() => onNavigate({ name: "customers", ...(person ? { view: "people" } : {}) }), [onNavigate, person]);
+  useDetailKeys(goBack);
+
   const back = <BasedButton label="Customers" variant="ghost" icon={<Icon name="back" size={16} />} ariaLabel="Back to Customers"
-    onClick={() => onNavigate({ name: "customers", ...(detail?.kind === "person" ? { view: "people" } : {}) })} />;
+    onClick={goBack} />;
 
   if (detail === undefined || !draft) {
     return (
