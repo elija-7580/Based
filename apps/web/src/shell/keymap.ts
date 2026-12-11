@@ -91,6 +91,14 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
   { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
   { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
+  // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
+  { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.done", label: "Mark as completed", keys: "E", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "area", area: "Tasks", group: "Tasks", ai: true },
 
   // MARK: Bereich Connections (apps/web/src/connections) – j/k, Enter und Esc stehen unter „Lists“
   { id: "connections.pause", label: "Pause or resume the selected connection", keys: "P", scope: "area", area: "Connections", group: "Connections" },

@@ -1,5 +1,5 @@
 // BSD-155: Werte zwischen Zellen-Editoren und dem Speicherformat umwandeln (rein, ohne React).
-import { percentShown, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
+import { percentShown, personRef, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
 
 const { fromJSDate, toJSDate } = values;
 
@@ -140,7 +140,7 @@ export const hrefOf = (u: string) => (/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : "http
 export function personSuggestions(rows: readonly Block[], props: readonly PropertySchema[], known: readonly string[], query: string, exclude: readonly string[], limit = 8): string[] {
   const seen = new Map<string, string>();
   const add = (n: string) => { const t = n.trim(); if (t && t !== "me" && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t); };
-  for (const r of rows) for (const p of props) if (p.type === "person") storedIDs(r, p, "person").forEach(add);
+  for (const r of rows) for (const p of props) if (p.type === "person") storedIDs(r, p, "person").filter((id) => !personRef(id)).forEach(add);
   known.forEach(add);
   const q = query.trim().toLowerCase();
   const skip = new Set(exclude.map((x) => x.toLowerCase()));
