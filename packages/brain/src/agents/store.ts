@@ -16,7 +16,7 @@ import {
 import { cleanTrigger, causeOf, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
 import { nextFire, parseSchedule } from "./schedule.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
-import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
+import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
 
 export interface TaskView {
@@ -563,6 +563,13 @@ export class AgentStore {
     };
     this.store.transact("Plan", (tx) => putRecord(this.store, tx, PLAN_TYPE, id, input.name.trim() || "Untitled plan", data), { undoable: false });
     return this.plan(id)!;
+  }
+
+  /** Plan aus einer eingebauten Vorlage (graph.ts `PLAN_TEMPLATES`) mit eingesetztem Ziel, als Entwurf. */
+  createPlanFromTemplate(templateID: string, input: Omit<PlanInput, "nodes"> & { goal: string }): Rec<AgentPlanData> {
+    const nodes = planFromTemplate(templateID, input.goal);
+    if (!nodes) throw new Error(`No template “${templateID}”.`);
+    return this.createPlan({ ...input, nodes });
   }
 
   /** Entwurf ändern (Name, Ziel, Knoten, Budget). Ein gestarteter Plan ändert nur Name und Budget. */

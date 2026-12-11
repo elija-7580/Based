@@ -10,7 +10,7 @@ import { runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
-import { dependencyContext, isReadOnlyRole, runsByID, startableRuns } from "./graph.js";
+import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { routineInstructions } from "./routines.js";
 import { budgetForceLow, mayContinue, scheduleBudgetStop, spentThisMonth } from "./budget.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
@@ -36,6 +36,8 @@ export interface AgentRunBackend {
   chatSave(id: string, base: number, events: StoredChatEvent[]): Promise<unknown>;
   /** BSD-168: Transkript eines Laufs lesen, um nach einer Freigabe über einen Neustart hinweg fortzusetzen. */
   chatLoad?(id: string): Promise<StoredChatEvent[]>;
+  /** Agenten-Graph: Pläne (für das Budget je Plan). Ohne: kein Plan-Budget. */
+  plans?(): Promise<Rec<AgentPlanData>[]>;
   /** Agenten-Graph: Kontext-Paket des Laufs (Seiten des Projekts bzw. Plan-Knotens als Text), siehe AgentStore.contextPack. */
   contextPack?(runID: string): Promise<string>;
   /** Update auf die Projektseite (Hauptagent schreibt Ergebnisse ins Projekt). */
@@ -178,7 +180,9 @@ export class AgentRunner {
     this.syncStored(runs);
     // Rückfragen von Werkzeugen sind keine Läufe mit Engine: die führt der Host aus, der das Werkzeug hat.
     // Agenten-Graph: ein Lauf mit `dependsOn` startet erst, wenn alle Abhängigkeiten fertig sind (graph.ts).
-    const queued = startableRuns(runs);
+    // Budget je Plan: ist es aufgebraucht, starten keine weiteren Schritte (der Plan zeigt „Needs you“).
+    const budgets = this.o.backend.plans ? planBudgets(await this.o.backend.plans().catch(() => []), runs) : undefined;
+    const queued = startableRuns(runs).filter((r) => !(r.data.planID && budgets?.get(r.data.planID)?.level === "stop"));
     const free = (this.o.concurrency ?? 2) - this.running.size;
     for (const r of queued.slice(0, Math.max(0, free))) void this.start(r.id);
   }
@@ -265,7 +269,10 @@ export class AgentRunner {
         }),
       };
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
-      const low = budgetForceLow(main, (await b.runs()).filter((r) => r.id !== runID), agentID, this.now());
+      const allRuns = await b.runs();
+      const agentLow = budgetForceLow(main, allRuns.filter((r) => r.id !== runID), agentID, this.now());
+      const planBudget = run.data.planID && b.plans ? planBudgets((await b.plans().catch(() => [])).filter((p) => p.id === run.data.planID), allRuns).get(run.data.planID) : undefined;
+      const low = !agentLow.forceLow && planBudget?.level === "low" ? { forceLow: true, reason: `plan budget at ${Math.round((planBudget.spentEUR / planBudget.budgetEUR!) * 100)} %` } : agentLow;
       const engine = await this.o.engine({
         model: run.data.model, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name,
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),

@@ -4,7 +4,7 @@
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentRunner, AgentStore, computeWaves, isReadOnlyRole, dependencyContext, dependencyState, fromMs, getRecord, MAIN_AGENT_ID, PLAN_TYPE, planProgress, runGraph, runsByID, ScriptedEngine, startableRuns, validatePlan,
+  AgentRunner, AgentStore, computeWaves, isReadOnlyRole, PLAN_TEMPLATES, planBudget, planFromTemplate, dependencyContext, dependencyState, fromMs, getRecord, MAIN_AGENT_ID, PLAN_TYPE, planProgress, runGraph, runsByID, ScriptedEngine, startableRuns, validatePlan,
   type AgentPlanData, type AgentRunBackend, type PlanNode,
 } from "../src/index.js";
 import { WorkspaceTools } from "../src/tools.js";
@@ -238,5 +238,55 @@ describe("Welle 3: Kontext-Pakete und Rollen-Rechte", () => {
     expect(bad.text).toContain("Not a page: nope");
     expect((await call("update_project", { project: "Launch", context_pages: [] })).text).toContain("contextPages");
     expect(agents.projects()[0]!.data.contextPages).toBeUndefined();
+  });
+});
+
+describe("Welle 4: Budget je Plan und Vorlagen", () => {
+  it("planBudget: ok, ab 80 % low, ab 100 % stop; ohne Budget immer ok", async () => {
+    const { agents } = await setup();
+    const p = agents.startPlan(agents.createPlan({ name: "P", budgetEUR: 1, nodes }).id);
+    const ids = p.data.nodes.map((n) => n.runID!);
+    expect(planBudget(p.id, 1, agents.runs()).level).toBe("ok");
+    agents.updateRun(ids[0]!, { status: "done", addUsage: { inputTokens: 0, outputTokens: 0, costUSD: 0.9 } });
+    expect(planBudget(p.id, 1, agents.runs()).level).toBe("low");
+    agents.updateRun(ids[1]!, { addUsage: { inputTokens: 0, outputTokens: 0, costUSD: 0.3 } });
+    expect(planBudget(p.id, 1, agents.runs())).toMatchObject({ level: "stop" });
+    expect(planBudget(p.id, undefined, agents.runs()).level).toBe("ok");
+    expect(planProgress(agents.plan(p.id)!.data, agents.runs())).toMatchObject({ status: "needsYou", budgetStop: true });
+  });
+
+  it("Runner: aufgebrauchtes Plan-Budget hält weitere Schritte an, erhöhtes lässt sie weiterlaufen; ab 80 % Low", async () => {
+    const { agents } = await setup();
+    const p = agents.startPlan(agents.createPlan({ name: "P", budgetEUR: 1, nodes: [{ id: "a", title: "A" }, { id: "b", title: "B", dependsOn: ["a"] }] }).id);
+    const ids = p.data.nodes.map((n) => n.runID!);
+    agents.updateRun(ids[0]!, { status: "done", addUsage: { inputTokens: 0, outputTokens: 0, costUSD: 2 } });
+    const engine = new ScriptedEngine({ script: [{ text: "ok" }] });
+    const lows: boolean[] = [];
+    const backend = { ...backendOf(agents), plans: async () => agents.plans() };
+    const runner = new AgentRunner({ backend, engine: (req) => { lows.push(req.forceLow === true); return engine; } });
+    await runner.tick();
+    await settle(agents, ids);
+    expect(agents.run(ids[1]!)!.data.status).toBe("queued");
+    agents.updatePlan(p.id, { budgetEUR: 2.2 });
+    await runner.tick();
+    await settle(agents, ids);
+    expect(agents.run(ids[1]!)!.data.status).toBe("done");
+    expect(lows).toEqual([true]);
+  });
+
+  it("Vorlagen: Ziel wird eingesetzt, Plan ist gültig; create_plan mit template", async () => {
+    const { store, agents } = await setup();
+    for (const t of PLAN_TEMPLATES) expect(validatePlan(planFromTemplate(t.id, "x")!)).toEqual([]);
+    expect(planFromTemplate("research", "Notion-Alternativen")![0]!.instructions).toContain("Notion-Alternativen");
+    expect(planFromTemplate("gibt-es-nicht", "x")).toBeUndefined();
+    const p = agents.createPlanFromTemplate("feature", { name: "Kommentare", goal: "Kommentare in Seiten" });
+    expect(computeWaves(p.data.nodes).get("summary")).toBe(5);
+    const tools = new WorkspaceTools(store);
+    const r = await tools.call("create_plan", { name: "R", template: "research", goal: "Vektor-DBs" } as never);
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("4 steps");
+    expect((await tools.call("create_plan", { name: "R", template: "research" } as never)).text).toContain("needs a goal");
+    const u = await tools.call("update_plan", { id: "R", budget_eur: 3 } as never);
+    expect(u.text).toContain("budget €3.00");
   });
 });
