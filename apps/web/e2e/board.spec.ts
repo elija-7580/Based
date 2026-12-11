@@ -744,9 +744,11 @@ for (const theme of ["light", "dark"] as const) {
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       const board = await newBoard(page);
-      // 900 × 600: neben Icon-Leiste und Seitenbaum ist die Fläche schmaler, die Zettel rücken zusammen
-      const a = await placeNote(page, w < 1000 ? -180 : -260, -120);
-      const b = await placeNote(page, 160, 120);
+      // 900 × 600: neben Icon-Leiste und Seitenbaum ist die Fläche schmaler; die Zettel rücken zusammen, damit kein
+      // Klick auf der Übersichtskarte unten rechts landet
+      const narrow = w < 1000;
+      const a = await placeNote(page, narrow ? -180 : -260, -120);
+      const b = await placeNote(page, narrow ? 120 : 160, narrow ? 80 : 120);
       await page.keyboard.press("a");
       await stroke(page, [[a.x, a.y], [(a.x + b.x) / 2, (a.y + b.y) / 2], [b.x, b.y]]);
       await expect(board).toHaveAttribute("data-objects", "3");
