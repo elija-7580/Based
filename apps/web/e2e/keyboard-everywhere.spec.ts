@@ -76,9 +76,9 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await page.keyboard.press("ArrowLeft");
   expect(await page.evaluate(() => !!document.activeElement?.closest(".rail"))).toBe(true);
   const rail: string[] = [await focused(page)];
-  for (let i = 0; i < 14; i++) { await page.keyboard.press("ArrowUp"); }
+  for (let i = 0; i < 24; i++) { await page.keyboard.press("ArrowUp"); }
   rail.push(await focused(page));
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 24; i++) {
     await page.keyboard.press("ArrowDown");
     rail.push(await focused(page));
   }
