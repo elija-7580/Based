@@ -26,7 +26,7 @@ import { PageTile } from "../components/PageTile.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
 import { guestMayEdit, isGuest, mayDeleteForever } from "../shell/guest.js";
-import { routeToHash, type History, type Route } from "../shell/router.js";
+import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
 import { FIND_EVENT, type ShortcutAction } from "../shell/shortcuts.js";
 import { slots } from "../slots.js";
 import { stopTypedAhead, takeFreshPage, takeTypedAhead } from "../shell/freshPage.js";
@@ -38,7 +38,8 @@ interface Props {
   client: StoreClient;
   state: ShellState;
   pageID: string;
-  history: History;
+  /** Verlauf des Tabs, den diese Fläche zeigt (in der geteilten Ansicht hat jede Hälfte ihren eigenen). */
+  history: PaneHistory;
   onOpenPage: (id: string) => void;
   onNavigate: (r: Route) => void;
   /** BSD-101: Sprungziel aus einem Block-Link. */

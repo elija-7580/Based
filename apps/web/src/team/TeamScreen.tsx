@@ -7,7 +7,7 @@
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -15,12 +15,16 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { analytics, chartLabel, compact, euro, type Analytics, type AnalyticsRow } from "./analytics.js";
 import { agentRows, squadRows, teamCount, workRows } from "./model.js";
-import { openPresets, routineProblem, routineRows, type RoutinePreset } from "./routines.js";
+import { RoutineDialog } from "./RoutineDialog.js";
+import { RoutinesView } from "./RoutinesView.js";
+import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
+import { useTeamKeys } from "./keys.js";
 import "./team.css";
 
 type Tab = "agents" | "squads" | "routines" | "analytics";
 const TABS: readonly { id: Tab; label: string }[] = [{ id: "agents", label: "Agents" }, { id: "squads", label: "Squads" }, { id: "routines", label: "Routines" }, { id: "analytics", label: "Analytics" }];
+const TAB_IDS: readonly string[] = TABS.map((t) => t.id);
 type Editing =
   | { kind: "agent"; id?: string }
   | { kind: "squad"; id?: string }
@@ -36,6 +40,8 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const [tab, setTab] = useState<Tab>("agents");
+  const root = useRef<HTMLDivElement>(null);
+  useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), []) });
   const [editing, setEditing] = useState<Editing>();
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
@@ -45,13 +51,11 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
   const work = useMemo(() => (snap ? workRows(snap) : []), [snap]);
   const now = useNow(60_000);
-  const routines = useMemo(() => (snap ? routineRows(snap, now) : []), [snap, now]);
-  const presets = useMemo(() => (snap ? openPresets(snap) : []), [snap]);
   const stats = useMemo(() => (snap ? analytics(snap, now) : undefined), [snap, now]);
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
   return (
-    <div className="content" data-testid="team-screen">
+    <div className="content" data-testid="team-screen" ref={root}>
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">
@@ -90,41 +94,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
             ))}
           </ul>
         ) : tab === "routines" ? (
-          <section className="team-routines" aria-label="Routines" data-testid="team-routines">
-            <p className="t-desc">A routine is a task the main agent does on a schedule, while Based is open. It can read your calendar and your pages and writes what it finds to a page.</p>
-            {routines.length ? (
-              <ul className="group" aria-label="Your routines">
-                {routines.map((r) => (
-                  <li key={r.id} className="row" aria-label={r.name} data-off={r.enabled ? undefined : ""}>
-                    <span className="tile"><Icon name="history" /></span>
-                    <span className="grow team-text">
-                      <strong>{r.name}</strong>
-                      <span className="t-desc">{r.detail}</span>
-                    </span>
-                    <BasedButton label={r.enabled ? "Pause" : "Resume"} ariaLabel={`${r.enabled ? "Pause" : "Resume"} ${r.name}`} variant="ghost" onClick={() => void client.agents({ op: "updateSchedule", id: r.id, patch: { enabled: !r.enabled } })} />
-                    <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${r.name}`} onClick={() => setEditing({ kind: "routine", id: r.id })} />
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {presets.length ? (
-              <>
-                <h2 className="t-section">Start from a template</h2>
-                <ul className="group" aria-label="Templates" data-testid="team-routine-presets">
-                  {presets.map((p) => (
-                    <li key={p.id} className="row" aria-label={p.name}>
-                      <span className="tile"><Icon name="history" /></span>
-                      <span className="grow team-text">
-                        <strong>{p.name}</strong>
-                        <span className="t-desc">{p.description}</span>
-                      </span>
-                      <BasedButton label="Add" ariaLabel={`Add ${p.name}`} onClick={() => setEditing({ kind: "routine", preset: p })} />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-          </section>
+          <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "analytics" ? (
           stats ? <AnalyticsView a={stats} /> : null
         ) : squads.length === 0 ? (
@@ -169,7 +139,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
       {editing?.kind === "squad" && snap ? <SquadDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
-      {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} /> : null}
+      {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} onNavigate={onNavigate} /> : null}
       {editing?.kind === "assign" && snap ? (
         <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} />
       ) : null}
@@ -281,43 +251,6 @@ function AssignDialog({ client, snap, to, name, onClose }: { client: StoreClient
         <BasedPicker label="Project" options={[{ id: NONE, label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} value={projectID} onChange={setProjectID} defaultValue={NONE} testID="team-assign-project" />
       ) : null}
     </BasedDialog>
-  );
-}
-
-function RoutineDialog({ client, snap, id, preset, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; preset?: RoutinePreset | undefined; onClose: () => void }) {
-  const cur = id ? snap.schedules.find((x) => x.id === id) : undefined;
-  const [name, setName] = useState(cur?.name ?? preset?.name ?? "");
-  const [when, setWhen] = useState(cur?.data.when ?? preset?.when ?? "daily 07:00");
-  const [prompt, setPrompt] = useState(cur?.data.prompt ?? preset?.prompt ?? "");
-  const [error, setError] = useState<{ field: string; message: string }>();
-  const [busy, setBusy] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const err = (field: string) => (error?.field === field ? { error: error.message } : {});
-  const save = () => {
-    const problem = routineProblem(name, when, prompt);
-    if (problem) return setError(problem);
-    setBusy(true);
-    const done = id
-      ? client.agents({ op: "updateSchedule", id, patch: { when: when.trim(), prompt: prompt.trim() } })
-      : client.agents({ op: "createSchedule", name: name.trim(), when: when.trim(), prompt: prompt.trim() });
-    done.then(onClose, (e: unknown) => { setBusy(false); setError({ field: "when", message: message(e) }); });
-  };
-  return (
-    <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit routine" : "New routine"} form busy={busy} width={520} testID="team-routine-dialog"
-        actions={<>
-          {id ? <BasedButton label="Remove routine" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
-          <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create routine"} variant="primary" onClick={save} busy={busy} />
-        </>}>
-        <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Morning briefing" autoFocus={!preset && !id} required disabled={Boolean(id)} {...err("name")} onEnter={save} />
-        <BasedField label="When" value={when} onChange={(v) => { setWhen(v); setError(undefined); }} placeholder="daily 07:00" hint="For example daily 07:00, weekdays 18:00, weekly mon,thu 09:00, every 2h. Local time." required {...err("when")} onEnter={save} />
-        <BasedTextArea label="What to do" value={prompt} onChange={(v) => { setPrompt(v); setError(undefined); }} rows={7} required {...err("prompt")} />
-      </BasedDialog>
-      <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "routine"}?`}
-        description="It stops running. Pages it already wrote stay." actionLabel="Remove routine"
-        onConfirm={async () => { await client.agents({ op: "deleteSchedule", id: id! }); onClose(); }} />
-    </>
   );
 }
 
