@@ -266,7 +266,7 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
     const sidebar = page.getByRole("navigation", { name: "Workspace" });
     await expect(sidebar).toBeHidden();
     // Home-Kopf in einer Zeile: alle Knöpfe auf derselben Höhe
-    const tops = await page.locator(".home-head > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+    const tops = await page.locator(".home-notes-row").first().locator(":scope > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
     expect(Math.max(...tops) - Math.min(...tops), `Home-Kopf ${w}`).toBeLessThan(6);
     await expect(page.getByRole("button", { name: "New database" })).toBeVisible();
     // Show sidebar → schwebend mit Seitenbaum; Seite öffnen schließt sie

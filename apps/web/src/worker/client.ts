@@ -379,6 +379,11 @@ export class StoreClient {
     return this.request({ type: "dueItems", fromMs, toMs });
   }
 
+  /** Startseite: fällige Zeile abhaken; `false`, wenn ihre Datenbank keinen Erledigt-Wert kennt. Rückgängig mit „undo“. */
+  completeDue(rowID: string): Promise<boolean> {
+    return this.request({ type: "completeDue", rowID });
+  }
+
   // MARK: Agenten (BSD-195/196/160)
 
   /** Eine Anfrage an die Agenten-Records im Worker (worker/agents.ts). */

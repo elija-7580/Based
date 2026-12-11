@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+import { overflows } from "./layout-checks.js";
+
+// Eingang (Elija 11.12.2026, Aufbau wie Macro): „Notifications“ sammelt, was passiert ist (Läufe, Routinen, Freigaben,
+// Fälliges, Termine) – Liste links, Vorschau rechts, j/k, e = erledigt mit Undo, Clear, Einstellungen. „For you“ schlägt
+// vor, was als Nächstes zu tun ist – Listen links, Vorschlag als Dialog, Run/Turn on erst dort. Beide hängen in der
+// Icon-Leiste; Notifications zeigt dort die Zahl der ungelesenen. Fotos (BASED_SCREENSHOTS=1):
+// docs/design/screens/web-notifications-<theme>-<breite>.png und web-foryou-<theme>-<breite>.png.
+
+const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
+const shots = (browserName: string) => process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium";
+
+async function open(page: Page, hash: string, theme: string) {
+  await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#" + hash);
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+}
+
+/** Zwei Läufe (fertig, gescheitert), eine Routine mit zwei Läufen, eine Freigabe, zwei Termine, eine Routinen-Idee. */
+async function seed(page: Page) {
+  await page.evaluate(async () => {
+    type Client = { agents: (a: unknown) => Promise<{ id: string }> };
+    const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
+    const MAIN = "00000000-0000-4000-8000-0000000a6e17";
+    const run = async (task: string, status: string, result: string) => {
+      const r = await c.agents({ op: "assign", to: { agentID: MAIN }, task });
+      await c.agents({ op: "updateRun", id: r.id, patch: { status, result } });
+    };
+    await run("Draft the launch plan for the spring release", "done", "The plan is on the page “Launch plan”: three phases, owners and dates. Two open questions are at the end.");
+    await run("Research the three closest competitors and compare pricing", "failed", "No model is set up.");
+    const s = await c.agents({ op: "createSchedule", name: "Morning briefing", when: "daily 07:00", prompt: "Prepare my briefing" });
+    for (const result of ["Briefing is on the page: 3 meetings, 2 tasks due.", "Briefing is on the page: 1 meeting, nothing due."]) {
+      await c.agents({ op: "createRun", data: { kind: "schedule", status: "done", agentID: MAIN, title: "Morning briefing", scheduleID: s.id, result } });
+    }
+    const w = await c.agents({ op: "assign", to: { agentID: MAIN }, task: "Clean up the wiki and archive outdated pages" });
+    await c.agents({ op: "updateRun", id: w.id, patch: { status: "needsYou", approval: { callID: "c1", name: "trash_page", arguments: {} } } });
+    const now = Date.now();
+    await c.agents({ op: "inboxSync", extra: {
+      events: [{ id: "e1", title: "Weekly sync with the design team", startMs: now + 8 * 60000, endMs: now + 38 * 60000, allDay: false, calendar: "Work" }],
+      routineIdeas: [{ id: "weekly", name: "Weekly review", when: "weekly fri 16:00", prompt: "Write my weekly review.", description: "Fridays at 16:00: what got done this week and what is open for the next." }],
+    } });
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Notifications: Liste, lesen, erledigen mit Undo, Clear, Einstellungen (${theme})`, async ({ page, browserName }) => {
+    await open(page, "notifications", theme);
+    const screen = page.getByTestId("notifications-screen");
+    await expect(screen.getByTestId("notifications-empty")).toContainText("You're all caught up");
+    const railBtn = page.getByTestId("rail").getByRole("button", { name: /^Notifications/ });
+    await expect(railBtn).toHaveAttribute("aria-label", "Notifications");
+
+    await seed(page);
+    const list = screen.getByTestId("notifications-list");
+    const rows = list.getByRole("option");
+    await expect(rows.first()).toBeVisible();
+    await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(5);
+    const n = await rows.count();
+    // die Leiste zählt die ungelesenen, der Kopf auch
+    await expect(railBtn).toHaveAttribute("aria-label", /^Notifications, \d+ unread$/);
+    await expect(screen.getByTestId("notifications-count")).toContainText("unread");
+    // die zwei Läufe der Routine stehen in einer Zeile
+    await expect(list.getByRole("button", { name: "Show 1 earlier notification" })).toBeVisible();
+
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(200);
+      expect(await overflows(page), `${size.width}`).toEqual([]);
+      if (shots(browserName)) {
+        await page.mouse.move(0, 0);
+        await page.screenshot({ path: `../../docs/design/screens/web-notifications-${theme}-${size.width}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+
+    // j wählt die erste Zeile: Vorschau rechts, die Zeile gilt als gelesen
+    const unread = await list.locator("[data-unread]").count();
+    await expect(list).toBeFocused(); // ohne Klick: der Bereich hat den Fokus
+    await page.keyboard.press("j");
+    await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+    await expect(screen.getByTestId("notifications-detail")).toBeVisible();
+    await expect(list.locator("[data-unread]")).toHaveCount(unread - 1);
+    await expect(screen.getByTestId("notifications-detail").getByRole("button", { name: "Mark done" })).toBeVisible();
+    expect(await overflows(page)).toEqual([]);
+    if (shots(browserName)) {
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: `../../docs/design/screens/web-notifications-open-${theme}-1280.png` });
+    }
+
+    // e erledigt, die Auswahl rückt nach; u holt sie zurück
+    await page.keyboard.press("e");
+    await expect(rows).toHaveCount(n - 1);
+    await expect(page.getByTestId("notifications-toast")).toContainText("Marked as done");
+    await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("u");
+    await expect(rows).toHaveCount(n);
+
+    // 2 = nur Ungelesene; was in diesem Besuch gelesen wurde, bleibt bis zum Verlassen stehen. 1 = alle
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("2");
+    await expect(list.locator("[role=option]:not([data-unread])").first()).toBeVisible();
+    await page.goto("/#home");
+    await expect(screen).toHaveCount(0);
+    await page.goto("/#notifications");
+    await expect(rows.first()).toBeVisible();
+    await page.keyboard.press("2");
+    await expect(list.locator("[role=option]:not([data-unread])")).toHaveCount(0);
+    await expect.poll(() => rows.count()).toBeLessThan(n);
+    await page.keyboard.press("1");
+    await expect(rows).toHaveCount(n);
+
+    // schmal: erst die Liste, nach der Wahl die Vorschau mit „Back“
+    await page.setViewportSize({ width: 900, height: 600 });
+    await rows.nth(1).click();
+    await expect(screen.getByTestId("notifications-detail")).toBeVisible();
+    await expect(list).toBeHidden();
+    expect(await overflows(page)).toEqual([]);
+    await screen.getByRole("button", { name: "Back" }).click();
+    await expect(list).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 820 });
+
+    // Einstellungen: eine Art abwählen bleibt gespeichert
+    await screen.getByTestId("notifications-settings").click();
+    const dialog = page.getByTestId("notifications-settings-dialog");
+    const routines = dialog.getByRole("checkbox", { name: /^Routines/ });
+    await expect(routines).toBeChecked();
+    await routines.click();
+    await expect(routines).not.toBeChecked();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toHaveCount(0);
+    await screen.getByTestId("notifications-settings").click();
+    await expect(page.getByTestId("notifications-settings-dialog").getByRole("checkbox", { name: /^Routines/ })).not.toBeChecked();
+    await page.keyboard.press("Escape");
+
+    // Clear all räumt die Liste, Undo bringt sie zurück
+    await screen.getByRole("button", { name: "Clear" }).click();
+    await page.getByRole("menuitem", { name: /^Clear all/ }).click();
+    await expect(screen.getByTestId("notifications-empty")).toBeVisible();
+    await expect(railBtn).toHaveAttribute("aria-label", "Notifications");
+    await page.getByTestId("notifications-toast").getByRole("button", { name: "Undo" }).click();
+    await expect(rows.first()).toBeVisible();
+  });
+
+  test(`For you: Listen, Vorschlag als Dialog, verwerfen mit Undo, Routine einschalten (${theme})`, async ({ page, browserName }) => {
+    await open(page, "foryou", theme);
+    const screen = page.getByTestId("foryou-screen");
+    await expect(screen).toBeVisible();
+    await seed(page);
+    const rows = screen.getByTestId("foryou-list").getByRole("button").filter({ has: page.locator("strong") });
+    await expect(rows.first()).toBeVisible();
+    await expect(screen.getByTestId("foryou-date")).not.toHaveText("");
+    const lists = page.getByTestId("area-sidebar");
+    for (const name of ["Today", "To do", "Suggestions", "Done"]) await expect(lists.getByRole("button", { name: new RegExp("^" + name) })).toBeVisible();
+
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(200);
+      expect(await overflows(page), `${size.width}`).toEqual([]);
+      if (shots(browserName)) {
+        await page.mouse.move(0, 0);
+        await page.screenshot({ path: `../../docs/design/screens/web-foryou-${theme}-${size.width}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+
+    // Klick öffnet den Vorschlag als Dialog; dort erst wird gehandelt
+    const approval = screen.locator(".foryou-row", { hasText: "waiting for your approval" });
+    await approval.click();
+    const dialog = page.getByTestId("foryou-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Dismiss" })).toBeVisible();
+    if (shots(browserName)) await page.screenshot({ path: `../../docs/design/screens/web-foryou-dialog-${theme}-1280.png` });
+    await dialog.getByRole("button", { name: "Dismiss" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("foryou-toast")).toContainText("Dismissed");
+    // die Zeile bleibt für diesen Besuch stehen und lässt sich zurückholen
+    await expect(approval).toHaveAttribute("data-settled", "");
+    await approval.getByRole("button", { name: /^Undo/ }).click();
+    await expect(approval).not.toHaveAttribute("data-settled", "");
+
+    // Nur mit Tasten: J geht zur ersten Zeile, D verwirft, U holt zurück, ↵ öffnet, Esc schließt, 3 und 1 wechseln die Liste
+    await page.goto("/#home");
+    await expect(screen).toHaveCount(0);
+    await page.goto("/#foryou");
+    await expect(screen).toBeFocused();
+    await expect(screen.locator(".foryou-row").first()).toBeVisible();
+    await page.keyboard.press("j");
+    const firstRow = screen.locator(".foryou-row").first();
+    await expect(firstRow).toBeFocused();
+    await page.keyboard.press("d");
+    await expect(firstRow).toHaveAttribute("data-settled", "");
+    await page.keyboard.press("u");
+    await expect(firstRow).not.toHaveAttribute("data-settled", "");
+    await page.keyboard.press("ArrowDown");
+    await expect(screen.locator(".foryou-row").nth(1)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("foryou-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("foryou-dialog")).toHaveCount(0);
+    await screen.focus();
+    await page.keyboard.press("3");
+    await expect(screen.getByRole("heading", { level: 1, name: "Suggestions" })).toBeVisible();
+    await page.keyboard.press("1");
+    await expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+
+    // Routinen-Vorschlag: „Turn on“ legt die Routine an
+    await lists.getByRole("button", { name: /^Suggestions/ }).click();
+    await expect(screen.getByRole("heading", { level: 1, name: "Suggestions" })).toBeVisible();
+    await screen.locator(".foryou-row", { hasText: "Weekly review" }).click();
+    await page.getByTestId("foryou-dialog").getByRole("button", { name: "Turn on" }).click();
+    await expect(page.getByTestId("foryou-toast")).toContainText("Routine turned on");
+    await lists.getByRole("button", { name: /^Done/ }).click();
+    await expect(screen.locator(".foryou-row", { hasText: "Weekly review" })).toBeVisible();
+  });
+}
+
+test("Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar", async ({ page }) => {
+  await open(page, "home", "light");
+  const rail = page.getByTestId("rail");
+  await rail.getByRole("button", { name: /^Notifications/ }).click();
+  await expect(page).toHaveURL(/#notifications/);
+  await expect(page.getByTestId("notifications-screen")).toBeVisible();
+  await rail.getByRole("button", { name: "For you" }).click();
+  await expect(page).toHaveURL(/#foryou/);
+  await expect(page.getByTestId("foryou-screen")).toBeVisible();
+});

@@ -75,6 +75,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.tasks", label: "Tasks", keys: "G T", scope: "global", group: GO, ai: true },
   { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
+  { id: "go.foryou", label: "For you", keys: "G F", scope: "global", group: GO, ai: true },
+  { id: "go.notifications", label: "Notifications", keys: "G N", scope: "global", group: GO },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
   { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
@@ -160,6 +162,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
+  // MARK: Home (die gemeinsamen Listentasten stehen unter „Lists“)
+  { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
+  { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
+  { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "area", area: "Home", group: "Home" },
+  { id: "home.ask", label: "Tell Based what to do (Esc: back to the list)", keys: "I", scope: "area", area: "Home", group: "Home" },
+
   // MARK: einfache Tabelle im Text
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
   { id: "table.rows", label: "Row above or below", keys: "ArrowUp / ArrowDown", scope: "table", group: "Simple table", hud: true },
@@ -177,6 +185,15 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
+  // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
+  { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.all", label: "Show all", keys: "1", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.unread", label: "Show unread", keys: "2", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "foryou.dismiss", label: "Dismiss", keys: "D", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
@@ -204,13 +221,13 @@ export interface ScopeTarget { closest(selector: string): unknown }
 /** An welcher Stelle steht der Fokus? Bestimmt, welche Tasten die Kurzanzeige beim Halten von ⌘ nennt. */
 export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (!el) return "global";
+  if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell")) return "table";
   if (el.closest("[role=grid]")) return "database";
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
-  if (el.closest("[data-list-keys]")) return "list";
   return "global";
 }
 

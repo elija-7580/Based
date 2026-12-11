@@ -1,129 +1,100 @@
-/* BSD-162/197/133 (Mockup v10): Startseite mit Zeitbogen, Auftragskarte am Composer, Agent- und Projekt-Detail.
-   Nur Tokens (ADR 0009). Marker ausschließlich für „ein Agent arbeitet / hat das geschrieben“ (Strich, Punkt,
-   Fortschritt); „Needs you“ = dunkler 1,5-px-Rahmen + dunkler Punkt, nie Farbe; geplant = gestrichelt; erledigt =
-   grau; Zeiten, Kosten, IDs in Mono. Bewegung 120/180 ms, ease-out, nur Deckkraft und Position. */
+/* Startseite als eine Liste (Elija 11.12.2026; vorher Zeitbogen, BSD-162/197), Auftragskarte am Composer, Agent- und
+   Projekt-Detail. Nur Tokens (ADR 0009). Marker ausschließlich für „ein Agent arbeitet / hat das geschrieben“ (Strich,
+   Punkt, Fortschritt); „Needs you“ = dunkler Rahmen + dunkler Punkt, nie Farbe. Bewegung 120/180 ms, ease-out, nur
+   Deckkraft und Position. Elemente: docs/design/elements.md („Listenzeile Home“, „Vorschau-Spalte“). */
 
-.home { padding: var(--space-5) min(var(--space-6), 5%) var(--space-4); min-height: 100%; display: flex; flex-direction: column; container: home / inline-size; }
-.home-inner { width: 100%; max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-3); flex: 1; }
-
-/* Kopf */
-.home-head { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
-.home-head .grow { flex: 1; }
-/* BSD-301 Teil 4: Kopf einzeilig, sobald der Platz neben der Seitenleiste knapp wird (900 × 600 mit Seitenleiste) –
-   sonst rutscht „New database“ in eine zweite Zeile und schiebt den Composer aus dem Startfenster. */
-@container home (max-width: 48rem) {
-  .home-head { flex-wrap: nowrap; gap: var(--space-2); }
-  .home-head :is(.home-btn-label, .home-status-label) { display: none; }
-}
-/* BSD-599: Sehr schmal (900 × 600 mit Seitenleiste und offenem Chat: Home ~236 px breit). Der Bogen braucht
-   mindestens 320 px und lief darunter über Begrüßung und Composer – dann entfällt er; was läuft und was wartet, nennt
-   der Satz der Begrüßung, alles Weitere „All tasks“ im Kopf. Der Kopf darf umbrechen; der Rand schrumpft mit der
-   Breite der Spalte (höchstens space-6), damit der Zeitraum-Umschalter ganz hineinpasst. */
-@container home (max-width: 24rem) {
-  .home-head { flex-wrap: wrap; }
-  .home-arc { display: none; }
-}
+.home { height: 100%; min-height: 0; box-sizing: border-box; padding: var(--space-5) min(var(--space-5), 4%) var(--space-4); container: home / inline-size; }
+.home-inner { height: 100%; max-width: 80rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); gap: var(--space-5); }
+.home-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; }
 .home-mono { font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--type-data-size); line-height: var(--type-data-leading); color: var(--muted); white-space: nowrap; }
-.home-status { display: inline-flex; align-items: center; gap: var(--space-2); }
 
 /* Begrüßung */
-.home-greet { display: flex; flex-direction: column; gap: var(--space-1); }
-.home-greet p { margin: 0; color: var(--muted); max-width: 70ch; text-wrap: pretty; }
-.home-greet mark, .home-mark {
+.home-greet { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-2); }
+.home-date { user-select: none; font-variant-numeric: tabular-nums; }
+.home-sentence { margin: 0; color: var(--muted); text-wrap: pretty; }
+.home-sentence mark, .home-mark {
   background: transparent; color: inherit; padding: 0 1px;
   box-shadow: inset 0 -0.42em 0 color-mix(in srgb, var(--marker) 85%, transparent);
 }
-.home-greet button.home-mark { border: 0; font: inherit; cursor: pointer; color: var(--ink); }
+.home-sentence button.home-mark { border: 0; font: inherit; cursor: pointer; color: var(--ink); }
 
-/* Notizen zuerst (Elija 22.11.2026): neu anlegen, importieren, zuletzt geöffnet – über dem Bogen der Agenten */
+/* Die Liste: ein Tab-Stopp, Gruppen nach Zeit, Zeilen in Standardhöhe. Ein Rahmen zur Zeit: die Liste zeigt den
+   Fokusrahmen nur ohne Auswahl, sonst trägt ihn die gewählte Zeile (innen). */
+.home-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); outline: none; border-radius: var(--radius-md); scrollbar-gutter: stable; }
+.home-list:focus-visible:not(:has([aria-selected="true"])) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.home-list:focus-visible .home-row[aria-selected="true"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.home-group { display: flex; flex-direction: column; }
+.home-group-label { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--bg); user-select: none; }
+.home-group-count { font-variant-numeric: tabular-nums; }
+.home-row {
+  position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); box-sizing: border-box;
+  padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); border-radius: var(--radius-md); cursor: default; user-select: none; min-width: 0;
+  scroll-margin: var(--space-6) 0 var(--space-2);
+}
+.home-row:hover { background: var(--surface-raised); }
+.home-row[aria-selected="true"] { background: var(--selected); }
+.home-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
+.home-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }
+.home-row[data-kind="approval"] .home-row-icon, .home-row[data-kind="question"] .home-row-icon { color: var(--ink); }
+.home-row-title { flex: 0 1 auto; min-width: 0; color: var(--ink); font-size: var(--type-ui-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-row[data-unseen] .home-row-title { font-weight: var(--type-label-weight); }
+.home-row-context { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-row-time { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-group[data-group="overdue"] .home-row-time { color: var(--danger); }
+.home-keys { display: flex; align-items: center; gap: var(--space-1); margin: 0; padding: 0 var(--space-2); user-select: none; }
+.home-keys > span { margin-right: var(--space-2); }
+
+/* Leerzustand: frischer Workspace */
+.home-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); padding: 0 var(--space-2); max-width: 34rem; }
+.home-empty .t-desc { margin: 0; }
+
+/* Rechte Spalte: Vorschau des gewählten Eintrags, sonst „Good morning“ mit dem Composer */
+.home-side { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
+.home-idle { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.home-error { color: var(--danger); margin: 0; }
+.home-preview { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; }
+.home-preview-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); }
+.home-preview-kind { user-select: none; }
+.home-preview-tools { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+.home-preview-done { display: inline-flex; align-items: center; gap: var(--space-2); }
+.home-preview-title { margin: 0; overflow-wrap: anywhere; }
+.home-preview-sub { margin: 0; overflow-wrap: anywhere; }
+.home-preview-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.home-preview-page { flex: 1; min-height: 8rem; overflow: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--bg); }
+
+/* Notizen (Elija 22.11.2026): neu anlegen, importieren, suchen, zuletzt geöffnet */
 .home-notes { display: flex; flex-direction: column; gap: var(--space-2); }
 .home-notes-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
-/* Schmal (900 × 600 mit Seitenleiste): zwei statt sechs Seiten, damit die Zeile nicht umbricht und der Bogen Platz behält. */
-@container home (max-width: 48rem) { .home-recent > :nth-child(n+4) { display: none; } }
 .home-notes-label { color: var(--muted); margin-right: var(--space-1); user-select: none; }
+.home-search { display: inline-flex; align-items: center; gap: var(--space-1); }
 
-/* Zeitbogen */
-.arc-stage { position: relative; width: 100%; }
-.arc-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.arc-line { fill: none; stroke: var(--line); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.arc-ring { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 6; vector-effect: non-scaling-stroke; }
-.arc-tick { position: absolute; transform: translate(-50%, -50%); font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--type-data-size); color: var(--muted); white-space: nowrap; pointer-events: none; }
-.arc-tick[data-now] { color: var(--ink); font-weight: 600; }
-.arc-more { position: absolute; transform: translate(-50%, 0); font-size: var(--type-meta-size); color: var(--muted); white-space: nowrap; }
-
-.arc-card {
-  position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: var(--space-half);
-  padding: var(--space-2) var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); color: var(--ink);
-  border: 0; text-align: left; font: inherit; overflow: hidden;
-  transition: left var(--duration) var(--ease-out), top var(--duration) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
+/* Schmal (900 × 600 mit Seitenleiste, offener Chat): eine Spalte – oben die Liste, darunter die rechte Spalte,
+   ohne Auswahl nur mit Composer und den Knöpfen für Neues. */
+@container home (max-width: 46rem) {
+  .home-inner { display: flex; flex-direction: column; gap: var(--space-3); }
+  .home-main { flex: 1 1 0; min-height: 9rem; }
+  .home-side { flex: 0 1 auto; max-height: 60%; padding: var(--space-3); }
+  .home[data-selected] .home-side { flex-basis: 60%; }
+  .home-idle > :is(.home-sentence, .home-brief), .home-recent, .home-dock-hint, .home-keys { display: none; }
+  .home-notes-row { flex-wrap: nowrap; overflow: hidden; }
+  .home-empty { justify-content: flex-start; }
 }
-.arc-card .t1 { font-weight: 600; font-size: var(--type-description-size); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-card .t2 { font-size: var(--type-meta-size); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-card .arc-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.arc-card .arc-row .t1, .arc-card .arc-row .t2 { flex: 1; min-width: 0; }
-.arc-card-actions { display: flex; gap: var(--space-1); }
+
 .arc-link { border: 0; background: none; padding: 0; font: inherit; font-size: var(--type-meta-size); color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
 .arc-link:hover { color: var(--muted); }
-
-/* erledigt: grau, Häkchen */
-.arc-card[data-state="done"], .arc-card[data-state="filed"], .arc-card[data-state="failed"] { background: var(--surface-soft); }
-.arc-card[data-state="done"] .t1, .arc-card[data-state="filed"] .t1, .arc-card[data-state="failed"] .t1 { color: var(--muted); font-weight: 550; }
-.arc-check { flex: none; color: var(--muted); display: inline-flex; }
-/* BSD-278: Erledigtes eines Projekts gebündelt; aufgeklappt liegt die Liste wie ein Menü unter der Karte */
-.arc-group { overflow: visible; }
-.arc-group[data-open] { z-index: 3; box-shadow: var(--shadow-control); }
-.arc-group-toggle { border: 0; background: none; padding: 0; font: inherit; text-align: left; cursor: pointer; }
-.arc-group-toggle:hover { text-decoration: underline; text-underline-offset: 2px; }
-.arc-group-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
-.arc-group-list {
-  position: absolute; left: 0; right: 0; top: calc(100% + var(--space-1)); margin: 0; padding: var(--space-1) 0; list-style: none;
-  background: var(--bg); border-radius: var(--radius-md); box-shadow: var(--shadow-float); max-height: calc(var(--space-8) * 4); overflow-y: auto;
-}
-.arc-group-list li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); min-width: 0; }
-.arc-group-list li .t1 { flex: 1; min-width: 0; font-weight: 500; color: var(--ink); }
-.arc-group-list li[data-state="failed"] .t1 { color: var(--muted); }
-/* BSD-278: fällige Datenbank-Zeile (rechts): klickbar, öffnet die Zeile */
-.arc-card[data-kind="due"] { cursor: pointer; flex-direction: column; }
-.arc-card[data-kind="due"]:hover { border-color: var(--muted); }
-.arc-card[data-kind="due"][data-overdue] .home-mono { color: var(--danger); }
-/* geplant: gestrichelte Pille */
-.arc-card[data-state="planned"] { background: transparent; border: 1.5px dashed var(--line); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); }
-/* läuft (innerer Ring): Marker-Strich links, pulsierender Punkt, Fortschritt */
-.arc-card.ring { cursor: pointer; padding-left: calc(var(--space-3) + var(--marker-width)); box-shadow: var(--shadow-control); background: var(--bg); }
-.arc-card.ring::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
-.arc-card.ring:hover { box-shadow: var(--shadow-float); }
-.arc-card.ring[data-status="needsYou"] { box-shadow: 0 0 0 1.5px var(--ink); }
-.arc-card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pulse { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--marker-strong); flex: none; animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
 .pulse.needs { background: var(--ink); animation: none; }
 .meter { height: 3px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
 .meter > i { display: block; height: 100%; background: var(--marker-strong); border-radius: inherit; }
 
-/* Needs you am Scheitel: dunkler Rahmen, nie Farbe */
-.arc-apex {
-  position: absolute; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2);
-  padding: var(--space-3) var(--space-4); border-radius: var(--radius-xl); background: var(--bg); box-shadow: 0 0 0 1.5px var(--ink), var(--shadow-float);
-  overflow: hidden;
-}
-.arc-apex .head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-meta-size); font-weight: 600; }
-.arc-apex .head .dot { background: var(--ink); }
-.arc-apex .body { font-size: var(--type-description-size); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.arc-apex .buttons { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-
-/* Leerzustand: frischer Workspace */
-.arc-empty { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; max-width: 380px; }
-.arc-empty .t-desc { margin: 0; }
-
-.home-legend { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; text-align: center; }
-
 /* Composer + Auftragskarte */
-.home-dock { position: relative; width: 100%; max-width: 600px; margin: var(--space-2) auto 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.home-dock { position: relative; width: 100%; margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); }
 /* BSD-599: Der Platzhalter bleibt einzeilig – umgebrochen lugte seine zweite Zeile unter der Leiste hervor. */
 .home-dock .composer-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-dock .composer .popover { top: auto; bottom: calc(100% + var(--space-2)); }
-.home-dock-hint { text-align: center; }
-.home-cardslot { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-2)); display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; z-index: 2; }
-.home-cardslot > * { pointer-events: auto; }
+.home-dock-hint { text-align: center; margin: 0; }
+.home-cardslot { display: flex; flex-direction: column; }
+.home-cardslot:empty { display: none; }
 
 .task-cardx {
   position: relative; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + var(--marker-width));
@@ -214,16 +185,15 @@
 .home-search { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Schmal (900 × 600 mit Seitenleiste): die Suche steht dort schon in der Seitenleiste; hier bräche sie die Zeile um. */
 @container home (max-width: 48rem) { .home-search { display: none; } }
-.home-brief { display: flex; align-items: center; gap: var(--space-4); min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); }
-.home-brief-lists { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); flex: 1; min-width: 0; }
-.home-brief-overdue button { color: var(--danger); }
+.home-brief { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; padding: var(--space-3); border-radius: var(--radius-xl); background: var(--bg); }
+.home-brief-text { display: flex; flex-direction: column; gap: var(--space-half); min-width: 0; user-select: none; }
 .home-brief-week { display: flex; align-items: flex-end; gap: var(--space-2); flex: none; user-select: none; }
 .home-brief-day { display: flex; flex-direction: column; align-items: center; gap: var(--space-half); }
 .home-brief-track { display: flex; align-items: flex-end; width: var(--space-3); height: var(--space-6); border-radius: var(--radius-xs); background: var(--surface-raised); overflow: hidden; }
 .home-brief-bar { display: block; width: 100%; background: var(--muted); border-radius: var(--radius-xs); }
 .home-brief-day[data-today] .home-brief-bar { background: var(--ink); }
 .home-brief-day[data-today] .t-meta { color: var(--ink); }
-/* Schmal (900 × 600 mit Seitenleiste): die Grafik rückt unter die Auswahlen statt sie zu quetschen. */
+/* Schmal: die Grafik rückt unter den Satz statt ihn zu quetschen. */
 @container home (max-width: 36rem) { .home-brief { flex-direction: column; align-items: flex-start; gap: var(--space-2); } }
 
 /* Kalender auf der Startseite (calendar/Agenda.tsx): Termine je Tag, dieselbe ruhige Fläche wie der Überblick. */

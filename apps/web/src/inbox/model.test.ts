@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import type { InboxRow } from "@based/brain";
+import { describe, expect, it } from "vitest";
+import { forYouDateLine, forYouKey, inboxCountLabel, inboxKey, inboxLines, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+
+const NOW = new Date(2026, 11, 11, 15, 0).getTime();
+const row = (key: string, agoMs: number): InboxRow => {
+  const head = { id: key, kind: "runFinished", category: "agents" as const, unseen: true, atMs: NOW - agoMs, title: "Main agent finished" };
+  return { key, head, items: [head], ids: [key], unseen: true, atMs: head.atMs, category: "agents" };
+};
+
+describe("Liste der Benachrichtigungen", () => {
+  it("Überschrift je Datums-Gruppe, einmal", () => {
+    const lines = inboxLines([row("a", 60_000), row("b", 120_000), row("c", 5 * 3_600_000), row("d", 30 * 3_600_000)], NOW);
+    expect(lines.map((l) => (l.kind === "divider" ? l.label : l.row.key))).toEqual(["Last hour", "a", "b", "Earlier today", "c", "Yesterday", "d"]);
+  });
+
+  it("Ziele", () => {
+    expect(targetRoute({ type: "run", id: "r" })).toEqual({ name: "agent", id: "r" });
+    expect(targetRoute({ type: "row", id: "x", databaseID: "d" })).toEqual({ name: "page", id: "x" });
+    expect(targetRoute({ type: "event", id: "e" })).toEqual({ name: "calendar" });
+    expect(targetRoute({ type: "future", id: "?" })).toBeUndefined();
+    expect(targetRoute(undefined)).toBeUndefined();
+    expect(targetLabel({ type: "task", id: "t" })).toBe("Open task");
+    expect(targetLabel(undefined)).toBe("Open");
+  });
+
+  it("Tasten", () => {
+    expect(inboxKey({ key: "j" })).toEqual({ do: "move", by: 1 });
+    expect(inboxKey({ key: "ArrowUp" })).toEqual({ do: "move", by: -1 });
+    expect(inboxKey({ key: "e" })).toEqual({ do: "done" });
+    expect(inboxKey({ key: "z", metaKey: true })).toEqual({ do: "undo" });
+    expect(inboxKey({ key: "z", metaKey: true, shiftKey: true })).toBeUndefined();
+    expect(inboxKey({ key: "e", metaKey: true })).toBeUndefined();
+    expect(inboxKey({ key: "2" })).toEqual({ do: "status", status: "unread" });
+    expect(inboxKey({ key: "x" })).toBeUndefined();
+  });
+
+  it("Auswahl wandert und rückt nach „erledigt“ nach", () => {
+    const keys = ["a", "b", "c"];
+    expect(moveSelection(keys, undefined, 1)).toBe("a");
+    expect(moveSelection(keys, undefined, -1)).toBe("c");
+    expect(moveSelection(keys, "b", 1)).toBe("c");
+    expect(moveSelection(keys, "c", 1)).toBe("c");
+    expect(moveSelection([], "c", 1)).toBeUndefined();
+    expect(selectionAfterDone(keys, "b")).toBe("c");
+    expect(selectionAfterDone(keys, "c")).toBe("b");
+    expect(selectionAfterDone(["a"], "a")).toBeUndefined();
+  });
+
+  it("Beschriftungen", () => {
+    expect(inboxCountLabel(0, 0)).toBe("No notifications");
+    expect(inboxCountLabel(4, 0)).toBe("All read");
+    expect(inboxCountLabel(4, 3)).toBe("3 unread");
+    expect(forYouDateLine(NOW, 2)).toBe("Friday 11 December");
+    expect(forYouDateLine(NOW, 0)).toBe("Friday 11 December · Nothing needs you right now");
+    expect(refreshWaitLabel(41.2 * 60_000)).toBe("Suggestions can be refreshed once an hour. Next in 42 min.");
+  });
+
+  it("For you: dieselben Tasten wie Notifications, dazu D, R und 1–4", () => {
+    expect(forYouKey({ key: "j" })).toEqual({ do: "move", by: 1 });
+    expect(forYouKey({ key: "k" })).toEqual({ do: "move", by: -1 });
+    expect(forYouKey({ key: "e" })).toEqual({ do: "done" });
+    expect(forYouKey({ key: "d" })).toEqual({ do: "dismiss" });
+    expect(forYouKey({ key: "u" })).toEqual({ do: "undo" });
+    expect(forYouKey({ key: "z", metaKey: true })).toEqual({ do: "undo" });
+    expect(forYouKey({ key: "3" })).toEqual({ do: "list", list: "suggestions" });
+    expect(forYouKey({ key: "j", altKey: true })).toBeUndefined();
+    expect(forYouKey({ key: "Enter" })).toBeUndefined();
+  });
+});

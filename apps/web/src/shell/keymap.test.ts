@@ -55,6 +55,7 @@ describe("Tastatur-Register", () => {
     // feste Abschnitte zuerst, danach die Bereiche mit eigenen Tasten (scope "area")
     expect(groupKeymap(all).map((g) => g.group).slice(0, KEY_GROUPS.length)).toEqual([...KEY_GROUPS]);
     expect(groupKeymap(all).map((g) => g.group)).toContain("Connections");
+    expect(groupKeymap(all).map((g) => g.group)).toContain("Notifications");
   });
 
   it("erkennt die Stelle am Fokus", () => {
