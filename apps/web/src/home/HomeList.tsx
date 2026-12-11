@@ -45,7 +45,7 @@ export function HomeList({ list, nowMs, selected, onSelect, onOpen }: Props) {
             const time = homeItemTime(it, nowMs);
             return (
               <div key={it.key} id={rowID(it.key)} role="option" aria-selected={it.key === selected} className="home-row" data-testid="home-row"
-                data-kind={it.kind} data-agent={it.agent ? "" : undefined} data-key={it.key}
+                data-kind={it.kind} data-agent={it.agent ? "" : undefined} data-unseen={it.unseen ? "" : undefined} data-key={it.key}
                 onClick={() => onSelect(it.key)} onDoubleClick={() => onOpen(it)}>
                 <span className="home-row-icon" aria-hidden="true"><Icon name={KIND_ICON[it.kind]} size={16} /></span>
                 <span className="home-row-title" title={it.title}>{it.title}</span>

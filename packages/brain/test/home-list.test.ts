@@ -57,6 +57,35 @@ describe("homeList", () => {
   });
 });
 
+describe("Benachrichtigungen aus dem Eingang", () => {
+  const entry = (id: string, atMs: number, target?: { type: string; id: string }, unseen = true) => ({ id, kind: "ping", category: "updates" as never, unseen, atMs, title: "Researcher finished", subject: "Launch plan", ...(target ? { target } : {}) });
+  const inboxRow = (key: string, atMs: number, target?: { type: string; id: string }, unseen = true) => {
+    const head = entry(key + "-n", atMs, target, unseen);
+    return { key, head, items: [head], ids: [head.id], unseen, atMs, category: "updates" as never };
+  };
+  it("hängen sich an den Eintrag mit demselben Ziel, statt doppelt zu stehen", () => {
+    const d = due("row1", at(0));
+    const l = homeList({ nowMs: NOW, due: [d], events: [ev("e1", at(0, 12), at(0, 13))], inbox: [inboxRow("row:row1", at(0, 8), { type: "row", id: "row1" }), inboxRow("event:e1", at(0, 9), { type: "event", id: "e1" }, false)] });
+    expect(l.items.map((i) => [i.kind, i.inboxIDs, !!i.unseen])).toEqual([["due", ["row:row1-n"], true], ["event", ["event:e1-n"], false]]);
+  });
+  it("stehen sonst als eigener Eintrag: heute unter Today, Älteres unter Earlier (neueste zuerst)", () => {
+    const l = homeList({ nowMs: NOW, inbox: [inboxRow("a", at(0, 9), { type: "page", id: "p1" }), inboxRow("b", at(-2, 9), { type: "run", id: "r9" }), inboxRow("c", at(-1, 9))] });
+    expect(l.groups.map((g) => [g.id, g.items.map((i) => i.key)])).toEqual([["today", ["inbox:a"]], ["earlier", ["inbox:c", "inbox:b"]]]);
+    expect(l.items[0]).toMatchObject({ kind: "notification", title: "Launch plan", context: "Researcher finished", pageID: "p1", canDone: true, unseen: true });
+    expect(l.items[2]!.runID).toBe("r9");
+    expect(homeItemTime(l.items[1]!, NOW)).toBe("Thu 10 Dec");
+  });
+  it("ein lokal weggelegter Eintrag holt seine Benachrichtigung nicht als eigene Zeile zurück", () => {
+    const e = ev("e1", at(0, 12), at(0, 13));
+    expect(homeList({ nowMs: NOW, events: [e], inbox: [inboxRow("event:e1", at(0, 9), { type: "event", id: "e1" })], hidden: new Set([`event:e1:${e.startMs}`]) }).items).toEqual([]);
+  });
+  it("der Auftrag am Composer meldet sich erst, wenn seine Karte gelandet ist", () => {
+    const inbox = [inboxRow("task:t1", at(0, 9), { type: "task", id: "t1" }), inboxRow("run:r1", at(0, 9), { type: "run", id: "r1" }), inboxRow("x", at(0, 8))];
+    expect(homeList({ nowMs: NOW, inbox, held: new Set(["task:t1", "run:r1"]) }).items.map((i) => i.key)).toEqual(["inbox:x"]);
+    expect(homeList({ nowMs: NOW, inbox }).items).toHaveLength(3);
+  });
+});
+
 describe("Auswahl", () => {
   const items = [{ key: "a" }, { key: "b" }, { key: "c" }];
   it("j/k: ohne Auswahl der erste bzw. letzte, an den Enden bleibt sie stehen", () => {

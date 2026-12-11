@@ -8,6 +8,7 @@ import {
   briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
+import { inboxRows } from "@based/brain";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { calendarStore } from "../calendar/store.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
@@ -110,9 +111,19 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
     () => (snap ? homeModel({ snapshot: snap, approvals: ui.approvals, active: ui.active, nowMs: now, frame: "week", due: dueToday, ...(composer.id ? { composerID: composer.id } : {}) }) : undefined),
     [snap, ui, now, composer.id, dueToday],
   );
+  // Offene Benachrichtigungen (Eingang): hängen an den Einträgen mit demselben Ziel, der Rest steht als eigene Zeile
+  const inbox = useMemo(() => inboxRows(snap?.notifications ?? []), [snap?.notifications]);
+  // Der Auftrag am Composer meldet sich erst in der Liste, wenn seine Karte gelandet ist
+  const held = useMemo(() => {
+    const out = new Set<string>();
+    if (!composer.id || !snap) return out;
+    out.add("task:" + composer.id);
+    for (const r of snap.runs) if (r.data.taskID === composer.id) out.add("run:" + r.id);
+    return out;
+  }, [composer.id, snap]);
   const list = useMemo(
-    () => homeList({ nowMs: now, model, due: briefDue.items, events: cal.loaded ? cal.events : [], hidden }),
-    [now, model, briefDue, cal.loaded, cal.events, hidden],
+    () => homeList({ nowMs: now, model, due: briefDue.items, events: cal.loaded ? cal.events : [], inbox, held, hidden }),
+    [now, model, briefDue, cal.loaded, cal.events, inbox, held, hidden],
   );
 
   // Erledigte Karte nach der Haltezeit pünktlich wegschicken
@@ -202,9 +213,13 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const done = (it: HomeItem) => {
     if (!it.canDone) return;
     setSelectedKey((cur) => (cur === it.key ? selectionAfterDone(list.items, it.key) : cur));
+    // „e“ räumt auch die Benachrichtigungen des Eintrags aus dem Eingang; Undo holt sie zurück
+    const ids = it.inboxIDs ?? [];
+    if (ids.length) act(() => client.agents({ op: "inboxDone", ids }));
+    const restore = () => { if (ids.length) act(() => client.agents({ op: "inboxUndo", ids })); };
     const hide = () => {
-      doneItems.add(it.key);
-      setToast({ text: "Done", undo: () => doneItems.remove(it.key) });
+      if (it.kind !== "notification") doneItems.add(it.key);
+      setToast({ text: "Done", undo: () => { doneItems.remove(it.key); restore(); } });
     };
     if (it.kind !== "due" || !it.pageID) return hide();
     const row = it.pageID;
@@ -218,11 +233,18 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
         undo: () => act(async () => {
           if (marked) await client.command({ op: "undo" });
           doneItems.remove(it.key);
+          restore();
           setDueRev((n) => n + 1);
         }),
       });
     });
   };
+
+  // Ausgewählt heißt gelesen
+  const unseenIDs = selected?.unseen ? selected.inboxIDs : undefined;
+  useEffect(() => {
+    if (unseenIDs?.length) void client.agents({ op: "inboxSeen", ids: unseenIDs }).catch(() => undefined);
+  }, [client, unseenIDs?.join(",")]);
 
   const keys = useRef({ list, selectedKey, selected, open, done });
   keys.current = { list, selectedKey, selected, open, done };

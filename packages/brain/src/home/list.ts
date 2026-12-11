@@ -8,14 +8,15 @@
 import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "./brief.js";
 import type { DueItem } from "./due.js";
+import type { InboxRow } from "../inbox/notifications.js";
 import type { ArcCard, HomeModel, NeedsYou, RingCard } from "./model.js";
 
-export type HomeGroupID = "needs" | "running" | "overdue" | "today" | "tomorrow" | "week" | "finished";
+export type HomeGroupID = "needs" | "running" | "overdue" | "today" | "tomorrow" | "week" | "finished" | "earlier";
 
 export const HOME_GROUP_LABEL: Record<HomeGroupID, string> = {
-  needs: "Needs you", running: "Running", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", finished: "Finished",
+  needs: "Needs you", running: "Running", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", finished: "Finished", earlier: "Earlier",
 };
-const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "tomorrow", "week", "finished"];
+const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "tomorrow", "week", "finished", "earlier"];
 
 /** So weit zurück steht Fertiges in der Liste. */
 export const HOME_FINISHED_MS = 24 * 3_600_000;
@@ -52,6 +53,10 @@ export interface HomeItem {
   ring?: RingCard;
   event?: CalendarEvent;
   due?: DueItem;
+  /** Benachrichtigungen zu diesem Eintrag (Eingang): „e“ erledigt sie mit, Auswählen markiert sie als gelesen. */
+  inboxIDs?: string[];
+  /** Mindestens eine davon ist ungelesen (Titel kräftiger). */
+  unseen?: boolean;
 }
 
 export interface HomeGroup {
@@ -75,6 +80,12 @@ export interface HomeListInput {
   /** Offene Zeilen mit Datum (überfällig bis Tag 7). */
   due?: readonly DueItem[];
   events?: readonly CalendarEvent[];
+  /** Offene Benachrichtigungen als Zeilen je Entität (`inboxRows`). Was schon als Eintrag in der Liste steht (derselbe
+   *  Lauf, Auftrag, dieselbe Zeile, derselbe Termin), bekommt sie angehängt; der Rest erscheint als eigener Eintrag. */
+  inbox?: readonly InboxRow[];
+  /** Ziele (`task:<id>`, `run:<id>`), deren Benachrichtigungen noch nicht in die Liste gehören: der Auftrag steht
+   *  gerade als Karte am Composer. */
+  held?: ReadonlySet<string>;
   /** Fertige Einträge anderer Quellen. */
   extra?: readonly HomeItem[];
   /** Schlüssel, die der Nutzer mit „e“ aus der Liste genommen hat. */
@@ -114,6 +125,35 @@ function finishedItems(done: readonly ArcCard[], nowMs: number): HomeItem[] {
   });
 }
 
+/** Hängt Benachrichtigungen an die Einträge mit demselben Ziel; gibt die übrigen als eigene Einträge zurück. */
+function inboxItems(items: HomeItem[], all: readonly InboxRow[], nowMs: number, held?: ReadonlySet<string>): HomeItem[] {
+  const rows = held?.size ? all.filter((r) => !r.items.some((n) => n.target && held.has(`${n.target.type}:${n.target.id}`))) : all;
+  if (!rows.length) return [];
+  const byTarget = new Map<string, InboxRow>();
+  for (const r of rows) for (const n of r.items) if (n.target && !byTarget.has(`${n.target.type}:${n.target.id}`)) byTarget.set(`${n.target.type}:${n.target.id}`, r);
+  const used = new Set<string>();
+  for (const it of items) {
+    const targets = [it.runID && `run:${it.runID}`, it.taskID && `task:${it.taskID}`, it.due && `row:${it.due.rowID}`, it.event && `event:${it.event.id}`];
+    const hit = targets.map((t) => (t ? byTarget.get(t) : undefined)).filter((r): r is InboxRow => !!r);
+    if (!hit.length) continue;
+    it.inboxIDs = [...new Set(hit.flatMap((r) => r.ids))];
+    if (hit.some((r) => r.unseen)) it.unseen = true;
+    for (const r of hit) used.add(r.key);
+  }
+  const today = dayStart(nowMs);
+  return rows.filter((r) => !used.has(r.key)).map((r) => {
+    const h = r.head;
+    const it: HomeItem = { key: "inbox:" + r.key, kind: "notification", group: r.atMs >= today ? "today" : "earlier", title: h.subject ?? h.title, atMs: r.atMs, canDone: true, inboxIDs: r.ids };
+    const context = h.subject ? h.title : h.body;
+    if (context) it.context = context;
+    if (h.actor?.kind === "agent") it.agent = true;
+    if (r.unseen) it.unseen = true;
+    if (h.target?.type === "page" || h.target?.type === "row") it.pageID = h.target.id;
+    if (h.target?.type === "run") it.runID = h.target.id;
+    return it;
+  });
+}
+
 /** Schlüssel einer fälligen Zeile: mit dem Datum, damit ein verschobener Termin wieder erscheint. */
 export const dueKey = (d: Pick<DueItem, "rowID" | "dueMs">): string => `due:${d.rowID}:${d.dueMs}`;
 
@@ -148,6 +188,7 @@ export function homeList(i: HomeListInput): HomeList {
     all.push(it);
   }
   if (i.model) all.push(...finishedItems(i.model.done, nowMs));
+  all.push(...inboxItems(all, i.inbox ?? [], nowMs, i.held));
   all.push(...(i.extra ?? []));
 
   const hidden = i.hidden ?? new Set<string>();
@@ -157,7 +198,7 @@ export function homeList(i: HomeListInput): HomeList {
     const items = all.filter((it) => it.group === id && !hidden.has(it.key) && !seen.has(it.key) && (seen.add(it.key), true));
     if (!items.length) continue;
     // ganztägig zuerst, dann nach Uhrzeit; Fertiges neueste zuerst
-    if (id === "finished") items.sort((a, b) => b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
+    if (id === "finished" || id === "earlier") items.sort((a, b) => b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
     else if (id !== "needs") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0) || a.atMs - b.atMs || (a.key < b.key ? -1 : 1));
     groups.push({ id, label: HOME_GROUP_LABEL[id], items });
   }
@@ -200,6 +241,7 @@ export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "k
     return mins < 1 ? "just now" : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h`;
   }
   const sameDay = dayStart(it.atMs) === dayStart(nowMs);
+  if (it.group === "earlier") return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   if (it.group === "today" || it.group === "tomorrow" || (it.group === "finished" && sameDay)) return it.allDay ? "" : clock;
   const day = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   return it.allDay || it.group === "overdue" ? day : `${day} ${clock}`;
