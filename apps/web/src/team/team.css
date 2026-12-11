@@ -163,3 +163,35 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .plan-template-desc { margin: 0; }
 .plan-template-desc strong { color: var(--ink); font-weight: var(--type-label-weight); }
 
+/* Agents → Runs (11.12.2026, Vorbild Orcas Agent Dashboard): vier Spalten nach Zustand auf `surface-soft`, Karten wie die
+   Kacheln des Plan-Graphen. Farbe nur für „schau hier hin“: Needs you und Failed 8 % `danger`; arbeitet = Marker-Strich. */
+.runs { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.runs-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.runs-search { flex: 1 1 16rem; min-width: 0; max-width: 28rem; }
+.runs-found { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Vier Spalten nebeneinander, im schmalen Fenster zwei mal zwei – nie rollt die Seite seitlich. */
+.runs-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-3); align-items: start; }
+.runs-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); align-self: start; }
+.runs-col-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); user-select: none; }
+.runs-col-title { font-size: var(--type-label-size); font-weight: var(--type-label-weight); color: var(--ink); }
+.runs-col-head .t-meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.runs-col-empty { margin: 0; user-select: none; }
+.runs-card {
+  position: relative; display: flex; flex-direction: column; gap: var(--space-half); padding: var(--space-2) var(--space-3); min-width: 0;
+  border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-control); color: var(--ink); text-decoration: none; user-select: none;
+}
+.runs-card:hover { background: var(--surface-raised); }
+.runs-card:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.runs-card[data-status="running"]::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
+.runs-card[data-status="queued"] { background: var(--surface-raised); box-shadow: none; }
+.runs-card[data-status="needsYou"], .runs-card[data-status="failed"] { background: color-mix(in srgb, var(--danger) 8%, var(--bg)); }
+.runs-card[data-status="needsYou"] .runs-card-state, .runs-card[data-status="failed"] .runs-card-state { color: var(--danger); }
+.runs-card[data-status="cancelled"] .runs-card-title { color: var(--muted); }
+.runs-card-who { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs-card-title { font-size: var(--type-ui-size); font-weight: var(--type-label-weight); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.runs-card-preview { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.runs-card-foot { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.runs-card-state { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs-card-cost { flex: none; font-variant-numeric: tabular-nums; }
+.runs-selected { display: flex; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; }
+.runs-selected-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

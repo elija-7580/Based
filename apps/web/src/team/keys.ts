@@ -4,7 +4,7 @@
 // Bereich „Team“ per Tastatur (Elija 11.12.2026: alles tastaturbasiert). Dieselben Tasten wie in den Listen von Home
 // und Benachrichtigungen: j/k von Zeile zu Zeile, Enter öffnet die Zeile (die Pfeiltasten wandern wie überall zwischen
 // den Knöpfen, shell/arrowNav.ts). Dazu im Bereich: n = Neu,
-// r = Run now, p = Pause/Resume, a = Assign task, w = Watch (der laufende Lauf), 1–5 = Reiter. Die Zeilen bleiben, was sie sind (Listeneinträge mit
+// r = Run now, p = Pause/Resume, a = Assign task, w = Watch (der laufende Lauf), 1–7 = Reiter. Die Zeilen bleiben, was sie sind (Listeneinträge mit
 // Knöpfen): eine Taste drückt den Knopf der Zeile, der so heißt – nichts geht nur per Tastatur oder nur per Maus.
 import { useEffect, type RefObject } from "react";
 import { ownsPlainKeys } from "../shell/goKeys.js";
