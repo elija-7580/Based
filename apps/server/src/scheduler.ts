@@ -29,6 +29,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore): AgentRunB
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     projectUpdate: (id, md) => a(() => agents.projectUpdate(id, md)),
     contextPack: (id) => a(() => agents.contextPack(id)),
+    plans: () => a(() => agents.plans()),
   };
 }
 
