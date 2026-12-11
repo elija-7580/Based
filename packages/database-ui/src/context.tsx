@@ -2,7 +2,7 @@
 // Datenbank bzw. ihrer Relationsziele zählen – watchDatabase), Sperre und Rückrufe der Shell.
 import type { AutofillWriter } from "./logic/autofill.js";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { QueryEngine, watchDatabase, weekStartForLocale, type Block, type Database, type DatabaseView, type WorkspaceStore } from "@based/core";
+import { QueryEngine, watchDatabase, weekStartForLocale, type Block, type Database, type DatabaseView, type FilterGroup, type WorkspaceStore } from "@based/core";
 import { defaultIsAgentEdit } from "./logic/values.js";
 
 export interface DBContextValue {
@@ -19,6 +19,8 @@ export interface DBContextValue {
   weekStart: number;
   /** BSD-213: Sammelaktionen der Shell für ausgewählte Zeilen (Tabs, Links); fehlen sie, gibt es die Knöpfe nicht. */
   rowActions: RowActions | undefined;
+  /** Zusätzlicher Filter von außen (DatabaseViewProps.scope), mit dem Filter jeder Ansicht verknüpft. */
+  scope?: FilterGroup | undefined;
 }
 
 export interface RowActions {
@@ -87,6 +89,7 @@ export function useDatabaseVersion(store: WorkspaceStore, databaseID: string): n
 
 export interface ContextOptions {
   readOnly?: boolean | undefined;
+  scope?: FilterGroup | undefined;
   onOpenPage?: ((rowID: string) => void) | undefined;
   isAgentEdit?: ((row: Block) => boolean) | undefined;
   weekStart?: number | undefined;
@@ -100,11 +103,11 @@ export function useDatabaseContext(store: WorkspaceStore, databaseID: string, op
   // Neu rechnen nur bei betroffenen Änderungen: der Memo der Engine wird pro Version einmal geleert.
   useMemo(() => engine.reset(), [engine, version]);
   const db = store.databases.get(databaseID);
-  const { readOnly, onOpenPage, isAgentEdit, rowActions } = opts;
+  const { readOnly, onOpenPage, isAgentEdit, rowActions, scope } = opts;
   const weekStart = opts.weekStart !== undefined && opts.weekStart >= 0 && opts.weekStart <= 6 ? Math.floor(opts.weekStart) : weekStartForLocale();
   return useMemo(() => db && {
-    store, engine, version, db, locked: readOnly === true || db.locked === true, onOpenPage, isAgentEdit: isAgentEdit ?? defaultIsAgentEdit, weekStart, rowActions,
-  }, [store, engine, version, db, readOnly, onOpenPage, isAgentEdit, weekStart, rowActions]);
+    store, engine, version, db, locked: readOnly === true || db.locked === true, onOpenPage, isAgentEdit: isAgentEdit ?? defaultIsAgentEdit, weekStart, rowActions, scope,
+  }, [store, engine, version, db, readOnly, onOpenPage, isAgentEdit, weekStart, rowActions, scope]);
 }
 
 /**

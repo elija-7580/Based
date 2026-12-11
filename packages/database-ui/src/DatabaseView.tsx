@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import {
   deleteView, duplicateView, renameView,
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
-  type Block, type DatabaseView as View, type WorkspaceStore,
+  type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
 import { DBContext, INLINE_PAGE_SIZE, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
@@ -15,6 +15,7 @@ import { SortEditor } from "./menus/SortEditor.js";
 import { ViewSettings } from "./menus/ViewSettings.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 import { Icon, MenuItem, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
+import { scoped } from "./logic/filters.js";
 import { useQuery, ViewBody } from "./ViewBody.js";
 
 /** Was die Hülle eines Peeks (Drawer/Dialog der Shell) braucht. Gerendert wird im DBContext der Datenbank. */
@@ -74,6 +75,8 @@ export interface DatabaseViewProps {
   rowActions?: RowActions | undefined;
   /** Nur lesen (zusätzlich zur Sperre der Datenbank). */
   readOnly?: boolean | undefined;
+  /** Zusätzlicher Filter von außen für alle Ansichten (z. B. ein gewähltes Projekt); ändert die Ansichten nicht. */
+  scope?: FilterGroup | undefined;
   /** Titel der Datenbank über den Tabs zeigen (Standard: ja). */
   showTitle?: boolean | undefined;
   /** Höhe des Ganzen (Standard 100 % des Elternelements); die Ansicht scrollt darin. */
@@ -354,7 +357,7 @@ function Inner({ blockID, viewID, onViewChange, showTitle, peek: peekOptions, in
   const titled = showTitle && !(inline && active.showTitle === false);
   const peekView = peek ? views.find((v) => v.id === peek.viewID) ?? active : undefined;
   const onNew = (template?: string) => {
-    const values = newRowValues(db, active, groupProperty(db, active), null);
+    const values = newRowValues(db, scoped(active, ctx.scope), groupProperty(db, active), null);
     // BSD-8: in Kalender und Timeline bekommt die neue Zeile heute als Datum (sonst landet sie unter „No date“).
     const dateProp = active.type === "calendar" || active.type === "timeline" ? calendarDateProperty(db, active) : undefined;
     const endProp = calendarEndProperty(db, active);
@@ -398,7 +401,7 @@ function Inner({ blockID, viewID, onViewChange, showTitle, peek: peekOptions, in
  */
 export function DatabaseView(props: DatabaseViewProps) {
   const { store, databaseID } = props;
-  const ctx = useDatabaseContext(store, databaseID, { readOnly: props.readOnly, onOpenPage: props.onOpenPage, isAgentEdit: props.isAgentEdit, weekStart: props.weekStart, rowActions: props.rowActions });
+  const ctx = useDatabaseContext(store, databaseID, { readOnly: props.readOnly, onOpenPage: props.onOpenPage, isAgentEdit: props.isAgentEdit, weekStart: props.weekStart, rowActions: props.rowActions, scope: props.scope });
   const style = { height: props.height ?? (props.inline ? "auto" : "100%") };
   const inline = useMemo(() => (props.inline ? { pageSize: INLINE_PAGE_SIZE } : null), [props.inline]);
   const slots = useMemo(() => ({ renderForm: props.renderForm, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations }), [props.renderForm, props.files, props.ai, props.databases, props.people, props.assignees, props.relations]);
