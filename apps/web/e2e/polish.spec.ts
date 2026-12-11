@@ -183,7 +183,6 @@ test("Alles löschen: Library → alle in den Papierkorb, Papierkorb leeren; die
   await mark('await page.getByRole("checkbox", { name:');
   await page.getByRole("button", { name: "Move to Trash" }).first().click();
   await mark('await page.getByRole("button", { name: "');
-  await page.getByRole("button", { name: "Move to Trash" }).last().click();
   await expect.poll(trashCount, { timeout: 60_000 }).toBeGreaterThanOrEqual(1000);
   await expect(page.getByRole("treeitem", { name: "Page 0001" })).toHaveCount(0);
   await mark('await expect(page.getByRole("treeitem", ');
