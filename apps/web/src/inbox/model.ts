@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereiche „Notifications“ und „For you“: was die Oberfläche rechnet – rein, ohne DOM. Die Liste mit Datums-Gruppen,
+// wohin eine Zeile führt, welche Taste was tut, und die Auswahl nach „erledigt“. Die Daten selbst kommen aus
+// @based/brain (inbox/).
+import { dateBucket, type InboxCategory, type InboxRow, type NotificationTarget, type SuggestionAbout, type SuggestionData } from "@based/brain";
+import type { IconName } from "../icons.js";
+import type { Route } from "../shell/router.js";
+
+export type InboxLine = { kind: "divider"; label: string } | { kind: "row"; row: InboxRow };
+
+/** Zeilen mit Überschriften je Datums-Gruppe (Last hour, Earlier today, Yesterday, …). */
+export function inboxLines(rows: readonly InboxRow[], nowMs: number): InboxLine[] {
+  const out: InboxLine[] = [];
+  let last = "";
+  for (const row of rows) {
+    const label = dateBucket(row.atMs, nowMs);
+    if (label !== last) out.push({ kind: "divider", label });
+    last = label;
+    out.push({ kind: "row", row });
+  }
+  return out;
+}
+
+/** Wohin ein Klick auf „Open“ führt. Unbekannte Ziele (neuere App) haben keins. */
+export function targetRoute(t: NotificationTarget | SuggestionAbout | undefined): Route | undefined {
+  switch (t?.type) {
+    case "run": return { name: "agent", id: t.id };
+    case "task": return { name: "tasks" };
+    case "row": case "page": return { name: "page", id: t.id };
+    case "event": return { name: "calendar" };
+    case "routine": return { name: "team" };
+    default: return undefined;
+  }
+}
+
+/** Beschriftung des Knopfs dazu. */
+export function targetLabel(t: NotificationTarget | SuggestionAbout | undefined): string {
+  switch (t?.type) {
+    case "run": return "Open run";
+    case "task": return "Open task";
+    case "row": return "Open row";
+    case "page": return "Open page";
+    case "event": return "Open calendar";
+    case "routine": return "Open routines";
+    default: return "Open";
+  }
+}
+
+export function categoryIcon(c: InboxCategory): IconName {
+  switch (c) {
+    case "approvals": return "perm";
+    case "routines": return "history";
+    case "tasks": return "tasks";
+    case "calendar": return "calendar";
+    default: return "agent";
+  }
+}
+
+export function suggestionIcon(d: SuggestionData): IconName {
+  if (d.status === "done") return "check";
+  if (d.kind === "routine") return "history";
+  if (d.kind === "prompt") return "agent";
+  switch (d.about?.[0]?.type) {
+    case "row": return "tasks";
+    case "event": return "calendar";
+    case "task": case "run": return "perm";
+    default: return "page";
+  }
+}
+
+export type InboxKey =
+  | { do: "move"; by: 1 | -1 }
+  | { do: "open" }
+  | { do: "done" }
+  | { do: "undo" }
+  | { do: "expand"; open: boolean }
+  | { do: "status"; status: "all" | "unread" }
+  | { do: "clearSelection" };
+
+/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, ⌘Z/u nimmt zurück, l/→ und h/← klappen einen Stapel, 1/2 schalten All/Unread. */
+export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): InboxKey | undefined {
+  if (e.altKey) return undefined;
+  if (e.metaKey || e.ctrlKey) return e.key.toLowerCase() === "z" && !e.shiftKey ? { do: "undo" } : undefined;
+  switch (e.key) {
+    case "j": case "ArrowDown": return { do: "move", by: 1 };
+    case "k": case "ArrowUp": return { do: "move", by: -1 };
+    case "Enter": return { do: "open" };
+    case "e": return { do: "done" };
+    case "u": return { do: "undo" };
+    case "l": case "ArrowRight": return { do: "expand", open: true };
+    case "h": case "ArrowLeft": return { do: "expand", open: false };
+    case "1": return { do: "status", status: "all" };
+    case "2": return { do: "status", status: "unread" };
+    case "Escape": return { do: "clearSelection" };
+    default: return undefined;
+  }
+}
+
+/** Nächste Auswahl beim Wandern: ohne Auswahl die erste bzw. letzte Zeile; am Rand bleibt sie stehen. */
+export function moveSelection(keys: readonly string[], current: string | undefined, by: 1 | -1): string | undefined {
+  if (!keys.length) return undefined;
+  const i = current === undefined ? -1 : keys.indexOf(current);
+  if (i < 0) return by > 0 ? keys[0] : keys[keys.length - 1];
+  return keys[Math.max(0, Math.min(keys.length - 1, i + by))];
+}
+
+/** Auswahl, nachdem die Zeile `gone` erledigt wurde: die nächste darunter, sonst die darüber. */
+export function selectionAfterDone(keys: readonly string[], gone: string): string | undefined {
+  const i = keys.indexOf(gone);
+  if (i < 0) return undefined;
+  return keys[i + 1] ?? keys[i - 1];
+}
+
+/** „3 unread“, „All read“, „No notifications“ – die Zahl neben dem Titel. */
+export function inboxCountLabel(total: number, unread: number): string {
+  if (total === 0) return "No notifications";
+  return unread === 0 ? "All read" : `${unread} unread`;
+}
+
+/** „Thursday 11 December“, wenn nichts wartet mit dem Zusatz dahinter. */
+export function forYouDateLine(nowMs: number, waiting: number): string {
+  const date = new Date(nowMs).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  return waiting === 0 ? `${date} · Nothing needs you right now` : date;
+}
+
+/** „in 42 min“ – wann „Refresh“ wieder geht. */
+export function refreshWaitLabel(waitMs: number): string {
+  return `Suggestions can be refreshed once an hour. Next in ${Math.max(1, Math.ceil(waitMs / 60_000))} min.`;
+}
