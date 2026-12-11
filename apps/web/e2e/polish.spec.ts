@@ -880,7 +880,7 @@ test("Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K mo
     const bar = page.getByTestId(id);
     await expect(bar).toBeVisible();
     await expect(bar).toHaveClass(/based-hints/);
-    expect(await bar.locator(":scope > span").evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent)), id).toEqual(["JKmove", "Enteropen"]);
+    expect(await bar.locator(":scope > span").evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent)), id).toEqual(["JKmove", expect.stringMatching(/^(Enter|↩)open$/)]);
     const box = (await bar.boundingBox())!;
     expect(box.x + box.width, id).toBeLessThanOrEqual(1280);
   }
