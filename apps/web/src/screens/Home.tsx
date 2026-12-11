@@ -265,6 +265,7 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
             <span className={`dot ${synced ? "synced-dot" : state.status.state === "error" ? "error-dot" : ""}`} aria-hidden="true" />
             <span className="home-status-label">{synced ? "Server connected" : SYNC_LABEL[state.status.state]}</span>
           </span>
+          <BasedButton label="Team" variant="ghost" ariaLabel="Team: agents and squads" icon={<Icon name="teamspace" size={16} />} onClick={() => onNavigate({ name: "team" })} />
           <button type="button" className="btn ghost" onClick={() => onNavigate({ name: "tasks" })} data-testid="home-all-tasks" aria-label="All tasks" title="All tasks"><Icon name="agent" size={16} /><span className="home-btn-label">All tasks</span></button>
         </header>
 

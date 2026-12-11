@@ -59,6 +59,7 @@ const Library = lazy(() => import("./screens/Library.js").then((m) => ({ default
 const Settings = lazy(() => import("./screens/Settings.js").then((m) => ({ default: m.Settings })));
 const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
 const TasksScreen = lazy(() => import("./tasks/TasksScreen.js").then((m) => ({ default: m.TasksScreen })));
+const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
 const WelcomeTourScreen = lazy(() => import("./screens/WelcomeTour.js").then((m) => ({ default: m.WelcomeTourScreen })));
@@ -144,7 +145,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // („Welcome to Based“, sonst die erste unter Private) – keine leere Seite „Home“ mehr. Nur ein Workspace ganz ohne
   // Seiten bekommt einmal eine. Schon angelegte Home-Seiten älterer Starts bleiben, wie sie sind.
   const creatingHome = useRef(false);
-  const aiRoute = route.name === "chat" || route.name === "tasks" || route.name === "coding" || route.name === "agent" || route.name === "project";
+  const aiRoute = route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project";
   const wantsHome = route.name === "home" || (!ai && aiRoute);
   // BSD-486: ausgeblendete Ansicht (alter Tab, Lesezeichen) → Home, und die Adresse wird #home statt stehen zu bleiben.
   const hidden = hiddenRoute(route, ai);
@@ -403,6 +404,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <ChatPage client={client} history={history} />;
   } else if (route.name === "tasks") {
     screen = <TasksScreen client={client} state={state} />;
+  } else if (route.name === "team") {
+    screen = <TeamScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -455,7 +458,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

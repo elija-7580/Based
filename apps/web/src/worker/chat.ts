@@ -50,7 +50,7 @@ export class ChatHost {
     // Dieselbe Werkzeug-Schicht wie der MCP-Server (docs/agent-parity.md, Regel 1). Ohne „brain“ und „agents“: Erinnerungen,
     // Skills, Läufe und Freigaben führt der Chat der App über eigene Hosts (agentbrain/tools.ts, worker/agents.ts).
     this.makeTools = (WorkspaceTools) => new WorkspaceTools(store, {
-      groups: ["pages", "blocks", "boards", "files", "databases"],
+      groups: ["pages", "blocks", "boards", "files", "databases", "team"],
       search: (query, limit, filters) => searchIndex().search(query, filters ?? {}, "bestMatch", limit * 2),
       ...(history ? { history } : {}),
     });

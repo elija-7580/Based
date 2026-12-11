@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Squads (Elija 11.12.2026): Werkzeuge rund um eigene Agenten und Squads. `list_team` zeigt, wen es gibt;
+// `assign_task` gibt einem Agenten oder Squad eine Aufgabe (wie „Assign task“ im Bereich Team); `delegate_task` ist
+// dasselbe für die Leitung eines Squads während ihres Laufs – die Weitergabe hängt mit `parent_run` an ihrem Lauf.
+// Jede Aufgabe wird ein wartender Lauf; ausgeführt wird er von Based (App oder Server mit Modellzugang).
+import { findAgent } from "../agents/squads.js";
+import { AgentStore } from "../agents/store.js";
+import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "../agents/records.js";
+import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
+import type { ToolCtx } from "./context.js";
+
+const TASK = { type: "string", minLength: 1, maxLength: 8000, description: "What should be done, with everything the agent needs to know" } as const;
+
+export function teamTools(ctx: ToolCtx): ToolDef[] {
+  const { store } = ctx;
+  const guard = <T>(f: () => T): T => {
+    try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(e instanceof Error ? e.message : String(e)); }
+  };
+  const agentByRef = (s: AgentStore, ref: string) => {
+    if (/^main( agent)?$/i.test(ref.trim()) || ref.trim() === MAIN_AGENT_ID) return { id: MAIN_AGENT_ID, name: "Main agent" };
+    const a = findAgent(s.agents(), ref);
+    if (!a) throw new ToolError(`No agent named “${ref}”. Agents: ${["Main agent", ...s.agents().map((x) => x.name)].join(", ")}`);
+    return { id: a.id, name: a.name };
+  };
+  return [
+    {
+      group: "team", write: false,
+      spec: { name: "list_team", description: "Based's agents (name, role) and squads (lead, members). Tasks can be given to any of them with assign_task.", inputSchema: obj({}) },
+      run: () => {
+        const s = new AgentStore(store);
+        const agents = s.agents(), squads = s.squads();
+        const lines = ["Agents:", "- Main agent (id: " + MAIN_AGENT_ID + ")", ...agents.map((a) => `- ${a.name}${a.data.role ? ` — ${a.data.role}` : ""} (id: ${a.id})`)];
+        lines.push("", squads.length ? "Squads:" : "No squads yet.");
+        for (const q of squads) {
+          const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID).map((m) => s.agentName(m));
+          lines.push(`- ${q.name} (id: ${q.id}) · lead: ${s.agentName(q.data.leaderID)} · members: ${members.join(", ") || "none"}`);
+        }
+        return lines.join("\n");
+      },
+    },
+    {
+      group: "team", write: true,
+      spec: {
+        name: "assign_task",
+        description: "Give a task to one of Based's agents or to a squad (see list_team). It becomes a queued run that Based works on in the background; follow it with get_run.",
+        inputSchema: obj({ agent: str("Agent name or id (or “main”)"), squad: str("Squad name or id, instead of agent"), task: TASK, project_id: str("Project id the work belongs to") }, ["task"]),
+      },
+      run: (a) => guard(() => {
+        const s = new AgentStore(store);
+        const agent = optStr(a, "agent"), squad = optStr(a, "squad"), projectID = optStr(a, "project_id");
+        if ((agent === undefined) === (squad === undefined)) throw new ToolError("Pass either agent or squad.");
+        const opts = projectID ? { projectID } : {};
+        if (agent !== undefined) {
+          const who = agentByRef(s, agent);
+          const run = s.assign({ agentID: who.id }, needStr(a, "task"), opts);
+          return `Assigned to ${who.name} (run id: ${run.id}). It is queued and runs in Based.`;
+        }
+        const k = squad!.trim();
+        const q = s.squads().find((x) => x.id === k) ?? s.squads().find((x) => x.name.toLowerCase() === k.toLowerCase());
+        if (!q) throw new ToolError(`No squad named “${squad}”. Squads: ${s.squads().map((x) => x.name).join(", ") || "none"}`);
+        const run = s.assign({ squadID: q.id }, needStr(a, "task"), opts);
+        return `Assigned to the squad ${q.name}; its lead ${s.agentName(q.data.leaderID)} hands out the parts (run id: ${run.id}).`;
+      }),
+    },
+    {
+      // Kein „write“: die Weitergabe ändert keinen Inhalt des Nutzers – jeder weitergegebene Lauf fragt für seine
+      // eigenen Änderungen selbst („Ask before edits“). Sonst hinge die Leitung bei jeder Weitergabe an einer Freigabe.
+      group: "team", write: false,
+      spec: {
+        name: "delegate_task",
+        description: "For the lead of a squad: hand one part of the task to a member. The member works on it in its own run, in parallel, and cannot see this conversation.",
+        inputSchema: obj({ agent: str("The member's name or id"), task: TASK, parent_run: str("Your own run id, as given in your instructions") }, ["agent", "task"]),
+      },
+      run: (a) => guard(() => {
+        const s = new AgentStore(store);
+        const who = agentByRef(s, needStr(a, "agent"));
+        const parentID = optStr(a, "parent_run");
+        let parent = parentID ? getRecord<RunData>(store, RUN_TYPE, parentID) : undefined;
+        if (parentID && !parent) throw new ToolError(`No run with id ${parentID}. Use the run id from your instructions.`);
+        // Ohne `parent_run` (Modelle lassen ihn gern weg): arbeitet gerade genau eine Leitung, gehört die Weitergabe zu ihr.
+        if (!parent) {
+          const leads = s.runs().filter((r) => r.data.status === "running" && typeof r.data.squadID === "string" && !r.data.parentID);
+          if (leads.length === 1) parent = leads[0];
+        }
+        const run = s.assign({ agentID: who.id }, needStr(a, "task"), {
+          ...(parent ? { parentID: parent.id } : {}),
+          ...(parent?.data.projectID ? { projectID: parent.data.projectID } : {}),
+          ...(typeof parent?.data.squadID === "string" ? { squadID: parent.data.squadID } : {}),
+        });
+        return `Handed to ${who.name} (run id: ${run.id}).`;
+      }),
+    },
+  ];
+}

@@ -21,7 +21,7 @@ export type Args = { [key: string]: JSONValue };
  * Bereich eines Werkzeugs. Ein Host wählt Bereiche aus (`WorkspaceToolsOptions.groups`), z. B. der Chat in der App
  * ohne „agents“, weil er Läufe und Freigaben selbst führt.
  */
-export type ToolGroup = "pages" | "blocks" | "boards" | "files" | "databases" | "brain" | "agents";
+export type ToolGroup = "pages" | "blocks" | "boards" | "files" | "databases" | "brain" | "agents" | "team";
 
 export interface ToolRunContext {
   /** Als wer geschrieben wird (async-Werkzeuge setzen ihn selbst um ihre Schreibschritte). */

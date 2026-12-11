@@ -6,7 +6,7 @@
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "coding" | "graph" | "library" | "trash" | "settings";
+export type NavID = "search" | "home" | "chat" | "tasks" | "team" | "coding" | "graph" | "library" | "trash" | "settings";
 
 export interface NavDef {
   id: NavID;
@@ -20,6 +20,8 @@ export const NAV: readonly NavDef[] = [
   { id: "home", name: "Home", home: "top" },
   { id: "chat", name: "Chat", home: "top" },
   { id: "tasks", name: "Tasks", home: "none" },
+  // Elija 11.12.2026: Agenten und Squads. Einstieg über „Team“ auf der Startseite und ⌘K; in der Leiste zum Anpinnen.
+  { id: "team", name: "Team", home: "none" },
   { id: "coding", name: "Coding", home: "none" },
   { id: "graph", name: "Graph", home: "none" },
   { id: "library", name: "Library", home: "footer" },
@@ -65,7 +67,7 @@ export function cleanNavPrefs(v: unknown): NavPrefs {
 export interface NavOpts { advanced: boolean; ai?: boolean; /** Build-Kanal (shell/beta.ts); fehlt er, gilt der des Builds. */ channel?: Channel }
 
 /** Einträge, die nur mit eingeschalteter AI erscheinen. */
-export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "tasks", "coding"]);
+export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "tasks", "team", "coding"]);
 
 /** Darf der Eintrag überhaupt erscheinen? Coding nur im erweiterten Agenten-Modus; Chat, Tasks, Coding nur mit AI. */
 export const navAvailable = (id: NavID, opts: NavOpts) =>
@@ -162,6 +164,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "dashboard", label: "Dashboard", keywords: ["arc", "agents", "overview", "home dashboard"] },
   { id: "chat", label: "Chat", keywords: ["ask", "ai"] },
   { id: "tasks", label: "All tasks", keywords: ["tasks", "agents", "inbox"] },
+  { id: "team", label: "Team", keywords: ["agents", "squads", "assign"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "recordings", "transcripts"] },
@@ -179,7 +182,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
 ];
 
 /** Befehle, die nur mit eingeschalteter AI erscheinen (Dashboard = Zeitbogen der Agenten). */
-const AI_COMMANDS = new Set(["chat", "tasks", "coding", "dashboard"]);
+const AI_COMMANDS = new Set(["chat", "tasks", "team", "coding", "dashboard"]);
 
 /**
  * Befehle passend zur Eingabe (Wortanfang in Name oder Suchwort); leere Eingabe: keine. Coding gibt es hier immer,

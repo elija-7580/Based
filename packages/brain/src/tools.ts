@@ -32,6 +32,7 @@ import { boardTools } from "./tools/boards.js";
 import { databaseTools } from "./tools/database-tools.js";
 import { brainTools } from "./tools/brain-tools.js";
 import { agentTools } from "./tools/agent-tools.js";
+import { teamTools } from "./tools/team-tools.js";
 import { guideTools } from "./tools/guide.js";
 import { workspaceTools } from "./tools/workspace.js";
 
@@ -43,7 +44,7 @@ export { Databases, type ViewArgs } from "./tools/databases.js";
 export { GUIDE } from "./tools/guide.js";
 export * from "./tools/runs.js";
 
-export const TOOL_GROUPS: readonly ToolGroup[] = ["pages", "blocks", "boards", "files", "databases", "brain", "agents"];
+export const TOOL_GROUPS: readonly ToolGroup[] = ["pages", "blocks", "boards", "files", "databases", "brain", "agents", "team"];
 
 /** Was in der kurzen Werkzeugliste steht: suchen, lesen, Seiten schreiben, Zeilen, Gedächtnis, Undo. */
 const CORE_TOOLS: ReadonlySet<string> = new Set([
@@ -116,7 +117,7 @@ export class WorkspaceTools implements ToolHost {
   constructor(readonly store: WorkspaceStore, private readonly opts: WorkspaceToolsOptions = {}) {
     this.ctx = this.context();
     const groups = opts.groups ? new Set(opts.groups) : undefined;
-    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...(opts.extra?.(this.ctx) ?? []), this.undoTool()];
+    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...(opts.extra?.(this.ctx) ?? []), this.undoTool()];
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);

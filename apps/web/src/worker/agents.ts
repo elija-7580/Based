@@ -6,7 +6,7 @@ import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   addConnection, AGENT_RECORD_TYPES, AgentStore, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type AgentData, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type TaskEvent } from "@based/brain";
+  type ConnectionPatch, type NewConnection, type AgentData, type AgentInput, type Assignee, type SquadInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -37,6 +37,14 @@ export type AgentAction =
   | { op: "answerRequest"; id: string; ok: boolean }
   | { op: "main" }
   | { op: "saveMain"; patch: Partial<AgentData> & { rules?: string; mode?: AgentData["permissions"]["mode"] }; clear?: (keyof AgentData)[] }
+  /** Squads (11.12.2026): eigene Agenten, Squads und Aufgaben an sie. */
+  | { op: "createAgent"; input: AgentInput }
+  | { op: "updateAgent"; id: string; patch: Partial<AgentInput> }
+  | { op: "deleteAgent"; id: string }
+  | { op: "createSquad"; input: SquadInput }
+  | { op: "updateSquad"; id: string; patch: Partial<SquadInput> }
+  | { op: "deleteSquad"; id: string }
+  | { op: "assign"; to: Assignee; task: string; projectID?: string }
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null } }
@@ -91,6 +99,13 @@ export class AgentHost {
         if (mode !== undefined) d.permissions = { ...d.permissions, mode };
         for (const k of a.clear ?? []) delete d[k];
       }));
+      case "createAgent": return this.checked(() => s.createAgent(a.input));
+      case "updateAgent": return this.checked(() => s.updateAgent(a.id, a.patch));
+      case "deleteAgent": return this.checked(() => s.deleteAgent(a.id));
+      case "createSquad": return this.checked(() => s.createSquad(a.input));
+      case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
+      case "deleteSquad": return this.checked(() => s.deleteSquad(a.id));
+      case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));

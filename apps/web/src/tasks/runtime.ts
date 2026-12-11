@@ -197,6 +197,10 @@ export class TasksRuntime {
       useAgentScript: (script: ScriptStep[], delayMs = 0) => {
         this.agentOverride = (req) => new ScriptedEngine({ script, tools: this.toolHost(), policy: req.policy, delayMs });
       },
+      /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
+      useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {
+        this.agentOverride = (req) => new ScriptedEngine({ script: (r) => (r.system?.includes("You lead the squad") ? lead : member), tools: this.toolHost(), policy: req.policy, delayMs });
+      },
       useModel: () => {
         this.plannerOverride = undefined;
         this.agentOverride = undefined;

@@ -7,10 +7,11 @@ import { spentThisMonth, usdToEUR } from "./budget.js";
 import { assignTargets, executePlan, fileAsNote, undoChanges } from "./executor.js";
 import type { PlannerExample } from "./planner.js";
 import {
-  AGENT_TYPE, defaultMainAgent, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, toMs, fromMs, updateRecord,
-  type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData,
+  AGENT_TYPE, defaultMainAgent, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
+  type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
 } from "./records.js";
 import { nextFire, parseSchedule } from "./schedule.js";
+import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
 
 export interface TaskView {
@@ -27,7 +28,28 @@ export interface AgentSnapshot {
   main: AgentData;
   /** € des Hauptagenten in diesem Monat. */
   spentEUR: number;
+  /** Squads (11.12.2026): eigene Agenten (ohne den Hauptagenten) und Squads, nach Name. Fehlt bei älteren Ständen. */
+  agents?: Rec<AgentData>[];
+  squads?: Rec<SquadData>[];
 }
+
+export interface AgentInput {
+  name: string;
+  role?: string;
+  instructions?: string;
+  /** Modell für die Läufe dieses Agenten; leer = wie der Hauptagent. */
+  model?: string;
+}
+
+export interface SquadInput {
+  name: string;
+  leaderID: string;
+  memberIDs: string[];
+  instructions?: string;
+}
+
+/** Wem eine Aufgabe gegeben wird. */
+export type Assignee = { agentID: string } | { squadID: string };
 
 export interface PlanningContext {
   projects: { id: string; name: string; goal?: string; permissions?: string }[];
@@ -225,6 +247,132 @@ export class AgentStore {
     }, { undoable: false });
   }
 
+  // MARK: Eigene Agenten und Squads (Elija 11.12.2026)
+
+  agents(): Rec<AgentData>[] {
+    return listRecords<AgentData>(this.store, AGENT_TYPE).filter((a) => a.id !== MAIN_AGENT_ID && a.data.kind === "agent").sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  }
+
+  private agentFields(input: Partial<AgentInput>, d: AgentData) {
+    const set = (key: "role" | "instructions" | "model", value: string | undefined, max: number) => {
+      if (value === undefined) return;
+      const v = value.trim().slice(0, max);
+      if (v) d[key] = v;
+      else delete d[key];
+    };
+    set("role", input.role, AGENT_ROLE_MAX);
+    set("instructions", input.instructions, AGENT_INSTRUCTIONS_MAX);
+    set("model", input.model, 200);
+  }
+
+  createAgent(input: AgentInput, id = makeRecordID()): Rec<AgentData> {
+    const name = input.name.trim().slice(0, AGENT_NAME_MAX);
+    if (!name) throw new Error("Give the agent a name.");
+    // Berechtigungen und Budget gelten vom Hauptagenten; der eigene Agent trägt nur Rolle, Anweisungen und Modell.
+    const data: AgentData = { v: 1, kind: "agent", permissions: { mode: this.main().permissions.mode, rules: "" } };
+    this.agentFields(input, data);
+    this.store.transact("New agent", (tx) => putRecord(this.store, tx, AGENT_TYPE, id, name, data), { undoable: false });
+    return getRecord<AgentData>(this.store, AGENT_TYPE, id)!;
+  }
+
+  updateAgent(id: string, patch: Partial<AgentInput>): Rec<AgentData> {
+    const cur = getRecord<AgentData>(this.store, AGENT_TYPE, id);
+    if (!cur || id === MAIN_AGENT_ID || cur.data.kind !== "agent") throw new Error("This agent no longer exists.");
+    const name = patch.name?.trim().slice(0, AGENT_NAME_MAX);
+    if (patch.name !== undefined && !name) throw new Error("Give the agent a name.");
+    this.store.transact("Agent", (tx) => updateRecord<AgentData>(tx, AGENT_TYPE, id, (d) => this.agentFields(patch, d), name), { undoable: false });
+    return getRecord<AgentData>(this.store, AGENT_TYPE, id)!;
+  }
+
+  /** Agent entfernen; seine Läufe bleiben (mit „Removed agent“), aus Squads fällt er heraus, geleitete Squads übernimmt der Hauptagent. */
+  deleteAgent(id: string) {
+    if (id === MAIN_AGENT_ID) throw new Error("The main agent can't be removed.");
+    const squads = this.squads().filter((s) => s.data.leaderID === id || s.data.memberIDs.includes(id));
+    this.store.transact("Remove agent", (tx) => {
+      for (const s of squads) updateRecord<SquadData>(tx, SQUAD_TYPE, s.id, (d) => {
+        if (d.leaderID === id) d.leaderID = MAIN_AGENT_ID;
+        d.memberIDs = d.memberIDs.filter((m) => m !== id);
+      });
+      removeRecord(tx, id);
+    }, { undoable: false });
+  }
+
+  squads(): Rec<SquadData>[] {
+    return listRecords<SquadData>(this.store, SQUAD_TYPE).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  }
+
+  private squadFields(input: Partial<SquadInput>, d: SquadData) {
+    const known = new Set([MAIN_AGENT_ID, ...this.agents().map((a) => a.id)]);
+    if (input.leaderID !== undefined) {
+      if (!known.has(input.leaderID)) throw new Error("Pick a lead that still exists.");
+      d.leaderID = input.leaderID;
+    }
+    if (input.memberIDs !== undefined) d.memberIDs = [...new Set(input.memberIDs)].filter((m) => known.has(m)).slice(0, SQUAD_MEMBERS_MAX);
+    d.memberIDs = d.memberIDs.filter((m) => m !== d.leaderID);
+    if (input.instructions !== undefined) {
+      const v = input.instructions.trim().slice(0, AGENT_INSTRUCTIONS_MAX);
+      if (v) d.instructions = v;
+      else delete d.instructions;
+    }
+  }
+
+  createSquad(input: SquadInput, id = makeRecordID()): Rec<SquadData> {
+    const name = input.name.trim().slice(0, AGENT_NAME_MAX);
+    if (!name) throw new Error("Give the squad a name.");
+    const data: SquadData = { v: 1, leaderID: MAIN_AGENT_ID, memberIDs: [], createdAt: this.store.now() };
+    this.squadFields(input, data);
+    this.store.transact("New squad", (tx) => putRecord(this.store, tx, SQUAD_TYPE, id, name, data), { undoable: false });
+    return getRecord<SquadData>(this.store, SQUAD_TYPE, id)!;
+  }
+
+  updateSquad(id: string, patch: Partial<SquadInput>): Rec<SquadData> {
+    if (!getRecord<SquadData>(this.store, SQUAD_TYPE, id)) throw new Error("This squad no longer exists.");
+    const name = patch.name?.trim().slice(0, AGENT_NAME_MAX);
+    if (patch.name !== undefined && !name) throw new Error("Give the squad a name.");
+    this.store.transact("Squad", (tx) => updateRecord<SquadData>(tx, SQUAD_TYPE, id, (d) => this.squadFields(patch, d), name), { undoable: false });
+    return getRecord<SquadData>(this.store, SQUAD_TYPE, id)!;
+  }
+
+  deleteSquad(id: string) {
+    this.store.transact("Remove squad", (tx) => removeRecord(tx, id), { undoable: false });
+  }
+
+  /**
+   * Eine Aufgabe an einen Agenten oder einen Squad geben: ein wartender Lauf, den der AgentRunner (App oder Server)
+   * übernimmt. Agent: Lauf mit dessen Rolle und Modell. Squad: Lauf der Leitung mit der Liste der Mitglieder; sie
+   * verteilt mit `delegate_task`. `parentID`/`squadID`: Weitergabe aus einem Squad-Lauf.
+   */
+  assign(to: Assignee, task: string, opts: { projectID?: string; parentID?: string; squadID?: string } = {}): Rec<RunData> {
+    const text = task.trim();
+    if (!text) throw new Error("Say what should be done.");
+    if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
+    const agents = this.agents();
+    const base = { kind: "subagent" as const, status: "queued" as const, title: assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}) };
+    const profile = (id: string) => {
+      if (id === MAIN_AGENT_ID) return { name: "Main agent", data: undefined as AgentData | undefined };
+      const a = agents.find((x) => x.id === id);
+      if (!a) throw new Error("This agent no longer exists.");
+      return { name: a.name, data: a.data };
+    };
+    if ("agentID" in to) {
+      const a = profile(to.agentID);
+      const system = agentSystem(a.name, a.data);
+      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...(a.data?.model ? { model: a.data.model } : {}), ...(opts.squadID ? { squadID: opts.squadID } : {}) });
+    }
+    const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
+    if (!squad) throw new Error("This squad no longer exists.");
+    const leaderID = squad.data.leaderID === MAIN_AGENT_ID || agents.some((a) => a.id === squad.data.leaderID) ? squad.data.leaderID : MAIN_AGENT_ID;
+    const lead = profile(leaderID);
+    const id = makeRecordID();
+    const system = squadLeadSystem({ squad: squad.name, instructions: squad.data.instructions, lead: agentSystem(lead.name, lead.data), members: squadMembers({ ...squad.data, leaderID }, agents), runID: id });
+    return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...(lead.data?.model ? { model: lead.data.model } : {}) }, id);
+  }
+
+  /** Name eines Agenten für die Anzeige („Main agent“, eigener Name, „Removed agent“). */
+  agentName(id: string): string {
+    return agentName(id, this.agents());
+  }
+
   // MARK: Runs
 
   runs(): Rec<RunData>[] {
@@ -386,9 +534,9 @@ export class AgentStore {
 
   snapshot(): AgentSnapshot {
     const runs = this.runs();
-    return { tasks: this.tasks(), runs: runs.slice(0, 200), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()) };
+    return { tasks: this.tasks(), runs: runs.slice(0, 200), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads() };
   }
 }
 
 /** Gehört ein Block-Typ zu den Agenten-Records? (für das Beobachten von Änderungen) */
-export const AGENT_RECORD_TYPES: ReadonlySet<string> = new Set([TASK_TYPE, RUN_TYPE, PROJECT_TYPE, AGENT_TYPE, SCHEDULE_TYPE]);
+export const AGENT_RECORD_TYPES: ReadonlySet<string> = new Set([TASK_TYPE, RUN_TYPE, PROJECT_TYPE, AGENT_TYPE, SCHEDULE_TYPE, SQUAD_TYPE]);

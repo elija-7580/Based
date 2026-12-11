@@ -272,7 +272,7 @@ export class AgentRunner {
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now() });
       let cost = run.data.costEUR, stopReason: string | undefined, final = "", failed: string | undefined;
-      const instructions = [SUBAGENT_SYSTEM, project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : ""].filter(Boolean).join("\n");
+      const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : ""].filter(Boolean).join("\n");
       const history = prior.length ? historyFromEvents(prior) : undefined;
       for await (const e of runTurn(engine, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
         events.push(e);
