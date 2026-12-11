@@ -162,6 +162,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
+  // MARK: Home (die gemeinsamen Listentasten stehen unter „Lists“)
+  { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
+  { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
+  { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "area", area: "Home", group: "Home" },
+  { id: "home.ask", label: "Tell Based what to do (Esc: back to the list)", keys: "I", scope: "area", area: "Home", group: "Home" },
+
   // MARK: einfache Tabelle im Text
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
   { id: "table.rows", label: "Row above or below", keys: "ArrowUp / ArrowDown", scope: "table", group: "Simple table", hud: true },
@@ -206,13 +212,13 @@ export interface ScopeTarget { closest(selector: string): unknown }
 /** An welcher Stelle steht der Fokus? Bestimmt, welche Tasten die Kurzanzeige beim Halten von ⌘ nennt. */
 export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (!el) return "global";
+  if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell")) return "table";
   if (el.closest("[role=grid]")) return "database";
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
-  if (el.closest("[data-list-keys]")) return "list";
   return "global";
 }
 

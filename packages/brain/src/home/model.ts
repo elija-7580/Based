@@ -194,9 +194,9 @@ export interface RingCard {
 }
 
 export type NeedsYou =
-  | { kind: "approval"; id: string; runID: string; callID: string; title: string; tool: string; projectID?: string }
+  | { kind: "approval"; id: string; runID: string; callID: string; title: string; tool: string; projectID?: string; taskID?: string }
   | { kind: "task"; id: string; taskID: string; card: TaskCardView }
-  | { kind: "stale"; id: string; runID: string; title: string };
+  | { kind: "stale"; id: string; runID: string; title: string; taskID?: string };
 
 export interface Approval {
   runID: string;
@@ -284,6 +284,7 @@ export function homeModel(i: HomeInput): HomeModel {
     const r = s.runs.find((x) => x.id === a.runID);
     const n: NeedsYou = { kind: "approval", id: `approval:${a.runID}:${a.callID}`, runID: a.runID, callID: a.callID, title: r?.data.title ?? r?.name ?? "An agent", tool: a.name };
     if (r?.data.projectID) n.projectID = r.data.projectID;
+    if (r?.data.taskID) n.taskID = r.data.taskID;
     needsYou.push(n);
   }
   const askingTasks = new Set<string>();
@@ -313,7 +314,7 @@ export function homeModel(i: HomeInput): HomeModel {
       if (d.projectID) c.projectID = d.projectID;
       done.push(c);
     } else if (d.status === "needsYou" && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
-      needsYou.push({ kind: "stale", id: "stale:" + r.id, runID: r.id, title: d.title || r.name });
+      needsYou.push({ kind: "stale", id: "stale:" + r.id, runID: r.id, title: d.title || r.name, ...(d.taskID ? { taskID: d.taskID } : {}) });
     } else if (!asking(r)) running.push(ringCard(r));
   }
   running.sort((a, b) => a.startedMs - b.startedMs || (a.id < b.id ? -1 : 1));

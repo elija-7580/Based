@@ -64,3 +64,15 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
   out.sort((a, b) => a.dueMs - b.dueMs || (a.rowID < b.rowID ? -1 : 1));
   return out.slice(0, limit);
 }
+
+/** Property und Wert, mit denen eine Zeile dieser Datenbank als erledigt gilt (Gegenstück zu `dueRule`). */
+export function doneValue(db: Database): { propertyID: string; kind: "status" | "checkbox"; value: string | boolean } | undefined {
+  if (!db.properties.some((p) => p.type === "date")) return undefined;
+  const status = db.properties.find((p) => p.type === "status");
+  if (status) {
+    const id = [...doneOptionIDs(status)].find((o) => status.options?.some((x) => x.id === o));
+    return id === undefined ? undefined : { propertyID: status.id, kind: "status", value: id };
+  }
+  const box = db.properties.find((p) => p.type === "checkbox");
+  return box ? { propertyID: box.id, kind: "checkbox", value: true } : undefined;
+}

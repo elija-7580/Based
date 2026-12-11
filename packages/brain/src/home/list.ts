@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Startseite als eine Liste (Elija 11.12.2026, Umbau der App zur Management-Plattform): alles, was Aufmerksamkeit
+// braucht, steht in einer Liste – was auf den Nutzer wartet, was Agenten gerade tun, fällige Zeilen aus den
+// Datenbanken, Termine, zuletzt Fertiges – nach Zeit gruppiert. Rein, ohne DOM und ohne Uhr; nichts davon wird
+// gespeichert. Andere Quellen (z. B. Benachrichtigungen) reichen fertige Einträge über `extra` herein.
+import type { CalendarEvent } from "../calendar/ics.js";
+import { dayStart } from "./brief.js";
+import type { DueItem } from "./due.js";
+import type { InboxRow } from "../inbox/notifications.js";
+import type { ArcCard, HomeModel, NeedsYou, RingCard } from "./model.js";
+
+export type HomeGroupID = "needs" | "running" | "overdue" | "today" | "tomorrow" | "week" | "finished" | "earlier";
+
+export const HOME_GROUP_LABEL: Record<HomeGroupID, string> = {
+  needs: "Needs you", running: "Running", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", finished: "Finished", earlier: "Earlier",
+};
+const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "tomorrow", "week", "finished", "earlier"];
+
+/** So weit zurück steht Fertiges in der Liste. */
+export const HOME_FINISHED_MS = 24 * 3_600_000;
+/** So viele fertige Einträge höchstens (neueste zuerst). */
+export const HOME_FINISHED_MAX = 10;
+/** So viele Tage voraus reichen Fälliges und Termine, heute eingeschlossen. */
+export const HOME_DAYS = 7;
+
+export type HomeItemKind = "approval" | "question" | "stale" | "running" | "due" | "event" | "finished" | "notification";
+
+export interface HomeItem {
+  /** Stabil über Neuberechnungen: Auswahl und „erledigt“ hängen daran. */
+  key: string;
+  kind: HomeItemKind;
+  group: HomeGroupID;
+  title: string;
+  /** Woher der Eintrag kommt („Due tasks“, „Based is asking“, Kalendername). */
+  context?: string;
+  /** Zeit, nach der der Eintrag in seiner Gruppe steht (ms). */
+  atMs: number;
+  allDay?: boolean;
+  /** Ende eines Termins (ms). */
+  endMs?: number;
+  /** Arbeit eines Agenten (Marker-Strich an der Zeile). */
+  agent?: boolean;
+  /** „e“ ist möglich: Zeile abhaken, Termin oder Ergebnis aus der Liste nehmen. */
+  canDone: boolean;
+  pageID?: string;
+  taskID?: string;
+  runID?: string;
+  projectID?: string;
+  needs?: NeedsYou;
+  card?: ArcCard;
+  ring?: RingCard;
+  event?: CalendarEvent;
+  due?: DueItem;
+  /** Benachrichtigungen zu diesem Eintrag (Eingang): „e“ erledigt sie mit, Auswählen markiert sie als gelesen. */
+  inboxIDs?: string[];
+  /** Mindestens eine davon ist ungelesen (Titel kräftiger). */
+  unseen?: boolean;
+}
+
+export interface HomeGroup {
+  id: HomeGroupID;
+  label: string;
+  items: HomeItem[];
+}
+
+export interface HomeList {
+  groups: HomeGroup[];
+  /** Alle Einträge in der Reihenfolge der Anzeige (für j/k). */
+  items: HomeItem[];
+  /** Einträge, die auf den Nutzer warten (Gruppe „Needs you“ und Überfälliges). */
+  waiting: number;
+}
+
+export interface HomeListInput {
+  nowMs: number;
+  /** Agenten-Teil (homeModel, ohne `due`); fehlt, solange die Agenten-Records laden oder AI aus ist. */
+  model?: Pick<HomeModel, "needsYou" | "running" | "done"> | undefined;
+  /** Offene Zeilen mit Datum (überfällig bis Tag 7). */
+  due?: readonly DueItem[];
+  events?: readonly CalendarEvent[];
+  /** Offene Benachrichtigungen als Zeilen je Entität (`inboxRows`). Was schon als Eintrag in der Liste steht (derselbe
+   *  Lauf, Auftrag, dieselbe Zeile, derselbe Termin), bekommt sie angehängt; der Rest erscheint als eigener Eintrag. */
+  inbox?: readonly InboxRow[];
+  /** Ziele (`task:<id>`, `run:<id>`), deren Benachrichtigungen noch nicht in die Liste gehören: der Auftrag steht
+   *  gerade als Karte am Composer. */
+  held?: ReadonlySet<string>;
+  /** Fertige Einträge anderer Quellen. */
+  extra?: readonly HomeItem[];
+  /** Schlüssel, die der Nutzer mit „e“ aus der Liste genommen hat. */
+  hidden?: ReadonlySet<string>;
+}
+
+function dayGroup(atMs: number, nowMs: number): HomeGroupID | undefined {
+  if (atMs < dayStart(nowMs)) return "overdue";
+  if (atMs < dayStart(nowMs, 1)) return "today";
+  if (atMs < dayStart(nowMs, 2)) return "tomorrow";
+  if (atMs < dayStart(nowMs, HOME_DAYS)) return "week";
+  return undefined;
+}
+
+function needsItem(n: NeedsYou, nowMs: number): HomeItem {
+  const base = { key: n.id, group: "needs" as const, atMs: nowMs, agent: true, canDone: false, needs: n };
+  if (n.kind === "approval") {
+    const it: HomeItem = { ...base, kind: "approval", title: n.title, context: `Wants to use ${n.tool}`, runID: n.runID };
+    if (n.projectID) it.projectID = n.projectID;
+    if (n.taskID) it.taskID = n.taskID;
+    return it;
+  }
+  if (n.kind === "stale") return { ...base, kind: "stale", title: n.title, context: "Stopped waiting for you", runID: n.runID, ...(n.taskID ? { taskID: n.taskID } : {}) };
+  return { ...base, kind: "question", title: n.card.input, context: n.card.head, taskID: n.taskID };
+}
+
+function finishedItems(done: readonly ArcCard[], nowMs: number): HomeItem[] {
+  const flat = done.flatMap((c) => (c.kind === "group" ? c.items ?? [] : [c])).filter((c) => c.kind === "task" || c.kind === "run");
+  return flat.filter((c) => c.atMs >= nowMs - HOME_FINISHED_MS).sort((a, b) => b.atMs - a.atMs || (a.id < b.id ? -1 : 1)).slice(0, HOME_FINISHED_MAX).map((c) => {
+    const it: HomeItem = { key: "finished:" + c.id, kind: "finished", group: "finished", title: c.title, atMs: c.atMs, agent: true, canDone: true, card: c };
+    const context = c.state === "failed" ? c.detail ?? "Failed" : c.detail;
+    if (context) it.context = context;
+    if (c.pageID) it.pageID = c.pageID;
+    if (c.taskID) it.taskID = c.taskID;
+    if (c.runID) it.runID = c.runID;
+    if (c.projectID) it.projectID = c.projectID;
+    return it;
+  });
+}
+
+/** Hängt Benachrichtigungen an die Einträge mit demselben Ziel; gibt die übrigen als eigene Einträge zurück. */
+function inboxItems(items: HomeItem[], all: readonly InboxRow[], nowMs: number, held?: ReadonlySet<string>): HomeItem[] {
+  const rows = held?.size ? all.filter((r) => !r.items.some((n) => n.target && held.has(`${n.target.type}:${n.target.id}`))) : all;
+  if (!rows.length) return [];
+  const byTarget = new Map<string, InboxRow>();
+  for (const r of rows) for (const n of r.items) if (n.target && !byTarget.has(`${n.target.type}:${n.target.id}`)) byTarget.set(`${n.target.type}:${n.target.id}`, r);
+  const used = new Set<string>();
+  for (const it of items) {
+    const targets = [it.runID && `run:${it.runID}`, it.taskID && `task:${it.taskID}`, it.due && `row:${it.due.rowID}`, it.event && `event:${it.event.id}`];
+    const hit = targets.map((t) => (t ? byTarget.get(t) : undefined)).filter((r): r is InboxRow => !!r);
+    if (!hit.length) continue;
+    it.inboxIDs = [...new Set(hit.flatMap((r) => r.ids))];
+    if (hit.some((r) => r.unseen)) it.unseen = true;
+    for (const r of hit) used.add(r.key);
+  }
+  const today = dayStart(nowMs);
+  return rows.filter((r) => !used.has(r.key)).map((r) => {
+    const h = r.head;
+    const it: HomeItem = { key: "inbox:" + r.key, kind: "notification", group: r.atMs >= today ? "today" : "earlier", title: h.subject ?? h.title, atMs: r.atMs, canDone: true, inboxIDs: r.ids };
+    const context = h.subject ? h.title : h.body;
+    if (context) it.context = context;
+    if (h.actor?.kind === "agent") it.agent = true;
+    if (r.unseen) it.unseen = true;
+    if (h.target?.type === "page" || h.target?.type === "row") it.pageID = h.target.id;
+    if (h.target?.type === "run") it.runID = h.target.id;
+    return it;
+  });
+}
+
+/** Schlüssel einer fälligen Zeile: mit dem Datum, damit ein verschobener Termin wieder erscheint. */
+export const dueKey = (d: Pick<DueItem, "rowID" | "dueMs">): string => `due:${d.rowID}:${d.dueMs}`;
+
+export function homeList(i: HomeListInput): HomeList {
+  const { nowMs } = i;
+  const all: HomeItem[] = [];
+  for (const n of i.model?.needsYou ?? []) all.push(needsItem(n, nowMs));
+  for (const r of i.model?.running ?? []) {
+    const it: HomeItem = { key: "running:" + r.runID, kind: "running", group: "running", title: r.title, context: r.status === "queued" ? "Queued" : "Working", atMs: r.startedMs, agent: true, canDone: false, runID: r.runID, ring: r };
+    if (r.projectID) it.projectID = r.projectID;
+    if (r.taskID) it.taskID = r.taskID;
+    all.push(it);
+  }
+  for (const d of i.due ?? []) {
+    const group = dayGroup(d.dueMs, nowMs);
+    if (!group) continue;
+    const it: HomeItem = { key: dueKey(d), kind: "due", group, title: d.title, context: d.databaseTitle, atMs: d.dueMs, canDone: true, pageID: d.rowID, due: d };
+    if (d.allDay) it.allDay = true;
+    all.push(it);
+  }
+  const today = dayStart(nowMs);
+  for (const e of i.events ?? []) {
+    // vorbei ist vorbei: ein Termin braucht nur Aufmerksamkeit, solange er läuft oder bevorsteht
+    if (e.allDay ? e.endMs <= today && e.endMs > e.startMs : e.endMs <= nowMs) continue;
+    const at = Math.max(e.startMs, today);
+    const group = dayGroup(at, nowMs);
+    if (!group || group === "overdue") continue;
+    const it: HomeItem = { key: `event:${e.id}:${e.startMs}`, kind: "event", group, title: e.title, atMs: e.startMs, endMs: e.endMs, canDone: true, event: e };
+    const context = [e.location, e.calendar].filter(Boolean).join(" · ");
+    if (context) it.context = context;
+    if (e.allDay) it.allDay = true;
+    all.push(it);
+  }
+  if (i.model) all.push(...finishedItems(i.model.done, nowMs));
+  all.push(...inboxItems(all, i.inbox ?? [], nowMs, i.held));
+  all.push(...(i.extra ?? []));
+
+  const hidden = i.hidden ?? new Set<string>();
+  const seen = new Set<string>();
+  const groups: HomeGroup[] = [];
+  for (const id of GROUP_ORDER) {
+    const items = all.filter((it) => it.group === id && !hidden.has(it.key) && !seen.has(it.key) && (seen.add(it.key), true));
+    if (!items.length) continue;
+    // ganztägig zuerst, dann nach Uhrzeit; Fertiges neueste zuerst
+    if (id === "finished" || id === "earlier") items.sort((a, b) => b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
+    else if (id !== "needs") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0) || a.atMs - b.atMs || (a.key < b.key ? -1 : 1));
+    groups.push({ id, label: HOME_GROUP_LABEL[id], items });
+  }
+  const items = groups.flatMap((g) => g.items);
+  return { groups, items, waiting: items.filter((it) => it.group === "needs" || it.group === "overdue").length };
+}
+
+/**
+ * Auswahl nach j/k: `delta` +1/−1 ab dem gewählten Eintrag; ohne Auswahl der erste bzw. letzte. An den Enden bleibt
+ * sie stehen. Ist der gewählte Eintrag verschwunden (erledigt), gibt es keine Auswahl mehr.
+ */
+export function moveSelection(items: readonly Pick<HomeItem, "key">[], selected: string | undefined, delta: 1 | -1): string | undefined {
+  if (!items.length) return undefined;
+  const at = selected === undefined ? -1 : items.findIndex((it) => it.key === selected);
+  if (at < 0) return items[delta > 0 ? 0 : items.length - 1]!.key;
+  return items[Math.min(items.length - 1, Math.max(0, at + delta))]!.key;
+}
+
+/** Nach „e“: der Eintrag, der an die Stelle des erledigten rückt (der nächste, sonst der davor). */
+export function selectionAfterDone(items: readonly Pick<HomeItem, "key">[], doneKey: string): string | undefined {
+  const at = items.findIndex((it) => it.key === doneKey);
+  if (at < 0) return undefined;
+  return (items[at + 1] ?? items[at - 1])?.key;
+}
+
+/** „3 need you · 12 in your list“ – die Zeile unter der Begrüßung. */
+export function homeListSummary(l: HomeList): string {
+  if (!l.items.length) return "You are all caught up";
+  const total = `${l.items.length} in your list`;
+  return l.waiting ? `${l.waiting} ${l.waiting === 1 ? "needs" : "need"} you · ${total}` : total;
+}
+
+/** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri 12 Dec“; ganztägig ohne Uhrzeit. */
+export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "kind">, nowMs: number): string {
+  if (it.group === "needs") return "";
+  const d = new Date(it.atMs);
+  const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (it.group === "running") {
+    const mins = Math.max(0, Math.round((nowMs - it.atMs) / 60_000));
+    return mins < 1 ? "just now" : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h`;
+  }
+  const sameDay = dayStart(it.atMs) === dayStart(nowMs);
+  if (it.group === "earlier") return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  if (it.group === "today" || it.group === "tomorrow" || (it.group === "finished" && sameDay)) return it.allDay ? "" : clock;
+  const day = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return it.allDay || it.group === "overdue" ? day : `${day} ${clock}`;
+}
