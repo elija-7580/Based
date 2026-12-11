@@ -15,7 +15,9 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
+import { BasedButton, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
+import { WorkflowDialog } from "./WorkflowDialog.js";
+import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
@@ -33,6 +35,19 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
   const [tab, setTab] = useState<Tab>(savedTab);
   const [count, setCount] = useState<string>();
   const [nav, setNav] = useState<TrackerNav>();
+  const [workflow, setWorkflow] = useState(false);
+  // W öffnet den Workflow (wer bei welchem Status an der Aufgabe arbeitet)
+  useEffect(() => {
+    if (tab !== "tasks") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key !== "w" || ownsPlainKeys(e.target)) return;
+      if ((e.target as HTMLElement | null)?.closest?.("[role=dialog], [data-testid=row-peek]")) return;
+      e.preventDefault();
+      setWorkflow(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab]);
   // Projekt aus der Leiste: filtert alle Ansichten (wie ein Projekt bei Macro); nochmal klicken hebt auf.
   const [project, setProject] = useState<string>();
   const known = nav?.projects.some((p) => p.id === project) ? project : undefined;
@@ -77,13 +92,17 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
               <h1 className="t-heading">{tab === "tasks" && known ? nav?.projects.find((p) => p.id === known)?.name ?? "Tasks" : "Tasks"}</h1>
               {tab === "tasks" && shownCount ? <p className="t-meta" data-head-count="" data-testid="tasks-count">{shownCount}</p> : null}
             </div>
-            <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />
+            <span className="tasks-head-actions">
+              {tab === "tasks" ? <BasedButton label="Workflow" variant="ghost" icon={<Icon name="graph" size={16} />} keys="W" onClick={() => setWorkflow(true)} /> : null}
+              <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />
+            </span>
           </header>
           {tab === "tasks"
             ? <TaskTracker client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
             : <div className="tasks-requests"><Requests client={client} state={state} /></div>}
         </div>
       </article>
+      {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
     </div>
   );
 }
