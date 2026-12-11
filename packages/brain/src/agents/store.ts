@@ -11,7 +11,7 @@ import { scheduleBudgetStop, spentThisMonth, usdToEUR } from "./budget.js";
 import { assignTargets, executePlan, fileAsNote, undoChanges } from "./executor.js";
 import type { PlannerExample } from "./planner.js";
 import {
-  AGENT_TYPE, defaultMainAgent, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
+  AGENT_TYPE, defaultMainAgent, isRunFinished, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
   type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
 } from "./records.js";
 import { cleanTrigger, causeOf, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
@@ -546,6 +546,31 @@ export class AgentStore {
     if (leased || (r.data.status !== "queued" && r.data.status !== "running")) return false;
     this.updateRun(id, { status: "running", lease: { owner, until: now + ttlSeconds } });
     return true;
+  }
+
+  /**
+   * Nachfrage an einen beendeten Lauf (11.12.2026, Vorbild Orca: einem fertigen Agenten eine Folgeaufgabe geben, ohne
+   * den Zusammenhang zu verlieren). Ein neuer Lauf desselben Agenten (bzw. Squads) mit `parentID` = dieser Lauf; der
+   * Auftrag nennt die frühere Aufgabe und ihr Ergebnis. Der alte Lauf bleibt, wie er ist.
+   */
+  followUp(id: string, text: string): Rec<RunData> {
+    const r = this.run(id);
+    if (!r) throw new Error("This run no longer exists.");
+    if (!isRunFinished(r.data.status)) throw new Error("This run is still open. Wait until it is done or stop it first.");
+    const ask = text.trim();
+    if (!ask) throw new Error("Say what should happen next.");
+    const before = (r.data.title || r.name || "Task").trim();
+    const result = (r.data.result ?? "").trim();
+    const task = [ask, "", `This follows up on the earlier task "${before}".`, r.data.instructions?.trim() && r.data.instructions.trim() !== before ? `Earlier task:\n${r.data.instructions.trim()}` : "", result ? `Earlier result${r.data.status === "done" ? "" : " (it did not finish)"}:\n${result}` : "The earlier task left no result."].filter((l, i) => l !== "" || i === 1).join("\n");
+    const squadLed = typeof r.data.squadID === "string" && r.data.assignee === `squad:${r.data.squadID}`;
+    const to: Assignee = squadLed && getRecord<SquadData>(this.store, SQUAD_TYPE, r.data.squadID as string) ? { squadID: r.data.squadID as string } : { agentID: r.data.agentID ?? MAIN_AGENT_ID };
+    return this.assign(to, task, {
+      title: assignmentTitle(ask), parentID: r.id,
+      ...(r.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, r.data.projectID) ? { projectID: r.data.projectID } : {}),
+      ...(typeof r.data.taskRowID === "string" ? { taskRowID: r.data.taskRowID } : {}),
+      ...(typeof r.data.assignee === "string" ? { assignee: r.data.assignee } : {}),
+      ...("agentID" in to && typeof r.data.squadID === "string" ? { squadID: r.data.squadID } : {}),
+    });
   }
 
   /** Agenten-Graph: einen fehlgeschlagenen oder abgebrochenen Lauf noch einmal einreihen (abhängige Läufe warten wieder). */
