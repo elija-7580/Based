@@ -41,6 +41,7 @@ import { ShellDatabaseView } from "./databaseSlot.js";
 import { connectAssets } from "./assetBridge.js";
 import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
+import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
 import { registerSettingsSection } from "./screens/settings/registry.js";
 import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./shell/diagnostics.js";
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
@@ -48,7 +49,7 @@ import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
-registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView });
+registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskActivity });
 // Vor dem ersten Rendern, damit kein Rechtsklick und kein Auswahlfeld je die Systemoberfläche zeigt. Nur beim
 // Entwickeln öffnet ⌥⇧-Rechtsklick das Systemmenü (Web-Inspektor).
 {
@@ -224,6 +225,7 @@ function start(guest: GuestBoot | undefined) {
   installUnloadGuard(window, () => client.unsavedWrites);
   installSelectAll(window);
   connectEditor(client);
+  connectTaskActivity(client);
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;
   connectAssets(client);

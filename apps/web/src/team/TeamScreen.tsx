@@ -20,15 +20,16 @@ import { agentRows, elapsed, PRESENCE_LABEL, squadRows, teamCount, workingCount,
 import { RoutineDialog } from "./RoutineDialog.js";
 import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
+import { PlansView } from "./PlansView.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
 import { useTeamKeys } from "./keys.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import "./team.css";
 
-type Tab = "agents" | "squads" | "routines" | "analytics";
-const TABS: readonly { id: Tab; label: string }[] = [{ id: "agents", label: "Agents" }, { id: "squads", label: "Squads" }, { id: "routines", label: "Routines" }, { id: "analytics", label: "Analytics" }];
-const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database" } as const;
+type Tab = "agents" | "squads" | "routines" | "analytics" | "plans";
+const TABS: readonly { id: Tab; label: string }[] = [{ id: "agents", label: "Agents" }, { id: "squads", label: "Squads" }, { id: "routines", label: "Routines" }, { id: "analytics", label: "Analytics" }, { id: "plans", label: "Plans" }];
+const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database", plans: "graph" } as const;
 const TAB_IDS: readonly string[] = TABS.map((t) => t.id);
 type Editing =
   | { kind: "agent"; id?: string }
@@ -40,11 +41,13 @@ const SAME = "same";
 const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function TeamScreen({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
+export function TeamScreen({ client, state, onNavigate, planID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
-  const [tab, setTab] = useState<Tab>("agents");
+  const [tab, setTab] = useState<Tab>(planID ? "plans" : "agents");
+  // Ein Link auf einen Plan öffnet den Reiter „Plans“ (auch wenn der Bereich schon offen ist)
+  useEffect(() => { if (planID) setTab("plans"); }, [planID]);
   const root = useRef<HTMLDivElement>(null);
   useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), []) });
   const [editing, setEditing] = useState<Editing>();
@@ -87,7 +90,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
         <AreaSection label="Agents">
           {TABS.map((t) => (
             <BasedNavRow key={t.id} label={t.label} icon={<Icon name={TAB_ICON[t.id]} size={16} />} current={tab === t.id} onClick={() => setTab(t.id)} testID={`team-tab-${t.id}`}
-              {...(t.id === "agents" ? { count: agents.length } : t.id === "squads" ? { count: squads.length } : t.id === "routines" ? { count: snap?.schedules.length ?? 0 } : {})} />
+              {...(t.id === "agents" ? { count: agents.length } : t.id === "squads" ? { count: squads.length } : t.id === "routines" ? { count: snap?.schedules.length ?? 0 } : t.id === "plans" ? { count: snap?.plans?.length ?? 0 } : {})} />
           ))}
         </AreaSection>
       </AreaSidebar>
@@ -129,6 +132,8 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
           </ul>
         ) : tab === "routines" ? (
           <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
+        ) : tab === "plans" ? (
+          <PlansView client={client} snap={snap} planID={planID} onNavigate={onNavigate} />
         ) : tab === "analytics" ? (
           stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
         ) : squads.length === 0 ? (
@@ -154,7 +159,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
         )}
         {tab === "squads" && snap ? squads.map((q) => <SquadMap key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
-        {tab === "analytics" ? null : <section className="team-work" aria-label="Recent tasks">
+        {tab === "analytics" || tab === "plans" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
           {work.length === 0 ? (
             <BasedEmpty icon={<Icon name="tasks" />} title="Nothing assigned yet" description="Give an agent or a squad a task. It runs in the background and the result lands here." testID="team-work-empty"
@@ -174,9 +179,11 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
             </ul>
           )}
         </section>}
-        {tab === "analytics"
-          ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: "1–4", label: "switch tab" }]} />
-          : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: "1–4", label: "switch tab" }]} />}
+        {tab === "plans"
+          ? null /* PlansView zeigt die Tasten, die für den gewählten Plan gelten */
+          : tab === "analytics"
+          ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: "1–5", label: "switch tab" }]} />
+          : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: "1–5", label: "switch tab" }]} />}
       </div>
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}

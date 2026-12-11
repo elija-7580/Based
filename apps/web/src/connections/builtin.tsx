@@ -18,6 +18,7 @@ import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
 import { googleClient, googleClientProblem, signIn } from "./oauth.js";
+import { caldavConnectionSource } from "../calendar/caldav.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionOffer, type ConnectionSource } from "./sources.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -322,6 +323,8 @@ export function registerBuiltinConnections(client: StoreClient): void {
   if (registered) return;
   registered = true;
   registerConnectionSource(calendarSource());
+  // Kalender mit Schreibrecht (iCloud, CalDAV) über den Based-Server: apps/web/src/calendar/caldav.tsx
+  registerConnectionSource(caldavConnectionSource());
   registerConnectionSource(toolSource(client));
   registerConnectionSource(modelSource());
   // Mail-Konten (IMAP/SMTP über den Based-Server): apps/web/src/mail/connectionSource.ts

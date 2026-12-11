@@ -288,6 +288,8 @@ export const databaseView = z.looseObject({
   cardSize: cardSize.optional(), wrapCells: z.boolean().optional(), openIn: openMode.optional(), showIcons: z.boolean().optional(),
   /** Titel der Datenbank inline zeigen (fehlt = ja); nur der TS-Stack kennt das Feld. */
   showTitle: z.boolean().optional(),
+  /** Board: Swimlanes – Zeilen des Boards nach dieser Property (11.12.2026, Tasks wie Macro); fehlt = keine. */
+  swimlanePropertyID: z.string().optional(),
   loadLimit: int.optional(), chart: chartConfig.optional(), mapPropertyID: z.string().optional(), mapHeight: z.string().optional(),
   dashboard: dashboardConfig.optional(), widgetOf: recordID.optional(), sortKey: z.string(),
   createdAt: swiftDate, updatedAt: swiftDate, stamp,

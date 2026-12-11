@@ -454,7 +454,7 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
 });
 
 // „KI überall“ (Elijá, 11.12.2026): Chat und Agenten sehen das Drive und lesen den Inhalt – auch den Text im PDF.
-test("Agenten lesen das Drive: drive_list findet die Dateien, drive_read liest Text und PDF-Seiten", async ({ page }) => {
+test("Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben", async ({ page }) => {
   await open(page);
   await upload(page, "pdf", "txt", "png");
   await expect.poll(() => names(page)).toEqual(["logo.png", "notes.txt", "Offer 2026.pdf"]);
@@ -463,12 +463,15 @@ test("Agenten lesen das Drive: drive_list findet die Dateien, drive_read liest T
   await expect(page.getByTestId("chat-context-chip")).toHaveAccessibleName("Drive");
   const call = (name: string, input: Record<string, unknown>) => page.evaluate(async ([n, i]) => {
     type Host = { call(name: string, input: unknown): Promise<{ text: string; isError: boolean }> };
-    const c = (globalThis as unknown as { __basedChat: { controller: { hooks: { tools(): Host } } } }).__basedChat.controller;
-    return c.hooks.tools().call(n as string, i);
+    // Alle Werkzeuge des Chats: die der Werkzeug-Schicht (Store-Worker) und die der App (drive_read, drive_write_text).
+    const c = (globalThis as unknown as { __basedChat: { controller: { toolHost(): Host; catalog?: Promise<unknown> } } }).__basedChat.controller;
+    const h = c.toolHost();
+    await c.catalog; // die Werkzeugliste des Store-Workers kommt nach
+    return h.call(n as string, i);
   }, [name, input] as const);
 
   const list = await call("drive_list", {});
-  expect(list.isError).toBe(false);
+  expect(list.isError, list.text).toBe(false);
   expect(list.text).toContain("Offer 2026.pdf (id: ");
   const id = (file: string) => new RegExp(`- ${file.replace(".", "\\.")} \\(id: ([^)]+)\\)`).exec(list.text)![1]!;
 
@@ -481,6 +484,15 @@ test("Agenten lesen das Drive: drive_list findet die Dateien, drive_read liest T
   expect((await call("drive_read", { id: id("notes.txt") })).text).toBe("# notes.txt\n\nRemember the milk.\nSecond line.");
   expect((await call("drive_read", { id: id("logo.png") })).text).toContain("can't be read as text: it is an image.");
   expect((await call("drive_list", { query: "offer" })).text).toContain("Offer 2026.pdf");
+
+  // schreiben: Ordner, Markdown-Datei, verschieben – und die Liste im Drive zeigt es
+  const folder = /\(id: ([^)]+)\)/.exec((await call("drive_create_folder", { name: "Summaries" })).text)![1]!;
+  const made = await call("drive_write_text", { name: "Offer summary.md", folder, content: "# Offer\n\nTwo pages." });
+  expect(made.text).toContain("Created “Offer summary.md”");
+  const md = /\(id: ([^)]+)\)/.exec(made.text)![1]!;
+  expect((await call("drive_read", { id: md })).text).toBe("# Offer summary.md\n\n# Offer\n\nTwo pages.");
+  expect((await call("drive_move", { ids: [id("notes.txt")], folder })).text).toBe("Moved “notes.txt” to “Summaries”.");
+  await expect.poll(() => names(page)).toEqual(["Summaries", "logo.png", "Offer 2026.pdf"]);
 });
 
 test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", async ({ page }) => {

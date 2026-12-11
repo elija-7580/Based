@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { CalDavFetch } from "@based/brain/calendar";
+import { CalDavAccounts } from "../src/caldav.js";
+import { auth, startApp } from "./helpers.js";
+
+/** Kleinster CalDAV-Server: ein Kalender „Home“, Dateien im Speicher. */
+function fake(password = "app-pw") {
+  const files = new Map<string, string>();
+  const ms = (b: string) => `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">${b}</d:multistatus>`;
+  const r = (status: number, body = "") => ({ status, headers: { get: () => null }, text: async () => body });
+  const fetch: CalDavFetch = async (url, init) => {
+    if (init.headers.Authorization !== `Basic ${btoa(`me@icloud.com:${password}`)}`) return r(401);
+    const path = new URL(url).pathname;
+    if (init.method === "PROPFIND" && path === "/") return r(207, ms(`<d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>/p/</d:href></d:current-user-principal></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`));
+    if (init.method === "PROPFIND" && path === "/p/") return r(207, ms(`<d:response><d:href>/p/</d:href><d:propstat><d:prop><c:calendar-home-set><d:href>/h/</d:href></c:calendar-home-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`));
+    if (init.method === "PROPFIND" && path === "/h/") return r(207, ms(`<d:response><d:href>/h/home/</d:href><d:propstat><d:prop><d:displayname>Home</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`));
+    if (init.method === "REPORT") return r(207, ms([...files].map(([u, ics]) => `<d:response><d:href>${new URL(u).pathname}</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag><c:calendar-data>${ics.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join("")));
+    if (init.method === "PUT") { files.set(url, init.body ?? ""); return r(201); }
+    return r(405);
+  };
+  return { fetch, files };
+}
+
+let dirs: string[] = [];
+let apps: { close(): Promise<void> }[] = [];
+afterEach(async () => {
+  for (const a of apps) await a.close();
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  apps = []; dirs = [];
+});
+
+describe("CalDAV am Server", () => {
+  it("Konto hinzufügen prüft die Anmeldung; Werkzeug über /calendar/v1/tool legt Termine an", async () => {
+    const f = fake();
+    const app = await startApp({ caldav: { fetch: f.fetch, allowHttp: true } });
+    apps.push(app);
+    const post = async (path: string, body: unknown) => {
+      const res = await fetch(`${app.url}${path}`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+    };
+    const wrong = await post("/calendar/v1/accounts", { server: "https://caldav.icloud.com/", user: "me@icloud.com", password: "x" });
+    expect(wrong.status).toBe(422);
+    expect(wrong.data.error).toMatch(/app-specific password/);
+    expect((await post("/calendar/v1/accounts", { server: "ftp://x", user: "me@icloud.com", password: "app-pw" })).status).toBe(400);
+
+    const added = await post("/calendar/v1/accounts", { server: "https://caldav.icloud.com", user: "me@icloud.com", password: "app-pw", name: "iCloud" });
+    expect(added.status).toBe(201);
+    expect(added.data.calendars).toBe(1);
+    expect(JSON.stringify(added.data)).not.toContain("app-pw");
+
+    const made = await post("/calendar/v1/tool", { name: "calendar_create_event", input: { title: "Call Mom", start: "2026-12-13T18:00:00+01:00" } });
+    expect(made.data).toMatchObject({ isError: false });
+    expect(String(made.data.text)).toMatch(/^Created "Call Mom" in Home\. id: https:\/\/caldav\.icloud\.com\/h\/home\//);
+    expect([...f.files.values()][0]).toContain("SUMMARY:Call Mom");
+
+    const found = await post("/calendar/v1/tool", { name: "calendar_find", input: { from: "2026-12-13", days: 1 } });
+    expect(String(found.data.text)).toContain("Call Mom");
+
+    const list = await (await fetch(`${app.url}/calendar/v1/accounts`, { headers: auth })).json() as { accounts: Array<{ id: string }> };
+    expect(list.accounts).toHaveLength(1);
+    expect((await fetch(`${app.url}/calendar/v1/accounts/${list.accounts[0]!.id}`, { method: "DELETE", headers: auth })).status).toBe(200);
+    expect((await post("/calendar/v1/tool", { name: "calendar_find", input: {} })).data.text).toMatch(/Connections/);
+  });
+
+  it("Passwort liegt versiegelt in der Datei und gilt nach Neustart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "caldav-"));
+    dirs.push(dir);
+    const f = fake();
+    const file = join(dir, "w.caldav.json"), keyFile = join(dir, "w.caldav.key");
+    await new CalDavAccounts({ file, keyFile, fetch: f.fetch }).add({ server: "https://caldav.icloud.com/", user: "me@icloud.com", password: "app-pw" });
+    expect(readFileSync(file, "utf8")).not.toContain("app-pw");
+    const again = new CalDavAccounts({ file, keyFile, fetch: f.fetch });
+    expect((await again.tools.call("calendar_list", {})).text).toContain("Home (icloud.com)");
+  });
+
+  it("ohne Anmeldung: 401", async () => {
+    const app = await startApp({ caldav: { fetch: fake().fetch } });
+    apps.push(app);
+    expect((await fetch(`${app.url}/calendar/v1/accounts`)).status).toBe(401);
+  });
+});

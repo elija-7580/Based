@@ -39,9 +39,16 @@ export interface DatabaseViewProps {
   scope?: FilterGroup | undefined;
 }
 
+/** Unter dem Text einer Datenbankzeile (Peek und ganze Seite): Kommentare und Verlauf, wenn sie eine Aufgabe ist (tasks/TaskActivity.tsx). */
+export interface RowActivityProps {
+  rowID: string;
+  readOnly: boolean;
+}
+
 export interface Slots {
   PageEditor?: ComponentType<PageEditorProps>;
   DatabaseView?: ComponentType<DatabaseViewProps>;
+  RowActivity?: ComponentType<RowActivityProps>;
 }
 
 export const slots: Slots = {};

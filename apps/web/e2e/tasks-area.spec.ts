@@ -329,3 +329,98 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
   });
 }
+
+// Swimlanes im Board (wie Macro): Bahnen je Projekt übereinander, Spalten je Status; eine Karte in eine andere Bahn
+// ziehen ändert Projekt und Status zugleich.
+for (const theme of ["light", "dark"] as const) {
+  test(`Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page);
+    const tracker = page.getByTestId("tasks-tracker");
+    for (const [title, project] of [["Write the press release", "Launch"], ["Book the photographer", "Launch"], ["Fix the login bug", "App"]] as const) {
+      await addTask(page, title);
+      await (await cell(page, title, "Project")).click();
+      await page.waitForFunction(() => document.activeElement?.tagName === "INPUT");
+      await page.keyboard.type(project);
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Escape");
+      await expect(await cell(page, title, "Project")).toHaveText(project);
+    }
+    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    await tracker.getByRole("button", { name: "View settings" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByRole("menuitem", { name: "Group" }).click();
+    await dlg.getByLabel("Swimlanes").selectOption({ label: "Project" });
+    await page.keyboard.press("Escape");
+    await expect(dlg).toHaveCount(0);
+    const board = tracker.getByTestId("board");
+    await expect(board.locator(".dbui-lane")).toHaveCount(2);
+    const launch = board.getByRole("region", { name: "Project: Launch" });
+    const app = board.getByRole("region", { name: "Project: App" });
+    await expect(launch.locator(".dbui-card")).toHaveCount(2);
+    await expect(app.locator(".dbui-card")).toHaveCount(1);
+    await fits(page);
+    await shots(page, "swimlanes", theme, browserName);
+    // „Book the photographer“ nach App / In progress ziehen
+    const card = launch.locator(".dbui-card").filter({ hasText: "Book the photographer" });
+    await card.dragTo(app.getByRole("region", { name: "In progress" }));
+    await expect(app.locator(".dbui-card")).toHaveCount(2);
+    await expect(app.getByRole("region", { name: "In progress" }).locator(".dbui-card")).toHaveText(/Book the photographer/);
+    await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
+    await expect(await cell(page, "Book the photographer", "Project")).toHaveText("App");
+    await expect(await cell(page, "Book the photographer", "Status")).toHaveText("In progress");
+    // Ein Schritt zurück: beides wieder wie vorher
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(await cell(page, "Book the photographer", "Project")).toHaveText("Launch");
+    await expect(await cell(page, "Book the photographer", "Status")).toHaveText("Not started");
+  });
+}
+
+test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await addTask(page, "Draft the weekly update");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await hook(page, "useAgentScript", [{ text: "Here is the draft." }], 1500);
+  const assignee = await cell(page, "Draft the weekly", "Assignee");
+  await assignee.scrollIntoViewIfNeeded();
+  await assignee.click();
+  await page.getByTestId("person-agent").filter({ hasText: "Main agent" }).click();
+  await page.keyboard.press("Escape");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+  const badge = tracker.locator(".dbui-card").filter({ hasText: "Draft the weekly" }).getByTestId("task-agent-badge");
+  await expect(badge).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
+  await expect(badge).toContainText("Main agent");
+  await expect(badge).toContainText(/Working · <1 min/);
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-agent-badge-light-1280.png" });
+  await badge.click();
+  await expect(page).toHaveURL(/#agent-/);
+  await page.goBack();
+  // fertig: kein Abzeichen mehr, die Aufgabe steht in „In review“
+  await expect(tracker.getByTestId("task-agent-badge")).toHaveCount(0, { timeout: 40_000 });
+});
+
+test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await addTask(page, "Plan the offsite");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await hook(page, "useAgentScript", [{ text: "Book the cabin for Friday." }]);
+  const tracker = page.getByTestId("tasks-tracker");
+  await (await cell(page, "Plan the offsite", "Name")).hover();
+  await tracker.getByRole("button", { name: "Open Plan the offsite" }).click();
+  const activity = page.getByTestId("row-peek").getByTestId("task-activity");
+  await expect(activity).toContainText("No comments yet");
+  await activity.getByRole("textbox", { name: /^Comment/ }).fill("@Main agent what should we book first?");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(activity.getByTestId("task-comment").first()).toContainText("what should we book first?");
+  await expect(activity.getByTestId("task-run")).toHaveCount(1);
+  await expect(activity.getByTestId("task-comment").nth(1)).toContainText("Book the cabin for Friday.", { timeout: 20_000 });
+  await expect(activity.getByTestId("task-run")).toHaveAttribute("data-status", "done");
+  await expect(activity.getByTestId("task-comment").nth(1)).toHaveAttribute("data-author", "agent");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
+  // die Aufgabe bleibt, wie sie war: kein Ergebnis im Text, nicht „In review“
+  await expect(page.getByTestId("row-peek")).not.toContainText("Result from");
+});

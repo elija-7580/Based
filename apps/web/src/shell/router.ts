@@ -15,7 +15,8 @@ export type Route =
   | { name: "chat" }
   /** Aufträge des Hauptagenten (BSD-195). */
   | { name: "tasks" }
-  | { name: "team" }
+  /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph). */
+  | { name: "team"; plan?: string }
   /** Termine aller verbundenen Kalender als eigener Bereich. */
   | { name: "calendar" }
   /** Aufnahmen (Meetings, Sprachnotizen) als eigener Bereich; `call` = eine Aufnahme (ID des Meeting-Blocks). */
@@ -49,7 +50,7 @@ export function routeToHash(r: Route): string {
     case "trash": return "trash";
     case "chat": return "chat";
     case "tasks": return "tasks";
-    case "team": return "team";
+    case "team": return r.plan ? "team-plan-" + r.plan : "team";
     case "calendar": return "calendar";
     case "calls": return "calls";
     case "call": return "call-" + r.id;
@@ -74,6 +75,7 @@ export function routeFromHash(hash: string): Route {
     return { name: "page", id: decodeURIComponent(id!), ...(block ? { block: decodeURIComponent(block) } : {}) };
   }
   if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: decodeURIComponent(h.slice(6)) };
+  if (h.startsWith("team-plan-") && h.length > 10) return { name: "team", plan: decodeURIComponent(h.slice(10)) };
   if (h.startsWith("project-") && h.length > 8) return { name: "project", id: decodeURIComponent(h.slice(8)) };
   if (h.startsWith("call-") && h.length > 5) return { name: "call", id: decodeURIComponent(h.slice(5)) };
   if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: decodeURIComponent(h.slice(10)) };

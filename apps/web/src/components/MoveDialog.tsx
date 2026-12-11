@@ -2,6 +2,7 @@
 // Seitenleiste (Seitenmenü) und der Library (Bulk-Aktion). Astryx-Dialog mit Suchfeld und Liste; die Ziele kommen aus
 // der Seitenleisten-Struktur, verschoben wird im Store-Worker (ein Undo-Schritt).
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
+import { IconView } from "@based/editor";
 import { useReturnFocus } from "@based/ui/native";
 import { VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -89,7 +90,7 @@ export function MoveDialog({ client, state, ids, onClose, onMoved }: { client: S
 
   const tile = (t: MoveTarget) => (
     <span className="move-tile" aria-hidden="true">
-      {t.icon ?? <Icon name={t.kind === "page" ? "page" : t.id === PRIVATE_SECTION ? "lock" : "teamspace"} size={16} />}
+      <IconView icon={t.icon} fallback={<Icon name={t.kind === "page" ? "page" : t.id === PRIVATE_SECTION ? "lock" : "teamspace"} size={16} />} />
     </span>
   );
 
@@ -162,7 +163,7 @@ export function PagePickerDialog({ state, title, onPick, onClose }: { state: She
             <List density="compact">
               {shown.map((p) => (
                 <ListItem key={p.id} label={p.label} description={p.path} onClick={() => onPick(p)}
-                  startContent={<span className="move-tile" aria-hidden="true">{p.icon ?? <Icon name={p.kind === "database" ? "database" : "page"} size={16} />}</span>} />
+                  startContent={<span className="move-tile" aria-hidden="true"><IconView icon={p.icon} fallback={<Icon name={p.kind === "database" ? "database" : "page"} size={16} />} /></span>} />
               ))}
             </List>
           ) : <Text type="body" color="secondary">{index.size ? "No matching page." : "No pages yet."}</Text>}

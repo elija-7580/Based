@@ -4,6 +4,7 @@
 // (`client.library()`), gefiltert und sortiert wird hier mit `filterLibrary` aus @based/core; die Liste ist
 // virtualisiert (nur sichtbare Zeilen im DOM).
 import { LibraryTabs } from "../components/LibraryTabs.js";
+import { IconView } from "@based/editor";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
@@ -184,7 +185,7 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
         <span className="lib-check" onClick={(e) => { if (e.shiftKey) { e.preventDefault(); toggle(item.id, true); } }}>
           <CheckboxInput label={`Select ${item.title}`} isLabelHidden value={isSelected} onChange={() => toggle(item.id, false)} />
         </span>
-        <span className="lib-icon" aria-hidden="true">{item.icon ?? <Icon name={KIND_ICON[item.kind]} size={16} />}</span>
+        <span className="lib-icon" aria-hidden="true"><IconView icon={item.icon} fallback={<Icon name={KIND_ICON[item.kind]} size={16} />} /></span>
         <button type="button" className="lib-title link-button" title={item.title} onClick={() => onOpenPage(item.id)}>
           <span className="lib-title-text">{item.title}</span>
           {item.favorite ? <span className="lib-fav" role="img" aria-label="Favorite"><Icon name="star" size={14} filled /></span> : null}

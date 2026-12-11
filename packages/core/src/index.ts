@@ -106,11 +106,11 @@ export * from "./desktop-channel.js";
 // BSD-155: Datenbank-Operationen, Diagramme, Anzeige-Helfer und gefilterte Beobachtung für @based/database-ui.
 export * as dbops from "./store/database-ops.js";
 export {
-  addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, changePropertyType, createDatabase, createLinkedView, createTaskTracker, dependencyProperty, ensureWorkspaceTasks, TASK_BLOCKED_BY, isTaskTracker, TASK_PRIORITIES, TASK_STATUSES, TASK_TRACKER_KIND, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
+  addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, changePropertyType, createDatabase, createLinkedView, createTaskTracker, dependencyProperty, ensureWorkspaceTasks, subtasksProperty, TASK_BLOCKED_BY, TASK_PARENT, TASK_SUBTASKS, isTaskTracker, TASK_PRIORITIES, TASK_STATUSES, TASK_TRACKER_KIND, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
   dashboardInsert, dashboardMove, dashboardRemove, dashboardSetWidth, dashboardWidgetIDs, defaultViewName, deleteOption, deleteProperty,
   deleteRows, deleteView, duplicateProperty, duplicateRow, duplicateView, evenWidths, filledCellCount, filterRemovingOption,
   filterRemovingProperty, forgetOption, forgetProperty, formulaPropertyReferences, linkMirrors, makeRelationTwoWay, makeWidgetView,
-  movePropertyInView, moveDashboardWidget, moveRow, moveRowToGroup, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
+  movePropertyInView, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
   renameProperty, renameView, renamingFormulaReferences, renamingRelatedReferences, setAllPropertiesVisible, setCalculation,
   setColumnWidth, setColumnWidths, setDashboardRowHeight, setDashboardWidgetWidth, setDatabaseLocked, setDatabaseTitle, setFilter, setGroupBy,
   setGroupHidden, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup, setRowTitle, setSorts, setValue, setValues, setViewType,

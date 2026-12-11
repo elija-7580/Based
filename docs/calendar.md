@@ -44,3 +44,12 @@ Adressen liegen nur auf dem Gerät).
 - Zeitzonen mit IANA-Namen. Bei unbekannten Namen (ältere Outlook-Exporte) gilt die Zeit des Geräts.
 - Noch offen: Kalender ohne AI-Startseite, Anmeldung mit Google-Konto (OAuth)
   statt Adresse, Termine anlegen.
+
+## Schreiben über CalDAV (iCloud, Fastmail, Nextcloud)
+
+Connections → „iCloud Calendar (read and write)“ oder „CalDAV calendar“: Apple-ID und App-Passwort gehen an den
+Based-Server (`POST /calendar/v1/accounts`, geprüft durch Lesen der Kalender) und liegen dort verschlüsselt in
+`<db>.caldav.json` (Schlüssel `<db>.caldav.key`). Werkzeuge für Chat und Server-Agenten (`packages/brain/src/calendar/caldav-tool.ts`):
+`calendar_list`, `calendar_find`, `calendar_create_event`, `calendar_update_event` (nicht bei Gästen oder Wiederholungen),
+`calendar_invite` und `calendar_delete_event` – die beiden letzten fragen immer (`mustAsk`); Server-Läufe lehnen sie ab.
+Google Calendar kommt über Googles MCP-Server auf der Verbindungen-Seite, nicht hierüber.
