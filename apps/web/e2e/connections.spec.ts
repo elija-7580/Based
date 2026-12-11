@@ -106,7 +106,7 @@ for (const theme of ["light", "dark"] as const) {
     await search.fill("calendar");
     await expect(list.getByTestId("connection")).toHaveCount(2);
     await expect(page.getByTestId("connections-models")).toHaveCount(0);
-    await expect(offers.getByTestId("connection-offer")).toHaveCount(4); // drei Kalender-Angebote und „Email (IMAP)“ (Gruppe „Mail & calendar“)
+    await expect(offers.getByTestId("connection-offer")).toHaveCount(6); // drei Kalender-Abos, iCloud und CalDAV schreibend, „Email (IMAP)“ (Gruppe „Mail & calendar“)
     await search.fill("gpt");
     await expect(list.getByTestId("connection")).toHaveCount(0);
     await expect(offers.getByTestId("connection-offer")).toHaveText([/OpenAI/, /ChatGPT/]);

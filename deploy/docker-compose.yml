@@ -47,6 +47,12 @@ services:
     image: alpine:3.20
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
+    # Klartext entsteht beim verschlüsselten Backup nur hier im Arbeitsspeicher, nie auf der Platte.
+    tmpfs: ["/work"]
+    environment:
+      # Öffentlicher age-Schlüssel (age1…): Backups sind dann nur mit deinem privaten Schlüssel lesbar (backup.sh).
+      BASED_BACKUP_AGE_RECIPIENT: ${BASED_BACKUP_AGE_RECIPIENT:-}
+      TZ: ${TZ:-Europe/Vienna}
     volumes:
       - based-data:/data:ro
       - based-backup:/backup
