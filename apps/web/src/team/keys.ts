@@ -7,6 +7,7 @@
 // r = Run now, p = Pause/Resume, a = Assign task, 1–4 = Reiter. Die Zeilen bleiben, was sie sind (Listeneinträge mit
 // Knöpfen): eine Taste drückt den Knopf der Zeile, der so heißt – nichts geht nur per Tastatur oder nur per Maus.
 import { useEffect, type RefObject } from "react";
+import { ownsPlainKeys } from "../shell/goKeys.js";
 
 /** Knopf einer Zeile, den eine Taste meint (nach Beschriftung, erste Übereinstimmung gewinnt). */
 export const ROW_KEYS: Readonly<Record<string, readonly string[]>> = {
@@ -28,9 +29,6 @@ export function nextRow(count: number, current: number, delta: 1 | -1): number {
   return Math.min(count - 1, Math.max(0, current + delta));
 }
 
-const typing = (el: Element | null) =>
-  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable);
-
 /** Tasten des Bereichs, solange er sichtbar ist und niemand tippt oder ein Dialog/Menü offen ist. */
 export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: readonly string[]; onTab: (id: string) => void }) {
   const { tabs, onTab } = o;
@@ -40,8 +38,8 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
       const el = root.current;
       if (!el || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const doc = el.ownerDocument;
-      // ein sichtbarer Dialog oder ein offenes Menü hat die Tasten (geschlossene bleiben teils im Dokument stehen)
-      if (typing(doc.activeElement) || [...doc.querySelectorAll("[role=dialog], [role=menu], [role=listbox], dialog[open]")].some((x) => x.getClientRects().length > 0)) return;
+      // Textfelder, Menüs, Dialoge und Tabellen behalten ihre Tasten (dieselbe Prüfung wie die Hülle)
+      if (ownsPlainKeys(e.target)) return;
       const now = Date.now();
       if (e.key === "g" || e.key === "s") { chordAt = now; return; }
       if (now - chordAt < 1000) { chordAt = 0; return; }

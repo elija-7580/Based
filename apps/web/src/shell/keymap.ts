@@ -163,6 +163,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.sub", label: "Open or leave a submenu", keys: "ArrowRight / ArrowLeft", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
+  // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
+  { id: "team.new", label: "New agent, squad or routine", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
