@@ -376,3 +376,28 @@ for (const theme of ["light", "dark"] as const) {
     await expect(await cell(page, "Book the photographer", "Status")).toHaveText("Not started");
   });
 }
+
+test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await addTask(page, "Draft the weekly update");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await hook(page, "useAgentScript", [{ text: "Here is the draft." }], 1500);
+  const assignee = await cell(page, "Draft the weekly", "Assignee");
+  await assignee.scrollIntoViewIfNeeded();
+  await assignee.click();
+  await page.getByTestId("person-agent").filter({ hasText: "Main agent" }).click();
+  await page.keyboard.press("Escape");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+  const badge = tracker.locator(".dbui-card").filter({ hasText: "Draft the weekly" }).getByTestId("task-agent-badge");
+  await expect(badge).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
+  await expect(badge).toContainText("Main agent");
+  await expect(badge).toContainText(/Working · <1 min/);
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-agent-badge-light-1280.png" });
+  await badge.click();
+  await expect(page).toHaveURL(/#agent-/);
+  await page.goBack();
+  // fertig: kein Abzeichen mehr, die Aufgabe steht in „In review“
+  await expect(tracker.getByTestId("task-agent-badge")).toHaveCount(0, { timeout: 40_000 });
+});
