@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { alwaysAsks, executeTool, mustAsk, Permissions, toolCategoryOf, type ChatEvent, type ToolPolicy } from "../src/index.js";
 import {
   displayName, formatAddress, guessMailSettings, htmlToText, invalidAddresses, MAIL_BODY_LIMIT, MAIL_NO_ACCOUNT, MAIL_PROVIDERS, MAIL_READ_LIMIT,
-  MAIL_TOOL_SPECS, mailDateLabel, mailPreset, mailToolHost, normalizeSubject, parseAddressList, prefixedSubject, quoteText, replyDraft, snippetOf,
+  MAIL_TOOL_SPECS, mailDateLabel, mailPreset, mailToolHost, normalizeSubject, parseAddressList, prefixedSubject, quoteText, replyDraft, signatureTextFromHtml, snippetOf,
+  splitDraftText, withSignature,
 } from "../src/mail/index.js";
 import { account, fakeMail, message } from "./mail-fake.js";
 
@@ -236,6 +237,45 @@ describe("Antwort und Weiterleitung", () => {
   });
 });
 
+describe("Signatur", () => {
+  const original = message("m1", { from: { name: "Ann Lee", address: "ann@x.org" }, subject: "Termin", date: friday, text: "Geht Freitag?\n> noch älter\n\nOn Mon, 7 Dec 2026 at 09:00, Bob <bob@y.de> wrote:\n> ganz alt\n" });
+
+  it("splitDraftText trennt an genau den Marken, die replyDraft setzt", () => {
+    for (const mode of ["reply", "replyAll", "forward"] as const) {
+      const d = replyDraft(original, mode, ME);
+      expect(splitDraftText(d.text)).toEqual({ text: "", quoted: d.text.trim() });
+      const s = splitDraftText(`Hallo Ann,\n\nja.${d.text}`);
+      expect(s).toEqual({ text: "Hallo Ann,\n\nja.", quoted: d.text.trim() });
+      // Ohne Signatur kommt derselbe Text heraus wie bisher.
+      expect(withSignature(s, undefined).text).toBe(`Hallo Ann,\n\nja.${d.text}`);
+    }
+    expect(splitDraftText("Nur Text\nOn the road, he wrote:\nkein Zitat\n")).toEqual({ text: "Nur Text\nOn the road, he wrote:\nkein Zitat", quoted: "" });
+  });
+
+  it("withSignature: Text, „-- “, Signatur, Zitat; HTML nur mit HTML-Signatur und mit maskiertem Text", () => {
+    const quoted = splitDraftText(replyDraft(original, "reply", ME).text).quoted;
+    const t = withSignature({ text: "Ja <gern> & bis dann\nE.\n\nPS: 3 Uhr\n", quoted }, { text: "Elija\nbased.example" });
+    expect(t).toEqual({ text: `Ja <gern> & bis dann\nE.\n\nPS: 3 Uhr\n\n-- \nElija\nbased.example\n\n${quoted}\n` });
+    const h = withSignature({ text: "Ja <gern> & bis dann\nE.\n\nPS: 3 Uhr", quoted }, { text: "", html: '<p><a href="https://based.example">Based</a></p>' });
+    expect(h.text).toBe(`Ja <gern> & bis dann\nE.\n\nPS: 3 Uhr\n\n-- \n${signatureTextFromHtml('<p><a href="https://based.example">Based</a></p>')}\n\n${quoted}\n`);
+    expect(h.html).toBe('<div><p>Ja &lt;gern&gt; &amp; bis dann<br>E.</p><p>PS: 3 Uhr</p><div class="signature"><p><a href="https://based.example">Based</a></p></div>'
+      + "<p>On Fri, 11 Dec 2026 at 12:30, Ann Lee &lt;ann@x.org&gt; wrote:</p><blockquote>Geht Freitag?<br>&gt; noch älter<br><br>On Mon, 7 Dec 2026 at 09:00, Bob &lt;bob@y.de&gt; wrote:<br>&gt; ganz alt</blockquote></div>");
+    // Weiterleitung: der ganze Block steht im Zitat. Leere Signatur: nichts wird angehängt.
+    const f = withSignature({ text: "FYI", quoted: splitDraftText(replyDraft(original, "forward", ME).text).quoted }, { text: "E", html: "<b>E</b>" });
+    expect(f.html).toContain('<div class="signature"><b>E</b></div><blockquote>---------- Forwarded message ----------<br>From: Ann Lee &lt;ann@x.org&gt;');
+    expect(withSignature({ text: "Hi\n" }, { text: "  ", html: " " })).toEqual({ text: "Hi" });
+    expect(withSignature({ text: "" }, { text: "E" })).toEqual({ text: "-- \nE" });
+  });
+
+  it("signatureTextFromHtml: lesbarer Text aus einer gestalteten Signatur", () => {
+    const text = signatureTextFromHtml('<table><tr><td><img src="data:image/png;base64,AAAA" alt="Logo"></td><td><b>Elija F.</b><br>Based<br><a href="https://based.example">based.example</a></td></tr></table><script>alert(1)</script>');
+    expect(text).toContain("Elija F.");
+    expect(text).toContain("based.example");
+    expect(text).not.toContain("alert");
+    expect(text).not.toMatch(/\n{3,}|<|data:/);
+  });
+});
+
 describe("Werkzeuge", () => {
   const me = account("a1", ME);
   const work = account("a2", "elija@work.example", { name: "Work" });
@@ -384,6 +424,20 @@ describe("Werkzeuge", () => {
     await host(api).call("mail_draft", { reply_to: "m1", reply_all: true, subject: "Neuer Betreff", to: "ann@x.org", text: "Ok" });
     expect(api.log[1]!.input).toMatchObject({ to: [{ address: "ann@x.org" }], subject: "Neuer Betreff", replyTo: "m1" });
     expect(await host(api).call("mail_draft", { reply_to: "weg", text: "Ok" })).toMatchObject({ isError: true });
+  });
+
+  it("mail_draft und mail_send hängen die Signatur des Kontos an: unter den Text, über das Zitat, als Text und HTML", async () => {
+    const signed = account("a1", ME, { signature: { text: "Elija\nBased", html: "<table><tr><td><b>Elija</b></td></tr></table>" } });
+    const api = fakeMail([signed], inbox());
+    await host(api).call("mail_draft", { reply_to: "t1", text: "Passt mir auch." });
+    const input = api.log[0]!.input!;
+    expect(input.text).toBe("Passt mir auch.\n\n-- \nElija\nBased\n\nOn Fri, 11 Dec 2026 at 12:30, Bob <bob@y.de> wrote:\n> Bei mir ja.\n");
+    expect(input.html).toBe('<div><p>Passt mir auch.</p><div class="signature"><table><tr><td><b>Elija</b></td></tr></table></div><p>On Fri, 11 Dec 2026 at 12:30, Bob &lt;bob@y.de&gt; wrote:</p><blockquote>Bei mir ja.</blockquote></div>');
+    // Nur Text: kein HTML-Teil.
+    const plain = fakeMail([account("a1", ME, { signature: { text: "Elija" } })], inbox());
+    await host(plain).call("mail_send", { to: "ann@x.org", subject: "Plan", text: "Los." });
+    expect(plain.log[0]!.input).toEqual({ accountId: "a1", to: [{ address: "ann@x.org" }], subject: "Plan", text: "Los.\n\n-- \nElija" });
+    for (const name of ["mail_draft", "mail_send"]) expect(MAIL_TOOL_SPECS.find((s) => s.name === name)!.description).toContain("signature is added automatically");
   });
 
   it("mail_send: sendet und sagt genau, an wen", async () => {

@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mail schreiben: unten in der offenen Unterhaltung (Reply, Reply all, Forward – vorbelegt über `replyDraft`) und als
-// Dialog für eine neue Mail. Reiner Text. Der Entwurf lebt im Speicher (mail/store.ts) und übersteht ein
+// Dialog für eine neue Mail. Geschrieben wird reiner Text; die Signatur des Absenderkontos steht als leise Vorschau
+// darunter und wird beim Senden unter den eigenen Text und über das Zitat gesetzt (`withSignature`) – mit einer
+// HTML-Signatur geht die Nachricht als Text und HTML hinaus. Der Entwurf lebt im Speicher (mail/store.ts) und übersteht ein
 // versehentliches Schließen; ⌘↵ sendet. Schlägt das Senden fehl, bleibt alles stehen und der Grund steht am Formular.
-import { invalidAddresses, parseAddressList, type MailSendInput } from "@based/brain/mail";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { hasSignature, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailSendInput, type MailSignature } from "@based/brain/mail";
+import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { SignatureFrame } from "./Signature.js";
 import { draftHasText, mailStore, NEW_DRAFT, type MailDraft, type MailStore } from "./store.js";
 
 const TITLE: Record<MailDraft["mode"], string> = { new: "New message", reply: "Reply", replyAll: "Reply all", forward: "Forward" };
@@ -25,9 +28,17 @@ export function draftProblems(d: MailDraft): Problems {
   return out;
 }
 
-export function draftInput(d: MailDraft): MailSendInput {
+/**
+ * Was gesendet wird. Mit `signature` (der des Absenderkontos, wenn der Entwurf sie will): eigener Text, Signatur,
+ * Zitat – und bei einer HTML-Signatur dazu die HTML-Fassung. Ohne bleibt der Text, wie er im Feld steht.
+ */
+export function draftInput(d: MailDraft, signature?: MailSignature | undefined): MailSendInput {
   const cc = parseAddressList(d.cc), bcc = parseAddressList(d.bcc);
-  return { accountId: d.accountId, to: parseAddressList(d.to), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: d.subject.trim(), text: d.text, ...(d.replyTo ? { replyTo: d.replyTo } : {}) };
+  const signed = d.signature !== false && hasSignature(signature) ? withSignature(splitDraftText(d.text), signature) : undefined;
+  return {
+    accountId: d.accountId, to: parseAddressList(d.to), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: d.subject.trim(),
+    text: signed ? signed.text : d.text, ...(signed?.html ? { html: signed.html } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}),
+  };
 }
 
 /** Das Formular. `draftKey`: Unterhaltung oder `NEW_DRAFT`. */
@@ -45,15 +56,17 @@ export function Composer({ draftKey, store = mailStore(), onClose }: { draftKey:
     if (area) area.scrollTop = 0;
   }, [mode]);
   if (!d) return null;
+  const signature = s.accounts.find((a) => a.id === d.accountId)?.signature;
+  const signing = d.signature !== false;
   const set = (patch: Partial<MailDraft>) => { store.updateDraft(draftKey, patch); if (Object.keys(problems).length) setProblems({}); };
   const check = (): MailSendInput | undefined => {
     const p = draftProblems(d);
     setProblems(p);
     if (p.cc || p.bcc) store.updateDraft(draftKey, { showCc: true });
-    return Object.keys(p).length ? undefined : draftInput(d);
+    return Object.keys(p).length ? undefined : draftInput(d, signature);
   };
   const send = () => { const input = check(); if (input) void store.send(draftKey, input); };
-  const save = () => { void store.saveDraft(draftKey, draftInput(d)); };
+  const save = () => { void store.saveDraft(draftKey, draftInput(d, signature)); };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!s.sending) send(); }
   };
@@ -84,6 +97,15 @@ export function Composer({ draftKey, store = mailStore(), onClose }: { draftKey:
           <div className="mail-body">
             <BasedTextArea label="Message" placeholder="Write your message" value={d.text} onChange={(text) => set({ text })} rows={Math.min(18, Math.max(inline ? 6 : 10, lines + 1))} disabled={s.sending} autoFocus={d.mode === "reply" || d.mode === "replyAll"} />
           </div>
+          {hasSignature(signature) ? (
+            <div className="mail-signature" data-testid="mail-composer-signature" data-on={signing ? "" : undefined}>
+              <BasedCheck label="Signature" checked={signing} onChange={(on) => set({ signature: on })} disabled={s.sending}
+                {...(inline && signing ? { description: "Goes between your text and the quoted message." } : {})} />
+              {!signing ? null : signature.html
+                ? <SignatureFrame html={signature.html} title="Your signature" testID="mail-composer-signature-frame" />
+                : <p className="mail-signature-text" data-testid="mail-composer-signature-text">{signature.text}</p>}
+            </div>
+          ) : null}
         </div>
         {s.sendError ? <p className="mail-form-alert" role="alert" data-testid="mail-send-error">{s.sendError} Your message is still here.</p> : null}
       </div>

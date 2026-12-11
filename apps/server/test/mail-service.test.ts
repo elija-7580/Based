@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createLogger, silentLogger } from "../src/log.js";
 import { createMailService } from "../src/mail/index.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
+import { parseMail } from "../src/mail/message.js";
 import { MailService } from "../src/mail/service.js";
 import { MailTransportError } from "../src/mail/transport.js";
 import { accountInput, connected, makeService, ME, until } from "./mail-helpers.js";
@@ -459,6 +460,81 @@ describe("MailService: Verbindung", () => {
     expect(service.store.db.all("SELECT COUNT(*) AS n FROM mail_accounts")[0]!.n).toBe(0);
     expect((await rejects(service.message(id))).status).toBe(404);
     expect((await rejects(service.removeAccount(account.id))).status).toBe(404);
+  });
+});
+
+describe("MailService: Signatur", () => {
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const branded = `<table cellpadding="0" style="font-family:sans-serif"><tr><td><img src="data:image/png;base64,${PNG}" alt="Based" width="32" onerror="steal()"></td>`
+    + `<td style="color:#333" onclick="steal()"><b>Me Myself</b><br><a href="https://based.example" onmouseover="x()">based.example</a><img src="http://tracker.example/p.gif"><img src="https://cdn.example/logo.png" alt="cdn"></td></tr></table><script>alert(1)</script>`;
+
+  it("wird beim Speichern bereinigt, bekommt eine Textfassung, übersteht einen Neustart und lässt sich entfernen", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-mail-"));
+    dirs.push(dir);
+    const file = join(dir, "ws.mail.sqlite"), keyFile = join(dir, "ws.mail.key");
+    const transport = new FakeMailTransport();
+    transport.mailbox(ME);
+    const make = () => { const s = new MailService({ db: openNodeDatabase(file), keyFile, transport, log: silentLogger, pollMs: 20, retryMs: 10 }); s.start(); return s; };
+    let service = make();
+    const added = await service.addAccount(accountInput(ME, "secret", { signature: { text: " Me\r\nBased \n" } }));
+    expect(added.signature).toEqual({ text: "Me\nBased" });
+    const saved = await service.updateAccount(added.id, { signature: { text: "", html: branded } });
+    const html = saved.signature!.html!;
+    for (const kept of ["<table", 'style="font-family:sans-serif"', `src="data:image/png;base64,${PNG}"`, 'href="https://based.example"', 'src="https://cdn.example/logo.png"', "<b>Me Myself</b>"]) expect(html).toContain(kept);
+    for (const gone of ["<script", "alert(", "onerror", "onclick", "onmouseover", "steal", "tracker.example"]) expect(html).not.toContain(gone);
+    expect(saved.signature!.text).toContain("Me Myself");
+    expect(saved.signature!.text).toContain("based.example");
+    // Zu groß: klare Meldung, die alte Signatur bleibt.
+    const big = await rejects(service.updateAccount(added.id, { signature: { text: "x", html: `<p>${"a".repeat(200_000)}</p>` } }));
+    expect([big.status, big.message]).toEqual([413, "The signature is too large (200 KB). It can be at most 200 KB – use a smaller logo image."]);
+    expect((await service.accounts())[0]!.signature).toEqual(saved.signature);
+    // Andere Änderungen lassen sie stehen.
+    expect((await service.updateAccount(added.id, { senderName: "Me" })).signature).toEqual(saved.signature);
+    await service.close();
+
+    service = make();
+    open.push(service);
+    expect((await service.accounts())[0]!.signature).toEqual(saved.signature);
+    expect((await service.updateAccount(added.id, { signature: null })).signature).toBeUndefined();
+    await service.updateAccount(added.id, { signature: { text: "x" } });
+    expect((await service.updateAccount(added.id, { signature: { text: " ", html: "  " } })).signature).toBeUndefined();
+    expect("signature" in (await service.accounts())[0]!).toBe(false);
+  });
+
+  it("Senden und Entwurf mit html: multipart/alternative aus Text und bereinigtem HTML; ohne html reiner Text", async () => {
+    const { service, box, account } = track(await connected({ now: () => day(11) }));
+    const html = `<div><p>Danke &amp; bis bald</p><div class="signature">${branded}</div><blockquote>alt</blockquote></div>`;
+    await service.send({ accountId: account.id, to: [{ address: "ann@example.org" }], subject: "Hi", text: "Danke & bis bald\n\n-- \nMe Myself", html });
+    const raw = box.sent[0]!.raw.toString("utf8");
+    expect(raw).toMatch(/^Content-Type: multipart\/(?:alternative|related|mixed);/m);
+    expect(raw).toMatch(/^Content-Type: multipart\/alternative;/m);
+    expect(raw).toMatch(/^Content-Type: text\/plain; charset=utf-8$/m);
+    expect(raw).toMatch(/^Content-Type: text\/html; charset=utf-8$/m);
+    expect(raw).toMatch(/^From: Me Myself <me@example\.org>$/m);
+    expect(raw).toMatch(/^Subject: Hi$/m);
+    expect(raw).toMatch(/^MIME-Version: 1\.0$/m);
+    for (const gone of ["<script", "alert(1)", "onerror", "onclick", "steal", "tracker.example"]) expect(raw).not.toContain(gone);
+    // Das Logo geht als eingebettetes Bild mit (cid:), nicht als data:-Adresse.
+    expect(raw).toMatch(/^Content-Type: image\/png/m);
+    expect(raw).toMatch(/^Content-ID: </m);
+    const parsed = await parseMail(box.sent[0]!.raw);
+    expect(parsed.text.trim()).toBe("Danke & bis bald\n\n-- \nMe Myself");
+    for (const kept of ["<p>Danke &amp; bis bald</p>", "<table", `src="data:image/png;base64,${PNG}"`, 'href="https://based.example"', "<blockquote>alt</blockquote>"]) expect(parsed.html).toContain(kept);
+    expect(parsed.attachments.every((a) => a.inline)).toBe(true);
+
+    await service.saveDraft({ accountId: account.id, to: [], subject: "Idea", text: "later", html: "<p>later</p><script>x</script>" });
+    const draft = box.folder("Drafts").messages[0]!.raw.toString("utf8");
+    expect(draft).toMatch(/^Content-Type: multipart\/alternative;/m);
+    expect(draft).not.toContain("<script");
+
+    // Ohne html – und mit html, von dem nach dem Bereinigen nichts bleibt – geht reiner Text hinaus.
+    await service.send({ accountId: account.id, to: [{ address: "ann@example.org" }], subject: "Plain", text: "nur Text" });
+    await service.send({ accountId: account.id, to: [{ address: "ann@example.org" }], subject: "Plain", text: "nur Text", html: "<script>x</script>" });
+    for (const m of box.sent.slice(1)) {
+      const plain = m.raw.toString("utf8");
+      expect(plain).toMatch(/^Content-Type: text\/plain; charset=utf-8$/m);
+      expect(plain).not.toContain("multipart");
+    }
   });
 });
 
