@@ -118,11 +118,11 @@ export function RoutineDialog({ client, snap, id, preset, onClose, onNavigate }:
 
   return (
     <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit routine" : "New routine"} form busy={busy} width={520} testID="team-routine-dialog"
+      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit routine" : "New routine"} form busy={busy} width={520} testID="team-routine-dialog" onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove routine" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create routine"} variant="primary" onClick={save} busy={busy} />
+          <BasedButton label={id ? "Save" : "Create routine"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
         </>}>
         {id ? <div className="team-bar"><BasedSwitcher label="Show" value={view} onChange={(v) => setView(v === "runs" ? "runs" : "setup")} items={[...VIEWS]} /></div> : null}
         {view === "runs" ? (

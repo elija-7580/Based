@@ -923,3 +923,19 @@ test("Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im F
   expect((await keys.boundingBox())!.y + (await keys.boundingBox())!.height).toBeLessThanOrEqual(panel.y + panel.height);
   await expect(keys).toContainText("row menu");
 });
+
+// 11.12.2026 (tastaturbasiert): In Dialogen mit mehrzeiligem Feld ist ↩ eine neue Zeile; ⌘↩ schickt ab und steht am Knopf.
+test("Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#team");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("button", { name: "Assign task" }).first().click();
+  const dialog = page.getByTestId("team-assign-dialog");
+  await expect(dialog.getByRole("button", { name: /Assign task/ })).toContainText(/⌘|Ctrl/);
+  await page.keyboard.type("Fasse die Woche zusammen");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Fasse die Woche zusammen").first()).toBeVisible();
+});
