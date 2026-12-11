@@ -202,6 +202,14 @@ describe("Überblick über alle Bereiche (Werkzeug overview)", () => {
     expect(r.text).toContain("## Open suggestions (For you) (1)");
     expect(r.text).toContain("calendar_events");
     expect(call("overview", { days: 99 }).isError).toBe(true);
+    // aufräumen: Benachrichtigung erledigt, Vorschlag verworfen
+    const nid = /\(ids: ([^)]+)\)/.exec(r.text)![1]!.split(", ")[0]!;
+    expect(call("resolve_notifications", { ids: [nid] }).text).toBe("Marked as done: 1 notification.");
+    expect(call("overview", {}).text).not.toContain("Unread notifications");
+    const sid = /\(prompt, id: ([^)]+)\)/.exec(r.text)![1]!;
+    expect(call("settle_suggestion", { id: sid, as: "dismissed" }).text).toContain("is dismissed");
+    expect(call("overview", {}).text).not.toContain("Open suggestions");
+    expect(call("settle_suggestion", { id: "nope", as: "done" }).isError).toBe(true);
     expect(tools.isWrite("overview")).toBe(false);
   });
 });
