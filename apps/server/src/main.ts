@@ -208,7 +208,7 @@ export function selfHost(host: string): string {
   return host.includes(":") ? `[${host}]` : host;
 }
 
-/** Origin (scheme://host[:port]) von BASED_PUBLIC_URL, der einzige mit CORS-Zugriff. */
+/** Origin (scheme://host[:port]) von BASED_PUBLIC_URL. */
 export function allowedOrigin(publicURL: string | undefined): string | undefined {
   if (!publicURL) return undefined;
   try {
@@ -217,6 +217,21 @@ export function allowedOrigin(publicURL: string | undefined): string | undefined
   } catch {
     return undefined;
   }
+}
+
+/** Herkunft der Based-Apps (Tauri-Hülle auf Mac und iPhone; `tauri.localhost` auf Windows und Android). */
+export const APP_ORIGINS: readonly string[] = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
+
+/**
+ * Origins, die einen Server im Netz aus einem Fenster ansprechen dürfen: BASED_PUBLIC_URL, die Based-Apps (sonst
+ * scheitert jede Anfrage der Mac- und iPhone-App an CORS) und die http(s)-Origins aus BASED_ALLOWED_ORIGINS (mit
+ * Komma getrennt, z. B. ein selbst gehosteter Web-Client). Der Token bleibt für jede Anfrage Pflicht; der Server
+ * setzt keine Cookies.
+ */
+export function serverOrigins(publicURL: string | undefined, extra: string | undefined): string[] {
+  const more = (extra ?? "").split(",").map((v) => allowedOrigin(v.trim())).filter((v): v is string => v !== undefined);
+  const own = allowedOrigin(publicURL);
+  return [...new Set([...(own ? [own] : []), ...APP_ORIGINS, ...more])];
 }
 
 /**
@@ -295,7 +310,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   const bound: { port?: number } = {};
   const token = opts.token;
   const selfMcp = (): AcpMcpServer[] => (bound.port ? [{ name: "based", url: `http://${selfHost(opts.host)}:${bound.port}/mcp`, headers: { Authorization: `Bearer ${token}` } }] : []);
-  const app = createApp({ token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: allowedOrigin(opts.publicURL) ?? (opts.local ? localAppOrigin(process.env.BASED_APP_ORIGIN) : undefined),
+  const app = createApp({ token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS),
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang führt der Server Zeitplan-Läufe selbst aus (sonst wartet die App).

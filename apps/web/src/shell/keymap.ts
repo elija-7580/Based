@@ -7,7 +7,7 @@
 // Die Tasten selbst verarbeiten weiterhin die Stellen, an denen sie gelten (shortcuts.ts für die App, der
 // Block-Editor, die Datenbank-Tabelle, die Seitenleiste). Wer dort eine Taste ändert, ändert sie auch hier.
 
-export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "mail" | "menu";
+export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "area";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -17,6 +17,9 @@ export interface KeyEntry {
   scope: KeyScope;
   /** Überschrift in der Übersicht. */
   group: string;
+  /** Nur mit `scope: "area"`: der Bereich, in dem die Taste gilt (z. B. „Mail“). Tasten dürfen sich zwischen Bereichen
+   *  wiederholen; `group` ist dann der Name des Bereichs. Gemeinsame Listen-Tasten stehen unter „list“, nicht hier. */
+  area?: string;
   /** Steht im Mac-Menü unter diesem Menü (in Register-Reihenfolge). */
   menu?: "App" | "File" | "Edit" | "View" | "Go" | "Help";
   /** Trennlinie davor im Mac-Menü. */
@@ -29,7 +32,7 @@ export interface KeyEntry {
   hud?: boolean;
 }
 
-const G = "General", NAV = "Navigation", TABS = "Tabs";
+const G = "General", NAV = "Navigation", TABS = "Tabs", GO = "Go to", SPLIT = "Split view", LISTS = "Lists";
 
 export const KEYMAP: readonly KeyEntry[] = [
   // MARK: überall
@@ -62,6 +65,32 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "nextTab", label: "Next tab", keys: "Mod+Shift+]", scope: "global", group: TABS, menu: "View", menuSeparator: true, menuLabel: "Next Tab" },
   { id: "previousTab", label: "Previous tab", keys: "Mod+Shift+[", scope: "global", group: TABS, menu: "View", menuLabel: "Previous Tab" },
   { id: "tabNumber", label: "Tab 1 to 8, last tab", keys: "Mod+1–9", scope: "global", group: TABS },
+
+  // MARK: Hülle ohne Maus (shell/goKeys.ts) – einfache Tasten, wenn kein Textfeld den Fokus hat. „G H“ = erst G, dann H.
+  { id: "go.create", label: "Create", keys: "C", scope: "global", group: GO },
+  { id: "go.search", label: "Search", keys: "/", scope: "global", group: GO },
+  { id: "go.home", label: "Home", keys: "G H", scope: "global", group: GO },
+  { id: "go.chat", label: "Chat", keys: "G C", scope: "global", group: GO, ai: true },
+  { id: "go.library", label: "Library", keys: "G L", scope: "global", group: GO },
+  { id: "go.tasks", label: "Tasks", keys: "G T", scope: "global", group: GO, ai: true },
+  { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
+  { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
+  { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
+  { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
+  { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
+  // MARK: geteilte Ansicht
+  { id: "split.open", label: "Open the focused item beside", keys: "Alt+Enter", scope: "global", group: SPLIT },
+  { id: "split.other", label: "Switch to the other half", keys: "S S", scope: "global", group: SPLIT },
+  { id: "split.close", label: "Close the split view", keys: "S C", scope: "global", group: SPLIT },
+  // MARK: Listen in allen Bereichen (shell/listKeys.ts)
+  { id: "list.move", label: "Next or previous row", keys: "J / K", scope: "list", group: LISTS, hud: true },
+  { id: "list.arrows", label: "Next or previous row", keys: "ArrowDown / ArrowUp", scope: "list", group: LISTS },
+  { id: "list.ends", label: "First or last row", keys: "Home / End", scope: "list", group: LISTS },
+  { id: "list.open", label: "Open", keys: "Enter", scope: "list", group: LISTS, hud: true },
+  { id: "list.beside", label: "Open beside", keys: "Alt+Enter", scope: "list", group: LISTS, hud: true },
+  { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
+  { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
+  { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
 
   // MARK: Seitenleiste
   { id: "sidebar.move", label: "Up and down through everything", keys: "ArrowUp / ArrowDown", scope: "sidebar", group: "Sidebar", hud: true },
@@ -125,18 +154,18 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "table.leave", label: "Select the table", keys: "Escape", scope: "table", group: "Simple table", hud: true },
 
   // MARK: Mail (apps/web/src/mail/MailScreen.tsx)
-  { id: "mail.move", label: "Next or previous conversation", keys: "J / K", scope: "mail", group: "Mail", hud: true },
-  { id: "mail.open", label: "Open the conversation", keys: "Enter / O", scope: "mail", group: "Mail", hud: true },
-  { id: "mail.archive", label: "Archive", keys: "E", scope: "mail", group: "Mail", hud: true },
-  { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "mail", group: "Mail", hud: true },
-  { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "mail", group: "Mail", hud: true },
-  { id: "mail.flag", label: "Flag", keys: "L", scope: "mail", group: "Mail" },
-  { id: "mail.reply", label: "Reply, reply all, forward", keys: "R / A / F", scope: "mail", group: "Mail", hud: true },
-  { id: "mail.compose", label: "New message", keys: "C", scope: "mail", group: "Mail" },
-  { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "mail", group: "Mail" },
-  { id: "mail.search", label: "Search mail", keys: "/", scope: "mail", group: "Mail" },
-  { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "mail", group: "Mail" },
-  { id: "mail.back", label: "Back to the list", keys: "Escape", scope: "mail", group: "Mail" },
+  { id: "mail.move", label: "Next or previous conversation", keys: "J / K", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.open", label: "Open the conversation", keys: "Enter / O", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.archive", label: "Archive", keys: "E", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.flag", label: "Flag", keys: "L", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.reply", label: "Reply, reply all, forward", keys: "R / A / F", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.compose", label: "New message", keys: "C", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.search", label: "Search mail", keys: "/", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.back", label: "Back to the list", keys: "Escape", scope: "area", area: "Mail", group: "Mail" },
 
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },
@@ -146,7 +175,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Mail", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
@@ -159,7 +188,9 @@ export function searchKeymap(entries: readonly KeyEntry[], query: string): KeyEn
 
 /** Nach Abschnitt gruppiert, in fester Reihenfolge; leere Abschnitte fallen weg. */
 export function groupKeymap(entries: readonly KeyEntry[]): { group: string; entries: KeyEntry[] }[] {
-  return KEY_GROUPS.map((group) => ({ group, entries: entries.filter((e) => e.group === group) })).filter((g) => g.entries.length);
+  // feste Abschnitte zuerst, danach die Bereiche in Register-Reihenfolge
+  const areas = [...new Set(entries.filter((e) => e.scope === "area").map((e) => e.group))];
+  return [...KEY_GROUPS, ...areas].map((group) => ({ group, entries: entries.filter((e) => e.group === group) })).filter((g) => g.entries.length);
 }
 
 /** Womit die Stelle bestimmt wird: nur `closest`, damit es ohne DOM testbar bleibt. */
@@ -174,13 +205,13 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
-  if (el.closest("[data-testid=mail-screen]")) return "mail";
+  if (el.closest("[data-list-keys]")) return "list";
   return "global";
 }
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
   global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
-  database: "In a database table", table: "In a table", mail: "In Mail", menu: "In menus and dialogs",
+  database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", area: "In this area",
 };
 
 /** Kurzanzeige: die wichtigsten Tasten der Stelle, dazu (außer in Menüs) die wichtigsten von überall. */

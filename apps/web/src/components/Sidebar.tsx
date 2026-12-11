@@ -82,6 +82,9 @@ interface Menu {
   y: number;
 }
 
+/** Sprung-Taste des Bereichs (g + Buchstabe, shell/goKeys.ts) für den Tooltip. */
+const jumpOf = (id: NavID) => NAV.find((d) => d.id === id)?.jump;
+
 export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
   const { outline, titles, status } = state;
   const [expanded, setExpanded] = useState<Set<string>>(expandedPages.get);
@@ -500,7 +503,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const dropClass = (id: NavID) => (navDrop?.id === id ? ` nav-drop-${navDrop.side}` : "");
   // Ein Knopf der Icon-Leiste: nur das Icon, der Name steht im Tooltip und für Screenreader im Label.
   const railButton = (n: NavEntry, list: "top" | "footer") => (
-    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badge} pages` : n.name} title={n.key ? `${n.name} (${n.key})` : n.name}
+    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badge} pages` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}>
       <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} />
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}

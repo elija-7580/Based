@@ -1,0 +1,47 @@
+<h1>Backups and updates</h1>
+
+<h2>What gets saved</h2>
+<p>With Docker, the <code>backup</code> service copies your data once a day into the volume <code>deploy_based-backup</code>:</p>
+<ul>
+<li><code>based-2026-12-11.sqlite</code>: the workspace, one file per day, kept for 7 days</li>
+<li><code>collab-2026-12-11.sqlite</code>: the state of real-time text, kept for 7 days</li>
+<li><code>based.assets/</code>: files and images. New ones are added, none are removed.</li>
+</ul>
+<p>Check that it runs: <code>docker compose logs backup</code> should say <code>backup ok</code> with today's date.</p>
+<p>These copies sit on the same machine as the server. If the disk dies, both are gone. Copy the volume somewhere else from time to time, or snapshot the VPS. Your devices are a backup too: each one holds the full workspace.</p>
+
+<h2>Copy a backup off the server</h2>
+<pre><code>docker run --rm -v deploy_based-backup:/backup -v "$PWD":/out alpine \
+  tar czf /out/based-backup.tar.gz -C /backup .</code></pre>
+
+<h2>Restore</h2>
+<p>Stop the server, put a backup in place, start it again. Replace the date with the day you want.</p>
+<pre><code>cd Based/deploy
+docker compose stop based
+docker run --rm -v deploy_based-data:/data -v deploy_based-backup:/backup alpine sh -c \
+  "rm -f /data/based.sqlite-wal /data/based.sqlite-shm &amp;&amp; \
+   cp /backup/based-2026-12-11.sqlite /data/based.sqlite &amp;&amp; \
+   chown 1000:1000 /data/based.sqlite"
+docker compose start based</code></pre>
+<p>I tested this on the server side: it comes back with the old state. What I have not tested is how devices behave that already hold newer changes than the backup. They keep their own copy, so nothing is lost on them, but I can't promise yet that everything merges back cleanly. If you restore after a real loss, connect the device with the newest data first.</p>
+
+<h2>Update</h2>
+<pre><code>cd Based
+git pull
+cd deploy &amp;&amp; docker compose up -d --build</code></pre>
+<p>Your data stays in its volume. The file format only grows, and an update never rewrites your whole workspace. There are no version numbers or release notes for the server yet. You get whatever is on <code>main</code>, so take a backup before you update.</p>
+
+<h2>Move to another machine</h2>
+<p>Stop the server, copy the volume <code>deploy_based-data</code> to the new machine, start it there with the same <code>.env</code>. Never run two servers on the same data at once.</p>
+
+<h2>Settings</h2>
+<p>All of them go into <code>deploy/.env</code>.</p>
+<dl>
+<dt>BASED_DOMAIN</dt><dd>The address of the server. Required.</dd>
+<dt>BASED_TOKEN</dt><dd>The secret every device and client needs. Required.</dd>
+<dt>BASED_ANTHROPIC_API_KEY</dt><dd>Lets the server run scheduled agents. See <a href="/docs/agents/">Agents on the server</a>.</dd>
+<dt>BASED_AGENT_MODEL</dt><dd>Model for those runs.</dd>
+<dt>TZ</dt><dd>Time zone, used for the day of the backup. Default Europe/Vienna.</dd>
+<dt>BASED_ALLOWED_ORIGINS</dt><dd>Web addresses that may talk to the server from a browser, comma separated. The apps don't need this.</dd>
+</dl>
+<p>The full list of options and endpoints is in <a href="https://github.com/elija-7580/Based/blob/main/docs/server.md">docs/server.md</a> on GitHub (in German).</p>

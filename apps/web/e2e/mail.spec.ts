@@ -699,7 +699,7 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   // Zeit in Tabellenziffern
   expect(await page.locator(".mail-row-time").first().evaluate((e) => getComputedStyle(e).fontVariantNumeric)).toContain("tabular-nums");
   // Tastenhinweise unter der Liste, als Tastenkappen
-  await expect(page.getByTestId("mail-hints")).toHaveText(/J\s*K\s*to move.*Enter\s*to open.*E\s*archive.*C\s*compose/);
+  await expect(page.getByTestId("mail-hints")).toHaveText(/J\s*K\s*to move.*(?:Enter|↩)\s*to open.*E\s*archive.*C\s*compose/);
   expect(await page.getByTestId("mail-hints").locator(".keycap").count()).toBe(5);
 
   await row(page, "Offsite planning").click();
@@ -875,6 +875,9 @@ test("Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der
   for (const d of under.November!) expect(d < "2026-11-30").toBe(true);
   // j/k überspringen die Überschriften
   await page.locator(".mail-rows").evaluate((el) => { el.scrollTop = 0; });
+  // warten, bis die Liste wieder oben steht (WebKit zeichnet die Zeilen nach dem Rollen später)
+  await expect(page.getByTestId("mail-group").first()).toHaveText("Today");
+  await expect(rows(page).first()).toHaveAttribute("data-thread", "t-numbers");
   const ids = await rows(page).evaluateAll((els) => els.slice(0, 9).map((e) => (e as HTMLElement).dataset.thread!));
   for (const id of ids) { await page.keyboard.press("j"); await expect.poll(() => focusedThread(page)).toBe(id); }
 });

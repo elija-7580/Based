@@ -37,7 +37,7 @@ export interface AppOptions extends SyncServiceOptions {
   requestPlace?: string | undefined;
   /** SQLite-Datei (Standard: im Speicher, nur für Tests). */
   db?: string | SqlDatabase;
-  allowedOrigin?: string | undefined;
+  allowedOrigin?: string | readonly string[] | undefined;
   log?: Logger;
   /** Tombstone-GC beim Start und dann stündlich (Standard an). */
   compactEvery?: number | false;

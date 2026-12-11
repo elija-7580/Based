@@ -66,6 +66,8 @@ export function installNewTabIntent(win: Window = window): () => void {
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) mark();
+    // ⌥Enter auf einem fokussierten Verweis oder Bereich: daneben öffnen (wie ⌥-Klick)
+    else if (e.key === "Enter" && e.altKey && !e.shiftKey && e.target instanceof Element && e.target.closest(SPLIT_LINKS) && !(e.target as HTMLElement).isContentEditable) markBeside();
   };
   const onDown = (e: MouseEvent) => {
     // Linux: Mittelklick fügt sonst ein / scrollt automatisch
