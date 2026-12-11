@@ -101,7 +101,8 @@ test("Library: suchen, nach Typ und Favorit filtern, mehrere in den Papierkorb",
   await lib.getByRole("checkbox", { name: "Select all" }).check();
   await expect(page.getByTestId("library-selected")).toHaveText("3 selected");
   await page.getByRole("button", { name: "Move to Trash" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Move to Trash" }).click();
+  // Kein Nachfragen mehr: der Hinweis bietet „Undo“ an (components/TrashUndo.tsx)
+  await expect(page.getByTestId("trash-toast").getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(page.getByTestId("library-count")).toHaveText(/^0 of 41 items/);
   await expect(page.getByRole("button", { name: /^Trash/ })).toContainText("3");
 });
