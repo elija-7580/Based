@@ -6,7 +6,8 @@
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { onAssignRequest, takeAssign } from "./commands.js";
-import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
+import { BrainClient } from "../brain/client.js";
+import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee, type Rec, type RunData } from "@based/brain";
 import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedNavRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -231,6 +232,18 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const [role, setRole] = useState(cur?.data.role ?? "");
   const [instructions, setInstructions] = useState(cur?.data.instructions ?? "");
   const [model, setModel] = useState(cur?.data.model ?? SAME);
+  // Skills und Verbindungen je Agent (11.12.2026): feste Skills gehen in jeden Lauf; Verbindungen schränken ein (leer = alle freigegebenen).
+  const [skills, setSkills] = useState<string[]>(cur?.data.skills ?? []);
+  const [conns, setConns] = useState<string[] | null>(cur?.data.connections ?? null);
+  const [skillList, setSkillList] = useState<SkillRecord[]>([]);
+  const [connList, setConnList] = useState<Connection[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void new BrainClient(client).skills().then((l) => { if (alive) setSkillList(l.filter((x) => x.enabled)); }, () => undefined);
+    void client.agents<Connection[]>({ op: "connections" }).then((l) => { if (alive) setConnList(l.filter((c) => c.data.enabled && c.data.exposeToAgents)); }, () => undefined);
+    return () => { alive = false; };
+  }, [client]);
+  const toggle = (list: readonly string[], id: string, on: boolean) => (on ? [...list.filter((x) => x !== id), id] : list.filter((x) => x !== id));
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -239,7 +252,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const save = () => {
     if (!name.trim()) return setError("Give the agent a name.");
     setBusy(true);
-    const input = { name, role, instructions, model: model === SAME ? "" : model };
+    const input = { name, role, instructions, model: model === SAME ? "" : model, skills, connections: conns };
     client.agents(id ? { op: "updateAgent", id, patch: input } : { op: "createAgent", input }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
@@ -254,6 +267,21 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
         <BasedField label="Role" value={role} onChange={setRole} placeholder="finds and checks sources" hint="One line. A squad's lead picks members by their role." onEnter={save} />
         <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={5} hint="How this agent should work. It gets this with every task." />
         <BasedPicker label="Model" options={options} value={model} onChange={setModel} defaultValue={SAME} testID="team-agent-model" />
+        <fieldset className="team-members" data-testid="team-agent-skills">
+          <legend className="t-meta">Skills</legend>
+          {skillList.length
+            ? skillList.map((x) => <BasedCheck key={x.id} label={x.name} {...(x.description ? { description: x.description } : {})} checked={skills.includes(x.id)} onChange={(on) => setSkills((l) => toggle(l, x.id, on))} />)
+            : <p className="t-meta">No skills yet. Add them in Settings → Agent Brain.</p>}
+        </fieldset>
+        <fieldset className="team-members" data-testid="team-agent-connections">
+          <legend className="t-meta">Connections</legend>
+          {connList.length ? (
+            <>
+              <BasedCheck label="All connections shared with agents" checked={conns === null} onChange={(on) => setConns(on ? null : connList.map((c) => c.id))} />
+              {conns !== null ? connList.map((c) => <BasedCheck key={c.id} label={c.name} checked={conns.includes(c.id)} onChange={(on) => setConns((l) => toggle(l ?? [], c.id, on))} />) : null}
+            </>
+          ) : <p className="t-meta">No connections are shared with agents yet.</p>}
+        </fieldset>
       </BasedDialog>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}
         description="Its finished tasks stay. It leaves every squad, and squads it leads go to the main agent." actionLabel="Remove agent"

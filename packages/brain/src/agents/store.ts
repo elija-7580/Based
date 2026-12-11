@@ -1,6 +1,7 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
+import { AgentBrain } from "../agentbrain/store.js";
 import { derivedID, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
@@ -50,6 +51,10 @@ export interface AgentInput {
   instructions?: string;
   /** Modell für die Läufe dieses Agenten; leer = wie der Hauptagent. */
   model?: string;
+  /** Skills (Kennungen aus dem Agent Brain); leer = keine festen. */
+  skills?: string[];
+  /** Erlaubte MCP-Connections; `null` = alle, die für Agenten freigegeben sind. */
+  connections?: string[] | null;
 }
 
 export interface SquadInput {
@@ -353,6 +358,9 @@ export class AgentStore {
     set("role", input.role, AGENT_ROLE_MAX);
     set("instructions", input.instructions, AGENT_INSTRUCTIONS_MAX);
     set("model", input.model, 200);
+    const ids = (v: readonly string[]) => [...new Set(v.filter((x) => typeof x === "string" && x))].slice(0, 50);
+    if (input.skills !== undefined) { if (input.skills.length) d.skills = ids(input.skills); else delete d.skills; }
+    if (input.connections !== undefined) { if (input.connections === null) delete d.connections; else d.connections = ids(input.connections); }
   }
 
   createAgent(input: AgentInput, id = makeRecordID()): Rec<AgentData> {
@@ -450,7 +458,7 @@ export class AgentStore {
     };
     if ("agentID" in to) {
       const a = profile(to.agentID);
-      const system = agentSystem(a.name, a.data);
+      const system = this.withSkills(agentSystem(a.name, a.data), a.data?.skills);
       return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...(a.data?.model ? { model: a.data.model } : {}), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
@@ -463,6 +471,14 @@ export class AgentStore {
   }
 
   /** Name eines Agenten für die Anzeige („Main agent“, eigener Name, „Removed agent“). */
+  /** System-Text plus die festen Skills des Agenten (Name, Beschreibung, Text; fehlende oder ausgeschaltete fallen weg). */
+  withSkills(system: string, ids: readonly string[] | undefined): string {
+    if (!ids?.length) return system;
+    const all = new AgentBrain(this.store).skills(true);
+    const parts = ids.flatMap((id) => { const s = all.find((x) => x.id === id); return s ? [`## Skill: ${s.name}\n${s.description ? s.description + "\n\n" : ""}${s.body.trim()}`] : []; });
+    return parts.length ? [system, "Use these skills when they fit:", ...parts].filter(Boolean).join("\n\n") : system;
+  }
+
   agentName(id: string): string {
     return agentName(id, this.agents());
   }
