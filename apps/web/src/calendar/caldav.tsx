@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Kalender mit Schreibrecht (iCloud und andere CalDAV-Server) in der App. Konto und Passwort liegen beim
+// Based-Server (`/calendar/v1/accounts`, verschlüsselt); Browser dürfen CalDAV nicht direkt. Die App kennt nur die
+// Liste der Konten und gibt dem Chat die Werkzeuge `calendar_*`, die der Server ausführt.
+import { CALDAV_PRESETS, httpCalDavTools, type CalDavAccountInfo } from "@based/brain/calendar";
+import type { ToolHost } from "@based/brain";
+import { BasedField } from "@based/ui/astryx";
+import { useState } from "react";
+import { ConnectionForm } from "../connections/builtin.js";
+import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
+import { serverAccess } from "../mail/store.js";
+
+type Server = { url: string; token: string };
+interface State { server?: Server | undefined; accounts: CalDavAccountInfo[]; loaded: boolean }
+
+class CalDavStore {
+  private state: State = { accounts: [], loaded: false };
+  private readonly listeners = new Set<() => void>();
+  private loading: Promise<void> | undefined;
+
+  getState = () => this.state;
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  private set(p: Partial<State>) { this.state = { ...this.state, ...p }; for (const fn of this.listeners) fn(); }
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const server = this.state.server ?? (await serverAccess());
+    if (!server) throw new Error("Calendar writing needs a Based server (the Mac app or your own). Connect one under Settings → Sync.");
+    const res = await fetch(server.url.replace(/\/+$/, "") + path, { method, headers: { Authorization: `Bearer ${server.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+    if (!res.ok) throw new Error(res.status === 404 && !data.error ? "Your Based server is too old for this. Update it and try again." : (data.error ?? `HTTP ${res.status}`));
+    return data;
+  }
+
+  /** Konten vom Server holen (einmal; `force` erneut). Ohne Server bleibt die Liste leer. */
+  load(force = false): Promise<void> {
+    if (this.loading && !force) return this.loading;
+    this.loading = (async () => {
+      const server = await serverAccess().catch(() => undefined);
+      if (!server) { this.set({ server: undefined, accounts: [], loaded: true }); return; }
+      this.state = { ...this.state, server };
+      try { this.set({ accounts: (await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts")).accounts, loaded: true }); } catch { this.set({ loaded: true }); }
+    })();
+    return this.loading;
+  }
+
+  async add(input: { name?: string; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number }> {
+    const r = await this.call<{ account: CalDavAccountInfo; calendars: number }>("POST", "/calendar/v1/accounts", input);
+    this.set({ accounts: [...this.state.accounts.filter((a) => a.id !== r.account.id), r.account] });
+    return r;
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.call("DELETE", `/calendar/v1/accounts/${encodeURIComponent(id)}`);
+    this.set({ accounts: this.state.accounts.filter((a) => a.id !== id) });
+  }
+
+  /** Werkzeuge für den Chat – nur mit Server und mindestens einem Konto. */
+  tools(): ToolHost | undefined {
+    const { server, accounts } = this.state;
+    return server && accounts.length ? httpCalDavTools(server) : undefined;
+  }
+}
+
+let shared: CalDavStore | undefined;
+export const caldavStore = (): CalDavStore => {
+  if (!shared) { shared = new CalDavStore(); void shared.load(); }
+  return shared;
+};
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function CalDavForm({ preset, onDone, onCancel }: { preset: "icloud" | "other"; onDone(message?: string): void; onCancel(): void }) {
+  const [server, setServer] = useState(preset === "icloud" ? CALDAV_PRESETS.icloud.server : "");
+  const [user, setUser] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const add = () => {
+    setBusy(true); setError(undefined);
+    caldavStore().add({ server, user, password, ...(preset === "icloud" ? { name: "iCloud" } : {}) })
+      .then((r) => onDone(`Connected ${r.account.name} with ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}. The AI can now add and change events.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+  };
+  return (
+    <ConnectionForm submit="Connect calendar" busy={busy} disabled={!server.trim() || !user.trim() || !password} onSubmit={add} onCancel={onCancel}>
+      <p className="t-desc">{preset === "icloud" ? CALDAV_PRESETS.icloud.help : "Any CalDAV server (Fastmail, Nextcloud, mailbox.org …)."} The password is stored encrypted on your Based server. Inviting guests and deleting events always ask you first.</p>
+      {preset === "icloud" ? null : <BasedField label="Server address" type="url" value={server} onChange={setServer} placeholder="https://…" autoComplete="off" required />}
+      <BasedField label={preset === "icloud" ? "Apple ID" : "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus required />
+      <BasedField label={preset === "icloud" ? "App-specific password" : "Password"} type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" required {...(error ? { error } : {})} />
+    </ConnectionForm>
+  );
+}
+
+export function caldavConnectionSource(): ConnectionSource {
+  const store = caldavStore();
+  let version = 0;
+  return {
+    id: "caldav",
+    subscribe: (fn) => store.subscribe(() => { version++; fn(); }),
+    getVersion: () => version,
+    items: () => store.getState().accounts.map((a): ConnectionItem => ({
+      id: `caldav:${a.id}`, group: "accounts", name: a.name, detail: `${a.user} · can add and change events`, icon: "calendar", state: "connected",
+      actions: [{ id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password. The calendar itself does not change.", run: () => store.remove(a.id) }],
+    })),
+    offers: () => [
+      { id: "caldav:icloud", group: "accounts", name: "iCloud Calendar (read and write)", purpose: "Lets the AI add, move and change events in your iCloud calendars.", icon: "calendar", keywords: ["calendar", "icloud", "apple", "caldav", "write"], Form: (p) => <CalDavForm preset="icloud" {...p} /> },
+      { id: "caldav:other", group: "accounts", name: "CalDAV calendar", purpose: "Fastmail, Nextcloud and other calendars with a CalDAV address, read and write.", icon: "calendar", keywords: ["calendar", "caldav", "fastmail", "nextcloud", "write"], Form: (p) => <CalDavForm preset="other" {...p} /> },
+    ] satisfies ConnectionOffer[],
+    refresh: () => void store.load(true),
+  };
+}

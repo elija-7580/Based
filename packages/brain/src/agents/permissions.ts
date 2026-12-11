@@ -153,7 +153,7 @@ export const TOOL_ALIASES: Readonly<Record<string, ReadonlySet<string>>> = {
  * Sie fragen in jedem Modus, auch gegen eine allow-Regel (anders als `alwaysAsks`, das eine allow-Regel aufhebt).
  * Der Name kommt bloß (`mail_send`, engine.ts), als `based.mail_send` (Regeln) oder `mcp__based__mail_send` an.
  */
-const MUST_ASK: ReadonlyMap<string, string> = new Map([["mail_send", "sends an email"]]);
+const MUST_ASK: ReadonlyMap<string, string> = new Map([["mail_send", "sends an email"], ["calendar_invite", "sends calendar invitations"], ["calendar_delete_event", "deletes a calendar event"]]);
 
 /** Grund, warum dieses Werkzeug nie ohne Rückfrage läuft – sonst `undefined`. */
 export function mustAsk(tool: string): string | undefined {
