@@ -311,11 +311,9 @@ export function createApp(opts: AppOptions): App {
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
     registerMailRoutes(router, mail);
-    // Routinen mit Auslöser „neue Mail“: der Scheduler legt je passender Routine einen wartenden Lauf an. Die Methode
-    // kommt mit den Routinen (packages/brain/src/agents/routines.ts); ohne sie bleibt das Ereignis beim Long-Poll.
-    const routines = scheduler as Scheduler & { mailReceived?: (e: import("@based/brain/mail").MailEvent) => unknown };
+    // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.onEvent((e) => {
-      try { routines.mailReceived?.(e); } catch (err) { log.warning("mail: routine trigger failed", { error: err instanceof Error ? err.name : "unknown" }); }
+      try { scheduler.mailReceived({ messageId: e.messageId, subject: e.subject, from: { address: e.from.address, ...(e.from.name ? { name: e.from.name } : {}) }, account: e.account, snippet: e.snippet }); } catch (err) { log.warning("mail: routine trigger failed", { error: err instanceof Error ? err.name : "unknown" }); }
     });
     mail.start();
   }
