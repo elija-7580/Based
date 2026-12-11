@@ -259,6 +259,9 @@ for (const theme of ["light", "dark"] as const) {
 // damit die große Kit-Galerie unter Last nicht an ihre Zeitgrenze kommt.
 for (const theme of ["light", "dark"] as const) {
   test(`Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (${theme})`, async ({ playwright, browserName, baseURL }) => {
+    // Der erste Lauf mit eigenem Profil braucht in WebKit in der CI schon auf main 24 s von 30 s; neben anderen
+    // schweren Tests im selben Teil reißt er die Grenze. Mehr Zeit statt Zufall – geprüft wird dasselbe.
+    test.setTimeout(60_000);
     const dir = mkdtempSync(join(tmpdir(), "based-kit-"));
     const ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, viewport: { width: 1280, height: 900 } });
     try {
