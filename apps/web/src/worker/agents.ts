@@ -50,6 +50,7 @@ export type AgentAction =
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null } }
   | { op: "projectUpdate"; id: string; markdown: string }
   | { op: "schedules" }
+  | { op: "createSchedule"; name: string; when: string; prompt: string }
   | { op: "updateSchedule"; id: string; patch: { enabled?: boolean; when?: string; prompt?: string } }
   | { op: "deleteSchedule"; id: string }
   | { op: "claimSchedule"; id: string; nowMs: number }
@@ -111,6 +112,7 @@ export class AgentHost {
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown);
       case "schedules": return s.schedules();
+      case "createSchedule": return this.checked(() => s.createSchedule(a.name, a.when, a.prompt));
       case "updateSchedule": return this.checked(() => s.updateSchedule(a.id, a.patch));
       case "deleteSchedule": return s.deleteSchedule(a.id);
       case "claimSchedule": return s.claimSchedule(a.id, a.nowMs);
