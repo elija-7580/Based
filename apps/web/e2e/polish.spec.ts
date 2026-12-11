@@ -939,3 +939,16 @@ test("Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf", async ({ page }) =
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Fasse die Woche zusammen").first()).toBeVisible();
 });
+
+// 11.12.2026: Der Composer auf Home bekam seine Regeln erst mit dem Chat (chat.css lädt nach): schmales Feld mit Ziehgriff.
+test("Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const field = page.locator("main .composer-input").first();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveCSS("resize", "none");
+  const own = (await field.boundingBox())!.width;
+  const box = (await page.locator("main .composer-field").first().boundingBox())!.width;
+  expect(own).toBeGreaterThan(box * 0.8);
+});
