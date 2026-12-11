@@ -55,5 +55,5 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 .lib-head .grow { flex: 1; }
 /* Dichtes Zeilenmuster (11.12.2026): Zeile in Bedienhöhe, keine Linie je Zeile, Auswahlkästchen erst bei Bedarf. */
 .lib-list .lib-row { border-bottom: 0; border-radius: var(--radius-md); }
-.lib-list .lib-row .lib-check { opacity: 0; transition: opacity var(--duration-fast) ease; }
+.lib-list .lib-row .lib-check { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .lib-list .lib-row:is(:hover, :focus-within, .selected) .lib-check, .lib:has(.lib-bulk) .lib-check { opacity: 1; }
