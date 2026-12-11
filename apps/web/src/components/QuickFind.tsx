@@ -92,7 +92,9 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
 
   const pages: QuickFindHit[] = hits ?? recent.filter((r) => titles.has(r.id)).slice(0, 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: "page" }));
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
-  const commands: NavCommand[] = onCommand ? matchCommands(query, { ai }) : [];
+  // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
+  // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
+  const commands: NavCommand[] = (onCommand ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (hits !== undefined && hits.length === 0));
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
   const items: (QuickFindHit | { command: NavCommand })[] = [...commands.map((c) => ({ command: c })), ...pages];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
