@@ -42,13 +42,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "language", group: "app", title: "Language & region", summary: "Language, week start, dates and time.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
   { id: "notifications", group: "app", title: "Notifications", summary: "Where Based tells you that an agent needs you.", missing: ["Push notifications", "Agent approvals in the Inbox", "Email digests"] },
-  { id: "my-connections", group: "app", title: "Connected accounts", summary: "Accounts and tools connected for you.", missing: ["Connected accounts", "Slack notifications"] },
   { id: "workspace", group: "workspace", title: "General", summary: "What is in this workspace, and how to take it with you.", missing: ["Workspace icon", "Clear undo history", "Reset workspace"] },
   { id: "people", group: "workspace", title: "People", summary: "Members and guests of this workspace.", missing: ["Members", "Invitations", "Guests"] },
   { id: "teamspaces", group: "workspace", title: "Teamspaces", summary: "Shared areas of the workspace.", missing: ["Default teamspace", "Who may create teamspaces"] },
   { id: "security", group: "workspace", title: "Security", summary: "Access to the app and to your data.", missing: ["App lock (Face ID / Touch ID)", "Export and guest rules", "Agent approval rules"] },
   { id: "agents", group: "workspace", title: "Agents & AI", summary: "AI features, skills and memories.", ai: "missing", missing: ["API keys for AI providers", "Agents and the main agent", "Permissions", "Skills", "Sandbox cleanup"] },
-  { id: "connections", group: "workspace", title: "Connections", summary: "MCP servers and other tools agents can use.", ai: "page", missing: ["MCP connections", "Tool permissions"] },
+  // 11.12.2026: eine Seite für alle Verbindungen (Kalender, Mail, Werkzeuge, Modelle); „Connected accounts“ ging darin auf. Kalender gibt es auch ohne AI.
+  { id: "connections", group: "workspace", title: "Connections", summary: "Calendars, mail, tools for your agents and AI models, in one place.", ai: "missing", missing: ["MCP connections", "Connected accounts", "Tool permissions"] },
   { id: "import", group: "workspace", title: "Import", summary: "Bring in a Notion export or Markdown files, or take everything with you.", missing: [] },
   { id: "sync", group: "workspace", title: "Sync & server", summary: "Use your workspace on your other devices.", missing: [] },
   { id: "billing", group: "workspace", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
@@ -61,8 +61,8 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
 
 export const DEFAULT_SETTINGS_PAGE = "appearance";
 
-/** Alte Links und Lesezeichen: „My settings“ gibt es nicht mehr, sein Inhalt beginnt jetzt mit Appearance. */
-const PAGE_ALIASES: Readonly<Record<string, string>> = { "my-settings": "appearance" };
+/** Alte Links und Lesezeichen: „My settings“ gibt es nicht mehr, sein Inhalt beginnt jetzt mit Appearance; „Connected accounts“ ist „Connections“. */
+const PAGE_ALIASES: Readonly<Record<string, string>> = { "my-settings": "appearance", "my-connections": "connections" };
 
 /** Seite zu einer ID aus Route/Hash; Unbekanntes fällt auf „Appearance“ zurück. */
 export function resolveSettingsPage(id: string | undefined, pages: readonly SettingsPageDef[] = SETTINGS_PAGES): SettingsPageDef {

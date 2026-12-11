@@ -3,7 +3,7 @@
 //
 // Startseite: die Termine aus den verbundenen Kalendern (Google, iCloud …) für heute und die nächsten Tage, unter
 // dem Überblick über Fälliges. Ohne verbundenen Kalender entfällt der Abschnitt ganz; verbunden wird unter
-// Einstellungen → Connected accounts. Gerechnet wird in @based/brain/calendar (agenda.ts), geholt in store.ts.
+// Einstellungen → Connections. Gerechnet wird in @based/brain/calendar (agenda.ts), geholt in store.ts.
 import { agenda, agendaSummary } from "@based/brain/calendar";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useNow } from "../home/hooks.js";
@@ -28,7 +28,7 @@ export function Agenda({ rows = HOME_ROWS, testID = "home-agenda" }: { rows?: nu
       <div className="home-agenda-head">
         <span className="t-label">Calendar</span>
         <span className="t-meta" data-testid="agenda-summary">
-          {waiting ? "Loading your calendars…" : failed.length === s.calendars.length ? "Your calendars could not be loaded. See Settings → Connected accounts." : agendaSummary(a, now)}
+          {waiting ? "Loading your calendars…" : failed.length === s.calendars.length ? "Your calendars could not be loaded. See Settings → Connections." : agendaSummary(a, now)}
         </span>
       </div>
       {a.days.map((d) => (
