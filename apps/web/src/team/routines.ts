@@ -6,7 +6,7 @@
 // vorhandene Record `agentSchedule`; sie startet nach der Uhr (`when`) oder bei einem Ereignis (`trigger`, siehe
 // packages/brain/src/agents/routines.ts). Hier entsteht keine neue Form.
 import {
-  agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, ROUTINE_CONDITION_MAX, toMs, triggerOf,
+  agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, ROUTINE_CONDITION_MAX, toMs, triggerOf,
   type AgentSnapshot, type Rec, type RoutineEvent, type RoutineTrigger, type RunData, type RunStatus, type ScheduleData,
 } from "@based/brain";
 import { relative } from "../shell/format.js";
@@ -85,7 +85,7 @@ export function routineRows(snap: AgentSnapshot, nowMs: number, o: RoutineRowOpt
     if (s.data.agentID && s.data.agentID !== MAIN_AGENT_ID) parts.push(agentName(s.data.agentID, agents));
     const last = sortedRuns(snap, s.id)[0];
     return {
-      id: s.id, name: s.name || "Routine", detail: parts.join(" · "), enabled: s.data.enabled, prompt: s.data.prompt, start: t ? (isKnownEvent(t.event) ? t.event : "other") : "schedule",
+      id: s.id, name: s.name || "Routine", detail: parts.join(" · "), enabled: s.data.enabled, prompt: s.data.prompt, start: t ? startOf(t.event) : "schedule",
       ...(last ? { last: { status: last.data.status, text: `Last run: ${runLabel(last).toLowerCase()}, ${ago(toMs(last.data.startedAt), nowMs)}` } } : {}),
     };
   });
@@ -115,6 +115,7 @@ export function causeText(r: Pick<RunData, "trigger">): string {
     case "row.created": return `New row ${x}`;
     case "row.changed": return `Row ${x} changed`;
     case "calendar.event": return `Event ${x}`;
+    case MAIL_EVENT: return `Mail ${x}`;
     default: return c.subjectTitle ? `Event ${x}` : "Event";
   }
 }
@@ -127,16 +128,19 @@ export function routineHistory(snap: AgentSnapshot, id: string, nowMs: number, l
   }));
 }
 
+const startOf = (event: string): StartKind => (isKnownEvent(event) || event === MAIL_EVENT ? (event as StartKind) : "other");
+
 // MARK: Formular
 
 /** Womit eine Routine startet. `other`: ein Ereignis, das diese Version nicht kennt – es bleibt beim Speichern stehen. */
-export type StartKind = "schedule" | RoutineEvent | "other";
+export type StartKind = "schedule" | RoutineEvent | typeof MAIL_EVENT | "other";
 export const START_OPTIONS: readonly { id: StartKind; label: string }[] = [
   { id: "schedule", label: "On a schedule" },
   { id: "page.created", label: "When a page is created" },
   { id: "row.created", label: "When a row is added" },
   { id: "row.changed", label: "When a row changes" },
   { id: "calendar.event", label: "Before a calendar event" },
+  { id: MAIL_EVENT, label: "When mail arrives" },
 ];
 export const OTHER_START = { id: "other", label: "An event this version does not know" } as const;
 
@@ -151,6 +155,8 @@ export interface RoutineForm {
   propertyID: string;
   equals: string;
   titleContains: string;
+  /** `mail.received`: nur Mails, deren Absender (Name oder Adresse) das enthält. */
+  fromContains: string;
   /** Auch Änderungen von Agenten zählen (`by: "anyone"`). */
   anyone: boolean;
   leadMinutes: string;
@@ -165,12 +171,13 @@ export function routineForm(cur?: Rec<ScheduleData>, preset?: RoutinePreset): Ro
   const t = cur ? triggerOf(cur.data) : preset?.trigger;
   return {
     name: cur?.name ?? preset?.name ?? "",
-    start: t ? (isKnownEvent(t.event) ? t.event : "other") : "schedule",
+    start: t ? startOf(t.event) : "schedule",
     when: (t ? "" : cur?.data.when ?? preset?.when) || "daily 07:00",
     databaseID: t?.databaseID ?? ANY,
     propertyID: t?.propertyID ?? ANY,
     equals: t?.equals ?? "",
     titleContains: t?.titleContains ?? "",
+    fromContains: t?.fromContains ?? "",
     anyone: t?.by === "anyone",
     leadMinutes: String(typeof t?.leadMinutes === "number" ? t.leadMinutes : DEFAULT_LEAD_MINUTES),
     agentID: cur?.data.agentID || MAIN_AGENT_ID,
@@ -192,6 +199,10 @@ export function formTrigger(f: RoutineForm): RoutineTrigger | undefined {
     if (f.equals.trim()) t.equals = f.equals.trim();
   }
   if (f.titleContains.trim()) t.titleContains = f.titleContains.trim();
+  if (f.start === MAIL_EVENT) {
+    if (f.fromContains.trim()) t.fromContains = f.fromContains.trim();
+    return t;
+  }
   if (f.start !== "calendar.event" && f.anyone) t.by = "anyone";
   if (f.start === "calendar.event") t.leadMinutes = leadOf(f.leadMinutes) ?? DEFAULT_LEAD_MINUTES;
   return t;

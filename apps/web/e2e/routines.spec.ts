@@ -281,3 +281,30 @@ test("Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause", async ({ 
   await page.keyboard.press("a");
   await expect(dialog).toContainText("Assign a task to");
 });
+
+test("Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await page.goto("/#team");
+  await expect(page.getByTestId("team-screen")).toBeVisible();
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  const dialog = page.getByRole("dialog");
+  await page.getByTestId("team-tab-routines").click();
+  await expect(page.getByRole("button", { name: "New routine" })).toBeEnabled();
+  await page.getByRole("button", { name: "New routine" }).click();
+  await dialog.getByRole("textbox", { name: /^Name/ }).fill("Sort invoices");
+  await pick(page, "routine-starts", "When mail arrives");
+  await expect(dialog.getByLabel("Title contains")).toHaveCount(0);
+  await expect(dialog.getByLabel("Also when an agent made the change")).toHaveCount(0);
+  await expect(dialog.getByTestId("routine-no-mail")).toBeVisible();
+  await dialog.getByLabel("From contains").fill("billing@");
+  await dialog.getByLabel("Subject contains").fill("Invoice");
+  await dialog.getByRole("textbox", { name: /^What to do/ }).fill("Move the mail to Invoices and note the amount.");
+  await dialog.getByRole("button", { name: "Create routine" }).click();
+  await expect(dialog).toHaveCount(0);
+  const row = page.getByRole("list", { name: "Your routines" }).getByRole("listitem", { name: "Sort invoices" });
+  await expect(row).toContainText("When mail arrives from “billing@” with “Invoice” in the subject");
+  // Neu öffnen: die Auswahl bleibt „When mail arrives“, nicht „unbekanntes Ereignis“
+  await row.getByRole("button", { name: /^Edit/ }).click();
+  await expect(dialog.getByTestId("routine-starts")).toContainText("When mail arrives");
+  await expect(dialog.getByLabel("From contains")).toHaveValue("billing@");
+});

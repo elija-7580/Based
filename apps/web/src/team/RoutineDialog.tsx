@@ -5,11 +5,12 @@
 // Management-Plattform). „Starts“ wählt die Uhr oder ein Ereignis; je nach Wahl kommen die Felder dazu (Datenbank,
 // Property, „Becomes“, Minuten vor einem Termin). Beim Ändern zeigt der zweite Reiter die letzten Läufe mit ihrem
 // Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
-import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
+import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { calendarStore } from "../calendar/store.js";
 import { useNow } from "../home/hooks.js";
+import { mailStore } from "../mail/store.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { listRoutineDatabases, loadRoutineProperties, type RoutineDatabase } from "./databases.js";
@@ -55,6 +56,15 @@ export function RoutineDialog({ client, snap, id, preset, onClose, onNavigate }:
   useEffect(() => {
     if (form.start === "calendar.event") void cal.load();
   }, [form.start, cal]);
+  // Mail kommt nur auf dem Server an; ohne verbundenes Konto startet die Routine nie.
+  const [mailAccounts, setMailAccounts] = useState<number>();
+  useEffect(() => {
+    if (form.start !== MAIL_EVENT) return;
+    let live = true;
+    const mail = mailStore();
+    void mail.ready().then(() => { if (live) setMailAccounts(mail.getState().accounts.length); }, () => { if (live) setMailAccounts(0); });
+    return () => { live = false; };
+  }, [form.start]);
   useEffect(() => {
     if (!rowEvent || databases) return;
     let live = true;
@@ -160,10 +170,22 @@ export function RoutineDialog({ client, snap, id, preset, onClose, onNavigate }:
                 ) : null}
               </>
             ) : null}
-            {form.start !== "schedule" && form.start !== "other" ? (
+            {form.start === MAIL_EVENT ? (
+              <>
+                <BasedField label="From contains" value={form.fromContains} onChange={(v) => set({ fromContains: v })} placeholder="Optional. Name or address of the sender" onEnter={save} />
+                <BasedField label="Subject contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Optional. Only when the subject has this text" hint="Mail arrives on your server, so this routine runs there." onEnter={save} />
+                {mailAccounts === 0 ? (
+                  <p className="t-desc team-note routine-text" data-testid="routine-no-mail">
+                    No mail account is connected, so this routine does not start yet.{" "}
+                    <BasedButton label="Connect mail" variant="ghost" onClick={() => { onClose(); onNavigate({ name: "settings", page: "my-connections" }); }} />
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+            {form.start !== "schedule" && form.start !== "other" && form.start !== MAIL_EVENT ? (
               <BasedField label="Title contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Optional. Only when the title has this text" onEnter={save} />
             ) : null}
-            {form.start !== "schedule" && form.start !== "other" && form.start !== "calendar.event" ? (
+            {form.start !== "schedule" && form.start !== "other" && form.start !== "calendar.event" && form.start !== MAIL_EVENT ? (
               <BasedCheck label="Also when an agent made the change" description="Off: only changes made by people count, so routines do not start each other." checked={form.anyone} onChange={(on) => set({ anyone: on })} />
             ) : null}
             {withAgent ? (
