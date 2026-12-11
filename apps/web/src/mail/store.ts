@@ -89,7 +89,7 @@ const WAIT_SECONDS = 25;
 type TestHook = { __based?: { mailApi?: MailApi; mailDownload?: (messageId: string, attachmentId: string) => Promise<Blob> } };
 type Server = { url: string; token: string };
 
-async function serverAccess(): Promise<Server | undefined> {
+export async function serverAccess(): Promise<Server | undefined> {
   const local = await localServer().syncConfig().catch(() => undefined);
   const s = local ?? syncConfig.get();
   return s?.url ? { url: s.url, token: s.token } : undefined;

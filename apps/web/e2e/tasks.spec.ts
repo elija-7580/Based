@@ -148,6 +148,24 @@ test("Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorsch
   await expect(remind.getByRole("button", { name: "Go ahead" })).toHaveCount(0);
 });
 
+// Agenten-Graph: plan_graph erscheint als Vorschlag mit Schritten nach Wellen; erst „Go ahead“ startet die Läufe.
+test("Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf", async ({ page }) => {
+  await open(page);
+  await call(page, "useRules", 0);
+  await call(page, "useAgentScript", [{ text: "Step done." }]);
+  await send(page, "Research Yjs, Automerge and Loro in parallel, then write a comparison");
+  const c = card(page, "Loro in parallel");
+  await expect(c.getByTestId("task-state")).toHaveText("Proposal", { timeout: 10_000 });
+  await expect(c).toContainText("Plan “Research Yjs, Automerge and Loro in parallel, then write a comparison” · 5 steps in 3 waves");
+  await expect(c).toContainText("starts 5 agents after your OK");
+  await expect(c.getByTestId("plan-graph-wave")).toHaveCount(3);
+  await expect(c.getByTestId("plan-graph-wave").first().getByTestId("plan-graph-step")).toHaveCount(3);
+  await expect(c.getByTestId("task-run")).toHaveCount(0);
+  await c.getByRole("button", { name: "Go ahead" }).click();
+  await expect(c.getByTestId("task-run")).toHaveCount(5, { timeout: 10_000 });
+  await expect(c.getByTestId("plan-graph")).toHaveCount(0);
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`Screenshot Auftragsliste (${theme})`, async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "Screenshots nur einmal");

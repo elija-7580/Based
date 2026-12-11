@@ -1,8 +1,11 @@
 // BSD-196 / ADR 0013 §3: Sicherheitsstufen. Umkehrbar und billig → sofort mit Undo; kostet Geld oder wirkt nach
 // außen → Vorschlag; unsicher → Rückfrage. Die Schwellen hängen an den Berechtigungsmodi (wie im Composer:
 // Ask / Ask before edits / Work freely), an Regeln (BSD-160, permissions.ts) und am Budget des Agenten.
+// Agenten-Graph: `plan_graph` startet viele Läufe auf einmal – er ist immer ein Vorschlag (auch in „Work freely“ und
+// mit Erlaubt-Regel) und läuft erst nach „Go ahead“.
 import type { PermissionMode } from "../engine.js";
-import type { PlannedAction, ValidPlan } from "./plan.js";
+import { validatePlan } from "./graph.js";
+import { graphNodes, type PlannedAction, type ValidPlan } from "./plan.js";
 import type { Decision, TaskData } from "./task.js";
 
 /** Art einer Aktion für Modus und Regeln. */
@@ -14,8 +17,15 @@ export function categoryOf(a: PlannedAction): ActionCategory {
     case "create_page": case "create_task": case "schedule": return "create";
     // schreibt in eine bestehende Projektseite
     case "file_to_project": return "edit";
-    case "spawn_agent": return "cost";
+    case "spawn_agent": case "plan_graph": return "cost";
   }
+}
+
+/** Geschätzte Kosten einer Aktion (€): Angabe des Modells, sonst Standard je Agent bzw. je Schritt. */
+export function estimateOf(a: PlannedAction, defaultEstimateEUR = 0): number {
+  if (a.type === "spawn_agent") return a.estimateEUR ?? defaultEstimateEUR;
+  if (a.type === "plan_graph") return a.estimateEUR ?? defaultEstimateEUR * a.nodes.length;
+  return 0;
 }
 
 /** Regel-Urteil für eine Aktion (`based.<aktion>`), `undefined` = keine Regel greift. */
@@ -64,8 +74,19 @@ export function assess(plan: ValidPlan, ctx: SafetyContext): SafetyResult {
     }
     let d = modeEffect(ctx.mode, categoryOf(a));
     if (d === "propose") reasons.push(`${ctx.mode === "ask" ? "Ask mode" : ctx.mode === "plan" ? "Plan mode" : "Ask before edits"}: ${a.type.replace(/_/g, " ")}`);
-    if (a.type === "spawn_agent") {
-      const est = a.estimateEUR ?? ctx.defaultEstimateEUR ?? 0;
+    if (a.type === "plan_graph") {
+      // nie ohne Freigabe; ein kaputter Graph (sollte das Schema schon abweisen) ist blockiert
+      const errors = validatePlan(graphNodes(a.nodes));
+      if (errors.length) {
+        d = "deny";
+        reasons.push(`plan “${a.title}” is not valid: ${errors[0]}`);
+      } else {
+        d = "propose";
+        reasons.push(`Plan “${a.title}” starts ${a.nodes.length} agents after your OK`);
+      }
+    }
+    if (d !== "deny" && (a.type === "spawn_agent" || a.type === "plan_graph")) {
+      const est = estimateOf(a, ctx.defaultEstimateEUR);
       if (ctx.perTaskEUR !== undefined && est > ctx.perTaskEUR) {
         d = "propose";
         reasons.push(`≈ ${est.toFixed(2)} € is above the ${ctx.perTaskEUR.toFixed(2)} € limit per task`);
@@ -83,7 +104,7 @@ export function assess(plan: ValidPlan, ctx: SafetyContext): SafetyResult {
       } else if (rule.effect === "ask" && d !== "deny") {
         d = "propose";
         reasons.push(rule.reason);
-      } else if (rule.effect === "allow" && d === "propose" && !(a.type === "spawn_agent" && reasons.some((r) => r.includes("€")))) {
+      } else if (rule.effect === "allow" && d === "propose" && a.type !== "plan_graph" && !(a.type === "spawn_agent" && reasons.some((r) => r.includes("€")))) {
         // Erlaubt-Regel hebt die Modus-Frage auf, nie die Budgetgrenze
         d = "auto";
         reasons.splice(reasons.findIndex((r) => r.startsWith("Ask")), 1);
@@ -110,6 +131,7 @@ function describeAction(a: PlannedAction): string {
     case "create_task": return `add the task “${a.title}”`;
     case "file_to_project": return `file this into ${a.projectName ?? "the project"}`;
     case "spawn_agent": return `start an agent for “${a.title}”`;
+    case "plan_graph": return `propose the plan “${a.title}” (${a.nodes.length} steps)`;
     case "schedule": return `schedule “${a.title}” (${a.when})`;
     case "ask": return a.question;
   }

@@ -27,6 +27,12 @@ export interface ConnectionData {
   headerName?: string;
   /** stdio: Umgebungsvariable, die das Token bekommt. */
   secretEnv?: string;
+  /** HTTP: Anmeldung per Browser (OAuth); Tokens liegen im Gerätespeicher unter oauthRefFor(id). */
+  auth?: "oauth";
+  /** OAuth: Berechtigungen, um die gebeten wird. */
+  scopes?: string[];
+  /** OAuth: eigener Client des Nutzers (Google), Kennung und Geheimnis im Gerätespeicher. */
+  oauthClient?: "google";
   [key: string]: unknown;
 }
 
@@ -42,6 +48,8 @@ export const getConnection = (store: WorkspaceStore, id: string): Connection | u
 
 /** Schlüssel des Geheimnisses einer Connection im Gerätespeicher. */
 export const secretRefFor = (id: string) => `mcp:${id}`;
+/** Schlüssel der OAuth-Anmeldung (Tokens, registrierter Client, PKCE) einer Connection im Gerätespeicher. */
+export const oauthRefFor = (id: string) => `mcp-oauth:${id}`;
 
 export interface NewConnection {
   name: string;
@@ -55,6 +63,9 @@ export interface NewConnection {
   headerName?: string;
   secretEnv?: string;
   exposeToAgents?: boolean;
+  auth?: "oauth";
+  scopes?: string[];
+  oauthClient?: "google";
 }
 
 /** Prüft URL bzw. Befehl; liefert eine Meldung für die Oberfläche oder `undefined`. */
@@ -86,6 +97,9 @@ export function connectionFromCatalog(e: CatalogEntry): NewConnection {
     ...(e.command ? { command: e.command } : {}),
     ...(e.args ? { args: [...e.args] } : {}),
     ...(e.secretEnv ? { secretEnv: e.secretEnv } : {}),
+    ...(e.auth === "oauth" ? { auth: "oauth" as const } : {}),
+    ...(e.scopes ? { scopes: [...e.scopes] } : {}),
+    ...(e.oauthClient ? { oauthClient: e.oauthClient } : {}),
   };
 }
 
@@ -102,6 +116,9 @@ export function addConnection(store: WorkspaceStore, input: NewConnection, id = 
     ...(input.withSecret ? { secretRef: secretRefFor(id) } : {}),
     ...(input.headerName ? { headerName: input.headerName } : {}),
     ...(input.secretEnv ? { secretEnv: input.secretEnv } : {}),
+    ...(input.auth === "oauth" && input.transport === "http" ? { auth: "oauth" as const } : {}),
+    ...(input.scopes?.length ? { scopes: [...input.scopes] } : {}),
+    ...(input.oauthClient ? { oauthClient: input.oauthClient } : {}),
   };
   store.transact("Add connection", (tx) => putRecord(store, tx, CONNECTION_TYPE, id, input.name.trim(), data), { undoable: false });
   return getConnection(store, id)!;

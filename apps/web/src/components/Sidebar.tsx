@@ -360,7 +360,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
           <button type="button" className={"twisty" + (row.collapsed ? "" : " open")} aria-label={row.collapsed ? "Expand" : "Collapse"} tabIndex={-1} onClick={(e) => { e.stopPropagation(); toggleSection(row.id); }}>
             <Icon name="right" size={14} />
           </button>
-          <span className="tree-icon" aria-hidden="true">{row.icon ?? <Icon name="teamspace" size={16} />}</span>
+          <span className="tree-icon" aria-hidden="true"><IconView icon={row.icon} fallback={<Icon name="teamspace" size={16} />} /></span>
           <span className="tree-title">{row.name}</span>
           <span className="tree-actions" onClick={(e) => e.stopPropagation()}>
             <DropdownMenu
@@ -461,13 +461,18 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const layout = navLayout(navPrefs, { advanced, ai });
   // Kleine Fensterhöhe oder viele Bereiche: was oben nicht passt, steht hinter „More“; Trash und Settings bleiben unten.
   const railRef = useRef<HTMLDivElement>(null);
-  const [railHeight, setRailHeight] = useState<number | undefined>();
-  useEffect(() => {
+  // Ohne Messung zählt die Fensterhöhe (vorher: alles oben, bis der erste ResizeObserver-Rückruf kam – in WebKit ragte
+  // „Customers“ bei 900 × 600 so kurz aus der Leiste). Gemessen wird gleich beim Einhängen und bei jeder Größenänderung.
+  const [railHeight, setRailHeight] = useState<number | undefined>(() => (typeof window === "undefined" ? undefined : window.innerHeight));
+  useLayoutEffect(() => {
     const el = railRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setRailHeight(el.clientHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
+    if (!el) return;
+    const measure = () => { if (el.clientHeight) setRailHeight(el.clientHeight); };
+    measure();
+    window.addEventListener("resize", measure);
+    const ro = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => { window.removeEventListener("resize", measure); ro?.disconnect(); };
   }, []);
   const [moreAt, setMoreAt] = useState<{ x: number; y: number } | undefined>();
   const closeMore = useCallback(() => setMoreAt(undefined), []);

@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Agents → Plans (Agenten-Graph, 11.12.2026): oben die Pläne als Auswahlliste (j/k, Enter springt in den Graphen),
+// darunter der gewählte Plan als Graph – Spalten = Wellen mit Kopf „Wave N“ und Kosten, Kacheln = Schritte mit Agent,
+// Rolle, Stand und Kosten, Pfeile = Abhängigkeiten (SVG, ohne Bibliothek; Lage aus ./planGraph.ts). Ein Klick oder
+// Enter auf eine Kachel öffnet den Lauf. Aktionen des Plans mit Tastenkappe: Start (⌘↵), Cancel (⇧⌫), Retry (⇧R),
+// Budget (B; ist es aufgebraucht, steht ein Hinweis mit „Raise budget“ im Plan) und Delete (⌘⌫, mit Rückfrage).
+// „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanDialogs.tsx).
+import type { AgentSnapshot } from "@based/brain";
+import { BasedButton, BasedConfirm, BasedEmpty, BasedHints } from "@based/ui/astryx";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
+import { Icon } from "../icons.js";
+import { ownsPlainKeys } from "../shell/goKeys.js";
+import { useListKeys } from "../shell/listKeys.js";
+import { routeToHash, type Route } from "../shell/router.js";
+import { tasksRuntime } from "../tasks/runtime.js";
+import type { StoreClient } from "../worker/client.js";
+import { BudgetDialog } from "./PlanDialogs.js";
+import { GRID, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanTile, type TileTone } from "./planGraph.js";
+
+const euro = (n: number) => `€${n.toFixed(2)}`;
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Positionen und Maße in Rastereinheiten; die Stile rechnen sie mit `--space-1` um. */
+const at = (v: Record<string, number>) => Object.fromEntries(Object.entries(v).map(([k, n]) => [`--${k}`, n])) as CSSProperties;
+
+const DOT: Record<TileTone, string> = {
+  draft: "dot", queued: "dot", waiting: "dot", blocked: "dot error-dot", running: "dot agent plan-dot-running", needsYou: "dot error-dot", done: "dot synced-dot", failed: "dot error-dot", cancelled: "dot",
+};
+const PLAN_DOT = { draft: "dot", running: "dot agent", needsYou: "dot error-dot", done: "dot synced-dot", failed: "dot error-dot", cancelled: "dot" } as const;
+
+export interface PlansViewProps {
+  client: StoreClient;
+  snap: AgentSnapshot | undefined;
+  /** Plan aus der Adresse (#team-plan-<id>). */
+  planID?: string | undefined;
+  /** Seitentitel (Kontext-Paket des Projekts). */
+  titles: ReadonlyMap<string, string>;
+  onNavigate: (r: Route) => void;
+  /** „New plan“ (Dialog im Kopf des Bereichs). */
+  onNewPlan: () => void;
+}
+
+export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan }: PlansViewProps) {
+  const rows = useMemo(() => (snap ? planRows(snap) : []), [snap]);
+  const list = useRef<HTMLUListElement>(null);
+  const graph = useRef<HTMLDivElement>(null);
+  const [cursor, setCursor] = useState<{ col: number; row: number }>();
+  const [error, setError] = useState<string>();
+  const [cancelling, setCancelling] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  /** Budget-Dialog: Vorbelegung (bei „Raise budget“ ein Vorschlag). */
+  const [budgeting, setBudgeting] = useState<{ initial: number | undefined }>();
+  /** Der Graph hat den Fokus: die Tastenleiste zeigt seine Tasten. */
+  const [inGraph, setInGraph] = useState(false);
+
+  const keys = useListKeys({
+    count: rows.length,
+    initial: Math.max(0, rows.findIndex((r) => r.id === planID)),
+    onOpen: () => focusGraph(),
+  });
+  const { setIndex } = keys;
+  // Die Auswahl hängt am Plan, nicht an der Zeile: ändert sich die Reihenfolge (ein Plan wird fertig), bleibt sie stehen
+  const chosen = useRef<string | undefined>(planID);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  useEffect(() => { const id = rows[keys.index]?.id; if (id) chosen.current = id; }, [keys.index]);
+  useEffect(() => {
+    const i = chosen.current ? rows.findIndex((r) => r.id === chosen.current) : -1;
+    if (i >= 0 && i !== keys.index) setIndex(i);
+  }, [rows]);
+  // Immer ist ein Plan gewählt (auch nach Esc oder wenn der erste Plan erst mit dem Snapshot kommt)
+  useEffect(() => { if (rows.length && keys.index < 0) setIndex(Math.max(0, rows.findIndex((r) => r.id === chosen.current))); }, [rows, keys.index, setIndex]);
+  // Ein Link auf einen Plan (#team-plan-<id>, „Open plan“ am Lauf) wählt ihn
+  useEffect(() => {
+    if (!planID) return;
+    chosen.current = planID;
+    const i = rowsRef.current.findIndex((r) => r.id === planID);
+    if (i >= 0) setIndex(i);
+    // ein neuer Plan („New plan“): die Liste hat den Fokus, sobald der Dialog zu ist
+    const t = setTimeout(() => list.current?.focus({ preventScroll: true }), 200);
+    return () => clearTimeout(t);
+  }, [planID, setIndex]);
+  // Der Reiter ist offen: die Liste hat den Fokus, damit j/k sofort wirken
+  const hasRows = rows.length > 0;
+  useEffect(() => { if (hasRows) list.current?.focus({ preventScroll: true }); }, [hasRows]);
+
+  const row = rows[keys.index] ?? rows[0];
+  const plan = row ? snap?.plans?.find((p) => p.id === row.id) : undefined;
+  const cols = useMemo(() => (plan && snap ? planColumns(plan.data, snap.runs, snap.agents ?? []) : []), [plan, snap]);
+  const layout = useMemo(() => layoutGraph(cols), [cols]);
+  const retry = useMemo(() => (plan ? retryable(plan.data, cols) : []), [plan, cols]);
+  const canStart = row?.status === "draft";
+  const canCancel = plan?.data.status === "started" && row?.status !== "done";
+  // ein gescheiterter Plan, der noch läuft, wird erst abgebrochen (eine Aktion mit Folgen zur Zeit)
+  const canDelete = !!row && planDeletable(row.status) && !canCancel;
+  const budget = useMemo(() => (plan && snap ? planBudgetView(plan, snap.runs) : undefined), [plan, snap]);
+  const project = plan?.data.projectID ? snap?.projects.find((p) => p.id === plan.data.projectID) : undefined;
+  const contextPages = (project?.data.contextPages ?? []).map((id) => titles.get(id)).filter((t): t is string => t !== undefined);
+  useEffect(() => { setCursor(undefined); setError(undefined); }, [row?.id]);
+
+  const focusTile = useCallback((c: { col: number; row: number }) => {
+    setCursor(c);
+    const key = cols[c.col]?.tiles[c.row]?.key;
+    const el = key ? graph.current?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(key)}"]`) : null;
+    el?.focus();
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [cols]);
+  const focusGraph = () => { if (cols.length) focusTile(cursor ?? graphStart(cols)); };
+
+  const act = (f: () => Promise<unknown>) => {
+    setError(undefined);
+    setBusy(true);
+    f().catch((e: unknown) => setError(message(e))).finally(() => setBusy(false));
+  };
+  const start = () => { if (plan && canStart) act(() => client.agents({ op: "startPlan", id: plan.id })); };
+  const cancel = () => {
+    if (!plan) return;
+    setCancelling(false);
+    // Läufe, die in diesem Tab arbeiten, sofort anhalten; den Rest bricht der Store ab
+    const rt = tasksRuntime(client);
+    for (const t of cols.flatMap((c) => c.tiles)) if (t.runID && t.status === "running") rt.agents.cancel(t.runID);
+    act(() => client.agents({ op: "cancelPlan", id: plan.id }));
+  };
+  // Nach einem Dialog zurück in die Liste – erst wenn der Dialog seinen Fokus zurückgegeben hat
+  const focusListSoon = () => setTimeout(() => list.current?.focus({ preventScroll: true }), 200);
+  const askBudget = () => { if (plan && budget) setBudgeting({ initial: budget.notice === "stop" ? raisedBudget(budget.spentEUR, budget.budgetEUR) : budget.budgetEUR }); };
+  const remove = async () => {
+    if (!plan) return;
+    // danach den Nachbarn wählen (darunter, sonst darüber)
+    const next = rows[keys.index + 1]?.id ?? rows[keys.index - 1]?.id;
+    chosen.current = next;
+    try { await client.agents({ op: "deletePlan", id: plan.id }); } catch (e) { chosen.current = plan.id; setError(message(e)); }
+    focusListSoon();
+  };
+  const retryAll = () => { if (retry.length) act(async () => { for (const t of retry) await client.agents({ op: "retryRun", id: t.runID! }); }); };
+
+  // Tasten des Plans, solange der Reiter offen ist und niemand tippt: ⌘↵ Start, ⇧⌫ Cancel, ⇧R Retry, B Budget, ⌘⌫ Delete
+  const keyState = { start, ask: () => setCancelling(true), retryAll, askBudget, askDelete: () => setDeleting(true), canStart, canCancel, canDelete, hasPlan: !!plan, retry: retry.length };
+  const ref = useRef(keyState);
+  ref.current = keyState;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || ownsPlainKeys(e.target)) return;
+      const o = ref.current;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.shiftKey && e.key === "Enter" && o.canStart) { e.preventDefault(); o.start(); }
+      else if (!mod && e.shiftKey && e.key === "Backspace" && o.canCancel) { e.preventDefault(); o.ask(); }
+      else if (!mod && e.shiftKey && (e.key === "R" || e.key === "r") && o.retry) { e.preventDefault(); o.retryAll(); }
+      else if (!mod && !e.shiftKey && e.key === "b" && o.hasPlan) { e.preventDefault(); o.askBudget(); }
+      else if (mod && !e.shiftKey && e.key === "Backspace" && o.canDelete) { e.preventDefault(); o.askDelete(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const onGraphKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); list.current?.focus(); return; }
+    const next = moveInGraph(cols.map((c) => c.tiles.length), cursor ?? graphStart(cols), e.key);
+    if (!next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    focusTile(next);
+  };
+
+  const open = (t: PlanTile) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; // ⌘-Klick: neuer Tab des Browsers
+    e.preventDefault();
+    onNavigate({ name: "agent", id: t.runID! });
+  };
+
+  if (!snap) return null;
+  if (!rows.length) {
+    return (
+      <>
+      <BasedEmpty icon={<Icon name="graph" />} title="No plans yet" testID="team-plans-empty"
+        description="A plan splits a goal into steps for several agents, in waves. The main agent makes one when you ask for bigger work, or any agent with the create_plan tool."
+        action={{ label: "New plan", onClick: onNewPlan }} /* die Kappe N trägt der Knopf im Kopf – eine Taste, eine Kappe */ secondary={{ label: "Ask the main agent", onClick: () => onNavigate({ name: "chat" }) }} />
+      <BasedHints testID="team-keys" hints={[{ keys: "N", label: "new plan" }, { keys: "1–5", label: "switch tab" }]} />
+      </>
+    );
+  }
+
+  const nameOf = (key: string) => cols.flatMap((c) => c.tiles).find((t) => t.key === key)?.title ?? key;
+  const focus = cursor ?? graphStart(cols);
+  return (
+    <section className="plans" aria-label="Plans" data-testid="team-plans">
+      <ul className="plan-list" role="listbox" aria-label="Plans" ref={list} {...keys.props} data-testid="team-plan-list">
+        {rows.map((r, i) => (
+          <li key={r.id} className="plan-row" role="option" aria-selected={i === keys.index} data-status={r.status} onClick={() => { setIndex(i); list.current?.focus(); }}>
+            <span className={PLAN_DOT[r.status]} aria-hidden="true" />
+            <span className="plan-row-name" title={r.name}>{r.name}</span>
+            <span className="t-desc plan-row-detail">{r.detail}</span>
+            {r.needsYou ? <span className="t-meta plan-row-needs">{r.needsYou} need{r.needsYou === 1 ? "s" : ""} you</span> : null}
+          </li>
+        ))}
+      </ul>
+
+      {plan && row ? (
+        <section className="plan-detail" aria-label={row.name} data-testid="team-plan">
+          <header className="plan-head">
+            <span className="team-text">
+              <strong className="t-section" title={row.name}>{row.name}</strong>
+              <span className="t-desc" data-testid="team-plan-status">{row.detail}{row.goal ? ` · ${row.goal}` : ""}</span>
+            </span>
+            <span className="plan-actions">
+              {canDelete ? <BasedButton label="Delete plan" variant="danger" keys="Mod+Backspace" onClick={() => setDeleting(true)} disabled={busy} /> : null}
+              {budget?.notice === "stop" ? null /* „Raise budget“ im Hinweis trägt B */ : <BasedButton label="Set budget" keys="B" onClick={askBudget} disabled={busy} />}
+              {retry.length ? <BasedButton label={retry.length === 1 ? "Retry" : `Retry ${retry.length}`} keys="Shift+R" onClick={retryAll} disabled={busy} /> : null}
+              {canCancel ? <BasedButton label="Cancel plan" variant="danger" keys="Shift+Backspace" onClick={() => setCancelling(true)} disabled={busy} /> : null}
+              {canStart ? <BasedButton label="Start" variant="primary" keys="Mod+Enter" onClick={start} busy={busy} /> : null}
+            </span>
+          </header>
+          {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
+          {budget?.notice === "stop" ? (
+            <p className="plan-notice" data-level="stop" role="status" data-testid="team-plan-budget-notice">
+              <span className="dot error-dot" aria-hidden="true" />
+              <span className="plan-notice-text"><strong>Budget used up</strong> – {budget.waiting} {budget.waiting === 1 ? "step waits" : "steps wait"}. {euro(budget.spentEUR)} of {euro(budget.budgetEUR ?? 0)} spent.</span>
+              <BasedButton label="Raise budget" keys="B" onClick={askBudget} disabled={busy} />
+            </p>
+          ) : budget?.notice === "low" ? (
+            <p className="plan-notice" data-level="low" role="status" data-testid="team-plan-budget-notice">
+              <span className="dot" aria-hidden="true" />
+              <span className="plan-notice-text"><strong>Budget almost used</strong> – {euro(budget.spentEUR)} of {euro(budget.budgetEUR ?? 0)}. The next steps run on the low model.</span>
+            </p>
+          ) : null}
+          {project ? (
+            <p className="t-meta plan-context" data-testid="team-plan-context" title={contextPages.join(", ")}>
+              Project {project.name}{contextPages.length ? ` · Context: ${contextPages.join(", ")}` : " · No context pages"}
+            </p>
+          ) : null}
+          <div className="plan-graph-scroll" onFocus={() => setInGraph(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInGraph(false); }}>
+            <div className="plan-graph" role="group" aria-label={`Graph of ${row.name}: ${cols.length} ${cols.length === 1 ? "wave" : "waves"}, ${row.total} steps`} ref={graph}
+              data-arrow-nav="off" onKeyDown={onGraphKey} style={at({ w: layout.width, h: layout.height, tw: GRID.tileW, th: GRID.tileH })} data-testid="team-plan-graph">
+              <svg className="plan-edges" viewBox={`0 0 ${layout.width} ${layout.height}`} preserveAspectRatio="none" aria-hidden="true" data-testid="team-plan-edges">
+                {layout.edges.map((e) => (
+                  <g key={`${e.from}>${e.to}`} className="plan-edge" data-tone={e.tone} data-edge={`${e.from}>${e.to}`}>
+                    <path d={e.path} vectorEffect="non-scaling-stroke" />
+                    <path d={e.head} vectorEffect="non-scaling-stroke" />
+                  </g>
+                ))}
+              </svg>
+              {cols.map((c, ci) => (
+                <span key={c.wave} className="plan-wave-head" style={at({ x: layout.headers[ci]!.x })} data-testid="team-plan-wave">
+                  <span className="plan-wave-title">Wave {c.wave}</span>
+                  <span className="t-meta">{c.done} of {c.tiles.length} · {euro(c.costEUR)}</span>
+                </span>
+              ))}
+              {cols.map((c, ci) => c.tiles.map((t, ri) => {
+                const box = layout.tiles.find((b) => b.key === t.key)!;
+                // Budget aufgebraucht: ein bereiter Schritt wartet aufs Budget, nicht auf den Runner
+                const label = budget?.notice === "stop" && t.tone === "queued" ? "Waits for budget" : TILE_LABEL[t.tone];
+                const why = t.tone === "blocked" && t.blockedBy.length ? ` · ${t.blockedBy.map(nameOf).join(", ")} failed` : t.tone === "waiting" ? ` · after ${t.deps.length} ${t.deps.length === 1 ? "step" : "steps"}` : "";
+                const tip = `${t.title} · ${t.agent} · ${label}${t.runID ? " (Enter opens the run)" : ""}`;
+                const body = (
+                  <>
+                    <span className="plan-tile-title">{t.title}</span>
+                    <span className="plan-tile-who t-desc">{t.agent}{t.role && t.role.toLowerCase() !== t.agent.toLowerCase() ? <span className="plan-tile-role"> · {cap(t.role)}</span> : null}</span>
+                    <span className="plan-tile-foot">
+                      <span className={DOT[t.tone]} aria-hidden="true" />
+                      <span className="t-meta plan-tile-state">{label}{why}</span>
+                      {t.costEUR ? <span className="t-meta plan-tile-cost">{euro(t.costEUR)}</span> : null}
+                    </span>
+                  </>
+                );
+                const common = { className: "plan-tile", "data-tile": t.key, "data-tone": t.tone, style: at({ x: box.x, y: box.y }), title: tip, tabIndex: ci === focus.col && ri === focus.row ? 0 : -1, onFocus: () => setCursor({ col: ci, row: ri }) };
+                return t.runID
+                  ? <a key={t.key} {...common} href={"#" + routeToHash({ name: "agent", id: t.runID })} onClick={open(t)} aria-label={`${t.title}, ${t.agent}, ${label}${why}`}>{body}</a>
+                  : <div key={t.key} {...common} aria-label={`${t.title}, ${t.agent}, ${label}`}>{body}</div>;
+              }))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Höchstens sechs Tasten: in der Liste bewegen, öffnen, die eine Aktion des Stands, Budget, neu, Reiter; im Graphen seine Tasten */}
+      <BasedHints testID="team-keys" hints={[
+        ...(inGraph
+          ? [{ keys: "H / L", label: "waves" }, { keys: "J / K", label: "steps" }, { keys: "Enter", label: "open run" }, { keys: "Esc", label: "back to plans" }]
+          : [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "graph" }]),
+        ...(canStart ? [{ keys: "Mod+Enter", label: "start" }]
+          : budget?.notice === "stop" ? [{ keys: "B", label: "raise budget" }]
+          : retry.length ? [{ keys: "Shift+R", label: "retry" }]
+          : canCancel ? [{ keys: "Shift+Backspace", label: "cancel" }]
+          : canDelete ? [{ keys: "Mod+Backspace", label: "delete" }] : []),
+        ...(budget?.notice === "stop" ? [] : [{ keys: "B", label: "budget" }]),
+        ...(inGraph ? [] : [{ keys: "N", label: "new plan" }, { keys: "1–5", label: "switch tab" }]),
+      ].slice(0, 6)} />
+      <BasedConfirm open={cancelling} onClose={() => setCancelling(false)} title={`Cancel ${row?.name ?? "plan"}?`}
+        description="Steps that wait or run stop now. Finished steps keep their results." actionLabel="Cancel plan"
+        onConfirm={cancel} />
+      <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title={`Delete ${row?.name ?? "plan"}?`}
+        description={row?.status === "draft" ? "The draft and its steps go away. This can't be undone." : "The plan goes away. Its runs and their results stay under Recent tasks."} actionLabel="Delete plan"
+        onConfirm={remove} />
+      {budgeting && plan && budget ? (
+        <BudgetDialog client={client} planID={plan.id} planName={row?.name ?? "plan"} spentEUR={budget.spentEUR} initialEUR={budgeting.initial}
+          started={plan.data.status === "started"} onClose={() => { setBudgeting(undefined); focusListSoon(); }} />
+      ) : null}
+    </section>
+  );
+}

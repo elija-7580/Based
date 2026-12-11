@@ -207,6 +207,9 @@
 .home-agenda-where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-agenda-row[data-past] .home-agenda-title { color: var(--muted); }
 .home-agenda-row[data-now] .home-agenda-time { color: var(--ink); }
+.home-agenda-row[role="button"] { cursor: pointer; }
+.home-agenda-row[role="button"]:hover { background: var(--surface-raised); }
+.home-agenda-row[data-selected] { background: var(--selected); }
 /* Schmal: der Tag steht über seinen Terminen statt daneben. */
 @container home (max-width: 36rem) { .home-agenda-day { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } }
 /* Lauf als Zeitachse: zwei Bahnen auf echter Uhr; Modell `muted`, Werkzeuge `ink`, gescheitert `danger`, laufend Marker. */

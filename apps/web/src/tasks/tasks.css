@@ -23,3 +23,26 @@
 .tasks-requests { max-width: var(--page-measure); min-width: 0; }
 .tasks-trashed { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 .tasks-trashed p { margin: 0; }
+
+/* Abzeichen „Agent arbeitet“ auf Karten und Listenzeilen (AgentBadges.tsx) */
+.task-agent-slot{display:contents}
+.task-agent{display:inline-flex;align-items:center;gap:var(--space-1);min-height:var(--space-5);max-width:100%;padding:0 var(--space-2);border-radius:var(--radius-pill);background:var(--surface-soft);color:var(--ink);font-size:var(--type-meta-size);text-decoration:none;white-space:nowrap;overflow:hidden}
+.task-agent:hover{background:var(--surface-raised)}
+.task-agent:focus-visible{outline:var(--marker-width) solid var(--focus-ring)}
+.task-agent-who{font-weight:600;flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis}
+.task-agent-text{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.task-agent[data-presence=failed] .task-agent-text,.task-agent[data-presence=needsYou] .task-agent-text{color:var(--danger)}
+.dbui-card > .task-agent-slot > .task-agent{align-self:flex-start;margin-top:var(--space-1)}
+
+/* Kommentare und Verlauf unter einer Aufgabe (TaskActivity.tsx) */
+.task-activity{display:flex;flex-direction:column;gap:var(--space-3);margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid var(--line)}
+.task-activity-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-3)}
+.task-activity-comment,.task-activity-run{display:flex;align-items:flex-start;gap:var(--space-2);min-width:0}
+.task-activity-run{align-items:center;padding-left:var(--space-2)}
+.task-activity-avatar{flex:none;display:grid;place-items:center;width:var(--space-5);height:var(--space-5);border-radius:var(--radius-pill);background:var(--surface-soft);color:var(--ink);font-size:var(--type-meta-size);font-weight:600}
+.task-activity-comment[data-author=agent] .task-activity-avatar{background:var(--marker-sky)}
+.task-activity-main{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;flex:1}
+.task-activity-head{display:flex;align-items:baseline;gap:var(--space-2)}
+.task-activity-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.task-activity-compose{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-2)}
+.task-activity-compose > *:first-child{align-self:stretch}

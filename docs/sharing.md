@@ -3,7 +3,9 @@
 Pages are shared through your own `based-server`, so a link opens in any browser on any system — and in the
 Based app where it's installed (Universal Links). Workspaces that sync only through iCloud can't share links.
 
-In the app: **Share ⌄ → Share on the web…** on any page.
+In the app: **Share** (⌥⌘S) on any page, like Notion: type a name or email and press Enter to invite, set **General access** (only people invited / anyone with the link + role), **Copy link** (⌘↩) always gives you a link, and the **Publish** tab puts a read-only copy on the web.
+
+A server that's only in your Tailscale network (`*.ts.net`, `100.64.0.0/10`) or on localhost can't be reached by others; the panel says so. Based doesn't send email itself: **Email invite** opens your mail program with the invite link filled in.
 
 ## Roles
 
@@ -105,8 +107,12 @@ server stays the reference until it is switched off.
 - Link URLs are built by the client from the server URL it is connected to (`path` in the API answer); the TS
   server needs no `BASED_PUBLIC_URL` for that. Universal Links (`apple-app-site-association`) are not served yet.
 
-In the web client: **Share** in the page header (`apps/web/src/components/Share.tsx`, HTTP in `@based/sync`
-`ShareAPI`): Publish / Copy link / Unpublish, access links and invites with a role, revoke, roles of people.
+In the web client: **Share** in the page header (`apps/web/src/components/Share.tsx`, rules in `shareModel.ts`, HTTP
+in `@based/sync` `ShareAPI`). Mapping onto the server model: an invite = invite link with `uses: 1` and the typed name
+or email as `label` (listed as "Invited" until it's used); "Anyone with the link" = the page's active access link
+(changing its role revokes it and makes a new one); "Copy link" makes a view-only access link if there is none. Link
+secrets exist on the server only as hashes, so the device keeps them encrypted in its secret store
+(`share.link.<linkID>`, `shell/secrets.ts`) to copy them again later.
 Without a connected sync server the panel says so and offers the way to Settings.
 
 ## Embeds on published pages (BSD-236)

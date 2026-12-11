@@ -232,5 +232,14 @@ export function matchCommands(query: string, opts: { ai?: boolean; channel?: Cha
   if (!q) return [];
   const starts = (s: string) => s.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || s.toLowerCase().startsWith(q);
   const channel = opts.channel ?? CHANNEL;
-  return NAV_COMMANDS.filter((c) => (opts.ai !== false || !AI_COMMANDS.has(c.id)) && commandVisible(c.id, channel) && (starts(c.label) || c.keywords.some(starts)));
+  const fixed = NAV_COMMANDS.filter((c) => (opts.ai !== false || !AI_COMMANDS.has(c.id)) && commandVisible(c.id, channel) && (starts(c.label) || c.keywords.some(starts)));
+  return opts.ai === false || !dynamicCommands ? fixed : [...fixed, ...dynamicCommands(query.trim())];
 }
+
+/**
+ * Befehle, die aus dem Workspace kommen (Multica-Abgleich: „Assign to agent“, „Chat with agent“ in ⌘K): ein Bereich
+ * meldet hier eine Funktion an, die zur Eingabe passende Befehle liefert. Kennungen tragen einen Doppelpunkt
+ * (`team.assign:agent:<id>`); App.tsx reicht sie an den Bereich weiter. Nur mit AI an.
+ */
+let dynamicCommands: ((query: string) => NavCommand[]) | undefined;
+export function setDynamicCommands(fn: ((query: string) => NavCommand[]) | undefined) { dynamicCommands = fn; }

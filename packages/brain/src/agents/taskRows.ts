@@ -16,6 +16,7 @@ import {
   type Block, type Database, type PropertySchema, type StoreChange, type WorkspaceStore,
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
+import { COMMENT_ASSIGNEE, replyFromRun } from "./taskComments.js";
 import { isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 
@@ -197,6 +198,8 @@ export class TaskRowAgents {
     const db = taskRowDatabase(store, row);
     const first = taskResultBlockID(runID);
     if (!row || !db || store.blocks.has(first) || run.data.status === "cancelled") return false;
+    // Lauf aus einer @Erwähnung: antwortet als Kommentar, die Aufgabe bleibt, wie sie ist (taskComments.ts).
+    if (typeof run.data.assignee === "string" && run.data.assignee.startsWith(COMMENT_ASSIGNEE)) return replyFromRun(this.agents, run);
     const who = this.agents.agentName(run.data.agentID);
     const done = run.data.status === "done";
     const result = (run.data.result ?? "").trim().slice(0, RESULT_MAX);
@@ -208,7 +211,7 @@ export class TaskRowAgents {
     const status = statusProperty(db);
     if (done && status && statusGroup(store.blocks.get(row.id)!, status) !== (status.statusGroups?.length ?? 0) - 1) {
       // Arbeiten noch andere an der Aufgabe, bleibt sie in Arbeit.
-      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status));
+      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status) && !r.data.assignee?.startsWith(COMMENT_ASSIGNEE));
       const next = optionNamed(status, "In review");
       if (!others && next) setValue(store, row.id, status.id, pv("status", next));
     }

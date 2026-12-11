@@ -16,7 +16,7 @@ export const RUN_TOOL = "run_tool";
 
 const GROUP_TITLES: Record<ToolGroup, string> = {
   pages: "Pages, workspace, trash, history, meetings, sharing", blocks: "Page editor", boards: "Whiteboards", files: "Files, export",
-  databases: "Databases", brain: "Agent Brain (memory, skills)", agents: "Agents, runs, projects, schedules", team: "Team: agents and squads, assign tasks",
+  databases: "Databases", brain: "Agent Brain (memory, skills)", agents: "Agents, runs, projects, schedules", team: "Team: agents and squads, assign tasks, plans (agent graph)",
 };
 
 const firstSentence = (s: string) => {

@@ -13,17 +13,22 @@ import type { ToolCtx } from "./context.js";
 
 const TASK = { type: "string", minLength: 1, maxLength: 8000, description: "What should be done, with everything the agent needs to know" } as const;
 
+/** Agent nach Name oder ID („main“ = Hauptagent); unbekannt → ToolError mit der Liste. Auch für graph-tools.ts. */
+export function agentByRef(s: AgentStore, ref: string): { id: string; name: string } {
+  if (/^main( agent)?$/i.test(ref.trim()) || ref.trim() === MAIN_AGENT_ID) return { id: MAIN_AGENT_ID, name: "Main agent" };
+  const a = findAgent(s.agents(), ref);
+  if (!a) throw new ToolError(`No agent named “${ref}”. Agents: ${["Main agent", ...s.agents().map((x) => x.name)].join(", ")}`);
+  return { id: a.id, name: a.name };
+}
+
+/** Fehler aus dem AgentStore als ToolError (die Meldung geht so an das Modell). */
+export const toolGuard = <T>(f: () => T): T => {
+  try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(e instanceof Error ? e.message : String(e)); }
+};
+
 export function teamTools(ctx: ToolCtx): ToolDef[] {
   const { store } = ctx;
-  const guard = <T>(f: () => T): T => {
-    try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(e instanceof Error ? e.message : String(e)); }
-  };
-  const agentByRef = (s: AgentStore, ref: string) => {
-    if (/^main( agent)?$/i.test(ref.trim()) || ref.trim() === MAIN_AGENT_ID) return { id: MAIN_AGENT_ID, name: "Main agent" };
-    const a = findAgent(s.agents(), ref);
-    if (!a) throw new ToolError(`No agent named “${ref}”. Agents: ${["Main agent", ...s.agents().map((x) => x.name)].join(", ")}`);
-    return { id: a.id, name: a.name };
-  };
+  const guard = toolGuard;
   return [
     {
       group: "team", write: false,

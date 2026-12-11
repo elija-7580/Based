@@ -3,7 +3,7 @@
   "totals": {
     "px": 127,
     "button": 246,
-    "astryx": 167
+    "astryx": 166
   },
   "files": {
     "apps/web/src/assets.css": {
@@ -85,7 +85,7 @@
       "astryx": 4
     },
     "apps/web/src/components/Share.tsx": {
-      "astryx": 6
+      "astryx": 5
     },
     "apps/web/src/components/Sidebar.tsx": {
       "button": 22,

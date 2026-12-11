@@ -4,7 +4,7 @@
 // Bereich „Team“ per Tastatur (Elija 11.12.2026: alles tastaturbasiert). Dieselben Tasten wie in den Listen von Home
 // und Benachrichtigungen: j/k von Zeile zu Zeile, Enter öffnet die Zeile (die Pfeiltasten wandern wie überall zwischen
 // den Knöpfen, shell/arrowNav.ts). Dazu im Bereich: n = Neu,
-// r = Run now, p = Pause/Resume, a = Assign task, w = Watch (der laufende Lauf), 1–4 = Reiter. Die Zeilen bleiben, was sie sind (Listeneinträge mit
+// r = Run now, p = Pause/Resume, a = Assign task, w = Watch (der laufende Lauf), 1–5 = Reiter. Die Zeilen bleiben, was sie sind (Listeneinträge mit
 // Knöpfen): eine Taste drückt den Knopf der Zeile, der so heißt – nichts geht nur per Tastatur oder nur per Maus.
 import { useEffect, type RefObject } from "react";
 import { ownsPlainKeys } from "../shell/goKeys.js";
@@ -30,6 +30,9 @@ export function nextRow(count: number, current: number, delta: 1 | -1): number {
   return Math.min(count - 1, Math.max(0, current + delta));
 }
 
+/** Zeilen für j/k – Listen mit eigenen Tasten (shell/listKeys.ts, z. B. die Pläne) bewegen sich selbst. */
+const ROWS = ".group:not([data-list-keys]) > .row";
+
 /** Tasten des Bereichs, solange er sichtbar ist und niemand tippt oder ein Dialog/Menü offen ist. */
 export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: readonly string[]; onTab: (id: string) => void }) {
   const { tabs, onTab } = o;
@@ -44,8 +47,8 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
       const now = Date.now();
       if (e.key === "g" || e.key === "s") { chordAt = now; return; }
       if (now - chordAt < 1000) { chordAt = 0; return; }
-      const rows = [...el.querySelectorAll<HTMLElement>(".group > .row")];
-      const row = (doc.activeElement as HTMLElement | null)?.closest<HTMLElement>(".group > .row") ?? undefined;
+      const rows = [...el.querySelectorAll<HTMLElement>(ROWS)];
+      const row = (doc.activeElement as HTMLElement | null)?.closest<HTMLElement>(ROWS) ?? undefined;
       const down = e.key === "j", up = e.key === "k";
       if (down || up) {
         const next = rows[nextRow(rows.length, row ? rows.indexOf(row) : -1, down ? 1 : -1)];
@@ -57,7 +60,8 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
         return;
       }
       if (e.key === "n") {
-        const create = el.querySelector<HTMLButtonElement>("header button:not(:disabled)");
+        // nur der Kopf des Bereichs („New agent“, „New plan“ …), nie die Knöpfe im Kopf eines Plans (Start, Cancel)
+        const create = el.querySelector<HTMLButtonElement>(":scope > .column > header button:not(:disabled)");
         if (create) { e.preventDefault(); create.click(); }
         return;
       }

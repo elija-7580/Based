@@ -68,11 +68,15 @@ const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ def
 const CustomersScreen = lazy(() => import("./customers/CustomersScreen.js").then((m) => ({ default: m.CustomersScreen })));
 const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
 const MailScreen = lazy(() => import("./mail/MailScreen.js").then((m) => ({ default: m.MailScreen })));
+import { connectIntent } from "./connections/intent.js";
 const ConnectionsScreen = lazy(() => import("./connections/ConnectionsScreen.js").then((m) => ({ default: m.ConnectionsScreen })));
 const DriveScreen = lazy(() => import("./drive/DriveScreen.js").then((m) => ({ default: m.DriveScreen })));
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
 const NotificationsScreen = lazy(() => import("./inbox/NotificationsScreen.js").then((m) => ({ default: m.NotificationsScreen })));
 const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({ default: m.ForYouScreen })));
+import { MAIN_AGENT_ID } from "@based/brain";
+import { parseTeamCommand, requestAssign, teamCommands } from "./team/commands.js";
+import { setDynamicCommands } from "./shell/sidebarNav.js";
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
@@ -140,6 +144,12 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist – auch ohne AI
   // (fällige Zeilen, Termine). Neues meldet sich als Desktop-Hinweis, wenn eingeschaltet und Based im Hintergrund ist.
   const inboxOn = commandVisible("notifications");
+  // ⌘K kennt die Agenten: „Assign a task to …“, laufende Läufe, Routinen, „Hand to the main agent“
+  useEffect(() => {
+    if (!ai) return;
+    setDynamicCommands((q) => teamCommands(state.agents, q));
+    return () => setDynamicCommands(undefined);
+  }, [ai, state.agents]);
   useEffect(() => {
     if (!state.ready || !inboxOn) return;
     let stop: (() => void) | undefined, gone = false;
@@ -475,7 +485,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "tasks") {
     screen = <TasksScreen client={client} state={state} />;
   } else if (route.name === "team") {
-    screen = <TeamScreen client={client} state={state} onNavigate={navigate} />;
+    screen = <TeamScreen client={client} state={state} onNavigate={navigate} planID={route.plan} />;
   } else if (route.name === "mail") {
     screen = <MailScreen onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
@@ -495,7 +505,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "foryou") {
     screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "drive") {
-    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} />;
+    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -558,6 +568,14 @@ export function App({ client, history }: { client: StoreClient; history: History
       {quickFind ? <QuickFind client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)}
         onCommand={(id) => {
           setQuickFind(false);
+          const team = parseTeamCommand(id, state.agents);
+          if (team) {
+            if (team.kind === "watch") navigate({ name: "agent", id: team.runID });
+            else if (team.kind === "run") void client.agents({ op: "runSchedule", id: team.scheduleID }).then(() => navigate({ name: "team" }), () => undefined);
+            else if (team.kind === "hand") void client.agents({ op: "assign", to: { agentID: MAIN_AGENT_ID }, task: team.task }).then(() => navigate({ name: "team" }), () => undefined);
+            else { requestAssign(team); navigate({ name: "team" }); }
+            return;
+          }
           if (!commandVisible(id)) return;
           if (id === "meeting") void newMeeting();
           else if (id === "home") goHome();

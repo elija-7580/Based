@@ -200,7 +200,7 @@ export class TaskRunner {
             const ctx = await b.planningContext();
             let attempt;
             try {
-              attempt = await planOnce(engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, this.abort.signal);
+              attempt = await planOnce(engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, this.abort.signal);
             } catch (e) {
               if (isAbort(e) || this.abort.signal.aborted) return;
               if (isOffline(e) || (this.o.online && !this.o.online())) { await b.apply(id, { type: "wait", reason: "offline" }); return; }

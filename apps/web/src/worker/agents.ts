@@ -5,8 +5,8 @@
 import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
+  addConnection, addTaskComment, taskActivity, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -45,15 +45,28 @@ export type AgentAction =
   | { op: "updateSquad"; id: string; patch: Partial<SquadInput> }
   | { op: "deleteSquad"; id: string }
   | { op: "assign"; to: Assignee; task: string; projectID?: string }
+  /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
+  | { op: "createPlan"; input: PlanInput; id?: string }
+  | { op: "startPlan" | "cancelPlan"; id: string }
+  | { op: "retryRun"; id: string }
+  /** Plans im Bereich Agents (11.12.2026): aus einer Vorlage anlegen, Name/Ziel/Budget ändern, löschen. */
+  | { op: "createPlanFromTemplate"; templateID: string; input: { name: string; goal: string; projectID?: string; budgetEUR?: number } }
+  | { op: "updatePlan"; id: string; patch: Partial<PlanInput> }
+  | { op: "deletePlan"; id: string }
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
-  | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null } }
+  | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null } }
   | { op: "projectUpdate"; id: string; markdown: string }
+  | { op: "contextPack"; id: string }
+  | { op: "plans" }
   | { op: "schedules" }
   | { op: "createSchedule"; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string }
   | { op: "updateSchedule"; id: string; patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string } }
   /** Routinen mit Auslösern (11.12.2026): „Run now“, ein Ereignis von außerhalb des Stores (Termin) und die Runde, die Wartendes feuert. */
   | { op: "runSchedule"; id: string }
+  /** Kommentare und Verlauf einer Aufgabe (11.12.2026, brain agents/taskComments.ts): @Agent im Kommentar startet einen Lauf. */
+  | { op: "taskComment"; rowID: string; body: string }
+  | { op: "taskActivity"; rowID: string }
   | { op: "fireRoutine"; id: string; cause: RunCause }
   | { op: "routinesFlush"; nowMs?: number }
   /** Properties einer Datenbank (Kennung, Name, Art, Optionsnamen) für das Routine-Formular; `undefined`: gibt es nicht. */
@@ -174,13 +187,24 @@ export class AgentHost {
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
       case "deleteSquad": return this.checked(() => s.deleteSquad(a.id));
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
+      case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
+      case "startPlan": return this.checked(() => s.startPlan(a.id));
+      case "cancelPlan": return this.checked(() => s.cancelPlan(a.id));
+      case "retryRun": return this.checked(() => s.retryRun(a.id));
+      case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
+      case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
+      case "deletePlan": return this.checked(() => s.deletePlan(a.id));
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown);
+      case "contextPack": return s.contextPack(a.id);
+      case "plans": return s.plans();
       case "schedules": return s.schedules();
       case "createSchedule": return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}) })));
       case "updateSchedule": return this.primed(this.checked(() => s.updateSchedule(a.id, a.patch)));
+      case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));
+      case "taskActivity": return taskActivity(s, a.rowID);
       case "runSchedule": return this.checked(() => s.fireRoutine(a.id, { kind: "manual" }));
       case "fireRoutine": return this.checked(() => s.fireRoutine(a.id, a.cause));
       case "routinesFlush": return this.flushRoutines(a.nowMs);

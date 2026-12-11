@@ -11,13 +11,15 @@ import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { driveSidebar } from "./model.js";
 import type { DriveRoute } from "./route.js";
 
-export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder }: {
+export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google }: {
   snap: DriveSnapshot | undefined;
   route: DriveRoute;
   /** Ordner, in dem die offene Datei oder der offene Ordner liegt (für die Markierung). */
   at?: string | undefined;
   onNavigate: (r: DriveRoute) => void;
   onNewFolder?: () => void;
+  /** Verbundene Ablagen (Marktplatz): Google Drive. `connected` steuert die Beschriftung, Klick führt zu Connections. */
+  google?: { connected: boolean; onOpen: () => void } | undefined;
 }) {
   const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
   const data = useMemo(() => (snap && ix ? driveSidebar(snap, ix) : undefined), [snap, ix]);
@@ -39,6 +41,11 @@ export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder }: {
         ))}
         {data && data.folders.length === 0 ? <p className="t-desc area-section-note">No folders yet</p> : null}
       </AreaSection>
+      {google ? (
+        <AreaSection label="Connected">
+          <BasedNavRow label={google.connected ? "Google Drive" : "Connect Google Drive"} icon={<Icon name="driveLight" size={16} />} onClick={google.onOpen} testID="drive-nav-google" />
+        </AreaSection>
+      ) : null}
     </AreaSidebar>
   );
 }

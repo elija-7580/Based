@@ -83,7 +83,7 @@ export const searchConnections = (items: readonly ConnectionItem[], query: strin
   items.filter((i) => matches(query, [i.name, i.detail, STATE_LABEL[i.state], i.stateText, GROUPS.find((g) => g.id === i.group)?.title]));
 
 export const searchOffers = (offers: readonly ConnectionOffer[], query: string): ConnectionOffer[] =>
-  offers.filter((o) => matches(query, [o.name, o.purpose, ...(o.keywords ?? []), GROUPS.find((g) => g.id === o.group)?.title]));
+  offers.filter((o) => matches(query, [o.name, o.purpose, ...(o.keywords ?? []), GROUPS.find((g) => g.id === o.group)?.title, o.category, o.access === "write" ? "write edit" : undefined]));
 
 /** Gruppen in fester Reihenfolge, leere fallen weg; ohne AI nur „Mail & calendar“. */
 export function grouped<T extends { group: ConnectionGroup }>(list: readonly T[], opts: { ai?: boolean } = {}): { id: ConnectionGroup; title: string; items: T[] }[] {
@@ -161,4 +161,26 @@ export function primaryAction(item: Pick<ConnectionItem, "state" | "actions" | "
   if (item.Edit) return { kind: "edit" };
   const resume = item.actions.find((a) => a.id === "resume");
   return fix ? { kind: "action", id: fix.id } : resume ? { kind: "action", id: resume.id } : undefined;
+}
+
+// MARK: Marktplatz
+
+/** Text zu „was darf die KI“ in einer Zeile des Marktplatzes. */
+export const ACCESS_LABEL = { read: "Reads", write: "Reads and edits" } as const;
+
+/** Abschnitt eines Angebots: eigene Kategorie oder der Titel seiner Gruppe. */
+export const offerCategory = (o: { group: ConnectionGroup; category?: string | undefined }): string => o.category ?? GROUPS.find((g) => g.id === o.group)!.title;
+
+/**
+ * Abschnitte des Marktplatzes in fester Reihenfolge: Kalender zuerst, dann die Kategorien in der Reihenfolge von
+ * `order`, dann übrige Werkzeuge, zuletzt KI-Modelle. `category` filtert auf einen Abschnitt.
+ */
+export function marketplace<T extends { group: ConnectionGroup; category?: string | undefined }>(list: readonly T[], opts: { ai?: boolean; order?: readonly string[]; category?: string } = {}): { id: string; title: string; items: T[] }[] {
+  const visible = list.filter((o) => opts.ai !== false || !GROUPS.find((g) => g.id === o.group)!.ai);
+  const titles = [GROUPS[0]!.title, ...(opts.order ?? []), GROUPS[1]!.title, GROUPS[2]!.title];
+  for (const o of visible) if (!titles.includes(offerCategory(o))) titles.splice(titles.length - 2, 0, offerCategory(o));
+  return titles
+    .filter((t) => !opts.category || opts.category === t)
+    .map((t) => ({ id: t, title: t, items: visible.filter((o) => offerCategory(o) === t) }))
+    .filter((g) => g.items.length > 0);
 }

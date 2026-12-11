@@ -73,6 +73,21 @@ export interface RunData {
   approval?: RunApproval;
   /** BSD-168: Freigabe nach einem Neustart erteilt; der Lauf setzt mit seinem Transkript fort und darf genau diesen Aufruf. */
   resume?: RunApproval & { ok: boolean };
+  /** Agenten-Graph (11.12.2026, graph.ts): Läufe, die vorher fertig sein müssen. Der Runner startet erst danach. */
+  dependsOn?: string[];
+  /** Welle im Plan (ab 1), nur zur Anzeige; ohne Feld wird sie aus `dependsOn` gerechnet. */
+  wave?: number;
+  /** Rolle im Graphen: orchestrator, advisor, implementer, reviewer, researcher (offene Aufzählung). */
+  role?: string;
+  /** Plan (`agentPlan`) und Knoten, aus dem der Lauf entstand. */
+  planID?: string;
+  planNodeID?: string;
+  /**
+   * Lauf eines Agenten außerhalb von Based (Claude Code, Codex …), der sich über MCP selbst eingetragen hat
+   * (`create_run` mit `external: true`). Based führt ihn nie aus und meldet ihn ohne Lease nicht als unterbrochen;
+   * Stand, Ergebnis und Kosten meldet der Agent mit `update_run`.
+   */
+  external?: boolean;
   [key: string]: unknown;
 }
 
@@ -96,6 +111,8 @@ export interface ProjectData {
   createdAt: number;
   /** BSD-222: erlaubte MCP-Connections im Projekt (IDs); `undefined` = keine Einschränkung. */
   connections?: string[];
+  /** Agenten-Graph, Kontext-Paket (11.12.2026): Seiten, die jeder Lauf im Projekt als Kontext bekommt (IDs, Reihenfolge zählt). */
+  contextPages?: string[];
   [key: string]: unknown;
 }
 
@@ -169,7 +186,7 @@ export interface Rec<T> {
 export const CONNECTION_TYPE = "mcpConnection";
 
 // Eingang (11.12.2026, inbox/): Benachrichtigungen, Vorschläge („For you“) und deren Einstellungen.
-const FIELD: Record<string, string> = { [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs" };
+const FIELD: Record<string, string> = { [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", agentPlan: "plan" };
 
 /** Daten aus einem Block lesen (Feld je Typ). */
 export function dataOf<T>(b: Block | undefined, type: string): T | undefined {

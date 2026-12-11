@@ -106,7 +106,10 @@ for (const theme of ["light", "dark"] as const) {
     await search.fill("calendar");
     await expect(list.getByTestId("connection")).toHaveCount(2);
     await expect(page.getByTestId("connections-models")).toHaveCount(0);
-    await expect(offers.getByTestId("connection-offer")).toHaveCount(4); // drei Kalender-Angebote und „Email (IMAP)“ (Gruppe „Mail & calendar“)
+    // Kalender-Angebote der Gruppe „Mail & calendar“ (auch CalDAV und „Email (IMAP)“) und Googles Kalender für Agenten;
+    // keine KI-Modelle
+    for (const name of ["Google Calendar", "iCloud Calendar", "Other calendar", "Calendar (Google Workspace)"]) await expect(offers.getByRole("listitem", { name, exact: true })).toBeVisible();
+    await expect(offers.getByRole("listitem", { name: "Anthropic", exact: true })).toHaveCount(0);
     await search.fill("gpt");
     await expect(list.getByTestId("connection")).toHaveCount(0);
     await expect(offers.getByTestId("connection-offer")).toHaveText([/OpenAI/, /ChatGPT/]);
@@ -131,8 +134,11 @@ for (const theme of ["light", "dark"] as const) {
 test("Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Maus bedienbar", async ({ page }) => {
   await open(page, "#prefs-my-connections");
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "connections");
-  // Tab aus dem Suchfeld erreicht den ersten „Connect“-Knopf, Enter öffnet den Dialog, Escape schließt ihn wieder
+  // Tab aus dem Suchfeld erreicht den Kategorie-Filter, dann den ersten „Connect“-Knopf; Enter öffnet den Dialog,
+  // Escape schließt ihn wieder
   await page.getByRole("searchbox", { name: "Search connections" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("connections-category").getByRole("button")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Connect Google Calendar" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -260,4 +266,100 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   await expect(current).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(current).toHaveCount(0);
+});
+
+/**
+ * Ein Anbieter wie Notion im Browser nachgestellt: Metadaten, Registrierung, Token und der MCP-Server selbst. Die
+ * Anmelde-Seite öffnet der Test nicht wirklich; `__based.oauthOpen` liefert den Code, den der Anbieter schicken würde.
+ */
+async function fakeNotion(page: Page) {
+  const seen = { register: 0, bearer: [] as string[] };
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-expose-headers": "*" };
+  const json = (body: unknown, status = 200) => ({ status, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(body) });
+  await page.route("https://mcp.notion.com/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) return route.fulfill(json({ resource: "https://mcp.notion.com/mcp", authorization_servers: ["https://mcp.notion.com"] }));
+    if (url.pathname.startsWith("/.well-known/oauth-authorization-server")) {
+      return route.fulfill(json({ issuer: "https://mcp.notion.com", authorization_endpoint: "https://mcp.notion.com/authorize", token_endpoint: "https://mcp.notion.com/token", registration_endpoint: "https://mcp.notion.com/register", response_types_supported: ["code"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] }));
+    }
+    if (url.pathname === "/register") { seen.register++; return route.fulfill(json({ ...JSON.parse(req.postData() ?? "{}"), client_id: "based-test" }, 201)); }
+    if (url.pathname === "/token") return route.fulfill(json({ access_token: "tok-1", token_type: "Bearer", expires_in: 3600, refresh_token: "ref-1" }));
+    if (url.pathname === "/mcp") {
+      const auth = req.headers()["authorization"] ?? "";
+      if (!auth) return route.fulfill({ status: 401, headers: { ...cors, "www-authenticate": 'Bearer resource_metadata="https://mcp.notion.com/.well-known/oauth-protected-resource/mcp"' }, body: "" });
+      seen.bearer.push(auth);
+      if (req.method() !== "POST") return route.fulfill({ status: 405, headers: cors, body: "" });
+      const msg = JSON.parse(req.postData() ?? "{}") as { id?: number; method: string };
+      if (msg.id === undefined) return route.fulfill({ status: 202, headers: cors, body: "" });
+      if (msg.method === "initialize") return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "notion-test", version: "1" } } }));
+      if (msg.method === "tools/list") return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "search", description: "Search", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }, { name: "update_page", description: "Edit a page", inputSchema: { type: "object" } }] } }));
+      return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: {} }));
+    }
+    return route.fulfill({ status: 404, headers: cors, body: "" });
+  });
+  return seen;
+}
+
+test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anmeldung bei Notion", async ({ page, browserName }) => {
+  await page.setViewportSize(SIZES[0]!);
+  const seen = await fakeNotion(page);
+  await open(page, "#connections");
+  const market = page.getByTestId("connections-available");
+  await expect(market.getByRole("heading", { name: "Marketplace" })).toBeVisible();
+  for (const name of ["Google Workspace", "Docs & notes", "Projects & code", "Developer platforms"]) await expect(market.getByRole("heading", { name, exact: true })).toBeVisible();
+  const docs = market.getByRole("listitem", { name: "Google Docs", exact: true });
+  await expect(docs.getByTestId("connection-how")).toHaveText("Reads and edits · Sign in with Google");
+  await shoot(page, browserName, "market-light-1280");
+
+  // Filter auf eine Kategorie, dann wieder alle
+  await page.getByTestId("connections-category").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Google Workspace" }).click();
+  await expect(market.getByRole("heading", { level: 3 })).toHaveText(["Google Workspace"]);
+  await expect(market.getByRole("listitem", { name: "Notion", exact: true })).toHaveCount(0);
+  await page.getByTestId("connections-category").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "All" }).click();
+
+  // Google braucht einmal den eigenen Client; eine falsche ID wird erklärt
+  await docs.getByRole("button", { name: "Connect Google Docs" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("google-client-hint")).toBeVisible();
+  await dialog.getByLabel("Client ID").fill("not-a-client");
+  await expect(dialog.getByText("A Google client ID ends with .apps.googleusercontent.com.").first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Sign in with Google" })).toBeDisabled();
+  await shoot(page, browserName, "google-client-light-1280");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  // Notion: Anmeldung ohne eigene App, danach verbunden mit den Werkzeugen des Servers
+  await page.evaluate(() => {
+    (globalThis as unknown as { __based: Record<string, unknown> }).__based.oauthOpen = async (url: URL) => {
+      if (!url.searchParams.get("code_challenge")) throw new Error("no PKCE");
+      return "code-from-notion";
+    };
+  });
+  await market.getByRole("button", { name: "Connect Notion" }).click();
+  await expect(dialog.getByText("Based's AI can read and make changes there")).toBeVisible();
+  await dialog.getByRole("button", { name: "Sign in with Notion" }).click();
+  await expect(dialog).toHaveCount(0);
+  const row = page.getByTestId("connection").filter({ hasText: "Notion" });
+  await expect(row).toHaveAttribute("data-state", "connected");
+  await expect(row).toContainText("2 tools");
+  expect(seen.register).toBe(1);
+  expect(seen.bearer.every((b) => b === "Bearer tok-1")).toBe(true);
+  // Kein Token in der Zeile oder im Record
+  await expect(page.getByTestId("connections")).not.toContainText("tok-1");
+  await page.getByRole("heading", { level: 1, name: "Connections" }).scrollIntoViewIfNeeded();
+  await shoot(page, browserName, "market-connected-light-1280");
+});
+
+test("Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gleich die Anmeldung", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await page.goto("/#drive");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByTestId("drive-nav-google").click();
+  await expect(page).toHaveURL(/#connections$/);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Connect Google Drive" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
 });

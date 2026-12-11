@@ -20,6 +20,8 @@ body {
    Ziffern; Zeit und Anzahl (`t-meta`) und Stellen mit eigener Regel behalten die Tabellenziffern. */
 [data-typeface="based"] body { font-variant-numeric: normal; }
 [data-typeface="based"] .t-meta { font-variant-numeric: tabular-nums; }
+/* 11.12.2026: Die Anzahl im Kopf steht allein, nicht in einer Spalte – mit Tabellenziffern stand dort „20 , 424 items“. */
+.t-meta[data-head-count], [data-typeface="based"] .t-meta[data-head-count] { font-variant-numeric: normal; }
 /* Element-Grundregeln im untersten Layer (`reset`, derselbe wie Astryx' reset.css): Based-Klassen (ohne Layer)
    gewinnen weiterhin, aber Astryx-Komponenten behalten ihre eigene Schrift-, Text- und Fokusfarbe. */
 @layer reset {
@@ -541,7 +543,6 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .empty-page { padding: var(--space-2) 0; }
 .trash-head { display: flex; align-items: center; gap: var(--space-4); justify-content: space-between; flex-wrap: wrap; }
 .trash-title { display: flex; align-items: baseline; gap: var(--space-4); }
-.trash-title .t-meta { font-variant-numeric: tabular-nums; }
 .trash-hint { margin-top: calc(-1 * var(--space-2)); }
 .trash-head .actions { display: flex; gap: var(--space-2); }
 .trash-more { display: flex; align-items: center; gap: var(--space-2); }
