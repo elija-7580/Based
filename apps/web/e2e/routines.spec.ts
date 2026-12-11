@@ -251,8 +251,11 @@ test("Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause", async ({ 
   await expect(row).toBeVisible();
 
   // j wählt die erste Zeile (ein Fokusrahmen), k bleibt am Rand stehen, j geht zur nächsten und k zurück
-  await page.keyboard.press("j");
-  await expect(row).toBeFocused();
+  // WebKit gibt den Fokus nach dem Schließen des Dialogs verzögert zurück und kann ihn der Zeile wieder nehmen
+  await expect(async () => {
+    await page.keyboard.press("j");
+    await expect(row).toBeFocused({ timeout: 1000 });
+  }).toPass({ timeout: 8000 });
   expect(await row.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
   await page.keyboard.press("k");
   await expect(row).toBeFocused();
