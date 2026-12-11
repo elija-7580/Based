@@ -194,7 +194,7 @@ export function createDatabase(store: WorkspaceStore, opts: { parent: string; ti
     block.id = blockID;
     block.props = { databaseID: db.id, viewIDs: [view.id] };
     tx.put({ kind: "block", data: block });
-    const n = opts.sampleRows ?? 3;
+    const n = opts.sampleRows ?? 0;
     if (n > 0 && viewType !== "calendar" && viewType !== "timeline") {
       for (const k of keysBetween(n, undefined, undefined)) tx.put({ kind: "block", data: newBlock(store, { type: "page", parent: "d:" + db.id, sk: k }) });
     }

@@ -38,3 +38,23 @@ export async function pasteText(page: Page, text: string): Promise<void> {
     document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   }, text);
 }
+
+/** Leere Zeilen in die Datenbank der offenen Seite schreiben (11.12.2026: neue Datenbanken starten leer).
+ *  Nimmt die zuletzt angelegte Datenbank der Seite (inline oder die Seite selbst). */
+export async function seedRows(page: Page, n = 3): Promise<void> {
+  await page.evaluate(async (count) => {
+    interface Tx { put(r: unknown): void }
+    interface Store { blocks: Map<string, { id: string; type: string; props?: { databaseID?: string } }>; transact(n: string, f: (tx: Tx) => void): void }
+    const b = (globalThis as unknown as { __based: { client: { openPage(id: string): Promise<{ store: Store }> } } }).__based;
+    const pageID = location.hash.replace(/^#page-/, "").split(/[?&@]/)[0]!;
+    const { store } = await b.client.openPage(pageID);
+    const find = () => [...store.blocks.values()].filter((x) => (x.type === "databaseInline" || x.type === "databasePage") && x.props?.databaseID);
+    let dbs = find();
+    for (let i = 0; i < 50 && dbs.length === 0; i++) { await new Promise((r) => setTimeout(r, 100)); dbs = find(); }
+    const dbID = dbs[dbs.length - 1]!.props!.databaseID!;
+    const now = (Date.now() - 978_307_200_000) / 1000;
+    store.transact("Seed", (tx) => {
+      for (let i = 0; i < count; i++) tx.put({ kind: "block", data: { id: crypto.randomUUID(), type: "page", parent: "d:" + dbID, sk: "a" + String(i).padStart(4, "0"), createdAt: now, updatedAt: now } });
+    });
+  }, n);
+}

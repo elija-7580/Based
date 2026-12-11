@@ -18,8 +18,8 @@ async function twoDatabases(page: Page) {
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   return page.evaluate(async () => {
     const c = (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client;
-    const projects = await c.command({ op: "createDatabase", title: "Projects" });
-    const tasks = await c.command({ op: "createDatabase", title: "Tasks" });
+    const projects = await c.command({ op: "createDatabase", rows: 3, title: "Projects" });
+    const tasks = await c.command({ op: "createDatabase", rows: 3, title: "Tasks" });
     return { projects, tasks };
   });
 }

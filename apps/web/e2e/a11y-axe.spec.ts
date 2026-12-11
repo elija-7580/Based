@@ -42,7 +42,7 @@ for (const theme of ["light", "dark"] as const) {
     await focusEditorEnd(page);
     await page.keyboard.type("Some text for the page.");
     found.push(...await scan(page, "page"));
-    const db = (await command(page, { op: "createDatabase", title: "Axe database" })) as string;
+    const db = (await command(page, { op: "createDatabase", rows: 3, title: "Axe database" })) as string;
     await go("#page-" + db);
     await expect(page.locator(".dbui-table").first()).toBeVisible();
     found.push(...await scan(page, "database"));

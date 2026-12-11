@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { expectEditable, focusEditorEnd, seedRows } from "./editor-helpers.js";
 
 // BSD-255: Inline-Datenbanken ruhig wie in Notion – kein eigener senkrechter Scroller in der Tabelle, „Load more“,
 // Werkzeuge erst beim Überfahren, „Open as full page“. Screenshots (hell/dunkel) nur mit BASED_SCREENSHOTS=1 in Chromium.
@@ -24,6 +24,7 @@ async function setup(page: Page) {
   await page.getByRole("option", { name: "Database", exact: true }).click();
   const db = page.locator(".shell-database.inline");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
+  await seedRows(page);
   return { db };
 }
 

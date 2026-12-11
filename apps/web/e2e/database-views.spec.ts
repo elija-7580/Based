@@ -37,7 +37,7 @@ async function seedDatabase(page: Page, spec: SeedSpec): Promise<string> {
       transact(name: string, f: (tx: Tx) => void): void;
     }
     const b = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string>; openPage(id: string): Promise<{ store: Store }> } } }).__based;
-    const blockID = await b.client.command({ op: "createDatabase", title: s.title });
+    const blockID = await b.client.command({ op: "createDatabase", rows: 3, title: s.title });
     const { store } = await b.client.openPage(blockID);
     const block = store.blocks.get(blockID)!;
     const dbID = block.props!.databaseID!;
@@ -541,7 +541,7 @@ test("Files-&-Media-Property: Datei hochladen, nach Neuladen da, öffnet als Blo
 test("BSD-216: Dashboard – Widgets aus anderer Quelle, verschieben, Breite, Zeilenhöhe, entfernen", async ({ page }) => {
   await fresh(page);
   await page.setViewportSize({ width: 1400, height: 900 });
-  await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", title: "Other source" }));
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Other source" }));
   await seedDatabase(page, {
     title: "Board room",
     properties: [{ id: "title", name: "Name", type: "title" }, status],

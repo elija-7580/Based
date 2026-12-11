@@ -214,7 +214,7 @@ test("Klick-Durchlauf: jeder Screen, kein toter Knopf, keine Konsolenfehler", as
   await page.goto("/");
   await ready(page);
   const pageID = (await command(page, { op: "createPage", title: "Crawl page" })) as string;
-  await command(page, { op: "createDatabase", title: "Crawl database" });
+  await command(page, { op: "createDatabase", rows: 3, title: "Crawl database" });
   await expect(page.getByRole("treeitem", { name: "Crawl database" })).toBeVisible();
   await page.getByRole("treeitem", { name: "Crawl database" }).click();
   await page.waitForTimeout(500);

@@ -234,7 +234,7 @@ const PDF = Buffer.from("%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 
 
 // BSD-407 Teil 6.5: Button-Block im Block-Editor wie im alten Editor (Schritte über runButton/setButton im Kern).
 test("Button-Block: Vorlage einfügen, Seite in Datenbank anlegen, Rückfrage, öffnen (BSD-210)", async ({ page }) => {
-  await command(page, { op: "createDatabase", title: "Tasks" });
+  await command(page, { op: "createDatabase", rows: 3, title: "Tasks" });
   await createPage(page, "Buttons");
   await openBlockPage(page, "Buttons");
   // Button 1: Insert blocks mit Vorlage
