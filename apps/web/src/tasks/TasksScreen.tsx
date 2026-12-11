@@ -12,7 +12,7 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { actionLabel, budgetLevel, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
@@ -22,6 +22,7 @@ import { needsUser } from "@based/brain";
 import { tasksRuntime } from "./runtime.js";
 import { TaskTracker, type TrackerNav } from "./TaskTracker.js";
 import "./tasks.css";
+import { PlanGraphSteps } from "./PlanGraphSteps.js";
 
 type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
@@ -235,6 +236,7 @@ function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onU
                       <Text type="body">{(done ? "✓ " : "") + actionLabel(a, projectName)}</Text>
                       {dec && DECISION_LABEL[dec] && !done ? <Badge variant={dec === "deny" ? "error" : "warning"} label={DECISION_LABEL[dec]} /> : null}
                     </HStack>
+                    {a.type === "plan_graph" && (d.state === "proposal" || d.state === "question") ? <PlanGraphSteps waves={graphWaves(a)} /> : null}
                   </li>
                 );
               })}

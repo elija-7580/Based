@@ -2,7 +2,10 @@
 // (answer, create_page, create_task, file_to_project, spawn_agent, schedule, ask) – je mit Begründung (eine Zeile) und
 // Sicherheit (0…1). Ein deterministischer Ausführer setzt den Plan um (executor.ts). Ungültige Ausgabe wird nie
 // verworfen: einmal neu versuchen, dann als Notiz ablegen (runner.ts).
+// Agenten-Graph (11.12.2026): `plan_graph` schlägt für größere Aufträge einen Graphen aus Schritten vor (Rolle,
+// Abhängigkeiten, Wellen aus graph.ts); er läuft erst nach „Go ahead“ an der Karte (safety.ts).
 import { z } from "zod";
+import { AGENT_ROLES, computeWaves, validatePlan, type PlanNode } from "./graph.js";
 
 const base = {
   /** Idempotenz-ID der Aktion innerhalb des Auftrags („a1“ …); fehlt sie, vergibt `parsePlan` eine. */
@@ -14,6 +17,31 @@ const base = {
 };
 
 const text = (max: number) => z.string().trim().min(1).max(max);
+
+/** Höchstens so viele Schritte schlägt der Planer in einem Graphen vor (der Record kennt mehr, die Karte bleibt klein). */
+export const GRAPH_STEPS_MAX = 12;
+
+/** Ein Schritt im Graphen: Kennung, Titel, Auftrag, Rolle, optional ein eigener Agent (Name) und Vorgänger. */
+const graphStep = z.object({
+  id: z.string().trim().min(1).max(40),
+  title: text(200),
+  instructions: z.string().trim().max(8000).optional(),
+  role: z.enum(AGENT_ROLES).optional(),
+  /** Name eines eigenen Agenten (AGENTS-Liste); leer = Hauptagent. */
+  agent: z.string().trim().min(1).max(80).optional(),
+  depends_on: z.array(z.string().trim().min(1).max(40)).max(GRAPH_STEPS_MAX).optional(),
+});
+
+export type GraphStep = z.infer<typeof graphStep>;
+
+/** Schritte eines Graphen als Knoten für graph.ts (`depends_on` → `dependsOn`, Agentname bleibt als `agent`). */
+export function graphNodes(steps: readonly GraphStep[]): PlanNode[] {
+  return steps.map((st) => ({
+    id: st.id, title: st.title,
+    ...(st.instructions ? { instructions: st.instructions } : {}), ...(st.role ? { role: st.role } : {}),
+    ...(st.agent ? { agent: st.agent } : {}), ...(st.depends_on?.length ? { dependsOn: [...new Set(st.depends_on)] } : {}),
+  }));
+}
 
 export const planAction = z.discriminatedUnion("type", [
   /** Antwort direkt auf der Karte (reine Frage). */
@@ -29,6 +57,9 @@ export const planAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("spawn_agent"), ...base, title: text(200), instructions: text(8000), model: z.string().optional(), estimateEUR: z.number().min(0).max(1000).optional(), projectID: z.string().optional() }),
   /** Termin/Erinnerung/wiederkehrender Lauf: `when` wie in schedule.ts („daily 07:30“, „2026-11-12 09:00“ …). */
   z.object({ type: z.literal("schedule"), ...base, title: text(200), when: text(100), prompt: z.string().max(4000).optional(), projectID: z.string().optional() }),
+  /** Größerer Auftrag: Graph aus Schritten (parallel, wo unabhängig), läuft erst nach Freigabe an der Karte. */
+  z.object({ type: z.literal("plan_graph"), ...base, title: text(200), goal: z.string().trim().max(2000).optional(), nodes: z.array(graphStep).min(2).max(GRAPH_STEPS_MAX), estimateEUR: z.number().min(0).max(1000).optional(), projectID: z.string().optional() })
+    .superRefine((a, ctx) => { for (const message of validatePlan(graphNodes(a.nodes))) ctx.addIssue({ code: "custom", path: ["nodes"], message }); }),
   /** Rückfrage an der Karte mit 2–3 Knöpfen. */
   z.object({ type: z.literal("ask"), ...base, question: text(300), options: z.array(text(60)).min(2).max(3) }),
 ]);
@@ -48,7 +79,7 @@ export interface ValidPlan extends Plan {
   actions: PlannedAction[];
 }
 
-export const ACTION_TYPES: readonly ActionType[] = ["answer", "create_page", "create_task", "file_to_project", "spawn_agent", "schedule", "ask"];
+export const ACTION_TYPES: readonly ActionType[] = ["answer", "create_page", "create_task", "file_to_project", "spawn_agent", "plan_graph", "schedule", "ask"];
 
 /** Kurzbeschreibung für das System-Prompt des Planers (eine Zeile je Baustein). */
 export const ACTION_CATALOG = `- answer {text}: answer a pure question directly on the card.
@@ -56,6 +87,7 @@ export const ACTION_CATALOG = `- answer {text}: answer a pure question directly 
 - create_task {title, due? (YYYY-MM-DD), projectID?}: a to-do, optionally with a due date.
 - file_to_project {projectID | projectName, note}: file the input into a project as an update (a new projectName creates the project).
 - spawn_agent {title, instructions, model?, estimateEUR?, projectID?}: start a sub-agent for research or longer work.
+- plan_graph {title, goal?, nodes: [{id, title, instructions?, role? (orchestrator|advisor|implementer|reviewer|researcher), agent? (name from AGENTS), depends_on? [ids]}], estimateEUR?, projectID?}: a bigger order as a graph of 2-12 steps; independent steps run in parallel, depends_on waits for results. Starts only after the user's OK.
 - schedule {title, when, prompt?}: a reminder or recurring run. when: "YYYY-MM-DD HH:MM", "daily HH:MM", "weekdays HH:MM", "weekly mon HH:MM", "every 2h".
 - ask {question, options (2-3 short labels)}: ask back when unsure (which project? which date?).`;
 
@@ -133,7 +165,38 @@ export function actionLabel(a: PlanAction, projectName?: (id: string) => string 
     case "create_task": return `Task “${a.title}”` + (a.due ? ` · due ${a.due.slice(0, 10)}` : "");
     case "file_to_project": return `Update in ${a.projectName ?? proj(a.projectID)}`;
     case "spawn_agent": return `Start agent “${a.title}”` + (a.model ? ` · ${a.model}` : "") + (a.estimateEUR !== undefined ? ` · up to ${a.estimateEUR.toFixed(2)} €` : "");
+    case "plan_graph": {
+      const waves = graphWaves(a).length;
+      return `Plan “${a.title}” · ${a.nodes.length} steps in ${waves} ${waves === 1 ? "wave" : "waves"}` + (a.estimateEUR !== undefined ? ` · up to ${a.estimateEUR.toFixed(2)} €` : "");
+    }
     case "schedule": return `Schedule “${a.title}” · ${a.when}`;
     case "ask": return a.question;
   }
+}
+
+export type PlanGraphAction = Extract<PlanAction, { type: "plan_graph" }>;
+
+export interface GraphStepView {
+  id: string;
+  title: string;
+  role?: string;
+  agent?: string;
+  /** Titel der Vorgänger (für die Karte). */
+  after: string[];
+}
+
+/** Schritte eines `plan_graph` nach Wellen (computeWaves), für Karte und Protokoll. */
+export function graphWaves(a: PlanGraphAction): { wave: number; steps: GraphStepView[] }[] {
+  const nodes = graphNodes(a.nodes);
+  const waves = computeWaves(nodes);
+  const titles = new Map(nodes.map((n) => [n.id, n.title]));
+  const cols = new Map<number, GraphStepView[]>();
+  for (const n of nodes) {
+    const w = waves.get(n.id) ?? 1;
+    const step: GraphStepView = { id: n.id, title: n.title, after: (n.dependsOn ?? []).map((d) => titles.get(d) ?? d) };
+    if (n.role) step.role = n.role;
+    if (typeof n.agent === "string") step.agent = n.agent;
+    cols.set(w, [...(cols.get(w) ?? []), step]);
+  }
+  return [...cols.entries()].sort((x, y) => x[0] - y[0]).map(([wave, steps]) => ({ wave, steps }));
 }

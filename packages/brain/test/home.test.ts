@@ -148,6 +148,22 @@ describe("Auftragskarte: Zustände", () => {
     expect(taskCard(task("f", { state: "failed", error: "boom" }), []).error).toBe("boom");
   });
 
+  it("plan_graph: Vorschlag zeigt Schritte nach Wellen mit Rolle und Vorgängern; nach Go übergeben", () => {
+    const action = { id: "a1", type: "plan_graph" as const, title: "Launch", reason: "", confidence: 0.8, estimateEUR: 1.6, nodes: [
+      { id: "a", title: "Landing page", role: "implementer" as const }, { id: "b", title: "Press kit", role: "implementer" as const, agent: "Writer" },
+      { id: "c", title: "Review", role: "reviewer" as const, depends_on: ["a", "b"] },
+    ] };
+    const p = taskCard(task("g", { state: "proposal", proposal: ["Plan “Launch” starts 3 agents after your OK"], plan: { summary: "", actions: [action] }, decisions: { a1: "propose" } }), []);
+    expect(p).toMatchObject({ phase: "proposal", canConfirm: true, aboutBudget: false });
+    expect(p.plan[0]!.label).toBe("Plan “Launch” · 3 steps in 2 waves · up to 1.60 €");
+    expect(p.plan[0]!.graph).toEqual([
+      { wave: 1, steps: [{ id: "a", title: "Landing page", role: "implementer", after: [] }, { id: "b", title: "Press kit", role: "implementer", agent: "Writer", after: [] }] },
+      { wave: 2, steps: [{ id: "c", title: "Review", role: "reviewer", after: ["Landing page", "Press kit"] }] },
+    ]);
+    const handed = taskCard(task("g", { state: "done", plan: { summary: "", actions: [action] }, applied: ["a1"] }), [run("r1", { taskID: "g" })]);
+    expect(handed).toMatchObject({ phase: "handedOff", runID: "r1", flight: "ring" });
+  });
+
   it("Composer-Karte: neuester offener Auftrag; Erledigtes bleibt kurz (Undo), dann fliegt es; weggelegt nie", () => {
     const busy = task("new", { state: "understanding", at: NOW - min });
     expect(composerTask([task("old", { state: "done", at: NOW - hour }), busy], [], NOW, new Set()).id).toBe("new");

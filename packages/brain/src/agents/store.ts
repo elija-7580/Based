@@ -74,6 +74,8 @@ export interface AssignOptions {
   role?: string;
   planID?: string;
   planNodeID?: string;
+  /** Auftrag des Hauptagenten, aus dem der Lauf entstand (plan_graph → Karte zeigt ihn als übergeben). */
+  taskID?: string;
 }
 
 /** Felder des Agenten-Graphen für einen neuen Lauf (nur gesetzte). */
@@ -84,6 +86,7 @@ function graphFields(o: AssignOptions): Partial<RunData> {
     ...(o.wave !== undefined && Number.isInteger(o.wave) && o.wave >= 1 ? { wave: o.wave } : {}),
     ...(o.role?.trim() ? { role: o.role.trim().toLowerCase() } : {}),
     ...(o.planID ? { planID: o.planID } : {}), ...(o.planNodeID ? { planNodeID: o.planNodeID } : {}),
+    ...(o.taskID ? { taskID: o.taskID } : {}),
   };
 }
 
@@ -136,6 +139,8 @@ export interface PlanningContext {
   examples: PlannerExample[];
   main: AgentData;
   spentEUR: number;
+  /** Eigene Agenten (Name, Rolle) für `plan_graph`; fehlt bei älteren Hosts. */
+  agents?: { name: string; role?: string }[];
 }
 
 export interface RunPatch {
@@ -263,7 +268,7 @@ export class AgentStore {
     try {
       const r = executePlan(this.store, {
         taskID: id, input: t.data.input, plan, decisions: t.data.decisions ?? {}, targets: t.data.targets!, runID: t.data.runID,
-        confirmed: confirmed || t.data.confirmed === true, nowMs: this.nowMs(),
+        confirmed: confirmed || t.data.confirmed === true, nowMs: this.nowMs(), plans: this,
       });
       return this.apply(id, { type: "executed", applied: r.applied, undo: r.undo, result: r.result, ...(r.answer !== undefined ? { answer: r.answer } : {}), ...(r.projectID ? { projectID: r.projectID } : {}) });
     } catch (e) {
@@ -311,6 +316,7 @@ export class AgentStore {
       examples: (main as { examples?: PlannerExample[] }).examples ?? [],
       main,
       spentEUR: spentThisMonth(this.runs(), MAIN_AGENT_ID, this.nowMs()),
+      agents: this.agents().map((a) => ({ name: a.name, ...(typeof a.data.role === "string" && a.data.role ? { role: a.data.role } : {}) })),
     };
   }
 
@@ -600,7 +606,7 @@ export class AgentStore {
         id: runID, title: n.title, planID: id, planNodeID: n.id, wave: waves.get(n.id) ?? 1,
         dependsOn: (n.dependsOn ?? []).map(runOf), ...(n.role ? { role: n.role } : {}),
         ...(p.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, p.data.projectID) ? { projectID: p.data.projectID } : {}),
-        ...(p.data.runID ? { parentID: p.data.runID } : {}),
+        ...(p.data.runID ? { parentID: p.data.runID } : {}), ...(p.data.taskID ? { taskID: p.data.taskID } : {}),
       });
     }
     this.store.transact("Start plan", (tx) => updateRecord<AgentPlanData>(tx, PLAN_TYPE, id, (d) => {
