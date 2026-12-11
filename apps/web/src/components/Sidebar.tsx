@@ -4,7 +4,8 @@
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
 import { unreadCount, unreadLabel } from "@based/brain/inbox";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { BasedIconButton } from "@based/ui/astryx";
 import "./teamspaces.css";
 import markLight from "../../../../docs/design/logo/based-mark-small.svg?url";
 import markDark from "../../../../docs/design/logo/based-mark-small-on-dark.svg?url";
@@ -18,7 +19,7 @@ import { download } from "./ImportExport.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { isGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
-import { cleanNavPrefs, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { cleanNavPrefs, foldRail, RAIL_PITCH, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { areaSlot, useAreaSidebarFilled } from "../shell/areaSidebar.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
@@ -458,6 +459,19 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     notifications: { id: "notifications", name: "Notifications", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const layout = navLayout(navPrefs, { advanced, ai });
+  // Kleine Fensterhöhe oder viele Bereiche: was oben nicht passt, steht hinter „More“; Trash und Settings bleiben unten.
+  const railRef = useRef<HTMLDivElement>(null);
+  const [railHeight, setRailHeight] = useState<number | undefined>();
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setRailHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [moreAt, setMoreAt] = useState<{ x: number; y: number } | undefined>();
+  const closeMore = useCallback(() => setMoreAt(undefined), []);
+  useEffect(() => setMoreAt(undefined), [route]);
   const onNavMenu = (id: NavID) => (e: React.MouseEvent) => {
     e.preventDefault();
     setNavMenu({ id, x: e.clientX, y: e.clientY });
@@ -516,10 +530,12 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   };
   const dropClass = (id: NavID) => (navDrop?.id === id ? ` nav-drop-${navDrop.side}` : "");
   // Ein Knopf der Icon-Leiste: nur das Icon, der Name steht im Tooltip und für Screenreader im Label.
-  const railButton = (n: NavEntry, list: "top" | "footer") => (
-    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+  // `named`: als Zeile im „More“-Menü, mit Namen neben dem Icon.
+  const railButton = (n: NavEntry, list: "top" | "footer", named = false) => (
+    <button key={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}>
-      <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} />
+      <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} {...(named ? { size: 16 } : {})} />
+      {named ? n.name : null}
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
       {n.key ? <span className="key-badge beside" aria-hidden="true">{n.key}</span> : null}
     </button>
@@ -552,6 +568,10 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
 
   // „Show sidebar“: im schmalen Fenster oben links über der Seite, sonst (⌘\) oben in der Icon-Leiste. Überfahren
   // zeigt die Leiste schwebend, ein Klick stellt sie wieder hin (schmal: hält sie offen).
+  // Platz oben: Höhe der Leiste ohne Rand (2 × 12), „Create“ (40 + 4 + 8), „Show sidebar“ und die Fußknöpfe.
+  const railFit = railHeight === undefined ? Infinity : Math.floor((railHeight - 24 - 52 - (railOnly ? RAIL_PITCH : 0) - layout.footer.length * RAIL_PITCH) / RAIL_PITCH);
+  const activeNav = layout.top.find((id) => entries[id].active);
+  const fold = foldRail(layout.top, railFit, activeNav);
   const showButton = (className: string) => (
     <button type="button" className={className} aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
       aria-expanded={narrow ? pinned : undefined}
@@ -573,14 +593,20 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     ) : null}
     <nav className={"sidebar" + (narrow && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={narrow && !floating} data-picked={picked.size || undefined}
       onMouseEnter={narrow ? peekOpen : undefined} onMouseLeave={narrow ? peekClose : undefined}>
-      <div className="rail" data-testid="rail">
+      <div className="rail" data-testid="rail" ref={railRef}>
         {railOnly ? (
           showButton("icon-btn ghost rail-btn rail-show")
         ) : null}
         <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title={`Create (${keyLabel("n")})`} data-testid="rail-create" onClick={onCreate}>
           <Icon name="plus" />
         </button>
-        {layout.top.map((id) => railButton(entries[id], "top"))}
+        {fold.shown.map((id) => railButton(entries[id], "top"))}
+        {fold.more.length ? (
+          <span className="rail-more">
+            <BasedIconButton label="More" tooltip="More areas" menu={{ expanded: moreAt !== undefined }} icon={<Icon name="more" />} testID="rail-more"
+              onClick={(el) => { const r = el.getBoundingClientRect(); setMoreAt((m) => (m ? undefined : { x: r.right + 4, y: r.top })); }} />
+          </span>
+        ) : null}
         <span className="rail-gap" aria-hidden="true" />
         <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div>
       </div>
@@ -617,6 +643,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}
       <div className="synced-row">{syncStatus}{syncCard}</div>
       </div>
+      {moreAt && fold.more.length ? (
+        <MoreMenu at={moreAt} onClose={closeMore}>{fold.more.map((id) => railButton(entries[id], "top", true))}</MoreMenu>
+      ) : null}
       {navMenu ? (
         <NavMenu menu={navMenu} place={navPlace(navMenu.id, navPrefs, { advanced, ai })} advanced={advanced} ai={ai} prefs={navPrefs} onClose={() => setNavMenu(undefined)}
           onPin={() => changeNav((p) => pinNav(p, navMenu.id))} onUnpin={() => changeNav((p) => unpinNav(p, navMenu.id))} onHide={() => changeNav((p) => hideNav(p, navMenu.id))}
@@ -919,6 +948,21 @@ function useMenuInWindow(ref: { current: HTMLElement | null }, at: { x: number; 
     setTop(Math.max(margin, Math.min(at.y, window.innerHeight - h - margin)));
   }, [ref, at.y]);
   return { left: at.x, top, maxHeight: "calc(100vh - var(--space-4))", overflowY: "auto" };
+}
+
+/** „More“ in der Icon-Leiste: die Bereiche, die oben keinen Platz haben, als Menü neben dem Knopf. */
+function MoreMenu({ at, onClose, children }: { at: { x: number; y: number }; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>("[aria-current=page], button")?.focus();
+    const away = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.("[data-testid=rail-more-menu], .rail-more")) onClose(); };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [onClose]);
+  const pos = useMenuInWindow(ref, at);
+  return <div ref={ref} role="group" aria-label="More areas" className="menu" style={pos} data-testid="rail-more-menu">{children}</div>;
 }
 
 function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, onHide, onToggle, onLower, onReset }: {
