@@ -1,4 +1,31 @@
-failure 3e852fa59a7656c7578ff757efd0b8aba0edc0a7
+failure 232afa6efc71e8c25a5875fc2e7b223c14cc936d
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]') with timeout 5000ms
+      - waiting for locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      33 |   await grid.focus();
+      34 |   const active = grid.locator("[role=gridcell][aria-selected=true]");
+    > 35 |   await expect(active).toHaveCount(1);
+         |                        ^
+      36 |   await expect(active).toHaveAttribute("data-cell", /:0$/);
+      37 |   await page.keyboard.press("Tab");
+      38 |   await expect(active).toHaveAttribute("data-cell", /:1$/);
+        at /home/runner/work/Based/Based/apps/web/e2e/keyboard.spec.ts:35:24
+
+    Error Context: test-results/keyboard-Tabelle-Fokus-wäh-dd6e1-die-Zeile-Menüs-mit-Pfeilen-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
     Error: expect(locator).toHaveCount(expected) failed
 
     Locator:  locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
@@ -24,38 +51,11 @@ failure 3e852fa59a7656c7578ff757efd0b8aba0edc0a7
 
     Error Context: test-results/keyboard-Tabelle-Fokus-wäh-dd6e1-die-Zeile-Menüs-mit-Pfeilen-chromium-retry1/error-context.md
 
-  3) [chromium] › e2e/go-keys.spec.ts:56:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
-      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-
-
-      72 |   await page.keyboard.press("g");
-      73 |   await page.keyboard.press("d");
-    > 74 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
-         |                                                                                        ^
-      75 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
-      76 |   await page.keyboard.press("s");
-      77 |   await page.keyboard.press("c");
-        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:74:88
-
-    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
-
   2 failed
     [chromium] › e2e/keyboard-select.spec.ts:77:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen 
     [chromium] › e2e/keyboard.spec.ts:27:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen 
-  1 flaky
-    [chromium] › e2e/go-keys.spec.ts:56:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
   5 skipped
-  264 passed (7.8m)
+  265 passed (6.9m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf
