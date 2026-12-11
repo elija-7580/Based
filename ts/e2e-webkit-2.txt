@@ -1,61 +1,61 @@
-success d7064b13bad9ba0bff869b7caf3709c9a2f21718
-  -  156 [webkit] › e2e/kit-states.spec.ts:598:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, light)
-  -  157 [webkit] › e2e/kit-states.spec.ts:598:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, dark)
-  ✓  146 [webkit] › e2e/meeting.spec.ts:432:1 › ⌘N → Meeting notes: Block-Editor, Notizen per Klick und Tastatur, Pfeile bleiben in den Notizen (6.1s)
-  -  158 [webkit] › e2e/kit-states.spec.ts:598:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, dark)
-  -  159 [webkit] › e2e/meeting.spec.ts:477:1 › ⌘N → Record a voice note: neue Notiz, Aufnahme läuft sofort, nach dem Stop abspielbar
-  ✓  160 [webkit] › e2e/kit-states.spec.ts:641:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe (3.6s)
-  ✓  161 [webkit] › e2e/motion.spec.ts:17:1 › Einblenden nutzt die Motion-Tokens (Quick Find) (2.2s)
-  ✓  163 [webkit] › e2e/motion.spec.ts:34:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen (8.0s)
-  ✓  164 [webkit] › e2e/native-free.spec.ts:26:1 › Rechtsklick auf freie Fläche: Based-Menü mit den Wegen der App, kein Systemmenü @smoke (2.7s)
-  ✓  162 [webkit] › e2e/kit-states.spec.ts:655:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (13.5s)
-  ✓  165 [webkit] › e2e/native-free.spec.ts:42:1 › Rechtsklick an vielen Stellen: überall unterdrückt, Escape und Klick daneben schließen (4.4s)
-  ✓  167 [webkit] › e2e/native-free.spec.ts:65:1 › Rechtsklick im Text: Ausschneiden, Kopieren, Einfügen, Alles auswählen – Auswahl und Fokus bleiben (5.0s)
-  ✓  166 [webkit] › e2e/kit-states.spec.ts:655:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (10.2s)
-  ✓  168 [webkit] › e2e/native-free.spec.ts:86:1 › Bausteine mit eigenem Menü behalten es (Seitenleiste), ohne zweites Menü darüber (3.0s)
-  ✓  170 [webkit] › e2e/native-free.spec.ts:93:1 › Auswahlfeld: Klick öffnet die Based-Liste; Maus, Pfeile und Tippen wählen @smoke (7.4s)
-  ✓  171 [webkit] › e2e/native-free.spec.ts:132:1 › Tooltips: kein title mehr im Dokument, Based-Tooltip beim Überfahren, Name bleibt zugänglich (3.9s)
-  ✓  172 [webkit] › e2e/native-free.spec.ts:152:1 › Keine Systemauswahl für Datum und Uhrzeit in der App (3.0s)
-  ✓  173 [webkit] › e2e/native-free.spec.ts:170:1 › Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschoben (8.0s)
-  ✓  174 [webkit] › e2e/native-free.spec.ts:188:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (6.4s)
-  ✓  169 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (32.7s)
-  ✓  175 [webkit] › e2e/native-free.spec.ts:219:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (3.9s)
-  ✓  177 [webkit] › e2e/native-free.spec.ts:242:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (5.2s)
-  ✓  176 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (9.1s)
-  ✓  178 [webkit] › e2e/native-free.spec.ts:267:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (6.2s)
-  ✓  180 [webkit] › e2e/native-free.spec.ts:267:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (3.8s)
+success fbd185818cf26555fbbfec43a877d787f02cf80e
+  ✓  178 [webkit] › e2e/native-free.spec.ts:267:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (3.6s)
+  ✓  171 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (29.7s)
+  ✓  179 [webkit] › e2e/native-free.spec.ts:267:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (3.1s)
   ✓  181 [webkit] › e2e/native-free.spec.ts:325:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (2.2s)
-  ✓  182 [webkit] › e2e/native-free.spec.ts:325:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (1.9s)
-  ✓  183 [webkit] › e2e/old-webkit-esc.spec.ts:31:1 › WebKit ohne :popover-open: Esc schließt den Side Peek ohne Fehler (5.3s)
-  ✓  184 [webkit] › e2e/old-webkit-esc.spec.ts:50:1 › WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne Fehler (2.9s)
-  ✓  179 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (27.4s)
-  ✓  185 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (11.0s)
-  ✓  187 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (5.1s)
-  ✓  186 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (12.3s)
-  ✓  189 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (4.9s)
-  -  190 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
-  ✓  188 [webkit] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (23.6s)
-  ✓  191 [webkit] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (26.4s)
-  ✓  193 [webkit] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (4.3s)
-  ✓  194 [webkit] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (6.4s)
-  -  195 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light)
-  -  196 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark)
-  ✓  192 [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (29.5s)
-  ✓  198 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (6.6s)
-  ✓  197 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (12.4s)
-  ✓  200 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (7.3s)
-  ✓  201 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (7.2s)
-  ✓  199 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (16.7s)
-  ✓  202 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (6.5s)
-  ✓  203 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (6.0s)
-  ✓  205 [webkit] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (6.9s)
-  ✓  204 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (10.8s)
-  ✓  207 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.5s)
-  ✓  208 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (2.3s)
-  ✓  206 [webkit] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (9.1s)
-  ✓  210 [webkit] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (8.8s)
-  ✓  209 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (11.4s)
-  ✓  211 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (6.9s)
+  ✓  182 [webkit] › e2e/native-free.spec.ts:325:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (1.5s)
+  ✓  180 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (6.3s)
+  ✓  184 [webkit] › e2e/old-webkit-esc.spec.ts:31:1 › WebKit ohne :popover-open: Esc schließt den Side Peek ohne Fehler (4.2s)
+  ✓  185 [webkit] › e2e/old-webkit-esc.spec.ts:50:1 › WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne Fehler (1.9s)
+  ✓  186 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (5.9s)
+  ✓  187 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (3.8s)
+  ✓  183 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (21.2s)
+  ✓  189 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (9.7s)
+  ✓  190 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (3.7s)
+  -  191 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
+  ✓  188 [webkit] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (20.3s)
+  ✓  192 [webkit] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (15.2s)
+  ✓  194 [webkit] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (4.6s)
+  ✓  195 [webkit] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (3.6s)
+  -  196 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light)
+  -  197 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark)
+  ✓  193 [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (23.7s)
+  ✓  199 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (5.5s)
+  ✓  198 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (9.3s)
+  ✓  201 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (4.4s)
+  ✓  202 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (4.4s)
+  ✓  200 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (12.9s)
+  ✓  203 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (4.8s)
+  ✓  204 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (4.8s)
+  ✓  206 [webkit] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (5.8s)
+  ✓  205 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (7.8s)
+  ✓  208 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.6s)
+  ✓  209 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.8s)
+  ✓  207 [webkit] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.9s)
+  ✓  210 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (8.3s)
+  ✓  211 [webkit] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (6.3s)
+  ✓  212 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (5.2s)
 
+
+  1) [webkit] › e2e/keyboard-everywhere.spec.ts:42:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "treeitem"
+    Received: null
+
+      79 |   expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-footer"))).toBe(true);
+      80 |   await page.keyboard.press("ArrowUp");
+    > 81 |   expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("treeitem");
+         |                                                                                   ^
+      82 |
+      83 |   // Enter öffnet die Seite, Esc geht in die Seite zurück
+      84 |   await page.getByRole("treeitem", { name: /Welcome/ }).focus();
+        at /home/runner/work/Based/Based/apps/web/e2e/keyboard-everywhere.spec.ts:81:83
+
+    Error Context: test-results/keyboard-everywhere-Seiten-873f7-net-Esc-zurück-in-die-Seite-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/keyboard-everywhere.spec.ts:42:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke 
   25 skipped
-  186 passed (14.1m)
+  185 passed (10.5m)
