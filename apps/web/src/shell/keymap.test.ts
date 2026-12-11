@@ -14,13 +14,16 @@ describe("Tastatur-Register", () => {
   it("hat eindeutige Kennungen und nur bekannte Abschnitte", () => {
     const ids = KEYMAP.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const e of KEYMAP) expect(KEY_GROUPS).toContain(e.group);
+    // Tasten eines Bereichs (scope „area“) stehen unter dem Namen des Bereichs
+    for (const e of KEYMAP) expect(e.scope === "area" ? [e.area] : KEY_GROUPS).toContain(e.group);
   });
 
   it("an einer Stelle liegt keine Taste doppelt", () => {
-    for (const scope of new Set(KEYMAP.map((e) => e.scope))) {
+    // Bereiche (scope „area“) dürfen dieselbe Taste je für sich belegen
+    const place = (e: (typeof KEYMAP)[number]) => (e.scope === "area" ? `area:${e.area}` : e.scope);
+    for (const scope of new Set(KEYMAP.map(place))) {
       const seen = new Map<string, string>();
-      for (const e of KEYMAP.filter((x) => x.scope === scope)) for (const k of e.keys.split(" / ")) {
+      for (const e of KEYMAP.filter((x) => place(x) === scope)) for (const k of e.keys.split(" / ")) {
         expect(seen.get(k), `${scope}: ${k} bei ${e.id} und ${seen.get(k)}`).toBeUndefined();
         seen.set(k, e.id);
       }
@@ -61,14 +64,12 @@ describe("Tastatur-Register", () => {
     expect(scopeOf(el("[role=grid]", "[data-testid=block-editor]"))).toBe("database");
     expect(scopeOf(el(".bx2-cell", "[data-testid=block-editor]"))).toBe("table");
     expect(scopeOf(el("[role=menu]", "[role=grid]"))).toBe("menu");
-    // Bereich „Tasks“: auch im Raster des Trackers gelten die Tasten des Bereichs
-    expect(scopeOf(el("[data-testid=tasks-tracker]", "[role=grid]"))).toBe("tasks");
   });
 
   it("Kurzanzeige: erst die Stelle, dann das Wichtigste von überall; kurz genug für eine Leiste", () => {
     const hud = hudFor("database", { ai: true });
     expect(hud.map((g) => g.title)).toEqual(["In a database table", "Everywhere"]);
-    for (const scope of ["global", "sidebar", "editor", "blocks", "database", "table", "menu", "tasks"] as const) {
+    for (const scope of ["global", "sidebar", "editor", "blocks", "database", "table", "menu"] as const) {
       const groups = hudFor(scope, { ai: true });
       expect(groups[0]!.entries.length, scope).toBeGreaterThan(0);
       expect(groups.reduce((n, g) => n + g.entries.length, 0), scope).toBeLessThanOrEqual(14);

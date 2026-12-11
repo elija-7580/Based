@@ -5,8 +5,8 @@
 import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type TaskEvent } from "@based/brain";
+  addConnection, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -50,8 +50,14 @@ export type AgentAction =
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null } }
   | { op: "projectUpdate"; id: string; markdown: string }
   | { op: "schedules" }
-  | { op: "createSchedule"; name: string; when: string; prompt: string }
-  | { op: "updateSchedule"; id: string; patch: { enabled?: boolean; when?: string; prompt?: string } }
+  | { op: "createSchedule"; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string }
+  | { op: "updateSchedule"; id: string; patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string } }
+  /** Routinen mit Auslösern (11.12.2026): „Run now“, ein Ereignis von außerhalb des Stores (Termin) und die Runde, die Wartendes feuert. */
+  | { op: "runSchedule"; id: string }
+  | { op: "fireRoutine"; id: string; cause: RunCause }
+  | { op: "routinesFlush"; nowMs?: number }
+  /** Properties einer Datenbank (Kennung, Name, Art, Optionsnamen) für das Routine-Formular; `undefined`: gibt es nicht. */
+  | { op: "databaseProperties"; id: string }
   | { op: "deleteSchedule"; id: string }
   | { op: "claimSchedule"; id: string; nowMs: number }
   /** BSD-222: MCP-Connections (Konfiguration ohne Geheimnis; das Token liegt im Hauptthread verschlüsselt). */
@@ -81,11 +87,14 @@ export class AgentHost {
   private readonly taskRows: TaskRowAgents;
   readonly inbox: InboxStore;
   private dirty = false;
+  /** Routinen mit Auslösern: hört auf Änderungen, die in diesem Worker entstehen. */
+  readonly routines: RoutineWatcher;
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** `autoSync`: der Eingang gleicht sich nach Änderungen an Läufen und Aufträgen von selbst ab (im Store-Worker an). */
   constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean } = {}) {
     this.agents = new AgentStore(store);
+    this.routines = new RoutineWatcher(store, () => this.agents.schedules());
     this.inbox = new InboxStore(store, this.agents);
     this.taskRows = new TaskRowAgents(store, this.agents, { onError: (e) => console.warn("task assignee:", e) });
   }
@@ -112,10 +121,24 @@ export class AgentHost {
     this.syncTimer = undefined;
   }
 
+  private primed<T>(out: T): T {
+    this.routines.prime();
+    return out;
+  }
+
+  /** Ereignisse, deren Gegenstand lange genug ruhig war, als Läufe anlegen. Gibt die Zahl der angelegten Läufe zurück. */
+  flushRoutines(nowMs?: number): number {
+    this.routines.prime();
+    if (this.store.isReadOnly) return 0;
+    let fired = 0;
+    for (const f of this.routines.due(nowMs)) if (this.agents.fireRoutine(f.routineID, f.cause, nowMs)) fired += 1;
+    return fired;
+  }
+
   handle(a: AgentAction): unknown {
     const s = this.agents;
     switch (a.op) {
-      case "snapshot": return this.snapshot();
+      case "snapshot": return this.primed(this.snapshot());
       case "createTask": return this.checked(() => s.createTask(a.input, { ...(a.id ? { id: a.id } : {}), ...(a.source ? { source: a.source } : {}) }));
       case "tasks": return s.tasks();
       case "task": return s.task(a.id);
@@ -156,8 +179,12 @@ export class AgentHost {
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown);
       case "schedules": return s.schedules();
-      case "createSchedule": return this.checked(() => s.createSchedule(a.name, a.when, a.prompt));
-      case "updateSchedule": return this.checked(() => s.updateSchedule(a.id, a.patch));
+      case "createSchedule": return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}) })));
+      case "updateSchedule": return this.primed(this.checked(() => s.updateSchedule(a.id, a.patch)));
+      case "runSchedule": return this.checked(() => s.fireRoutine(a.id, { kind: "manual" }));
+      case "fireRoutine": return this.checked(() => s.fireRoutine(a.id, a.cause));
+      case "routinesFlush": return this.flushRoutines(a.nowMs);
+      case "databaseProperties": return this.store.databases.get(a.id)?.properties.map((p) => ({ id: p.id, name: p.name, type: p.type as string, options: (p.options ?? []).map((o) => o.name) }));
       case "deleteSchedule": return s.deleteSchedule(a.id);
       case "claimSchedule": return s.claimSchedule(a.id, a.nowMs);
       case "connections": return listConnections(this.store);
@@ -190,6 +217,7 @@ export class AgentHost {
   /** Hat sich ein Agenten-Record geändert (lokal, anderer Tab oder Sync)? Gelöschte erkennt man am fehlenden Block. */
   noteChange(change: StoreChange) {
     this.taskRows.noteChange(change);
+    this.routines.note(change);
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;

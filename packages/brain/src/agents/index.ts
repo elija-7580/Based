@@ -3,6 +3,7 @@ export * from "./task.js";
 export * from "./plan.js";
 export * from "./safety.js";
 export * from "./schedule.js";
+export * from "./routines.js";
 export * from "./records.js";
 export * from "./budget.js";
 export * from "./permissions.js";

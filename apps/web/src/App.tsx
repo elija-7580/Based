@@ -34,6 +34,7 @@ import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
 import { Icon, type IconName } from "./icons.js";
 import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
+import { installGoKeys, type GoAction } from "./shell/goKeys.js";
 import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabIntent.js";
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
@@ -180,6 +181,9 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Tastatur überall: Pfeiltasten zwischen Bedienelementen, Seitenleiste als Liste, ⇧F10 (shell/arrowNav.ts);
   // Befehle aus dem Mac-Menü laufen über dieselben Tasten (shell/commands.ts).
   useEffect(() => installArrowNav(window), []);
+  // Hülle ohne Maus (shell/goKeys.ts): g + Buchstabe springt in einen Bereich, c = Create, / = Suche, s s / s c = geteilte Ansicht.
+  const goKeys = useRef<(a: GoAction) => void>(() => undefined);
+  useEffect(() => installGoKeys(window, (a) => goKeys.current(a), (id) => commandVisible(id)), []);
   useEffect(() => {
     const commands = installCommands(window);
     // BSD-551: Hilfe → „Show Welcome Tour“ (menu.rs, ohne Taste) kommt über denselben Weg.
@@ -389,6 +393,16 @@ export function App({ client, history }: { client: StoreClient; history: History
     ...STARTER_TEMPLATES.map((t) => ({ id: "template-" + t.id, title: `${t.title} template`, icon: t.icon as IconName, keywords: "template starter", run: () => void newFromTemplate(t.id) }) satisfies PaletteCommand),
   ];
 
+  goKeys.current = (a) => {
+    if (a.kind === "create") { setQuickFind(false); setPalette(true); }
+    else if (a.kind === "search") setQuickFind(true);
+    else if (a.kind === "closeSplit") history.closeSplit();
+    else if (a.kind === "otherPane") { const sp = history.split; if (sp) { const to = sp.active === "left" ? "right" : "left"; history.activate(sp[to].id); document.querySelector<HTMLElement>(`.panel[data-pane=${to}]`)?.focus(); } }
+    else if (a.id === "search") setQuickFind(true);
+    else if (a.id === "home") goHome();
+    else navigate({ name: a.id });
+  };
+
   // Eine Fläche für eine Route. In der geteilten Ansicht (history.split) gibt es zwei davon nebeneinander; `main` ist
   // die aktive Hälfte (oder die einzige Fläche), `paneHistory` der Verlauf des Tabs, den die Fläche zeigt.
   const screenFor = (route: Route, paneHistory: PaneHistory, main: boolean) => {
@@ -460,7 +474,7 @@ export function App({ client, history }: { client: StoreClient; history: History
             // Zeiger oder Fokus in der anderen Hälfte macht sie zur aktiven – noch bevor der Klick dort ankommt.
             const take = on ? undefined : () => history.activate(t.id);
             return (
-              <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} data-pane={side} data-active={on ? "" : undefined}
+              <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} tabIndex={-1} data-pane={side} data-active={on ? "" : undefined}
                 onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
                 <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, history.pane(t.id), on)}</Suspense>
               </div>

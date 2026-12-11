@@ -6,13 +6,14 @@ import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
 import type { SuggestionData } from "../inbox/suggestions.js";
-import { spentThisMonth, usdToEUR } from "./budget.js";
+import { scheduleBudgetStop, spentThisMonth, usdToEUR } from "./budget.js";
 import { assignTargets, executePlan, fileAsNote, undoChanges } from "./executor.js";
 import type { PlannerExample } from "./planner.js";
 import {
   AGENT_TYPE, defaultMainAgent, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
   type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
 } from "./records.js";
+import { cleanTrigger, causeOf, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
 import { nextFire, parseSchedule } from "./schedule.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
@@ -57,6 +58,17 @@ export interface SquadInput {
 
 /** Wem eine Aufgabe gegeben wird. */
 export type Assignee = { agentID: string } | { squadID: string };
+
+/** Was eine Routine über Zeit und Auftrag hinaus tragen kann. */
+export interface RoutineOptions {
+  projectID?: string;
+  enabled?: boolean;
+  /** Ereignis statt Uhr; dann zählt `when` nicht. */
+  trigger?: RoutineTrigger;
+  /** Hauptagent (Standard) oder ein eigener Agent. */
+  agentID?: string;
+  condition?: string;
+}
 
 export interface PlanningContext {
   projects: { id: string; name: string; goal?: string; permissions?: string }[];
@@ -295,11 +307,14 @@ export class AgentStore {
   deleteAgent(id: string) {
     if (id === MAIN_AGENT_ID) throw new Error("The main agent can't be removed.");
     const squads = this.squads().filter((s) => s.data.leaderID === id || s.data.memberIDs.includes(id));
+    const routines = this.schedules().filter((s) => s.data.agentID === id);
     this.store.transact("Remove agent", (tx) => {
       for (const s of squads) updateRecord<SquadData>(tx, SQUAD_TYPE, s.id, (d) => {
         if (d.leaderID === id) d.leaderID = MAIN_AGENT_ID;
         d.memberIDs = d.memberIDs.filter((m) => m !== id);
       });
+      // seine Routinen laufen beim Hauptagenten weiter
+      for (const r of routines) updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, r.id, (d) => { d.agentID = MAIN_AGENT_ID; });
       removeRecord(tx, id);
     }, { undoable: false });
   }
@@ -392,6 +407,12 @@ export class AgentStore {
 
   createRun(data: NewRun, id = makeRecordID()): Rec<RunData> {
     const usage: RunData["usage"] = (data.usage as RunData["usage"] | undefined) ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
+    // Routine eines eigenen Agenten: Rolle, Anweisungen und Modell gehen mit, wie bei „Assign task“.
+    if (data.kind === "schedule" && data.agentID !== MAIN_AGENT_ID && data.system === undefined) {
+      const a = this.agents().find((x) => x.id === data.agentID);
+      const system = a ? agentSystem(a.name, a.data) : "";
+      data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model } : {}) };
+    }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
     this.store.transact("Run", (tx) => putRecord(this.store, tx, RUN_TYPE, id, data.title, run), { undoable: false });
@@ -489,33 +510,88 @@ export class AgentStore {
    * eines Auftrags schreibt (executor.ts, Aktion „schedule“), nur ohne Auftrag. Läuft als Hauptagent, mit dessen
    * Regeln und Budget.
    */
-  createSchedule(name: string, when: string, prompt: string, opts: { projectID?: string; enabled?: boolean } = {}): Rec<ScheduleData> {
-    const parsed = parseSchedule(when);
-    if (!parsed) throw new Error(`Can't read the time “${when}”.`);
-    const next = nextFire(parsed, this.nowMs());
+  createSchedule(name: string, when: string, prompt: string, opts: RoutineOptions = {}): Rec<ScheduleData> {
+    const trigger = opts.trigger ? cleanTrigger(opts.trigger) : undefined;
+    const parsed = trigger ? undefined : parseSchedule(when);
+    if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.`);
+    const next = parsed ? nextFire(parsed, this.nowMs()) : undefined;
+    const agentID = this.routineAgent(opts.agentID);
+    const condition = opts.condition?.trim().slice(0, ROUTINE_CONDITION_MAX);
     const id = makeRecordID();
     const data: ScheduleData = {
-      v: 1, when, prompt, agentID: MAIN_AGENT_ID, enabled: opts.enabled ?? true,
+      v: 1, when: trigger ? "" : when, prompt, agentID, enabled: opts.enabled ?? true,
       ...(next !== undefined ? { nextAt: fromMs(next) } : {}), ...(opts.projectID ? { projectID: opts.projectID } : {}),
+      ...(trigger ? { trigger } : {}), ...(condition ? { condition } : {}),
     };
     this.store.transact("New schedule", (tx) => putRecord(this.store, tx, SCHEDULE_TYPE, id, name, data), { undoable: false });
     return getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id)!;
   }
 
-  updateSchedule(id: string, patch: { enabled?: boolean; when?: string; prompt?: string }) {
+  /** Agent einer Routine: der Hauptagent oder ein eigener, den es noch gibt. */
+  private routineAgent(id: string | undefined): string {
+    if (!id || id === MAIN_AGENT_ID) return MAIN_AGENT_ID;
+    if (!this.agents().some((a) => a.id === id)) throw new Error("This agent no longer exists.");
+    return id;
+  }
+
+  /** `trigger: null` macht aus einer Ereignis-Routine wieder einen Zeitplan (dann braucht es `when`). */
+  updateSchedule(id: string, patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string }) {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     if (!s) throw new Error("This schedule no longer exists.");
-    const when = patch.when ?? s.data.when;
-    const parsed = parseSchedule(when);
-    if (!parsed) throw new Error(`Can't read the time “${when}”.`);
-    const next = nextFire(parsed, this.nowMs());
+    const trigger = patch.trigger === null ? undefined : patch.trigger ? cleanTrigger(patch.trigger) : triggerOf(s.data);
+    const when = trigger ? "" : patch.when ?? s.data.when;
+    const parsed = trigger ? undefined : parseSchedule(when);
+    if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.`);
+    const next = parsed ? nextFire(parsed, this.nowMs()) : undefined;
+    const agentID = patch.agentID !== undefined ? this.routineAgent(patch.agentID) : undefined;
+    const name = patch.name?.trim();
+    if (patch.name !== undefined && !name) throw new Error("Give the routine a name.");
     this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, (d) => {
       if (patch.enabled !== undefined) d.enabled = patch.enabled;
       if (patch.prompt !== undefined) d.prompt = patch.prompt;
+      if (agentID !== undefined) d.agentID = agentID;
+      if (patch.condition !== undefined) {
+        const c = patch.condition.trim().slice(0, ROUTINE_CONDITION_MAX);
+        if (c) d.condition = c;
+        else delete d.condition;
+      }
+      if (patch.trigger !== undefined || patch.when !== undefined) {
+        if (trigger) d.trigger = trigger;
+        else delete d.trigger;
+      }
       d.when = when;
       if (next !== undefined) d.nextAt = fromMs(next);
       else delete d.nextAt;
-    }), { undoable: false });
+    }, name), { undoable: false });
+  }
+
+  /**
+   * Routine jetzt starten: „Run now“ (`manual`, immer) oder ein Ereignis. Für ein Ereignis entsteht je `key` höchstens
+   * ein Lauf, eine pausierte Routine feuert nicht, und der Schleifenschutz lässt höchstens
+   * `ROUTINE_MAX_RUNS_PER_HOUR` Läufe je Stunde zu (danach ein Vermerk je Stunde statt weiterer Läufe).
+   * `undefined`: nichts angelegt.
+   */
+  fireRoutine(id: string, cause: RunCause, nowMs = this.nowMs()): Rec<RunData> | undefined {
+    const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
+    if (!s) {
+      if (cause.kind === "manual") throw new Error("This routine no longer exists.");
+      return undefined;
+    }
+    const runs = this.runs();
+    const base = { kind: "schedule" as const, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}) };
+    if (cause.kind !== "manual") {
+      if (!s.data.enabled) return undefined;
+      if (cause.key && runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === cause.key)) return undefined;
+      if (runsLastHour(runs, id, nowMs) >= ROUTINE_MAX_RUNS_PER_HOUR) {
+        if (loopGuardNoted(runs, id, nowMs)) return undefined;
+        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: this routine already ran ${ROUTINE_MAX_RUNS_PER_HOUR} times in the last hour. It starts again when that drops.` });
+      }
+    }
+    const stop = cause.kind === "manual" ? undefined : scheduleBudgetStop(this.main(), runs, s.data.agentID, nowMs);
+    return this.createRun({
+      ...base, status: stop ? "cancelled" : "queued", instructions: routineInstructions(s.data.prompt, s.data.condition, cause), trigger: cause,
+      ...(stop ? { result: `Skipped: ${stop}` } : {}),
+    });
   }
 
   deleteSchedule(id: string) {
