@@ -40,7 +40,7 @@ import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell
 import type { History, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
-import { commandVisible } from "./shell/beta.js";
+import { CHANNEL, commandVisible } from "./shell/beta.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
 import { fallbackHomePage, homeStaysEmpty, homeTarget, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
@@ -219,6 +219,12 @@ export function App({ client, history }: { client: StoreClient; history: History
     } else cancelFreshPage(token);
   }, [client, openPage]);
 
+  // Aufgaben-Tracker (Elija 11.12.2026): Datenbank „Tasks“ mit Status, Priorität, Fälligkeit und Projekt, fertig eingerichtet.
+  const newTaskTracker = useCallback(async () => {
+    const id = await client.command<string | undefined>({ op: "createDatabase", title: "Tasks", template: "tasks" });
+    if (id) openPage(id);
+  }, [client, openPage]);
+
   const newFromTemplate = useCallback(async (template: StarterTemplateID) => {
     const id = await client.command<string | undefined>({ op: "addStarterTemplate", template });
     if (id) openPage(id);
@@ -372,6 +378,9 @@ export function App({ client, history }: { client: StoreClient; history: History
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "voice-note", title: "Record a voice note", icon: "mic", keywords: "audio idea memo dictate record sprachnotiz", run: () => void newVoiceNote() } satisfies PaletteCommand] : []),
+    // Aufgaben-Tracker: fertige Datenbank mit Status, Priorität, Fälligkeit, Projekt (nach den festen Ziffern 1–5; nicht
+    // auf beta, dort bleibt die Liste, wie sie ist). Heißt „project tracker“, damit „tasks“ + Enter die Vorlage Tasks trifft.
+    ...(CHANNEL !== "beta" ? [{ id: "task-tracker", title: "New project tracker", icon: "database", keywords: "priorities kanban roadmap todo", run: () => void newTaskTracker() } satisfies PaletteCommand] : []),
     // BSD-436: Startvorlagen auch später (wie im Willkommensbildschirm), oben unter Private
     ...STARTER_TEMPLATES.map((t) => ({ id: "template-" + t.id, title: `${t.title} template`, icon: t.icon as IconName, keywords: "template starter", run: () => void newFromTemplate(t.id) }) satisfies PaletteCommand),
   ];

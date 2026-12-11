@@ -48,7 +48,7 @@ import {
   titleOf,
   trashPages,
   trashedPages,
-  createDatabase,
+  createDatabase, createTaskTracker,
   createMeeting,
   meetingTitleFor,
   voiceNoteTitleFor,
@@ -485,7 +485,7 @@ export class StoreHost {
       case "createDatabase": {
         // Ganze Datenbankseite (Tabelle) oben in Private bzw. unter `parent` (Phase 2, @based/database-ui).
         const parent = c.parent ? "b:" + c.parent : "w";
-        const created = createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}) });
+        const created = c.template === "tasks" ? createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}) });
         return store.blocks.has(created.blockID) ? created.blockID : undefined;
       }
       case "rename": return renamePage(store, c.id, c.title);
