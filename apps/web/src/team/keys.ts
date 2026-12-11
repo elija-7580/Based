@@ -60,7 +60,8 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
         return;
       }
       if (e.key === "n") {
-        const create = el.querySelector<HTMLButtonElement>("header button:not(:disabled)");
+        // nur der Kopf des Bereichs („New agent“, „New plan“ …), nie die Knöpfe im Kopf eines Plans (Start, Cancel)
+        const create = el.querySelector<HTMLButtonElement>(":scope > .column > header button:not(:disabled)");
         if (create) { e.preventDefault(); create.click(); }
         return;
       }

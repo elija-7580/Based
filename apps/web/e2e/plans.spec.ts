@@ -101,8 +101,8 @@ for (const theme of ["light", "dark"] as const) {
     // Tastenkappen: Start trägt ⌘↵/Ctrl+Enter, die Leiste nennt die Tasten des Graphen
     const startButton = page.getByRole("button", { name: "Start", exact: true });
     await expect(startButton.locator(".based-button-keys")).toBeVisible();
-    await expect(page.getByTestId("team-keys")).toContainText("waves");
     await expect(page.getByTestId("team-keys")).toContainText("start");
+    await expect(page.getByTestId("team-keys")).toContainText("new plan");
     await expect(page.getByTestId("team-keys").locator(".keycaps")).toHaveCount(6);
     await shots(page, "draft", theme, browserName);
     await fits(page);
@@ -143,6 +143,9 @@ for (const theme of ["light", "dark"] as const) {
     await list.focus();
     await page.keyboard.press("Enter");
     await expect(graph.locator('.plan-tile[data-tile="b"]')).toBeFocused();
+    // im Graphen nennt die Leiste seine Tasten
+    await expect(page.getByTestId("team-keys")).toContainText("waves");
+    await expect(page.getByTestId("team-keys")).toContainText("back to plans");
     await page.keyboard.press("l");
     await expect(graph.locator('.plan-tile[data-tile="c"]')).toBeFocused();
     await page.keyboard.press("h");
@@ -182,5 +185,135 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Shift+Backspace");
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel plan" }).click();
     await expect(page.getByTestId("team-plan-status")).toContainText("Cancelled");
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (${theme})`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto("/#team");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await expect(page.getByTestId("team-screen")).toBeVisible();
+    await page.waitForFunction(() => "__basedTasks" in globalThis && "__based" in globalThis);
+    // ein Projekt mit einer Seite im Kontext-Paket
+    const pageID = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createPage", title: "Brand voice" }));
+    const project = await agents<{ id: string }>(page, { op: "createProject", name: "Launch" });
+    await agents(page, { op: "updateProject", id: project.id, patch: { contextPages: [pageID] } });
+
+    await page.locator("body").press("5");
+    await expect(page.getByTestId("team-plans-empty")).toBeVisible();
+    // eine Taste, eine Kappe: N steht am Knopf im Kopf, nicht noch einmal im Leerzustand
+    await expect(page.getByTestId("team-screen").locator(".based-button-keys", { hasText: /^N$/ })).toHaveCount(1);
+    await expect(page.getByTestId("team-keys")).toContainText("new plan");
+
+    // N öffnet „New plan“; das Ziel hat den Fokus, ⇧Tab führt zur Vorlage, → wählt die nächste
+    await page.locator("body").press("n");
+    const dialog = page.getByTestId("team-plan-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Create plan/ }).locator(".based-button-keys")).toBeVisible();
+    await expect(page.getByTestId("team-plan-template-desc")).toContainText("Build a feature · 6 steps");
+    // ohne Ziel kein Plan
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(dialog).toContainText("Say what the plan should achieve.");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByTestId("team-plan-template-desc")).toContainText("Research · 4 steps");
+    await dialog.getByLabel("Goal").fill("Compare offline-first sync engines");
+    await expect(dialog.getByLabel("Name")).toHaveAttribute("placeholder", "Compare offline-first sync engines");
+    await dialog.getByLabel("Budget (€)").fill("2");
+    await page.getByTestId("team-plan-project").getByRole("button").click();
+    await page.getByRole("menuitem", { name: "Launch" }).click();
+    await dialog.getByLabel("Goal").focus();
+    await shots(page, "new", theme, browserName);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(dialog).toHaveCount(0);
+
+    // der Entwurf ist gewählt, die Liste hat den Fokus; Kopf mit Budget, Kontext des Projekts als Zeile
+    const list = page.getByTestId("team-plan-list");
+    await expect(list.getByRole("option", { selected: true })).toContainText("Compare offline-first sync engines");
+    await expect(list).toBeFocused();
+    await expect(page.getByTestId("team-plan-status")).toContainText("Draft · 0 of 4 done · €0.00 of €2.00");
+    await expect(page.getByTestId("team-plan-graph").locator(".plan-tile")).toHaveCount(4);
+    await expect(page.getByTestId("team-plan-context")).toHaveText("Project Launch · Context: Brand voice");
+    for (const name of ["Delete plan", "Set budget", "Start"]) await expect(page.getByRole("button", { name, exact: false }).first().locator(".based-button-keys")).toBeVisible();
+
+    // B: Budget ändern, Enter speichert
+    await page.keyboard.press("b");
+    const budgetDialog = page.getByTestId("team-plan-budget-dialog");
+    await expect(budgetDialog.getByLabel("Budget (€)")).toHaveValue("2");
+    await budgetDialog.getByLabel("Budget (€)").fill("3,50");
+    await page.keyboard.press("Enter");
+    await expect(budgetDialog).toHaveCount(0);
+    await expect(page.getByTestId("team-plan-status")).toContainText("€0.00 of €3.50");
+    await expect(list).toBeFocused();
+
+    // Start; drei Recherchen arbeiten (Skript mit langer Pause), die Zusammenfassung wartet
+    await hook(page, "useAgentScript", [{ text: "Done." }], 120_000);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(page.getByTestId("team-plan-status")).toContainText("Running");
+    await expect(page.getByRole("button", { name: /Delete plan/ })).toHaveCount(0);
+    const snap = await agents<{ plans: { id: string; name: string; data: { nodes: { id: string; runID: string }[] } }[] }>(page, { op: "snapshot" });
+    const plan = snap.plans.find((p) => p.name === "Compare offline-first sync engines")!;
+    const runOf = (n: string) => plan.data.nodes.find((x) => x.id === n)!.runID;
+    // der Runner arbeitet höchstens zwei Schritte zugleich: anhalten, bis keiner der drei mehr läuft oder wartet
+    await expect.poll(async () => {
+      await hook(page, "flushRoutines");
+      await page.evaluate((ids) => { for (const id of ids) (globalThis as unknown as { __basedTasks: { runtime: { agents: { cancel: (x: string) => void } } } }).__basedTasks.runtime.agents.cancel(id); }, [runOf("r1"), runOf("r2"), runOf("r3")]);
+      return page.getByTestId("team-plan-graph").locator('.plan-tile[data-tile^="r"][data-tone="cancelled"]').count();
+    }, { timeout: 20_000, intervals: [300] }).toBe(3);
+
+    // Ab 80 % des Budgets: Hinweis auf das Low-Modell
+    await agents(page, { op: "updateRun", id: runOf("r1"), patch: { status: "done", result: "Sources.", addUsage: { inputTokens: 1000, outputTokens: 500, costUSD: 3 } } });
+    const run1 = (await agents<{ runs: { id: string; data: { costEUR?: number } }[] }>(page, { op: "snapshot" })).runs.find((r) => r.id === runOf("r1"))!;
+    const spent = run1.data.costEUR ?? 0;
+    expect(spent).toBeGreaterThan(1);
+    await agents(page, { op: "updatePlan", id: plan.id, patch: { budgetEUR: Math.round(spent * 110) / 100 } });
+    await expect(page.getByTestId("team-plan-budget-notice")).toHaveAttribute("data-level", "low");
+    await expect(page.getByTestId("team-plan-budget-notice")).toContainText("The next steps run on the low model.");
+    await shots(page, "budget-low", theme, browserName);
+
+    // Budget aufgebraucht: die Zusammenfassung wartet, der Hinweis sagt es und bietet „Raise budget“ (B)
+    await agents(page, { op: "updatePlan", id: plan.id, patch: { budgetEUR: 1 } });
+    await agents(page, { op: "updateRun", id: runOf("r2"), patch: { status: "done", result: "Options." } });
+    await agents(page, { op: "updateRun", id: runOf("r3"), patch: { status: "done", result: "Changes." } });
+    const notice = page.getByTestId("team-plan-budget-notice");
+    await expect(notice).toHaveAttribute("data-level", "stop");
+    await expect(notice).toContainText("Budget used up – 1 step waits.");
+    await expect(notice.getByRole("button", { name: /Raise budget/ }).locator(".based-button-keys")).toBeVisible();
+    await expect(page.getByTestId("team-keys")).toContainText("raise budget");
+    // eine Taste, eine Kappe: „Set budget“ weicht „Raise budget“; der wartende Schritt sagt, worauf er wartet
+    await expect(page.getByRole("button", { name: /Set budget/ })).toHaveCount(0);
+    await expect(page.getByTestId("team-plan-graph").locator('.plan-tile[data-tile="sum"]')).toContainText("Waits for budget");
+    await expect(list.getByRole("option", { selected: true })).toContainText("Needs you");
+    await shots(page, "budget-stop", theme, browserName);
+    await fits(page);
+
+    // B schlägt ein höheres Budget vor; zu wenig wird abgewiesen
+    await list.focus();
+    await page.keyboard.press("b");
+    await expect(budgetDialog.getByLabel("Budget (€)")).toHaveValue(String(Math.ceil(Math.max(2, spent + 1))));
+    await budgetDialog.getByLabel("Budget (€)").fill("1");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(budgetDialog).toContainText("is already spent");
+    await budgetDialog.getByLabel("Budget (€)").fill(String(Math.ceil(spent + 5)));
+    await hook(page, "useAgentScript", [{ text: "Done." }], 50);
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(budgetDialog).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
+    await expect.poll(async () => {
+      await hook(page, "flushRoutines");
+      return page.getByTestId("team-plan-status").textContent();
+    }, { timeout: 30_000, intervals: [500] }).toContain("Done · 4 of 4 done");
+
+    // ⌘⌫ löscht den fertigen Plan nach Rückfrage
+    await expect(page.getByTestId("team-keys")).toContainText("delete");
+    await list.focus();
+    await page.keyboard.press("ControlOrMeta+Backspace");
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Its runs and their results stay");
+    await confirm.getByRole("button", { name: "Delete plan" }).click();
+    await expect(page.getByTestId("team-plans-empty")).toBeVisible();
   });
 }

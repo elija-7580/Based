@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { AgentPlanData, Rec, RunData, RunStatus } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { GRID, graphStart, layoutGraph, moveInGraph, planColumns, planRows, retryable } from "./planGraph.js";
+import { GRID, graphStart, layoutGraph, moveInGraph, parseEuro, planBudgetView, planColumns, planDeletable, planNameFromGoal, planRows, raisedBudget, retryable } from "./planGraph.js";
 
 const plan = (status: AgentPlanData["status"], withRuns = false): AgentPlanData => ({
   v: 1, status, createdAt: 1,
@@ -104,5 +104,43 @@ describe("Plans: Liste", () => {
     expect(rows.map((r) => r.id)).toEqual(["p2", "p1"]);
     expect(rows[0]!.detail).toBe("Running · 1 of 4 done · €0.42 of €5.00");
     expect(rows[1]!.detail).toBe("Draft · 0 of 4 done");
+  });
+});
+
+describe("Plans: Budget, Name, Löschen", () => {
+  const rec = (data: AgentPlanData): Rec<AgentPlanData> => ({ id: "p", name: "P", data } as unknown as Rec<AgentPlanData>);
+  const mine = (r: Rec<RunData>) => ({ ...r, data: { ...r.data, planID: "p" } }) as Rec<RunData>;
+
+  it("Hinweis: Low-Modell ab 80 %, Stopp bei 100 % mit wartenden Schritten, nichts ohne Budget oder im Entwurf", () => {
+    const started = { ...plan("started", true), budgetEUR: 1 };
+    const runs = (cost: number) => [run("r-a", "done", [], cost), run("r-b", "done"), run("r-c", "queued", ["r-a", "r-b"]), run("r-d", "queued", ["r-c"])].map(mine);
+    expect(planBudgetView(rec(started), runs(0.5))).toEqual({ spentEUR: 0.5, budgetEUR: 1, waiting: 2 });
+    expect(planBudgetView(rec(started), runs(0.85)).notice).toBe("low");
+    expect(planBudgetView(rec(started), runs(1.2))).toEqual({ spentEUR: 1.2, budgetEUR: 1, waiting: 2, notice: "stop" });
+    expect(planBudgetView(rec({ ...started, budgetEUR: undefined }), runs(9)).notice).toBeUndefined();
+    expect(planBudgetView(rec({ ...plan("draft"), budgetEUR: 1 }), []).notice).toBeUndefined();
+  });
+
+  it("Betrag: Punkt oder Komma, € davor oder dahinter; leer oder 0 heißt kein Budget", () => {
+    expect(parseEuro("5")).toBe(5);
+    expect(parseEuro("5,50")).toBe(5.5);
+    expect(parseEuro("€ 2.25")).toBe(2.25);
+    expect(parseEuro("3 €")).toBe(3);
+    expect(parseEuro("")).toBeNull();
+    expect(parseEuro("0")).toBeNull();
+    expect(parseEuro("-1")).toBeUndefined();
+    expect(parseEuro("five")).toBeUndefined();
+    expect(raisedBudget(5.2, 5)).toBe(10);
+    expect(raisedBudget(0.4, undefined)).toBe(2);
+  });
+
+  it("Name aus dem Ziel, gekürzt am Wortende; Löschen nur ohne laufende Arbeit", () => {
+    expect(planNameFromGoal("  Publish the launch post. ")).toBe("Publish the launch post");
+    const long = planNameFromGoal("Compare the three best offline-first sync engines for a notes app with end-to-end encryption");
+    expect(long.length).toBeLessThanOrEqual(61);
+    expect(long.endsWith("…")).toBe(true);
+    expect(long).not.toMatch(/\s…$/);
+    expect(["draft", "done", "failed", "cancelled"].every((s) => planDeletable(s as never))).toBe(true);
+    expect(planDeletable("running") || planDeletable("needsYou")).toBe(false);
   });
 });

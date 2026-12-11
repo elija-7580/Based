@@ -153,3 +153,12 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .plan-dot-running { animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
 @media (prefers-reduced-motion: reduce) { .plan-dot-running { animation: none; } }
 :root[data-calm] .plan-dot-running { animation: none; }
+/* Plans: Hinweis zum Budget im Plan (aufgebraucht: Punkt `danger` und „Raise budget“; ab 80 %: Low-Modell) und das
+   Kontext-Paket des Projekts als eine Zeile, nur zum Lesen. Fläche wie die Freigabe (surface-raised, radius-lg). */
+.plan-notice { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); min-height: var(--control-md); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); font-size: var(--type-ui-size); }
+.plan-notice[data-level="stop"] { background: color-mix(in srgb, var(--danger) 8%, var(--surface-raised)); }
+.plan-notice-text { flex: 1 1 16rem; min-width: 0; font-variant-numeric: tabular-nums; }
+.plan-notice-text strong { font-weight: var(--type-label-weight); }
+.plan-context { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-template-desc { margin: 0; }
+.plan-template-desc strong { color: var(--ink); font-weight: var(--type-label-weight); }
