@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { seedRows } from "./editor-helpers.js";
 
 // BSD-213: Zeilen-Mehrfachauswahl in der Tabelle (Kästchen, ⇧-Klick, alle) mit Sammelaktionen.
 
@@ -13,6 +14,8 @@ test("Zeilen wählen, Bereich mit ⇧, alle; Duplizieren, Löschen, in Tabs öff
   await page.getByRole("button", { name: "Home" }).click();
   await page.getByRole("button", { name: "New database" }).click();
   const db = page.locator(".shell-database.full");
+  await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
+  await seedRows(page);
   const count = db.getByLabel("Pages in view");
   await expect(count).toHaveText("3");
   const checks = db.locator(".dbui-vrow .dbui-row-check");

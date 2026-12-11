@@ -157,7 +157,7 @@ test("30 Tabs und eine breite Datenbank: nichts läuft über", async ({ page, br
     const h = (globalThis as unknown as { __based: { history: { openTab: (r: unknown, o?: unknown) => string } } }).__based.history;
     for (const id of list) h.openTab({ name: "page", id }, { background: true });
   }, ids);
-  const dbID = (await command(page, { op: "createDatabase", title: "Wide " + LONG_TITLE })) as string;
+  const dbID = (await command(page, { op: "createDatabase", rows: 3, title: "Wide " + LONG_TITLE })) as string;
   const db = "#page-" + dbID;
   await go(page, db);
   await expect(page.locator(".dbui-table").first()).toBeVisible();

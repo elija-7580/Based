@@ -50,14 +50,14 @@ function fixture() {
 const val = (s: WorkspaceStore, row: string, prop: string) => valueCase(s.blocks.get(row)?.values?.[prop]);
 
 describe("Datenbank anlegen", () => {
-  it("createDatabase: Board mit Status-Gruppe und drei Beispielzeilen, ein Undo-Schritt", () => {
+  it("createDatabase: Board mit Status-Gruppe ohne leere Zeilen (11.12.2026), ein Undo-Schritt", () => {
     const s = fixture();
     const c = createDatabase(s, { parent: "w", title: "Neu", viewType: "board", inline: false });
     const db = s.databases.get(c.databaseID)!;
     expect(db.properties.map((p) => p.type)).toEqual(["title", "status"]);
     expect(s.views.get(c.viewID)!.groupBy!.propertyID).toBe(db.properties[1]!.id);
     expect(s.blocks.get(c.blockID)!.props!.viewIDs).toEqual([c.viewID]);
-    expect(s.children("d:" + c.databaseID)).toHaveLength(3);
+    expect(s.children("d:" + c.databaseID)).toHaveLength(0);
     s.undo();
     expect(s.databases.has(c.databaseID)).toBe(false);
   });

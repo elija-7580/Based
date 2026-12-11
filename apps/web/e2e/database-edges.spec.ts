@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { blockEditor, expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { blockEditor, expectEditable, focusEditorEnd, seedRows } from "./editor-helpers.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,7 +45,7 @@ async function shots(page: Page, name: string) {
 test("Ganzseitige Datenbank: Titel, Tab und erste Spalte auf einer Kante", async ({ page, browserName }) => {
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await command(page, { op: "createDatabase", title: "Edges" });
+  await command(page, { op: "createDatabase", rows: 3, title: "Edges" });
   await page.getByRole("treeitem", { name: "Edges" }).click();
   await expect(page.locator(".dbui-table .dbui-cell.title").first()).toBeVisible();
   for (const width of [1280, 900]) {
@@ -75,6 +75,7 @@ test("Inline-Datenbank: Tab und erste Spalte am Seitentext", async ({ page, brow
   await page.keyboard.press("Enter");
   await page.keyboard.type("/database");
   await page.getByRole("option", { name: "Database", exact: true }).click();
+  await seedRows(page);
   await expect(page.locator(".dbui-root.inline .dbui-table .dbui-cell.title").first()).toBeVisible();
   const text = await editor.getByText("Text above").evaluate((el) => {
     const r = document.createRange();

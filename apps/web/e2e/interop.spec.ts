@@ -422,7 +422,7 @@ test("BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importi
   const topLevel = () => page.evaluate(async () => (await (globalThis as unknown as { __based: { client: Client } }).__based.client.library()).filter((i) => i.parentID === undefined));
   const parent = await cmd({ op: "createPage", title: "Archive parent" }) as string;
   await cmd({ op: "createPage", title: "Archive child", parent });
-  await cmd({ op: "createDatabase", title: "Archive tasks" });
+  await cmd({ op: "createDatabase", rows: 3, title: "Archive tasks" });
   await expect(page.getByRole("treeitem", { name: "Archive parent" })).toBeVisible();
   const before = (await topLevel()).map((i) => i.title).sort();
   expect(before).toEqual(expect.arrayContaining(["Archive parent", "Archive tasks"]));

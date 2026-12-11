@@ -66,7 +66,7 @@ test("⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts", async (
 
 test("Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank", async ({ page }) => {
   const parent = (await command(page, { op: "createPage", title: "Projects" })) as string;
-  const dbBlock = (await command(page, { op: "createDatabase", parent, title: "Tasks" })) as string;
+  const dbBlock = (await command(page, { op: "createDatabase", rows: 3, parent, title: "Tasks" })) as string;
   const row = await page.evaluate(async (id) => {
     interface Store { blocks: Map<string, { props?: { databaseID?: string } }>; children(p: string): string[] }
     const c = (globalThis as unknown as { __based: { client: { openPage(id: string): Promise<{ store: Store }> } } }).__based.client;

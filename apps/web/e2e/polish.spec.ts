@@ -657,7 +657,7 @@ test("Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabell
       transact(name: string, f: (tx: { put(r: unknown): void; remove(k: string): void }) => void): void;
     }
     const b = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string>; openPage(id: string): Promise<{ store: Store }> } } }).__based;
-    const id = await b.client.command({ op: "createDatabase", title: "Punctuation" });
+    const id = await b.client.command({ op: "createDatabase", rows: 3, title: "Punctuation" });
     const { store } = await b.client.openPage(id);
     const dbID = store.blocks.get(id)!.props!.databaseID!;
     const db = store.databases.get(dbID)!;
@@ -917,7 +917,7 @@ test("Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im F
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", title: "Projects" }));
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Projects" }));
   await page.evaluate((i) => { location.hash = "page-" + i; }, id);
   const db = page.locator(".shell-database.full");
   await expect(db.getByLabel("Pages in view")).toHaveText("3");
@@ -1000,4 +1000,16 @@ test("Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma", async (
   await expect(row).toBeVisible();
   await expect(row).not.toContainText("phosphor:");
   await expect(row.locator(".bx-phosphor-wrap")).toHaveCount(1);
+});
+
+// Neue Datenbank startet leer (11.12.2026, statt drei leerer Zeilen wie bei Notion): Anzahl stimmt mit dem Angelegten,
+// „New“ steht sichtbar da.
+test("Neue Datenbank: leer, „0 pages“, Knopf „New“", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "New database" }).click();
+  const db = page.locator(".shell-database.full");
+  await expect(db.getByLabel("Pages in view")).toHaveText("0");
+  await expect(db.locator(".dbui-new-row").first()).toBeVisible();
 });
