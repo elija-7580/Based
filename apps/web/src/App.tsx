@@ -35,10 +35,11 @@ import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
 import { Icon, type IconName } from "./icons.js";
 import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
-import { installNewTabIntent, wantsNewTab } from "./shell/newTabIntent.js";
+import { installGoKeys, type GoAction } from "./shell/goKeys.js";
+import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabIntent.js";
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
-import type { History, Route } from "./shell/router.js";
+import type { History, PaneHistory, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
@@ -79,6 +80,8 @@ function isTextTarget(t: EventTarget | null): boolean {
   if (t instanceof HTMLInputElement) return !t.readOnly && !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
   return false;
 }
+
+const isAiRoute = (route: Route) => route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project";
 
 export function App({ client, history }: { client: StoreClient; history: History }) {
   const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
@@ -129,7 +132,9 @@ export function App({ client, history }: { client: StoreClient; history: History
   }, [route]);
 
   // ⌘-Klick / Mittelklick: in einem neuen Tab im Hintergrund (shell/newTabIntent.ts)
-  const navigate = useCallback((r: Route) => (wantsNewTab() ? void history.openTab(r, { background: true }) : history.navigate(r)), [history]);
+  // ⌥-Klick: daneben, in der geteilten Ansicht (wie Macro; ⇧-Klick wählt in der Seitenleiste schon mehrere Seiten)
+  const navigate = useCallback((r: Route) => (wantsNewTab() ? void history.openTab(r, { background: true }) : wantsSplit() ? history.openBeside(r) : history.navigate(r)), [history]);
+  const split = useSyncExternalStore(history.subscribe, () => history.split);
   const openPage = useCallback((id: string) => navigate({ name: "page", id }), [navigate]);
   // Home kann eine Seite sein (Einstellungen → My settings → Home, oder Rechtsklick → „Set as Home“); sonst das Dashboard.
   const homeChoice = useSyncExternalStore(startPage.subscribe, startPage.get);
@@ -149,8 +154,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // („Welcome to Based“, sonst die erste unter Private) – keine leere Seite „Home“ mehr. Nur ein Workspace ganz ohne
   // Seiten bekommt einmal eine. Schon angelegte Home-Seiten älterer Starts bleiben, wie sie sind.
   const creatingHome = useRef(false);
-  const aiRoute = route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project";
-  const wantsHome = route.name === "home" || (!ai && aiRoute);
+  const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
   // BSD-486: ausgeblendete Ansicht (alter Tab, Lesezeichen) → Home, und die Adresse wird #home statt stehen zu bleiben.
   const hidden = hiddenRoute(route, ai);
   useEffect(() => { if (hidden) history.navigate({ name: "home" }, { replace: true }); }, [hidden, history]);
@@ -180,6 +184,9 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Tastatur überall: Pfeiltasten zwischen Bedienelementen, Seitenleiste als Liste, ⇧F10 (shell/arrowNav.ts);
   // Befehle aus dem Mac-Menü laufen über dieselben Tasten (shell/commands.ts).
   useEffect(() => installArrowNav(window), []);
+  // Hülle ohne Maus (shell/goKeys.ts): g + Buchstabe springt in einen Bereich, c = Create, / = Suche, s s / s c = geteilte Ansicht.
+  const goKeys = useRef<(a: GoAction) => void>(() => undefined);
+  useEffect(() => installGoKeys(window, (a) => goKeys.current(a), (id) => commandVisible(id)), []);
   useEffect(() => {
     const commands = installCommands(window);
     // BSD-551: Hilfe → „Show Welcome Tour“ (menu.rs, ohne Taste) kommt über denselben Weg.
@@ -389,7 +396,22 @@ export function App({ client, history }: { client: StoreClient; history: History
     ...STARTER_TEMPLATES.map((t) => ({ id: "template-" + t.id, title: `${t.title} template`, icon: t.icon as IconName, keywords: "template starter", run: () => void newFromTemplate(t.id) }) satisfies PaletteCommand),
   ];
 
-  let screen;
+  goKeys.current = (a) => {
+    if (a.kind === "create") { setQuickFind(false); setPalette(true); }
+    else if (a.kind === "search") setQuickFind(true);
+    else if (a.kind === "closeSplit") history.closeSplit();
+    else if (a.kind === "otherPane") { const sp = history.split; if (sp) { const to = sp.active === "left" ? "right" : "left"; history.activate(sp[to].id); document.querySelector<HTMLElement>(`.panel[data-pane=${to}]`)?.focus(); } }
+    else if (a.id === "search") setQuickFind(true);
+    else if (a.id === "home") goHome();
+    else navigate({ name: a.id });
+  };
+
+  // Eine Fläche für eine Route. In der geteilten Ansicht (history.split) gibt es zwei davon nebeneinander; `main` ist
+  // die aktive Hälfte (oder die einzige Fläche), `paneHistory` der Verlauf des Tabs, den die Fläche zeigt.
+  const screenFor = (route: Route, paneHistory: PaneHistory, main: boolean) => {
+    const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
+    const hidden = hiddenRoute(route, ai);
+    let screen;
   if (state.error) {
     screen = (
       <div className="content"><div className="column">
@@ -397,16 +419,16 @@ export function App({ client, history }: { client: StoreClient; history: History
         <p className="t-desc">{state.error}</p>
       </div></div>
     );
-  } else if (tourOpen) {
+  } else if (tourOpen && main) {
     screen = <WelcomeTourScreen onClose={welcomeTour.close} onNavigate={navigate} />;
   } else if (route.name === "page") {
-    screen = <PageView key={route.id} client={client} state={state} pageID={route.id} history={history} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />;
+    screen = <PageView key={route.id} client={client} state={state} pageID={route.id} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />;
   } else if (route.name === "trash") {
     screen = <Trash client={client} state={state} onOpenPage={openPage} />;
   } else if (!ai && wantsHome && !(welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page))) {
     // Ohne AI: Home zeigt die Home-Seite (oder lädt, bis sie angelegt ist); AI-Routen (alte Tabs, Links) landen hier.
     screen = homePage
-      ? <PageView key={homePage} client={client} state={state} pageID={homePage} history={history} onOpenPage={openPage} onNavigate={navigate} />
+      ? <PageView key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />
       : state.ready && homeEmpty
         ? <HomePlain state={state} onNewPage={() => void newPage()} onQuickFind={() => setQuickFind(true)} />
         : <div className="screen-loading" role="status" aria-label="Loading" />;
@@ -440,13 +462,30 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else {
     screen = <Home client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} />;
   }
+    return screen;
+  };
 
   return (
     <div className="shell" data-testid="based-root" data-ready={state.ready ? "" : undefined}>
       <Sidebar client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette(true); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} />
       <main className="main">
         <TabBar history={history} titles={state.titles} />
-        <div className="panel" onScroll={keepPanelStill}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screen}</Suspense></div>
+        <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
+          {split ? (["left", "right"] as const).map((side) => {
+            const t = split[side];
+            const on = split.active === side;
+            // Zeiger oder Fokus in der anderen Hälfte macht sie zur aktiven – noch bevor der Klick dort ankommt.
+            const take = on ? undefined : () => history.activate(t.id);
+            return (
+              <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} tabIndex={-1} data-pane={side} data-active={on ? "" : undefined}
+                onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
+                <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, history.pane(t.id), on)}</Suspense>
+              </div>
+            );
+          }) : (
+            <div key="main" className="panel" onScroll={keepPanelStill}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(route, history, true)}</Suspense></div>
+          )}
+        </div>
         <div ref={swipeHint} className="swipe-hint" aria-hidden="true" data-side="">
           <span className="swipe-back"><Icon name="back" size={18} /></span>
           <span className="swipe-forward"><Icon name="forward" size={18} /></span>

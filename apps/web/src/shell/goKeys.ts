@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Tastatur ohne Maus (Elija 11.12.2026: „all das soll tastaturbasiert sein“): einfache Tasten für die Hülle, wenn kein
+// Textfeld den Fokus hat. `g` + Buchstabe springt in einen Bereich (Buchstabe = Feld `jump` in NAV, sidebarNav.ts),
+// `c` öffnet Create, `/` die Suche, `s` + Taste steuert die geteilte Ansicht. Diese vier Tasten gehören der Hülle;
+// Bereiche belegen sie nicht. Listen in den Bereichen nutzen shell/listKeys.ts. Rein bis auf installGoKeys.
+import { NAV, type NavID } from "./sidebarNav.js";
+
+export type GoAction =
+  | { kind: "jump"; id: NavID }
+  | { kind: "create" }
+  | { kind: "search" }
+  | { kind: "otherPane" }
+  | { kind: "closeSplit" };
+
+/** Zweite Taste nach `s`. */
+const SPLIT: Record<string, GoAction> = { s: { kind: "otherPane" }, c: { kind: "closeSplit" } };
+
+/** So lange wartet die Hülle nach `g` oder `s` auf die zweite Taste. */
+export const CHORD_MS = 1500;
+
+export interface GoState { prefix?: "g" | "s" }
+
+/** Eine Taste (ohne Modifikator, klein geschrieben) verarbeiten. `taken`: die Taste gehört der Hülle (preventDefault). */
+export function goKeyStep(state: GoState, key: string, visible: (id: NavID) => boolean = () => true): { state: GoState; action?: GoAction; taken: boolean } {
+  if (state.prefix === "g") {
+    const def = NAV.find((n) => n.jump === key && visible(n.id));
+    return def ? { state: {}, action: { kind: "jump", id: def.id }, taken: true } : { state: {}, taken: false };
+  }
+  if (state.prefix === "s") {
+    const action = SPLIT[key];
+    return action ? { state: {}, action, taken: true } : { state: {}, taken: false };
+  }
+  if (key === "g" || key === "s") return { state: { prefix: key }, taken: true };
+  if (key === "c") return { state: {}, action: { kind: "create" }, taken: true };
+  if (key === "/") return { state: {}, action: { kind: "search" }, taken: true };
+  return { state: {}, taken: false };
+}
+
+/** Nimmt das Ziel Text auf, oder hat dort etwas eigene Tasten (Menü, Dialog, Raster, Editor)? Dann schweigt die Hülle. */
+export function ownsPlainKeys(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement)) return false;
+  if (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true;
+  if (t instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
+  // Vom Ziel aus prüfen, nicht per querySelector: geschlossene Astryx-Menüs stehen mit role=menu im DOM.
+  return !!t.closest("[role=menu], [role=listbox], [role=dialog], [role=grid], [role=application], [data-testid=block-editor], [data-plain-keys=off]");
+}
+
+export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: (id: NavID) => boolean = () => true): () => void {
+  let state: GoState = {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const show = (prefix: string | undefined) => {
+    if (prefix) win.document.documentElement.dataset.chord = prefix;
+    else delete win.document.documentElement.dataset.chord;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || ownsPlainKeys(e.target)) { state = {}; show(undefined); return; }
+    if (e.key === "Shift") return;
+    const r = goKeyStep(state, e.key.toLowerCase(), visible);
+    state = r.state;
+    clearTimeout(timer);
+    show(state.prefix);
+    if (state.prefix) timer = setTimeout(() => { state = {}; show(undefined); }, CHORD_MS);
+    if (r.taken) e.preventDefault();
+    if (r.action) run(r.action);
+  };
+  win.addEventListener("keydown", onKey);
+  return () => { win.removeEventListener("keydown", onKey); clearTimeout(timer); show(undefined); };
+}
