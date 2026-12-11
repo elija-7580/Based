@@ -14,7 +14,7 @@
 <p>I ran the steps in these pages on a clean Linux machine on 11 December 2026: built the Docker image, started it behind Caddy with HTTPS, connected two devices, made a page on one and watched it show up on the other, restarted the server, took a backup and restored it. That all works.</p>
 <p>Not tested on a real machine yet:</p>
 <ul>
-<li>The Tailscale way from start to end. These steps are written from the documentation of Docker and Tailscale and have not been run yet.</li>
+<li>A device connecting over Tailscale. The server side runs on my own server: HTTPS with the tailnet certificate and the health check answer there. The Mac app has not connected to it yet.</li>
 <li>The Let's Encrypt certificate on a public domain. My test used Caddy's local certificate.</li>
 <li>The Mac and iPhone apps against a server on the internet. The test devices were browsers running the same app code. Until 11 December the server turned the apps away, so you need a server built after that date.</li>
 <li>Agent runs on the server with a real plan login or a real API key.</li>

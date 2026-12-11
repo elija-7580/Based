@@ -539,7 +539,9 @@ test("docs (11.12.2026): server wiki with links between its pages, the commands 
   assert.match(install, /docker compose up -d --build based backup/);
   assert.match(compose, /^  based:/m); assert.match(compose, /^  backup:/m); assert.match(compose, /^  caddy:/m);
   assert.match(compose, /"127\.0\.0\.1:8787:8787"/);
-  assert.match(install, /tailscale serve --bg 8787/);
+  assert.match(install, /tailscale serve --bg --https=443 http:\/\/127\.0\.0\.1:8787/);
+  const dockerfile = readFileSync(join(ROOT, "..", "..", "deploy", "Dockerfile"), "utf8");
+  for (const arg of ["BASED_AGENT_CLIS", "BASED_EXTRA_CLIS"]) assert.ok(install.includes(arg) && dockerfile.includes("ARG " + arg), arg);
   const backups = readFileSync(join(out, "docs", "backups", "index.html"), "utf8");
   const script = readFileSync(join(ROOT, "..", "..", "deploy", "backup.sh"), "utf8");
   assert.ok(script.includes("/backup/based-$day.sqlite") && backups.includes("based-2026-12-11.sqlite"));
