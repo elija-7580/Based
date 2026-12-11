@@ -1,5 +1,5 @@
 // Papierkorb: gelöschte Seiten, Datenbanken und Zeilen (neueste zuerst) – wiederherstellen oder endgültig löschen.
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
@@ -52,7 +52,7 @@ export function Trash({ client, state, onOpenPage }: { client: StoreClient; stat
         </header>
         <p className="t-desc trash-hint">{forever ? "Pages stay here until you delete them forever." : "Pages stay here until the owner deletes them."}</p>
         {entries.length === 0 ? (
-          <p className="t-desc">The Trash is empty.</p>
+          <BasedEmpty icon={<Icon name="trash" />} title="The Trash is empty" description="Deleted pages wait here, so nothing is lost by accident." testID="trash-empty" />
         ) : (
           <ul ref={list} className="group" aria-label="Pages in Trash" onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.stopPropagation(); setAsking(undefined); } }}>
             {entries.slice(0, shown).map((e) => {

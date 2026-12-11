@@ -47,6 +47,48 @@ Settings → Sync & server → *Local server* in Based Next, then use `http://12
 `~/.config/based/local.json` (only while the app runs). A server started with `--stdio --db <file>` works for a
 workspace file on disk.
 
+## Agents: run them on the server with your plan or an API key
+
+Routines and background agents run on the server once it has a model. Without one they wait until an app is open.
+Settings → Connections in the app shows what the server found (`GET /agents/v1/providers`).
+
+**With your Claude plan.** The image contains Claude Code. Sign in once; the login is kept in the data volume:
+
+```bash
+docker compose exec based claude        # type /login, open the link, paste the code, then /exit
+```
+
+Or create a long-lived token on your own computer with `claude setup-token` and put it into `.env` as
+`CLAUDE_CODE_OAUTH_TOKEN=…`, then `docker compose up -d`.
+
+**With your ChatGPT plan.** The image contains Codex:
+
+```bash
+docker compose exec based codex login --device-auth
+```
+
+**With other plans.** The image also contains Gemini CLI, OpenCode and GitHub Copilot CLI; sign in the same way
+(`docker compose exec based gemini`, `… opencode auth login`, `… copilot`). The server offers every agent CLI it
+finds: Cursor, Grok, Amp, Goose, Auggie, Cline, Droid, Kilo, Kimi, Kiro, Mistral Vibe, Qwen Code, Devin, Hermes
+and Pi work once their command is installed (add npm packages with `--build-arg BASED_EXTRA_CLIS="…"`). Give an
+agent the model `<cli>/auto`, for example `gemini/auto`. Based cannot see whether these are signed in.
+
+**With API keys.** Set any of these in `.env`: `BASED_ANTHROPIC_API_KEY`, `BASED_OPENAI_API_KEY`,
+`BASED_GOOGLE_API_KEY`, `BASED_MISTRAL_API_KEY`, `BASED_XAI_API_KEY`, `BASED_DEEPSEEK_API_KEY`, `BASED_GROQ_API_KEY`,
+`BASED_OPENROUTER_API_KEY`, or `BASED_OLLAMA_URL` / `BASED_COMPATIBLE_URL` for your own model server.
+
+**Which one runs.** An agent's own model wins (`claude/auto`, `chatgpt/auto`, `openai/<model>` …). Otherwise
+`BASED_AGENT_MODEL=<provider>/<model>` decides, then the Anthropic key, then whichever plan is signed in.
+
+**Limits you should know.** A plan is meant for one person's own use. Based starts the provider's own, unmodified
+CLI with your login and never reads or stores the token. Runs count against your plan's limits, and a server that
+works all day can hit them. Anthropic and OpenAI do not allow routing other people's requests through a personal
+plan: for a shared server or anything you sell, use API keys. Plan runs happen inside the server container, in
+`/data/agents`; requests that would need your approval are declined there.
+
+Without Docker: install the CLIs (`npm i -g @anthropic-ai/claude-code @openai/codex`), sign in as the user that
+runs the server, and start it with `--coding-root <folder>`.
+
 ## Sandbox for coding agents
 
 `--sandbox docker` (or `BASED_SANDBOX=docker`) gives every run its own container; build the image with

@@ -33,10 +33,17 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 .lib-kind, .lib-location { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-date { color: var(--muted); white-space: nowrap; text-align: right; }
 .lib-columns .lib-date { text-align: right; }
-.lib-empty { padding: var(--space-7) var(--space-3); display: flex; justify-content: center; }
+.lib-empty { display: flex; justify-content: center; }
 
 @media (max-width: 900px) {
   .lib { padding: var(--space-4) var(--space-3) 0; }
+  .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 1fr) calc(var(--space-8) + var(--space-5)); }
+  .lib-kind, .lib-location, .lib-date:last-child { display: none; }
+}
+/* Geteilte Ansicht: die halbe Fläche ist so schmal wie ein kleines Fenster, auch wenn das Fenster breit ist. Dann
+   zählt die Breite der Library selbst, und der Name bekommt den Platz von Art, Ort und Angelegt. */
+.lib { container-type: inline-size; }
+@container (max-width: 47rem) {
   .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 1fr) calc(var(--space-8) + var(--space-5)); }
   .lib-kind, .lib-location, .lib-date:last-child { display: none; }
 }

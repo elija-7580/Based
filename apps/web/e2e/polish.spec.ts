@@ -85,40 +85,55 @@ test("Seitenleiste: im ruhigen Zustand nur der Punkt, Text nur wenn etwas Aufmer
   }
 });
 
-// Feedback 11. 11. (Mac): Ampel, Knopf „Show sidebar“ und die Pfeile der Kopfzeile lagen übereinander.
-test("Seitenleiste ausgeblendet: der Knopf zum Einblenden steht in einer eigenen Zeile über der Seite und überdeckt nichts", async ({ page }) => {
+// Feedback 11. 11. (Mac): Ampel, Knopf „Show sidebar“ und die Pfeile der Kopfzeile lagen übereinander. Seit 11. 12.
+// bleibt mit ⌘\ die Icon-Leiste stehen; der Knopf zum Einblenden steht dort ganz oben, über „Create“.
+test("Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Icon-Leiste und überdeckt nichts", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
+  const view = page.locator("nav.sidebar .sidebar-view");
   for (const shell of ["web", "desktop"] as const) {
     await page.evaluate((s) => { if (s === "desktop") document.documentElement.dataset.shell = "desktop"; }, shell);
-    if (await page.locator("nav.sidebar").isVisible()) await page.keyboard.press("ControlOrMeta+Backslash");
+    if (await view.isVisible()) await page.keyboard.press("ControlOrMeta+Backslash");
+    await expect(view).toBeHidden();
+    const rail = (await page.getByTestId("rail").boundingBox())!;
     const show = (await page.getByTestId("sidebar-show").boundingBox())!;
+    const create = (await page.getByTestId("rail-create").boundingBox())!;
     const panel = (await page.locator(".panel").boundingBox())!;
     const back = (await page.getByRole("button", { name: /^Back/ }).first().boundingBox())!;
-    expect(show.y + show.height, shell).toBeLessThanOrEqual(panel.y); // ganz über dem Panel
-    expect(back.y, shell).toBeGreaterThanOrEqual(show.y + show.height); // Pfeile liegen darunter, nicht daneben
-    if (shell === "desktop") expect(show.x).toBeGreaterThanOrEqual(76); // rechts neben der Ampel (18 … 70 px)
-    // Hover-Vorschau: unter der Zeile, bündig mit dem Panel, ohne zweiten Seitenleisten-Knopf und ohne Leerraum oben
-    await page.mouse.move(2, 400);
-    const peek = page.locator("nav.sidebar.peek");
-    await expect(peek).toBeVisible();
-    const pk = (await peek.boundingBox())!;
-    expect(Math.round(pk.y), shell).toBe(Math.round(panel.y));
-    expect(pk.y, shell).toBeGreaterThanOrEqual(show.y + show.height);
-    await expect(peek.getByTestId("sidebar-hide")).toBeHidden();
-    const brand = (await peek.locator(".brand").boundingBox())!;
-    expect(brand.y - pk.y, shell).toBeLessThanOrEqual(20);
+    expect(show.x + show.width, shell).toBeLessThanOrEqual(rail.x + rail.width); // in der Icon-Leiste
+    expect(show.y + show.height, shell).toBeLessThanOrEqual(create.y); // über „Create“, nicht darauf
+    expect(panel.x, shell).toBeGreaterThanOrEqual(rail.x + rail.width); // die Seite beginnt rechts der Leiste
+    expect(back.x, shell).toBeGreaterThanOrEqual(rail.x + rail.width);
+    if (shell === "desktop") expect(show.y, shell).toBeGreaterThanOrEqual(36); // unter der Ampel (bis 32 px)
+    // Hover-Vorschau: als Karte neben der Icon-Leiste, ohne zweiten Seitenleisten-Knopf
+    await page.getByTestId("sidebar-show").hover();
+    await expect(view).toBeVisible();
+    const pk = (await view.boundingBox())!;
+    expect(pk.x, shell).toBeGreaterThanOrEqual(rail.x + rail.width);
+    expect(pk.y + pk.height, shell).toBeLessThanOrEqual(820);
+    await expect(view.getByTestId("sidebar-hide")).toBeHidden();
+    if (process.env.BASED_SCREENSHOTS && shell === "web") {
+      for (const theme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.screenshot({ path: `../../docs/design/screens/web-rail-only-peek-${theme}-1280.png` });
+        await page.mouse.move(700, 400);
+        await expect(view).toBeHidden();
+        await page.screenshot({ path: `../../docs/design/screens/web-rail-only-${theme}-1280.png` });
+        await page.getByTestId("sidebar-show").hover();
+        await expect(view).toBeVisible();
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    }
     await page.mouse.move(700, 400);
-    await expect(peek).toBeHidden();
+    await expect(view).toBeHidden();
   }
-  // Mit Tabs: die Tab-Leiste beginnt rechts neben Ampel und Knopf.
+  // Mit Tabs: die Tab-Leiste beginnt rechts neben der Icon-Leiste (und in der Mac-App rechts der Ampel).
   await page.getByTestId("sidebar-show").click();
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ modifiers: ["ControlOrMeta"] });
   await page.keyboard.press("ControlOrMeta+Backslash");
-  const show = (await page.getByTestId("sidebar-show").boundingBox())!;
   const tab = (await page.getByRole("tab").first().boundingBox())!;
-  expect(tab.x).toBeGreaterThanOrEqual(show.x + show.width);
+  expect(tab.x).toBeGreaterThanOrEqual(80);
 });
 
 test("Gliederung: die Markierung folgt dem Scrollen; am Seitenende gilt die letzte Überschrift", async ({ page }) => {
@@ -192,7 +207,7 @@ test("Alles löschen: Library → alle in den Papierkorb, Papierkorb leeren; die
   await mark('await page.getByRole("button", { name: /');
   await expect.poll(() => page.evaluate(() => (globalThis as { __emptyingSeen?: string }).__emptyingSeen)).toMatch(/^Deleting \d+ pages forever…$/);
   await expect.poll(trashCount, { timeout: 60_000 }).toBe(0);
-  await expect(page.getByText("The Trash is empty.")).toBeVisible();
+  await expect(page.getByText("The Trash is empty", { exact: true })).toBeVisible();
   await mark('await expect(page.getByText("The Trash i');
   for (const st of steps) expect(Number(st.split(": ").pop()), st).toBeLessThan(1000);
 });
@@ -802,4 +817,26 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
       }
     }
   }
+});
+
+// Leerzustände (docs/design/elements.md „Leerzustand“): jeder leere Bereich zeigt denselben Baustein – Icon-Kachel,
+// Titel und ein Satz –, kein loser Absatz. Agents bietet den nächsten Schritt gleich an.
+test("Leerzustand: Trash, Calendar und Agents zeigen denselben Baustein mit Icon-Kachel, Titel und Satz", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  for (const [hash, id, title] of [["trash", "trash-empty", "The Trash is empty"], ["calendar", "calendar-empty", "No calendars connected"], ["team", "team-work-empty", "Nothing assigned yet"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const empty = page.getByTestId(id);
+    await expect(empty).toBeVisible();
+    await expect(empty).toHaveClass(/based-empty/);
+    await expect(empty.getByRole("heading", { name: title })).toBeVisible();
+    const tile = (await empty.locator(".based-empty-icon").boundingBox())!;
+    expect([tile.width, tile.height], id).toEqual([40, 40]);
+    // mittig in der Spalte, nichts läuft heraus
+    const box = (await empty.boundingBox())!;
+    expect(Math.abs(tile.x + tile.width / 2 - (box.x + box.width / 2)), id).toBeLessThanOrEqual(1);
+  }
+  await page.getByTestId("team-work-empty").getByRole("button", { name: "Assign task" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });

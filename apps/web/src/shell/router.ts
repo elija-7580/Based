@@ -23,6 +23,10 @@ export type Route =
   | { name: "customers"; view?: string }
   | { name: "customer"; id: string }
   | { name: "connections" }
+  | { name: "mail"; thread?: string }
+  /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
+  | { name: "foryou" }
+  | { name: "notifications" }
   /** Coding-Agenten auf dem Server (BSD-223). */
   | { name: "coding" }
   /** Agent-Detail (ein Lauf) und Projekt-Detail der Startseite (BSD-133). */
@@ -48,6 +52,9 @@ export function routeToHash(r: Route): string {
     case "customers": return r.view ? "customers-" + r.view : "customers";
     case "customer": return "customer-" + r.id;
     case "connections": return "connections";
+    case "mail": return r.thread ? "mail/" + encodeURIComponent(r.thread) : "mail";
+    case "foryou": return "foryou";
+    case "notifications": return "notifications";
     case "coding": return "coding";
     case "agent": return "agent-" + r.id;
     case "project": return "project-" + r.id;
@@ -66,6 +73,7 @@ export function routeFromHash(hash: string): Route {
   if (h.startsWith("call-") && h.length > 5) return { name: "call", id: decodeURIComponent(h.slice(5)) };
   if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: decodeURIComponent(h.slice(10)) };
   if (h.startsWith("customer-") && h.length > 9) return { name: "customer", id: decodeURIComponent(h.slice(9)) };
+  if (h.startsWith("mail/") && h.length > 5) return { name: "mail", thread: decodeURIComponent(h.slice(5)) };
   if (h.startsWith("prefs-") && h.length > 6) return { name: "settings", page: decodeURIComponent(h.slice(6)) };
   switch (h) {
     case "graph": return { name: "graph" };
@@ -80,6 +88,9 @@ export function routeFromHash(hash: string): Route {
     case "calls": return { name: "calls" };
     case "customers": return { name: "customers" };
     case "connections": return { name: "connections" };
+    case "mail": return { name: "mail" };
+    case "foryou": return { name: "foryou" };
+    case "notifications": return { name: "notifications" };
     case "coding": return { name: "coding" };
     default: return { name: "home" };
   }

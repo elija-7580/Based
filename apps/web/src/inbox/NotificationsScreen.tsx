@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereich „Notifications“ (Elija 11.12.2026: Aufbau wie Macro): der Eingang für alles, was passiert ist und ihn
+// betrifft. Links die Liste – eine Zeile je Sache, nach Zeit gruppiert, ungelesen mit Punkt –, rechts die Vorschau der
+// gewählten Zeile. All/Unread, Filter nach Art, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
+// Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
+// (@based/brain inbox/); gerechnet wird in ./model.ts.
+import { INBOX_CATEGORIES, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
+import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedKeys, BasedMenu, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useNow } from "../home/hooks.js";
+import { Icon } from "../icons.js";
+import type { Route } from "../shell/router.js";
+import type { ShellState, StoreClient } from "../worker/client.js";
+import { desktopAlerts } from "./alerts.js";
+import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { inboxTicker } from "./ticker.js";
+import "./inbox.css";
+
+type Status = "all" | "unread";
+const ALL = "all";
+const STATUS: readonly { id: Status; label: string }[] = [{ id: "all", label: "All" }, { id: "unread", label: "Unread" }];
+const TYPES = [{ id: ALL, label: "All types" }, ...INBOX_CATEGORIES];
+const full = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+export function NotificationsScreen({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
+  const snap = state.agents;
+  const now = useNow(30_000);
+  const [status, setStatus] = useState<Status>("all");
+  const [type, setType] = useState<string>(ALL);
+  const [selected, setSelected] = useState<string>();
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  /** In diesem Besuch gelesen: bleibt unter „Unread“ stehen, bis man den Bereich verlässt. */
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const [toast, setToast] = useState<{ ids: string[]; text: string }>();
+  const [settings, setSettings] = useState(false);
+  const listRef = useRef<HTMLUListElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const hasRows = (snap?.notifications?.length ?? 0) > 0;
+
+  // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || (document.activeElement && root.contains(document.activeElement) && document.activeElement !== root)) return;
+    (listRef.current ?? root).focus({ preventScroll: true });
+  }, [hasRows]);
+
+  useEffect(() => {
+    if (!state.ready) return;
+    if (!snap) void client.agentSnapshot().catch(() => undefined);
+    void inboxTicker(client).tick();
+  }, [state.ready, snap === undefined, client]);
+
+  const notifications = snap?.notifications ?? [];
+  const all = useMemo(() => inboxRows(notifications, type === ALL ? {} : { categories: [type as InboxCategory] }), [notifications, type]);
+  const rows = useMemo(() => (status === "unread" ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, status, held]);
+  const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
+  const keys = useMemo(() => rows.map((r) => r.key), [rows]);
+  const unread = useMemo(() => unreadCount(notifications), [notifications]);
+  const total = useMemo(() => inboxRows(notifications).length, [notifications]);
+  const current = rows.find((r) => r.key === selected);
+
+  // Vorschau = gelesen (die ganze Zeile).
+  useEffect(() => {
+    if (!current?.unseen) return;
+    setHeld((h) => (h.has(current.key) ? h : new Set([...h, current.key])));
+    void client.agents({ op: "inboxSeen", ids: current.ids }).catch(() => undefined);
+  }, [current?.key, current?.unseen, client]);
+
+  useEffect(() => {
+    if (selected) listRef.current?.querySelector(`[data-key="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  const open = useCallback((row: InboxRow) => {
+    const route = targetRoute(row.head.target);
+    if (route) onNavigate(route);
+  }, [onNavigate]);
+
+  const done = useCallback((row: InboxRow) => {
+    setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
+    void client.agents<string[]>({ op: "inboxDone", ids: row.ids }).then((ids) => {
+      if (ids.length) setToast((t) => ({ ids: [...(t?.ids ?? []), ...ids], text: "Marked as done" }));
+    }).catch(() => undefined);
+  }, [client, keys]);
+
+  const undo = useCallback(() => {
+    setToast((t) => {
+      if (t) void client.agents({ op: "inboxUndo", ids: t.ids }).catch(() => undefined);
+      return undefined;
+    });
+  }, [client]);
+
+  const clear = (scope: { sinceMs?: number }) => {
+    const filter = { ...scope, ...(status === "unread" ? { unreadOnly: true } : {}), ...(type === ALL ? {} : { categories: [type as InboxCategory] }) };
+    void client.agents<string[]>({ op: "inboxClear", scope: filter }).then((ids) => {
+      if (ids.length) setToast({ ids, text: ids.length === 1 ? "Cleared 1 notification" : `Cleared ${ids.length} notifications` });
+      setSelected(undefined);
+    }).catch(() => undefined);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const el = e.target as HTMLElement;
+    if (el.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
+    // Enter und Leertaste auf einem Knopf gehören dem Knopf
+    if ((e.key === "Enter" || e.key === " ") && el.closest("button, [role=button], [role=tab], [role=radio]")) return;
+    const k = inboxKey(e);
+    if (!k) return;
+    switch (k.do) {
+      case "move": setSelected(moveSelection(keys, selected, k.by)); break;
+      case "open": if (current) open(current); else return; break;
+      case "done": if (current) done(current); else return; break;
+      case "undo": if (toast) undo(); else return; break;
+      case "expand": if (current && current.items.length > 1) setExpanded((x) => { const n = new Set(x); if (k.open) n.add(current.key); else n.delete(current.key); return n; }); else return; break;
+      case "status": setStatus(k.status); break;
+      case "clearSelection": if (selected) setSelected(undefined); else return; break;
+    }
+    e.preventDefault();
+    listRef.current?.focus({ preventScroll: true });
+  };
+
+  const suffix = status === "unread" ? " unread" : type !== ALL ? " filtered" : "";
+  const empty = total === 0
+    ? { title: "You're all caught up", text: "Finished agent runs, routines, approvals, due tasks and upcoming events show up here." }
+    : status === "unread" && type === ALL
+      ? { title: "Nothing unread", text: "Everything here has been read. Switch to All to see it." }
+      : { title: "No notifications match these filters", text: "Change the filter to see the rest." };
+
+  return (
+    <div className="inbox" data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
+      <header className="trash-head">
+        <div className="trash-title">
+          <h1 className="t-heading">Notifications</h1>
+          <p className="t-meta" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>
+        </div>
+        <div className="actions">
+          <BasedMenu label="Clear" align="end" items={[
+            { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
+            { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
+          ]} />
+          <BasedIconButton label="Notification settings" icon={<Icon name="settings" />} onClick={() => setSettings(true)} testID="notifications-settings" />
+        </div>
+      </header>
+      <div className="inbox-bar">
+        <BasedSwitcher label="Show" value={status} onChange={(v) => setStatus(v === "unread" ? "unread" : "all")} items={[...STATUS]} />
+        <BasedPicker label="Type" options={TYPES} value={type} onChange={setType} defaultValue={ALL} testID="notifications-type" />
+      </div>
+      <div className="inbox-panes">
+        {rows.length === 0 ? (
+          <div className="inbox-empty" data-testid="notifications-empty">
+            <span className="tile"><Icon name="check" /></span>
+            <strong>{snap ? empty.title : "Loading…"}</strong>
+            {snap ? <p className="t-desc">{empty.text}</p> : null}
+          </div>
+        ) : (
+          <>
+            <ul className="inbox-list" role="listbox" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list">
+              {lines.map((line) => line.kind === "divider" ? (
+                <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
+              ) : (
+                <Row key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} expanded={expanded.has(line.row.key)}
+                  onSelect={() => setSelected(line.row.key)} onOpen={() => open(line.row)} onDone={() => done(line.row)}
+                  onToggle={() => setExpanded((x) => { const n = new Set(x); if (n.has(line.row.key)) n.delete(line.row.key); else n.add(line.row.key); return n; })} />
+              ))}
+            </ul>
+            <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
+              {current ? <Preview row={current} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
+                <div className="inbox-empty">
+                  <strong>No notification selected</strong>
+                  <p className="t-desc">Pick a notification to see it here.</p>
+                  <p className="inbox-hints t-meta"><BasedKeys keys="J" /><BasedKeys keys="K" /> move <BasedKeys keys="E" /> done <BasedKeys keys="↵" /> open</p>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+      <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
+      {settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
+    </div>
+  );
+}
+
+function Row({ row, now, selected, expanded, onSelect, onOpen, onDone, onToggle }: { row: InboxRow; now: number; selected: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
+  const h = row.head;
+  const more = row.items.length - 1;
+  return (
+    <li id={`inbox-row-${row.key}`} role="option" aria-selected={selected} aria-label={rowSummary(row)} className="inbox-row" data-key={row.key} data-unread={row.unseen ? "" : undefined} data-kind={h.kind}
+      onClick={onSelect} onDoubleClick={onOpen}>
+      <span className="inbox-dot" aria-hidden="true" />
+      <span className="tile"><Icon name={categoryIcon(h.category)} /></span>
+      <span className="inbox-text">
+        <span className="inbox-line1">
+          <span className="inbox-title">{h.title}</span>
+          <span className="t-meta inbox-time">{shortAge(row.atMs, now)}</span>
+          <span className="inbox-row-actions" onClick={(e) => e.stopPropagation()}>
+            <BasedIconButton label="Mark done" tooltip="Mark done (E)" icon={<Icon name="check" />} onClick={onDone} />
+          </span>
+        </span>
+        {h.subject ? <span className="inbox-subject">{h.subject}</span> : null}
+        {h.body ? <span className="t-desc inbox-body">{h.body}</span> : null}
+        {more > 0 ? (
+          <span className="inbox-stack" onClick={(e) => e.stopPropagation()}>
+            <BasedButton label={expanded ? "Hide" : `${more} more`} variant="ghost" ariaLabel={expanded ? "Hide earlier notifications" : `Show ${more} earlier ${more === 1 ? "notification" : "notifications"}`} onClick={onToggle} />
+          </span>
+        ) : null}
+        {expanded ? row.items.slice(1).map((i) => (
+          <span key={i.id} className="inbox-earlier">
+            <span className="inbox-line1"><span className="inbox-subject">{i.title}</span><span className="t-meta inbox-time">{shortAge(i.atMs, now)}</span></span>
+            {i.body ? <span className="t-desc inbox-body">{i.body}</span> : null}
+          </span>
+        )) : null}
+      </span>
+    </li>
+  );
+}
+
+function Preview({ row, onBack, onOpen, onDone }: { row: InboxRow; onBack: () => void; onOpen: () => void; onDone: () => void }) {
+  const h = row.head;
+  const canOpen = targetRoute(h.target) !== undefined;
+  return (
+    <article className="inbox-detail" data-testid="notifications-detail">
+      <div className="inbox-back"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onBack} /></div>
+      <header className="inbox-detail-head">
+        <span className="inbox-detail-meta"><BasedToken label={kindLabel(h.kind)} /><span className="t-meta">{full(row.atMs)}</span></span>
+        <h2 className="t-heading">{h.subject ?? h.title}</h2>
+        {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
+      </header>
+      {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
+      <div className="inbox-detail-actions">
+        {canOpen ? <BasedButton label={targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}
+        <BasedButton label="Mark done" onClick={onDone} />
+      </div>
+      {row.items.length > 1 ? (
+        <section className="inbox-detail-earlier" aria-label="Earlier">
+          <h3 className="t-meta">Earlier</h3>
+          <ul className="group">
+            {row.items.slice(1).map((i) => (
+              <li key={i.id} className="row">
+                <span className="grow inbox-text"><strong>{i.title}</strong>{i.body ? <span className="t-desc">{i.body}</span> : null}</span>
+                <span className="t-meta">{full(i.atMs)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </article>
+  );
+}
+
+function Settings({ client, muted, onClose }: { client: StoreClient; muted: readonly InboxCategory[]; onClose: () => void }) {
+  const alerts = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
+  const toggle = (id: InboxCategory, on: boolean) => void client.agents({ op: "inboxMute", categories: on ? muted.filter((m) => m !== id) : [...muted, id] }).catch(() => undefined);
+  const blocked = desktopAlerts.blocked();
+  return (
+    <BasedDialog open onClose={onClose} title="Notification settings" subtitle="Choose what shows up here. What you turn off creates no notification at all." testID="notifications-settings-dialog"
+      actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
+      <fieldset className="team-members">
+        <legend className="t-meta">Notify me about</legend>
+        <BasedCheck label="Approvals and questions" description="An agent waits for your answer" checked={!muted.includes("approvals")} onChange={(v) => toggle("approvals", v)} />
+        <BasedCheck label="Agents" description="A task finished or failed, or an agent pings you" checked={!muted.includes("agents")} onChange={(v) => toggle("agents", v)} />
+        <BasedCheck label="Routines" description="A routine ran" checked={!muted.includes("routines")} onChange={(v) => toggle("routines", v)} />
+        <BasedCheck label="Due tasks" description="A row in a database is due today or overdue" checked={!muted.includes("tasks")} onChange={(v) => toggle("tasks", v)} />
+        <BasedCheck label="Calendar" description="An event starts within 15 minutes" checked={!muted.includes("calendar")} onChange={(v) => toggle("calendar", v)} />
+      </fieldset>
+      <fieldset className="team-members">
+        <legend className="t-meta">On this device</legend>
+        <BasedCheck label="Desktop notifications" description={!desktopAlerts.supported() ? "Not available here" : blocked ? "Blocked in the system settings for Based" : "While Based is in the background"} checked={alerts} disabled={!desktopAlerts.supported() || blocked} onChange={(v) => void desktopAlerts.set(v)} />
+      </fieldset>
+    </BasedDialog>
+  );
+}

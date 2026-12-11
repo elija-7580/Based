@@ -44,6 +44,7 @@ import type { History, PaneHistory, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
+import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
 import { fallbackHomePage, homeStaysEmpty, homeTarget, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
@@ -66,8 +67,11 @@ const CallsScreen = lazy(() => import("./calls/CallsScreen.js").then((m) => ({ d
 const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ default: m.CallScreen })));
 const CustomersScreen = lazy(() => import("./customers/CustomersScreen.js").then((m) => ({ default: m.CustomersScreen })));
 const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
+const MailScreen = lazy(() => import("./mail/MailScreen.js").then((m) => ({ default: m.MailScreen })));
 const ConnectionsScreen = lazy(() => import("./connections/ConnectionsScreen.js").then((m) => ({ default: m.ConnectionsScreen })));
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
+const NotificationsScreen = lazy(() => import("./inbox/NotificationsScreen.js").then((m) => ({ default: m.NotificationsScreen })));
+const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({ default: m.ForYouScreen })));
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
@@ -87,7 +91,7 @@ function isTextTarget(t: EventTarget | null): boolean {
   return false;
 }
 
-const isAiRoute = (route: Route) => route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project";
+const isAiRoute = (route: Route) => route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project" || route.name === "foryou";
 
 export function App({ client, history }: { client: StoreClient; history: History }) {
   const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
@@ -132,6 +136,29 @@ export function App({ client, history }: { client: StoreClient; history: History
     });
     return () => { gone = true; stop?.(); };
   }, [state.ready, client, ai]);
+  // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist – auch ohne AI
+  // (fällige Zeilen, Termine). Neues meldet sich als Desktop-Hinweis, wenn eingeschaltet und Based im Hintergrund ist.
+  const inboxOn = commandVisible("notifications");
+  useEffect(() => {
+    if (!state.ready || !inboxOn) return;
+    let stop: (() => void) | undefined, gone = false;
+    void client.agentSnapshot().catch(() => undefined);
+    void import("./inbox/ticker.js").then(({ inboxTicker }) => {
+      if (gone) return;
+      const t = inboxTicker(client);
+      t.start();
+      stop = () => t.stop();
+    });
+    return () => { gone = true; stop?.(); };
+  }, [state.ready, client, inboxOn]);
+  const knownNotifications = useRef<Set<string> | undefined>(undefined);
+  useEffect(() => {
+    const list = state.agents?.notifications;
+    if (!list) return;
+    const { known, fresh } = newUnseen(knownNotifications.current, list);
+    knownNotifications.current = known;
+    if (fresh.length) showDesktopAlerts(fresh, () => navigate({ name: "notifications" }));
+  }, [state.agents?.notifications]);
   useEffect(() => {
     if (route.name === "page") recentPages.touch(route.id);
     welcomeTour.close();
@@ -447,6 +474,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <TasksScreen client={client} state={state} />;
   } else if (route.name === "team") {
     screen = <TeamScreen client={client} state={state} onNavigate={navigate} />;
+  } else if (route.name === "mail") {
+    screen = <MailScreen onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
     screen = <CalendarScreen onNavigate={navigate} />;
   } else if (route.name === "calls") {
@@ -459,6 +488,10 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "connections") {
     screen = <ConnectionsScreen client={client} />;
+  } else if (route.name === "notifications") {
+    screen = <NotificationsScreen client={client} state={state} onNavigate={navigate} />;
+  } else if (route.name === "foryou") {
+    screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -528,7 +561,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "calls" || id === "customers" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

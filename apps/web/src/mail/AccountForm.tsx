@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Mail-Konto verbinden oder ändern: der Inhalt des Dialogs „Add email account“ (Mail-Bereich und, sobald es sie gibt,
+// die Seite „Connections“). Zuerst die Adresse; kennt Based den Anbieter, sind die Serverdaten gesetzt und bleiben
+// zugeklappt. Gmail und iCloud nehmen nur ein App-Passwort – das steht dann in einem Satz dabei, mit dem Link dorthin.
+// Geprüft wird die Anmeldung vom Server (`addAccount`); lehnt er ab, steht der Grund am betroffenen Feld.
+import { guessMailSettings, invalidAddresses, mailPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
+import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
+import { useState, type ReactNode } from "react";
+import { errorField, mailStore } from "./store.js";
+
+export interface AccountFormProps {
+  /** Vorhandenes Konto ändern (Passwort dann nur, wenn es sich geändert hat). */
+  account?: MailAccount | undefined;
+  onDone: (message?: string) => void;
+  onCancel?: (() => void) | undefined;
+  /** Weitere Knöpfe links in der Aktionszeile (z. B. „Remove account“ im Mail-Bereich). */
+  extraActions?: ReactNode;
+}
+
+type FieldName = "email" | "user" | "password" | "imap" | "smtp" | "form";
+interface ServerText { host: string; port: string; secure: boolean }
+
+const toText = (s: MailServerSettings): ServerText => ({ host: s.host, port: String(s.port), secure: s.secure });
+const SECURITY = [{ id: "tls", label: "TLS" }, { id: "starttls", label: "STARTTLS" }] as const;
+const validEmail = (v: string) => invalidAddresses(v).length === 0 && parseAddressList(v).length === 1;
+
+/** Serverdaten aus dem Formular; `undefined` mit dem Grund, wenn etwas fehlt. */
+function readServer(s: ServerText, what: string): { value?: MailServerSettings; problem?: string } {
+  const host = s.host.trim();
+  const port = Number(s.port);
+  if (!host) return { problem: `Enter the ${what} server.` };
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { problem: `Enter the ${what} port as a number, for example ${what === "IMAP" ? "993" : "465"}.` };
+  return { value: { host, port, secure: s.secure } };
+}
+
+export function AccountForm({ account, onDone, onCancel, extraActions }: AccountFormProps) {
+  const editing = !!account;
+  const [email, setEmail] = useState(account?.email ?? "");
+  const [password, setPassword] = useState("");
+  const [senderName, setSenderName] = useState(account?.senderName ?? "");
+  const [user, setUser] = useState(account && account.user !== account.email ? account.user : "");
+  const [imap, setImap] = useState<ServerText>(account ? toText(account.imap) : { host: "", port: "993", secure: true });
+  const [smtp, setSmtp] = useState<ServerText>(account ? toText(account.smtp) : { host: "", port: "465", secure: true });
+  /** Schritt 2 (Passwort, Serverdaten) ist sichtbar. */
+  const [step, setStep] = useState<1 | 2>(editing ? 2 : 1);
+  const [preset, setPreset] = useState<MailPreset | undefined>(() => (account ? mailPreset(account.email) : undefined));
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Für welche Adresse die Serverdaten zuletzt vorbelegt wurden – eigene Eingaben überschreibt nur eine neue Adresse. */
+  const [filledFor, setFilledFor] = useState(account?.email ?? "");
+  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
+  const [busy, setBusy] = useState(false);
+
+  /** Adresse steht: Anbieter nachschlagen und die Serverdaten vorbelegen. */
+  const applyEmail = (): boolean => {
+    const value = email.trim();
+    if (!validEmail(value)) {
+      setErrors({ email: value ? "That does not look like an email address." : "Enter your email address." });
+      return false;
+    }
+    setErrors({});
+    if (value !== filledFor) {
+      const p = mailPreset(value);
+      const guess = guessMailSettings(value);
+      setPreset(p);
+      setImap(toText(guess.imap));
+      setSmtp(toText(guess.smtp));
+      setFilledFor(value);
+      // Bekannter Anbieter mit festen Serverdaten: zugeklappt. Sonst offen, damit man die Vermutung sieht und ändert.
+      setSettingsOpen(!(p?.imap && p.smtp));
+    }
+    setStep(2);
+    return true;
+  };
+
+  const submit = async () => {
+    if (busy) return;
+    if (step === 1) { applyEmail(); return; }
+    if (!editing && !applyEmail()) return;
+    const i = readServer(imap, "IMAP");
+    const s = readServer(smtp, "SMTP");
+    const next: Partial<Record<FieldName, string>> = {};
+    if (!editing && !password) next.password = preset?.appPassword ? "Enter the app password." : "Enter the password.";
+    if (i.problem) next.imap = i.problem;
+    if (s.problem) next.smtp = s.problem;
+    if (Object.keys(next).length || !i.value || !s.value) {
+      setErrors(next);
+      if (next.imap || next.smtp) setSettingsOpen(true);
+      return;
+    }
+    setBusy(true);
+    setErrors({});
+    try {
+      if (account) {
+        const patch: MailAccountPatch = { senderName: senderName.trim() || undefined, user: user.trim() || account.email, imap: i.value, smtp: s.value, ...(password ? { password } : {}) };
+        await mailStore().updateAccount(account.id, patch);
+        onDone(`Saved ${account.name}.`);
+      } else {
+        const input: MailAccountInput = { email: email.trim(), password, imap: i.value, smtp: s.value, ...(senderName.trim() ? { senderName: senderName.trim() } : {}), ...(user.trim() ? { user: user.trim() } : {}) };
+        const added = await mailStore().addAccount(input);
+        onDone(`Connected ${added.email}.`);
+      }
+    } catch (e) {
+      const field: FieldName = errorField(e) ?? "form";
+      setErrors({ [field]: e instanceof Error ? e.message : String(e) });
+      if (field === "imap" || field === "smtp" || field === "user") setSettingsOpen(true);
+      setBusy(false);
+    }
+  };
+
+  const err = (f: FieldName) => (errors[f] ? { error: errors[f] } : {});
+  const server = (label: "IMAP" | "SMTP", value: ServerText, set: (v: ServerText) => void, field: "imap" | "smtp") => (
+    <div className="mail-form-server" role="group" aria-label={`${label} server`}>
+      <BasedField label={`${label} server`} value={value.host} onChange={(host) => set({ ...value, host })} placeholder={label === "IMAP" ? "imap.example.com" : "smtp.example.com"} autoComplete="off" disabled={busy} {...err(field)} onEnter={() => void submit()} />
+      <BasedField label="Port" value={value.port} onChange={(port) => set({ ...value, port })} inputMode="numeric" autoComplete="off" disabled={busy} onEnter={() => void submit()} />
+      <BasedPicker label="Security" options={SECURITY} value={value.secure ? "tls" : "starttls"} onChange={(v) => set({ ...value, secure: v === "tls" })} />
+    </div>
+  );
+
+  return (
+    <div className="mail-form" data-testid="mail-account-form">
+      <div className="mail-form-fields">
+      {account?.state === "reconnect" ? <p className="mail-form-alert" role="alert">{account.stateText ?? "This account cannot connect."} Check the password and the server settings.</p> : null}
+      {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu. */}
+      <div onBlur={() => { if (!editing && step === 2 && validEmail(email.trim())) applyEmail(); }}>
+        <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); if (errors.email) setErrors({}); }} placeholder="you@example.com" autoComplete="email" autoFocus={!editing} disabled={editing || busy} {...err("email")} onEnter={() => void submit()} />
+      </div>
+      {step === 2 ? (
+        <>
+          {preset ? (
+            <p className="t-desc mail-form-note" data-testid="mail-preset-note">
+              {preset.appPassword && !/app(?:lication)?[- ](?:specific )?password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password. ` : null}
+              {preset.note ? `${preset.note} ` : null}
+              {preset.appPassword ? <a href={preset.appPassword.url} target="_blank" rel="noreferrer noopener">{preset.appPassword.label}</a> : null}
+              {!preset.appPassword && !preset.note ? `Server settings for ${preset.provider} are filled in.` : null}
+            </p>
+          ) : null}
+          <BasedField label={preset?.appPassword ? "App password" : "Password"} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
+            {...(editing ? { hint: "Leave empty to keep the current password." } : { hint: "Stored on your Based server only." })} {...err("password")} onEnter={() => void submit()} />
+          <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Optional" hint="Shown as the sender of your mail." autoComplete="name" disabled={busy} onEnter={() => void submit()} />
+          <div className="mail-form-toggle">
+            <BasedButton label={settingsOpen ? "Hide server settings" : "Server settings"} variant="ghost" onClick={() => setSettingsOpen(!settingsOpen)} />
+            {!settingsOpen ? <span className="t-desc mail-form-summary">{imap.host || "No IMAP server yet"}</span> : null}
+          </div>
+          {settingsOpen ? (
+            <div className="mail-form-settings" data-testid="mail-server-settings">
+              <BasedField label="User name" value={user} onChange={setUser} placeholder={email.trim() || "Same as the email address"} hint="Only if it differs from the email address." autoComplete="off" disabled={busy} {...err("user")} onEnter={() => void submit()} />
+              {server("IMAP", imap, setImap, "imap")}
+              {server("SMTP", smtp, setSmtp, "smtp")}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      {errors.form ? <p className="mail-form-alert" role="alert">{errors.form}</p> : null}
+      </div>
+      <div className="mail-form-actions">
+        <span className="mail-form-extra">{extraActions}</span>
+        {onCancel ? <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onCancel} /> : null}
+        <BasedButton label={step === 1 ? "Continue" : editing ? (busy ? "Saving…" : "Save") : busy ? "Connecting…" : "Connect"} variant="primary" busy={busy} onClick={() => void submit()} />
+      </div>
+    </div>
+  );
+}

@@ -75,7 +75,10 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.tasks", label: "Tasks", keys: "G T", scope: "global", group: GO, ai: true },
   { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
+  { id: "go.foryou", label: "For you", keys: "G F", scope: "global", group: GO, ai: true },
+  { id: "go.notifications", label: "Notifications", keys: "G N", scope: "global", group: GO },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
+  { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
   { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
   { id: "go.calls", label: "Calls", keys: "G P", scope: "global", group: GO },
@@ -174,6 +177,20 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "table.down", label: "Cell below", keys: "Enter", scope: "table", group: "Simple table", hud: true },
   { id: "table.leave", label: "Select the table", keys: "Escape", scope: "table", group: "Simple table", hud: true },
 
+  // MARK: Mail (apps/web/src/mail/MailScreen.tsx)
+  { id: "mail.move", label: "Next or previous conversation", keys: "J / K", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.open", label: "Open the conversation", keys: "Enter / O", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.archive", label: "Archive", keys: "E", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.flag", label: "Flag", keys: "L", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.reply", label: "Reply, reply all, forward", keys: "R / A / F", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.compose", label: "New message", keys: "C", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.search", label: "Search mail", keys: "/", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.back", label: "Back to the list", keys: "Escape", scope: "area", area: "Mail", group: "Mail" },
+
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
@@ -185,6 +202,15 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
+  // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
+  { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.all", label: "Show all", keys: "1", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.unread", label: "Show unread", keys: "2", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "foryou.dismiss", label: "Dismiss", keys: "D", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */

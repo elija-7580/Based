@@ -4,8 +4,8 @@
 import { commandVisible } from "./beta.js";
 import type { Route } from "./router.js";
 
-const GATED = new Set<Route["name"]>(["graph", "meetings", "coding", "calendar", "calls", "call", "customers", "customer", "connections"]);
-const AI_ROUTES = new Set<Route["name"]>(["chat", "tasks", "team", "coding", "agent", "project"]);
+const GATED = new Set<Route["name"]>(["graph", "meetings", "coding", "calendar", "calls", "call", "customers", "customer", "connections", "mail", "foryou", "notifications"]);
+const AI_ROUTES = new Set<Route["name"]>(["chat", "tasks", "team", "coding", "agent", "project", "foryou"]);
 
 /** Ist diese Ansicht hier ausgeblendet? Dann führt die Shell auf Home (nicht in die Library). */
 export function hiddenRoute(r: Route, ai: boolean, visible: (id: string) => boolean = commandVisible): boolean {

@@ -8,13 +8,13 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
 import { VirtualList } from "@based/ui";
+import { BasedEmpty } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
@@ -266,11 +266,11 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
           <p role="alert" className="dialog-error lib-empty">Couldn't load the library: {failed}</p>
         ) : items !== undefined && rows.length === 0 ? (
           <div className="lib-empty">
-            <EmptyState
-              isCompact
+            <BasedEmpty
+              icon={<Icon name={total === 0 ? "library" : "search"} />}
               title={total === 0 ? "Nothing here yet" : "Nothing matches"}
               description={total === 0 ? "Pages, databases and rows you create show up here." : "Try a different search or clear the filters."}
-              {...(filtered && total > 0 ? { actions: <Button label="Clear search and filters" onClick={() => { setText(""); clearFilters(); }} /> } : {})}
+              {...(filtered && total > 0 ? { action: { label: "Clear search and filters", onClick: () => { setText(""); clearFilters(); } } } : {})}
             />
           </div>
         ) : (

@@ -3,6 +3,7 @@
 // weiße Pille. Seiten: auf-/zuklappen, neue Seite, umbenennen, Favorit, Papierkorb, Ziehen zum Umsortieren.
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
+import { unreadCount, unreadLabel } from "@based/brain/inbox";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import "./teamspaces.css";
 import markLight from "../../../../docs/design/logo/based-mark-small.svg?url";
@@ -33,7 +34,7 @@ import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
-const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search"]);
+const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell"]);
 const PRIVATE = "private";
 const DRAG_TYPE = "application/x-based-page";
 const NAV_DRAG_TYPE = "application/x-based-nav";
@@ -133,6 +134,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const onOpenPage: Props["onOpenPage"] = (...a) => { setPinned(false); return openPage(...a); };
   const onHome: Props["onHome"] = goHome ? () => { setPinned(false); goHome(); } : undefined;
   const folded = hidden || narrow;
+  // Elija 11.12.2026 (Aufbau wie Macro): ⌘\ blendet nur die Leiste des Bereichs aus, die Icon-Leiste bleibt stehen.
+  // Im schmalen Fenster klappt weiter alles ein.
+  const railOnly = hidden && !narrow;
   const floating = folded && (peek || pinned);
   const narrowRef = useRef(narrow);
   narrowRef.current = narrow;
@@ -152,7 +156,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     return () => { document.removeEventListener("pointerdown", onDown, true); document.removeEventListener("keydown", onEsc); };
   }, [pinned]);
   const drag = useRef<{ x: number; w: number } | undefined>(undefined);
-  useEffect(() => applySidebar(width, folded), [width, folded]);
+  useEffect(() => applySidebar(width, narrow ? true : hidden ? "rail" : false), [width, narrow, hidden]);
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!isSidebarToggle(e)) return;
@@ -430,12 +434,15 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     sidebarNavPrefs.set(next);
     return next;
   });
-  type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; go: () => void };
+  type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; /** Was die Zahl zählt, für Screenreader („3 unread“); Standard: Seiten. */ badgeLabel?: string; go: () => void };
+  // Ungelesene Zeilen im Eingang: die Zahl an „Notifications“ (Stand kommt mit dem agents-Ereignis).
+  const unread = useMemo(() => unreadCount(state.agents?.notifications ?? []), [state.agents?.notifications]);
   const entries: Record<NavID, NavEntry> = {
     search: { id: "search", name: "Search", icon: "search", active: false, key: keyLabel("k"), go: onQuickFind },
     home: { id: "home", name: "Home", icon: "home", cut: "homeDoor", active: route.name === "home" || (homePage !== undefined && route.name === "page" && route.id === homePage), go: onHome ?? (() => onNavigate({ name: "home" })) },
     chat: { id: "chat", name: "Chat", icon: "chat", active: route.name === "chat", key: keyLabel("j"), go: () => onNavigate({ name: "chat" }) },
     tasks: { id: "tasks", name: "Tasks", icon: "tasks", active: route.name === "tasks", go: () => onNavigate({ name: "tasks" }) },
+    mail: { id: "mail", name: "Mail", icon: "mail", active: route.name === "mail", go: () => onNavigate({ name: "mail" }) },
     calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
     calls: { id: "calls", name: "Calls", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "calls" }) },
     customers: { id: "customers", name: "Customers", icon: "buildings", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
@@ -446,6 +453,8 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
     trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
+    foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
+    notifications: { id: "notifications", name: "Notifications", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const layout = navLayout(navPrefs, { advanced, ai });
   const onNavMenu = (id: NavID) => (e: React.MouseEvent) => {
@@ -507,7 +516,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const dropClass = (id: NavID) => (navDrop?.id === id ? ` nav-drop-${navDrop.side}` : "");
   // Ein Knopf der Icon-Leiste: nur das Icon, der Name steht im Tooltip und für Screenreader im Label.
   const railButton = (n: NavEntry, list: "top" | "footer") => (
-    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badge} pages` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}>
       <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} />
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
@@ -540,25 +549,33 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   );
   const menuSection = menu ? outline?.nodes[menu.id]?.section : undefined;
 
+  // „Show sidebar“: im schmalen Fenster oben links über der Seite, sonst (⌘\) oben in der Icon-Leiste. Überfahren
+  // zeigt die Leiste schwebend, ein Klick stellt sie wieder hin (schmal: hält sie offen).
+  const showButton = (className: string) => (
+    <button type="button" className={className} aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
+      aria-expanded={narrow ? pinned : undefined}
+      onMouseEnter={peekOpen} onMouseLeave={peekClose} onClick={() => {
+        if (narrow) { setPinned((p) => !p); return; }
+        sidebarSize.setHidden(false);
+        setHidden(false);
+      }}>
+      <Icon name="sidebar" size={18} />
+    </button>
+  );
   return (
     <>
-    {folded ? (
+    {narrow ? (
       <>
         <div className="sidebar-peek-zone" aria-hidden="true" data-testid="sidebar-peek-zone" onMouseEnter={peekOpen} onMouseLeave={peekClose} />
-        <button type="button" className="sidebar-show icon-btn ghost" aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
-          aria-expanded={narrow ? pinned : undefined}
-          onMouseEnter={peekOpen} onMouseLeave={peekClose} onClick={() => {
-            if (narrow) { setPinned((p) => !p); return; }
-            sidebarSize.setHidden(false);
-            setHidden(false);
-          }}>
-          <Icon name="sidebar" size={18} />
-        </button>
+        {showButton("sidebar-show icon-btn ghost")}
       </>
     ) : null}
-    <nav className={"sidebar" + (floating ? " peek" : "")} aria-label="Workspace" hidden={folded && !floating} data-picked={picked.size || undefined}
-      onMouseEnter={folded ? peekOpen : undefined} onMouseLeave={folded ? peekClose : undefined}>
+    <nav className={"sidebar" + (narrow && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={narrow && !floating} data-picked={picked.size || undefined}
+      onMouseEnter={narrow ? peekOpen : undefined} onMouseLeave={narrow ? peekClose : undefined}>
       <div className="rail" data-testid="rail">
+        {railOnly ? (
+          showButton("icon-btn ghost rail-btn rail-show")
+        ) : null}
         <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title={`Create (${keyLabel("n")})`} data-testid="rail-create" onClick={onCreate}>
           <Icon name="plus" />
         </button>
@@ -566,7 +583,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         <span className="rail-gap" aria-hidden="true" />
         <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div>
       </div>
-      <div className="sidebar-view">
+      <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
       <div className="brand">
         <img className="on-light" src={markLight} alt="" />
         <img className="on-dark" src={markDark} alt="" />

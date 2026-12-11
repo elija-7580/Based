@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Mail: der echte Transport – IMAP mit imapflow (MIT), SMTP mit nodemailer (MIT-0). Immer verschlüsselt: `secure`
+// heißt TLS von Anfang an, sonst ist STARTTLS Pflicht (ohne bricht die Verbindung ab, statt im Klartext zu reden).
+// Alles hat eine Zeitgrenze. Je Konto zwei IMAP-Verbindungen: eine für Befehle, eine, die im Posteingang wartet (IDLE).
+// Die Bibliotheken schreiben nichts ins Protokoll (`logger: false`) – dort stünden Adressen und Betreffs.
+import type { ConnectionOptions } from "node:tls";
+import { TextDecoder } from "node:util";
+import { ImapFlow, type FetchMessageObject, type MessageAddressObject, type MessageStructureObject } from "imapflow";
+import { createTransport } from "nodemailer";
+import { messageIds } from "./message.js";
+import { MailTransportError, type MailCredentials, type MailFailure, type MailSession, type MailTransport, type OutgoingMail, type RemoteAddress, type RemoteEnvelope, type RemoteFolder, type RemoteFolderStatus } from "./transport.js";
+
+export interface ImapSmtpOptions {
+  /** Zusätzliche TLS-Angaben (Tests: eigene Zertifikate). Standard: Zertifikate werden geprüft, mindestens TLS 1.2. */
+  tls?: ConnectionOptions | undefined;
+  /** Zeitgrenze für Verbindungsaufbau und Begrüßung (Standard 15 s). */
+  connectTimeoutMs?: number | undefined;
+  /** Zeitgrenze ohne Antwort auf einen Befehl (Standard 60 s). */
+  commandTimeoutMs?: number | undefined;
+  /** Größte Nachricht, die ganz geholt wird (Standard 25 MiB). */
+  maxMessageBytes?: number | undefined;
+}
+
+const PREVIEW_BYTES = 2048;
+
+const TLS_CODES = /^(ERR_SSL_|ERR_TLS_|CERT_|DEPTH_ZERO_|UNABLE_TO_|SELF_SIGNED_|EPROTO$|ETLS$|HOSTNAME_MISMATCH|ERR_OSSL_)/;
+
+/** Fehler von imapflow, nodemailer oder Node einordnen. Die Meldung des Fehlers wird nicht übernommen (kann Adressen enthalten). */
+export function classifyError(e: unknown, side: "imap" | "smtp"): MailTransportError {
+  if (e instanceof MailTransportError) return e;
+  const err = (e ?? {}) as { code?: unknown; message?: unknown; authenticationFailed?: unknown; serverResponseCode?: unknown; responseCode?: unknown; cause?: unknown; command?: unknown };
+  const code = typeof err.code === "string" ? err.code : "";
+  const message = typeof err.message === "string" ? err.message : "";
+  const inner = err.cause && typeof err.cause === "object" ? String((err.cause as { code?: unknown }).code ?? "") : "";
+  let kind: MailFailure = "other";
+  if (err.authenticationFailed === true || code === "EAUTH" || err.serverResponseCode === "AUTHENTICATIONFAILED" || err.responseCode === 535 || err.responseCode === 534) kind = "auth";
+  else if (code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "EDNS" || inner === "ENOTFOUND") kind = "host";
+  else if (code === "ECONNREFUSED" || inner === "ECONNREFUSED" || /ECONNREFUSED/.test(message)) kind = "refused";
+  else if (TLS_CODES.test(code) || TLS_CODES.test(inner) || /STARTTLS|certificate|wrong version number|self.signed|SSL routines/i.test(message)) kind = "tls";
+  else if (code === "ETIMEDOUT" || code === "CONNECT_TIMEOUT" || code === "GREETING_TIMEOUT" || code === "UPGRADE_TIMEOUT" || code === "ETIMEOUT" || /timed? ?out/i.test(message)) kind = "timeout";
+  else if (code === "ECONNRESET" || code === "EPIPE" || code === "EHOSTUNREACH" || code === "ENETUNREACH" || code === "ECONNECTION" || code === "ESOCKET" || code === "NoConnection" || code === "EConnectionClosed" || code === "StateLogout" || code === "ClosedAfterConnectText" || code === "ClosedAfterConnectTLS") kind = "network";
+  else if (side === "smtp" && (code === "EENVELOPE" || code === "EMESSAGE" || (typeof err.responseCode === "number" && err.responseCode >= 500))) kind = "rejected";
+  return new MailTransportError(kind, side);
+}
+
+const addressList = (list: readonly MessageAddressObject[] | undefined): RemoteAddress[] =>
+  (list ?? []).filter((a) => !!a.address).map((a) => (a.name ? { name: a.name, address: a.address! } : { address: a.address! }));
+
+const isAttachmentNode = (n: MessageStructureObject) => {
+  if (n.childNodes?.length) return false;
+  if (n.disposition?.toLowerCase() === "attachment") return true;
+  const named = !!(n.dispositionParameters?.filename || n.parameters?.name);
+  return named && !n.type.toLowerCase().startsWith("text/") && !(n.id && n.disposition?.toLowerCase() === "inline");
+};
+
+/** Im Aufbau der Nachricht: gibt es Anhänge, und welcher Teil ist der Text für die Vorschau? */
+export function inspectStructure(root: MessageStructureObject | undefined): { hasAttachments: boolean; text?: { part: string; html: boolean; encoding: string; charset: string } } {
+  let hasAttachments = false;
+  let plain: MessageStructureObject | undefined, html: MessageStructureObject | undefined;
+  const walk = (n: MessageStructureObject) => {
+    if (isAttachmentNode(n)) { hasAttachments = true; return; }
+    const type = n.type.toLowerCase();
+    if (type === "text/plain" && !plain) plain = n;
+    else if (type === "text/html" && !html) html = n;
+    for (const c of n.childNodes ?? []) walk(c);
+  };
+  if (root) walk(root);
+  const chosen = plain ?? html;
+  if (!chosen) return { hasAttachments };
+  return { hasAttachments, text: { part: chosen.part ?? "1", html: chosen === html && !plain, encoding: (chosen.encoding ?? "7bit").toLowerCase(), charset: (chosen.parameters?.charset ?? "utf-8").toLowerCase() } };
+}
+
+/** Den Anfang eines Textteils lesbar machen (er ist mitten im Zeichenstrom abgeschnitten). */
+export function decodePreview(bytes: Buffer, encoding: string, charset: string): string {
+  let raw: Buffer = bytes;
+  if (encoding === "base64") {
+    const clean = bytes.toString("latin1").replace(/[^A-Za-z0-9+/]/g, "");
+    raw = Buffer.from(clean.slice(0, clean.length - (clean.length % 4)), "base64");
+  } else if (encoding === "quoted-printable") {
+    const text = bytes.toString("latin1").replace(/=\r?\n/g, "").replace(/=[0-9A-F]?$/i, "");
+    raw = Buffer.from(text.replace(/=([0-9A-F]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16))), "latin1");
+  }
+  let decoder: TextDecoder;
+  try { decoder = new TextDecoder(charset === "us-ascii" || charset === "ascii" ? "utf-8" : charset); } catch { decoder = new TextDecoder("utf-8"); }
+  return decoder.decode(raw).replace(/�+$/, "");
+}
+
+function envelopeOf(m: FetchMessageObject): RemoteEnvelope {
+  const env = m.envelope ?? {};
+  const structure = inspectStructure(m.bodyStructure);
+  const stamp = (v: Date | string | undefined) => { const t = v instanceof Date ? v.getTime() : v ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : undefined; };
+  return {
+    uid: m.uid,
+    flags: [...(m.flags ?? [])],
+    date: stamp(env.date) ?? stamp(m.internalDate) ?? 0,
+    subject: env.subject ?? "",
+    from: addressList(env.from)[0],
+    to: addressList(env.to),
+    cc: addressList(env.cc),
+    messageId: messageIds(env.messageId)[0] ?? (env.messageId ? `<${env.messageId.trim()}>` : undefined),
+    inReplyTo: messageIds(env.inReplyTo)[0],
+    references: messageIds(m.headers?.toString("latin1").replace(/\r?\n[ \t]+/g, " ")),
+    serverThreadId: m.threadId || undefined,
+    hasAttachments: structure.hasAttachments,
+  };
+}
+
+class ImapSession implements MailSession {
+  private idler: ImapFlow | undefined;
+  private readonly closeListeners: (() => void)[] = [];
+  private closedByUs = false;
+  private dead = false;
+
+  /** Pause, bevor nach einem Abbruch der wartenden Verbindung neu gewartet wird. */
+  private readonly rearmMs = 30_000;
+
+  constructor(private readonly client: ImapFlow, private readonly make: (idle: boolean) => ImapFlow, private readonly maxMessageBytes: number) {
+    client.on("error", () => undefined);
+    client.on("close", () => this.dropped());
+  }
+
+  private dropped() {
+    if (this.dead) return;
+    this.dead = true;
+    if (!this.closedByUs) for (const l of this.closeListeners) { try { l(); } catch { /* weiter */ } }
+  }
+
+  onClose(listener: () => void) { this.closeListeners.push(listener); }
+
+  private async guard<T>(f: () => Promise<T>): Promise<T> {
+    try {
+      return await f();
+    } catch (e) {
+      throw classifyError(e, "imap");
+    }
+  }
+
+  private async inBox<T>(path: string, f: () => Promise<T>): Promise<T> {
+    return this.guard(async () => {
+      const lock = await this.client.getMailboxLock(path);
+      try { return await f(); } finally { lock.release(); }
+    });
+  }
+
+  listFolders(): Promise<RemoteFolder[]> {
+    return this.guard(async () => (await this.client.list()).map((f) => ({ path: f.path, name: f.name, specialUse: f.specialUse || undefined, flags: [...f.flags] })));
+  }
+
+  status(path: string): Promise<RemoteFolderStatus> {
+    return this.guard(async () => {
+      const s = await this.client.status(path, { messages: true, uidNext: true, uidValidity: true, unseen: true });
+      if (!s) throw new MailTransportError("other", "imap");
+      return { uidValidity: String(s.uidValidity ?? ""), uidNext: s.uidNext ?? 0, total: s.messages ?? 0, unread: s.unseen ?? 0 };
+    });
+  }
+
+  fetchEnvelopes(path: string, range: { newest: number } | { fromUid: number }): Promise<RemoteEnvelope[]> {
+    return this.inBox(path, async () => {
+      const box = this.client.mailbox;
+      const exists = box ? box.exists : 0;
+      if (exists === 0) return [];
+      const query = { uid: true, flags: true, envelope: true, internalDate: true, bodyStructure: true, threadId: true, headers: ["references"] };
+      const raw = "newest" in range
+        ? await this.client.fetchAll(`${Math.max(1, exists - range.newest + 1)}:*`, query)
+        : await this.client.fetchAll(`${range.fromUid}:*`, query, { uid: true });
+      const out = new Map<number, RemoteEnvelope>();
+      // Vorschau: je Nachricht der Anfang ihres Textteils; Nachrichten mit demselben Teil in einem Abruf.
+      const byPart = new Map<string, { uid: number; html: boolean; encoding: string; charset: string }[]>();
+      for (const m of raw) {
+        out.set(m.uid, envelopeOf(m));
+        const text = inspectStructure(m.bodyStructure).text;
+        if (!text) continue;
+        const list = byPart.get(text.part) ?? [];
+        list.push({ uid: m.uid, html: text.html, encoding: text.encoding, charset: text.charset });
+        byPart.set(text.part, list);
+      }
+      for (const [part, list] of byPart) {
+        const info = new Map(list.map((x) => [x.uid, x]));
+        for (let i = 0; i < list.length; i += 200) {
+          const uids = list.slice(i, i + 200).map((x) => x.uid);
+          const parts = await this.client.fetchAll(uids, { uid: true, bodyParts: [{ key: part, start: 0, maxLength: PREVIEW_BYTES }] }, { uid: true }).catch(() => [] as FetchMessageObject[]);
+          for (const p of parts) {
+            const bytes = p.bodyParts ? [...p.bodyParts.values()][0] : undefined;
+            const meta = info.get(p.uid), env = out.get(p.uid);
+            if (!bytes || !meta || !env) continue;
+            env.preview = { text: decodePreview(bytes, meta.encoding, meta.charset), html: meta.html };
+          }
+        }
+      }
+      return [...out.values()].sort((a, b) => a.uid - b.uid);
+    });
+  }
+
+  fetchFlags(path: string, fromUid: number): Promise<{ uid: number; flags: string[] }[]> {
+    return this.inBox(path, async () => {
+      if (!this.client.mailbox || this.client.mailbox.exists === 0) return [];
+      return (await this.client.fetchAll(`${fromUid}:*`, { uid: true, flags: true }, { uid: true })).map((m) => ({ uid: m.uid, flags: [...(m.flags ?? [])] }));
+    });
+  }
+
+  fetchSource(path: string, uid: number): Promise<Buffer | undefined> {
+    return this.inBox(path, async () => {
+      const m = await this.client.fetchOne(String(uid), { uid: true, source: { maxLength: this.maxMessageBytes } }, { uid: true });
+      return m && m.source ? m.source : undefined;
+    });
+  }
+
+  setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }): Promise<void> {
+    return this.inBox(path, async () => {
+      if (change.add?.length) await this.client.messageFlagsAdd([...uids], [...change.add], { uid: true });
+      if (change.remove?.length) await this.client.messageFlagsRemove([...uids], [...change.remove], { uid: true });
+    });
+  }
+
+  move(path: string, uids: readonly number[], destination: string): Promise<Map<number, number> | undefined> {
+    return this.inBox(path, async () => {
+      const r = await this.client.messageMove([...uids], destination, { uid: true });
+      if (!r) throw new MailTransportError("other", "imap");
+      return r.uidMap && r.uidMap.size > 0 ? r.uidMap : undefined;
+    });
+  }
+
+  append(path: string, raw: Buffer, flags: readonly string[]): Promise<{ uid?: number | undefined }> {
+    return this.guard(async () => {
+      const r = await this.client.append(path, raw, [...flags]);
+      if (!r) throw new MailTransportError("other", "imap");
+      return { uid: r.uid };
+    });
+  }
+
+  createFolder(path: string): Promise<void> {
+    return this.guard(async () => { await this.client.mailboxCreate(path); });
+  }
+
+  async watch(path: string, onChange: () => void): Promise<() => void> {
+    // Eigene Verbindung: sie bleibt im Ordner und im IDLE, während die andere Befehle ausführt.
+    let active = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const arm = async (): Promise<void> => {
+      const idler = this.make(true);
+      idler.on("error", () => undefined);
+      try {
+        await idler.connect();
+        await idler.mailboxOpen(path, { readOnly: true });
+      } catch {
+        // Ohne zweite Verbindung (Grenze des Anbieters) bleibt das regelmäßige Nachfragen des Dienstes.
+        try { idler.close(); } catch { /* schon zu */ }
+        return;
+      }
+      if (!active || this.dead || this.closedByUs) { void end(idler); return; }
+      this.idler = idler;
+      idler.on("exists", onChange);
+      idler.on("expunge", onChange);
+      idler.on("flags", onChange);
+      // Fällt nur die wartende Verbindung weg, bleibt die Sitzung: einmal nachsehen lassen und später neu warten.
+      idler.on("close", () => {
+        if (this.idler !== idler) return;
+        this.idler = undefined;
+        if (!active || this.dead || this.closedByUs) return;
+        onChange();
+        again = setTimeout(() => { again = undefined; if (active && !this.dead && !this.closedByUs) void arm(); }, this.rearmMs);
+        again.unref?.();
+      });
+    };
+    await arm();
+    return () => {
+      active = false;
+      if (again) clearTimeout(again);
+      const idler = this.idler;
+      this.idler = undefined;
+      if (idler) { idler.removeAllListeners("exists").removeAllListeners("expunge").removeAllListeners("flags"); void end(idler); }
+    };
+  }
+
+  async close(): Promise<void> {
+    this.closedByUs = true;
+    const idler = this.idler;
+    this.idler = undefined;
+    await Promise.all([end(this.client), idler ? end(idler) : undefined]);
+  }
+}
+
+/** Höflich abmelden, aber nicht darauf warten müssen. */
+async function end(client: ImapFlow): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([client.logout(), new Promise<void>((r) => { timer = setTimeout(r, 2_000); timer.unref?.(); })]);
+  } catch { /* war schon zu */ }
+  if (timer) clearTimeout(timer);
+  try { client.close(); } catch { /* schon zu */ }
+}
+
+/** Der Transport für echte Postfächer. */
+export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTransport {
+  const connectTimeout = opts.connectTimeoutMs ?? 15_000;
+  const commandTimeout = opts.commandTimeoutMs ?? 60_000;
+  const tls: ConnectionOptions = { minVersion: "TLSv1.2", ...(opts.tls ?? {}) };
+  const imap = (creds: MailCredentials, idle: boolean) => new ImapFlow({
+    host: creds.imap.host,
+    port: creds.imap.port,
+    secure: creds.imap.secure,
+    // Ohne TLS von Anfang an ist STARTTLS Pflicht – kann der Server es nicht, scheitert die Verbindung.
+    ...(creds.imap.secure ? {} : { doSTARTTLS: true }),
+    auth: { user: creds.user, pass: creds.password },
+    tls,
+    logger: false,
+    emitLogs: false,
+    clientInfo: { name: "Based" },
+    connectionTimeout: connectTimeout,
+    greetingTimeout: connectTimeout,
+    // Die wartende Verbindung schweigt bis zu 5 Minuten (dann erneuert imapflow das IDLE); die andere führt nur Befehle aus.
+    socketTimeout: idle ? 10 * 60_000 : Math.max(commandTimeout, 5 * 60_000),
+    // Die wartende Verbindung führt sonst nichts aus: gleich ins IDLE (imapflow wartet sonst 15 s).
+    ...(idle ? { maxIdleTime: 5 * 60_000, autoIdleDelay: 500 } : { disableAutoIdle: true }),
+  });
+  const smtp = (creds: MailCredentials) => createTransport({
+    host: creds.smtp.host,
+    port: creds.smtp.port,
+    secure: creds.smtp.secure,
+    ...(creds.smtp.secure ? {} : { requireTLS: true }),
+    auth: { user: creds.user, pass: creds.password },
+    tls,
+    connectionTimeout: connectTimeout,
+    greetingTimeout: connectTimeout,
+    dnsTimeout: connectTimeout,
+    socketTimeout: commandTimeout,
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  });
+  return {
+    async connect(creds) {
+      const client = imap(creds, false);
+      // Vor `connect` anmelden: ein Fehler-Ereignis ohne Zuhörer würde den Prozess beenden.
+      client.on("error", () => undefined);
+      try {
+        await client.connect();
+      } catch (e) {
+        try { client.close(); } catch { /* schon zu */ }
+        throw classifyError(e, "imap");
+      }
+      return new ImapSession(client, (idle) => imap(creds, idle), opts.maxMessageBytes ?? 25 << 20);
+    },
+    async verifySmtp(creds) {
+      const t = smtp(creds);
+      try {
+        await t.verify();
+      } catch (e) {
+        throw classifyError(e, "smtp");
+      } finally {
+        t.close();
+      }
+    },
+    async sendMail(creds, mail: OutgoingMail) {
+      const t = smtp(creds);
+      try {
+        await t.sendMail({ envelope: { from: mail.from, to: mail.to }, raw: mail.raw });
+      } catch (e) {
+        throw classifyError(e, "smtp");
+      } finally {
+        t.close();
+      }
+    },
+  };
+}
