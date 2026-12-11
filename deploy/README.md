@@ -2,7 +2,8 @@
 
 `based-server` (TypeScript, `apps/server`, ADR 0011) keeps your workspace online on a small VPS: sync for every
 device, real-time text, MCP for AI clients, sharing links and scheduled agent runs. Full reference (options,
-endpoints, limits): [`docs/server.md`](../docs/server.md).
+endpoints, limits): [`docs/server.md`](../docs/server.md). The step-by-step guide with restore, updates and what is tested is on
+<https://basednotes.app/docs/> (source: `apps/website/src/docs`).
 
 > Since BSD-168 this folder deploys the TypeScript server only. The old Swift server lives in `legacy/deploy/` and is
 > no longer maintained. Both read and write the **same SQLite file** – to switch, stop the old container and start this
@@ -12,19 +13,15 @@ endpoints, limits): [`docs/server.md`](../docs/server.md).
 
 ```bash
 git clone https://github.com/elija-7580/Based && cd Based/deploy
-cat > .env <<EOT
-BASED_DOMAIN=based.example.com
-BASED_TOKEN=$(openssl rand -hex 32)
-# optional: API key for agent runs on the server (or sign in with a plan instead, see "Agents" below)
-BASED_ANTHROPIC_API_KEY=
-EOT
+cp .env.example .env      # set BASED_DOMAIN and BASED_TOKEN (openssl rand -hex 32)
 docker compose up -d --build
 curl https://based.example.com/health      # {"ok":true,"impl":"ts",…}
 ```
 
 - `based` runs as user `node`, read-only file system except `/data` and `/tmp`, no extra capabilities, health check on
   `/health`.
-- `backup` writes a daily `sqlite3 .backup` of `/data/based.sqlite` into the `based-backup` volume (7 days, `backup.sh`).
+- `backup` writes a daily `sqlite3 .backup` of the workspace and the real-time text state into the `based-backup` volume
+  (7 days, `backup.sh`) and copies files and images next to them.
 - `caddy` obtains the TLS certificate automatically and forwards WebSockets (`/collab`). Point the DNS A record at the
   VPS first.
 

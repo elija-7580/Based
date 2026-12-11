@@ -6,13 +6,15 @@
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "coding" | "graph" | "library" | "trash" | "settings";
+export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "coding" | "graph" | "library" | "trash" | "settings";
 
 export interface NavDef {
   id: NavID;
   name: string;
   /** Wo der Eintrag ohne eigene Wahl steht. */
   home: "top" | "footer" | "none";
+  /** Sprung-Taste: `g` + dieser Buchstabe öffnet den Bereich (shell/goKeys.ts). Je Bereich einer, keiner doppelt. */
+  jump?: string;
 }
 
 // Elija 11.12.2026 („vom Aufbau her wie Macro, auch die Seitenleiste; es soll nicht mehr Notion sein“): Die Einträge
@@ -21,16 +23,17 @@ export interface NavDef {
 // Ausblenden und Ziehen gelten weiter pro Gerät.
 export const NAV: readonly NavDef[] = [
   { id: "search", name: "Search", home: "top" },
-  { id: "home", name: "Home", home: "top" },
-  { id: "chat", name: "Chat", home: "top" },
-  { id: "library", name: "Library", home: "top" },
-  { id: "tasks", name: "Tasks", home: "top" },
-  { id: "calendar", name: "Calendar", home: "top" },
-  { id: "team", name: "Agents", home: "top" },
+  { id: "home", name: "Home", home: "top", jump: "h" },
+  { id: "chat", name: "Chat", home: "top", jump: "c" },
+  { id: "library", name: "Library", home: "top", jump: "l" },
+  { id: "tasks", name: "Tasks", home: "top", jump: "t" },
+  { id: "calendar", name: "Calendar", home: "top", jump: "d" },
+  { id: "team", name: "Agents", home: "top", jump: "a" },
+  { id: "connections", name: "Connections", home: "top", jump: "o" },
   { id: "coding", name: "Coding", home: "none" },
   { id: "graph", name: "Graph", home: "none" },
-  { id: "trash", name: "Trash", home: "footer" },
-  { id: "settings", name: "Settings", home: "footer" },
+  { id: "trash", name: "Trash", home: "footer", jump: "x" },
+  { id: "settings", name: "Settings", home: "footer", jump: "," },
 ];
 
 export interface NavPrefs {
@@ -164,6 +167,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "tasks", label: "All tasks", keywords: ["tasks", "agents", "inbox"] },
   { id: "calendar", label: "Calendar", keywords: ["events", "agenda", "schedule"] },
   { id: "team", label: "Agents", keywords: ["team", "squads", "assign", "routines", "automations"] },
+  { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "recordings", "transcripts"] },

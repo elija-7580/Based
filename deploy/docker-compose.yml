@@ -16,6 +16,9 @@ services:
       BASED_TOKEN: ${BASED_TOKEN:?set a long random token}
       BASED_PUBLIC_URL: https://${BASED_DOMAIN}
       BASED_LOG_LEVEL: info
+      # Weitere Web-Adressen, die den Server aus dem Browser ansprechen dürfen (mit Komma getrennt). Die Based-Apps
+      # für Mac und iPhone brauchen keinen Eintrag.
+      BASED_ALLOWED_ORIGINS: ${BASED_ALLOWED_ORIGINS:-}
       # Agenten-Läufe auf dem Server. Mit Abo: einmal im Container anmelden (deploy/README.md, „Agents“), nichts
       # hier eintragen. Mit API-Key: den Key des Anbieters setzen. Alles leer = Läufe warten auf die offene App.
       BASED_ANTHROPIC_API_KEY: ${BASED_ANTHROPIC_API_KEY:-}
@@ -35,7 +38,7 @@ services:
       # Claude-Abo ohne Anmeldung im Container: Token aus `claude setup-token` (auf dem eigenen Rechner erzeugt)
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       BASED_CODING_ENV: claude=CLAUDE_CODE_OAUTH_TOKEN
-      TZ: Europe/Vienna
+      TZ: ${TZ:-Europe/Vienna}
     volumes:
       - based-data:/data
     ports:

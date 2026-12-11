@@ -73,7 +73,7 @@ export function calendarToolHost(source: CalendarSource, now: () => number = Dat
       const days = typeof a.days === "number" && Number.isFinite(a.days) ? Math.min(CALENDAR_TOOL_MAX_DAYS, Math.max(1, Math.floor(a.days))) : 7;
       try {
         const names = await source.calendars();
-        if (!names.length) return { text: "No calendar is connected. The user can connect one in Settings → Connected accounts → Calendars.", isError: false };
+        if (!names.length) return { text: "No calendar is connected. The user can connect one in Connections.", isError: false };
         const events = await source.events(fromMs, dayStart(fromMs, days));
         const text = formatEvents(events, fromMs, days);
         const range = `${dayLabel(fromMs)}${days > 1 ? ` to ${dayLabel(dayStart(fromMs, days - 1))}` : ""}`;

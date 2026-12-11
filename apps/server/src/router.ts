@@ -100,8 +100,8 @@ function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
 export interface RouterConfig {
   /** Owner-Token. Pflicht: der Server startet ohne Token nicht (main.ts). */
   token: string;
-  /** Einziger Origin mit CORS-Headern (aus BASED_PUBLIC_URL); undefined = kein Cross-Origin-Zugriff. */
-  allowedOrigin?: string | undefined;
+  /** Origins mit CORS-Headern (BASED_PUBLIC_URL, die Based-Apps, BASED_ALLOWED_ORIGINS); undefined = kein Cross-Origin-Zugriff. */
+  allowedOrigin?: string | readonly string[] | undefined;
   log: Logger;
   /** Geteilte Principals aus einem Token (Geräte-Token `bdu_…`, Link-Geheimnis `bdl_…`); ohne: nur der Owner. */
   sharedPrincipal?: ((token: string) => unknown) | undefined;
@@ -125,7 +125,8 @@ export class Router {
     const url = new URL(req.url ?? "/", "http://localhost");
     const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
     const origin = req.headers.origin;
-    if (origin && this.config.allowedOrigin && origin === this.config.allowedOrigin) {
+    const allowed = this.config.allowedOrigin;
+    if (origin && allowed && (typeof allowed === "string" ? origin === allowed : allowed.includes(origin))) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
       // BSD-286: Clients vergleichen ihre Uhr mit dem Date-Header (sonst im Browser nicht lesbar).

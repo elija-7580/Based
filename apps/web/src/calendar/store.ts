@@ -11,12 +11,15 @@ import { isTauri } from "../desktop.js";
 import { localServer } from "../desktop/localServer.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
-export interface CalendarLink { id: string; name: string; url: string }
+/** `paused` (Verbindungen-Seite): das Abo bleibt, wird aber nicht geholt und zeigt keine Termine. */
+export interface CalendarLink { id: string; name: string; url: string; paused?: boolean }
 export interface CalendarInfo {
   id: string;
   name: string;
   /** Wo der Kalender liegt („calendar.google.com“) – die Adresse selbst bleibt geheim. */
   host: string;
+  /** Vom Nutzer angehalten. */
+  paused?: boolean;
   /** Zuletzt geholt (ms) oder der Grund, warum nicht. */
   fetchedAt?: number;
   error?: string;
@@ -88,6 +91,8 @@ export class CalendarStore {
 
   constructor(private readonly opts: { vault?: { getSecret(name: string): Promise<string | undefined>; setSecret(name: string, value: string | undefined): Promise<void> }; fetch?: Fetcher; now?: () => number } = {}) {}
 
+  /** Abos, die gerade laufen (nicht angehalten). */
+  private active() { return this.links.filter((l) => !l.paused); }
   private vault() { return this.opts.vault ?? secretVault(); }
   private now() { return this.opts.now?.() ?? Date.now(); }
   private fetchICS(url: string) { return (this.opts.fetch ?? fetchICS)(url); }
@@ -96,8 +101,8 @@ export class CalendarStore {
   getState = (): CalendarState => this.state;
 
   private publish(patch: Partial<CalendarState> = {}) {
-    const calendars = this.links.map((l) => ({ id: l.id, name: l.name, host: hostOf(l.url), ...this.status.get(l.id) }));
-    const events = this.links.flatMap((l) => this.byCalendar.get(l.id) ?? []).sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+    const calendars = this.links.map((l) => ({ id: l.id, name: l.name, host: hostOf(l.url), ...(l.paused ? { paused: true } : {}), ...this.status.get(l.id) }));
+    const events = this.active().flatMap((l) => this.byCalendar.get(l.id) ?? []).sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
     this.state = { ...this.state, ...patch, calendars, events };
     for (const fn of this.listeners) fn();
   }
@@ -108,7 +113,7 @@ export class CalendarStore {
       try {
         const raw = await this.vault().getSecret(SECRET);
         const list = raw ? (JSON.parse(raw) as unknown) : [];
-        if (Array.isArray(list)) this.links = list.filter((l): l is CalendarLink => typeof l?.id === "string" && typeof l?.name === "string" && typeof l?.url === "string").slice(0, CALENDAR_MAX);
+        if (Array.isArray(list)) this.links = list.filter((l): l is CalendarLink => typeof l?.id === "string" && typeof l?.name === "string" && typeof l?.url === "string").map((l) => ({ id: l.id, name: l.name, url: l.url, ...(l.paused === true ? { paused: true as const } : {}) })).slice(0, CALENDAR_MAX);
       } catch {
         this.links = []; // Ablage nicht lesbar: wie ohne Abos
       }
@@ -126,7 +131,7 @@ export class CalendarStore {
   /** Termine aller Abos in einem beliebigen Fenster (holt vorher neu, wenn der Stand alt ist). */
   async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
     await this.refresh();
-    return this.links.flatMap((l) => {
+    return this.active().flatMap((l) => {
       const text = this.texts.get(l.id);
       return text ? eventsInWindow(text, { fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name })) : [];
     }).sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
@@ -134,8 +139,8 @@ export class CalendarStore {
 
   /** Werkzeug `calendar_events` für Chat und Agenten – nur, wenn ein Kalender verbunden ist. */
   tools(): ToolHost | undefined {
-    if (!this.links.length) return undefined;
-    return calendarToolHost({ calendars: async () => { await this.load(); return this.links.map((l) => l.name); }, events: (from, to) => this.eventsBetween(from, to) }, () => this.now());
+    if (!this.active().length) return undefined;
+    return calendarToolHost({ calendars: async () => { await this.load(); return this.active().map((l) => l.name); }, events: (from, to) => this.eventsBetween(from, to) }, () => this.now());
   }
 
   /** Abo anlegen: die Adresse wird einmal geholt und geprüft, erst dann gespeichert. */
@@ -168,17 +173,39 @@ export class CalendarStore {
     this.publish();
   }
 
+  /** Anhalten oder fortsetzen. Angehalten: keine Termine, kein Abruf; die Adresse bleibt gespeichert. */
+  async setPaused(id: string, paused: boolean): Promise<void> {
+    await this.load();
+    const link = this.links.find((l) => l.id === id);
+    if (!link || Boolean(link.paused) === paused) return;
+    this.links = this.links.map((l) => {
+      if (l.id !== id) return l;
+      const { paused: _was, ...rest } = l;
+      return paused ? { ...rest, paused: true } : rest;
+    });
+    await this.save();
+    if (paused) {
+      this.byCalendar.delete(id);
+      this.texts.delete(id);
+      this.status.delete(id);
+      this.publish();
+    } else {
+      this.publish();
+      await this.refresh(true);
+    }
+  }
+
   /** Alle Abos neu holen. Ohne `force` nur, wenn der Stand älter als zehn Minuten ist. */
   refresh(force = false): Promise<void> {
     if (this.running) return this.running;
     this.running = (async () => {
       await this.load();
-      if (!this.links.length) return;
+      if (!this.active().length) return;
       if (!force && this.now() - this.lastRefresh < CALENDAR_MAX_AGE_MS) return;
       this.lastRefresh = this.now();
       this.publish({ loading: true });
       let failed = false;
-      await Promise.all(this.links.map(async (link) => {
+      await Promise.all(this.active().map(async (link) => {
         try {
           const text = await this.fetchICS(link.url);
           if (!looksLikeICS(text)) throw new Error("The link no longer returns a calendar.");

@@ -119,7 +119,7 @@ Web-Ansicht — offene Architekturfrage.
 - **Seitenkopf (22. 11. 2026, wie auf basednotes.app):** oben rechts nur Stand („Edited …“), Favorit, Share, Chat und
   „•••“. Export und Papierkorb stehen im •••-Menü. Unter dem Titel steht „Created …“, „Edited …“ nicht noch einmal.
 - **Hülle (11. 12. 2026, Aufbau wie Macro):** ganz links die Icon-Leiste (56 px, `canvas`): oben „Create“, dann ein
-  Icon-Knopf (40 px, `control-lg`) je Bereich – Search, Home, Chat, Library, Tasks, Calendar, Agents –, unten Trash und
+  Icon-Knopf (40 px, `control-lg`) je Bereich – Search, Home, Chat, Library, Tasks, Calendar, Agents, Connections –, unten Trash und
   Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
   Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`
   dazu, nicht als Zeile im Seitenbaum.
@@ -128,6 +128,12 @@ Web-Ansicht — offene Architekturfrage.
   je ein Tab mit eigenem Verlauf; die aktive Hälfte ist das Panel wie immer (`bg`, `shadow-panel`), die andere liegt
   auf `surface-soft` mit Linie statt Schatten. Leisten und ⌘K wirken auf die aktive Hälfte. Unter 720 px Platz bleibt
   nur die aktive Hälfte sichtbar. Auflösen über den Knopf am Ende der Tab-Leiste.
+- **Tastatur (11. 12. 2026, „alles tastaturbasiert“):** Jede Taste steht im Register `apps/web/src/shell/keymap.ts`.
+  Der Hülle gehören ohne Modifikator `g` + Buchstabe (Sprung in einen Bereich, Feld `jump` in `NAV`), `c` (Create),
+  `/` (Suche) und `s` + Taste (geteilte Ansicht); ⌥Enter öffnet das fokussierte Ziel daneben. Listen in allen
+  Bereichen nutzen `shell/listKeys.ts`: j/k oder ↓/↑, Enter, ⌥Enter, e = erledigt, x = auswählen, Esc. Eigene Tasten
+  eines Bereichs stehen im Register mit `scope: "area"` und dem Namen des Bereichs. In Textfeldern, Menüs, Dialogen,
+  Tabellen und im Editor gelten einfache Tasten nie.
 - **Seitenleiste (22. 11. 2026, wie auf basednotes.app):** ohne Teamspaces gibt es keinen Abschnitt „Teamspaces“ und
   keine Zeile „Create a teamspace“. Angelegt wird über „•••“ am Abschnitt „Private“ („New teamspace…“); mit dem ersten
   Teamspace erscheint der Abschnitt mit seinem „+“ wie bisher.
