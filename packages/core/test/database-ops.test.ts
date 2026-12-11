@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MemoryPersistence, QueryEngine, WorkspaceStore, addDashboardWidget, addOption, addProperty, addRow, addView, calculationOptions,
-  calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert, dependencyProperty, ensureWorkspaceTasks, isTaskTracker, setDatabaseTitle, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
+  calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert, dependencyProperty, ensureWorkspaceTasks, subtasksProperty, isTaskTracker, setDatabaseTitle, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
   dashboardMove, dashboardRemove, dashboardSetWidth, databaseDependencies, deleteOption, deleteProperty, deleteView, duplicateProperty,
   duplicateRow, duplicateView, evenWidths, filledCellCount, formatNumber, makeRelationTwoWay, movePropertyInView, moveRowToGroup, moveView,
   pv, removeDashboardWidget, renameProperty, renamingFormulaReferences, renamingRelatedReferences, setCalculation, setColumnWidth, setColumnWidths,
@@ -67,7 +67,7 @@ describe("Datenbank anlegen", () => {
     const c = createTaskTracker(s, { parent: "w" });
     const db = s.databases.get(c.databaseID)!;
     expect(db.title).toBe("Tasks");
-    expect(db.properties.map((p) => [p.name, p.type])).toEqual([["Name", "title"], ["Status", "status"], ["Priority", "select"], ["Due", "date"], ["Project", "select"], ["Assignee", "person"], ["Start", "date"], ["Blocked by", "relation"]]);
+    expect(db.properties.map((p) => [p.name, p.type])).toEqual([["Name", "title"], ["Status", "status"], ["Priority", "select"], ["Due", "date"], ["Project", "select"], ["Assignee", "person"], ["Start", "date"], ["Blocked by", "relation"], ["Parent task", "relation"], ["Sub-tasks", "relation"]]);
     const status = db.properties[1]!;
     expect(status.options!.map((o) => o.name)).toEqual(["Not started", "In progress", "In review", "Completed", "Canceled"]);
     expect(status.statusGroups!.map((g) => [g.name, g.optionIDs.map((id) => status.options!.find((o) => o.id === id)!.name)])).toEqual([["To-do", ["Not started"]], ["In progress", ["In progress", "In review"]], ["Complete", ["Completed", "Canceled"]]]);
@@ -115,6 +115,15 @@ describe("Datenbank anlegen", () => {
     expect(ensureWorkspaceTasks(a)).toEqual({ ...ca, created: false });
     expect(dependencyProperty(a.databases.get(ca.databaseID))?.id).toBe(dep.id);
     expect(viewsForBlock(a, ca.blockID).map((v) => JSON.stringify(v))).toEqual(before);
+    // Unteraufgaben: zwei Spalten, aufeinander bezogen; ein Eintrag auf der einen Seite steht auch auf der anderen
+    const sub = subtasksProperty(a.databases.get(ca.databaseID))!;
+    const parent = a.databases.get(ca.databaseID)!.properties.find((p) => p.id === sub.relation!.syncedPropertyID)!;
+    expect([parent.name, parent.relation?.syncedPropertyID]).toEqual(["Parent task", sub.id]);
+    const top = addRow(a, ca.databaseID, { title: "Launch" })!;
+    const child = addRow(a, ca.databaseID, { title: "Write the post", values: { [parent.id]: pv("relation", [top]) } })!;
+    expect(val(a, top, sub.id)).toEqual(["relation", [child]]);
+    // dependencyProperty nimmt die Zwei-Wege-Relation nicht als Abhängigkeit
+    expect(dependencyProperty(a.databases.get(ca.databaseID))!.name).toBe("Blocked by");
     // Der Nutzer benennt um: ein zweiter Aufruf fasst nichts an
     setDatabaseTitle(a, ca.databaseID, "My work");
     expect(ensureWorkspaceTasks(a)).toEqual({ ...ca, created: false });
