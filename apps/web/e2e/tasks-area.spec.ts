@@ -131,7 +131,8 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page);
     await screen.getByRole("radio", { name: "Tasks", exact: true }).click();
     await expect(tracker.getByRole("tab", { name: "Calendar", exact: true })).toBeVisible();
-    // Der Tracker ist auch eine gewöhnliche Seite im Seitenbaum
+    // Der Tracker ist auch eine gewöhnliche Seite im Seitenbaum (der steht außerhalb des Bereichs, hier: Home)
+    await page.goto("/#home");
     await expect(page.getByRole("treeitem", { name: "Tasks", exact: true })).toBeVisible();
   });
 }
@@ -178,3 +179,35 @@ test("Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansic
   await expect(tracker.getByRole("tab", { name: "All tasks", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("tasks-count")).toHaveCount(0);
 });
+
+// Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, die Ansichten des Trackers und seine Projekte.
+for (const theme of ["light", "dark"] as const) {
+  test(`Tasks: eigene Leiste mit Ansichten und Projekten (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page);
+    const side = page.getByTestId("area-sidebar");
+    const tracker = page.getByTestId("tasks-tracker");
+    await expect(side).toBeVisible();
+    await expect(side.getByTestId("tasks-nav-tasks")).toHaveAttribute("aria-current", "page");
+    // Ansichten: die offene ist markiert; ein Klick wechselt sie, die Taste 1–9 zieht die Leiste nach
+    const views = side.getByRole("region", { name: "Views" });
+    await expect(views.getByRole("button")).toHaveText(["All tasks", "Board", "Gantt", "By project", "Calendar"]);
+    await expect(views.getByRole("button", { name: "All tasks" })).toHaveAttribute("aria-current", "page");
+    await views.getByRole("button", { name: "Gantt" }).click();
+    await expect(tracker.getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(views.getByRole("button", { name: "Gantt" })).toHaveAttribute("aria-current", "page");
+    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    await expect(views.getByRole("button", { name: "Board" })).toHaveAttribute("aria-current", "page");
+    await views.getByRole("button", { name: "All tasks" }).click();
+    await addTask(page, "Plan the launch");
+    await fits(page);
+    await shots(page, "sidebar", theme, browserName);
+    // Requests: die Leiste wechselt den Inhalt, Ansichten gehören nur zum Tracker
+    await side.getByTestId("tasks-nav-requests").click();
+    await expect(page.getByTestId("tasks-screen")).toHaveAttribute("data-tab", "requests");
+    await expect(side.getByRole("region", { name: "Views" })).toHaveCount(0);
+    await side.getByTestId("tasks-nav-tasks").click();
+    await expect(tracker).toBeVisible();
+  });
+}
