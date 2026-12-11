@@ -75,7 +75,8 @@ export interface AppOptions extends SyncServiceOptions {
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
-  agentEngine?: ((store: WorkspaceStore) => AgentRunnerOptions["engine"]) | undefined;
+  /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
+  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
   /** BSD-231 Teil 3c: whisper.cpp für POST /local/transcribe (Meeting Notes); ohne: keine Route. */
@@ -147,7 +148,7 @@ export function createApp(opts: AppOptions): App {
   // Mail (docs/mail.md): vor dem Scheduler, damit Läufe auf dem Server die Mail-Werkzeuge bekommen.
   const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
   const scheduler = new Scheduler(sync.store, { log, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
-    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store) } : {}) });
+    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const agentProviders = opts.agentProviders?.(sync.store);
   if (opts.scheduleEvery !== false) scheduler.start();

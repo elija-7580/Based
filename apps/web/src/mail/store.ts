@@ -79,7 +79,6 @@ export interface MailState {
   accountDialog?: AccountDialog | undefined;
   /** Konto, dessen Signatur gerade bearbeitet wird. */
   signatureDialog?: string | undefined;
-  moreFolders: boolean;
 }
 
 export const NEW_DRAFT = "new";
@@ -137,7 +136,7 @@ export class MailStore {
   private state: MailState = {
     availability: "loading", localOff: false, serverStarting: false, accounts: [], folders: [],
     selection: { view: "inbox", unreadOnly: false, q: "" }, threads: [], more: false, offline: false, listLoading: false, loadingMore: false,
-    openLoading: false, images: new Set(), drafts: {}, sending: false, pending: 0, moreFolders: false,
+    openLoading: false, images: new Set(), drafts: {}, sending: false, pending: 0,
   };
   private listeners = new Set<() => void>();
   private eventListeners = new Set<(e: MailEvent) => void>();
@@ -377,7 +376,6 @@ export class MailStore {
     return id;
   }
 
-  toggleMoreFolders() { this.set({ moreFolders: !this.state.moreFolders }); }
   showAccountDialog(d: AccountDialog | undefined) { this.set({ accountDialog: d }); }
   showSignatureDialog(accountId: string | undefined) { this.set({ signatureDialog: accountId }); }
 

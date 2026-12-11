@@ -1,4 +1,5 @@
-/* Bereich „Mail“ (Elija 11.12.2026): eine ruhige Fläche. Kopf (Ansicht, Suche, Compose), Reiter der Ansichten, dann
+/* Bereich „Mail“ (Elija 11.12.2026): eine ruhige Fläche. Kopf (Ansicht, Suche, Compose), Filter (und Reiter der
+   Ansichten, wenn die Leiste des Bereichs nicht zu sehen ist), dann
    die Liste mit einer Zeile je Unterhaltung. Eine geöffnete Unterhaltung liegt als Lesespalte über der Liste, die
    dahinter stehen bleibt (Rollposition, Zeile). Spaltenraster der Zeile: Punktspalte · Absender · Betreff mit
    Vorschau · Zeit bzw. Werkzeuge – der Titel im Kopf steht auf der Kante des Absenders. Nur Tokens (ADR 0009),
@@ -14,7 +15,6 @@
 .mail-main > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 /* Die Liste bleibt unter der Lesefläche stehen, damit „Back“ sie genau so wiederfindet. */
 .mail[data-pane="thread"] .mail-list { visibility: hidden; }
-.mail[data-sidebar="on"] > .mail-side { flex: none; width: 12.5rem; }
 
 /* Zustände ohne Liste: leer, kein Server, Fehler */
 .mail-blank { align-items: center; justify-content: center; padding-bottom: var(--space-4); }
@@ -30,23 +30,7 @@
 .mail-skel-bar { width: 22rem; max-width: 60%; height: var(--control-md); border-radius: var(--radius-pill); margin-left: var(--space-3); }
 .mail-skel-time { width: 2.5rem; }
 
-/* Ordnerspalte (nur mit `showSidebar`) */
-.mail-side { display: flex; flex-direction: column; gap: var(--space-1); overflow-y: auto; padding: var(--space-half); }
-.mail-side-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-half); }
-.mail-side-row {
-  position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-2);
-  border-radius: var(--radius-md); color: var(--ink-2); font-size: var(--type-ui-size); line-height: var(--type-ui-leading); cursor: default;
-  transition: background var(--duration-fast) var(--ease-out);
-}
-.mail-side-row:hover { background: var(--surface-raised); }
-.mail-side-row[aria-selected="true"] { background: var(--selected); color: var(--ink); font-weight: var(--weight-heading); }
-.mail-side-row:focus-visible, .mail-row:focus-visible { outline-offset: calc(var(--space-half) * -1); }
-.mail-side-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mail-side-count { flex: none; color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); font-variant-numeric: tabular-nums; }
-.mail-side-row[aria-selected="true"] .mail-side-count { color: var(--ink); }
-.mail-side-group { margin: var(--space-3) var(--space-2) 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mail-side-more { display: flex; }
-.mail-side-foot { margin-top: auto; padding: var(--space-3) 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-half); }
+.mail-row:focus-visible { outline-offset: calc(var(--space-half) * -1); }
 
 /* Kopf: Titel auf der Kante des Absenders, rechts Suche und die eine primäre Aktion */
 .mail-list { display: flex; flex-direction: column; }
@@ -61,6 +45,9 @@
 .mail-bar > span { flex: none; display: inline-flex; }
 .mail-bar-tabs { min-width: 0; }
 .mail-bar-filter { margin-left: auto; }
+/* Ohne Reiter (Ansichten stehen in der Leiste des Bereichs): der Filter steht links auf der Kante des Titels. */
+.mail-bar[data-tabs="off"] { padding-left: var(--mail-gutter); }
+.mail-bar[data-tabs="off"] .mail-bar-filter { margin-left: 0; }
 .mail-bar-more[data-current] button { color: var(--ink); font-weight: var(--weight-heading); }
 
 /* Liste: eine Zeile je Unterhaltung */
@@ -212,4 +199,4 @@
 .mail-form-settings { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-soft); }
 .mail-form-server { display: grid; grid-template-columns: minmax(0, 1fr) 5rem auto; align-items: end; gap: var(--space-2); }
 
-@media (prefers-reduced-motion: reduce) { .mail-side-row, .mail-row, .mail-row-actions, .mail-message { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mail-row, .mail-row-actions, .mail-message { transition: none; } }
