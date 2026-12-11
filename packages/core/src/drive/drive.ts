@@ -205,7 +205,8 @@ export class DriveStore {
     return { files, folders };
   }
 
-  private item(id: string): DriveItem | undefined {
+  /** Eine Datei oder ein Ordner (auch im Papierkorb), oder `undefined`. */
+  item(id: string): DriveItem | undefined {
     const b = this.store.blocks.get(id);
     return fileOf(b) ?? folderOf(b);
   }
@@ -247,6 +248,20 @@ export class DriveStore {
     if (folderID) data.folderID = folderID;
     const id = opts.id ?? makeRecordID();
     this.store.transact("Add file", (tx) => this.put(tx, DRIVE_FILE_TYPE, id, name, data), { undoable: false });
+    return this.item(id) as DriveFile;
+  }
+
+  /**
+   * Neuen Inhalt einer Datei (eine schon gespeicherte Datei aus dem Dateispeicher) eintragen: Name, Ordner und Stern
+   * bleiben. Für Text- und Markdown-Dateien, die eine KI neu schreibt.
+   */
+  replaceContent(id: string, asset: AssetRef): DriveFile {
+    const it = this.item(id);
+    if (!it || it.kind !== "file") throw new Error("This file no longer exists.");
+    const ref: AssetRef = { id: asset.id, name: asset.name };
+    if (typeof asset.size === "number") ref.size = asset.size;
+    if (asset.mime) ref.mime = asset.mime;
+    this.store.transact("Change file", (tx) => this.update(tx, it, (d) => { d.asset = ref as unknown as JSONValue; }), { undoable: false });
     return this.item(id) as DriveFile;
   }
 

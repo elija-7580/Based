@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { DriveFile, DriveFolder, DriveSnapshot } from "@based/core";
-import { DRIVE_READ_MAX_CHARS, driveToolHost, type DriveText } from "../src/drive/tool.js";
+import { DRIVE_READ_MAX_CHARS, driveToolHost, formatDriveList, type DriveText } from "../src/drive/tool.js";
 
 const file = (id: string, name: string, folderID?: string, extra: Partial<DriveFile> = {}): DriveFile => ({
   kind: "file", id, name, asset: { id: "a-" + id, name, mime: "", size: 2048 } as DriveFile["asset"], starred: false, createdAt: 0, updatedAt: 0, ...(folderID ? { folderID } : {}), ...extra,
@@ -23,19 +23,37 @@ function host(texts: Record<string, DriveText> = {}) {
   return { call: (name: string, input: Record<string, unknown> = {}) => h.call(name, input as never), asked, h };
 }
 
-describe("Drive für Agenten (drive_list, drive_read)", () => {
-  it("zeigt die oberste Ebene, Ordner zuerst, ohne den Papierkorb", async () => {
-    const r = await host().call("drive_list");
+describe("Drive für Agenten (Liste, drive_read, drive_write_text)", () => {
+  it("zeigt die oberste Ebene, Ordner zuerst, ohne den Papierkorb", () => {
+    const r = formatDriveList(SNAP);
     expect(r.isError).toBe(false);
     expect(r.text.split("\n")).toEqual(["Drive (top level)", "- [folder] Contracts (id: f1) · 1 item", "- notes.md (id: b) · md · 2 KB", "- photo.png (id: d) · png · 2 KB"]);
   });
 
-  it("listet einen Ordner und sucht über alle Ordner nach Namen, mit Pfad", async () => {
-    const { call } = host();
-    expect((await call("drive_list", { folder: "f2" })).text).toBe("Drive / Contracts / 2026\n- Offer Acme.pdf (id: a) · pdf · 2 KB · starred");
-    expect((await call("drive_list", { query: "acme offer" })).text).toContain("- Offer Acme.pdf (id: a) · pdf · 2 KB · starred · in Contracts / 2026");
-    expect((await call("drive_list", { query: "gone" })).text).toBe("Nothing in the Drive matches “gone”.");
-    expect((await call("drive_list", { folder: "f3" })).isError).toBe(true);
+  it("listet einen Ordner und sucht über alle Ordner nach Namen, mit Pfad", () => {
+    expect(formatDriveList(SNAP, { folder: "f2" }).text).toBe("Drive / Contracts / 2026\n- Offer Acme.pdf (id: a) · pdf · 2 KB · starred");
+    expect(formatDriveList(SNAP, { query: "acme offer" }).text).toContain("- Offer Acme.pdf (id: a) · pdf · 2 KB · starred · in Contracts / 2026");
+    expect(formatDriveList(SNAP, { query: "gone" }).text).toBe("Nothing in the Drive matches “gone”.");
+    expect(formatDriveList(SNAP, { folder: "f3" }).isError).toBe(true);
+  });
+
+  it("schreibt Textdateien neu oder überschreibt sie; nur Text-Endungen, nur bekannte Ordner", async () => {
+    const written: unknown[] = [];
+    const h = driveToolHost({
+      snapshot: async () => SNAP, text: async () => ({ kind: "none", reason: "" }),
+      writeText: async (o) => { written.push(o); return file(o.id ?? "new", o.id ? "notes.md" : o.name); },
+    });
+    const call = (input: Record<string, unknown>) => h.call("drive_write_text", input as never);
+    expect(h.isWrite("drive_write_text")).toBe(true);
+    expect((await call({ content: "# Hi", name: "Summary.md", folder: "f2" })).text).toBe("Created “Summary.md” in the Drive (id: new).");
+    expect(written[0]).toEqual({ content: "# Hi", name: "Summary.md", mime: "text/markdown", folderID: "f2" });
+    expect((await call({ content: "new", id: "b" })).text).toContain("Wrote 3 characters to “notes.md”");
+    expect((await call({ content: "x", name: "pic.png" })).isError).toBe(true);
+    expect((await call({ content: "x", id: "d" })).isError).toBe(true);
+    expect((await call({ content: "x", name: "a.md", folder: "f3" })).isError).toBe(true);
+    expect((await call({ content: "x" })).isError).toBe(true);
+    // ohne writeText bietet der Host das Werkzeug nicht an
+    expect(host().h.specs.map((x) => x.name)).toEqual(["drive_read"]);
   });
 
   it("liest Textdateien in Teilen", async () => {
