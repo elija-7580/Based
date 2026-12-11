@@ -7,13 +7,14 @@
 // (ACP-Sitzung, BSD-223). Kein Schlüssel, kein OAuth-Client, nichts Geheimes im Browser; die Modelle sind die
 // Stufen Low/Auto/High (BSD-242).
 import {
-  AnthropicProvider, CHATGPT_MODELS, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, routeModel,
+  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, routeModel,
   type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import type { SecretStore } from "../shell/secrets.js";
+import { localServer } from "../desktop/localServer.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
-export type ProviderKind = "anthropic" | "openai" | "ollama" | "compatible" | "chatgpt";
+export type ProviderKind = "anthropic" | "openai" | "ollama" | "compatible" | "chatgpt" | "claude";
 
 export interface ProviderInfo {
   kind: ProviderKind;
@@ -34,8 +35,11 @@ export const PROVIDERS: readonly ProviderInfo[] = [
   { kind: "openai", name: "OpenAI", hint: "GPT models with your own API key", defaultBaseURL: "https://api.openai.com/v1", needsKey: true, modelsPlaceholder: "Model ids from your OpenAI account, comma-separated" },
   { kind: "ollama", name: "Ollama", hint: "Models running on this computer — nothing leaves it", defaultBaseURL: OLLAMA_BASE_URL, needsKey: false, modelsPlaceholder: "Names from “ollama list”, comma-separated" },
   { kind: "chatgpt", name: "ChatGPT", hint: "Use your ChatGPT plan through the official Codex CLI on your based-server. You sign in with `codex login` there — Based never sees or stores your login.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
+  { kind: "claude", name: "Claude plan", hint: "Use your Claude subscription through the official Claude Code CLI on this Mac or on your based-server. You log in with `claude` there — Based never sees or stores your login.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
   { kind: "compatible", name: "OpenAI-compatible server", hint: "LM Studio, OpenRouter, vLLM or any server with a /chat/completions endpoint", defaultBaseURL: "", needsKey: false, optionalKey: true, modelsPlaceholder: "Model ids your server offers, comma-separated" },
 ];
+
+const syncServer = (): { url: string; token: string } | undefined => { const c = syncConfig.get(); return c?.url ? { url: c.url, token: c.token } : undefined; };
 
 export const providerInfo = (kind: ProviderKind): ProviderInfo => PROVIDERS.find((p) => p.kind === kind)!;
 
@@ -72,7 +76,7 @@ export interface AiState {
 }
 
 const STORAGE_KEY = "based.ai";
-const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "compatible"];
+const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "claude", "compatible"];
 const secretName = (kind: ProviderKind) => "ai:" + kind;
 
 export const emptySettings = (): AiSettings => ({
@@ -101,7 +105,7 @@ function sanitize(raw: unknown): AiSettings {
     const p = r.providers?.[k];
     if (!p || typeof p !== "object") continue;
     if (typeof p.baseURL === "string") out.providers[k].baseURL = p.baseURL;
-    if (Array.isArray(p.models)) out.providers[k].models = p.models.filter((m): m is string => typeof m === "string" && m !== "" && (k !== "chatgpt" || isComputeLevel(m)));
+    if (Array.isArray(p.models)) out.providers[k].models = p.models.filter((m): m is string => typeof m === "string" && m !== "" && (k !== "chatgpt" || isComputeLevel(m)) && (k !== "claude" || CLAUDE_PLAN_MODELS.includes(m)));
   }
   if (typeof r.model === "string") out.model = r.model;
   if (r.permission === "ask" || r.permission === "askEdits" || r.permission === "free" || r.permission === "plan") out.permission = r.permission;
@@ -150,14 +154,14 @@ export class AiConfig {
   constructor(opts: AiConfigOptions = {}) {
     this.storage = "storage" in opts ? opts.storage : browserStorage();
     this.secretStore = opts.secrets ?? secretVault;
-    this.server = opts.server ?? (() => { const c = syncConfig.get(); return c?.url ? { url: c.url, token: c.token } : undefined; });
+    this.server = opts.server ?? syncServer;
     let raw: unknown;
     try {
       raw = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? "null");
     } catch {
       raw = undefined;
     }
-    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, compatible: false }, loaded: false };
+    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, compatible: false }, loaded: false };
   }
 
   getState = (): AiState => this.state;
@@ -246,9 +250,9 @@ export class AiConfig {
     const level = this.state.settings.compute ?? (opts.forceLow ? "auto" : undefined);
     const active = this.activeModel();
     if (!level) return { choice: active };
-    const usable = this.models().filter((m) => m.usable && m.kind !== "chatgpt");
+    const usable = this.models().filter((m) => m.usable && !providerInfo(m.kind).viaServer);
     if (usable.length === 0) return { choice: active };
-    const route = routeModel(task, level, usable.map((m) => ({ ref: m.ref, ...(m.kind === "ollama" ? { onDevice: true } : {}) })), { defaultModel: active?.kind === "chatgpt" ? undefined : active?.ref, ...(opts.forceLow ? { forceLow: true } : {}) });
+    const route = routeModel(task, level, usable.map((m) => ({ ref: m.ref, ...(m.kind === "ollama" ? { onDevice: true } : {}) })), { defaultModel: active && providerInfo(active.kind).viaServer ? undefined : active?.ref, ...(opts.forceLow ? { forceLow: true } : {}) });
     return { choice: usable.find((m) => m.ref === route.model) ?? active, route };
   }
 
@@ -287,6 +291,17 @@ export class AiConfig {
     if (on) this.setModel("chatgpt/auto");
   }
 
+  /** Claude-Abo (über Claude Code) ein- oder ausschalten; eingeschaltet wird es das gewählte Modell. */
+  setClaudePlan(on: boolean) {
+    this.setProvider("claude", { models: on ? [...CLAUDE_PLAN_MODELS] : [] });
+    if (on) this.setModel("claude/auto");
+  }
+
+  /** Die Server-Verbindung hat sich geändert (lokaler Server gestartet oder beendet): Oberflächen neu zeichnen. */
+  serverChanged() {
+    this.set({});
+  }
+
   /** Client für den verbundenen based-server (ChatGPT-Status); `undefined` ohne Verbindung. */
   codingClient(fetch?: typeof globalThis.fetch): CodingClient | undefined {
     const s = this.server();
@@ -301,6 +316,11 @@ export class AiConfig {
       const level = isComputeLevel(choice.model) ? choice.model : "auto";
       return new CodexChatEngine({ backend, level, sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system });
     }
+    if (choice.kind === "claude") {
+      const backend = this.codingClient(o.fetch);
+      if (!backend) throw new Error("Your Claude plan runs through Claude Code in the Based app on your Mac or on a based-server. Connect one in Settings → Sync & server.");
+      return new CodexChatEngine({ backend, level: "auto", sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, plan: claudePlanAgent(backend) });
+    }
     let provider = await this.provider(choice, o.fetch);
     if (o.wrapProvider) provider = o.wrapProvider(provider);
     return new ModelEngine({
@@ -313,6 +333,7 @@ export class AiConfig {
   /** Anbieter für ein Modell bauen (liest dafür den Schlüssel aus der Ablage). */
   async provider(choice: ModelChoice, fetch?: typeof globalThis.fetch): Promise<AIProvider> {
     if (choice.kind === "chatgpt") throw new Error("ChatGPT runs as a Codex session, not as an API provider.");
+    if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");
     const p = this.state.settings.providers[choice.kind];
     const key = (await this.key(choice.kind)) ?? "";
     const f = fetch ? { fetch: (url: string, init: RequestInit) => fetch(url, init) } : {};
@@ -328,4 +349,22 @@ export class AiConfig {
 
 let shared: AiConfig | undefined;
 /** Die Einstellungen dieser App (ein Objekt für Chat und Einstellungen). */
-export const aiConfig = (): AiConfig => (shared ??= new AiConfig());
+export const aiConfig = (): AiConfig => (shared ??= appConfig());
+
+/**
+ * Server für ChatGPT und das Claude-Abo: der lokale Server der Desktop-App geht vor (auf diesem Rechner sind die
+ * CLIs angemeldet), sonst der verbundene based-server – dieselbe Regel wie im Coding-Bereich (`pickConnection`).
+ */
+function appConfig(): AiConfig {
+  const ls = localServer();
+  let local: { url: string; token: string } | undefined;
+  const config = new AiConfig({ server: () => local ?? syncServer() });
+  const refresh = () => void ls.syncConfig().then((c) => {
+    if (c?.url === local?.url && c?.token === local?.token) return;
+    local = c;
+    config.serverChanged();
+  }, () => undefined);
+  ls.subscribe(refresh);
+  refresh();
+  return config;
+}

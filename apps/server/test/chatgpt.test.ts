@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { CodexChatEngine, CodingClient, CodingSessions, runTurn, type AgentDefinition, type ChatEvent, type ToolCall } from "@based/brain";
+import { claudePlanAgent, CodexChatEngine, CodingClient, CodingSessions, runTurn, type AgentDefinition, type ChatEvent, type ToolCall } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
 import { get, startApp, TOKEN } from "./helpers.js";
 import { selfHost } from "../src/main.js";
@@ -28,7 +28,7 @@ function fakeCodexBin(login: "chatgpt" | "apiKey" | "none" | "missing"): string 
   return bin;
 }
 
-async function setup(login: "chatgpt" | "apiKey" | "none" | "missing", agents: AgentDefinition[] = [codex]) {
+async function setup(login: "chatgpt" | "apiKey" | "none" | "missing", agents: AgentDefinition[] = [codex], claudeLogin?: boolean) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "chatgpt-")));
   writeFileSync(join(root, "a.txt"), "old\n");
   const coding = new CodingSessions({
@@ -38,7 +38,13 @@ async function setup(login: "chatgpt" | "apiKey" | "none" | "missing", agents: A
     connect: (agent, cwd, roots, permissions) => spawnAgent(agent, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }),
   });
   const bin = fakeCodexBin(login);
-  const app = await startApp({ coding, codingLongPollMs: 2_000, codingHost: { home: mkdtempSync(join(tmpdir(), "home-")), env: { PATH: `${bin}:${process.env.PATH}` }, approvedEnv: {} } });
+  const home = mkdtempSync(join(tmpdir(), "home-"));
+  if (claudeLogin !== undefined) {
+    writeFileSync(join(bin, "claude"), "#!/bin/sh\necho '2.1.0 (Claude Code)'\n");
+    chmodSync(join(bin, "claude"), 0o755);
+    if (claudeLogin) writeFileSync(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationName: "x" } }));
+  }
+  const app = await startApp({ coding, codingLongPollMs: 2_000, codingHost: { home, env: { PATH: `${bin}:${process.env.PATH}` }, approvedEnv: {} } });
   apps.push(app);
   return { root, url: app.url, client: new CodingClient({ url: app.url, token: TOKEN }) };
 }
@@ -115,6 +121,25 @@ describe("BSD-257 ChatGPT über Codex", () => {
     const { client } = await setup("none");
     const ev = await turn(new CodexChatEngine({ backend: client, level: "auto", sessions: new Map(), key: "x", waitMs: 1000 }), "hello");
     expect(ev.at(-1)).toMatchObject({ type: "failed", message: expect.stringContaining("codex login") });
+  });
+
+  it("Claude-Abo: Status, Chat-Turn über die Claude-Code-Sitzung, Fehler ohne Anmeldung", async () => {
+    const claude: AgentDefinition = { ...codex, id: "claude", name: "Claude Code" };
+    const { client, url } = await setup("missing", [claude], true);
+    expect((await get(`${url}/coding/claude`)).body).toMatchObject({ ready: true, installed: true, loggedIn: true, version: "2.1.0 (Claude Code)", agent: "claude" });
+    const sessions = new Map<string, string>();
+    const engine = new CodexChatEngine({ backend: client, level: "auto", sessions, key: "claude\nchat-1", waitMs: 1000, plan: claudePlanAgent(client) });
+    expect(engine.label).toBe("Claude plan (Claude Code)");
+    expect(textOf(await turn(engine, "hello"))).toBe("Hi there");
+    expect(textOf(await turn(engine, "mcp"))).toBe('["based"]');
+    expect((await client.sessions()).map((s) => s.agentId)).toEqual(["claude"]);
+
+    const out = await setup("missing", [claude], false);
+    expect((await get(`${out.url}/coding/claude`)).body).toMatchObject({ ready: false, loggedIn: false, fix: "claude" });
+    const ev = await turn(new CodexChatEngine({ backend: out.client, level: "auto", sessions: new Map(), key: "x", waitMs: 1000, plan: claudePlanAgent(out.client) }), "hello");
+    expect(ev.at(-1)).toMatchObject({ type: "failed", message: expect.stringContaining("log in with your Claude account") });
+    const off = await setup("missing", [{ ...claude, enabled: false }], true);
+    expect((await get(`${off.url}/coding/claude`)).body).toMatchObject({ ready: false, summary: expect.stringContaining("turned off") });
   });
 
   it("selfHost: Wildcard → Loopback, IPv6 in Klammern", () => {

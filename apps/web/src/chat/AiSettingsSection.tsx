@@ -5,11 +5,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { codingErrorMessage, type ChatGPTStatus, type PermissionMode } from "@based/brain";
+import { codingErrorMessage, type ChatGPTStatus, type ClaudePlanStatus, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig, parseModelList, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "./aiConfig.js";
 import "./chat.css";
-import { BasedSwitcher } from "@based/ui/astryx";
+import { BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 
 export const PERMISSIONS: { mode: PermissionMode; name: string; desc: string }[] = [
   { mode: "ask", name: "Ask every time", desc: "Confirm each action, also searching and reading" },
@@ -55,10 +55,11 @@ export function AiSettingsSection({ config = aiConfig(), compact = false }: { co
           Use your own API key or a model on this computer. Keys are stored encrypted in this browser and only sent to the provider you choose — when you send a message.
         </p>
       </div>
-      <BasedSwitcher label="Provider" value={kind} onChange={(v) => pick(v as ProviderKind)} fill={compact}
-        items={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "compatible" ? "Other" : x.name }))} />
+      {/* Sechs Anbieter: mehr als fünf Einträge sind laut Element-System ein Menü, kein Umschalter. */}
+      <BasedPicker label="Provider" value={kind} onChange={(v) => pick(v as ProviderKind)} testID="ai-provider"
+        options={PROVIDERS.map((x) => ({ id: x.kind, label: x.name }))} />
       <p className="t-desc">{info.hint}{kind === "ollama" ? " Ollama must allow this app's address (OLLAMA_ORIGINS)." : ""}</p>
-      {info.viaServer ? <ChatGPTPanel config={config} on={p.models.length > 0} /> : (
+      {kind === "claude" ? <ClaudePlanPanel config={config} on={p.models.length > 0} /> : info.viaServer ? <ChatGPTPanel config={config} on={p.models.length > 0} /> : (
       <form className="fields" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         {info.needsKey || info.optionalKey ? (
           <TextInput
@@ -119,6 +120,42 @@ function ChatGPTPanel({ config, on }: { config: AiConfig; on: boolean }) {
         {on
           ? <Button variant="ghost" label="Turn off ChatGPT" onClick={() => config.setChatGPT(false)} />
           : <Button variant="primary" label="Use ChatGPT" isDisabled={!status?.ready} onClick={() => config.setChatGPT(true)} />}
+        <Button variant="ghost" label="Check again" onClick={() => setN((x) => x + 1)} />
+        {on ? <span className="t-meta">In use</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Claude-Abo über Claude Code auf dem based-server (wie ChatGPT über Codex). Zeigt nur, was der Server meldet,
+ * und den Befehl zum Beheben; die Anmeldung selbst macht `claude` im Terminal (Based sieht keine Token).
+ */
+function ClaudePlanPanel({ config, on }: { config: AiConfig; on: boolean }) {
+  const [status, setStatus] = useState<ClaudePlanStatus | undefined>();
+  const [error, setError] = useState<string | undefined>();
+  const [n, setN] = useState(0);
+  const client = config.codingClient();
+  useEffect(() => {
+    if (!client) return;
+    let alive = true;
+    setError(undefined);
+    client.claude().then((s) => { if (alive) setStatus(s); }, (e: unknown) => { if (alive) { setStatus(undefined); setError(codingErrorMessage(e)); } });
+    return () => { alive = false; };
+  }, [n, !!client]); // neu prüfen nur auf Knopfdruck
+  if (!client) {
+    return <p className="t-desc" data-testid="claude-plan-status" data-state="no-server">Needs the Based app on your Mac, or a based-server connected in Settings → Sync & server. Claude Code runs there, logged in with your Claude account.</p>;
+  }
+  const state = status?.ready ? "ready" : status ? "needs-setup" : error ? "error" : "checking";
+  return (
+    <div className="fields" data-testid="claude-plan-status" data-state={state}>
+      <p className="t-desc" role="status">{status?.summary ?? error ?? "Checking Claude Code…"}</p>
+      {status?.fix ? <p className="t-desc">Run in a terminal there: <code className="ai-command">{status.fix}</code></p> : null}
+      <p className="t-desc">Claude Code picks the model your plan includes. It can use your workspace through Based's MCP tools.</p>
+      <div className="ai-actions">
+        {on
+          ? <Button variant="ghost" label="Turn off Claude plan" onClick={() => config.setClaudePlan(false)} />
+          : <Button variant="primary" label="Use Claude plan" isDisabled={!status?.ready} onClick={() => config.setClaudePlan(true)} />}
         <Button variant="ghost" label="Check again" onClick={() => setN((x) => x + 1)} />
         {on ? <span className="t-meta">In use</span> : null}
       </div>

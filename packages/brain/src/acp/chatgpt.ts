@@ -113,6 +113,26 @@ export interface CodexChatEngineOptions {
   waitMs?: number;
   /** Höchstens so viele Chat-Sitzungen offen halten; ältere werden beendet (Standard 2; der Server erlaubt 8). */
   keepSessions?: number;
+  /** Anderer Abo-Agent statt Codex (Claude-Abo über Claude Code): woher der Status kommt und wie er heißt. */
+  plan?: PlanAgent | undefined;
+}
+
+/** Ein Agent, der über das Abo seiner CLI läuft (Codex mit ChatGPT, Claude Code mit Claude). */
+export interface PlanAgent {
+  /** Name in Meldungen („Codex“, „Claude Code“). */
+  name: string;
+  /** Anzeige der Engine. */
+  label: string;
+  status(): Promise<PlanStatus>;
+}
+
+/** Was die Engine vom Status braucht (erfüllen `ChatGPTStatus` und `ClaudePlanStatus`). */
+export interface PlanStatus {
+  ready: boolean;
+  summary: string;
+  fix: string | undefined;
+  agent: string;
+  cwd: string | undefined;
 }
 
 const sessionMode = (m: PermissionMode | undefined): string => m ?? "askEdits";
@@ -134,7 +154,9 @@ function optionFor(item: InboxItem, allow: boolean): string | undefined {
 export class CodexChatEngine implements ChatEngine {
   constructor(private readonly o: CodexChatEngineOptions) {}
 
-  get label(): string { return `ChatGPT (Codex, ${this.o.level})`; }
+  get label(): string { return this.o.plan?.label ?? `ChatGPT (Codex, ${this.o.level})`; }
+
+  private get agentName(): string { return this.o.plan?.name ?? "Codex"; }
 
   run(request: ChatRequest, signal: AbortSignal): AsyncIterable<ChatEvent> {
     const ch = new EventChannel<ChatEvent>();
@@ -156,11 +178,11 @@ export class CodexChatEngine implements ChatEngine {
       if (view && (view.state === "idle" || view.state === "running")) return { view, fresh: false };
       this.o.sessions.delete(key!);
     }
-    const status = await b.chatgpt();
+    const status: PlanStatus = this.o.plan ? await this.o.plan.status() : await b.chatgpt();
     if (!status.ready || !status.cwd) throw new Error(status.summary + (status.fix ? ` (${status.fix})` : ""));
     if (signal.aborted) throw new AbortError();
     const view = await b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.mode), effort: this.o.level, purpose: "chat" });
-    if (view.state === "failed") throw new Error(`Codex could not start: ${view.error ?? "unknown error"}`);
+    if (view.state === "failed") throw new Error(`${this.agentName} could not start: ${view.error ?? "unknown error"}`);
     if (key !== undefined) {
       this.o.sessions.set(key, view.id);
       const keep = this.o.keepSessions ?? 2;
@@ -202,7 +224,7 @@ export class CodexChatEngine implements ChatEngine {
         }
         if (ended) return;
         if (r.state !== "running" && r.events.length === 0) {
-          if (r.state === "failed" || r.state === "closed") throw new Error("The Codex session ended.");
+          if (r.state === "failed" || r.state === "closed") throw new Error(`The ${this.agentName} session ended.`);
           return;
         }
       }

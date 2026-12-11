@@ -169,4 +169,30 @@ describe("AiConfig", () => {
     cfg.setChatGPT(false);
     expect(cfg.models().some((m) => m.kind === "chatgpt")).toBe(false);
   });
+
+  it("Claude-Abo über Claude Code – nur mit Server nutzbar, Engine statt Anbieter, eigene Sitzung je Chat", async () => {
+    const local = new Map<string, string>();
+    local.set("based.ai", JSON.stringify({ v: 1, providers: { claude: { baseURL: "", models: ["auto", "opus-9"] } }, permission: "ask" }));
+    const storage = { getItem: (k: string) => local.get(k) ?? null, setItem: (k: string, v: string) => void local.set(k, v) };
+    const secrets = new SecretStore(memoryKV());
+    const conn: { server?: { url: string; token: string } } = {};
+    const cfg = new AiConfig({ storage, secrets: () => secrets, server: () => conn.server });
+    // unbekannte Namen fallen beim Laden weg
+    expect(cfg.getState().settings.providers.claude.models).toEqual(["auto"]);
+    cfg.setClaudePlan(true);
+    expect(cfg.models().filter((m) => m.kind === "claude")).toEqual([{ ref: "claude/auto", kind: "claude", model: "auto", usable: false }]);
+    expect(cfg.activeModel()).toBeUndefined();
+    conn.server = { url: "http://127.0.0.1:1", token: "t" };
+    expect(cfg.activeModel()?.ref).toBe("claude/auto");
+    await expect(cfg.provider(cfg.activeModel()!)).rejects.toThrow(/Claude Code/);
+    const calls: string[] = [];
+    const e = await cfg.engine(cfg.activeModel()!, { fetch: (async (u: string) => { calls.push(u); return new Response(""); }) as typeof fetch });
+    expect(e.label).toBe("Claude plan (Claude Code)");
+    expect(calls).toEqual([]);
+    // Low/Auto/High wählt nur unter API-Modellen
+    cfg.setCompute("auto");
+    expect(cfg.modelFor({ text: "hi" }).choice?.ref).toBe("claude/auto");
+    cfg.setClaudePlan(false);
+    expect(cfg.models().some((m) => m.kind === "claude")).toBe(false);
+  });
 });
