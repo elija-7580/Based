@@ -4,7 +4,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, ComputeLevel, PermissionMode } from "@based/brain";
@@ -12,6 +11,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
 import { Composer, type ComposerOption } from "../components/Composer.js";
+import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { relative } from "../shell/format.js";
 import { AiSettingsSection, PERMISSIONS } from "./AiSettingsSection.js";
@@ -118,13 +118,13 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
   const empty = s.ready ? (
-    <EmptyState title="Ask Based" description="Ask about your notes, or tell Based what to write. It can search, read and change pages and databases." isCompact />
+    <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your notes, or tell Based what to write. It can search, read and change pages and databases." />
   ) : (
-    <EmptyState
+    <BasedEmpty
+      icon={<Icon name="chat" />}
       title="No model set up"
       description="Add an API key or a local model to start chatting. Nothing is sent anywhere until you do."
-      isCompact
-      actions={<Button variant="primary" label="Set up a model" onClick={() => setPane("settings")} />}
+      action={{ label: "Set up a model", variant: "primary", onClick: () => setPane("settings") }}
     />
   );
 

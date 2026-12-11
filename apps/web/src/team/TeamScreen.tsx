@@ -6,7 +6,7 @@
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
-import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
@@ -119,7 +119,8 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
         {tab === "analytics" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
           {work.length === 0 ? (
-            <p className="t-desc" data-testid="team-work-empty">Nothing assigned yet. Use “Assign task” on an agent or a squad.</p>
+            <BasedEmpty icon={<Icon name="tasks" />} title="Nothing assigned yet" description="Give an agent or a squad a task. It runs in the background and the result lands here." testID="team-work-empty"
+              action={{ label: "Assign task", onClick: () => setEditing({ kind: "assign", to: { agentID: MAIN_AGENT_ID }, name: "Main agent" }) }} />
           ) : (
             <ul className="group" data-testid="team-work">
               {work.map((w) => (

@@ -26,6 +26,7 @@ export { BasedSheet, type BasedSheetProps } from "./sheet.js";
 export { BasedToast, TOAST_MS, type BasedToastProps } from "./toast.js";
 export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProps } from "./form.js";
 import "./elements.css";
+export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty.js";
 export { BasedToken, tokenColor, type BasedTokenColor, type BasedTokenProps } from "./token.js";
 
 export interface BasedButtonProps {

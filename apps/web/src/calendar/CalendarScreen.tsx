@@ -5,7 +5,8 @@
 // verbundenen Kalender für heute und die nächsten Tage, ungekürzt. Dieselbe Liste wie auf der Startseite
 // (Agenda.tsx); verbunden wird unter Einstellungen → Connected accounts.
 import { useEffect, useSyncExternalStore } from "react";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty } from "@based/ui/astryx";
+import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { Agenda } from "./Agenda.js";
 import { calendarStore } from "./store.js";
@@ -29,7 +30,7 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
           <BasedButton label={count === 0 ? "Connect a calendar" : "Manage calendars"} variant={count === 0 ? "primary" : "secondary"} onClick={() => onNavigate({ name: "settings", page: "my-connections" })} />
         </header>
         {s.loaded && count === 0 ? (
-          <p className="t-desc" data-testid="calendar-empty">Connect Google, iCloud or any calendar with its iCalendar link. Your events show here and on Home, and agents can read them.</p>
+          <BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect Google, iCloud or any calendar with its iCalendar link. Your events show here and on Home, and agents can read them." testID="calendar-empty" />
         ) : (
           <Agenda rows={ALL_ROWS} testID="calendar-agenda" />
         )}

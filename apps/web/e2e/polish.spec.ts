@@ -191,7 +191,7 @@ test("Alles löschen: Library → alle in den Papierkorb, Papierkorb leeren; die
   await mark('await page.getByRole("button", { name: /');
   await expect.poll(() => page.evaluate(() => (globalThis as { __emptyingSeen?: string }).__emptyingSeen)).toMatch(/^Deleting \d+ pages forever…$/);
   await expect.poll(trashCount, { timeout: 60_000 }).toBe(0);
-  await expect(page.getByText("The Trash is empty.")).toBeVisible();
+  await expect(page.getByText("The Trash is empty", { exact: true })).toBeVisible();
   await mark('await expect(page.getByText("The Trash i');
   for (const st of steps) expect(Number(st.split(": ").pop()), st).toBeLessThan(1000);
 });
@@ -810,4 +810,26 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
       }
     }
   }
+});
+
+// Leerzustände (docs/design/elements.md „Leerzustand“): jeder leere Bereich zeigt denselben Baustein – Icon-Kachel,
+// Titel und ein Satz –, kein loser Absatz. Agents bietet den nächsten Schritt gleich an.
+test("Leerzustand: Trash, Calendar und Agents zeigen denselben Baustein mit Icon-Kachel, Titel und Satz", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  for (const [hash, id, title] of [["trash", "trash-empty", "The Trash is empty"], ["calendar", "calendar-empty", "No calendars connected"], ["team", "team-work-empty", "Nothing assigned yet"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const empty = page.getByTestId(id);
+    await expect(empty).toBeVisible();
+    await expect(empty).toHaveClass(/based-empty/);
+    await expect(empty.getByRole("heading", { name: title })).toBeVisible();
+    const tile = (await empty.locator(".based-empty-icon").boundingBox())!;
+    expect([tile.width, tile.height], id).toEqual([40, 40]);
+    // mittig in der Spalte, nichts läuft heraus
+    const box = (await empty.boundingBox())!;
+    expect(Math.abs(tile.x + tile.width / 2 - (box.x + box.width / 2)), id).toBeLessThanOrEqual(1);
+  }
+  await page.getByTestId("team-work-empty").getByRole("button", { name: "Assign task" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
