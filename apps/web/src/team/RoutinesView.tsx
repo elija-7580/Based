@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { calendarStore } from "../calendar/store.js";
 import { useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
-import type { ShellState, StoreClient } from "../worker/client.js";
+import type { StoreClient } from "../worker/client.js";
 import { listRoutineDatabases, loadRoutineProperties } from "./databases.js";
 import { openPresets, routineRows, type RoutinePreset, type RoutineProperty, type StartKind } from "./routines.js";
 
@@ -19,7 +19,7 @@ const presetIcon = (p: RoutinePreset): IconName => ICON[(p.trigger?.event as Sta
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Namen der Datenbanken und Properties, auf die die Auslöser zeigen (für den Satz in der Zeile). */
-function useTriggerNames(client: StoreClient, outline: ShellState["outline"], snap: AgentSnapshot | undefined) {
+function useTriggerNames(client: StoreClient, snap: AgentSnapshot | undefined) {
   const wanted = useMemo(() => {
     const dbs = new Set<string>(), withProps = new Set<string>();
     for (const s of snap?.schedules ?? []) {
@@ -51,14 +51,13 @@ function useTriggerNames(client: StoreClient, outline: ShellState["outline"], sn
 export interface RoutinesViewProps {
   client: StoreClient;
   snap: AgentSnapshot | undefined;
-  outline: ShellState["outline"];
   /** Dialog öffnen: bestehende Routine oder Vorlage. */
   onEdit: (target: { id?: string; preset?: RoutinePreset }) => void;
 }
 
-export function RoutinesView({ client, snap, outline, onEdit }: RoutinesViewProps) {
+export function RoutinesView({ client, snap, onEdit }: RoutinesViewProps) {
   const now = useNow(60_000);
-  const names = useTriggerNames(client, outline, snap);
+  const names = useTriggerNames(client, snap);
   const cal = calendarStore();
   const calendars = useSyncExternalStore(cal.subscribe, cal.getState);
   const hasCalendarRoutine = useMemo(() => (snap?.schedules ?? []).some((s) => triggerOf(s.data)?.event === "calendar.event"), [snap]);

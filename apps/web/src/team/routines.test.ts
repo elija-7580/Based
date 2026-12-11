@@ -43,7 +43,7 @@ describe("Routinen: Liste", () => {
       event("e2", "B done", { kind: "event", event: "row.changed", databaseID: "d1", propertyID: "p1", equals: "Done" }, { agentID: "a1" }),
       event("e3", "C gone", { kind: "event", event: "row.created", databaseID: "d9" }, { enabled: false }),
       event("e4", "D meeting", { kind: "event", event: "calendar.event", leadMinutes: 30 }),
-      event("e5", "E newer", { kind: "event", event: "mail.received" }, { agentID: "gone" }),
+      event("e5", "E newer", { kind: "event", event: "later.thing" }, { agentID: "gone" }),
     ]), NOW, { names, calendar: false });
     expect(rows.map((r) => [r.detail, r.start])).toEqual([
       ["When a page is created with “Idea” in the title", "page.created"],
@@ -174,7 +174,7 @@ describe("Routinen: Formular", () => {
     const ev = event("e1", "Pages", { kind: "event", event: "page.created" });
     expect(routinePatch({ ...routineForm(ev), start: "schedule", when: "weekdays 18:00" }, ev, false)).toEqual({ name: "Pages", prompt: "Do it", condition: "", when: "weekdays 18:00", trigger: null });
     // Ereignis einer neueren Version: weder `trigger` noch `when` anfassen
-    const newer = event("e2", "Mail", { kind: "event", event: "mail.received", folder: "Inbox" });
+    const newer = event("e2", "Mail", { kind: "event", event: "later.thing", folder: "Inbox" });
     const f = routineForm(newer);
     expect(f.start).toBe("other");
     expect(routineProblem({ ...f, when: "" })).toBeUndefined();

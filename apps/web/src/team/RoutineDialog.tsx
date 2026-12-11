@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { calendarStore } from "../calendar/store.js";
 import { useNow } from "../home/hooks.js";
 import type { Route } from "../shell/router.js";
-import type { ShellState, StoreClient } from "../worker/client.js";
+import type { StoreClient } from "../worker/client.js";
 import { listRoutineDatabases, loadRoutineProperties, type RoutineDatabase } from "./databases.js";
 import {
   ANY, becomesInput, OTHER_START, routineCreate, routineForm, routineHistory, routinePatch, routineProblem, START_OPTIONS,
@@ -27,14 +27,13 @@ const fieldOfError = (m: string) => (m.startsWith("Can't read the time") ? "when
 export interface RoutineDialogProps {
   client: StoreClient;
   snap: AgentSnapshot;
-  outline: ShellState["outline"];
   id?: string | undefined;
   preset?: RoutinePreset | undefined;
   onClose: () => void;
   onNavigate: (r: Route) => void;
 }
 
-export function RoutineDialog({ client, snap, outline, id, preset, onClose, onNavigate }: RoutineDialogProps) {
+export function RoutineDialog({ client, snap, id, preset, onClose, onNavigate }: RoutineDialogProps) {
   const cur = id ? snap.schedules.find((x) => x.id === id) : undefined;
   const [form, setForm] = useState<RoutineForm>(() => routineForm(cur, preset));
   const [error, setError] = useState<{ field: string; message: string }>();

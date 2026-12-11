@@ -90,7 +90,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
             ))}
           </ul>
         ) : tab === "routines" ? (
-          <RoutinesView client={client} snap={snap} outline={state.outline} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
+          <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "analytics" ? (
           stats ? <AnalyticsView a={stats} /> : null
         ) : squads.length === 0 ? (
@@ -135,7 +135,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
       {editing?.kind === "squad" && snap ? <SquadDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
-      {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} outline={state.outline} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} onNavigate={onNavigate} /> : null}
+      {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} onNavigate={onNavigate} /> : null}
       {editing?.kind === "assign" && snap ? (
         <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} />
       ) : null}
