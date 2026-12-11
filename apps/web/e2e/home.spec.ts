@@ -236,6 +236,8 @@ test("Fällige Zeilen in der Liste: Gruppen nach Zeit, j/k, Vorschau, Enter öff
   await expect(page.getByTestId("home-row")).toHaveCount(3);
 
   // Tippen im Composer wählt nichts aus; Enter auf der Auswahl öffnet die Zeile
+  // ohne Neuladen (WebKit) steht noch die Auswahl mit ihrer Vorschau: Esc holt den Composer zurück
+  await page.keyboard.press("Escape");
   await field(page).fill("jke");
   await expect(selected).toHaveCount(0);
   await field(page).fill("");
