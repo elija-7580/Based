@@ -54,6 +54,7 @@ export type AgentAction =
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null } }
   | { op: "projectUpdate"; id: string; markdown: string }
   | { op: "contextPack"; id: string }
+  | { op: "plans" }
   | { op: "schedules" }
   | { op: "createSchedule"; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string }
   | { op: "updateSchedule"; id: string; patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string } }
@@ -191,6 +192,7 @@ export class AgentHost {
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown);
       case "contextPack": return s.contextPack(a.id);
+      case "plans": return s.plans();
       case "schedules": return s.schedules();
       case "createSchedule": return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}) })));
       case "updateSchedule": return this.primed(this.checked(() => s.updateSchedule(a.id, a.patch)));

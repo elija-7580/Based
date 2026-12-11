@@ -7,7 +7,7 @@
 // selbst ein (`external: true`): Based führt diesen Lauf nie aus, der Agent meldet Stand, Ergebnis und Kosten mit
 // `update_run`. Die Rechnung (Wellen, Bereitschaft, Fortschritt) steht in agents/graph.ts.
 import { AgentStore } from "../agents/store.js";
-import { computeWaves, dependencyState, planProgress, runsByID, type AgentPlanData, type AgentPlanStatus, type PlanNode } from "../agents/graph.js";
+import { computeWaves, dependencyState, PLAN_TEMPLATES, planProgress, runsByID, type AgentPlanData, type AgentPlanStatus, type PlanNode } from "../agents/graph.js";
 import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type Rec, type RunData, type RunStatus } from "../agents/records.js";
 import { assignmentTitle } from "../agents/squads.js";
 import { bool, needStr, obj, optStr, str, ToolError, type Args, type ToolDef } from "./base.js";
@@ -70,6 +70,7 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
     if (p.data.goal) out.push(`Goal: ${p.data.goal}`);
     if (p.data.projectID) out.push(`Project: ${p.data.projectID}`);
     if (pr.needsYou.length) out.push(`Waiting for the user: ${pr.needsYou.join(", ")}`);
+    if (pr.budgetStop) out.push("Budget used up: the waiting steps start once the budget is raised (update_plan budget_eur).");
     if (p.data.status === "draft") out.push("Not started yet: start it with start_plan.");
     const waves = computeWaves(p.data.nodes);
     const nodeByID = new Map(p.data.nodes.map((n) => [n.id, n]));
@@ -96,14 +97,15 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
       group: "team", write: true,
       spec: {
         name: "create_plan",
-        description: "Plan a larger piece of work as steps with dependencies (an agent graph). Steps without open dependencies run in parallel, wave by wave. The plan starts as a draft; start it with start_plan, follow it with read_plan.",
+        description: `Plan a larger piece of work as steps with dependencies (an agent graph). Steps without open dependencies run in parallel, wave by wave. The plan starts as a draft; start it with start_plan, follow it with read_plan. Instead of nodes you can pass a template and a goal: ${PLAN_TEMPLATES.map((t) => `${t.id} (${t.description})`).join("; ")}. With budget_eur, steps run on the low model from 80 % and stop at 100 %.`,
         inputSchema: obj({
           name: TEXT("Name of the plan", 200),
           goal: TEXT("What the whole plan should achieve", 2000),
           project_id: str("Project id the work belongs to"),
           budget_eur: { type: "number", minimum: 0, description: "Cost limit for all runs of the plan (€)" },
           nodes: { type: "array", items: NODE, maxItems: 60, description: "The steps" },
-        }, ["name", "nodes"]),
+          template: { type: "string", enum: PLAN_TEMPLATES.map((t) => t.id), description: "Built-in template instead of nodes (needs goal)" },
+        }, ["name"]),
       },
       run: (a) => toolGuard(() => {
         const s = new AgentStore(store);
@@ -123,8 +125,28 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
           return out;
         });
         const goal = optStr(a, "goal"), projectID = optStr(a, "project_id"), budget = optNumber(a, "budget_eur");
-        const p = s.createPlan({ name: needStr(a, "name"), nodes, ...(goal ? { goal } : {}), ...(projectID ? { projectID } : {}), ...(budget !== undefined ? { budgetEUR: budget } : {}) });
+        const template = optStr(a, "template");
+        const rest = { name: needStr(a, "name"), ...(projectID ? { projectID } : {}), ...(budget !== undefined ? { budgetEUR: budget } : {}) };
+        if (template && nodes.length) throw new ToolError("Pass either nodes or template.");
+        if (template && !goal) throw new ToolError("A template needs a goal.");
+        const p = template ? s.createPlanFromTemplate(template, { ...rest, goal: goal! }) : s.createPlan({ ...rest, nodes, ...(goal ? { goal } : {}) });
         return `Created the plan ${p.name} as a draft (id: ${p.id}), ${p.data.nodes.length} steps:\n${wavesText(p.data.nodes)}\nStart it with start_plan.`;
+      }),
+    },
+    {
+      group: "team", write: true,
+      spec: {
+        name: "update_plan",
+        description: "Change a plan's name, goal or budget (€; 0 clears). Raising the budget lets steps that stopped at the limit go on.",
+        inputSchema: obj({ id: str("Plan id or name"), name: TEXT("New name", 200), goal: TEXT("New goal", 2000), budget_eur: { type: "number", minimum: 0 } }, ["id"]),
+      },
+      run: (a) => toolGuard(() => {
+        const s = new AgentStore(store);
+        const p = planByRef(s, needStr(a, "id"));
+        const name = optStr(a, "name"), goal = optStr(a, "goal"), budget = optNumber(a, "budget_eur");
+        if (name === undefined && goal === undefined && budget === undefined) throw new ToolError("Nothing to change.");
+        const u = s.updatePlan(p.id, { ...(name !== undefined ? { name } : {}), ...(goal !== undefined ? { goal } : {}), ...(budget !== undefined ? { budgetEUR: budget } : {}) });
+        return `Updated the plan ${u.name}${u.data.budgetEUR !== undefined ? ` (budget ${eur(u.data.budgetEUR)})` : ""}.`;
       }),
     },
     {

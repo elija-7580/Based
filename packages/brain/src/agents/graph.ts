@@ -225,6 +225,78 @@ export function runGraph(runs: readonly Rec<RunData>[]): GraphWave[] {
   return [...cols.values()].sort((a, b) => a.wave - b.wave);
 }
 
+// MARK: Budget je Plan
+
+export interface PlanBudget {
+  spentEUR: number;
+  budgetEUR?: number;
+  /** `low`: ab 80 % laufen weitere Schritte auf dem Low-Modell; `stop`: Budget aufgebraucht, keine neuen Schritte. */
+  level: "ok" | "low" | "stop";
+}
+
+/** Kosten aller Läufe eines Plans gegen sein Budget (ohne Budget immer „ok“). */
+export function planBudget(planID: string, budgetEUR: number | undefined, runs: readonly Rec<RunData>[]): PlanBudget {
+  const spentEUR = runs.filter((r) => r.data.planID === planID).reduce((s, r) => s + (r.data.costEUR ?? 0), 0);
+  if (budgetEUR === undefined || !(budgetEUR > 0)) return { spentEUR, level: "ok" };
+  return { spentEUR, budgetEUR, level: spentEUR >= budgetEUR ? "stop" : spentEUR >= 0.8 * budgetEUR ? "low" : "ok" };
+}
+
+/** Plan-Budgets für den Runner: Plan-ID → Stand. */
+export function planBudgets(plans: readonly Rec<AgentPlanData>[], runs: readonly Rec<RunData>[]): Map<string, PlanBudget> {
+  return new Map(plans.map((p) => [p.id, planBudget(p.id, p.data.budgetEUR, runs)]));
+}
+
+// MARK: Vorlagen
+
+export interface PlanTemplate {
+  id: string;
+  name: string;
+  description: string;
+  /** Knoten mit dem Platzhalter `{goal}` in Titel und Anweisungen. */
+  nodes: PlanNode[];
+}
+
+/** Eingebaute Vorlagen (Ideenpapier 11.12.2026): ein Plan mit Platzhaltern, nichts weiter. */
+export const PLAN_TEMPLATES: readonly PlanTemplate[] = [
+  {
+    id: "feature", name: "Build a feature", description: "Outline, detailed design, two parts in parallel, review, summary.",
+    nodes: [
+      { id: "outline", title: "Outline", role: "researcher", instructions: "Write a one-page outline for: {goal}. Goal, users, limits, what is out of scope." },
+      { id: "design", title: "Detailed design", role: "implementer", dependsOn: ["outline"], instructions: "From the outline, write the detailed design for: {goal}. Data, steps, screens, tests. Split the work into two independent parts A and B." },
+      { id: "part-a", title: "Part A", role: "implementer", dependsOn: ["design"], instructions: "Do part A of the design for: {goal}." },
+      { id: "part-b", title: "Part B", role: "implementer", dependsOn: ["design"], instructions: "Do part B of the design for: {goal}." },
+      { id: "review", title: "Review", role: "reviewer", dependsOn: ["part-a", "part-b"], instructions: "Check parts A and B against the design for: {goal}. Say plainly what is missing." },
+      { id: "summary", title: "Summary", role: "advisor", dependsOn: ["review"], instructions: "Sum up in five lines what was done for: {goal}, and what is still open." },
+    ],
+  },
+  {
+    id: "research", name: "Research", description: "Three researchers in parallel, one advisor sums up.",
+    nodes: [
+      { id: "r1", title: "Sources", role: "researcher", instructions: "Find and check the most reliable sources on: {goal}." },
+      { id: "r2", title: "Options", role: "researcher", instructions: "List the main options or positions on: {goal}, with pros and cons." },
+      { id: "r3", title: "Recent changes", role: "researcher", instructions: "Find what changed recently about: {goal}, with dates and links." },
+      { id: "sum", title: "Summary", role: "advisor", dependsOn: ["r1", "r2", "r3"], instructions: "Combine the three findings on: {goal} into one short answer with a recommendation." },
+    ],
+  },
+  {
+    id: "inbox", name: "Work through the inbox", description: "Sort, answer what is simple, prepare the rest, report.",
+    nodes: [
+      { id: "sort", title: "Sort", role: "researcher", instructions: "Read the open notifications and tasks ({goal}). Group them: simple, needs work, can wait." },
+      { id: "simple", title: "Handle simple ones", role: "implementer", dependsOn: ["sort"], instructions: "Handle the simple items from the sorting ({goal})." },
+      { id: "prepare", title: "Prepare the rest", role: "implementer", dependsOn: ["sort"], instructions: "For each item that needs work ({goal}), prepare a draft or a next step." },
+      { id: "report", title: "Report", role: "advisor", dependsOn: ["simple", "prepare"], instructions: "Report in five lines what was handled and what needs the user ({goal})." },
+    ],
+  },
+];
+
+/** Knoten einer Vorlage mit eingesetztem Ziel. `undefined`, wenn es die Vorlage nicht gibt. */
+export function planFromTemplate(templateID: string, goal: string): PlanNode[] | undefined {
+  const t = PLAN_TEMPLATES.find((x) => x.id === templateID);
+  if (!t) return undefined;
+  const fill = (v: string | undefined) => (v === undefined ? undefined : v.split("{goal}").join(goal.trim() || "the goal"));
+  return t.nodes.map((n) => ({ ...n, title: fill(n.title)!, ...(n.instructions ? { instructions: fill(n.instructions)! } : {}), ...(n.dependsOn ? { dependsOn: [...n.dependsOn] } : {}) }));
+}
+
 // MARK: Stand eines Plans
 
 export type AgentPlanStatus = "draft" | "running" | "needsYou" | "done" | "failed" | "cancelled";
@@ -236,6 +308,8 @@ export interface PlanProgress {
   costEUR: number;
   /** Knoten-IDs, deren Lauf auf einen Menschen wartet (Freigabe oder blockiert durch einen Fehler). */
   needsYou: string[];
+  /** Budget des Plans aufgebraucht: wartende Schritte starten nicht, bis das Budget erhöht wird. */
+  budgetStop?: boolean;
 }
 
 /** Fortschritt aus den Läufen der Knoten. Fehlgeschlagen heißt: ein Lauf ist fehlgeschlagen und nichts läuft mehr. */
@@ -251,6 +325,8 @@ export function planProgress(plan: AgentPlanData, runs: readonly Rec<RunData>[])
   if (plan.status === "cancelled") return { ...base, status: "cancelled" };
   if (done === total) return { ...base, status: "done" };
   const active = nodeRuns.some((x) => x.r && (x.r.data.status === "running" || (x.r.data.status === "queued" && dependencyState(x.r.data, byID) !== "blocked")));
+  const stop = plan.budgetEUR !== undefined && plan.budgetEUR > 0 && costEUR >= plan.budgetEUR && nodeRuns.some((x) => x.r?.data.status === "queued");
+  if (stop && !nodeRuns.some((x) => x.r?.data.status === "running")) return { ...base, status: "needsYou", budgetStop: true };
   if (needsYou.length && !active) return { ...base, status: nodeRuns.some((x) => x.r?.data.status === "needsYou") ? "needsYou" : "failed" };
   if (needsYou.length) return { ...base, status: "needsYou" };
   return { ...base, status: "running" };
