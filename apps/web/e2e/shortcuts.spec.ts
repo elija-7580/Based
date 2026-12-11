@@ -15,8 +15,8 @@ test("⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; �
   await page.keyboard.press("ControlOrMeta+n");
   const palette = page.getByTestId("new-palette");
   await expect(palette).toBeVisible();
-  // Seite, AI-Chat, Meeting, Datenbank, Import, Board (BSD-264), Sprachnotiz und die vier Startvorlagen (BSD-436)
-  await expect(palette.getByRole("option")).toHaveCount(11);
+  // Seite, AI-Chat, Meeting, Datenbank, Import, Board (BSD-264), Sprachnotiz der Aufgaben-Tracker und die vier Startvorlagen (BSD-436)
+  await expect(palette.getByRole("option")).toHaveCount(12);
   await page.keyboard.type("datab");
   await expect(palette.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
