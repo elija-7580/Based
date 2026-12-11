@@ -229,7 +229,7 @@ function Preview({ row, onBack, onOpen, onDone }: { row: InboxRow; onBack: () =>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
       <div className="inbox-detail-actions">
         {canOpen ? <BasedButton label={targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}
-        <BasedButton label="Mark done" onClick={onDone} />
+        <BasedButton label="Mark done" keys="E" onClick={onDone} />
       </div>
       {row.items.length > 1 ? (
         <section className="inbox-detail-earlier" aria-label="Earlier">

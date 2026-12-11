@@ -16,7 +16,7 @@ export interface BasedEmptyAction {
   onClick: () => void;
   /** Standard `secondary`; `primary` nur, wenn die Ansicht sonst keine primäre Aktion hat. */
   variant?: BasedButtonVariant;
-  /** Tastenkürzel in Register-Schreibweise („Mod+N“, „C“); steht als Tastenkappe neben dem Knopf. */
+  /** Tastenkürzel in Register-Schreibweise („Mod+N“, „C“); steht als Tastenkappe im Knopf. */
   keys?: string;
 }
 
@@ -33,13 +33,13 @@ export interface BasedEmptyProps {
 
 export function BasedEmpty({ title, description, icon, action, secondary, testID }: BasedEmptyProps) {
   const button = (a: BasedEmptyAction, fallback: BasedButtonVariant) => (
-    <Button key={a.label} label={a.label} size="md" variant={buttonVariant(a.variant ?? fallback)} onClick={a.onClick} />
+    <Button key={a.label} label={a.label} size="md" variant={buttonVariant(a.variant ?? fallback)} onClick={a.onClick}
+      {...(a.keys ? { children: <>{a.label}<span className="based-button-keys"><BasedKeys keys={a.keys} /></span></> } : {})} />
   );
   const actions = action ? (
     <HStack gap={2} vAlign="center">
       {button(action, "secondary")}
       {secondary ? button(secondary, "ghost") : null}
-      {action.keys ? <BasedKeys keys={action.keys} /> : null}
     </HStack>
   ) : undefined;
   return (

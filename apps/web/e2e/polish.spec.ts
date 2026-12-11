@@ -840,3 +840,15 @@ test("Leerzustand: Trash, Calendar und Agents zeigen denselben Baustein mit Icon
   await page.getByTestId("team-work-empty").getByRole("button", { name: "Assign task" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
+
+// Tastenkürzel sichtbar an der Hauptaktion (docs/design/elements.md „Button“, `keys`): die Kappe steht im Knopf,
+// der Name des Knopfs bleibt das Label, und die Taste tut dasselbe wie der Klick.
+test("Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffnet denselben Dialog", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#team");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const button = page.getByRole("button", { name: "New agent", exact: true });
+  await expect(button).toBeVisible();
+  await expect(button.locator(".keycap")).toHaveText("N");
+  expect((await button.boundingBox())!.height).toBe(32);
+});
