@@ -438,6 +438,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     calls: { id: "calls", name: "Calls", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "calls" }) },
     customers: { id: "customers", name: "Customers", icon: "buildings", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
     team: { id: "team", name: "Agents", icon: "agent", active: route.name === "team" || route.name === "agent", go: () => onNavigate({ name: "team" }) },
+    connections: { id: "connections", name: "Connections", icon: "link", active: route.name === "connections", go: () => onNavigate({ name: "connections" }) },
     coding: { id: "coding", name: "Coding", icon: "terminal", active: route.name === "coding", go: () => onNavigate({ name: "coding" }) },
     graph: { id: "graph", name: "Graph", icon: "graph", active: route.name === "graph", go: () => onNavigate({ name: "graph" }) },
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },

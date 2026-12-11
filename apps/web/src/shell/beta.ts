@@ -18,7 +18,7 @@ export type Channel = "dev" | "beta";
 export const CHANNEL: Channel = typeof __BASED_CHANNEL__ === "string" && __BASED_CHANNEL__ === "beta" ? "beta" : "dev";
 
 /** Funktionen, die ein Kanal ausblenden kann. */
-export type GatedFeature = "meetings" | "graph" | "realtimeText" | "coding" | "sharing" | "agentMarks" | "whiteboard" | "fastStart" | "calendar" | "calls" | "customers";
+export type GatedFeature = "meetings" | "graph" | "realtimeText" | "coding" | "sharing" | "agentMarks" | "whiteboard" | "fastStart" | "calendar" | "connections" | "calls" | "customers";
 
 /** Auf beta ausgeblendet, mit Grund (für Menschen; wird nicht angezeigt). */
 // Elija 17.11.: Meeting-Notizen sind in der Beta – Aufnahme, Notizen mit Zeit, Transkript auf dem Mac (BSD-453 behoben,
@@ -31,9 +31,10 @@ export const BETA_HIDDEN: Readonly<Partial<Record<GatedFeature, string>>> = {
   agentMarks: "BSD-459: Marker-Farbe und Calm mode erklären sich nur über Agenten, die es auf beta nicht gibt",
   // whiteboard: seit 17.11. auf beta sichtbar (Entscheidung Elija: freischalten, sobald Stift und Dateien stehen – BSD-93).
   fastStart: "ADR 0017 Stufe B: Laden nach Bedarf ist ein Versuch; die erste Suche lädt noch den ganzen Workspace",
-  calendar: "Kalender werden unter „Connected accounts“ verbunden, die Seite fehlt auf beta (BSD-460)",
+  calendar: "Kalender werden unter „Connections“ verbunden, die Seite fehlt auf beta (BSD-460)",
   calls: "Neuer Bereich (11.12.2026), erst auf main erproben",
   customers: "Neuer Bereich (11.12.2026), erst auf main erproben",
+  connections: "Konten, Werkzeuge für Agenten und Modelle sind nicht in der Beta (BSD-458, BSD-460)",
   sharing: "BSD-460: Teilen ist „after“ (features.csv „Sharing and permissions“), braucht einen Server; docs/beta/README.md",
 };
 
@@ -49,11 +50,12 @@ const COMMAND_FEATURE: Readonly<Record<string, GatedFeature>> = {
   graph: "graph",
   coding: "coding",
   board: "whiteboard",
-  calendar: "calendar",
   calls: "calls",
   call: "calls",
   customers: "customers",
   customer: "customers",
+  calendar: "calendar",
+  connections: "connections",
 };
 
 /** Darf ein ⌘K-Befehl bzw. eine Route mit dieser ID in diesem Kanal erscheinen? */

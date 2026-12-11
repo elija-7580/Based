@@ -138,7 +138,9 @@ test("seo audit (1.12.2026): one h1 per page, no template markup for crawlers, a
   execFileSync(process.execPath, [join(ROOT, "scripts", "build.mjs")], { env: { ...process.env, WEBSITE_OUT: out, NO_PRERENDER: "1" }, stdio: "pipe" });
   const pages = { "index.html": "/", "workspace/index.html": "/workspace/", "agents/index.html": "/agents/",
     "leaving-notion/index.html": "/leaving-notion/", "roadmap/index.html": "/roadmap/", "manifesto/index.html": "/manifesto/",
-    "faq/index.html": "/faq/", "imprint/index.html": "/imprint/", "privacy/index.html": "/privacy/" };
+    "faq/index.html": "/faq/", "imprint/index.html": "/imprint/", "privacy/index.html": "/privacy/",
+    "docs/index.html": "/docs/", "docs/install/index.html": "/docs/install/", "docs/connect/index.html": "/docs/connect/",
+    "docs/agents/index.html": "/docs/agents/", "docs/backups/index.html": "/docs/backups/" };
   for (const [file, path] of Object.entries(pages)) {
     const s = readFileSync(join(out, file), "utf8");
     // Without prerendering the artboard pages have no h1 in the markup at all; with it exactly one (checked on public/ below).
@@ -151,7 +153,7 @@ test("seo audit (1.12.2026): one h1 per page, no template markup for crawlers, a
   }
   const sitemap = readFileSync(join(out, "sitemap.xml"), "utf8");
   const locs = [...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 9);
+  assert.equal(locs.length, 14);
   for (const l of locs) assert.ok(l.endsWith("/"), `${l}: sitemap address would redirect`);
 
   // The committed, prerendered pages: exactly one h1 each.
@@ -511,4 +513,35 @@ test("deploy: the service sees new code (folder mounted, reload switched on)", (
     assert.match(yml, /WAITLIST_RELOAD: "1"/, f);
     assert.match(yml, /restart: unless-stopped/, f);
   }
+});
+
+test("docs (11.12.2026): server wiki with links between its pages, the commands from deploy/, and a footer link", () => {
+  const out = mkdtempSync(join(tmpdir(), "based-site-docs-"));
+  execFileSync(process.execPath, [join(ROOT, "scripts", "build.mjs")], { env: { ...process.env, WEBSITE_OUT: out, NO_PRERENDER: "1" }, stdio: "pipe" });
+  const names = ["", "install/", "connect/", "agents/", "backups/"];
+  for (const n of names) {
+    const s = readFileSync(join(out, "docs", n, "index.html"), "utf8");
+    for (const other of names) assert.ok(s.includes(`<a href="/docs/${other}"`), `docs/${n}: link to /docs/${other}`);
+    assert.equal((s.match(/aria-current="page"/g) ?? []).length, 1, `docs/${n}: one current page in the docs links`);
+    assert.doesNotMatch(s, /[\u2014\u2013]/, `docs/${n}: no dashes as punctuation`);
+    assert.doesNotMatch(s, /noindex/);
+  }
+  // The steps on the page are the ones the repository ships: same file names, same variables.
+  const install = readFileSync(join(out, "docs", "install", "index.html"), "utf8");
+  const compose = readFileSync(join(ROOT, "..", "..", "deploy", "docker-compose.yml"), "utf8");
+  const example = readFileSync(join(ROOT, "..", "..", "deploy", ".env.example"), "utf8");
+  for (const v of ["BASED_DOMAIN", "BASED_TOKEN"]) {
+    assert.ok(install.includes(v) && compose.includes(v) && example.includes(v), v);
+  }
+  assert.match(install, /cp \.env\.example \.env/);
+  assert.match(install, /docker compose up -d --build/);
+  const backups = readFileSync(join(out, "docs", "backups", "index.html"), "utf8");
+  const script = readFileSync(join(ROOT, "..", "..", "deploy", "backup.sh"), "utf8");
+  assert.ok(script.includes("/backup/based-$day.sqlite") && backups.includes("based-2026-12-11.sqlite"));
+  assert.ok(script.includes("/backup/collab-$day.sqlite") && backups.includes("collab-2026-12-11.sqlite"));
+  for (const v of ["BASED_ANTHROPIC_API_KEY", "BASED_AGENT_MODEL", "BASED_ALLOWED_ORIGINS", "TZ"]) {
+    assert.ok(backups.includes(v) && compose.includes(v) && example.includes(v), v);
+  }
+  // Every page of the site reaches the docs from the footer.
+  assert.match(readPage(join(out, "index.html")), /<a href="\/docs\/" class="navlink">Run your own server<\/a>/);
 });

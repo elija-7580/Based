@@ -61,6 +61,18 @@ describe("Router", () => {
     const other = await fetch(`${app.url}/health`, { headers: { Origin: "https://evil.example" } });
     expect(other.headers.get("access-control-allow-origin")).toBeNull();
   });
+
+  it("CORS für die Based-Apps: Vorabfrage und Anfrage aus der Mac-App kommen durch", async () => {
+    const app = await start({ allowedOrigin: ["https://based.example", "tauri://localhost"] });
+    const pre = await fetch(`${app.url}/sync/v2/info`, { method: "OPTIONS", headers: { Origin: "tauri://localhost", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization" } });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+    expect(pre.headers.get("access-control-allow-headers")).toContain("Authorization");
+    const own = await fetch(`${app.url}/health`, { headers: { Origin: "https://based.example" } });
+    expect(own.headers.get("access-control-allow-origin")).toBe("https://based.example");
+    const other = await fetch(`${app.url}/health`, { headers: { Origin: "https://evil.example" } });
+    expect(other.headers.get("access-control-allow-origin")).toBeNull();
+  });
 });
 
 describe("Sync v2", () => {
