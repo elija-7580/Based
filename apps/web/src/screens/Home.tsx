@@ -246,11 +246,17 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
     if (unseenIDs?.length) void client.agents({ op: "inboxSeen", ids: unseenIDs }).catch(() => undefined);
   }, [client, unseenIDs?.join(",")]);
 
-  const keys = useRef({ list, selectedKey, selected, open, done });
-  keys.current = { list, selectedKey, selected, open, done };
+  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast });
+  keys.current = { list, selectedKey, selected, open, done, approve, toast };
   const homeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Esc im Composer gibt die Tasten an die Liste zurück
+      if (e.key === "Escape" && !e.defaultPrevented && e.target instanceof HTMLElement && e.target.id === "home-ask") {
+        e.target.blur();
+        homeRef.current?.querySelector<HTMLElement>("[role=listbox]")?.focus({ preventScroll: true });
+        return;
+      }
       if (keysBlocked(e)) return;
       const k = keys.current;
       const t = e.target instanceof Element ? e.target : null;
@@ -268,6 +274,22 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
       } else if (e.key === "Enter" && free && k.selected) {
         e.preventDefault();
         k.open(k.selected);
+      } else if (free && (e.key === "Home" || e.key === "End") && k.list.items.length) {
+        e.preventDefault();
+        setSelectedKey(k.list.items[e.key === "Home" ? 0 : k.list.items.length - 1]!.key);
+      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && k.selected?.needs?.kind === "approval") {
+        // Freigabe ohne Maus: A erlaubt, Shift+A immer, D lehnt ab
+        e.preventDefault();
+        k.approve(k.selected.needs, e.key === "d" ? "no" : e.key === "A" ? "always" : "allow");
+      } else if (e.key === "z" && k.toast) {
+        e.preventDefault();
+        k.toast.undo();
+        setToast(undefined);
+      } else if (e.key === "i") {
+        // zum Composer: mit Auswahl erst die Vorschau schließen, dann steht er rechts
+        e.preventDefault();
+        setSelectedKey(undefined);
+        requestAnimationFrame(() => document.getElementById("home-ask")?.focus());
       } else if (e.key === "Escape" && k.selectedKey !== undefined) {
         e.preventDefault();
         setSelectedKey(undefined);
@@ -298,8 +320,8 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
         ) : (
           <>
             <HomeList list={list} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
-            <p className="t-meta home-keys" aria-label="Keyboard: J and K move, E marks done, Enter opens">
-              <BasedKeys keys="J" /><BasedKeys keys="K" /><span>move</span><BasedKeys keys="E" /><span>done</span><BasedKeys keys="Enter" /><span>open</span>
+            <p className="t-meta home-keys" aria-label="Keyboard: J and K move, E marks done, Z undoes, Enter opens, I asks Based">
+              <BasedKeys keys="J" /><BasedKeys keys="K" /><span>move</span><BasedKeys keys="E" /><span>done</span><BasedKeys keys="Z" /><span>undo</span><BasedKeys keys="Enter" /><span>open</span><BasedKeys keys="I" /><span>ask</span>
             </p>
           </>
         )}

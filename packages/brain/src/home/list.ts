@@ -105,9 +105,10 @@ function needsItem(n: NeedsYou, nowMs: number): HomeItem {
   if (n.kind === "approval") {
     const it: HomeItem = { ...base, kind: "approval", title: n.title, context: `Wants to use ${n.tool}`, runID: n.runID };
     if (n.projectID) it.projectID = n.projectID;
+    if (n.taskID) it.taskID = n.taskID;
     return it;
   }
-  if (n.kind === "stale") return { ...base, kind: "stale", title: n.title, context: "Stopped waiting for you", runID: n.runID };
+  if (n.kind === "stale") return { ...base, kind: "stale", title: n.title, context: "Stopped waiting for you", runID: n.runID, ...(n.taskID ? { taskID: n.taskID } : {}) };
   return { ...base, kind: "question", title: n.card.input, context: n.card.head, taskID: n.taskID };
 }
 

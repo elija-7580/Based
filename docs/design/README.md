@@ -100,7 +100,9 @@ Web-Ansicht — offene Architekturfrage.
   mit Datum und Zählung, darunter **eine Liste** mit allem, was Aufmerksamkeit braucht, in Gruppen nach Zeit: „Needs
   you“, „Running“, „Overdue“, „Today“, „Tomorrow“, „Next 7 days“, „Finished“. Zeilen in Standardhöhe (Icon, Titel,
   Herkunft in `muted`, Zeit rechts); Arbeit eines Agenten trägt den Marker-Strich. j/k oder ↑/↓ wandern, „e“ erledigt
-  (fällige Zeile wird in ihrer Datenbank abgehakt, Hinweis mit „Undo“), Enter öffnet, Esc hebt die Auswahl auf. Rechts
+  (fällige Zeile wird in ihrer Datenbank abgehakt, Hinweis mit „Undo“), Enter öffnet, Esc hebt die Auswahl auf. Ganz ohne Maus: „z“ nimmt „e“ zurück, Home/End springen ans Ende,
+  „a“/⇧„a“/„d“ beantworten eine Freigabe, „i“ springt in den Composer, Esc dort zurück in die Liste (Register:
+  `shell/keymap.ts`, Abschnitt „Home“). Rechts
   auf `surface-soft` die Vorschau des gewählten Eintrags mit seinen Aktionen; ohne Auswahl steht dort „Good morning“:
   ein Satz aus echten Ereignissen, die Woche als Balken je Tag, „New page“/Suche/Recent und unten der Composer mit der
   Auftragskarte. Schmal (unter 46 rem) stehen Liste und rechte Spalte untereinander. Agent- und Projekt-Detail

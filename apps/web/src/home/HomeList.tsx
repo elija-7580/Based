@@ -33,7 +33,7 @@ export function HomeList({ list, nowMs, selected, onSelect, onOpen }: Props) {
     if (selected) ref.current?.querySelector(`#${CSS.escape(rowID(selected))}`)?.scrollIntoView({ block: "nearest" });
   }, [selected]);
   return (
-    <div ref={ref} className="home-list" role="listbox" tabIndex={0} aria-label="Needs your attention" data-testid="home-list"
+    <div ref={ref} className="home-list" role="listbox" data-arrow-nav="off" tabIndex={0} aria-label="Needs your attention" data-testid="home-list"
       aria-activedescendant={selected ? rowID(selected) : undefined}>
       {list.groups.map((g) => (
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>

@@ -7,7 +7,7 @@
 // Die Tasten selbst verarbeiten weiterhin die Stellen, an denen sie gelten (shortcuts.ts für die App, der
 // Block-Editor, die Datenbank-Tabelle, die Seitenleiste). Wer dort eine Taste ändert, ändert sie auch hier.
 
-export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu";
+export type KeyScope = "global" | "list" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -118,6 +118,17 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
+  // MARK: Home (eine Liste; j/k, Enter, e, Esc gelten in allen Listen der Bereiche)
+  { id: "home.move", label: "Next or previous entry", keys: "J / K", scope: "list", group: "Home", hud: true },
+  { id: "home.ends", label: "First or last entry", keys: "Home / End", scope: "list", group: "Home" },
+  { id: "home.open", label: "Open the entry", keys: "Enter", scope: "list", group: "Home", hud: true },
+  { id: "home.done", label: "Mark done", keys: "E", scope: "list", group: "Home", hud: true },
+  { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "list", group: "Home" },
+  { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "list", group: "Home" },
+  { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "list", group: "Home" },
+  { id: "home.ask", label: "Tell Based what to do", keys: "I", scope: "list", group: "Home", hud: true },
+  { id: "home.close", label: "Close the preview, or leave the composer", keys: "Escape", scope: "list", group: "Home" },
+
   // MARK: einfache Tabelle im Text
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
   { id: "table.rows", label: "Row above or below", keys: "ArrowUp / ArrowDown", scope: "table", group: "Simple table", hud: true },
@@ -132,7 +143,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Home", "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
@@ -154,6 +165,7 @@ export interface ScopeTarget { closest(selector: string): unknown }
 /** An welcher Stelle steht der Fokus? Bestimmt, welche Tasten die Kurzanzeige beim Halten von ⌘ nennt. */
 export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (!el) return "global";
+  if (el.closest("[data-testid=home-list]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell")) return "table";
   if (el.closest("[role=grid]")) return "database";
@@ -164,7 +176,7 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
 }
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
-  global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
+  global: "Everywhere", list: "In a list", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
   database: "In a database table", table: "In a table", menu: "In menus and dialogs",
 };
 

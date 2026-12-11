@@ -89,9 +89,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
 
       {n?.kind === "approval" ? (
         <div className="home-preview-actions" data-testid="home-approval">
-          <BasedButton label="Allow" variant="primary" onClick={() => h.onApprove(n, "allow")} />
+          <BasedButton label="Allow" variant="primary" onClick={() => h.onApprove(n, "allow")} /><BasedKeys keys="A" />
           <BasedButton label="Always allow" onClick={() => h.onApprove(n, "always")} />
-          <BasedButton label="Deny" variant="ghost" onClick={() => h.onApprove(n, "no")} />
+          <BasedButton label="Deny" variant="ghost" onClick={() => h.onApprove(n, "no")} /><BasedKeys keys="D" />
         </div>
       ) : null}
       {n?.kind === "task" ? <TaskCard card={n.card} projectName={h.projectName} {...h.taskHandlers(n.taskID)} /> : null}

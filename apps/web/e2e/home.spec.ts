@@ -244,6 +244,53 @@ test("Fällige Zeilen in der Liste: Gruppen nach Zeit, j/k, Vorschau, Enter öff
   await expect(page.getByLabel("Page title")).toHaveValue("Pay rent");
 });
 
+// Elija 11.12.2026: alles ohne Maus. „i“ springt in den Composer, Esc zurück in die Liste, Home/End zur ersten und
+// letzten Zeile, „z“ nimmt „e“ zurück, „a“/„d“ beantworten eine Freigabe.
+test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z, Freigabe mit a", async ({ page }) => {
+  await open(page);
+  await seedDue(page);
+  await goHome(page);
+  await expect(row(page, "Pay rent")).toBeVisible({ timeout: 10_000 });
+  const list = page.getByTestId("home-list");
+  const selected = page.locator("[data-testid=home-row][aria-selected=true]");
+  await list.focus();
+  await page.keyboard.press("i");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(selected).toHaveText(/Plan the offsite/);
+  await page.keyboard.press("Home");
+  await expect(selected).toHaveText(/File the tax return/);
+  await page.keyboard.press("e");
+  await expect(row(page, "File the tax return")).toHaveCount(0);
+  await expect(page.getByTestId("home-toast")).toContainText("Marked done");
+  await page.keyboard.press("z");
+  await expect(row(page, "File the tax return")).toBeVisible();
+  await expect(page.getByTestId("home-toast")).toHaveCount(0);
+  // mit Auswahl: „i“ schließt die Vorschau und steht im Composer
+  await page.keyboard.press("j");
+  await expect(page.getByTestId("home-preview")).toBeVisible();
+  await page.keyboard.press("i");
+  await expect(field(page)).toBeFocused();
+  await expect(selected).toHaveCount(0);
+
+  // Freigabe: Auftrag tippen, Esc, zur Zeile, „a“ erlaubt
+  await call(page, "useRules", 0);
+  await call(page, "useAgentScript", [{ wait: 300 }, { tool: "create_page", input: { title: "Sync engines compared", markdown: "Automerge, Yjs, Loro." } }, { text: "Compared three sync engines." }]);
+  await page.keyboard.type("Research open-source sync engines for Publit project");
+  await page.keyboard.press("Enter");
+  const asking = group(page, "needs").getByTestId("home-row").filter({ hasText: "sync engines" });
+  await expect(asking).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Home");
+  await expect(selected).toHaveText(/sync engines/);
+  await expect(page.getByTestId("home-approval")).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(group(page, "needs")).toHaveCount(0, { timeout: 10_000 });
+  await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" })).toBeVisible({ timeout: 10_000 });
+});
+
 // „Good morning“ (Elija 11.12.2026) in der einen Liste: Datum unter der Begrüßung, rechts die Woche als Grafik, Suche
 // neben „New page“ und der Composer. Liste und rechte Spalte in drei Fenstergrößen, hell und dunkel.
 // Fotos: docs/design/screens/web-home-list-<theme>-<breite>.png und web-home-preview-<theme>-<breite>.png.
