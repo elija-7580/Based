@@ -32,6 +32,8 @@ export interface CalendarState {
   calendars: CalendarInfo[];
   /** Termine aller Abos im Fenster der Startseite, nach Beginn. */
   events: CalendarEvent[];
+  /** Kalender mit Schreibrecht (CalDAV über den Based-Server, calendar/caldav.tsx): Namen, die schreibbaren zuerst. */
+  writable: Array<{ id: string; name: string; readOnly: boolean }>;
 }
 
 const SECRET = "calendars";
@@ -79,7 +81,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class CalendarStore {
   private links: CalendarLink[] = [];
-  private state: CalendarState = { loaded: false, loading: false, calendars: [], events: [] };
+  private state: CalendarState = { loaded: false, loading: false, calendars: [], events: [], writable: [] };
+  private extra: CalendarEvent[] = [];
   private listeners = new Set<() => void>();
   private byCalendar = new Map<string, CalendarEvent[]>();
   /** Zuletzt geholter Text je Abo (nur im Speicher): für Fenster außerhalb der Startseite (Werkzeug der Agenten). */
@@ -102,9 +105,15 @@ export class CalendarStore {
 
   private publish(patch: Partial<CalendarState> = {}) {
     const calendars = this.links.map((l) => ({ id: l.id, name: l.name, host: hostOf(l.url), ...(l.paused ? { paused: true } : {}), ...this.status.get(l.id) }));
-    const events = this.active().flatMap((l) => this.byCalendar.get(l.id) ?? []).sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+    const events = [...this.active().flatMap((l) => this.byCalendar.get(l.id) ?? []), ...this.extra].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
     this.state = { ...this.state, ...patch, calendars, events };
     for (const fn of this.listeners) fn();
+  }
+
+  /** Termine der Kalender mit Schreibrecht (von calendar/caldav.tsx) zu den Abos legen. */
+  setWritable(calendars: CalendarState["writable"], events: CalendarEvent[]): void {
+    this.extra = events;
+    this.publish({ writable: calendars });
   }
 
   /** Abos aus der verschlüsselten Ablage lesen (einmal). */

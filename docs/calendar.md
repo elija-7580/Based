@@ -47,7 +47,7 @@ Adressen liegen nur auf dem Gerät).
 
 ## Schreiben über CalDAV (iCloud, Fastmail, Nextcloud)
 
-Connections → „iCloud Calendar (read and write)“ oder „CalDAV calendar“: Apple-ID und App-Passwort gehen an den
+Connections → „iCloud, read and write“ oder „CalDAV calendar“: Apple-ID und App-Passwort gehen an den
 Based-Server (`POST /calendar/v1/accounts`, geprüft durch Lesen der Kalender) und liegen dort verschlüsselt in
 `<db>.caldav.json` (Schlüssel `<db>.caldav.key`). Werkzeuge für Chat und Server-Agenten (`packages/brain/src/calendar/caldav-tool.ts`):
 `calendar_list`, `calendar_find`, `calendar_create_event`, `calendar_update_event` (nicht bei Gästen oder Wiederholungen),

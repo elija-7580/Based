@@ -20,6 +20,10 @@ export interface CalendarEvent {
   calendar?: string;
   /** Einladende und Eingeladene mit Adresse (ORGANIZER, ATTENDEE), ohne Räume und Geräte. Höchstens `ICS_MAX_PEOPLE`. */
   people?: EventPerson[];
+  /** Nur bei Kalendern mit Schreibrecht (CalDAV): Adresse der Datei, zum Ändern. */
+  ref?: string;
+  /** Mit `ref`: Gäste oder Wiederholung – in Based nicht änderbar. */
+  locked?: boolean;
 }
 
 export interface EventPerson { email: string; name?: string; organizer?: boolean }

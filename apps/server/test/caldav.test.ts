@@ -61,6 +61,14 @@ describe("CalDAV am Server", () => {
     const found = await post("/calendar/v1/tool", { name: "calendar_find", input: { from: "2026-12-13", days: 1 } });
     expect(String(found.data.text)).toContain("Call Mom");
 
+    const from = Date.parse("2026-12-13T00:00:00Z");
+    const ev = await (await fetch(`${app.url}/calendar/v1/events?from=${from}&to=${from + 86_400_000}&zone=Europe/Berlin`, { headers: auth })).json() as { calendars: unknown[]; events: Array<{ title: string; ref?: string; locked?: boolean; calendar?: string }> };
+    expect(ev.calendars).toEqual([{ id: "https://caldav.icloud.com/h/home/", name: "Home", readOnly: false }]);
+    expect(ev.events).toMatchObject([{ title: "Call Mom", calendar: "Home" }]);
+    expect(ev.events[0]!.ref).toMatch(/^https:\/\/caldav\.icloud\.com\/h\/home\//);
+    expect(ev.events[0]!.locked).toBeUndefined();
+    expect((await fetch(`${app.url}/calendar/v1/events?from=1&to=0`, { headers: auth })).status).toBe(400);
+
     const list = await (await fetch(`${app.url}/calendar/v1/accounts`, { headers: auth })).json() as { accounts: Array<{ id: string }> };
     expect(list.accounts).toHaveLength(1);
     expect((await fetch(`${app.url}/calendar/v1/accounts/${list.accounts[0]!.id}`, { method: "DELETE", headers: auth })).status).toBe(200);

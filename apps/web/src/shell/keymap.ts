@@ -97,6 +97,10 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
   { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
   { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
+  // Bereich Calendar (calendar/CalendarScreen.tsx): Termine in Kalendern mit Schreibrecht (iCloud, CalDAV)
+  { id: "calendar.new", label: "New event", keys: "N", scope: "area", area: "Calendar", group: "Calendar", ai: true },
+  { id: "calendar.move", label: "Next or previous event you can edit", keys: "J / K", scope: "area", area: "Calendar", group: "Calendar", ai: true },
+  { id: "calendar.edit", label: "Edit the selected event", keys: "Enter", scope: "area", area: "Calendar", group: "Calendar", ai: true },
   // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
   { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
