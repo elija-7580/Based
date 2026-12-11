@@ -2,22 +2,26 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, eine Unterhaltung öffnen, antworten, archivieren – schnell
-// und mit der Tastatur. Eine ruhige Fläche: Kopf (Ansicht, Suche, Compose), darunter die Ansichten als Reiter, dann
-// die Liste mit einer Zeile je Unterhaltung, nach Datum gruppiert. Eine geöffnete Unterhaltung ersetzt die Liste
+// und mit der Tastatur. Konten und Ansichten stehen in der Leiste des Bereichs (MailSidebar, in der Seitenleiste der
+// Hülle); die Fläche selbst ist ruhig: Kopf (Ansicht, Suche, Compose), der Filter, dann die Liste mit einer Zeile je
+// Unterhaltung, nach Datum gruppiert. Ist die Leiste nicht zu sehen, stehen die Ansichten als Reiter unter dem Kopf. Eine geöffnete Unterhaltung ersetzt die Liste
 // (Lesespalte in der Mitte); die Liste bleibt dahinter stehen und behält Rollposition und Zeile. Aller Zustand liegt
-// im Speicher (store.ts); hier steht nur, wie er aussieht und welche Taste was tut (Register: shell/keymap.ts,
-// Abschnitt „Mail“).
+// im Speicher (store.ts); hier steht nur, wie er aussieht und welche Taste was tut. Die gemeinsamen Listen-Tasten
+// (j/k, Pfeile, Home/End, Enter, e, Esc) kommen aus shell/listKeys.ts, die eigenen stehen im Register
+// (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
+// Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedKeys, BasedMenu, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Icon, type IconName } from "../icons.js";
+import { listKeyAction } from "../shell/listKeys.js";
 import type { Route } from "../shell/router.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 import { ComposeDialog, Composer } from "./Composer.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
-import { folderAccount, MAIL_VIEWS, MailSidebar, viewLabel } from "./MailSidebar.js";
+import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel } from "./MailSidebar.js";
 import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
 
@@ -43,15 +47,15 @@ export interface MailScreenProps {
   onNavigate: (r: Route) => void;
   /** Unterhaltung aus der Adresse (`#mail/<id>`): wird geöffnet, sobald Mail bereit ist; ohne sie steht die Liste. */
   threadId?: string | undefined;
-  /** Die Ordnerspalte (`MailSidebar`) hier zeigen statt der Reiter im Kopf. Standard: aus – die Ansichten stehen im Kopf. */
-  showSidebar?: boolean;
   store?: MailStore;
 }
 
-export function MailScreen({ onNavigate, threadId, showSidebar = false, store = mailStore() }: MailScreenProps) {
+export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailScreenProps) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const root = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
+  // Leiste des Bereichs zu sehen: Konten und Ansichten stehen dort. Sonst (⌘\, schmales Fenster, nicht aktive Hälfte) als Reiter hier.
+  const sideShown = useAreaSidebarShown();
   useEffect(() => store.connect(), [store]);
   const ready = s.availability === "ready" && s.accounts.length > 0;
   const several = s.accounts.length > 1;
@@ -85,9 +89,16 @@ export function MailScreen({ onNavigate, threadId, showSidebar = false, store = 
 
   const focusRow = useCallback((id: string | undefined) => {
     if (!id) return;
-    // Steht der Fokus schon in der Zeile (auf ihr oder einem ihrer Werkzeuge), bleibt er dort.
-    requestAnimationFrame(() => { const el = document.getElementById(rowID(id)); if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
-  }, []);
+    // Steht der Fokus schon in der Zeile (auf ihr oder einem ihrer Werkzeuge), bleibt er dort. Nach einem Sprung
+    // (Home, End) rendert die Liste die Zeile erst nach dem Rollen: ein paar Bilder lang warten.
+    let tries = 0;
+    const run = () => {
+      const el = document.getElementById(rowID(id));
+      if (!el) { if (tries++ < 12 && store.getState().cursor === id) requestAnimationFrame(run); return; }
+      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    };
+    requestAnimationFrame(run);
+  }, [store]);
 
   // Fokus folgt dem Zeiger, solange er in der Liste (oder nirgends) steht und die Liste zu sehen ist.
   useEffect(() => {
@@ -132,8 +143,18 @@ export function MailScreen({ onNavigate, threadId, showSidebar = false, store = 
       const id = st.cursor;
       if (id) void store.open(id).then(() => store.compose(mode));
     };
+    /** Auf eine bestimmte Zeile (Home, End, erste Zeile); eine offene Unterhaltung wechselt mit. */
+    const go = (index: number) => {
+      const st = store.getState();
+      const id = st.threads[index]?.id;
+      if (!id) return;
+      store.setCursor(id);
+      if (index >= st.threads.length - 3) void store.loadMore();
+      if (st.openId && id !== st.openId) void store.open(id);
+    };
     return {
       step,
+      go,
       open: () => { const id = store.getState().cursor ?? store.moveCursor(1); if (id) void store.open(id); },
       archive: (which?: string) => moveAway((id) => store.archive(id), which),
       trash: (which?: string) => moveAway((id) => store.trash(id), which),
@@ -153,8 +174,11 @@ export function MailScreen({ onNavigate, threadId, showSidebar = false, store = 
       const el = root.current;
       const t = e.target instanceof Element ? e.target : null;
       if (!el || e.defaultPrevented || e.isComposing || e.altKey) return;
-      if (t && t !== document.body && !el.contains(t)) return;
+      // Die Mail-Leiste der Hülle (Ordner, Konten) zählt mit: nach einem Klick auf „Archive“ gelten j, e und / weiter.
+      if (t && t !== document.body && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]")) return;
       if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu]")) return;
+      // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
+      if (document.documentElement.dataset.chord) return;
       const st = store.getState();
       const mod = e.metaKey || e.ctrlKey;
       if (mod) {
@@ -170,31 +194,35 @@ export function MailScreen({ onNavigate, threadId, showSidebar = false, store = 
         else { (t as HTMLElement).blur(); focusRow(st.cursor ?? st.threads[0]?.id); }
         return;
       }
-      const inSide = !!t?.closest(".mail-side");
       const inReader = !!t?.closest(".mail-reader");
       // Ein Knopf oder Reiter mit Fokus behält Enter und die Pfeile für sich (auch die Werkzeuge in einer Zeile).
       const onControl = !!t?.closest("button, a, [role=tab]");
       const onRow = !t || t === document.body || (!!t.closest("[role=row]") && !onControl);
+      // Gemeinsame Listen-Tasten (shell/listKeys.ts). Tasten mit Namen (Pfeile, Home/End, Enter) gelten nur auf einer
+      // Zeile; die Buchstaben j, k und e auch in der Lesefläche. Mehrfachauswahl (x) gibt es in Mail nicht.
+      const index = st.threads.findIndex((x) => x.id === (st.cursor ?? st.openId));
+      const shared = e.key === "Escape" ? undefined : listKeyAction(e, index, st.threads.length);
+      if (shared && shared.kind !== "toggle") {
+        if (e.key.length > 1 && (inReader || !onRow)) return;
+        done();
+        if (shared.kind === "move") { const d = shared.index - index; if (index >= 0 && (d === 1 || d === -1)) act.step(d); else if (d !== 0) act.go(shared.index); }
+        else if (shared.kind === "open") act.open();
+        else if (shared.kind === "done") act.archive();
+        return;
+      }
       switch (e.key) {
-        case "ArrowDown": case "ArrowUp":
-          if (inSide || inReader || !onRow) return;
-          done(); act.step(e.key === "ArrowDown" ? 1 : -1); return;
-        case "j": done(); act.step(1); return;
-        case "k": done(); act.step(-1); return;
         case "Enter":
-          if (inSide || inReader || !onRow) return;
+          if (inReader || !onRow) return;
           done(); act.open(); return;
         case "o": done(); act.open(); return;
-        case "e": done(); act.archive(); return;
         case "#": done(); act.trash(); return;
-        case "Backspace": case "Delete":
-          if (inSide) return;
-          done(); act.trash(); return;
+        case "Backspace": case "Delete": done(); act.trash(); return;
         case "u": done(); act.unread(); return;
         case "l": done(); act.flag(); return; // „s“ gehört der Hülle (geteilte Ansicht)
         case "r": done(); act.compose("reply"); return;
         case "a": done(); act.compose("replyAll"); return;
         case "f": done(); act.compose("forward"); return;
+        // In Mail heißt „Create“ eine neue Nachricht und „Suche“ das Suchfeld der Mail: die Taste ist verbraucht, die Hülle schweigt.
         case "c": done(); act.compose("new"); return;
         case "/": done(); act.search(); return;
         case "Escape":
@@ -223,10 +251,10 @@ export function MailScreen({ onNavigate, threadId, showSidebar = false, store = 
   }
 
   return (
-    <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} data-sidebar={showSidebar ? "on" : undefined} ref={root}>
-      {showSidebar ? <MailSidebar store={store} /> : null}
-      <div className="mail-main">
-        <ThreadList s={s} store={store} act={act} compact={compact} tabs={!showSidebar} />
+    <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} ref={root}>
+      <MailSidebar s={s} store={store} />
+      <div className="mail-main" data-list-keys="">
+        <ThreadList s={s} store={store} act={act} compact={compact} tabs={!sideShown} />
         {s.openId ? <Reader s={s} store={store} act={act} /> : null}
       </div>
       {dialogs}
@@ -236,6 +264,7 @@ export function MailScreen({ onNavigate, threadId, showSidebar = false, store = 
 
 type Actions = {
   step: (delta: 1 | -1) => void;
+  go: (index: number) => void;
   archive: (id?: string) => void;
   trash: (id?: string) => void;
   unread: (id?: string) => void;
@@ -333,7 +362,7 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
   else if (s.selection.unreadOnly) { icon = "check"; title = "Nothing unread"; text = `You have read everything in ${label}.`; }
   else if (s.selection.view === "inbox") { icon = "check"; title = "You're all caught up"; text = "New mail shows up here by itself."; }
   else if (s.selection.view === "drafts") text = "Messages you save as a draft show up here.";
-  else if (s.selection.view === "flagged") text = "Press S on a conversation to flag it.";
+  else if (s.selection.view === "flagged") text = "Press L on a conversation to flag it.";
   return (
     <div className="mail-list-empty" data-testid="mail-list-empty">
       <span className="tile mail-empty-tile"><Icon name={icon} /></span>
@@ -440,7 +469,7 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
         </div>
         <BasedButton label="Compose" variant="primary" icon={<Icon name="edit" size={16} />} onClick={() => store.compose("new")} />
       </header>
-      <div className="mail-bar">
+      <div className="mail-bar" data-tabs={tabs ? undefined : "off"}>
         {tabs ? (
           <>
             {several ? <span className="mail-bar-account" data-testid="mail-account-menu"><BasedMenu label={current?.name ?? "All accounts"} items={pickAccounts} /></span> : null}
@@ -472,7 +501,7 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
       ) : (
         <>
           <div className="mail-rows-wrap" onMouseLeave={() => setHover(undefined)}>
-            <VirtualList className="mail-rows" role="grid" aria-label={`${label}, ${s.threads.length} conversations`} count={items.length} rowHeight={height} rowKey={(i) => { const it = items[i]!; return it.kind === "group" ? `group-${it.label}` : it.thread.id; }}
+            <VirtualList className="mail-rows" role="grid" data-list-keys="" data-arrow-nav="off" aria-label={`${label}, ${s.threads.length} conversations`} count={items.length} rowHeight={height} rowKey={(i) => { const it = items[i]!; return it.kind === "group" ? `group-${it.label}` : it.thread.id; }}
               revealIndex={cursorAt} onRangeChange={onRange} renderRow={item} />
           </div>
           <footer className="mail-foot">

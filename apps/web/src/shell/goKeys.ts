@@ -43,9 +43,9 @@ export function ownsPlainKeys(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
   if (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true;
   if (t instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
-  // Eine Bereichsliste (data-list-keys) ist kein Menü: dort gelten g, c, / und s weiter.
+  // Eine Bereichsliste (data-list-keys) ist kein Menü und kein Zellenraster: dort gelten g, c, / und s weiter.
   // Vom Ziel aus prüfen, nicht per querySelector: geschlossene Astryx-Menüs stehen mit role=menu im DOM.
-  return !!t.closest("[role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role=grid], [role=application], [data-testid=block-editor], [data-plain-keys=off]");
+  return !!t.closest("[role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role=grid]:not([data-list-keys]), [role=application], [data-testid=block-editor], [data-plain-keys=off]");
 }
 
 /** So lange nach der ersten Taste erscheint die Anzeige der Folgetasten: wer die Taste kennt, sieht sie nie. */

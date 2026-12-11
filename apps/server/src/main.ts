@@ -14,6 +14,7 @@ import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { createApp } from "./app.js";
 import { ServerAgents } from "./agent-engine.js";
+import type { MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { desktopChannel } from "@based/core";
 import { DockerSandboxProvider, LocalSandboxProvider, SandboxManager } from "./sandbox.js";
@@ -321,13 +322,13 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   const selfMcp = (): AcpMcpServer[] => (bound.port ? [{ name: "based", url: `http://${selfHost(opts.host)}:${bound.port}/mcp`, headers: { Authorization: `Bearer ${token}` } }] : []);
   const coding = opts.codingRoots.length > 0 ? codingSessions(opts, log, selfMcp) : undefined;
   const codingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
-  const serverAgents = (store: WorkspaceStore) => new ServerAgents(store, { env: process.env, coding, codingHost });
+  const serverAgents = (store: WorkspaceStore, mail?: MailApi) => new ServerAgents(store, { env: process.env, coding, codingHost, mail });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
   const app = createApp({ token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS),
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
-    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore) => serverAgents(store).engine() } : {}),
+    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined }) => serverAgents(store, ctx.mail).engine() } : {}),
     agentProviders: (store: WorkspaceStore) => { const a = serverAgents(store); return () => a.status(); },
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),
     brain: { modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db), ...(process.env.BASED_EMBED_THREADS ? { threads: Number(process.env.BASED_EMBED_THREADS) || 1 } : {}) },

@@ -161,14 +161,30 @@ Branding (Logo, Tabelle, Farben, Links), auf Wunsch eine HTML-Fassung.
 
 ## Oberfläche
 
-Bereich „Mail“ in der Icon-Leiste (`#mail`, `#mail/<Unterhaltung>`; auf beta ausgeblendet). Eine ruhige Fläche ohne
-Ordnerspalte (Redesign 11. 12. 2026, Vorbild im Verhalten: Superhuman und Notion Mail – in der Designsprache von Based):
+Bereich „Mail“ in der Icon-Leiste (`#mail`, `#mail/<Unterhaltung>`; auf beta ausgeblendet). Mail hat eine eigene
+Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`), die Fläche daneben bleibt ruhig
+(Vorbild im Verhalten: Superhuman und Notion Mail – in der Designsprache von Based):
 
+- **Leiste des Bereichs** (`MailSidebar.tsx`, Zeilen `BasedNavRow`): bei mehreren Konten „Accounts“ mit „All inboxes“
+  und je Konto einer Zeile (Zahl = Ungelesene); darunter die Ansichten Inbox · Flagged · Drafts · Sent · Archive ·
+  Trash (Zahl = Ungelesene, bei Drafts alle); unter „More“ die übrigen Ordner des Kontos; am Ende „Add account“,
+  „Account settings“ und „Signature…“ (bei mehreren Konten je Konto, mit Namen). Auswahl von Konto und Ansicht liegt
+  in `mailStore()`.
 - **Kopf:** Name der Ansicht mit der Zahl der Ungelesenen als Meta, rechts Suche (`/`) und „Compose“ – die eine
-  primäre Aktion. Darunter die Ansichten als Reiter (Inbox · Flagged · Drafts · Sent · Archive · Trash; ist es eng,
-  die ersten drei und der Rest unter „More“), bei mehreren Konten davor die Konto-Pille („All accounts“), rechts der
-  Filter All/Unread. „Add account“ und die Konto-Einstellungen stehen im Konto-Menü, bei nur einem Konto unter „More“
-  (dort auch die übrigen Ordner).
+  primäre Aktion. Darunter der Filter All/Unread.
+- **Ohne Leiste** (mit ⌘\ ausgeblendet, schmales Fenster, nicht aktive Hälfte der geteilten Ansicht;
+  `useAreaSidebarShown` liest `data-sidebar` an `<html>` und `ActivePane`): unter dem Kopf stehen die Ansichten als
+  Reiter (ist es eng, die ersten drei und der Rest unter „More“), bei mehreren Konten davor die Konto-Pille („All
+  accounts“). „Add account“, Konto-Einstellungen und Signatur stehen dann im Konto-Menü, bei nur einem Konto unter
+  „More“ (dort auch die übrigen Ordner).
+- **Tasten:** die gemeinsamen Listen-Tasten der Hülle (`listKeyAction`, `shell/listKeys.ts`): J/K und ↓/↑, Home/End,
+  Enter öffnet, E archiviert, Esc zurück. Eigene Tasten (Register `shell/keymap.ts`, Bereich „Mail“): O öffnen,
+  \# / ⌫ Papierkorb, U gelesen/ungelesen, L markieren, R / A / F antworten, allen antworten, weiterleiten, ⌘Z
+  zurücknehmen, ⌘↵ senden. `C` und `/` gehören sonst der Hülle (Create, Suche); in Mail schreibt `C` eine neue
+  Nachricht und `/` führt ins Suchfeld der Mail – die Hülle hat dafür keinen eigenen Haken, Mail verbraucht die Taste
+  (`preventDefault`), dann schweigt die Hülle. `G …` und `S …` der Hülle gelten auch in der Liste. Nicht umgesetzt:
+  Mehrfachauswahl (X) und „daneben öffnen“ (⌥Enter) – beide Hälften teilten sich einen `mailStore()` (eine offene
+  Unterhaltung).
 - **Liste:** eine Zeile je Unterhaltung im festen Raster Punktspalte · Absender (mit Anzahl) · Betreff und Vorschau ·
   Zeit. Ungelesen = Punkt und kräftigere Schrift, die Kanten bleiben stehen. Gruppen nach Datum (Today, Yesterday,
   This week, Last week, dann der Monat; `dateGroup` in `body.ts`, Woche ab Montag, Ortszeit). Beim Überfahren und an
@@ -190,7 +206,7 @@ Ordnerspalte (Redesign 11. 12. 2026, Vorbild im Verhalten: Superhuman und Notion
 | --- | --- |
 | Zustand, Server finden, Long-Poll, Aktionen mit Zurückrollen und Undo | `apps/web/src/mail/store.ts` |
 | Bereich, Kopf, Liste, Lesefläche | `apps/web/src/mail/MailScreen.tsx`, `mail.css` |
-| Konten und Ordner als Spalte (für die Bereichsleiste der Hülle; `MailScreen` zeigt sie mit `showSidebar`) | `apps/web/src/mail/MailSidebar.tsx` |
+| Leiste des Bereichs (Konten, Ansichten, Ordner, Konto) und ob sie zu sehen ist (`useAreaSidebarShown`) | `apps/web/src/mail/MailSidebar.tsx` |
 | Antworten, Weiterleiten, neue Mail | `apps/web/src/mail/Composer.tsx` |
 | Konto hinzufügen und ändern | `apps/web/src/mail/AccountForm.tsx` |
 | Anmeldung an der Seite „Connections“ | `apps/web/src/mail/connectionSource.ts` |
@@ -207,8 +223,8 @@ Ordnerspalte (Redesign 11. 12. 2026, Vorbild im Verhalten: Superhuman und Notion
 
 ## Für Chat und Agenten
 
-Sobald ein Konto verbunden ist, haben der Chat, die Agenten der App und Läufe auf dem Server diese Werkzeuge
-(`packages/brain/src/mail/tool.ts`):
+Sobald ein Konto verbunden ist, haben der Chat, die Agenten der App und Läufe auf dem Server (siehe unten) diese
+Werkzeuge (`packages/brain/src/mail/tool.ts`):
 
 | Werkzeug | |
 | --- | --- |
@@ -221,6 +237,13 @@ Sobald ein Konto verbunden ist, haben der Chat, die Agenten der App und Läufe a
 
 Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
 Über MCP nach außen (`/mcp`) sind die Mail-Werkzeuge nicht angeboten.
+
+**Läufe auf dem Server** (Zeitpläne, Routinen wie „When mail arrives“): `createApp` gibt `app.mail` an
+`agentEngine(store, { mail })` weiter (nicht mit `mail: false`), `ServerAgents` (`apps/server/src/agent-engine.ts`)
+hängt `mailToolHost(mail)` an die Workspace-Werkzeuge. Das gilt für Läufe über einen **API-Anbieter** (Anthropic,
+OpenAI-kompatible, Ollama). Läufe über ein **Abo** (Claude über Claude Code, ChatGPT über Codex, weitere CLIs) nehmen
+keine Werkzeuge aus dem Serverprozess an und haben deshalb keine Mail-Werkzeuge. `mail_send` wird auf dem Server
+immer abgelehnt (der Runner läuft mit `approvals: "deny"`); Test: `apps/server/test/mail-agent-run.test.ts`.
 
 **Routinen:** Jede neue Mail im Posteingang ist ein Ereignis `mail.received` (`MailReceivedEvent`). Der Server reicht
 es an `scheduler.mailReceived` weiter (Routinen mit Auslöser „neue Mail“, `packages/brain/src/agents/routines.ts`);
@@ -253,4 +276,5 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 - Gmail-Etiketten außer den Ordnern werden nicht gezeigt. Ob Gmail und iCloud sich bei Rollen, Verschieben und IDLE
   genau so verhalten wie die Testserver, ist nicht geprüft.
 - Eine sehr große Nachricht wird nur bis 25 MiB geholt; darüber kann der letzte Anhang unvollständig sein.
-- Läufe auf dem Server (`agentEngine`) haben noch kein Mail-Werkzeug; `app.mail` steht dafür bereit.
+- Läufe auf dem Server über ein Abo (Claude Code, Codex, weitere CLIs) haben kein Mail-Werkzeug; nur Läufe über einen
+  API-Anbieter. Senden kann kein Lauf auf dem Server.
