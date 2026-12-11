@@ -14,13 +14,14 @@ async function ready(page: Page) {
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
 }
 
-test("schmale Seitenleiste: Library, Trash, Settings bleiben ganz sichtbar, der Status kürzt", async ({ page }) => {
+test("schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt", async ({ page }) => {
+  // kleinste Breite seit der Icon-Leiste (11.12.2026): 56 px Leiste + 176 px Seitenbaum
   await page.addInitScript(() => localStorage.setItem("based.sidebarWidth", "200"));
   await ready(page);
   const side = (await nav(page).boundingBox())!;
-  expect(Math.round(side.width)).toBe(200);
+  expect(Math.round(side.width)).toBe(232);
   const tools = nav(page).getByRole("group", { name: "Workspace tools" });
-  for (const name of ["Library", "Trash", "Settings"]) {
+  for (const name of ["Trash", "Settings"]) {
     const b = (await tools.getByRole("button", { name }).boundingBox())!;
     expect(b.width).toBeGreaterThan(20);
     expect(b.x).toBeGreaterThanOrEqual(side.x);
@@ -28,8 +29,8 @@ test("schmale Seitenleiste: Library, Trash, Settings bleiben ganz sichtbar, der 
   }
   // auch mit langem Status (z. B. „· 411 files uploading“) bleibt die Zeile in der Leiste
   await page.getByTestId("sync-status").locator(".synced-text").evaluate((el) => { el.textContent = "On this device · 411 files uploading"; });
-  const settings = (await tools.getByRole("button", { name: "Settings" }).boundingBox())!;
-  expect(settings.x + settings.width).toBeLessThanOrEqual(side.x + side.width);
+  const status = (await page.getByTestId("sync-status").boundingBox())!;
+  expect(status.x + status.width).toBeLessThanOrEqual(side.x + side.width);
   await tools.getByRole("button", { name: "Settings" }).click();
   await expect(page).toHaveURL(/#appearance|#settings|#prefs/);
 });
@@ -137,7 +138,8 @@ test("Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-
   await section.click({ clickCount: 3 });
   expect(await selected()).toBe("");
   expect(await select(".sidebar")).toBe("none");
-  expect(await select(".sidebar-footer")).toBe("none");
+  expect(await select(".rail")).toBe("none");
+  expect(await select(".synced-row")).toBe("none");
   await page.evaluate(() => getSelection()!.selectAllChildren(document.body));
   const all = await selected();
   for (const label of ["Search", "Home", "Chat", "Private", "Favorites"]) expect(all).not.toContain(label);

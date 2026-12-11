@@ -9,6 +9,13 @@ describe("sidebarSize", () => {
     expect(clampSidebar(Number.NaN)).toBe(SIDEBAR_DEFAULT);
   });
 
+  it("Grenzen seit 11.12.2026: Icon-Leiste (56 px) und Bereichsleiste zusammen – 232 bis 536, Standard 256", () => {
+    expect([SIDEBAR_MIN, SIDEBAR_DEFAULT, SIDEBAR_MAX]).toEqual([232, 256, 536]);
+    expect(clampSidebar(231)).toBe(232);
+    expect(clampSidebar(537)).toBe(536);
+    expect(clampSidebar(SIDEBAR_DEFAULT)).toBe(256);
+  });
+
   it("erkennt ⌘\\ und Strg+\\, aber nicht mit Shift/Alt", () => {
     const k = { key: "\\", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
     expect(isSidebarToggle({ ...k, metaKey: true })).toBe(true);

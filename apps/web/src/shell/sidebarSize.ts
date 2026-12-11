@@ -2,9 +2,11 @@
 // --sidebar-current auf <html>, damit auch die Zugfläche der Titelleiste (desktop.ts, liegt außerhalb der Shell)
 // mitwandert. --sidebar-width aus den Tokens bleibt der Standard und das Maß für andere Flächen.
 
-export const SIDEBAR_MIN = 200;
-export const SIDEBAR_MAX = 480;
-export const SIDEBAR_DEFAULT = 232;
+// Seit 11.12.2026 gehören die Icon-Leiste (56 px) und die Leiste des Bereichs daneben zusammen zu dieser Breite.
+// Standard 56 + 200: mit mehr wird der Inhalt in kleinen Fenstern (900 × 600, 1280 × 720) zu eng.
+export const SIDEBAR_MIN = 232;
+export const SIDEBAR_MAX = 536;
+export const SIDEBAR_DEFAULT = 256;
 const WIDTH_KEY = "based.sidebarWidth";
 const HIDDEN_KEY = "based.sidebarHidden";
 
