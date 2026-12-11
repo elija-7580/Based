@@ -550,6 +550,13 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-tl-corner { position: sticky; left: 0; z-index: 2; height: 100%; display: flex; align-items: flex-end; background: var(--bg); border-right: 1px solid var(--line); }
 .dbui-tl-colhead { flex: none; padding: var(--space-1) var(--space-2); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dbui-tl-line { position: absolute; width: 1px; background: var(--line); opacity: 0.6; pointer-events: none; }
+.dbui-tl-links { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; overflow: visible; }
+.dbui-tl-link { opacity: 0.55; }
+.dbui-tl-link.late { opacity: 1; }
+.dbui-tl-link path { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.dbui-tl-link .head { fill: var(--ink); stroke: none; }
+.dbui-tl-link.late path { stroke: var(--danger); }
+.dbui-tl-link.late .head { fill: var(--danger); }
 .dbui-tl-today { position: absolute; width: 2px; margin-left: -1px; background: var(--ink); opacity: 0.5; z-index: 1; pointer-events: none; }
 .dbui-tl-drop { position: absolute; background: var(--selected); opacity: 0.7; pointer-events: none; }
 .dbui-tl-row, .dbui-tl-group { position: absolute; top: 0; left: 0; display: flex; contain: layout style; }

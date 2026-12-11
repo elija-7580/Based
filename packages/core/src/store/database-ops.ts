@@ -209,7 +209,7 @@ export const TASK_PRIORITIES: readonly { name: string; color: string }[] = [
 
 export interface CreatedTaskTracker extends CreatedDatabase {
   /** Property-IDs, damit Aufrufer Zeilen füllen können. */
-  properties: { status: string; priority: string; start: string; due: string; project: string; assignee: string };
+  properties: { status: string; priority: string; start: string; due: string; project: string; assignee: string; blockedBy: string };
   /** Alle Ansichten in ihrer Reihenfolge: All tasks, Board, Gantt, By project, Calendar. */
   viewIDs: string[];
 }
@@ -228,6 +228,17 @@ export const TASK_TRACKER_KIND = "tasks";
 const wsTaskID = (n: number) => "00000000-0000-4000-8000-00007A5C" + n.toString(16).toUpperCase().padStart(4, "0");
 export const WORKSPACE_TASKS_BLOCK_ID = wsTaskID(1);
 export const WORKSPACE_TASKS_DATABASE_ID = wsTaskID(2);
+/** „Blocked by“ im Tracker des Bereichs: eigene feste Kennung außerhalb der fortlaufenden, damit nichts verrutscht. */
+const WORKSPACE_TASKS_BLOCKED_BY_ID = wsTaskID(0x100);
+export const TASK_BLOCKED_BY = "Blocked by";
+
+/**
+ * Abhängigkeiten (Elija 11.12.2026, Gantt wie Macro): die Relation einer Datenbank auf sich selbst – „diese Zeile
+ * wartet auf jene“. Die Zeitleiste zeichnet daraus Pfeile. Gibt es mehrere, gilt die erste.
+ */
+export function dependencyProperty(db: Database | undefined): PropertySchema | undefined {
+  return db?.properties.find((p) => p.type === "relation" && p.relation?.databaseID === db.id);
+}
 
 /** Ist das der Block eines Aufgaben-Trackers? */
 export const isTaskTracker = (b: Block | undefined): boolean => b?.props?.tracker === TASK_TRACKER_KIND;
@@ -254,9 +265,11 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
     const due: PropertySchema = { id: id(), name: "Due", type: "date" };
     const project: PropertySchema = { id: id(), name: "Project", type: "select", options: [] };
     const assignee: PropertySchema = { id: id(), name: "Assignee", type: "person" };
+    const databaseID = opts.workspace ? WORKSPACE_TASKS_DATABASE_ID : newID();
+    const blockedBy: PropertySchema = { id: opts.workspace ? WORKSPACE_TASKS_BLOCKED_BY_ID : newID(), name: TASK_BLOCKED_BY, type: "relation", relation: { databaseID } };
     const db: Database = {
-      id: opts.workspace ? WORKSPACE_TASKS_DATABASE_ID : newID(), blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
-      properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, priority, due, project, assignee, start],
+      id: databaseID, blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
+      properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, priority, due, project, assignee, start, blockedBy],
     };
     tx.put({ kind: "database", data: db });
     const keys = keysBetween(5, undefined, undefined);
@@ -292,7 +305,7 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
     block.id = blockID;
     block.props = { databaseID: db.id, viewIDs: views.map((v) => v.id), tracker: TASK_TRACKER_KIND };
     tx.put({ kind: "block", data: block });
-    return { blockID, databaseID: db.id, viewID: all.id, viewIDs: views.map((v) => v.id), properties: { status: status.id, priority: priority.id, start: start.id, due: due.id, project: project.id, assignee: assignee.id } };
+    return { blockID, databaseID: db.id, viewID: all.id, viewIDs: views.map((v) => v.id), properties: { status: status.id, priority: priority.id, start: start.id, due: due.id, project: project.id, assignee: assignee.id, blockedBy: blockedBy.id } };
   }, { undoable: opts.undoable ?? true });
 }
 
@@ -302,7 +315,18 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
  */
 export function ensureWorkspaceTasks(store: WorkspaceStore): { blockID: string; databaseID: string; created: boolean } | undefined {
   const b = store.blocks.get(WORKSPACE_TASKS_BLOCK_ID);
-  if (b) return b.props?.databaseID === WORKSPACE_TASKS_DATABASE_ID && store.databases.has(WORKSPACE_TASKS_DATABASE_ID) ? { blockID: b.id, databaseID: WORKSPACE_TASKS_DATABASE_ID, created: false } : undefined;
+  if (b) {
+    const db = b.props?.databaseID === WORKSPACE_TASKS_DATABASE_ID ? store.databases.get(WORKSPACE_TASKS_DATABASE_ID) : undefined;
+    if (!db) return undefined;
+    // Tracker von vor den Abhängigkeiten: die eine Spalte kommt dazu (wie von Hand angelegt, feste Kennung – zwei
+    // Geräte legen dieselbe an). Sonst bleibt alles, wie es ist; Zeilen und Ansichten werden nicht angefasst.
+    if (!dependencyProperty(db) && !db.locked) {
+      store.transact("Add property", (tx) => updDB(tx, store, db.id, (d) => {
+        d.properties.push({ id: WORKSPACE_TASKS_BLOCKED_BY_ID, name: uniquePropertyName(TASK_BLOCKED_BY, d), type: "relation", relation: { databaseID: d.id } });
+      }), { undoable: false });
+    }
+    return { blockID: b.id, databaseID: WORKSPACE_TASKS_DATABASE_ID, created: false };
+  }
   if (store.databases.has(WORKSPACE_TASKS_DATABASE_ID)) return undefined;
   const c = createTaskTracker(store, { parent: "w", workspace: true, undoable: false });
   return { blockID: c.blockID, databaseID: c.databaseID, created: true };
