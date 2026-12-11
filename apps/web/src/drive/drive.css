@@ -90,3 +90,6 @@
 
 /* Hülle um den Menü-Knopf: nur Anker für die Tastatur, kein eigenes Kästchen. */
 .drive-file-more { display: contents; }
+
+/* Hinweis in einem leeren Abschnitt der Bereichsleiste (Drive: noch keine Ordner). */
+.area-section-note { margin: 0; padding: var(--space-1) var(--space-3); }
