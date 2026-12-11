@@ -308,3 +308,52 @@ for (const theme of ["light", "dark"] as const) {
     await expect(list(page).getByTestId("customers-lists")).toContainText("Sales");
   });
 }
+
+test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf der Seite einer Person", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page, "customers");
+  const person = await customers<{ id: string }>(page, { op: "createContact", name: "Jane Doe", email: "jane@acme.com" });
+  await customers(page, { op: "createPipeline", name: "Sales" });
+  const area = page.getByTestId("area-sidebar");
+  await expect(area).toHaveAttribute("aria-label", "Customers");
+  await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+  await expect(area.getByRole("button", { name: /^Companies/ })).toHaveAttribute("aria-current", "page");
+  // Zeilen sind 32 px hoch (Standardgröße md)
+  expect((await area.getByRole("button", { name: /^People/ }).boundingBox())!.height).toBe(32);
+  await area.getByRole("button", { name: /^People/ }).click();
+  await expect(page).toHaveURL(/#customers-people$/);
+  await expect(area.getByRole("button", { name: /^People/ })).toHaveAttribute("aria-current", "page");
+  await expect(area.getByRole("button", { name: /^People/ })).toContainText("1");
+  await area.getByRole("button", { name: "Follow-ups" }).click();
+  await expect(page).toHaveURL(/#customers-sales$/);
+  await area.getByRole("button", { name: "Sales", exact: true }).click();
+  await expect(page.getByTestId("customers-pipeline")).toBeVisible();
+  await expect(area.getByRole("button", { name: "Sales", exact: true })).toHaveAttribute("aria-current", "page");
+  // Tastatur: aus der Icon-Leiste nach rechts in die Leiste, Pfeile, Enter
+  await page.getByTestId("rail").getByRole("button", { name: "Customers" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(area.getByRole("button", { name: "Sales", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(area.getByRole("button", { name: "New pipeline" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(area.getByRole("button", { name: "Follow-ups" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#customers-people$/);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `../../docs/design/screens/web-contacts-area-sidebar-${theme}-${size.width}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+  }
+  // die Seite einer Person behält die Leiste, „People“ bleibt markiert
+  await open(page, "customer-" + person.id);
+  await expect(area.getByRole("button", { name: /^People/ })).toHaveAttribute("aria-current", "page");
+  await area.getByRole("button", { name: /^Companies/ }).click();
+  await expect(page).toHaveURL(/#customers$/);
+});
