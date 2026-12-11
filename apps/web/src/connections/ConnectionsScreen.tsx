@@ -52,10 +52,14 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
   const available = grouped(searchOffers(offers, query), view);
   const searching = query.trim() !== "";
 
+  // 11.12.2026: Aktionen laufen nacheinander statt verworfen zu werden. Vorher ging ein zweites p (fortsetzen) verloren,
+  // wenn die Zeile schon „Paused“ zeigte, das erste Anhalten aber noch nicht ganz fertig war.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const run = (item: ConnectionItem, action: ConnectionAction) => {
-    if (busy) return;
     setBusy(item.id);
-    Promise.resolve().then(() => action.run()).catch((e: unknown) => setNote(message(e))).finally(() => setBusy(undefined));
+    const next = queue.current.then(() => action.run()).catch((e: unknown) => setNote(message(e)));
+    queue.current = next;
+    void next.finally(() => { if (queue.current === next) setBusy(undefined); });
   };
   const pick = (item: ConnectionItem, action: ConnectionAction) => (action.danger ? setOpen({ kind: "confirm", name: item.name, action }) : run(item, action));
   const menu = (item: ConnectionItem): BasedMenuItem[] => [
