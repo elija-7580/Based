@@ -234,9 +234,15 @@ export function PageView({ client, state, pageID, history, onOpenPage, onNavigat
       : <DatabasePlaceholder store={store} databaseID={dbID} title={title} />;
   } else {
     const Editor = slots.PageEditor;
-    body = Editor
-      ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock} />
-      : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />;
+    const Activity = page?.parent.startsWith("d:") ? slots.RowActivity : undefined;
+    body = (
+      <>
+        {Editor
+          ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock} />
+          : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />}
+        {Activity ? <Activity key={pageID} rowID={pageID} readOnly={readOnly} /> : null}
+      </>
+    );
   }
 
   return (

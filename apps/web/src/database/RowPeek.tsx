@@ -63,6 +63,7 @@ function Body({ p }: { p: Props }) {
   }, []);
   if (!p.row || p.row.trashedAt !== undefined) return <p className="t-desc row-peek-gone" role="status">This page was deleted.</p>;
   const Editor = slots.PageEditor;
+  const Activity = slots.RowActivity;
   const readOnly = p.readOnly || p.locked;
   return (
     <InPeek.Provider value={true}>
@@ -76,6 +77,7 @@ function Body({ p }: { p: Props }) {
               ? <Editor key={p.rowID} store={p.store} pageID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage} />
               : <BlockView key={p.rowID} store={p.store} pageID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage} />}
         </div>
+        {Activity && settled === p.rowID ? <Activity key={p.rowID} rowID={p.rowID} readOnly={readOnly} /> : null}
       </div>
     </InPeek.Provider>
   );

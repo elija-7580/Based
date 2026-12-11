@@ -7,7 +7,7 @@
 import type { AgentSnapshot } from "@based/brain";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { taskBadges, type TaskBadge } from "./agentBadges.js";
+import { taskBadges, type TaskBadge } from "./taskBadges.js";
 
 const HOSTS = ".dbui-card[data-row-id], .dbui-list-row[data-row-id]";
 const DOT: Record<TaskBadge["presence"], string> = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot", failed: "dot error-dot" };

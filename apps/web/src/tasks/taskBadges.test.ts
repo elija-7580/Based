@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { taskBadges } from "./agentBadges.js";
+import { taskBadges } from "./taskBadges.js";
 
 const now = 1_800_000_000_000;
 const run = (id: string, status: RunData["status"], startMs: number, extra: Partial<RunData> = {}): Rec<RunData> =>
