@@ -14,6 +14,10 @@ RUN pnpm install --frozen-lockfile --filter @based/server... \
 # zur Laufzeit schreibgeschützt). Ohne sie bauen: --build-arg BASED_AGENT_CLIS=0.
 ARG BASED_AGENT_CLIS=1
 RUN if [ "$BASED_AGENT_CLIS" = "1" ]; then npm install -g --no-fund --no-audit @anthropic-ai/claude-code @openai/codex @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp; fi
+# Weitere Abo-CLIs (npm-Pakete, Leerzeichen getrennt). Jede CLI, deren Befehl im PATH liegt, bietet der Server an;
+# z. B. --build-arg BASED_EXTRA_CLIS="@google/gemini-cli opencode-ai @github/copilot @qwen-code/qwen-code".
+ARG BASED_EXTRA_CLIS="@google/gemini-cli opencode-ai @github/copilot"
+RUN if [ -n "$BASED_EXTRA_CLIS" ]; then npm install -g --no-fund --no-audit $BASED_EXTRA_CLIS; fi
 COPY deploy/agents.json deploy/entrypoint.sh /app/deploy/
 USER node
 VOLUME /data

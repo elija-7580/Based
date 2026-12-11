@@ -1,8 +1,9 @@
 // BSD-243 Teil 2: Modell für Läufe auf dem Server (Zeitpläne bei geschlossener App). Eingerichtet über
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Connections der Agenten laufen auf dem Server (noch) nicht mit – sie leben in der App.
-import { AnthropicProvider, claudePlanAgent, CodexChatEngine, isComputeLevel, ModelEngine, OpenAIProvider, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
+import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isComputeLevel, ModelEngine, OpenAIProvider, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
+import { which } from "@based/brain/acp-node";
 import { chatgptStatusOf, claudeStatusOf, localPlanBackend, type CodingHost } from "./plan-backend.js";
 
 export const DEFAULT_AGENT_MODEL = "claude-sonnet-5-5";
@@ -131,8 +132,24 @@ export class ServerAgents {
     return { kind: "claude", model: "auto" };
   }
 
+  /** Weitere Agenten-CLIs dieses Servers (Gemini, OpenCode, Copilot …): alles außer Claude Code und Codex. */
+  private cliAgents() {
+    return (this.plan?.coding.agents() ?? []).filter((a) => a.id !== "claude" && a.id !== "codex");
+  }
+
+  /** Zustand einer weiteren CLI: installiert? Ob sie angemeldet ist, sieht Based nicht. */
+  private async cliStatus(id: string) {
+    const plan = this.plan, agent = this.cliAgents().find((a) => a.id === id);
+    const signIn = agent ? agentSignIn(agent) : id;
+    const base = { agent: id, cwd: plan?.coding.roots[0] };
+    if (!plan || !agent) return { ...base, ready: false, summary: `${id} is not available on this server.`, fix: undefined };
+    if (!(await which(agent.command, plan.host.env))) return { ...base, ready: false, summary: `${agent.name} is not installed on the server (\`${agent.command}\` was not found).`, fix: undefined };
+    return { ...base, ready: true, summary: `${agent.name} is installed. Based can't see its login: if runs fail, sign in on the server with \`${signIn}\`.`, fix: undefined };
+  }
+
   private usable(kind: string): boolean {
-    return kind === "claude" || kind === "chatgpt" ? this.plan !== undefined : this.keyed().includes(kind);
+    if (kind === "claude" || kind === "chatgpt") return this.plan !== undefined;
+    return this.keyed().includes(kind) || this.cliAgents().some((a) => a.id === kind);
   }
 
   private provider(kind: string): AIProvider | undefined {
@@ -160,6 +177,11 @@ export class ServerAgents {
         if (choice.kind === "claude") return new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: claudePlanAgent(backend) });
         return new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: this.sessions, policy: req.policy });
       }
+      const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
+      if (cli && plan && !this.keyed().includes(choice.kind)) {
+        const backend = localPlanBackend(plan.coding, plan.host);
+        return new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } });
+      }
       const provider = this.provider(choice.kind);
       if (!provider) return undefined;
       const low = (this.c.env.BASED_AGENT_LOW_MODEL ?? "").trim();
@@ -183,6 +205,10 @@ export class ServerAgents {
     } else {
       out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: false, summary: "Agent sessions are off on this server.", fix: noRoot, isDefault: false });
       out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: false, summary: "Agent sessions are off on this server.", fix: noRoot, isDefault: false });
+    }
+    for (const a of this.cliAgents()) {
+      const st = await this.cliStatus(a.id);
+      out.push({ id: a.id, name: a.name, kind: "plan", ready: st.ready, summary: st.summary, fix: st.fix, isDefault: false });
     }
     const keyed = new Set(this.keyed());
     const key = (id: string, name: string, variable: string) => {

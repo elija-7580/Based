@@ -25,11 +25,42 @@ const def = (id: string, name: string, command: string, args: string[], icon: st
 export const DEFAULT_AGENTS: readonly AgentDefinition[] = [
   def("claude", "Claude Code", "npx", ["-y", "@zed-industries/claude-code-acp"], "✴️", "Uses your Claude subscription via the Claude Code CLI login."),
   def("codex", "Codex", "npx", ["-y", "@zed-industries/codex-acp"], "🅾️", "Uses your ChatGPT / OpenAI login through the Codex CLI."),
-  def("gemini", "Gemini CLI", "gemini", ["--experimental-acp"], "♊️", "Google account login via gemini CLI."),
+  def("gemini", "Gemini CLI", "gemini", ["--acp"], "♊️", "Google account login via gemini CLI."),
   def("opencode", "OpenCode", "opencode", ["acp"], "🟩", "opencode.ai; any model you set up with `opencode auth login`."),
   def("pi", "Pi", "pi", ["--acp"], "π", "Verify the ACP flag for your Pi build.", false),
   def("cursor", "Cursor Agent", "cursor-agent", ["acp"], "🖱️", "Cursor's CLI agent; verify the ACP subcommand.", false),
 ];
+
+/**
+ * Weitere Agenten-CLIs mit ACP (11.12.2026), wie Orca (stablyai/orca, MIT) sie mit dem eigenen Abo startet. Befehle
+ * aus der offiziellen ACP-Registry (cdn.agentclientprotocol.com, Stand 20.8.2026). Der Server bietet einen davon erst
+ * an, wenn sein Befehl im PATH liegt. `signIn`: womit man sich auf dem Rechner anmeldet (Based sieht die Anmeldung nicht).
+ */
+export const CLI_AGENTS: readonly (AgentDefinition & { signIn: string })[] = [
+  { ...def("copilot", "GitHub Copilot", "copilot", ["--acp"], "🐙", "GitHub Copilot CLI with your Copilot plan."), signIn: "copilot" },
+  { ...def("cursor", "Cursor Agent", "cursor-agent", ["acp"], "🖱️", "Cursor's CLI agent with your Cursor plan."), signIn: "cursor-agent login" },
+  { ...def("grok", "Grok Build", "grok", ["agent", "stdio"], "✖️", "xAI's CLI agent."), signIn: "grok" },
+  { ...def("amp", "Amp", "amp-acp", [], "⚡️", "Amp through its ACP adapter."), signIn: "amp login" },
+  { ...def("goose", "Goose", "goose", ["acp"], "🪿", "Block's open-source agent; any provider you configured."), signIn: "goose configure" },
+  { ...def("auggie", "Auggie", "auggie", ["--acp"], "🅰️", "Augment Code's CLI agent."), signIn: "auggie login" },
+  { ...def("cline", "Cline", "cline", ["--acp"], "🧩", "Cline CLI."), signIn: "cline auth" },
+  { ...def("droid", "Factory Droid", "droid", ["exec", "--output-format", "acp-daemon"], "🤖", "Factory's CLI agent."), signIn: "droid" },
+  { ...def("kilo", "Kilo", "kilo", ["acp"], "🪁", "Kilo Code CLI."), signIn: "kilo auth login" },
+  { ...def("kimi", "Kimi CLI", "kimi", ["acp"], "🌙", "Moonshot's CLI agent."), signIn: "kimi" },
+  { ...def("kiro", "Kiro", "kiro-cli", ["acp"], "👻", "AWS Kiro CLI."), signIn: "kiro-cli login" },
+  { ...def("vibe", "Mistral Vibe", "vibe-acp", [], "🌬️", "Mistral's CLI agent."), signIn: "vibe" },
+  { ...def("qwen", "Qwen Code", "qwen", ["--acp"], "🀄️", "Qwen Code CLI."), signIn: "qwen" },
+  { ...def("devin", "Devin", "devin", ["acp"], "🧑‍💻", "Devin CLI."), signIn: "devin" },
+  { ...def("hermes", "Hermes Agent", "hermes", ["acp"], "🪽", "Nous Research's agent."), signIn: "hermes" },
+  { ...def("pi-acp", "Pi", "pi-acp", [], "π", "Pi through the pi-acp adapter."), signIn: "pi" },
+];
+
+/** Anmelde-Befehl eines Agenten für Hinweise (Standard: sein eigener Befehl). */
+export function agentSignIn(agent: AgentDefinition): string {
+  if (agent.id === "gemini") return "gemini";
+  if (agent.id === "opencode") return "opencode auth login";
+  return CLI_AGENTS.find((a) => a.id === agent.id)?.signIn ?? agent.command;
+}
 
 /** MCP-Server, den jeder Agent bei `session/new` bekommt („einmal konfiguriert, überall da“). */
 export type AcpMcpServer =

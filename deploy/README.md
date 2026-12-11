@@ -70,6 +70,12 @@ Or create a long-lived token on your own computer with `claude setup-token` and 
 docker compose exec based codex login --device-auth
 ```
 
+**With other plans.** The image also contains Gemini CLI, OpenCode and GitHub Copilot CLI; sign in the same way
+(`docker compose exec based gemini`, `… opencode auth login`, `… copilot`). The server offers every agent CLI it
+finds: Cursor, Grok, Amp, Goose, Auggie, Cline, Droid, Kilo, Kimi, Kiro, Mistral Vibe, Qwen Code, Devin, Hermes
+and Pi work once their command is installed (add npm packages with `--build-arg BASED_EXTRA_CLIS="…"`). Give an
+agent the model `<cli>/auto`, for example `gemini/auto`. Based cannot see whether these are signed in.
+
 **With API keys.** Set any of these in `.env`: `BASED_ANTHROPIC_API_KEY`, `BASED_OPENAI_API_KEY`,
 `BASED_GOOGLE_API_KEY`, `BASED_MISTRAL_API_KEY`, `BASED_XAI_API_KEY`, `BASED_DEEPSEEK_API_KEY`, `BASED_GROQ_API_KEY`,
 `BASED_OPENROUTER_API_KEY`, or `BASED_OLLAMA_URL` / `BASED_COMPATIBLE_URL` for your own model server.

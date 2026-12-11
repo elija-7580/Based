@@ -42,7 +42,7 @@ function host(o: { claude?: boolean; codex?: "chatgpt" | "none" }) {
 async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string> }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agents-")));
   const coding = new CodingSessions({
-    agents: () => [agent("claude"), agent("codex")],
+    agents: () => [agent("claude"), agent("codex"), agent("gemini"), { ...agent("goose"), command: "goose-not-installed" }],
     roots: [root],
     connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }),
   });
@@ -97,6 +97,22 @@ describe("Agenten auf dem Server mit Abo", () => {
     await app.scheduler.cycle();
     await waitFor(() => runsOf(app).some((x) => x.data.status === "failed"));
     expect(runsOf(app)[0]!.data.result).toContain("log in with your Claude account");
+  });
+
+  it("weitere CLIs (Gemini, Goose …): ein Agent mit Modell „gemini/auto“ läuft über die Gemini-CLI; nicht installierte melden das", async () => {
+    const { app, now } = await server({ claude: true, codex: "none" });
+    const agents = new AgentStore(app.sync.store, () => now);
+    agents.saveMain((d) => { d.permissions = { mode: "free", rules: "" }; });
+    agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "G", instructions: "hello", model: "gemini/auto" });
+    agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "X", instructions: "hello", model: "goose/auto" });
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app).every((x) => x.data.status === "done" || x.data.status === "failed"));
+    expect(runsOf(app).find((r) => r.name === "G")!.data).toMatchObject({ status: "done", result: "Hi there", model: "gemini (your plan)" });
+    expect(runsOf(app).find((r) => r.name === "X")!.data).toMatchObject({ status: "failed" });
+    expect(runsOf(app).find((r) => r.name === "X")!.data.result).toContain("not installed");
+    const list = (await get(`${app.url}/agents/v1/providers`)).body!.providers as ServerProviderStatus[];
+    expect(list.find((p) => p.id === "gemini")).toMatchObject({ kind: "plan", ready: true });
+    expect(list.find((p) => p.id === "goose")).toMatchObject({ kind: "plan", ready: false });
   });
 
   it("API-Keys: Modell des Laufs wählt den Anbieter; Standard, Low-Modell, fehlendes Modell; kein Schlüssel im Zustand", async () => {

@@ -210,6 +210,7 @@ gesetzt ist **oder** Coding-Sitzungen eingeschaltet sind (`--coding-root`, im Do
 | --- | --- |
 | `claude` – Claude-Abo über Claude Code | auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` |
 | `chatgpt` – ChatGPT-Abo über Codex | auf dem Server `codex login --device-auth` |
+| `gemini`, `opencode`, `copilot`, `cursor`, `grok`, `amp`, `goose`, `auggie`, `cline`, `droid`, `kilo`, `kimi`, `kiro`, `vibe`, `qwen`, `devin`, `hermes`, `pi-acp` – weitere CLIs über ACP (`CLI_AGENTS` in `@based/brain`) | CLI auf dem Server installieren und dort anmelden; angeboten wird sie, sobald ihr Befehl im PATH liegt. Based sieht die Anmeldung nicht. Im Image: Gemini CLI, OpenCode, Copilot (`BASED_EXTRA_CLIS`) |
 | `anthropic` | `BASED_ANTHROPIC_API_KEY` |
 | `openai`, `google`, `mistral`, `xai`, `deepseek`, `groq`, `openrouter` | `BASED_<NAME>_API_KEY` (OpenAI-kompatible Schnittstelle des Anbieters) |
 | `ollama`, `compatible` | `BASED_OLLAMA_URL` bzw. `BASED_COMPATIBLE_URL` (+ `BASED_COMPATIBLE_API_KEY`) |

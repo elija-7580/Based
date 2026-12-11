@@ -6,8 +6,8 @@
 // der Based Beta, BSD-455). Ohne Token startet der HTTP-Server nicht (Exit-Code 2).
 import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
-import { CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type AgentDefinition } from "@based/brain";
-import { spawnAgent } from "@based/brain/acp-node";
+import { CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type AgentDefinition } from "@based/brain";
+import { spawnAgent, which } from "@based/brain/acp-node";
 import { homedir } from "node:os";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { revertPropertyRecords } from "@based/sync";
@@ -191,9 +191,18 @@ export function mergeAgents(defaults: readonly AgentDefinition[], extra: unknown
 
 /** Coding-Agenten (Standard plus `--coding-agents`); Prozesse über `@based/brain/acp-node`. */
 function codingSessions(opts: Options, log: Logger, self: () => AcpMcpServer[] = () => []): CodingSessions {
-  const agents = opts.codingAgents ? mergeAgents(DEFAULT_AGENTS, JSON.parse(readFileSync(opts.codingAgents, "utf8")) as unknown) : [...DEFAULT_AGENTS];
+  // Weitere CLIs (Copilot, Cursor, Goose …) stehen nur in der Liste, solange ihr Befehl im PATH liegt.
+  const extra = new Set(CLI_AGENTS.map((a) => a.id));
+  const base = [...DEFAULT_AGENTS.filter((a) => !extra.has(a.id)), ...CLI_AGENTS.map(({ signIn: _s, ...a }) => a)];
+  const agents = opts.codingAgents ? mergeAgents(base, JSON.parse(readFileSync(opts.codingAgents, "utf8")) as unknown) : base;
+  const present = new Set<string>();
+  const probe = async () => {
+    for (const a of agents) if (extra.has(a.id)) { if (await which(a.command, process.env)) present.add(a.id); else present.delete(a.id); }
+  };
+  void probe();
+  setInterval(() => void probe(), 60_000).unref();
   return new CodingSessions({
-    agents: () => agents,
+    agents: () => agents.filter((a) => !extra.has(a.id) || present.has(a.id)),
     roots: opts.codingRoots,
     // BSD-257: Chat-Sitzungen (ChatGPT über Codex) bekommen die Werkzeuge des Workspaces über das eigene /mcp.
     chatMcpServers: self,
