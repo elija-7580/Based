@@ -329,11 +329,6 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
                     </span>
                   ) : null}
                 </div>
-                <div className="home-notes-row home-go">
-                  <span className="t-meta home-notes-label">Agents</span>
-                  <span data-testid="home-all-tasks"><BasedButton label="All tasks" variant="ghost" icon={<Icon name="agent" size={16} />} onClick={() => onNavigate({ name: "tasks" })} /></span>
-                  <BasedButton label="Team" variant="ghost" ariaLabel="Team: agents and squads" icon={<Icon name="teamspace" size={16} />} onClick={() => onNavigate({ name: "team" })} />
-                </div>
                 {recent.length ? (
                   <div className="home-notes-row home-recent" data-testid="home-recent">
                     <span className="t-meta home-notes-label">Recent</span>
