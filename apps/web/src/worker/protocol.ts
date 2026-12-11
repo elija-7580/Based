@@ -1,11 +1,12 @@
 // BSD-153: Nachrichten zwischen UI (Hauptthread) und Store-Worker. Der WorkspaceStore liegt im Worker (SQLite-WASM
 // auf OPFS braucht einen Dedicated Worker); die UI bekommt Snapshots und Änderungen und schickt Befehle, die der
 // Worker als Transaktionen ausführt. Alles hier ist strukturiert klonbar (keine Klassen, keine Funktionen).
-import type { Block, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
+import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageExportFormat, HTMLExportChoice, WorkspaceExportFormat } from "./interop.js";
 import type { ChatAction } from "./chat.js";
 import type { AgentAction } from "./agents.js";
+import type { DriveAction } from "./drive.js";
 import type { BrainAction } from "./brain.js";
 import type { AgentSnapshot, ChatInfo } from "@based/brain";
 
@@ -292,6 +293,8 @@ export type Request =
   | { type: "chat"; action: ChatAction }
   /** Aufträge, Runs, Projekte, Zeitpläne des Hauptagenten (BSD-195/196/160, worker/agents.ts). */
   | { type: "agents"; action: AgentAction }
+  /** Drive: Dateien und Ordner (worker/drive.ts). */
+  | { type: "drive"; action: DriveAction }
   /** Agent Brain: Skills, Memories, Skill-Router, Zitate, lokaler Index (BSD-163/198, worker/brain.ts). */
   | { type: "brain"; action: BrainAction }
   /** BSD-220: gespeicherter Y-Zustand einer Dokument-Wurzel (Antwort: Uint8Array | null). */
@@ -377,6 +380,7 @@ export type Event =
   | { type: "chats"; chats: ChatInfo[] }
   /** Agenten-Records haben sich geändert (lokal, anderer Tab oder Sync). */
   | { type: "agents"; snapshot: AgentSnapshot }
+  | { type: "drive"; snapshot: DriveSnapshot }
   /** BSD-163: kurzer Hinweis für die Oberfläche (z. B. verweigertes Löschen des Agent Brain). */
   | { type: "notice"; message: string }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */

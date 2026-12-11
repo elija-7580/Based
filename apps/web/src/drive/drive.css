@@ -1,0 +1,92 @@
+/* Bereich „Drive“ (Elija 11.12.2026): Dateizeilen als Liste mit Spalten, Ordnerpfad, Auswahl-Leiste und die Ansicht
+   einer geöffneten Datei. Nur Tokens; Spaltenbreiten in rem, damit sie mit der Schrift wachsen. */
+.drive { position: relative; min-height: 100%; }
+.drive-column { max-width: calc(var(--page-measure) * 1.35 + var(--space-7)); gap: var(--space-4); }
+.drive-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.drive-search { flex: 1 1 12rem; min-width: 10rem; max-width: 20rem; margin-left: auto; }
+.drive-hint { margin: 0; }
+
+/* Ordnerpfad: jede Stufe ein Ghost-Button und zugleich Ziel beim Ziehen. */
+.drive-path { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-half); min-width: 0; user-select: none; margin-left: calc(var(--space-3) * -1); }
+.drive-crumb { display: inline-flex; align-items: center; gap: var(--space-half); min-width: 0; border-radius: var(--radius-pill); }
+.drive-crumb[data-drop] { background: var(--selected); }
+.drive-sep { color: var(--muted); }
+.drive-here { padding: 0 var(--space-3); font-size: var(--type-label-size); font-weight: var(--weight-heading); line-height: var(--control-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 20rem; }
+
+.drive-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border-radius: var(--radius-pill); background: var(--surface-raised); user-select: none; }
+.drive-selection-count { margin-right: auto; font-variant-numeric: tabular-nums; }
+
+/* Liste: eine Fläche, Kopfzeile und Zeilen teilen sich dasselbe Raster. */
+.drive-table { container-type: inline-size; --drive-actions: calc(var(--control-md) * 2 + var(--space-half)); --drive-cols: minmax(0, 1fr) 7rem 5.5rem 7rem var(--drive-actions); }
+.drive-table[data-location] { --drive-cols: minmax(0, 1.4fr) minmax(0, 1fr) 7rem 5.5rem 7rem var(--drive-actions); }
+.drive-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.drive-head, .drive-row { display: grid; grid-template-columns: var(--drive-cols); align-items: center; column-gap: var(--space-3); padding: 0 var(--space-1) 0 var(--space-2); }
+.drive-head { min-height: var(--control-lg); user-select: none; color: var(--muted); }
+.drive-head .drive-c-name { margin-left: calc(var(--space-2) * -1); }
+.drive-head .drive-c-kind, .drive-head .drive-c-size, .drive-head .drive-c-modified { margin-left: calc(var(--space-3) * -1); }
+.drive-head .drive-c-location { font-weight: var(--type-label-weight); }
+.drive-row { min-height: var(--touch-min); border-radius: var(--radius-lg); }
+.drive-row:hover, .drive-row:focus-within { background: var(--bg); }
+.drive-row[data-selected], .drive-row[data-drop] { background: var(--selected); }
+.drive-c-name { min-width: 0; display: flex; }
+.drive-open { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1; min-height: var(--touch-min); color: var(--ink); text-decoration: none; border-radius: var(--radius-md); font-size: var(--type-ui-size); line-height: var(--type-ui-leading); user-select: none; -webkit-user-drag: none; }
+.drive-open:focus-visible { outline-offset: calc(var(--space-half) * -1); }
+.drive-name { display: flex; min-width: 0; }
+.drive-base { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.drive-ext { flex: none; color: var(--muted); }
+.drive-row[data-kind="folder"] .drive-base { font-weight: var(--type-label-weight); }
+.drive-tile { background: var(--status-neutral); }
+.drive-tile[data-kind="pdf"] { background: var(--board-highlight-rose); }
+.drive-tile[data-kind="document"], .drive-tile[data-kind="text"] { background: var(--board-highlight-sky); }
+.drive-tile[data-kind="sheet"], .drive-tile[data-kind="image"] { background: var(--board-highlight-mint); }
+.drive-tile[data-kind="slides"], .drive-tile[data-kind="audio"], .drive-tile[data-kind="video"] { background: var(--board-highlight-lilac); }
+.drive-c-location, .drive-c-kind, .drive-c-size, .drive-c-modified { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; user-select: none; }
+.drive-c-size, .drive-c-modified { font-variant-numeric: tabular-nums; }
+.drive-c-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-half); color: var(--muted); }
+.drive-c-actions button { color: var(--muted); }
+.drive-c-actions button:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--ink); }
+/* Schmal: erst fällt „Kind“ weg, dann alles außer Name und Aktionen. (Abfragen gelten für die Kinder des Behälters.) */
+@container (max-width: 44rem) {
+  .drive-head, .drive-row { --drive-cols: minmax(0, 1fr) 5.5rem 7rem var(--drive-actions); }
+  .drive-table[data-location] :is(.drive-head, .drive-row) { --drive-cols: minmax(0, 1.4fr) minmax(0, 1fr) 7rem var(--drive-actions); }
+  .drive-c-kind { display: none; }
+  .drive-table[data-location] .drive-c-size { display: none; }
+}
+@container (max-width: 32rem) {
+  .drive-head, .drive-row, .drive-table[data-location] :is(.drive-head, .drive-row) { --drive-cols: minmax(0, 1fr) var(--drive-actions); }
+  .drive-c-kind, .drive-c-size, .drive-c-modified, .drive-c-location { display: none; }
+}
+
+/* Leere Zustände: ruhig in der Mitte, ein Icon, ein Satz, höchstens eine Aktion. */
+.drive-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); text-align: center; }
+.drive-empty h2, .drive-empty p { margin: 0; }
+.drive-empty p { max-width: 28rem; }
+.drive-empty .tile { background: var(--surface-raised); margin-bottom: var(--space-1); }
+.drive-empty > :last-child:not(p) { margin-top: var(--space-2); }
+
+/* Dateien vom Rechner über dem Bereich: die Fläche zeigt, wohin sie fallen. Liegt darüber, verschiebt nichts. */
+.drive-drop { position: absolute; inset: var(--space-3); display: flex; align-items: flex-end; justify-content: center; padding: var(--space-6); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--selected) 70%, transparent); pointer-events: none; }
+.drive-drop > span { padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); background: var(--button); color: var(--button-ink); }
+
+/* Geöffnete Datei: füllt die Fläche; die Anzeige darunter rollt selbst. */
+.drive-file { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-4); }
+.drive-file-head { display: flex; align-items: center; gap: var(--space-2); flex: none; min-width: 0; }
+.drive-file-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.drive-file-title h1, .drive-file-title p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-file-title p { user-select: none; }
+.drive-file-body { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.drive-file-body > .drive-empty { margin: auto; width: 100%; max-width: 36rem; }
+.drive-file-note { margin: auto; }
+.drive-file-image { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); overflow: auto; }
+.drive-file-image img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius-xs); }
+.drive-file-media { margin: auto; width: 100%; max-width: 56rem; }
+.drive-file-media[data-kind="audio"] { max-width: 36rem; }
+.drive-file-text { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-raised); }
+.drive-file-text:focus-visible { outline-offset: calc(var(--space-half) * -1); }
+.drive-file-text pre { margin: 0; font-family: var(--font-mono); font-size: var(--type-code-size); line-height: var(--type-code-leading); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.drive-file-text > p { margin: var(--space-3) 0 0; }
+.drive-file-table th, .drive-file-table td { text-align: left; }
+.drive-file-table tbody tr:nth-child(odd) { background: var(--bg); }
+
+/* Hülle um den Menü-Knopf: nur Anker für die Tastatur, kein eigenes Kästchen. */
+.drive-file-more { display: contents; }
