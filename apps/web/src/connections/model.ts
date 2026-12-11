@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Verbindungen-Seite, der Teil ohne React (getestet): aus den Ständen der Bereiche (Kalender, MCP, KI-Anbieter) wird
+// je Verbindung ein Zustand, dazu Suche, Gruppen und die Zeile unter dem Titel.
+import type { ConnectionGroup, ConnectionItem, ConnectionOffer, ConnectionState } from "./sources.js";
+
+export const GROUPS: readonly { id: ConnectionGroup; title: string; ai: boolean }[] = [
+  { id: "accounts", title: "Mail & calendar", ai: false },
+  { id: "tools", title: "Agent tools", ai: true },
+  { id: "models", title: "AI models", ai: true },
+];
+
+export const STATE_LABEL: Record<ConnectionState, string> = {
+  connected: "Connected",
+  paused: "Paused",
+  reconnect: "Not connected",
+  connecting: "Connecting…",
+  unavailable: "Not available here",
+};
+
+type StateOf = Pick<ConnectionItem, "state" | "stateText">;
+
+const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+// MARK: Kalender
+
+export interface CalendarLike { paused?: boolean | undefined; fetchedAt?: number | undefined; error?: string | undefined; events?: number | undefined }
+
+/** Zustand eines Kalender-Abos. `ago` macht aus dem Zeitpunkt „2 min ago“. */
+export function calendarState(c: CalendarLike, ago: (ms: number) => string): StateOf {
+  if (c.paused) return { state: "paused" };
+  if (c.error && c.fetchedAt === undefined) return { state: "reconnect", stateText: c.error };
+  if (c.fetchedAt === undefined) return { state: "connecting" };
+  const events = c.events === undefined ? "" : `${plural(c.events, "event")} in the next 7 days`;
+  // Ein Abruf nach einem guten Stand ist fehlgeschlagen: die Termine stehen noch, aber die Verbindung braucht einen Blick.
+  if (c.error) return { state: "reconnect", stateText: c.error };
+  return { state: "connected", stateText: [events, `updated ${ago(c.fetchedAt)}`].filter(Boolean).join(" · ") };
+}
+
+// MARK: Werkzeuge (MCP)
+
+export interface ToolStatusLike { status: "idle" | "connecting" | "ready" | "failed" | "closed" | "unsupported" | "disabled"; tools: number; error?: string | undefined }
+
+export function toolState(enabled: boolean, s: ToolStatusLike | undefined, forAgents: boolean): StateOf {
+  if (!enabled || s?.status === "disabled") return { state: "paused" };
+  switch (s?.status) {
+    case "ready": return { state: "connected", stateText: `${plural(s.tools, "tool")}${forAgents ? "" : " · chat only"}` };
+    case "failed": return { state: "reconnect", stateText: s.error ?? "The server did not answer." };
+    case "unsupported": return { state: "unavailable", stateText: s.error ?? "Needs the desktop app." };
+    default: return { state: "connecting" };
+  }
+}
+
+// MARK: KI-Anbieter
+
+export interface ProviderLike { needsKey: boolean; viaServer?: boolean | undefined; hasKey: boolean; baseURL: string; models: readonly string[]; active: boolean }
+
+/** Ein Anbieter steht in der Liste, sobald er einen Schlüssel oder Modelle hat. */
+export const providerListed = (p: ProviderLike): boolean => p.hasKey || p.models.length > 0;
+
+export function providerState(p: ProviderLike): StateOf {
+  if (p.viaServer) return { state: "connected", stateText: p.active ? "In use" : "Ready" };
+  if (p.needsKey && !p.hasKey) return { state: "reconnect", stateText: "The API key is missing." };
+  if (!p.baseURL.trim()) return { state: "reconnect", stateText: "The server address is missing." };
+  if (p.models.length === 0) return { state: "reconnect", stateText: "No models are listed yet." };
+  return { state: "connected", stateText: `${plural(p.models.length, "model")}${p.active ? " · in use" : ""}` };
+}
+
+// MARK: Suche, Gruppen, Zusammenfassung
+
+const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Jedes Wort der Suche muss in Name, Adresse, Zustand oder Stichwörtern vorkommen. */
+function matches(query: string, hay: readonly (string | undefined)[]): boolean {
+  const words = norm(query).split(" ").filter(Boolean);
+  if (!words.length) return true;
+  const text = norm(hay.filter(Boolean).join(" "));
+  return words.every((w) => text.includes(w));
+}
+
+export const searchConnections = (items: readonly ConnectionItem[], query: string): ConnectionItem[] =>
+  items.filter((i) => matches(query, [i.name, i.detail, STATE_LABEL[i.state], i.stateText, GROUPS.find((g) => g.id === i.group)?.title]));
+
+export const searchOffers = (offers: readonly ConnectionOffer[], query: string): ConnectionOffer[] =>
+  offers.filter((o) => matches(query, [o.name, o.purpose, ...(o.keywords ?? []), GROUPS.find((g) => g.id === o.group)?.title]));
+
+/** Gruppen in fester Reihenfolge, leere fallen weg; ohne AI nur „Mail & calendar“. */
+export function grouped<T extends { group: ConnectionGroup }>(list: readonly T[], opts: { ai?: boolean } = {}): { id: ConnectionGroup; title: string; items: T[] }[] {
+  return GROUPS.filter((g) => opts.ai !== false || !g.ai)
+    .map((g) => ({ id: g.id, title: g.title, items: list.filter((i) => i.group === g.id) }))
+    .filter((g) => g.items.length > 0);
+}
+
+/** Zeile neben dem Titel: „4 connections · 1 needs attention“. */
+export function summary(items: readonly ConnectionItem[]): string {
+  if (!items.length) return "No connections yet";
+  const broken = items.filter((i) => i.state === "reconnect").length;
+  const paused = items.filter((i) => i.state === "paused").length;
+  return [plural(items.length, "connection"), broken ? `${broken} ${broken === 1 ? "needs" : "need"} attention` : "", paused ? `${paused} paused` : ""].filter(Boolean).join(" · ");
+}
+
+/** Was eine Verbindung braucht, zuerst: neu verbinden, dann laufende, angehaltene zuletzt; darin nach Name. */
+export function sortConnections(items: readonly ConnectionItem[]): ConnectionItem[] {
+  const rank: Record<ConnectionState, number> = { reconnect: 0, connecting: 1, connected: 1, unavailable: 2, paused: 3 };
+  return [...items].sort((a, b) => rank[a.state] - rank[b.state] || a.name.localeCompare(b.name));
+}
+
+// MARK: Kalender-Anbieter (Hinweise im Formular)
+
+export interface CalendarKind { id: string; name: string; purpose: string; placeholder: string; steps: string; keywords: readonly string[] }
+
+export const CALENDAR_KINDS: readonly CalendarKind[] = [
+  { id: "google", name: "Google Calendar", purpose: "Today's events on Home and for your agents. Read only.",
+    placeholder: "https://calendar.google.com/calendar/ical/…/basic.ics",
+    steps: "In Google Calendar open Settings, pick your calendar, go to “Integrate calendar” and copy the “Secret address in iCal format”.",
+    keywords: ["gmail", "gcal", "events", "meetings", "agenda"] },
+  { id: "icloud", name: "iCloud Calendar", purpose: "Today's events on Home and for your agents. Read only.",
+    placeholder: "webcal://p01-caldav.icloud.com/published/…",
+    steps: "In the Calendar app share the calendar as “Public Calendar” and copy its link.",
+    keywords: ["apple", "events", "meetings", "agenda"] },
+  { id: "ics", name: "Other calendar", purpose: "Any calendar with an iCal (.ics) link, such as Outlook or Fastmail. Read only.",
+    placeholder: "https://…/calendar.ics",
+    steps: "Copy the calendar's iCal or .ics link from its sharing settings.",
+    keywords: ["ical", "ics", "webcal", "outlook", "fastmail", "events"] },
+];

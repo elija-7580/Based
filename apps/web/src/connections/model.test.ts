@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { describe, expect, it } from "vitest";
+import { calendarState, grouped, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
+import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
+
+const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
+const ago = () => "2 min ago";
+
+describe("Verbindungen: Zustand je Art", () => {
+  it("Kalender: angehalten, lädt, verbunden mit Terminen, neu verbinden nach Fehler", () => {
+    expect(calendarState({ paused: true, fetchedAt: 1, events: 3 }, ago)).toEqual({ state: "paused" });
+    expect(calendarState({}, ago)).toEqual({ state: "connecting" });
+    expect(calendarState({ fetchedAt: 1, events: 1 }, ago)).toEqual({ state: "connected", stateText: "1 event in the next 7 days · updated 2 min ago" });
+    expect(calendarState({ error: "The calendar was not found." }, ago)).toEqual({ state: "reconnect", stateText: "The calendar was not found." });
+    expect(calendarState({ fetchedAt: 1, events: 4, error: "offline" }, ago).state).toBe("reconnect");
+  });
+
+  it("Werkzeuge: aus = angehalten, bereit mit Anzahl, Fehler = neu verbinden, lokaler Befehl geht hier nicht", () => {
+    expect(toolState(false, { status: "ready", tools: 2 }, true)).toEqual({ state: "paused" });
+    expect(toolState(true, { status: "ready", tools: 2 }, true)).toEqual({ state: "connected", stateText: "2 tools" });
+    expect(toolState(true, { status: "ready", tools: 1 }, false)).toEqual({ state: "connected", stateText: "1 tool · chat only" });
+    expect(toolState(true, { status: "failed", tools: 0, error: "HTTP 401" }, true)).toEqual({ state: "reconnect", stateText: "HTTP 401" });
+    expect(toolState(true, { status: "unsupported", tools: 0 }, true).state).toBe("unavailable");
+    expect(toolState(true, undefined, true)).toEqual({ state: "connecting" });
+  });
+
+  it("Anbieter: steht in der Liste mit Schlüssel oder Modellen; ohne Schlüssel oder Modelle braucht er einen Blick", () => {
+    const base = { needsKey: true, hasKey: true, baseURL: "https://api.anthropic.com", models: ["a", "b"], active: true };
+    expect(providerListed({ ...base, hasKey: false, models: [] })).toBe(false);
+    expect(providerListed({ ...base, models: [] })).toBe(true);
+    expect(providerState(base)).toEqual({ state: "connected", stateText: "2 models · in use" });
+    expect(providerState({ ...base, hasKey: false }).state).toBe("reconnect");
+    expect(providerState({ ...base, models: [] }).stateText).toBe("No models are listed yet.");
+    expect(providerState({ ...base, needsKey: false, viaServer: true, hasKey: false, baseURL: "", models: ["auto"], active: false })).toEqual({ state: "connected", stateText: "Ready" });
+  });
+});
+
+describe("Verbindungen: Suche, Gruppen, Zusammenfassung", () => {
+  const items = [
+    item({ id: "1", name: "Work", group: "accounts", detail: "calendar.google.com" }),
+    item({ id: "2", name: "GitHub", state: "reconnect", stateText: "HTTP 401" }),
+    item({ id: "3", name: "Anthropic", group: "models", state: "paused" }),
+  ];
+  const offers: ConnectionOffer[] = [{ id: "o", group: "accounts", name: "iCloud Calendar", purpose: "Events", icon: "calendar", keywords: ["apple"], Form: () => null }];
+
+  it("sucht in Name, Adresse, Zustand und Gruppe; jedes Wort muss passen", () => {
+    expect(searchConnections(items, "google").map((i) => i.id)).toEqual(["1"]);
+    expect(searchConnections(items, "not connected").map((i) => i.id)).toEqual(["2"]);
+    expect(searchConnections(items, "ai models").map((i) => i.id)).toEqual(["3"]);
+    expect(searchConnections(items, "git 401").map((i) => i.id)).toEqual(["2"]);
+    expect(searchConnections(items, "git google")).toEqual([]);
+    expect(searchConnections(items, "  ")).toHaveLength(3);
+    expect(searchOffers(offers, "Apple")).toHaveLength(1);
+    expect(searchOffers(offers, "outlook")).toEqual([]);
+  });
+
+  it("gruppiert in fester Reihenfolge; ohne AI bleibt nur „Mail & calendar“", () => {
+    expect(grouped(items).map((g) => g.title)).toEqual(["Mail & calendar", "Agent tools", "AI models"]);
+    expect(grouped(items, { ai: false }).map((g) => g.id)).toEqual(["accounts"]);
+    expect(grouped([])).toEqual([]);
+  });
+
+  it("fasst zusammen und stellt nach vorn, was einen Blick braucht", () => {
+    expect(summary([])).toBe("No connections yet");
+    expect(summary(items)).toBe("3 connections · 1 needs attention · 1 paused");
+    expect(summary(items.slice(0, 1))).toBe("1 connection");
+    expect(sortConnections(items).map((i) => i.name)).toEqual(["GitHub", "Work", "Anthropic"]);
+  });
+});
+
+describe("Verbindungen: Registry der Quellen", () => {
+  it("meldet Quellen an und ab, zählt Stände mit und übersteht eine kaputte Quelle", () => {
+    let notify = () => {};
+    const before = connectionSources.getVersion();
+    const off = registerConnectionSource({ id: "t-mail", subscribe: (fn) => { notify = fn; return () => { notify = () => {}; }; }, getVersion: () => 0, items: () => [item({ id: "mail:1", name: "Inbox", group: "accounts" })], offers: () => [] });
+    const bad = registerConnectionSource({ id: "t-bad", subscribe: () => () => {}, getVersion: () => 0, items: () => { throw new Error("boom"); }, offers: () => [] });
+    expect(connectionSources.items().map((i) => i.id)).toContain("mail:1");
+    const v = connectionSources.getVersion();
+    expect(v).toBeGreaterThan(before);
+    notify();
+    expect(connectionSources.getVersion()).toBe(v + 1);
+    off(); bad();
+    expect(connectionSources.items().map((i) => i.id)).not.toContain("mail:1");
+  });
+});
