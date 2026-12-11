@@ -14,13 +14,16 @@ describe("Tastatur-Register", () => {
   it("hat eindeutige Kennungen und nur bekannte Abschnitte", () => {
     const ids = KEYMAP.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const e of KEYMAP) expect(KEY_GROUPS).toContain(e.group);
+    // Tasten eines Bereichs (scope „area“) stehen unter dem Namen des Bereichs
+    for (const e of KEYMAP) expect(e.scope === "area" ? [e.area] : KEY_GROUPS).toContain(e.group);
   });
 
   it("an einer Stelle liegt keine Taste doppelt", () => {
-    for (const scope of new Set(KEYMAP.map((e) => e.scope))) {
+    // Bereiche (scope „area“) dürfen dieselbe Taste je für sich belegen
+    const place = (e: (typeof KEYMAP)[number]) => (e.scope === "area" ? `area:${e.area}` : e.scope);
+    for (const scope of new Set(KEYMAP.map(place))) {
       const seen = new Map<string, string>();
-      for (const e of KEYMAP.filter((x) => x.scope === scope)) for (const k of e.keys.split(" / ")) {
+      for (const e of KEYMAP.filter((x) => place(x) === scope)) for (const k of e.keys.split(" / ")) {
         expect(seen.get(k), `${scope}: ${k} bei ${e.id} und ${seen.get(k)}`).toBeUndefined();
         seen.set(k, e.id);
       }
