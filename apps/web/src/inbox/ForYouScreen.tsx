@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Bereich „For you“ (Elija 11.12.2026: Aufbau wie Macro): Vorschläge, was als Nächstes zu tun ist – kein zweiter
-// Benachrichtigungs-Eingang. Links die Listen (Today, To do = selbst tun, Suggestions = kann ein Agent oder eine
+// Benachrichtigungs-Eingang. In der Leiste des Bereichs (AreaSidebar) die Listen (Today, To do = selbst tun, Suggestions = kann ein Agent oder eine
 // Routine übernehmen, Done) und die Themen, rechts die Zeilen nach Wichtigkeit. Ein Klick öffnet den Vorschlag als
 // Dialog; erst dort wird etwas gestartet („Run“ ist die Zustimmung). Erledigtes und Verworfenes bleibt bis zum
 // Verlassen an seinem Platz stehen, mit Undo. Daten: Records `suggestion` (@based/brain inbox/).
@@ -10,10 +10,11 @@ import {
   primaryAction, REFRESH_EVERY_MS, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, waitingAge,
   type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
 } from "@based/brain";
-import { BasedButton, BasedDialog, BasedIconButton, BasedToast } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { clock, useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
+import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -131,36 +132,22 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
     e.preventDefault();
   };
 
-  const navRow = (key: string, label: string, icon: ReactNode, count: number | undefined, current: boolean, go: () => void) => (
-    <li key={key}>
-      <div className="foryou-nav-row" role="button" tabIndex={0} aria-current={current ? "true" : undefined} aria-label={count ? `${label}, ${count}` : label} onClick={go} onKeyDown={press(go)}>
-        {icon}
-        <span className="grow">{label}</span>
-        {count ? <span className="t-meta">{count}</span> : null}
-      </div>
-    </li>
-  );
-
   return (
     <div className="inbox" data-testid="foryou-screen" tabIndex={-1} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="inbox-panes foryou-panes">
-        <nav className="foryou-nav" aria-label="For you lists">
-          <section>
-            <ul>
-              {SUGGESTION_LISTS.map((l) => navRow(l.id, l.label, <Icon name={LIST_ICON[l.id]} filled={false} />, counts[l.id], !topic && list === l.id, () => { setTopic(undefined); setList(l.id); }))}
-            </ul>
-          </section>
+        <AreaSidebar label="For you">
+          <AreaSection label="For you">
+            {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => { setTopic(undefined); setList(l.id); }} testID={`foryou-list-${l.id}`} />)}
+          </AreaSection>
           {topics.length ? (
-            <section>
-              <h2 className="t-meta">Topics</h2>
-              <ul>{topics.map((t) => navRow(t.key, t.name, <Icon name="pick" />, t.count, topic === t.key, () => setTopic(t.key)))}</ul>
-            </section>
+            <AreaSection label="Topics">
+              {topics.map((t) => <BasedNavRow key={t.key} label={t.name} icon={<Icon name="pick" size={16} />} count={t.count} current={topic === t.key} onClick={() => setTopic(t.key)} />)}
+            </AreaSection>
           ) : null}
-          <section>
-            <h2 className="t-meta">Routines</h2>
-            <ul>{navRow("routines", "Your routines", <Icon name="history" />, snap?.schedules.length, false, () => onNavigate({ name: "team" }))}</ul>
-          </section>
-        </nav>
+          <AreaSection label="Routines">
+            <BasedNavRow label="Your routines" icon={<Icon name="history" size={16} />} count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team" })} />
+          </AreaSection>
+        </AreaSidebar>
         <div className="foryou-main" data-arrow-nav="off">
           <div className="foryou-column">
             <header className="foryou-head">
