@@ -78,7 +78,7 @@ test("Rechtsklick: oben anpinnen, ausblenden, wieder zeigen – bleibt nach Neul
   await menu.getByRole("menuitem", { name: "Hide from sidebar" }).click();
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Tasks", "Calendar", "Agents", "Trash", "Graph"]);
+  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Tasks", "Calendar", "Agents", "Calls", "Customers", "Trash", "Graph"]);
 
   // Trash zurück nach unten
   await nav(page).getByTestId("rail").locator(":scope > .rail-btn[aria-label^=Trash]").click({ button: "right" });
@@ -150,14 +150,14 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
   expect(await top()).toEqual(ALL);
   // Chat vor Search
   await drag(item("Chat"), item("Search"), (b) => ({ x: b.width / 2, y: 4 }));
-  await expect.poll(top).toEqual(["Chat", "Search", "Home", "Library", "Tasks", "Calendar", "Agents"]);
+  await expect.poll(top).toEqual(["Chat", "Search", "Home", "Library", "Tasks", "Calendar", "Agents", "Calls", "Customers"]);
   // Trash von unten nach oben hinter Home
   await drag(tools.getByRole("button", { name: /^Trash/ }), item("Home"), (b) => ({ x: b.width / 2, y: b.height - 4 }));
-  await expect.poll(top).toEqual(["Chat", "Search", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents"]);
+  await expect.poll(top).toEqual(["Chat", "Search", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Calls", "Customers"]);
   await expect.poll(footer).toEqual(["Settings"]);
   // Search nach unten vor Settings
   await drag(item("Search"), tools.getByRole("button", { name: "Settings" }), (b) => ({ x: b.width / 2, y: 4 }));
-  await expect.poll(top).toEqual(["Chat", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents"]);
+  await expect.poll(top).toEqual(["Chat", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Calls", "Customers"]);
   await expect.poll(footer).toEqual(["Search", "Settings"]);
   // Klick auf einen gezogenen Eintrag funktioniert weiter
   await tools.getByRole("button", { name: "Search" }).click();
@@ -165,7 +165,7 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await expect.poll(top).toEqual(["Chat", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents"]);
+  await expect.poll(top).toEqual(["Chat", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Calls", "Customers"]);
   await expect.poll(footer).toEqual(["Search", "Settings"]);
   // Zurücksetzen
   await item("Home").click({ button: "right" });
