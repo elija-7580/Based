@@ -7,12 +7,13 @@
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedSwitcher, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
 import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
@@ -287,10 +288,11 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
 
   return (
     <div ref={root} className="content drive" data-testid="drive-screen" data-dropping={dropping ? "" : undefined} {...screenDrop}>
+      <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
         <header className="trash-head">
           <div className="trash-title">
-            <h1 className="t-heading">Drive</h1>
+            <h1 className="t-heading" data-testid="drive-title">{DRIVE_TABS.find((t) => t.id === tab)?.label ?? "Drive"}</h1>
             <p className="t-meta" data-head-count="" data-testid="drive-count">{listing ? countLabel(rows.length) : ""}</p>
           </div>
           {inTrash ? (
@@ -303,8 +305,6 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
           )}
         </header>
         <div className="drive-bar">
-          <BasedSwitcher label="Show" value={tab} items={[...DRIVE_TABS]} testID="drive-tabs"
-            onChange={(v) => onNavigate(v === "recent" || v === "starred" || v === "trash" ? { name: "drive", view: v } : { name: "drive" })} />
           <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={(v) => setKind(v as "all" | DriveKind)} testID="drive-kind" />
           <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />

@@ -12,6 +12,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.js";
 import { fromSwift, longDate } from "../shell/format.js";
 import type { StoreClient } from "../worker/client.js";
+import { DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile, loadFile, sniffedBlob, type FileBytes } from "./files.js";
 import { driveKeyFree } from "./keys.js";
 import { driveKind, KIND_LABEL, moveTargets } from "./model.js";
@@ -117,6 +118,7 @@ export function FileView({ client, snap, fileID, onNavigate }: { client: StoreCl
 
   return (
     <div className="drive-file" data-testid="drive-file" data-kind={kind}>
+      <DriveSidebar snap={snap} route={{ name: "drive", file: file.id }} at={trashed ? undefined : parent} onNavigate={onNavigate} />
       <header className="drive-file-head">
         <BasedIconButton label={trashed ? "Back to Trash" : path.length ? `Back to ${path[path.length - 1]!.name}` : "Back to Drive"} tooltip="Back" icon={<Icon name="back" />} onClick={() => onNavigate(back)} testID="drive-file-back" />
         <div className="drive-file-title">

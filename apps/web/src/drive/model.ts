@@ -177,6 +177,20 @@ function emptyText(v: DriveView, filtered: boolean, missing: boolean, folder: st
 }
 
 /** „12 items“ / „3 of 12 items“ für die Kopfzeile. */
+/** Für die Leiste des Bereichs: Zähler der Ansichten und die Ordner der obersten Ebene (ohne Papierkorb), nach Name. */
+export interface DriveSidebarData { starred: number; trash: number; folders: { id: string; name: string; count: number }[] }
+export function driveSidebar(s: DriveSnapshot, ix: DriveIndex = driveIndex(s)): DriveSidebarData {
+  const all = [...ix.byID.values()];
+  const folders = live(ix, ix.children.get("") ?? []).filter((it) => it.kind === "folder")
+    .map((f) => ({ id: f.id, name: f.name, count: live(ix, ix.children.get(f.id) ?? []).length }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" }));
+  return {
+    starred: live(ix, all).filter((it) => it.starred).length,
+    trash: all.filter((it) => it.trashedAt !== undefined && !drivePath(ix, driveParent(ix.byID, it)).some((f) => f.trashedAt !== undefined)).length,
+    folders,
+  };
+}
+
 export function countLabel(n: number): string {
   return n === 1 ? "1 item" : `${n.toLocaleString("en-US")} items`;
 }

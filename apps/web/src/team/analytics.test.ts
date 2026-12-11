@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData, type ScheduleData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { analytics, chartLabel, compact, euro } from "./analytics.js";
+import { analytics, buckets, bucketsLabel, chartLabel, compact, duration, euro, failureClass, heatmap, metricOf, metricText } from "./analytics.js";
 
 const NOW = new Date(2026, 11, 11, 12, 0).getTime();
 const at = (daysAgo: number, h = 9) => fromMs(new Date(2026, 11, 11 - daysAgo, h).getTime());
@@ -42,5 +42,44 @@ describe("Analytics", () => {
 
   it("Zahlen kurz", () => {
     expect([compact(999), compact(1200), compact(2_000_000), compact(3_450_000), euro(0.5)]).toEqual(["999", "1.2k", "2M", "3.5M", "€0.50"]);
+  });
+});
+
+describe("Analytics: Verlauf, Fehler, Aktivität", () => {
+  const s = snap([
+    run("r1", { agentID: "a1", endedAt: at(0, 10) }),
+    run("r2", { agentID: "a1", status: "failed", result: "401 Unauthorized: check the API key", startedAt: at(1), endedAt: at(1, 9) }),
+    run("r3", { agentID: "a1", status: "failed", result: "Request timed out", startedAt: at(1) }),
+    run("r4", { status: "failed", result: "Something broke", startedAt: at(40) }),
+    run("r5", { startedAt: at(200) }),
+  ]);
+
+  it("Größen je Tag und Zeile, Laufzeit, Fehlerquote und Gründe", () => {
+    const a = analytics(s, NOW, 7);
+    expect(a).toMatchObject({ runs: 3, failed: 2, runMs: 3_600_000, failureRate: 2 / 3, worst: { name: "Researcher", failed: 2 } });
+    expect(a.failures.map((f) => [f.key, f.count])).toEqual([["auth", 1], ["timeout", 1]]);
+    expect(buckets(a, "runs").map((b) => [b.value, b.failed]).slice(-2)).toEqual([[2, 2], [1, 0]]);
+    expect(buckets(a, "time").at(-1)!.value).toBe(3_600_000);
+    expect([metricText(3, "runs"), metricText(0.5, "cost"), metricText(1500, "tokens"), metricText(90_000, "time"), duration(5_400_000), duration(12_000)]).toEqual(["3", "€0.50", "1.5k", "2 min", "1.5 h", "12 s"]);
+    expect(metricOf(a.byAgent[0]!, "tokens")).toBe(3600);
+    expect([failureClass("Rate limit reached (429)"), failureClass("Over budget"), failureClass(undefined)]).toEqual(["rateLimit", "budget", "other"]);
+  });
+
+  it("ab 31 Tagen Wochenbalken, der letzte endet heute", () => {
+    const a = analytics(s, NOW, 90);
+    const b = buckets(a, "runs");
+    expect(b).toHaveLength(13);
+    expect([b.at(-1)!.value, b.at(-1)!.today, b.reduce((n, x) => n + x.value, 0)]).toEqual([3, true, 4]);
+    expect(bucketsLabel(a, "runs", b)).toMatch(/^Runs per week, last 90 days: /);
+  });
+
+  it("Aktivität: 26 Wochen ab Montag, Zukunft leer, Stufen am Höchstwert", () => {
+    const h = heatmap(s, NOW);
+    expect(h.weeks).toHaveLength(26);
+    expect(h.weeks.every((w) => w.length === 7)).toBe(true);
+    const last = h.weeks.at(-1)!; // 11.12.2026 ist ein Freitag
+    expect(last.map((c) => [c.count, c.level, c.future])).toEqual([[0, 0, false], [0, 0, false], [0, 0, false], [2, 4, false], [1, 2, false], [0, 0, true], [0, 0, true]]);
+    expect(h.total).toBe(4);
+    expect(h.label).toBe("Activity, last 26 weeks: 4 runs, busiest day 10 Dec with 2");
   });
 });

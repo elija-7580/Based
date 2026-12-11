@@ -5,7 +5,7 @@
 // Zusammenfassung und das Transkript, in dem ein Klick an die Stelle springt. Gelesen wird der Meeting-Block auf
 // seiner Seite (dieselben Records wie der Block im Editor); Notizen stehen weiter auf der Seite („Open notes“).
 import {
-  findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, plainText, speakerName, splitCitations, timecode, transcriptParagraphs,
+  findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, plainText, speakerName, splitCitations, timecode, transcriptParagraphs, transcriptText,
   type MeetingTrack, type WorkspaceStore,
 } from "@based/core";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
@@ -17,7 +17,7 @@ import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import { takeJump } from "./jump.js";
-import { TITLE_SYSTEM, activeIndex, askPrompt, cleanTitle, dateTimeLabel, durationLabel, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
+import { TITLE_SYSTEM, activeIndex, askPrompt, callMarkdown, cleanTitle, dateTimeLabel, durationLabel, fileName, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
 import { useDetailKeys } from "../shell/areaKeys.js";
 import { CallsSidebar } from "./CallsSidebar.js";
@@ -194,6 +194,14 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     }
   };
+  const exportMarkdown = () => {
+    const md = callMarkdown({ title, when: startMs !== undefined ? rangeLabel(startMs, endMs) : undefined, speakers: (info?.speakers ?? []).map((x) => x.name), summary, transcript: transcriptText(segments, info) });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
+    a.download = fileName(title, "md");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  };
   const ask = async () => {
     const rt = await loadChatRuntime();
     rt.chatController(client);
@@ -267,6 +275,7 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
             { label: "Rename", onSelect: () => setRenaming(title) },
             { label: "Open notes", description: "The page this recording is on", onSelect: () => onOpenPage(pageID) },
             { label: "Download recording", onSelect: () => void download(), disabled: !hasRecording },
+            { label: "Export as Markdown", description: "Summary and transcript as a file", onSelect: exportMarkdown, disabled: segments.length === 0 && summary.length === 0 },
             {},
             { label: "Delete", danger: true, onSelect: () => setDeleting(true) },
           ]} />

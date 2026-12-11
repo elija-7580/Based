@@ -205,12 +205,12 @@ for (const theme of ["light", "dark"] as const) {
 
     // Stern → Starred
     await row(page, "logo.png").getByRole("button", { name: "Star logo.png" }).click();
-    await page.getByTestId("drive-tabs").getByText("Starred").click();
+    await page.getByTestId("drive-nav-starred").click();
     await expect(page).toHaveURL(/#drive-starred/);
     await expect.poll(() => names(page)).toEqual(["logo.png"]);
-    await page.getByTestId("drive-tabs").getByText("Recent").click();
+    await page.getByTestId("drive-nav-recent").click();
     await expect.poll(async () => (await names(page)).length).toBe(5);
-    await page.getByTestId("drive-tabs").getByText("My Drive").click();
+    await page.getByTestId("drive-nav-drive").click();
 
     // Auswahl mit ⌘/Strg-Klick und Umschalt-Klick, dann in den Papierkorb; „Undo“ holt zurück
     await row(page, "backup.zip").locator("a.drive-open").click({ modifiers: ["ControlOrMeta"] });
@@ -229,7 +229,7 @@ for (const theme of ["light", "dark"] as const) {
     await row(page, "Contracts").locator("a.drive-open").focus();
     await page.keyboard.press("Delete");
     await expect.poll(() => names(page)).toEqual(["logo.png", "notes.txt"]);
-    await page.getByTestId("drive-tabs").getByText("Trash").click();
+    await page.getByTestId("drive-nav-trash").click();
     await expect.poll(async () => (await names(page)).sort()).toEqual(["Contracts", "backup.zip"]);
     await shots(page, "trash", theme, browserName);
     await fits(page);
@@ -238,7 +238,7 @@ for (const theme of ["light", "dark"] as const) {
     await screen(page).getByRole("button", { name: "Empty Trash" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Empty Trash" }).click();
     await expect(page.getByTestId("drive-empty")).toContainText("Trash is empty");
-    await page.getByTestId("drive-tabs").getByText("My Drive").click();
+    await page.getByTestId("drive-nav-drive").click();
     await expect.poll(() => names(page)).toEqual(["Contracts", "logo.png", "notes.txt"]);
     await expect(row(page, "Contracts")).toContainText("2 items");
 
@@ -481,4 +481,46 @@ test("Agenten lesen das Drive: drive_list findet die Dateien, drive_read liest T
   expect((await call("drive_read", { id: id("notes.txt") })).text).toBe("# notes.txt\n\nRemember the milk.\nSecond line.");
   expect((await call("drive_read", { id: id("logo.png") })).text).toContain("can't be read as text: it is an image.");
   expect((await call("drive_list", { query: "offer" })).text).toContain("Offer 2026.pdf");
+});
+
+test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", async ({ page }) => {
+  await open(page);
+  const area = page.getByTestId("area-sidebar");
+  await expect(area).toBeVisible();
+  await expect(area).toHaveAttribute("aria-label", "Drive");
+  await expect(page.getByTestId("drive-nav-drive")).toHaveAttribute("aria-current", "page");
+  await expect(area).toContainText("No folders yet");
+
+  // Ordner über das Plus der Leiste; er erscheint dort mit Zähler, sobald etwas darin liegt
+  await page.getByTestId("drive-nav-new-folder").click();
+  await page.keyboard.type("Papers");
+  await page.keyboard.press("Enter");
+  const papers = area.getByRole("button", { name: /^Papers/ });
+  await expect(papers).toBeVisible();
+  await papers.click();
+  await expect(page.getByTestId("drive-path")).toContainText("Papers");
+  await expect(papers).toHaveAttribute("aria-current", "page");
+  await upload(page, "txt");
+  await expect(papers).toContainText("1");
+
+  // Ansichten: Stern und Papierkorb zählen mit; in der Dateiansicht bleibt der Ordner markiert
+  await row(page, "notes.txt").locator("a.drive-open").focus();
+  await page.keyboard.press("b");
+  await expect(page.getByTestId("drive-nav-starred")).toContainText("1");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("drive-text")).toBeVisible();
+  await expect(papers).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("drive-nav-starred").click();
+  await expect(page.getByTestId("drive-nav-starred")).toHaveAttribute("aria-current", "page");
+  await expect(row(page, "notes.txt")).toBeVisible();
+  await row(page, "notes.txt").locator("a.drive-open").focus();
+  await page.keyboard.press("e");
+  await expect(page.getByTestId("drive-nav-trash")).toContainText("1");
+  await page.getByTestId("drive-nav-trash").click();
+  await expect(row(page, "notes.txt")).toBeVisible();
+  if (process.env.BASED_SCREENSHOTS) {
+    await page.mouse.move(700, 500);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: "../../docs/design/screens/web-drive-sidebar-light.png" });
+  }
 });
