@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { cleanNavPrefs, EMPTY_NAV_PREFS, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
-const TOP = ["search", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications"];
+const TOP = ["search", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"];
 
 describe("Seitenleiste: Einträge", () => {
   it("Stammplätze: oben Search, Home, Chat, Library, Tasks, Calendar, Agents; unten Trash, Settings; Coding nur im erweiterten Modus", () => {
@@ -34,7 +34,7 @@ describe("Seitenleiste: Einträge", () => {
   it("ausblenden und wieder zeigen; Einträge ohne Stammplatz kommen beim Zeigen oben hin", () => {
     let p = hideNav(EMPTY_NAV_PREFS, "chat");
     p = hideNav(p, "trash");
-    expect(navLayout(p, basic)).toEqual({ top: ["search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications"], footer: ["settings"] });
+    expect(navLayout(p, basic)).toEqual({ top: ["search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"], footer: ["settings"] });
     p = showNav(p, "chat");
     p = showNav(p, "graph");
     expect(navLayout(p, basic)).toEqual({ top: [...TOP, "graph"], footer: ["settings"] });
@@ -57,7 +57,7 @@ describe("Seitenleiste: Einträge", () => {
   });
 
   it("⌘K: Calendar über Name und Suchwörter; Team heißt Agents und bleibt über „team“ und „automations“ erreichbar", () => {
-    expect(matchCommands("cal").map((c) => c.id)).toEqual(["calendar"]);
+    expect(matchCommands("cal").map((c) => c.id)).toEqual(["calendar", "calls"]);
     for (const q of ["events", "schedule"]) expect(matchCommands(q).map((c) => c.id), q).toEqual(["calendar"]);
     expect(NAV_COMMANDS.find((c) => c.id === "calendar")?.label).toBe("Calendar");
     expect(NAV_COMMANDS.find((c) => c.id === "team")?.label).toBe("Agents");
@@ -70,19 +70,19 @@ describe("Seitenleiste: Einträge", () => {
 describe("Seitenleiste: Einträge ziehen", () => {
   it("oben umsortieren: vor einen Eintrag oder ans Ende", () => {
     let p = moveNav(EMPTY_NAV_PREFS, "chat", "top", "search", basic);
-    expect(navLayout(p, basic).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications"]);
+    expect(navLayout(p, basic).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"]);
     p = moveNav(p, "chat", "top", undefined, basic);
-    expect(navLayout(p, basic).top).toEqual(["search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive", "chat"]);
     expect(navLayout(p, basic).footer).toEqual(["trash", "settings"]);
     p = moveNav(p, "calendar", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["search", "calendar", "home", "library", "tasks", "team", "connections", "mail", "foryou", "notifications", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["search", "calendar", "home", "library", "tasks", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive", "chat"]);
   });
 
   it("zwischen oben und Fuß: Trash nach oben zwischen Search und Home, Search in den Fuß vor Settings", () => {
     let p = moveNav(EMPTY_NAV_PREFS, "trash", "top", "home", basic);
-    expect(navLayout(p, basic)).toEqual({ top: ["search", "trash", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications"], footer: ["settings"] });
+    expect(navLayout(p, basic)).toEqual({ top: ["search", "trash", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"], footer: ["settings"] });
     p = moveNav(p, "search", "footer", "settings", basic);
-    const rest = ["trash", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications"];
+    const rest = ["trash", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"];
     expect(navLayout(p, basic)).toEqual({ top: rest, footer: ["search", "settings"] });
     expect(navPlace("search", p, basic)).toBe("footer");
     // anpinnen holt Search zurück nach oben, ausblenden nimmt ihn ganz heraus
@@ -95,17 +95,17 @@ describe("Seitenleiste: Einträge ziehen", () => {
     let p = moveNav(EMPTY_NAV_PREFS, "library", "footer", "trash", basic);
     expect(navLayout(p, basic).footer).toEqual(["library", "trash", "settings"]);
     p = moveNav(p, "settings", "footer", "library", basic);
-    expect(navLayout(p, basic)).toEqual({ top: ["search", "home", "chat", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications"], footer: ["settings", "library", "trash"] });
+    expect(navLayout(p, basic)).toEqual({ top: ["search", "home", "chat", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"], footer: ["settings", "library", "trash"] });
     p = pinNav(p, "graph");
-    expect(navLayout(p, basic).top).toEqual(["search", "home", "chat", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "graph"]);
+    expect(navLayout(p, basic).top).toEqual(["search", "home", "chat", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive", "graph"]);
     expect(navLayout(p, basic).footer).toEqual(["settings", "library", "trash"]);
   });
 
   it("auf sich selbst ziehen ändert nichts; Coding bleibt angepinnt, auch wenn es gerade nicht erscheint", () => {
     expect(moveNav(EMPTY_NAV_PREFS, "home", "top", "home", basic)).toBe(EMPTY_NAV_PREFS);
     const p = moveNav(pinNav(EMPTY_NAV_PREFS, "coding"), "chat", "top", "search", basic);
-    expect(navLayout(p, basic).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications"]);
-    expect(navLayout(p, adv).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "coding"]);
+    expect(navLayout(p, basic).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"]);
+    expect(navLayout(p, adv).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive", "coding"]);
   });
 
   it("gespeicherte Werte säubern: unbekannte IDs fallen weg, alte Werte ohne Reihenfolge bleiben gültig", () => {
@@ -120,7 +120,7 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
   const off = { advanced: true, ai: false };
   it("ohne AI keine Einträge Chat, Tasks, Agents, Coding – auch nicht angepinnt; Library und Calendar bleiben", () => {
     const p = pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding");
-    expect(navLayout(p, off)).toEqual({ top: ["search", "home", "library", "calendar", "connections", "mail", "notifications", "graph"], footer: ["trash", "settings"] });
+    expect(navLayout(p, off)).toEqual({ top: ["search", "home", "library", "calendar", "connections", "mail", "notifications", "calls", "customers", "drive", "graph"], footer: ["trash", "settings"] });
     expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP, "graph", "coding"]);
     expect(navAvailable("calendar", off)).toBe(true);
     for (const id of ["chat", "tasks", "team", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);
@@ -134,7 +134,7 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
     expect(matchCommands("team", { ai: false })).toEqual([]);
     expect(matchCommands("chat").map((c) => c.id)).toContain("chat");
     expect(matchCommands("meet", { ai: false }).map((c) => c.id)).toEqual(["meetings", "meeting"]);
-    expect(matchCommands("cal", { ai: false }).map((c) => c.id)).toEqual(["calendar"]);
+    expect(matchCommands("cal", { ai: false }).map((c) => c.id)).toEqual(["calendar", "calls"]);
   });
 });
 

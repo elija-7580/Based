@@ -16,6 +16,7 @@ import type { Route } from "../shell/router.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 import { ComposeDialog, Composer } from "./Composer.js";
+import { SignatureDialog, useFrameStyle } from "./Signature.js";
 import { folderAccount, MAIL_VIEWS, MailSidebar, viewLabel } from "./MailSidebar.js";
 import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
@@ -210,7 +211,7 @@ export function MailScreen({ onNavigate, threadId, showSidebar = false, store = 
 
   const toast = <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
-  const dialogs = <><AccountDialog s={s} store={store} /><ComposeDialog store={store} />{toast}</>;
+  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><ComposeDialog store={store} />{toast}</>;
 
   if (!ready) {
     return (
@@ -310,6 +311,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
     <>
       <BasedDialog open={!removing} onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} form width={480} testID="mail-account-dialog">
         <AccountForm key={account?.id ?? "new"} account={account} onDone={close} onCancel={close}
+          {...(account ? { onSignature: () => { close(); store.showSignatureDialog(account.id); } } : {})}
           extraActions={account ? <BasedButton label="Remove account" variant="danger" onClick={() => setRemoving(true)} /> : undefined} />
       </BasedDialog>
       {account ? (
@@ -364,6 +366,7 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
   const accountItems: BasedMenuItem[] = [
     { label: "Add account", onSelect: () => store.showAccountDialog({ mode: "add" }) },
     ...s.accounts.map((a) => ({ label: several ? `${a.name} settings` : "Account settings", onSelect: () => store.showAccountDialog({ mode: "edit", id: a.id }) })),
+    ...s.accounts.map((a) => ({ label: several ? `${a.name} signature…` : "Signature…", onSelect: () => store.showSignatureDialog(a.id) })),
   ];
   const moreItems: BasedMenuItem[] = [
     ...(compact ? MAIL_VIEWS.slice(COMPACT_TABS).map((v) => ({ label: v.label, onSelect: () => store.select({ view: v.id }) })) : []),
@@ -488,22 +491,6 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
 }
 
 // MARK: Lesefläche
-
-/** Farben und Schrift der App für den abgeschotteten Rahmen; liest neu, wenn das Theme wechselt. */
-function useFrameStyle() {
-  const read = () => {
-    const cs = getComputedStyle(document.documentElement);
-    const v = (n: string) => cs.getPropertyValue(n).trim();
-    return { ink: v("--ink"), muted: v("--muted"), bg: v("--bg"), line: v("--line"), font: v("--font-ui") || "system-ui, sans-serif", dark: document.documentElement.dataset.theme === "dark" };
-  };
-  const [style, setStyle] = useState(read);
-  useEffect(() => {
-    const mo = new MutationObserver(() => setStyle(read()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-typeface"] });
-    return () => mo.disconnect();
-  }, []);
-  return style;
-}
 
 function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Actions }) {
   const thread = s.open?.id === s.openId ? s.open : undefined;

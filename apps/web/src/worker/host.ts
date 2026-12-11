@@ -95,10 +95,13 @@ import { PageHistory } from "./history.js";
 import { addWelcomeGuides } from "./welcomeGuides.js";
 import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
+import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
 import { doneValue, dueItems } from "@based/brain/home";
 import { localModels } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
+import { callsRequest } from "./calls.js";
+import { customersRequest } from "./customers.js";
 import { BUSY_REPORT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
@@ -210,6 +213,7 @@ export class StoreHost {
   private chatHost: ChatHost | undefined;
   /** Aufträge und Runs des Hauptagenten (BSD-195/196/160). */
   private agentHost: AgentHost | undefined;
+  private driveHost: DriveHost | undefined;
   /** Agent Brain: Skills, Memories, lokaler Index, Löschschutz (BSD-163, worker/brain.ts). */
   private brainHost: BrainHost | undefined;
 
@@ -226,6 +230,10 @@ export class StoreHost {
 
   private get agents(): AgentHost {
     return (this.agentHost ??= new AgentHost(this.store, () => this.chat.tools(), { autoSync: true }));
+  }
+
+  private get drive(): DriveHost {
+    return (this.driveHost ??= new DriveHost(this.store));
   }
 
   private memoryYDocs: YDocStorage | undefined;
@@ -264,6 +272,8 @@ export class StoreHost {
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
         case "meetings": reply(this.meetings()); break;
+        case "calls": reply(await callsRequest(this.store, msg.q)); break;
+        case "customers": reply(await customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
         case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
@@ -292,6 +302,7 @@ export class StoreHost {
           break;
         case "chat": reply(await this.chat.handle(msg.action)); break;
         case "agents": reply(await this.agents.handle(msg.action)); break;
+        case "drive": reply(this.drive.handle(msg.action)); break;
         case "brain": reply(await this.brain.handle(msg.action)); break;
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
         case "pendingLocal": reply(this.pendingLocal(msg.rootID)); break;
@@ -731,6 +742,7 @@ export class StoreHost {
     this.chatHost?.noteChange(change);
     // Immer (nicht nur, wenn die Agenten-Ansicht offen war): eine Aufgabe mit einem Agenten als Zuständigem wird ein Lauf.
     this.agents.noteChange(change);
+    this.driveHost?.noteChange(change);
     this.brain.noteChange(change);
     this.scheduleFlush();
   }
@@ -792,6 +804,8 @@ export class StoreHost {
     if (chats) this.opts.post({ type: "chats", chats });
     const agents = this.agentHost?.takeSnapshot();
     if (agents) this.opts.post({ type: "agents", snapshot: agents });
+    const drive = this.driveHost?.takeSnapshot();
+    if (drive) this.opts.post({ type: "drive", snapshot: drive });
     this.postStatus();
   }
 

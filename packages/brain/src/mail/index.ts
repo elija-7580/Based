@@ -7,4 +7,5 @@ export * from "./client.js";
 export * from "./text.js";
 export * from "./presets.js";
 export * from "./reply.js";
+export * from "./signature.js";
 export * from "./tool.js";

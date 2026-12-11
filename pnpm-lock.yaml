@@ -221,6 +221,9 @@ importers:
       onnxruntime-web:
         specifier: 1.20.1
         version: 1.20.1
+      pdfjs-dist:
+        specifier: 5.4.394
+        version: 5.4.394
       qrcode-generator:
         specifier: 2.0.4
         version: 2.0.4

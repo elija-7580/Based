@@ -77,10 +77,13 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
   { id: "go.foryou", label: "For you", keys: "G F", scope: "global", group: GO, ai: true },
   { id: "go.notifications", label: "Notifications", keys: "G N", scope: "global", group: GO },
+  { id: "go.drive", label: "Drive", keys: "G V", scope: "global", group: GO },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
   { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
   { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
+  { id: "go.calls", label: "Calls", keys: "G P", scope: "global", group: GO },
+  { id: "go.customers", label: "Customers", keys: "G U", scope: "global", group: GO },
   // MARK: geteilte Ansicht
   { id: "split.open", label: "Open the focused item beside", keys: "Alt+Enter", scope: "global", group: SPLIT },
   { id: "split.other", label: "Switch to the other half", keys: "S S", scope: "global", group: SPLIT },
@@ -209,6 +212,25 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
+  // MARK: Calls (shell/areaKeys.ts)
+  { id: "calls.move", label: "Next or previous recording", keys: "J / K", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.open", label: "Open the recording", keys: "Enter", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.search", label: "Search names and transcripts", keys: "Mod+F", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.back", label: "Back to all calls", keys: "Escape", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.play", label: "Play or pause", keys: "Space", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.skip", label: "Skip 10 seconds back or forward", keys: "ArrowLeft / ArrowRight", scope: "area", area: "Calls", group: "Calls" },
+  // MARK: Drive (apps/web/src/drive) – j/k, Enter, e, x, Esc stehen unter „Lists“
+  { id: "drive.newFolder", label: "New folder", keys: "N", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.upload", label: "Upload files", keys: "U", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.find", label: "Search in Drive", keys: "F", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.views", label: "My Drive, Recent, Starred, Trash", keys: "1–4", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.up", label: "Up to the parent folder", keys: "H", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.rename", label: "Rename (in Trash: restore)", keys: "R / F2", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.move", label: "Move to a folder", keys: "M", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.star", label: "Star", keys: "B", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.download", label: "Download", keys: "D", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.actions", label: "Actions for the item", keys: ".", scope: "area", area: "Drive", group: "Drive" },
+  { id: "drive.nextFile", label: "Next or previous file", keys: "ArrowRight / ArrowLeft", scope: "area", area: "Drive", group: "Drive" },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */

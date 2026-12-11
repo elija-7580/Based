@@ -196,13 +196,12 @@ describe("WorkspaceTools – Seiten", () => {
     const { tools } = setup();
     const write = tools.specs.map((s) => s.name).filter((n) => tools.isWrite(n));
     expect([...write].sort()).toEqual([
-      "add_log", "add_row", "add_rows", "append_markdown", "ask_main_agent", "assign_task", "create_database", "create_page", "create_project", "create_schedule", "create_teamspace", "create_view", "delete_forever", "delete_teamspace", "delete_view",
+      "add_log", "add_row", "add_rows", "append_markdown", "ask_main_agent", "assign_task", "create_database", "create_page", "create_project", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_link", "crm_merge", "crm_save", "delete_forever", "delete_teamspace", "delete_view",
       "draw_board", "duplicate_page", "edit_blocks", "empty_trash", "find_replace", "move_page", "remember", "replace_page_content", "resolve_inbox", "restore_page", "save_skill", "set_favorite", "trash_page", "undo_last",
       "update_database", "update_meeting", "update_page", "update_project", "update_project_status", "update_row", "update_rows", "update_schedule", "update_teamspace", "update_view", "update_workspace",
     ]);
     expect(tools.specs.map((s) => s.name).filter((n) => !tools.isWrite(n)).sort()).toEqual([
-      "about_me", "add_suggestion", "backlinks", "based_guide", "database_schema", "delegate_task", "due", "get_project", "get_run", "get_workspace", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages",
-      "list_projects", "list_runs", "list_schedules", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "notify_user", "overview", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_skill_file", "recall", "related", "search",
+      "about_me", "add_suggestion", "backlinks", "based_guide", "crm_get", "crm_search", "crm_summary", "database_schema", "delegate_task", "due", "get_project", "get_run", "get_workspace", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_projects", "list_runs", "list_schedules", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "notify_user", "overview", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_skill_file", "recall", "related", "search",
     ]);
     // was etwas verwerfen kann, ist als solches markiert
     expect(tools.specs.map((s) => s.name).filter((n) => tools.isDestructive(n)).sort()).toEqual(["delete_forever", "delete_teamspace", "delete_view", "empty_trash", "replace_page_content", "trash_page", "update_database", "update_schedule"]);
@@ -458,6 +457,10 @@ describe("Meetings, Verlauf, Projekte, Zeitpläne, Fälliges", () => {
     appendTranscript(store, m, [{ id: "s1", s: 0, e: 2, t: "Hello there.", sp: "me" }, { id: "s2", s: 3, e: 5, t: "Hi, ready?", sp: "others" }]);
     expect(ok("list_meetings")).toContain(`- Sync with Ada (id: ${m}) — `);
     expect(ok("list_meetings")).toContain("on “Weekly”");
+    // nach Inhalt finden: Titel oder Transkript, mit der Stelle
+    expect(ok("list_meetings", { query: "ready" })).toMatch(/Sync with Ada[^\n]*\n {2}0:03 Hi, ready\?/);
+    expect(ok("list_meetings", { query: "ada sync" })).toContain("Sync with Ada");
+    expect(ok("list_meetings", { query: "budget" })).toBe("No meeting mentions “budget”.");
     ok("update_meeting", { id: m, title: "Sync", summary: "## Decisions\n- Ship on Friday", speakers: { others: "Ada" }, add_context: [ctxPage] });
     const text = ok("read_meeting", { id: m });
     expect(text).toContain("# Sync (id: ");

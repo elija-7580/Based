@@ -16,10 +16,13 @@ import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import { LayeredMap } from "./titleMap.js";
 import type { ExportFile, PageExportFormat, HTMLExportChoice, ImportSummary, PrintDocument, WorkspaceExportFormat } from "./interop.js";
 import type { DueItem } from "@based/brain/home";
+import type { CallsQuery } from "./calls.js";
+import type { CustomersQuery } from "./customers.js";
 import type { MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
 import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } from "@based/brain";
 import type { AgentAction } from "./agents.js";
-import type { HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
+import type { DriveAction } from "./drive.js";
+import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
 import type { ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
@@ -33,6 +36,8 @@ export interface ShellState {
   chats?: readonly ChatInfo[];
   /** Aufträge, Runs, Projekte, Zeitpläne (`undefined`: noch nicht geladen). */
   agents?: AgentSnapshot;
+  /** Drive: alle Dateien und Ordner, sobald der Bereich einmal geöffnet war. */
+  drive?: DriveSnapshot;
   /** BSD-163: letzter Hinweis aus dem Worker (`id` zählt hoch, damit derselbe Text erneut erscheint). */
   notice?: { id: number; message: string };
 }
@@ -233,6 +238,7 @@ export class StoreClient {
       case "device": this.onDevice?.(ev.node); return;
       case "chats": this.set({ chats: ev.chats }); return;
       case "agents": this.set({ agents: ev.snapshot }); return;
+      case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
       case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
@@ -374,6 +380,16 @@ export class StoreClient {
     return this.request({ type: "meetings" });
   }
 
+  /** Bereich Calls: Anfragen und Änderungen (worker/calls.ts). */
+  calls<T>(q: CallsQuery): Promise<T> {
+    return this.request({ type: "calls", q });
+  }
+
+  /** Bereich Customers: Anfragen und Änderungen (worker/customers.ts). */
+  customers<T>(q: CustomersQuery): Promise<T> {
+    return this.request({ type: "customers", q });
+  }
+
   /** BSD-278: fällige Aufgaben aus den Datenbanken für den rechten Bogen der Startseite. */
   dueItems(fromMs: number, toMs: number): Promise<DueItem[]> {
     return this.request({ type: "dueItems", fromMs, toMs });
@@ -395,6 +411,19 @@ export class StoreClient {
   async agentSnapshot(): Promise<AgentSnapshot> {
     const snapshot = await this.agents<AgentSnapshot>({ op: "snapshot" });
     this.set({ agents: snapshot });
+    return snapshot;
+  }
+
+  // MARK: Drive (Dateien und Ordner, worker/drive.ts)
+
+  drive<T>(action: DriveAction): Promise<T> {
+    return this.request<T>({ type: "drive", action });
+  }
+
+  /** Stand laden; danach hält der Worker ihn über `drive`-Ereignisse aktuell. */
+  async driveSnapshot(): Promise<DriveSnapshot> {
+    const snapshot = await this.drive<DriveSnapshot>({ op: "snapshot" });
+    this.set({ drive: snapshot });
     return snapshot;
   }
 

@@ -17,6 +17,15 @@ export interface MailServerSettings {
   secure: boolean;
 }
 
+/**
+ * Signatur eines Kontos. `text` ist immer da (aus dem HTML abgeleitet, wenn nur HTML eingegeben wurde); `html` ist die
+ * gestaltete Fassung für das Branding (Logo, Tabelle, Links), vom Server beim Speichern bereinigt.
+ */
+export interface MailSignature {
+  text: string;
+  html?: string | undefined;
+}
+
 /** Was der Mensch eingibt. Das Passwort (bei Gmail und iCloud ein App-Passwort) geht nur an den eigenen Server. */
 export interface MailAccountInput {
   /** Anzeigename des Kontos („Work“); Standard: die Adresse. */
@@ -29,6 +38,8 @@ export interface MailAccountInput {
   password: string;
   imap: MailServerSettings;
   smtp: MailServerSettings;
+  /** Signatur des Kontos; `null` oder leerer Text und leeres HTML entfernt sie. Höchstens 200 KB. */
+  signature?: MailSignature | null | undefined;
 }
 
 export interface MailAccount {
@@ -46,6 +57,8 @@ export interface MailAccount {
   syncedAt?: number | undefined;
   /** Ungelesene im Posteingang. */
   unread: number;
+  /** Signatur, die App und Werkzeuge unter den eigenen Text und über das Zitat setzen. */
+  signature?: MailSignature | undefined;
 }
 
 export type MailAccountPatch = Partial<Omit<MailAccountInput, "email">> & { paused?: boolean | undefined };
@@ -153,6 +166,12 @@ export interface MailSendInput {
   bcc?: MailAddress[] | undefined;
   subject: string;
   text: string;
+  /**
+   * Die ganze Nachricht noch einmal als HTML (mit Signatur und Zitat). Der Server bereinigt es und schickt dann
+   * multipart/alternative (Text und HTML); ohne dieses Feld geht reiner Text hinaus. Wer sendet, baut beide Fassungen
+   * (`withSignature`) – der Server hängt selbst keine Signatur an.
+   */
+  html?: string | undefined;
   /** Antwort auf diese Nachricht (Kennung): der Server setzt In-Reply-To und References und markiert sie als beantwortet. */
   replyTo?: string | undefined;
 }
@@ -193,9 +212,10 @@ export class MailError extends Error {
  *
  * Routen (alle nur für den Besitzer, JSON; Fehler `{error, field?}`):
  *   GET    /mail/v1/accounts                         → {accounts}
- *   POST   /mail/v1/accounts            MailAccountInput → 201 {account}   (prüft IMAP- und SMTP-Anmeldung; 422 bei Ablehnung)
+ *   POST   /mail/v1/accounts            MailAccountInput → 201 {account}   (prüft IMAP- und SMTP-Anmeldung; 422 bei Ablehnung;
+ *                                                                           `signature` wird bereinigt, über 200 KB → 413)
  *   POST   /mail/v1/accounts/test       MailAccountInput → {ok: true}       (nur prüfen, nichts speichern)
- *   PATCH  /mail/v1/accounts/:id        MailAccountPatch → {account}
+ *   PATCH  /mail/v1/accounts/:id        MailAccountPatch → {account}        (`signature: null` entfernt die Signatur)
  *   DELETE /mail/v1/accounts/:id                     → {ok: true}           (Konto und alle zwischengespeicherten Mails)
  *   POST   /mail/v1/accounts/:id/sync                → {ok: true}
  *   GET    /mail/v1/folders?account=                 → {folders}
@@ -205,7 +225,7 @@ export class MailError extends Error {
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
  *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?} → {ok: true}
  *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
- *   POST   /mail/v1/send                MailSendInput → {ok: true}
+ *   POST   /mail/v1/send                MailSendInput → {ok: true}           (mit `html`: multipart/alternative, HTML bereinigt)
  *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
  *   GET    /mail/v1/wait?after=&timeout= → MailChanges                       (Long-Poll, 1…55 s, Standard 25)
  */

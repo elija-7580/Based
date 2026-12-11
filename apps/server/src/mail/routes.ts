@@ -30,6 +30,8 @@ const accountInput = z.object({
   password: z.string().min(1).max(1024),
   imap: server,
   smtp: server,
+  // Die genaue Grenze (200 KB, mit klarer Meldung) prüft der Dienst; hier nur eine grobe Obergrenze.
+  signature: z.object({ text: text(1 << 20), html: text(1 << 20).optional() }).nullable().optional(),
 });
 const accountPatch = accountInput.omit({ email: true }).partial().extend({ paused: z.boolean().optional() });
 const id = z.string().min(1).max(200);
@@ -44,6 +46,7 @@ const sendInput = z.object({
   // Eine Kopfzeile ohne Umbruch (RFC 5322: höchstens 998 Zeichen).
   subject: z.string().max(998).regex(/^[^\r\n]*$/, "must be a single line"),
   text: text(4 << 20),
+  html: text(4 << 20).optional(),
   replyTo: id.optional(),
 });
 

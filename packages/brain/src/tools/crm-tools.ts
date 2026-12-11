@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Customers für Agenten (Elija 11.12.2026: Kontakte und ihre Verbindungen „für AI zugänglich“, dateneffizient).
+// Sparsam im Kontext: erst suchen (eine Zeile je Treffer, höchstens 25), dann EINEN Record als Karte lesen;
+// `crm_summary` liefert die Zahlen des Vertriebs fertig gerechnet, damit kein Agent durch Deals blättern muss.
+import {
+  ATTENTION_MAX, COMPANIES_DB_ID, PEOPLE_DB_ID, RELATION_CHOICES, RHYTHMS, createCompany, createContact, deals, duplicatesOf, hasSpace, link, listPipelines, merge, overview,
+  reconnects, recordDetail, relationsOf, salesSummary, saveDeal, timeline, unlink, updateRecord, type DealItem, type DealPatch, type RecordPatch,
+} from "../crm/index.js";
+import { needStr, obj, optNum, optStr, str, ToolError, type Args, type ToolDef } from "./base.js";
+import type { ToolCtx } from "./context.js";
+
+const MAX = 25;
+const day = (ms: number | undefined) => (ms === undefined ? "" : new Date(ms).toISOString().slice(0, 10));
+const money = (n: number) => Math.round(n).toLocaleString("en-US");
+const parseDay = (s: string | undefined, name: string): number | null | undefined => {
+  if (s === undefined) return undefined;
+  if (!s.trim()) return null;
+  const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(s.trim()) ? s.trim() + "T12:00:00" : s);
+  if (Number.isNaN(t)) throw new ToolError(`${name} must be a date like 2026-12-31.`);
+  return t;
+};
+const dealLine = (d: DealItem) => `- ${d.title} (id: ${d.rowID}) — ${[d.pipelineName, d.stage, d.state !== "open" ? d.state : `${Math.round(d.probability * 100)}%`, d.amount !== undefined ? money(d.amount) : "",
+  d.closeMs !== undefined ? `close ${day(d.closeMs)}` : "", d.next || d.nextMs !== undefined ? `next: ${[d.next, day(d.nextMs)].filter(Boolean).join(" by ")}` : "no next step"].filter(Boolean).join(" · ")}`;
+
+export function crmTools(ctx: ToolCtx): ToolDef[] {
+  const { store } = ctx;
+  const kindOf = (id: string): "person" | "company" | undefined => {
+    const b = store.blocks.get(id);
+    return b?.parent === "d:" + PEOPLE_DB_ID ? "person" : b?.parent === "d:" + COMPANIES_DB_ID ? "company" : undefined;
+  };
+  const rhythm = (s: string | undefined): string | null | undefined => {
+    if (s === undefined) return undefined;
+    const q = s.trim().toLowerCase();
+    if (!q || q === "off" || q === "never") return null;
+    const r = RHYTHMS.find((x) => x.id.toLowerCase() === q || x.name.toLowerCase() === q || x.name.toLowerCase().replace("every ", "") === q);
+    if (!r) throw new ToolError(`stay_in_touch must be one of: ${RHYTHMS.map((x) => x.name).join(", ")}, or off.`);
+    return r.id;
+  };
+  return [
+    {
+      group: "databases", write: false,
+      spec: {
+        name: "crm_search",
+        description: `Find people, companies and deals in Customers by name, email, domain or job title. One line per hit with its id (at most ${MAX}); read one with crm_get.`,
+        inputSchema: obj({ query: str("Words to look for; empty lists the most recently contacted"), kind: { type: "string", enum: ["person", "company", "deal"] }, limit: { type: "integer", minimum: 1, maximum: MAX } }),
+      },
+      run: (a) => {
+        if (!hasSpace(store)) return "Customers is empty.";
+        const words = (optStr(a, "query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+        const kind = optStr(a, "kind"), limit = Math.min(MAX, Math.max(1, optNum(a, "limit", MAX)));
+        const match = (...fields: (string | undefined)[]) => { const hay = fields.filter(Boolean).join(" ").toLowerCase(); return words.every((w) => hay.includes(w)); };
+        const o = overview(store);
+        const lines: { last: number; line: string }[] = [];
+        if (!kind || kind === "person") for (const p of o.people) {
+          if (!p.archived && match(p.name, p.email, p.companyName, p.title, p.phone)) lines.push({ last: p.lastMs ?? 0, line: `- person: ${p.name || p.email || "Untitled"} (id: ${p.id}) — ${[p.title, p.companyName, p.email, p.lastMs ? `last contact ${day(p.lastMs)}` : ""].filter(Boolean).join(" · ")}` });
+        }
+        if (!kind || kind === "company") for (const c of o.companies) {
+          if (!c.archived && match(c.name, c.domains.join(" "), c.description)) lines.push({ last: c.lastMs ?? 0, line: `- company: ${c.name || c.domains[0] || "Untitled"} (id: ${c.id}) — ${[c.domains[0], `${c.people} people`, c.lastMs ? `last interaction ${day(c.lastMs)}` : ""].filter(Boolean).join(" · ")}` });
+        }
+        if (kind === "deal" || (!kind && words.length)) for (const d of deals(store, Date.now())) {
+          if (match(d.title, d.pipelineName, d.stage, d.next)) lines.push({ last: d.nextMs ?? d.closeMs ?? 0, line: dealLine(d).replace("- ", "- deal: ") });
+        }
+        if (!lines.length) return words.length ? `Nothing in Customers matches “${optStr(a, "query")}”.` : "Customers is empty.";
+        lines.sort((x, y) => y.last - x.last);
+        return lines.slice(0, limit).map((l) => l.line).join("\n") + (lines.length > limit ? `\n(${lines.length - limit} more; narrow the query)` : "");
+      },
+    },
+    {
+      group: "databases", write: false,
+      spec: {
+        name: "crm_get",
+        description: "One person or company from Customers as a short card: details, company or people, relationships to other people, deals, and what happened last (calls, deals, contact). Use before a meeting or an email to know who someone is.",
+        inputSchema: obj({ id: str("Id from crm_search"), events: { type: "integer", minimum: 0, maximum: MAX, description: "How many timeline entries (default 8)" } }, ["id"]),
+      },
+      run: (a) => {
+        const id = needStr(a, "id");
+        const d = recordDetail(store, id);
+        if (!d) throw new ToolError(`No person or company with id ${id} (crm_search finds them).`);
+        const lines: string[] = [];
+        if (d.kind === "person") {
+          const p = d.person;
+          lines.push(`Person: ${p.name || p.email || "Untitled"} (id: ${p.id})${p.archived ? " — archived" : ""}`);
+          const facts = [p.title, p.companyName ? `at ${p.companyName} (id: ${p.companyID})` : "", p.email, p.phone, p.linkedin].filter(Boolean);
+          if (facts.length) lines.push(facts.join(" · "));
+          const r = RHYTHMS.find((x) => x.id === p.rhythm);
+          lines.push([p.lastMs ? `Last contact: ${day(p.lastMs)}` : "No contact logged", r ? `stay in touch: ${r.name.toLowerCase()}` : ""].filter(Boolean).join(" · "));
+          const rel = relationsOf(store, id);
+          if (rel.length) lines.push("", "Relationships:", ...rel.slice(0, MAX).map((x) => `- ${x.label} ${x.name}${x.companyName ? ` (${x.companyName})` : ""} (id: ${x.personID})${x.note ? ` — ${x.note}` : ""}`));
+        } else {
+          const c = d.company;
+          lines.push(`Company: ${c.name || c.domains[0] || "Untitled"} (id: ${c.id})${c.archived ? " — archived" : ""}`);
+          const facts = [c.domains.join(", "), c.description, c.lastMs ? `last interaction ${day(c.lastMs)}` : ""].filter(Boolean);
+          if (facts.length) lines.push(facts.join(" · "));
+          if (d.people.length) lines.push("", "People:", ...d.people.slice(0, MAX).map((p) => `- ${p.name || p.email || "Untitled"} (id: ${p.id})${p.title ? ` — ${p.title}` : ""}${p.email ? ` · ${p.email}` : ""}`));
+        }
+        const mine = deals(store, Date.now()).filter((x) => x.recordID === id);
+        if (mine.length) lines.push("", "Deals:", ...mine.slice(0, MAX).map(dealLine));
+        const n = Math.min(MAX, optNum(a, "events", 8));
+        const events = n ? timeline(store, id, n) : [];
+        if (events.length) lines.push("", "Timeline:", ...events.map((e) => `- ${day(e.atMs)} ${e.title}${e.who ? ` (${e.who})` : ""}${e.detail ? ` — ${e.detail}` : ""}${e.target?.kind === "call" ? ` (meeting id: ${e.target.id})` : ""}`));
+        const dup = duplicatesOf(store, id);
+        if (dup.length) lines.push("", `Possible duplicates: ${dup.map((x) => `${x.name} (id: ${x.id})`).join(", ")} — crm_merge joins two records.`);
+        lines.push("", "Notes are the record's page: read_page with this id.");
+        return lines.join("\n");
+      },
+    },
+    {
+      group: "databases", write: false,
+      spec: {
+        name: "crm_summary",
+        description: "Sales at a glance, already added up: per pipeline the open deals by stage (count, value, weighted forecast = value × stage probability), won and lost; the deals that need attention (next step overdue, close date passed, no next step); and the people it is time to get back in touch with.",
+        inputSchema: obj({}),
+      },
+      run: () => {
+        if (!hasSpace(store)) return "Customers is empty.";
+        const now = Date.now(), s = salesSummary(store, now), lines: string[] = [];
+        for (const p of s.pipelines) {
+          lines.push(`${p.name}: ${p.open.count} open · ${money(p.open.amount)} · forecast ${money(p.open.weighted)} · won ${p.won.count} (${money(p.won.amount)}) · lost ${p.lost.count}`);
+          for (const st of p.stages) if (st.count) lines.push(`  ${st.name}: ${st.count} · ${money(st.amount)} · forecast ${money(st.weighted)}`);
+        }
+        if (!s.pipelines.length) lines.push("No pipelines yet.");
+        if (s.attention.length) lines.push("", `Needs attention (${s.attentionTotal}${s.attentionTotal > ATTENTION_MAX ? `, first ${ATTENTION_MAX}` : ""}):`, ...s.attention.map((d) => dealLine(d) + (d.attention === "overdue" ? " · OVERDUE" : d.attention === "close" ? " · close date passed" : "")));
+        const due = reconnects(store, now);
+        if (due.length) lines.push("", `Time to get back in touch (${due.length}):`, ...due.slice(0, MAX).map((r) => `- ${r.name}${r.companyName ? ` (${r.companyName})` : ""} (id: ${r.id}) — ${r.rhythm.toLowerCase()}, ${r.lastMs ? `last contact ${day(r.lastMs)}` : "never contacted"}`));
+        return lines.join("\n");
+      },
+    },
+    {
+      group: "databases", write: true,
+      spec: {
+        name: "crm_save",
+        description: "Add or change a person or a company in Customers. Without id it is added; an email (person) or domain (company) that is already known returns the existing record instead of a duplicate. A work email links the person to the company with that domain.",
+        inputSchema: obj({
+          id: str("Record to change; leave out to add"), kind: { type: "string", enum: ["person", "company"], description: "Needed when adding" }, name: str("Name"),
+          email: str("Person: email address"), phone: str("Person: phone"), linkedin: str("Person: LinkedIn URL"), job_title: str("Person: role at the company"),
+          company: str("Person: company id, or empty to remove"), stay_in_touch: str(`Person: ${RHYTHMS.map((r) => r.name.toLowerCase()).join(", ")}, or off`),
+          domain: str("Company: website domain(s), comma separated"), description: str("Company: what it does"), archived: { type: "boolean" },
+        }),
+      },
+      run: (a: Args) => {
+        let id = optStr(a, "id");
+        let kind = id ? kindOf(id) : (optStr(a, "kind") as "person" | "company" | undefined);
+        if (id && !kind) throw new ToolError(`No person or company with id ${id}.`);
+        if (!kind) throw new ToolError("Pass kind (person or company) to add a record.");
+        const company = optStr(a, "company");
+        if (company && kindOf(company) !== "company") throw new ToolError(`No company with id ${company} (crm_search finds companies; crm_save adds one).`);
+        let note = "Saved";
+        if (!id) {
+          const name = optStr(a, "name"), email = optStr(a, "email"), domain = optStr(a, "domain");
+          if (!name?.trim() && !email?.trim() && !domain?.trim()) throw new ToolError("Pass at least a name, an email or a domain.");
+          const made = kind === "person"
+            ? createContact(store, { ...(name ? { name } : {}), ...(email ? { email } : {}), ...(company ? { companyID: company } : {}) })
+            : createCompany(store, { ...(name ? { name } : {}), ...(domain ? { domain } : {}) });
+          id = made.id;
+          kind = kindOf(id)!;
+          note = made.existed ? "Already in Customers; updated" : "Added";
+        }
+        const patch: RecordPatch = {};
+        const set = <K extends keyof RecordPatch>(k: K, v: RecordPatch[K] | undefined) => { if (v !== undefined) patch[k] = v; };
+        if (optStr(a, "id")) set("name", optStr(a, "name"));
+        if (kind === "person") {
+          if (optStr(a, "id")) set("email", optStr(a, "email"));
+          set("phone", optStr(a, "phone")); set("linkedin", optStr(a, "linkedin")); set("title", optStr(a, "job_title")); set("rhythm", rhythm(optStr(a, "stay_in_touch")));
+          if (company !== undefined && optStr(a, "id")) set("companyID", company || null);
+        } else {
+          if (optStr(a, "id")) set("domains", optStr(a, "domain"));
+          set("description", optStr(a, "description"));
+        }
+        if (typeof a.archived === "boolean") patch.archived = a.archived;
+        if (Object.keys(patch).length) updateRecord(store, id, patch);
+        const d = recordDetail(store, id);
+        const label = d?.kind === "person" ? d.person.name || d.person.email : d?.kind === "company" ? d.company.name || d.company.domains[0] : "";
+        return `${note}: ${kind} ${label || "Untitled"} (id: ${id}).`;
+      },
+    },
+    {
+      group: "databases", write: true,
+      spec: {
+        name: "crm_link",
+        description: `Record how two people are connected, read as “from [type] to” (from: Jane, type: reports to, to: Omar). One record covers both directions. Types: ${RELATION_CHOICES.map((c) => c.label.toLowerCase()).join(", ")}. remove: true deletes the link with that edge id.`,
+        inputSchema: obj({ from: str("Person id"), to: str("Person id"), type: str("Relationship type (default: knows)"), note: str("Short note, e.g. how they met"), remove: str("Edge id to remove instead (from crm_get)") }),
+      },
+      run: (a) => {
+        const remove = optStr(a, "remove");
+        if (remove) {
+          if (!unlink(store, remove)) throw new ToolError(`No relationship with id ${remove}.`);
+          return "Relationship removed.";
+        }
+        const fromID = needStr(a, "from"), toID = needStr(a, "to");
+        const type = optStr(a, "type"), note = optStr(a, "note");
+        const r = link(store, { fromID, toID, ...(type ? { type } : {}), ...(note ? { note } : {}) });
+        if ("error" in r) throw new ToolError(r.error === "type" ? `Unknown type. Use one of: ${RELATION_CHOICES.map((c) => c.label.toLowerCase()).join(", ")}.` : r.error === "same" ? "from and to are the same person." : "from and to must be ids of people in Customers (crm_search).");
+        return `${r.existed ? "Already linked" : "Linked"} (edge id: ${r.edgeID}).`;
+      },
+    },
+    {
+      group: "databases", write: true,
+      spec: {
+        name: "crm_deal",
+        description: "Add or change a deal (a row of a pipeline). To add: pipeline (name or id) and record (company or person id, matching what the pipeline tracks). To change: id. Dates as YYYY-MM-DD; an empty string clears a field.",
+        inputSchema: obj({
+          id: str("Deal id to change"), pipeline: str("Pipeline name or id (to add)"), record: str("Company or person id (to add)"), title: str("Deal name"), stage: str("Stage name"),
+          outcome: { type: "string", enum: ["Open", "Won", "Lost", "Declined"] }, amount: { type: "number", description: "Deal value" }, close_date: str("Expected close date"),
+          next_step: str("What happens next"), next_step_date: str("When the next step is due"),
+        }),
+      },
+      run: (a: Args) => {
+        const id = optStr(a, "id");
+        const pipelines = listPipelines(store);
+        let pipelineID: string | undefined;
+        if (!id) {
+          const q = needStr(a, "pipeline");
+          const p = pipelines.find((x) => x.id === q) ?? pipelines.find((x) => x.name.toLowerCase() === q.trim().toLowerCase());
+          if (!p) throw new ToolError(`No pipeline “${q}”. Pipelines: ${pipelines.map((x) => `${x.name} (tracks ${x.tracks === "company" ? "companies" : "people"})`).join(", ") || "none yet"}.`);
+          const rec = kindOf(needStr(a, "record"));
+          if (!rec || (rec === "company") !== (p.tracks === "company")) throw new ToolError(`${p.name} tracks ${p.tracks === "company" ? "companies" : "people"}: pass the id of a ${p.tracks === "company" ? "company" : "person"} as record.`);
+          pipelineID = p.id;
+        }
+        const patch: DealPatch = {};
+        const title = optStr(a, "title"), stage = optStr(a, "stage"), outcome = optStr(a, "outcome"), next = optStr(a, "next_step");
+        if (title) patch.title = title;
+        if (stage) patch.stage = stage;
+        if (outcome) patch.outcome = outcome;
+        if (typeof a.amount === "number") patch.amount = a.amount;
+        if (next !== undefined) patch.next = next;
+        const close = parseDay(optStr(a, "close_date"), "close_date"), nextDay = parseDay(optStr(a, "next_step_date"), "next_step_date");
+        if (close !== undefined) patch.closeMs = close;
+        if (nextDay !== undefined) patch.nextMs = nextDay;
+        const record = optStr(a, "record");
+        const r = saveDeal(store, id ? { rowID: id } : { pipelineID: pipelineID!, ...(record ? { recordID: record } : {}) }, patch);
+        if ("error" in r) {
+          const p = pipelines.find((x) => x.id === pipelineID) ?? pipelines.find((x) => store.blocks.get(id ?? "")?.parent === "d:" + x.id);
+          throw new ToolError(r.error === "stage" ? `Unknown stage. Stages: ${p?.stages.map((s) => s.name).join(", ")}.` : r.error === "outcome" ? "outcome must be Open, Won, Lost or Declined."
+            : r.error === "exists" ? "This person is already in that pipeline; change the existing deal (crm_get shows its id)." : `No deal with id ${id}.`);
+        }
+        const d = deals(store, Date.now()).find((x) => x.rowID === r.rowID);
+        return `${r.created ? "Added" : "Saved"}:\n${d ? dealLine(d) : r.rowID}`;
+      },
+    },
+    {
+      group: "databases", write: true,
+      spec: {
+        name: "crm_merge",
+        description: "Join two records that mean the same person or the same company. keep wins; fields it lacks come from drop; deals, relationships and (for companies) people move over; drop goes to the Trash.",
+        inputSchema: obj({ keep: str("Id of the record that stays"), drop: str("Id of the duplicate") }, ["keep", "drop"]),
+      },
+      run: (a) => {
+        if (!merge(store, needStr(a, "keep"), needStr(a, "drop"))) throw new ToolError("keep and drop must be two different people, or two different companies, in Customers.");
+        return "Merged. The duplicate is in the Trash.";
+      },
+    },
+  ];
+}

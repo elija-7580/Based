@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereich „Calls“ (Elija 11.12.2026, Aufbau nach Vorbild Macro): was Liste und Seite einer Aufnahme zeigen – rein,
+// ohne DOM. Gruppen nach Datum, Dauer, Zeitspanne, Filter und die Texte für „Ask Based“ und den Titelvorschlag.
+import type { CallListItem, CallSearchHit } from "../worker/calls.js";
+
+export type CallFilter = "all" | "meetings" | "voice";
+export const FILTERS: readonly { id: CallFilter; label: string }[] = [
+  { id: "all", label: "All" }, { id: "meetings", label: "Meetings" }, { id: "voice", label: "Voice notes" },
+];
+
+export const BUCKETS = ["Today", "Yesterday", "Last 7 days", "Earlier this month", "Last month", "Older"] as const;
+export type Bucket = (typeof BUCKETS)[number];
+
+const startOfDay = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+/** In welche Gruppe fällt der Zeitpunkt, von `now` aus gesehen (Ortszeit des Geräts)? */
+export function bucketOf(atMs: number, now: number): Bucket {
+  const today = startOfDay(now);
+  if (atMs >= today) return "Today";
+  const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
+  if (atMs >= yesterday.getTime()) return "Yesterday";
+  const week = new Date(today); week.setDate(week.getDate() - 6);
+  if (atMs >= week.getTime()) return "Last 7 days";
+  const month = new Date(today); month.setDate(1);
+  if (atMs >= month.getTime()) return "Earlier this month";
+  const last = new Date(month); last.setMonth(last.getMonth() - 1);
+  if (atMs >= last.getTime()) return "Last month";
+  return "Older";
+}
+
+export interface CallRow extends CallListItem {
+  /** Treffer der Suche im Transkript (ersetzt die Zusammenfassung in der Zeile). */
+  hit?: CallSearchHit;
+}
+
+export interface CallGroup { bucket: Bucket; rows: CallRow[] }
+
+export const matchesFilter = (c: CallListItem, f: CallFilter) => f === "all" || (f === "voice" ? c.kind === "voiceNote" : c.kind === "meeting");
+
+/** Zeilen der Liste: nach Art gefiltert, bei einer Suche nur die Treffer (mit Fundstelle); neueste zuerst. */
+export function callRows(calls: readonly CallListItem[], filter: CallFilter, hits: readonly CallSearchHit[] | undefined): CallRow[] {
+  const byID = hits ? new Map(hits.map((h) => [h.id, h] as const)) : undefined;
+  const rows: CallRow[] = [];
+  for (const c of calls) {
+    if (!matchesFilter(c, filter)) continue;
+    const hit = byID?.get(c.id);
+    if (byID && !hit) continue;
+    rows.push(hit?.snippet ? { ...c, hit } : c);
+  }
+  return rows;
+}
+
+/** Zeilen (neueste zuerst) in Gruppen nach Datum; leere Gruppen fallen weg. */
+export function groupCalls(rows: readonly CallRow[], now: number): CallGroup[] {
+  const groups = new Map<Bucket, CallRow[]>();
+  for (const r of rows) {
+    const b = bucketOf(r.atMs, now);
+    const list = groups.get(b);
+    if (list) list.push(r); else groups.set(b, [r]);
+  }
+  return BUCKETS.filter((b) => groups.has(b)).map((bucket) => ({ bucket, rows: groups.get(bucket)! }));
+}
+
+/** „1h 5m“, „5m 3s“, „42s“. */
+export function durationLabel(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${r}s`;
+  return `${r}s`;
+}
+
+/** Dauer in der Zeile: läuft die Aufnahme, „In progress“. */
+export function rowDuration(c: Pick<CallListItem, "status" | "durationS">): string {
+  if (c.status === "recording" || c.status === "paused") return "In progress";
+  return c.durationS !== undefined ? durationLabel(c.durationS) : "";
+}
+
+/** Zustand, der in der Zeile eigens genannt wird (fertige Aufnahmen tragen keinen). */
+export function statusBadge(status: string): string | undefined {
+  switch (status) {
+    case "recording": return "Recording";
+    case "paused": return "Paused";
+    case "processing": return "Processing";
+    case "failed": return "Failed";
+    default: return undefined;
+  }
+}
+
+export function statusLabel(status: string): string {
+  switch (status) {
+    case "ready": return "Not recorded yet";
+    case "recording": return "In progress";
+    case "paused": return "Paused";
+    case "processing": return "Processing";
+    case "failed": return "Failed";
+    default: return "Ended";
+  }
+}
+
+export const speakersLabel = (n: number) => (n === 0 ? "" : n === 1 ? "1 speaker" : `${n} speakers`);
+export const countLabel = (n: number) => (n === 1 ? "1 call" : `${n.toLocaleString("en-US")} calls`);
+
+const time = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+// Aus Teilen gebaut: die Schreibweise mit Komma hängt sonst von der ICU-Fassung des Geräts ab.
+const date = (d: Date) => `${d.toLocaleDateString("en-GB", { weekday: "short" })}, ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}`;
+
+/** „Tue, 4 Mar, 10:00 – 10:45“; endet sie an einem anderen Tag, steht dort auch das Datum. */
+export function rangeLabel(startMs: number, endMs: number | undefined): string {
+  const a = new Date(startMs);
+  if (endMs === undefined || endMs <= startMs) return `${date(a)}, ${time(a)}`;
+  const b = new Date(endMs);
+  const sameDay = a.toDateString() === b.toDateString();
+  return `${date(a)}, ${time(a)} – ${sameDay ? time(b) : `${date(b)}, ${time(b)}`}`;
+}
+
+export const dateTimeLabel = (ms: number) => { const d = new Date(ms); return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}, ${time(d)}`; };
+
+/** Uhrzeit in der Zeile; ältere Gruppen zeigen den Tag. */
+export function rowTime(atMs: number, bucket: Bucket): string {
+  const d = new Date(atMs);
+  if (bucket === "Today" || bucket === "Yesterday") return time(d);
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(bucket === "Older" ? { year: "numeric" } : {}) });
+}
+
+/** Trägt die Aufnahme noch den Titel, den Based beim Anlegen vergibt („Meeting notes — …“, „Voice note — …“)? */
+export const isDefaultTitle = (title: string) => /^(meeting notes|voice note) — /i.test(title.trim()) || title.trim() === "" || title.trim() === "Meeting";
+
+export const TITLE_SYSTEM = "You name recordings. Answer with the title only.";
+
+/** Auftrag für den Titelvorschlag (eigener Wortlaut): kurz, konkret, ohne Anführungszeichen. */
+export function titlePrompt(summary: string): string {
+  return [
+    "Write a title for the recording summarised below.",
+    "Use four to eight words in sentence case. Name the concrete topic, people or companies. Do not use the words meeting, call or notes unless nothing else fits.",
+    "No quotation marks and no full stop at the end. If the summary has no substance, answer exactly NONE.",
+    "", "Summary:", summary.slice(0, 4000),
+  ].join("\n");
+}
+
+/** Antwort des Modells zu einem brauchbaren Titel machen; `undefined`, wenn keiner dabei ist. */
+export function cleanTitle(answer: string): string | undefined {
+  const line = answer.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
+  const t = line.replace(/^title:\s*/i, "").replace(/^["'“”‘’«»]+|["'“”‘’«».]+$/g, "").trim();
+  if (!t || /^none$/i.test(t)) return undefined;
+  if (t.length <= 80) return t;
+  const cut = t.slice(0, 80);
+  return cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).trim();
+}
+
+/** Frage an den Chat zu einer Aufnahme; der Agent liest sie mit `read_meeting`. */
+export function askPrompt(title: string, id: string): string {
+  return `About the recording "${title}" (meeting ${id}): read it with read_meeting and tell me the key points, the decisions and what I have to do next.`;
+}
+
+/** Position des aktiven Transkript-Absatzes zur Wiedergabezeit (letzter, der begonnen hat). */
+export function activeIndex(starts: readonly number[], position: number | undefined): number {
+  if (position === undefined) return -1;
+  let at = -1;
+  for (let i = 0; i < starts.length; i++) { if (starts[i]! <= position + 0.05) at = i; else break; }
+  return at;
+}

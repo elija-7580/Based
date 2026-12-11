@@ -273,6 +273,29 @@ describe("Mail: Zwischenspeicher", () => {
     expect(store.trimFolder("acc", "INBOX", 3)).toBe(0);
     store.db.close();
   });
+  it("Migration: eine Datei ohne die Spalte `signature` behält ihre Konten und kann danach Signaturen speichern", () => {
+    const db = openNodeDatabase(":memory:");
+    // Stand vor den Signaturen.
+    db.exec(`CREATE TABLE mail_accounts (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, sender_name TEXT, email TEXT NOT NULL, user TEXT NOT NULL, password BLOB NOT NULL,
+      imap_host TEXT NOT NULL, imap_port INTEGER NOT NULL, imap_secure INTEGER NOT NULL,
+      smtp_host TEXT NOT NULL, smtp_port INTEGER NOT NULL, smtp_secure INTEGER NOT NULL,
+      paused INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'connecting', state_text TEXT, synced_at REAL,
+      first_sync_done INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL)`);
+    db.run("INSERT INTO mail_accounts(id, name, sender_name, email, user, password, imap_host, imap_port, imap_secure, smtp_host, smtp_port, smtp_secure, first_sync_done, created) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)",
+      ["a1", "Work", "Me", "me@example.org", "me@example.org", new Uint8Array([1, 2, 3]), "imap.example.org", 993, 1, "smtp.example.org", 465, 1]);
+    const store = new MailStore(db);
+    const old = store.getAccount("a1")!;
+    expect([old.name, old.senderName, old.email, old.firstSyncDone, old.signature]).toEqual(["Work", "Me", "me@example.org", true, undefined]);
+    expect([...store.sealedPassword("a1")!]).toEqual([1, 2, 3]);
+    store.saveAccount({ ...old, signature: { text: "Me", html: "<b>Me</b>" } });
+    // Ein zweites Öffnen ändert nichts mehr.
+    const again = new MailStore(db);
+    expect(again.getAccount("a1")!.signature).toEqual({ text: "Me", html: "<b>Me</b>" });
+    again.saveAccount({ ...old });
+    expect(again.getAccount("a1")!.signature).toBeUndefined();
+  });
+
   it("Kennungen sind fest für (Konto, Ordner, UIDVALIDITY, UID)", () => {
     expect(messageIdFor("a", "INBOX", "1", 7)).toBe(messageIdFor("a", "INBOX", "1", 7));
     expect(messageIdFor("a", "INBOX", "1", 7)).toMatch(/^m[0-9a-f]{24}$/);

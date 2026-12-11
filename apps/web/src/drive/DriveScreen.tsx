@@ -1,0 +1,486 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereich „Drive“ (Elija 11.12.2026, Vorbild Macro: ein Dateibereich für Dokumente und PDFs neben den Notizen).
+// Eine Liste mit Ordnern und Dateien; Reiter My Drive, Recent, Starred, Trash; Hochladen über „New“ oder durch
+// Ablegen; Verschieben durch Ziehen auf einen Ordner oder „Move to…“; ein Klick öffnet die Datei in der Ansicht
+// (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
+// demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
+import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedSwitcher, BasedToast } from "@based/ui/astryx";
+import { showMenu, type MenuEntry } from "@based/ui/native";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { Icon } from "../icons.js";
+import { fromSwift, relative } from "../shell/format.js";
+import type { ShellState, StoreClient } from "../worker/client.js";
+import { downloadFile } from "./files.js";
+import { driveKeyFree } from "./keys.js";
+import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import { driveRouteToHash, type DriveRoute } from "./route.js";
+import "./drive.css";
+
+const FileView = lazy(() => import("./FileView.js").then((m) => ({ default: m.FileView })));
+
+const DRAG_TYPE = "application/x-based-drive";
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const hasFiles = (e: DragEvent) => [...e.dataTransfer.types].includes("Files");
+const hasItems = (e: DragEvent) => [...e.dataTransfer.types].includes(DRAG_TYPE);
+
+type Editing = { kind: "folder" } | { kind: "rename"; item: DriveItem };
+interface Toast { id: number; text: string; undo?: () => void }
+
+export function DriveScreen({ client, state, route, onNavigate }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void }) {
+  const snap = state.drive;
+  useEffect(() => {
+    if (state.ready && !snap) void client.driveSnapshot().catch(() => undefined);
+  }, [state.ready, snap, client]);
+
+  if (route.file) {
+    return (
+      <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>
+        <FileView key={route.file} client={client} snap={snap} fileID={route.file} onNavigate={onNavigate} />
+      </Suspense>
+    );
+  }
+  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} />;
+}
+
+function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void }) {
+  const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<"all" | DriveKind>("all");
+  const [sort, setSort] = useState<{ by: DriveSort; desc: boolean }>({ by: DEFAULT_VIEW.sort, desc: false });
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const anchor = useRef<string | undefined>(undefined);
+  const [editing, setEditing] = useState<Editing>();
+  const [confirm, setConfirm] = useState<{ ids: string[]; all?: boolean }>();
+  const [toast, setToast] = useState<Toast>();
+  const [busy, setBusy] = useState<string>();
+  const [dropping, setDropping] = useState(false);
+  const [dropTarget, setDropTarget] = useState<string>();
+  const picker = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+
+  // Ordner- oder Reiterwechsel: Suche und Auswahl gehören zum alten Ort.
+  const place = route.folder ?? tab;
+  useEffect(() => { setQuery(""); setSelected(new Set()); anchor.current = undefined; }, [place]);
+
+  const view: DriveView = useMemo(() => ({ tab, query, kind, sort: sort.by, desc: sort.desc, ...(route.folder ? { folderID: route.folder } : {}) }), [tab, route.folder, query, kind, sort]);
+  const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
+  const listing = useMemo(() => (snap && ix ? driveListing(snap, view, ix) : undefined), [snap, ix, view]);
+  const rows = listing?.rows ?? [];
+  const order = useMemo(() => rows.map((r) => r.item.id), [rows]);
+  // Was es nicht mehr gibt (gelöscht, anderer Ordner), fällt aus der Auswahl.
+  const picked = useMemo(() => order.filter((id) => selected.has(id)), [order, selected]);
+  const inTrash = tab === "trash";
+  const folderID = tab === "drive" && !listing?.missing ? route.folder : undefined;
+
+  const say = useCallback((text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, ...(undo ? { undo } : {}) })), []);
+  const run = useCallback(async (body: () => Promise<unknown>) => {
+    try { await body(); } catch (e) { say(message(e)); }
+  }, [say]);
+
+  // MARK: Aktionen
+
+  const addFiles = useCallback(async (files: readonly File[], into: string | undefined) => {
+    if (files.length === 0) return;
+    let done = 0;
+    const failed: string[] = [];
+    for (const [i, f] of files.entries()) {
+      setBusy(files.length === 1 ? `Adding “${f.name}”…` : `Adding ${i + 1} of ${files.length}…`);
+      if (f.size > DEFAULT_MAX_ASSET_BYTES) { failed.push(`“${f.name}” is larger than ${formatBytes(DEFAULT_MAX_ASSET_BYTES)}.`); continue; }
+      try {
+        const bytes = await f.arrayBuffer();
+        const asset = await client.assetPut(f.name, bytes, f.type || undefined);
+        await client.drive({ op: "addFile", asset: { ...asset }, ...(into ? { folderID: into } : {}) });
+        done += 1;
+      } catch (e) {
+        // Ein Ordner, den der Browser als Datei meldet, lässt sich nicht lesen.
+        failed.push(e instanceof DOMException ? `“${f.name}” couldn't be read. Folders can't be dropped yet.` : `“${f.name}” couldn't be added: ${message(e)}`);
+      }
+    }
+    setBusy(undefined);
+    say(uploadSummary(done, failed));
+  }, [client, say]);
+
+  const trash = (ids: readonly string[]) => run(async () => {
+    const n = await client.drive<number>({ op: "trash", ids: [...ids] });
+    setSelected(new Set());
+    if (n > 0) say(n === 1 ? "Moved to Trash" : `Moved ${n} items to Trash`, () => void client.drive({ op: "restore", ids: [...ids] }));
+  });
+  const restore = (ids: readonly string[]) => run(async () => {
+    const n = await client.drive<number>({ op: "restore", ids: [...ids] });
+    setSelected(new Set());
+    if (n > 0) say(n === 1 ? "Restored" : `Restored ${n} items`);
+  });
+  const move = (ids: readonly string[], to: string | undefined, label: string) => run(async () => {
+    if (!ix) return;
+    const before = new Map(ids.map((id) => [id, ix.byID.get(id) ? driveParent(ix.byID, ix.byID.get(id)!) : undefined] as const));
+    const n = await client.drive<number>({ op: "move", ids: [...ids], ...(to ? { folderID: to } : {}) });
+    setSelected(new Set());
+    if (n === 0) return;
+    say(`Moved to ${label}`, () => {
+      const groups = new Map<string | undefined, string[]>();
+      for (const [id, parent] of before) groups.set(parent, [...(groups.get(parent) ?? []), id]);
+      for (const [parent, group] of groups) void client.drive({ op: "move", ids: group, ...(parent ? { folderID: parent } : {}) });
+    });
+  });
+  const star = (ids: readonly string[], on: boolean) => run(() => client.drive({ op: "star", ids: [...ids], on }));
+  const open = (it: DriveItem) => onNavigate(it.kind === "folder" ? { name: "drive", folder: it.id } : { name: "drive", file: it.id });
+  const download = (it: DriveItem) => run(async () => { if (it.kind === "file") await downloadFile(client, it); });
+
+  const pickTarget = (ids: readonly string[], at: Element | { x: number; y: number }) => {
+    if (!snap || !ix) return;
+    const entries: MenuEntry[] = moveTargets(snap, ids, ix).map((t) => ({ label: t.label, icon: t.id ? "folder" : "drive", ...(t.path ? { hint: t.path } : {}), run: () => void move(ids, t.id, t.id ? `“${t.label}”` : "My Drive") }));
+    showMenu(entries, at, { label: "Move to" });
+  };
+
+  const menuFor = (it: DriveItem, at: Element | { x: number; y: number }) => {
+    // Rechtsklick auf eine ausgewählte Zeile gilt für die ganze Auswahl.
+    const ids = picked.includes(it.id) && picked.length > 1 ? picked : [it.id];
+    const many = ids.length > 1;
+    const entries: MenuEntry[] = inTrash
+      ? [
+          ...(it.kind === "file" && !many ? [{ label: "Open", icon: "page", run: () => open(it) }] : []),
+          { label: many ? `Restore ${ids.length} items` : "Restore", icon: "restore", run: () => void restore(ids) },
+          { separator: true },
+          { label: "Delete forever…", icon: "trash", danger: true, run: () => setConfirm({ ids }) },
+        ]
+      : [
+          ...(many ? [] : [{ label: "Open", icon: it.kind === "folder" ? "folder" : "page", run: () => open(it) } satisfies MenuEntry, { label: "Rename…", icon: "edit", hint: "R", run: () => setEditing({ kind: "rename", item: it }) } satisfies MenuEntry]),
+          { label: "Move to…", icon: "move", hint: "M", run: () => pickTarget(ids, at) },
+          { label: it.starred ? "Remove star" : "Star", icon: "star", hint: "B", run: () => void star(ids, !it.starred) },
+          ...(it.kind === "file" && !many ? [{ label: "Download", icon: "download", hint: "D", run: () => void download(it) } satisfies MenuEntry] : []),
+          { separator: true },
+          { label: many ? `Move ${ids.length} items to Trash` : "Move to Trash", icon: "trash", hint: "E", danger: true, run: () => void trash(ids) },
+        ];
+    showMenu(entries, at, { label: it.name });
+  };
+
+  // MARK: Auswahl und Tasten
+
+  const toggle = (id: string) => {
+    setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+    anchor.current = id;
+  };
+  const onRowClick = (e: MouseEvent, it: DriveItem) => {
+    e.preventDefault();
+    if (e.shiftKey) setSelected(new Set(rangeSelect(order, anchor.current, it.id)));
+    else if (e.metaKey || e.ctrlKey) toggle(it.id);
+    else if (inTrash && it.kind === "folder") toggle(it.id);
+    else open(it);
+  };
+  // Tasten gelten im ganzen Bereich, nicht erst nach einem Klick in die Liste (Elija, 11. 12. 2026).
+  const keys = useRef<(e: globalThis.KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    // Aus der Suche führen Esc und ↓ zurück in die Liste.
+    if (e.target instanceof HTMLInputElement && e.target.closest(".drive-search") && (e.key === "Escape" || e.key === "ArrowDown" || e.key === "Enter") && !e.isComposing) {
+      const first = list.current?.querySelector<HTMLElement>("a.drive-open");
+      if (first || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (first) first.focus(); else e.target.blur(); }
+      return;
+    }
+    if (!driveKeyFree(e)) return;
+    const links = [...(list.current?.querySelectorAll<HTMLElement>("a.drive-open") ?? [])];
+    const li = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-drive-row]") ?? null;
+    const it = li && ix ? ix.byID.get(li.dataset.driveRow!) : undefined;
+    const done = () => { e.preventDefault(); e.stopPropagation(); };
+    const step = (d: 1 | -1) => {
+      const at = links.findIndex((l) => l.closest("[data-drive-row]") === li);
+      links[at < 0 ? (d === 1 ? 0 : links.length - 1) : Math.max(0, Math.min(links.length - 1, at + d))]?.focus();
+    };
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") { if (li) { done(); setSelected(new Set(order)); } return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const up = (): boolean => {
+      if (tab !== "drive" || !route.folder) return false;
+      const here = ix?.byID.get(route.folder);
+      const parent = here ? driveParent(ix!.byID, here) : undefined;
+      onNavigate(parent ? { name: "drive", folder: parent } : { name: "drive" });
+      return true;
+    };
+    switch (e.key) {
+      case "j": case "ArrowDown": done(); step(1); return;
+      case "k": case "ArrowUp": done(); step(-1); return;
+      case "Home": if (links.length) { done(); links[0]!.focus(); } return;
+      case "End": if (links.length) { done(); links[links.length - 1]!.focus(); } return;
+      case "Escape": if (picked.length) { done(); setSelected(new Set()); } else if (up()) done(); return;
+      case "h": if (up()) done(); return;
+      case "f": done(); root.current?.querySelector<HTMLInputElement>(".drive-search input")?.focus(); return;
+      case "n": if (!inTrash) { done(); setEditing({ kind: "folder" }); } return;
+      case "u": if (!inTrash) { done(); picker.current?.click(); } return;
+      case "1": case "2": case "3": case "4": {
+        done();
+        const v = (["drive", "recent", "starred", "trash"] as const)[Number(e.key) - 1]!;
+        onNavigate(v === "drive" ? { name: "drive" } : { name: "drive", view: v });
+        return;
+      }
+    }
+    if (!it || !li) return;
+    const ids = picked.includes(it.id) ? picked : [it.id];
+    switch (e.key) {
+      case "l": done(); if (!(inTrash && it.kind === "folder")) open(it); return;
+      case "x": done(); toggle(it.id); return;
+      case ".": done(); menuFor(it, li.querySelector(".drive-c-actions") ?? li); return;
+      case "F2": if (!inTrash) { done(); setEditing({ kind: "rename", item: it }); } return;
+      case "r": done(); if (inTrash) void restore(ids); else setEditing({ kind: "rename", item: it }); return;
+      case "b": if (!inTrash) { done(); void star(ids, !it.starred); } return;
+      case "m": if (!inTrash) { done(); pickTarget(ids, li); } return;
+      case "d": if (!inTrash && it.kind === "file") { done(); void download(it); } return;
+      case "e": case "Delete": case "Backspace": done(); if (inTrash) setConfirm({ ids }); else void trash(ids); return;
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => keys.current(e);
+    // In der Einfangphase: vor den Tasten der Hülle (⌘A, Pfeile), aber nie unter Menü, Dialog oder im Textfeld.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  // MARK: Ziehen und Ablegen
+
+  const onDragStart = (e: DragEvent, it: DriveItem) => {
+    const ids = picked.includes(it.id) ? picked : [it.id];
+    e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids));
+    e.dataTransfer.effectAllowed = "move";
+  };
+  const dragged = (e: DragEvent): string[] => {
+    try { const v = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
+  };
+  /** Ablegen auf einem Ordner (Zeile oder Pfad): Dateien vom Rechner hochladen, Zeilen verschieben. */
+  const dropOn = (to: string | undefined, label: string) => ({
+    onDragOver: (e: DragEvent) => {
+      if (inTrash || (!hasFiles(e) && !hasItems(e))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = hasItems(e) ? "move" : "copy";
+      setDropTarget(to ?? "");
+    },
+    onDragLeave: () => setDropTarget((t) => (t === (to ?? "") ? undefined : t)),
+    onDrop: (e: DragEvent) => {
+      if (inTrash) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setDropTarget(undefined);
+      setDropping(false);
+      if (hasItems(e)) void move(dragged(e).filter((id) => id !== to), to, label);
+      else void addFiles([...e.dataTransfer.files], to);
+    },
+  });
+  const screenDrop = {
+    onDragOver: (e: DragEvent) => { if (!inTrash && tab === "drive" && hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDropping(true); } },
+    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); },
+    onDrop: (e: DragEvent) => {
+      if (inTrash || tab !== "drive" || !hasFiles(e)) return;
+      e.preventDefault();
+      setDropping(false);
+      void addFiles([...e.dataTransfer.files], folderID);
+    },
+  };
+
+  const trashCount = inTrash ? rows.length : 0;
+  const header = (by: DriveSort, label: string, cls: string) => (
+    <span className={cls} role="columnheader" aria-sort={sort.by === by ? (sort.desc ? "descending" : "ascending") : undefined}>
+      <BasedButton label={sort.by === by ? `${label} ${sort.desc ? "↓" : "↑"}` : label} ariaLabel={`Sort by ${label.toLowerCase()}`} variant="ghost"
+        onClick={() => setSort((s) => (s.by === by ? { by, desc: !s.desc } : { by, desc: by === "modified" || by === "size" }))} />
+    </span>
+  );
+
+  return (
+    <div ref={root} className="content drive" data-testid="drive-screen" data-dropping={dropping ? "" : undefined} {...screenDrop}>
+      <div className="column drive-column">
+        <header className="trash-head">
+          <div className="trash-title">
+            <h1 className="t-heading">Drive</h1>
+            <p className="t-meta" data-head-count="" data-testid="drive-count">{listing ? countLabel(rows.length) : ""}</p>
+          </div>
+          {inTrash ? (
+            trashCount > 0 ? <BasedButton label="Empty Trash" onClick={() => setConfirm({ ids: [], all: true })} /> : null
+          ) : (
+            <BasedMenu label="New" variant="primary" align="end" items={[
+              { label: "Upload files", description: "PDFs, documents, images and more", onSelect: () => picker.current?.click() },
+              { label: "New folder", onSelect: () => setEditing({ kind: "folder" }) },
+            ]} />
+          )}
+        </header>
+        <div className="drive-bar">
+          <BasedSwitcher label="Show" value={tab} items={[...DRIVE_TABS]} testID="drive-tabs"
+            onChange={(v) => onNavigate(v === "recent" || v === "starred" || v === "trash" ? { name: "drive", view: v } : { name: "drive" })} />
+          <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={(v) => setKind(v as "all" | DriveKind)} testID="drive-kind" />
+          <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
+            onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
+          <span className="drive-search">
+            <BasedField label={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} labelHidden type="search"
+              placeholder={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} value={query} onChange={setQuery} />
+          </span>
+        </div>
+
+        {tab === "drive" && listing && listing.path.length > 0 ? (
+          <nav className="drive-path" aria-label="Folder path" data-testid="drive-path">
+            <span className="drive-crumb" data-drop={dropTarget === "" ? "" : undefined} {...dropOn(undefined, "My Drive")}>
+              <BasedButton label="My Drive" variant="ghost" onClick={() => onNavigate({ name: "drive" })} />
+            </span>
+            {listing.path.map((f, i) => (
+              <span key={f.id} className="drive-crumb" data-drop={dropTarget === f.id ? "" : undefined} {...(i < listing.path.length - 1 ? dropOn(f.id, `“${f.name}”`) : {})}>
+                <span className="drive-sep" aria-hidden="true">/</span>
+                {i < listing.path.length - 1
+                  ? <BasedButton label={f.name} variant="ghost" onClick={() => onNavigate({ name: "drive", folder: f.id })} />
+                  : <strong className="drive-here" aria-current="page">{f.name}</strong>}
+              </span>
+            ))}
+          </nav>
+        ) : null}
+
+        {picked.length > 0 ? (
+          <div className="drive-selection" role="toolbar" aria-label="Selection" data-testid="drive-selection">
+            <span className="t-label drive-selection-count">{picked.length === 1 ? "1 selected" : `${picked.length} selected`}</span>
+            {inTrash ? (
+              <>
+                <BasedButton label="Restore" onClick={() => void restore(picked)} />
+                <BasedButton label="Delete forever" variant="danger" onClick={() => setConfirm({ ids: picked })} />
+              </>
+            ) : (
+              <>
+                <BasedButton label="Move to…" onClick={(() => { const b = list.current; if (b) pickTarget(picked, b.querySelector(`[data-drive-row="${CSS.escape(picked[0]!)}"]`) ?? b); })} />
+                <BasedButton label="Star" onClick={() => void star(picked, true)} />
+                <BasedButton label="Move to Trash" variant="danger" onClick={() => void trash(picked)} />
+              </>
+            )}
+            <BasedButton label="Clear" variant="ghost" ariaLabel="Clear selection" onClick={() => setSelected(new Set())} />
+          </div>
+        ) : null}
+
+        {inTrash && rows.length > 0 ? <p className="t-desc drive-hint">Items stay in the Trash until you delete them forever.</p> : null}
+
+        {!listing ? (
+          <div className="screen-loading" role="status" aria-label="Loading" />
+        ) : listing.empty ? (
+          <div className="drive-empty" data-testid="drive-empty">
+            <span className="tile"><Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} /></span>
+            <h2 className="t-section">{listing.empty.title}</h2>
+            <p className="t-desc">{listing.empty.text}</p>
+            {listing.missing ? <BasedButton label="Back to Drive" onClick={() => onNavigate({ name: "drive" })} />
+              : listing.filtered ? <BasedButton label="Clear" ariaLabel="Clear search and filter" onClick={() => { setQuery(""); setKind("all"); }} />
+              : tab === "drive" ? <BasedButton label="Upload files" icon={<Icon name="export" size={16} />} onClick={() => picker.current?.click()} /> : null}
+          </div>
+        ) : (
+          <div className="group drive-table" role="table" aria-label={inTrash ? "Files in Trash" : "Files"} data-location={listing.showLocation ? "" : undefined}>
+            <div className="drive-head" role="row">
+              {header("name", "Name", "drive-c-name")}
+              {listing.showLocation ? <span className="drive-c-location t-label" role="columnheader">Location</span> : null}
+              {header("kind", "Kind", "drive-c-kind")}
+              {header("size", "Size", "drive-c-size")}
+              {header("modified", inTrash ? "Deleted" : "Modified", "drive-c-modified")}
+              <span className="drive-c-actions" role="columnheader" aria-label="Actions" />
+            </div>
+            <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="" data-arrow-nav="off" data-testid="drive-rows">
+              {rows.map((r) => (
+                <Row key={r.item.id} row={r} showLocation={listing.showLocation} inTrash={inTrash} selected={selected.has(r.item.id)} dropping={dropTarget === r.item.id}
+                  onClick={onRowClick} onMenu={menuFor} onStar={(it) => void star([it.id], !it.starred)} onRestore={(it) => void restore([it.id])} onDragStart={onDragStart}
+                  drop={r.item.kind === "folder" && !inTrash ? dropOn(r.item.id, `“${r.item.name}”`) : undefined} />
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {dropping ? <div className="drive-drop" aria-hidden="true"><span className="t-label">Drop files to add them {listing?.path.length ? `to “${listing.path[listing.path.length - 1]!.name}”` : "to your Drive"}</span></div> : null}
+
+      {/* Dateiauswahl des Systems – der eine Dialog, den nur der Browser öffnen kann. */}
+      <input ref={picker} type="file" multiple hidden tabIndex={-1} aria-hidden="true" data-testid="drive-file-input"
+        onChange={(e) => { const files = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ""; void addFiles(files, folderID); }} />
+
+      {editing ? (
+        <NameDialog editing={editing} onClose={() => setEditing(undefined)}
+          onSubmit={(name) => (editing.kind === "folder"
+            ? client.drive({ op: "createFolder", name, ...(folderID ? { parentID: folderID } : {}) })
+            : client.drive({ op: "rename", id: editing.item.id, name }))} />
+      ) : null}
+
+      <BasedConfirm open={confirm !== undefined} onClose={() => setConfirm(undefined)}
+        title={confirm?.all ? "Empty the Trash?" : confirm && confirm.ids.length > 1 ? `Delete ${confirm.ids.length} items forever?` : "Delete forever?"}
+        description={confirm?.all ? `${countLabel(trashCount)} and everything in deleted folders will be gone for good. This can't be undone.` : "Folders are deleted with everything in them. This can't be undone."}
+        actionLabel={confirm?.all ? "Empty Trash" : "Delete forever"}
+        onConfirm={async () => {
+          if (!confirm) return;
+          await run(() => client.drive(confirm.all ? { op: "emptyTrash" } : { op: "deleteForever", ids: confirm.ids }));
+          setSelected(new Set());
+        }} />
+
+      <BasedToast key={busy ? "busy" : toast?.id} open={busy !== undefined || toast !== undefined} {...(busy ? {} : { onClose: () => setToast(undefined) })} testID="drive-toast"
+        action={!busy && toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> : undefined}>
+        {busy ?? toast?.text}
+      </BasedToast>
+    </div>
+  );
+}
+
+interface RowProps {
+  row: DriveRow;
+  showLocation: boolean;
+  inTrash: boolean;
+  selected: boolean;
+  dropping: boolean;
+  onClick: (e: MouseEvent, it: DriveItem) => void;
+  onMenu: (it: DriveItem, at: Element | { x: number; y: number }) => void;
+  onStar: (it: DriveItem) => void;
+  onRestore: (it: DriveItem) => void;
+  onDragStart: (e: DragEvent, it: DriveItem) => void;
+  drop: { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void } | undefined;
+}
+
+function Row({ row, showLocation, inTrash, selected, dropping, onClick, onMenu, onStar, onRestore, onDragStart, drop }: RowProps) {
+  const it = row.item;
+  const [base, ext] = it.kind === "file" ? splitExtension(it.name) : [it.name, ""];
+  const href = "#" + driveRouteToHash(it.kind === "folder" ? { name: "drive", folder: it.id } : { name: "drive", file: it.id });
+  const when = fromSwift(row.modified);
+  return (
+    <li className="drive-row" role="row" data-drive-row={it.id} data-name={it.name} data-kind={row.kind} data-selected={selected ? "" : undefined} data-drop={dropping ? "" : undefined}
+      aria-selected={selected} draggable={!inTrash} onDragStart={(e) => onDragStart(e, it)} {...(drop ?? {})}
+      onContextMenu={(e) => { e.preventDefault(); onMenu(it, { x: e.clientX, y: e.clientY }); }}>
+      <span className="drive-c-name" role="cell">
+        <a className="drive-open" href={href} draggable={false} onClick={(e) => onClick(e, it)} title={it.name}>
+          <span className="tile drive-tile" data-kind={row.kind}><Icon name={kindIcon(row.kind)} /></span>
+          <span className="drive-name"><span className="drive-base">{base}</span>{ext ? <span className="drive-ext">{ext}</span> : null}</span>
+        </a>
+      </span>
+      {showLocation ? <span className="drive-c-location t-desc" role="cell" title={row.location || "My Drive"}>{row.location || "My Drive"}</span> : null}
+      <span className="drive-c-kind t-desc" role="cell">{KIND_LABEL[row.kind]}</span>
+      <span className="drive-c-size t-desc" role="cell">{row.size}</span>
+      <time className="drive-c-modified t-desc" role="cell" dateTime={when.toISOString()} title={when.toLocaleString("en-GB")}>{relative(when)}</time>
+      <span className="drive-c-actions" role="cell">
+        {inTrash
+          ? <BasedIconButton label={`Restore ${it.name}`} tooltip="Restore" icon={<Icon name="restore" />} onClick={() => onRestore(it)} />
+          : <BasedIconButton label={it.starred ? `Remove star from ${it.name}` : `Star ${it.name}`} tooltip={it.starred ? "Remove star" : "Star"} pressed={it.starred} icon={<Icon name="star" filled={it.starred} />} onClick={() => onStar(it)} />}
+        <BasedIconButton label={`Actions for ${it.name}`} tooltip="More" icon={<Icon name="more" />} onClick={(el) => onMenu(it, el)} />
+      </span>
+    </li>
+  );
+}
+
+/** „New folder“ und „Rename“: ein Feld, Enter bestätigt. Beim Umbenennen einer Datei ist nur der Name markiert, nicht die Endung. */
+function NameDialog({ editing, onClose, onSubmit }: { editing: Editing; onClose: () => void; onSubmit: (name: string) => Promise<unknown> }) {
+  const initial = editing.kind === "rename" ? editing.item.name : "";
+  const [name, setName] = useState(initial);
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.focus();
+    if (editing.kind === "rename") el.setSelectionRange(0, editing.item.kind === "file" ? splitExtension(initial)[0].length : initial.length);
+  }, [editing, initial]);
+  const submit = async () => {
+    if (busy) return;
+    if (!name.trim()) { setError(editing.kind === "folder" ? "Give the folder a name." : "Give it a name."); return; }
+    setBusy(true);
+    try { await onSubmit(name); onClose(); } catch (e) { setError(message(e)); setBusy(false); }
+  };
+  const folder = editing.kind === "folder";
+  return (
+    <BasedDialog open onClose={onClose} title={folder ? "New folder" : `Rename ${editing.item.kind === "folder" ? "folder" : "file"}`} form busy={busy} testID="drive-name-dialog"
+      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label={folder ? "Create" : "Rename"} variant="primary" busy={busy} onClick={() => void submit()} /></>}>
+      <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder={folder ? "Untitled folder" : ""} onEnter={() => void submit()} inputRef={input} autoFocus {...(error ? { error } : {})} />
+    </BasedDialog>
+  );
+}

@@ -16,6 +16,8 @@ export interface SanitizeOptions {
   maxInlineBytes?: number | undefined;
   /** Alle eingebetteten Bilder einer Mail zusammen (Standard 2 MiB). */
   maxInlineTotal?: number | undefined;
+  /** Bilder aus dem Netz nur über https (für Signaturen: sie gehen an fremde Postfächer). */
+  httpsImagesOnly?: boolean | undefined;
 }
 
 export interface SanitizedHtml {
@@ -125,7 +127,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
           } else if (/^data:/i.test(src)) {
             // data: nur für Rasterbilder (kein SVG – das kann Skripte tragen)
             if (!/^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,/i.test(src)) delete a.src;
-          } else if (/^https?:\/\//i.test(src)) remote = true;
+          } else if (/^https?:\/\//i.test(src) && !(opts.httpsImagesOnly && !/^https:/i.test(src))) remote = true;
           else delete a.src;
         }
         if (tagName === "a") {

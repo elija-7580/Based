@@ -81,7 +81,10 @@ describe("Routinen: Verlauf", () => {
     expect(causeText({ trigger: { kind: "event", event: "row.created", subjectTitle: " " } })).toBe("New row “Untitled”");
     expect(causeText({ trigger: { kind: "event", event: "row.changed", subjectTitle: "Ship it" } })).toBe("Row “Ship it” changed");
     expect(causeText({ trigger: { kind: "event", event: "calendar.event", subjectTitle: "Standup" } })).toBe("Event “Standup”");
-    expect(causeText({ trigger: { kind: "event", event: "mail.received" } })).toBe("Event");
+    expect(causeText({ trigger: { kind: "event", event: "later.thing" } })).toBe("Event");
+    expect(causeText({ trigger: { kind: "event", event: "mail.received", subjectTitle: "Invoice" } })).toBe("Mail “Invoice”");
+    const mail = { ...routineForm(), name: "Mail", prompt: "Sort it", start: "mail.received" as const, fromContains: " boss@ ", titleContains: "Invoice", anyone: true };
+    expect(formTrigger(mail)).toEqual({ kind: "event", event: "mail.received", fromContains: "boss@", titleContains: "Invoice" });
     expect(causeText({ trigger: "broken" })).toBe("Schedule");
   });
 
