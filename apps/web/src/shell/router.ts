@@ -1,6 +1,8 @@
 // BSD-153: Navigation über schlichte Hash-Namen (#home, #graph, #appearance, #prefs-<seite>, #trash, #page-<id>; die claude.ai-
 // Vorschau kennt nur #name, „settings“ ist dort reserviert) mit eigenem Verlauf für Vor/Zurück.
 
+import { driveRouteFromHash, driveRouteToHash, type DriveRoute } from "../drive/route.js";
+
 export type Route =
   | { name: "home" }
   | { name: "graph" }
@@ -27,6 +29,8 @@ export type Route =
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
   | { name: "foryou" }
   | { name: "notifications" }
+  /** Drive (11.12.2026): Dateien und Ordner; Adressen in drive/route.ts. */
+  | DriveRoute
   /** Coding-Agenten auf dem Server (BSD-223). */
   | { name: "coding" }
   /** Agent-Detail (ein Lauf) und Projekt-Detail der Startseite (BSD-133). */
@@ -55,6 +59,7 @@ export function routeToHash(r: Route): string {
     case "mail": return r.thread ? "mail/" + encodeURIComponent(r.thread) : "mail";
     case "foryou": return "foryou";
     case "notifications": return "notifications";
+    case "drive": return driveRouteToHash(r);
     case "coding": return "coding";
     case "agent": return "agent-" + r.id;
     case "project": return "project-" + r.id;
@@ -75,6 +80,8 @@ export function routeFromHash(hash: string): Route {
   if (h.startsWith("customer-") && h.length > 9) return { name: "customer", id: decodeURIComponent(h.slice(9)) };
   if (h.startsWith("mail/") && h.length > 5) return { name: "mail", thread: decodeURIComponent(h.slice(5)) };
   if (h.startsWith("prefs-") && h.length > 6) return { name: "settings", page: decodeURIComponent(h.slice(6)) };
+  const drive = driveRouteFromHash(h);
+  if (drive) return drive;
   switch (h) {
     case "graph": return { name: "graph" };
     case "library": return { name: "library" };
