@@ -15,7 +15,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { actionLabel, budgetLevel, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
+import { BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
@@ -157,11 +157,8 @@ function Requests({ client, state }: { client: StoreClient; state: ShellState })
                 <Card key={a.runID + a.callID} data-testid="run-approval">
                   <VStack gap={2}>
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
-                    <Text type="body">{`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} wants to use ${a.name}.`}</Text>
-                    <HStack gap={2}>
-                      <Button variant="primary" label="Allow" onClick={() => rt.agents.approve(a.runID, a.callID, true)} />
-                      <Button variant="secondary" label="Deny" onClick={() => rt.agents.approve(a.runID, a.callID, false)} />
-                    </HStack>
+                    <BasedApproval always={false} text={`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} wants to use ${a.name.replace(/_/g, " ")}.`}
+                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />
                   </VStack>
                 </Card>
               ))}
