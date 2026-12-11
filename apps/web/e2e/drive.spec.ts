@@ -524,3 +524,29 @@ test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", asy
     await page.screenshot({ path: "../../docs/design/screens/web-drive-sidebar-light.png" });
   }
 });
+
+test("Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort", async ({ page }) => {
+  await open(page);
+  await upload(page, "pdf", "txt", "png");
+  await expect(page.getByTestId("drive-count")).toHaveText("3 items");
+  await page.keyboard.press("f");
+  await page.keyboard.type("second");
+  const hits = page.getByTestId("drive-content");
+  await expect(page.getByTestId("drive-content-count")).toHaveText("2 matches in 2 documents");
+  const pdfHit = hits.locator('[data-drive-hit][data-name="Offer 2026.pdf"]');
+  await expect(pdfHit).toHaveAttribute("data-page", "2");
+  await expect(pdfHit).toContainText("Page 2");
+  await expect(pdfHit.locator("mark")).toHaveText("Second");
+  await expect(hits.locator('[data-drive-hit][data-name="notes.txt"] mark')).toHaveText("Second");
+  // ↓ aus der Suche, j bis zum Treffer, Enter öffnet das PDF auf Seite 2
+  await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 4; i++) {
+    if (await pdfHit.locator("a.drive-open").evaluate((a) => a === document.activeElement)) break;
+    await page.keyboard.press("j");
+  }
+  await expect(pdfHit.locator("a.drive-open")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/@2$/);
+  await expect(page.getByTestId("drive-pdf")).toHaveAttribute("data-state", "ready");
+  await expect(page.getByTestId("drive-pdf-page")).toContainText("2");
+});

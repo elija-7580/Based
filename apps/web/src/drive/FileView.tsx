@@ -25,7 +25,7 @@ const PdfView = lazy(() => import("./PdfView.js").then((m) => ({ default: m.PdfV
 const TEXT_LIMITS = { maxBytes: 2 * 1024 * 1024, maxRows: 2000, maxColumns: 60 };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function FileView({ client, snap, fileID, onNavigate }: { client: StoreClient; snap: DriveSnapshot | undefined; fileID: string; onNavigate: (r: DriveRoute) => void }) {
+export function FileView({ client, snap, fileID, page, onNavigate }: { client: StoreClient; snap: DriveSnapshot | undefined; fileID: string; page?: number | undefined; onNavigate: (r: DriveRoute) => void }) {
   const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
   const found = ix?.byID.get(fileID);
   const file = found?.kind === "file" ? found : undefined;
@@ -141,7 +141,7 @@ export function FileView({ client, snap, fileID, onNavigate }: { client: StoreCl
             <BasedButton label="Try again" onClick={() => setAttempt((n) => n + 1)} />
           </div>
         ) : (
-          <Viewer file={file} bytes={data.bytes} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
+          <Viewer file={file} bytes={data.bytes} page={page} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
         )}
       </div>
       {renaming ? <RenameDialog name={file.name} onClose={() => setRenaming(false)} onSubmit={(name) => client.drive({ op: "rename", id: file.id, name })} /> : null}
@@ -150,7 +150,7 @@ export function FileView({ client, snap, fileID, onNavigate }: { client: StoreCl
   );
 }
 
-function Viewer({ file, bytes, onDownload }: { file: DriveFile; bytes: ArrayBuffer; onDownload: () => void }) {
+function Viewer({ file, bytes, page, onDownload }: { file: DriveFile; bytes: ArrayBuffer; page?: number | undefined; onDownload: () => void }) {
   // Die Anzeige richtet sich nach dem Namen beim Hochladen (die Bytes ändern sich durch Umbenennen nicht).
   const named = splitExtension(file.name)[1] ? file.name : file.asset.name;
   const kind = previewKind(named, file.asset.mime);
@@ -163,7 +163,7 @@ function Viewer({ file, bytes, onDownload }: { file: DriveFile; bytes: ArrayBuff
   if (preview.kind === "pdf") {
     return (
       <Suspense fallback={<p className="t-desc drive-file-note" role="status">Loading PDF…</p>}>
-        <PdfView bytes={bytes} name={file.name} />
+        <PdfView bytes={bytes} name={file.name} startPage={page} />
       </Suspense>
     );
   }

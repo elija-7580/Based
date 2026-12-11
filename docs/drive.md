@@ -27,6 +27,14 @@ oben die Ansichten My Drive, Recent, Starred und Trash (mit Zähler), darunter d
 Zähler und einem Plus für „New folder“. Der Reiter-Umschalter über der Liste ist dafür entfallen; die Überschrift
 nennt die Ansicht. Mit ausgeblendeter Leiste wechseln `1`–`4` die Ansicht.
 
+## Suche im Inhalt
+
+Ab zwei Zeichen sucht das Suchfeld (`f`) auch im Text von PDFs (seitenweise, dieselbe Auslese wie für Chat und
+Agenten in `drive/aiTools.ts`), Text- und CSV-Dateien, über das ganze Drive. Unter der Liste stehen die Treffer mit
+Datei, Seite und einem Ausschnitt; Enter öffnet das PDF auf dieser Seite (`#drive-file-<id>@<Seite>`). Der Text wird
+nur für die Sitzung gemerkt (`drive/contentIndex.ts`), nichts wird gespeichert. Bis 300 Seiten je PDF; gescannte
+PDFs ohne Textebene findet die Suche nicht (kein OCR).
+
 ## Tastatur
 
 Alles geht ohne Maus (Elija, 11. 12. 2026). Die Tasten gelten im ganzen Bereich, auch ohne Klick in die Liste, aber

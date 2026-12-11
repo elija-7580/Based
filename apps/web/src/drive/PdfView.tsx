@@ -39,7 +39,8 @@ function availableWidth(scroller: HTMLElement): number {
   return scroller.clientWidth - (Number.parseFloat(cs.paddingLeft) || 0) - (Number.parseFloat(cs.paddingRight) || 0);
 }
 
-export function PdfView({ bytes, name }: { bytes: ArrayBuffer; name: string }) {
+export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: string; /** Bei dieser Seite aufgehen (Treffer der Suche im Inhalt). */ startPage?: number | undefined }) {
+  const start = useRef(startPage && startPage > 1 ? startPage : undefined);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [zoom, setZoom] = useState(1);
   /** „Fit width“ gilt, bis jemand selbst zoomt; dann folgt die Größe dem Fenster nicht mehr. */
@@ -205,6 +206,9 @@ export function PdfView({ bytes, name }: { bytes: ArrayBuffer; name: string }) {
       if (keep.current) el.scrollTop = keepPosition(keep.current.boxes, next, keep.current.top);
       keep.current = undefined;
       boxes.current = next;
+      // Einmal nach dem ersten Layout: zur gewünschten Seite springen.
+      const first = start.current ? next[start.current - 1] : undefined;
+      if (first) { el.scrollTop = first.top; start.current = undefined; }
       setPage(currentPage(next, el.scrollTop, el.clientHeight) || 1);
       // Die Textebene passt nicht mehr zum Maßstab: weg damit, das Bild bleibt als Platzhalter.
       for (const p of painted.current.values()) {
