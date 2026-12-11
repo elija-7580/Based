@@ -143,7 +143,7 @@ Web-Ansicht — offene Architekturfrage.
   Zeit, ungelesen = Punkt in Tinte links und fetter Titel), rechts die Vorschau als ruhige Fläche (`surface`); ist der
   Bereich schmaler als 46 rem, steht nur eine der beiden, die Vorschau mit „Back“. „Mark done“ erscheint in der Zeile an der Stelle der Zeit.
   Tasten J/K, ↵, E, U; die Leiste zeigt die Zahl der ungelesenen. „For you“ schlägt vor, was als Nächstes zu tun ist:
-  links die Listen (Today, To do, Suggestions, Done) und Themen, rechts eine Spalte (max. 720 px) mit Gruppen wie in
+  in der Leiste des Bereichs die Listen (Today, To do, Suggestions, Done) und Themen, im Panel eine Spalte (max. 720 px) mit Gruppen wie in
   den Einstellungen; ein Klick öffnet den Vorschlag als Dialog, erst dort wird gestartet. Erledigtes und Verworfenes
   bleibt bis zum Verlassen gedimmt stehen, mit „Undo“. Kein Zähler an „For you“. Stile: `apps/web/src/inbox/inbox.css`.
 - **Geteilte Ansicht (11. 12. 2026, wie Macro):** ⌥-Klick auf eine Seite oder einen Bereich, oder „Open in split

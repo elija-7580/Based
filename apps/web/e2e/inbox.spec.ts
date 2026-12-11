@@ -153,7 +153,7 @@ for (const theme of ["light", "dark"] as const) {
     const rows = screen.getByTestId("foryou-list").getByRole("button").filter({ has: page.locator("strong") });
     await expect(rows.first()).toBeVisible();
     await expect(screen.getByTestId("foryou-date")).not.toHaveText("");
-    const lists = screen.getByRole("navigation", { name: "For you lists" });
+    const lists = page.getByTestId("area-sidebar");
     for (const name of ["Today", "To do", "Suggestions", "Done"]) await expect(lists.getByRole("button", { name: new RegExp("^" + name) })).toBeVisible();
 
     for (const size of SIZES) {
