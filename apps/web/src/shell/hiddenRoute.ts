@@ -4,7 +4,7 @@
 import { commandVisible } from "./beta.js";
 import type { Route } from "./router.js";
 
-const GATED = new Set<Route["name"]>(["graph", "meetings", "coding", "calendar"]);
+const GATED = new Set<Route["name"]>(["graph", "meetings", "coding", "calendar", "mail"]);
 const AI_ROUTES = new Set<Route["name"]>(["chat", "tasks", "team", "coding", "agent", "project"]);
 
 /** Ist diese Ansicht hier ausgeblendet? Dann führt die Shell auf Home (nicht in die Library). */

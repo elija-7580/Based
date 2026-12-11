@@ -6,7 +6,8 @@
 // und nichts davon dauerhaft: Mails liegen auf dem Server, nie im Workspace. Änderungen (gelesen, markiert, Archiv,
 // Papierkorb) gelten sofort und werden zurückgenommen, wenn der Server sie ablehnt. Neues kommt über den Long-Poll
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
-import { formatAddress, httpMailApi, mailAttachmentPath, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "@based/brain/mail";
+import type { ToolHost } from "@based/brain";
+import { formatAddress, httpMailApi, mailAttachmentPath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "@based/brain/mail";
 import { localServer } from "../desktop/localServer.js";
 import { syncConfig } from "../shell/storage.js";
 
@@ -229,6 +230,19 @@ export class MailStore {
   async mailApi(): Promise<MailApi | undefined> {
     await this.init();
     return this.api;
+  }
+
+  /**
+   * Vor einem Turn von Chat oder Agent: kurz auf den Server warten (höchstens `ms`), damit die Mail-Werkzeuge dabei
+   * sind. Ohne Server oder bei langsamer Antwort geht der Turn ohne sie weiter.
+   */
+  async ready(ms = 2000): Promise<void> {
+    await Promise.race([this.init().catch(() => undefined), new Promise<void>((r) => setTimeout(r, ms))]);
+  }
+
+  /** Werkzeuge `mail_list` … `mail_send` für Chat und Agenten – nur, wenn ein Konto verbunden ist. */
+  tools(): ToolHost | undefined {
+    return this.api && this.state.accounts.length ? mailToolHost(this.api) : undefined;
   }
 
   // MARK: Laden

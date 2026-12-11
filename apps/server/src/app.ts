@@ -74,7 +74,7 @@ export interface AppOptions extends SyncServiceOptions {
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
-  agentEngine?: ((store: WorkspaceStore) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore, extra: { mail: import("@based/brain/mail").MailApi | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** BSD-231 Teil 3c: whisper.cpp für POST /local/transcribe (Meeting Notes); ohne: keine Route. */
   whisper?: WhisperConfig | undefined;
   /**
@@ -141,8 +141,10 @@ export function createApp(opts: AppOptions): App {
   if (opts.requestPlace) pages.requestPlace = opts.requestPlace;
   const share = new ShareService(sync.store, sync.persistence, opts.nowMillis);
   share.onScopeChange = () => sync.wake();
+  // Mail (docs/mail.md): vor dem Scheduler, damit Läufe auf dem Server die Mail-Werkzeuge bekommen.
+  const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
   const scheduler = new Scheduler(sync.store, { log, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
-    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store) } : {}) });
+    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
@@ -307,9 +309,14 @@ export function createApp(opts: AppOptions): App {
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
   // MARK: Mail (docs/mail.md)
-  const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
   if (opts.mail !== false) {
     registerMailRoutes(router, mail);
+    // Routinen mit Auslöser „neue Mail“: der Scheduler legt je passender Routine einen wartenden Lauf an. Die Methode
+    // kommt mit den Routinen (packages/brain/src/agents/routines.ts); ohne sie bleibt das Ereignis beim Long-Poll.
+    const routines = scheduler as Scheduler & { mailReceived?: (e: import("@based/brain/mail").MailEvent) => unknown };
+    mail.onEvent((e) => {
+      try { routines.mailReceived?.(e); } catch (err) { log.warning("mail: routine trigger failed", { error: err instanceof Error ? err.name : "unknown" }); }
+    });
     mail.start();
   }
   void brain.start();

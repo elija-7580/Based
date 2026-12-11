@@ -10,6 +10,7 @@ import {
 import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { calendarStore } from "../calendar/store.js";
+import { mailStore } from "../mail/store.js";
 import { inboxTicker } from "../inbox/ticker.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import type { ToolCatalog } from "../worker/chat.js";
@@ -174,7 +175,9 @@ export class TasksRuntime {
     // Kalender (calendar/store.ts): Agenten lesen die Termine mit `calendar_events`, sobald einer verbunden ist.
     await calendarStore().load();
     const calendar = calendarStore().tools();
-    const tools = combineToolHosts(...[base, extra, calendar].filter((h) => h !== undefined));
+    // Mail (mail/store.ts): Agenten sortieren und fassen zusammen; `mail_send` fragt immer (agents/permissions.ts).
+    await mailStore().ready();
+    const tools = combineToolHosts(...[base, extra, calendar, mailStore().tools()].filter((h) => h !== undefined));
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
     return this.modelEngine(ref, { tools, policy: req.policy });

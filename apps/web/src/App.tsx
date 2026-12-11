@@ -59,6 +59,7 @@ const Library = lazy(() => import("./screens/Library.js").then((m) => ({ default
 const Settings = lazy(() => import("./screens/Settings.js").then((m) => ({ default: m.Settings })));
 const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
 const TasksScreen = lazy(() => import("./tasks/TasksScreen.js").then((m) => ({ default: m.TasksScreen })));
+const MailScreen = lazy(() => import("./mail/MailScreen.js").then((m) => ({ default: m.MailScreen })));
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
@@ -416,6 +417,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <TasksScreen client={client} state={state} />;
   } else if (route.name === "team") {
     screen = <TeamScreen client={client} state={state} onNavigate={navigate} />;
+  } else if (route.name === "mail") {
+    screen = <MailScreen onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
     screen = <CalendarScreen onNavigate={navigate} />;
   } else if (route.name === "coding") {
@@ -470,7 +473,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "mail" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

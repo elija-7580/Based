@@ -299,7 +299,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang führt der Server Zeitplan-Läufe selbst aus (sonst wartet die App).
-    ...(process.env.BASED_ANTHROPIC_API_KEY ? { agentEngine: (store: WorkspaceStore) => anthropicAgentEngine(store, { apiKey: process.env.BASED_ANTHROPIC_API_KEY ?? "", model: process.env.BASED_AGENT_MODEL || undefined, lowModel: process.env.BASED_AGENT_LOW_MODEL || undefined }) } : {}),
+    ...(process.env.BASED_ANTHROPIC_API_KEY ? { agentEngine: (store: WorkspaceStore, extra) => anthropicAgentEngine(store, { mail: extra.mail, apiKey: process.env.BASED_ANTHROPIC_API_KEY ?? "", model: process.env.BASED_AGENT_MODEL || undefined, lowModel: process.env.BASED_AGENT_LOW_MODEL || undefined }) } : {}),
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),
     brain: { modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db), ...(process.env.BASED_EMBED_THREADS ? { threads: Number(process.env.BASED_EMBED_THREADS) || 1 } : {}) },
     ...(opts.assetsDir ? { assetsDir: opts.assetsDir } : {}),

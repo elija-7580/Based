@@ -134,11 +134,49 @@ Anhänge liefert `GET /mail/v1/messages/:id/attachments/:att` immer als Datei zu
 
 ## Oberfläche
 
-TODO
+Bereich „Mail“ in der Icon-Leiste (`#mail`, `#mail/<Unterhaltung>`; auf beta ausgeblendet). Links Konten und Ordner
+(Inbox, Flagged, Drafts, Sent, Archive, Trash, weitere unter „More“), in der Mitte die Unterhaltungen mit Suche und
+All/Unread, rechts die Lesefläche. Unter 56 rem Breite ersetzt die Lesefläche die Liste.
+
+| Teil | Ort |
+| --- | --- |
+| Zustand, Server finden, Long-Poll, Aktionen mit Zurückrollen und Undo | `apps/web/src/mail/store.ts` |
+| Bereich, Liste, Lesefläche | `apps/web/src/mail/MailScreen.tsx`, `mail.css` |
+| Konten und Ordner (später die Bereichsleiste der Hülle) | `apps/web/src/mail/MailSidebar.tsx` |
+| Antworten, Weiterleiten, neue Mail | `apps/web/src/mail/Composer.tsx` |
+| Konto hinzufügen und ändern | `apps/web/src/mail/AccountForm.tsx` |
+| Anmeldung an der Seite „Connections“ | `apps/web/src/mail/connectionSource.ts` |
+| Text, Zitate, HTML-Rahmen | `apps/web/src/mail/body.ts` |
+
+- **Text zuerst:** Gezeigt wird der Textteil; das HTML der Mail steht hinter „Show original formatting“ (zuerst nur,
+  wenn der Text unbrauchbar ist). HTML läuft immer in einem `iframe` mit `sandbox` ohne Skripte und ohne Netz (CSP);
+  Bilder aus dem Netz lädt erst „Load images“, je Nachricht.
+- **Tasten:** `j`/`k` oder Pfeile, `Enter`/`o` öffnen, `e` archivieren, `#` Papierkorb, `u` ungelesen, `s` markieren,
+  `r` antworten, `a` allen antworten, `f` weiterleiten, `c` neue Mail, `/` suchen, `Esc` zurück, `⌘Z` nimmt
+  Archivieren und Papierkorb zurück, `⌘Enter` sendet. Sie stehen in der Übersicht der Tastenkürzel.
+- **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
+- **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
 
 ## Für Chat und Agenten
 
-TODO
+Sobald ein Konto verbunden ist, haben der Chat, die Agenten der App und Läufe auf dem Server diese Werkzeuge
+(`packages/brain/src/mail/tool.ts`):
+
+| Werkzeug | |
+| --- | --- |
+| `mail_list` | Unterhaltungen eines Ordners, auch Suche, ungelesen, markiert |
+| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge |
+| `mail_mark` | gelesen/ungelesen, markiert |
+| `mail_move` | Archiv, Papierkorb, Posteingang, Spam oder ein Ordner |
+| `mail_draft` | Entwurf (auch als Antwort) im Ordner Drafts ablegen, sendet nie |
+| `mail_send` | senden – **fragt immer**, in jedem Modus und gegen jede Erlauben-Regel (`mustAsk` in `agents/permissions.ts`); Läufe auf dem Server können nicht fragen und senden deshalb nie |
+
+Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
+Über MCP nach außen (`/mcp`) sind die Mail-Werkzeuge nicht angeboten.
+
+**Routinen:** Jede neue Mail im Posteingang ist ein Ereignis `mail.received` (`MailReceivedEvent`). Der Server reicht
+es an `scheduler.mailReceived` weiter (Routinen mit Auslöser „neue Mail“, `packages/brain/src/agents/routines.ts`);
+die App bekommt es über `mailStore().onEvent`.
 
 ## Tests
 
