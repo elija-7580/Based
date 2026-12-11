@@ -60,6 +60,10 @@ export interface RunData {
   system?: string;
   /** Squad, in dessen Auftrag der Lauf arbeitet (Lauf der Leitung und die weitergegebenen Läufe). */
   squadID?: string;
+  /** Aufgabe (Zeile eines Aufgaben-Trackers), für die der Lauf arbeitet (11.12.2026, agents/taskRows.ts). */
+  taskRowID?: string;
+  /** Personen-Wert, über den die Aufgabe vergeben wurde (`agent:<id>` oder `squad:<id>`). */
+  assignee?: string;
   /** Routinen (11.12.2026): warum der Lauf entstand – Uhr, „Run now“ oder Ereignis (`RunCause`, routines.ts). */
   trigger?: unknown;
   /** Vermerk des Schleifenschutzes (kein echter Lauf): die Routine lief in einer Stunde zu oft. */

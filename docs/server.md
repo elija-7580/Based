@@ -211,13 +211,47 @@ Run-Records an (`queued`; Monatsbudget aufgebraucht → `cancelled` mit Grund) �
 (`claimSchedule` + `scheduledRun` aus `@based/brain`). Wer den Termin zuerst weiterschiebt, legt den Lauf an; verpasste
 Termine werden höchstens einmal nachgeholt.
 
-Ausführen: Ist `BASED_ANTHROPIC_API_KEY` gesetzt (optional `BASED_AGENT_MODEL`, Standard `claude-sonnet-5-5`), führt der
-Server wartende Läufe selbst aus – derselbe `AgentRunner` wie in der App (Lease am Run-Record, Besitzer `server`; ist die
+Ausführen: Ist ein Anbieter eingerichtet (Abo-Anmeldung einer CLI oder API-Key, siehe unten; mit Anthropic-Key ist
+das Standardmodell `claude-sonnet-5-5`), führt der Server wartende Läufe selbst aus – derselbe `AgentRunner` wie in der App (Lease am Run-Record, Besitzer `server`; ist die
 App zugleich offen, übernimmt nur einer), mit den Workspace-Werkzeugen über den Server-Store. Ergebnis, Verbrauch und
 Transkript (Chat) landen wie in der App am Run. Fragepflichtige Aufrufe („Ask before edits“, `ask`-Regeln) werden auf dem
-Server abgelehnt, weil dort niemand erlauben kann; MCP-Connections der Agenten laufen nur in der App. Ohne Schlüssel
+Server abgelehnt, weil dort niemand erlauben kann; MCP-Connections der Agenten laufen nur in der App. Ohne Anbieter
 bleiben Läufe `queued`, bis die App sie ausführt. Ob der Server ausführt, meldet `GET /sync/v2/info` als `agents.runsOnServer` (für den Hinweis „läuft auf
 dem Server“ / „nur bei offener App“ in der Oberfläche).
+
+### Womit Läufe ausgeführt werden: Abo oder API-Key (11.12.2026)
+
+`src/agent-engine.ts` (`ServerAgents`) wählt je Lauf den Anbieter. Der Server führt Läufe aus, sobald ein API-Key
+gesetzt ist **oder** Coding-Sitzungen eingeschaltet sind (`--coding-root`, im Docker-Image voreingestellt).
+
+| Anbieter (Präfix im Modell) | Einrichten |
+| --- | --- |
+| `claude` – Claude-Abo über Claude Code | auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` |
+| `chatgpt` – ChatGPT-Abo über Codex | auf dem Server `codex login --device-auth` |
+| `gemini`, `opencode`, `copilot`, `cursor`, `grok`, `amp`, `goose`, `auggie`, `cline`, `droid`, `kilo`, `kimi`, `kiro`, `vibe`, `qwen`, `devin`, `hermes`, `pi-acp` – weitere CLIs über ACP (`CLI_AGENTS` in `@based/brain`) | CLI auf dem Server installieren und dort anmelden; angeboten wird sie, sobald ihr Befehl im PATH liegt. Based sieht die Anmeldung nicht. Im Image: Gemini CLI, OpenCode, Copilot (`BASED_EXTRA_CLIS`) |
+| `anthropic` | `BASED_ANTHROPIC_API_KEY` |
+| `openai`, `google`, `mistral`, `xai`, `deepseek`, `groq`, `openrouter` | `BASED_<NAME>_API_KEY` (OpenAI-kompatible Schnittstelle des Anbieters) |
+| `ollama`, `compatible` | `BASED_OLLAMA_URL` bzw. `BASED_COMPATIBLE_URL` (+ `BASED_COMPATIBLE_API_KEY`) |
+
+Welcher Anbieter: das Modell des Laufs (`claude/auto`, `chatgpt/high`, `openai/<modell>` …), wenn dieser Anbieter
+eingerichtet ist; sonst der Standard: `BASED_AGENT_MODEL=<anbieter>/<modell>` bzw. `BASED_AGENT_PROVIDER`, sonst der
+Anthropic-Key, sonst ein anderer Key (braucht `BASED_AGENT_MODEL`), sonst die erste angemeldete CLI (Claude vor
+ChatGPT). `BASED_AGENT_LOW_MODEL` gilt für Agenten über 80 % Budget.
+
+Abo-Läufe sind eine Sitzung der unveränderten CLI des Anbieters (ACP, wie der Chat über „Claude plan“/„ChatGPT“),
+mit den Workspace-Werkzeugen über das eigene `/mcp`; nach dem Lauf wird die Sitzung beendet. Based liest und speichert
+keine Token. Ist niemand angemeldet, scheitert der Lauf mit dem Satz, was zu tun ist. Kosten in € gibt es bei Abo-Läufen
+nicht (die CLI meldet nur Tokens), Budgets in € greifen dort also nicht.
+
+Zustand für die Oberfläche: `GET /agents/v1/providers` (Owner) → `{ executes, providers: [{ id, name, kind: "plan" |
+"key", ready, summary, fix, isDefault }] }`; nennt nie einen Schlüssel.
+
+Aufbau nach Orca (stablyai/orca, MIT): Agenten sind die CLIs der Anbieter mit der Anmeldung ihres Besitzers. Grenzen
+der Anbieter (Stand 11.12.2026): Das Abo ist für die eigene Nutzung einer Person gedacht. Anthropic erlaubt Claude Code
+und `claude -p` mit dem eigenen Abo, verbietet aber Diensten, Anfragen über Verbraucher-Abos zu leiten oder selbst
+eine Claude.ai-Anmeldung anzubieten; OpenAI erlaubt die ChatGPT-Anmeldung in Codex für private Automatisierung, nicht
+für gehostete oder kommerzielle Dienste. Für einen Server, den mehrere Menschen nutzen, oder ein verkauftes Produkt:
+API-Keys.
 
 ## Sandbox pro Lauf (BSD-161)
 

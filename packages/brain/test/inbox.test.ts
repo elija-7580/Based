@@ -187,6 +187,25 @@ describe("fällige Zeilen und Termine (rein)", () => {
   });
 });
 
+describe("Überblick über alle Bereiche (Werkzeug overview)", () => {
+  it("trägt Ungelesenes und offene Vorschläge zusammen und nennt die Werkzeuge für Kalender und Mail", () => {
+    const { store } = setup();
+    const tools = new WorkspaceTools(store, { groups: ["team"] });
+    const call = (name: string, args: Record<string, unknown>) => tools.callSync(name, args as never);
+    expect(call("overview", {}).text).toContain("Nothing is due, waiting or unread right now.");
+    call("notify_user", { body: "The report is ready." });
+    call("add_suggestion", { kind: "prompt", title: "Summarise last week's meeting notes", prompt: "Summarise them on one page.", sends: "Creates one page." });
+    const r = call("overview", { days: 3 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("## Unread notifications (1)");
+    expect(r.text).toContain("The report is ready.");
+    expect(r.text).toContain("## Open suggestions (For you) (1)");
+    expect(r.text).toContain("calendar_events");
+    expect(call("overview", { days: 99 }).isError).toBe(true);
+    expect(tools.isWrite("overview")).toBe(false);
+  });
+});
+
 describe("Pings von Agenten (Werkzeug notify_user)", () => {
   it("legt eine Benachrichtigung an; derselbe Text binnen zehn Minuten zählt einmal; höchstens 60 je Stunde", () => {
     const { store, inbox } = setup();

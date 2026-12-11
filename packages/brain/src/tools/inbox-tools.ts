@@ -7,6 +7,10 @@
 import { AgentStore } from "../agents/store.js";
 import { InboxStore } from "../inbox/store.js";
 import { isWaiting } from "../inbox/suggestions.js";
+import { inboxRows } from "../inbox/notifications.js";
+import { dueItems } from "../home/due.js";
+import { dayStart } from "../home/brief.js";
+import { RUN_TYPE, listRecords, toMs, type RunData } from "../agents/records.js";
 import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 
@@ -16,7 +20,46 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
   const guard = <T>(f: () => T): T => {
     try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(e instanceof Error ? e.message : String(e)); }
   };
+  /** Zeilen einer Rubrik, gekürzt auf `max` mit „… N more“. */
+  const section = (title: string, lines: string[], max: number): string[] =>
+    lines.length ? [`## ${title} (${lines.length})`, ...lines.slice(0, max), ...(lines.length > max ? [`- … ${lines.length - max} more`] : [])] : [];
+  const day = (ms: number, allDay: boolean) => {
+    const d = new Date(ms), two = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}${allDay ? "" : ` ${two(d.getHours())}:${two(d.getMinutes())}`}`;
+  };
   return [
+    {
+      // „KI überall“ (Elijá, 11.12.2026): ein Aufruf trägt zusammen, was über alle Bereiche ansteht – für Briefings,
+      // Routinen und die Frage „was steht an?“. Nur lesen; Kalender und Mail haben eigene Werkzeuge (siehe Fußzeile).
+      group: "team", write: false,
+      spec: {
+        name: "overview",
+        description: "Everything that is going on for the user, across all areas of Based, in one call: what is overdue and due soon, agent runs that wait for them, unread notifications, open “For you” suggestions and what agents finished recently. Start here for a briefing, a daily or weekly summary, or “what's on my plate?”.",
+        inputSchema: obj({ days: { type: "integer", minimum: 1, maximum: 31, description: "How many days ahead to look for due items (default 7)" } }),
+      },
+      run: (a) => {
+        const now = Date.now();
+        const days = typeof a.days === "number" ? a.days : 7;
+        const today = dayStart(now), tomorrow = dayStart(now, 1);
+        const due = dueItems(store, today - 365 * 86_400_000, dayStart(now, days + 1) - 1, 200);
+        const dueLine = (d: (typeof due)[number]) => `- ${day(d.dueMs, d.allDay)} — ${d.title || "Untitled"} (id: ${d.rowID}) in “${d.databaseTitle}”`;
+        const runs = listRecords<RunData>(store, RUN_TYPE);
+        const runLine = (r: (typeof runs)[number]) => `- ${r.data.title || r.name || "Run"} (run id: ${r.id})${r.data.result ? `: ${r.data.result.split("\n")[0]!.slice(0, 160)}` : ""}`;
+        const snap = inbox().snapshot();
+        const unread = inboxRows(snap.notifications, { status: "unread" });
+        const out = [
+          ...section("Overdue", due.filter((d) => d.dueMs < today).map(dueLine), 15),
+          ...section("Due today", due.filter((d) => d.dueMs >= today && d.dueMs < tomorrow).map(dueLine), 15),
+          ...section(`Due in the next ${days} days`, due.filter((d) => d.dueMs >= tomorrow).map(dueLine), 15),
+          ...section("Waiting for the user", runs.filter((r) => r.data.status === "needsYou").sort((x, y) => x.data.startedAt - y.data.startedAt).map(runLine), 10),
+          ...section("Unread notifications", unread.map((r) => `- ${[r.head.title, r.head.subject, r.head.body].filter(Boolean).join(" · ")}${r.items.length > 1 ? ` (${r.items.length})` : ""}`), 15),
+          ...section("Open suggestions (For you)", snap.suggestions.filter((s) => isWaiting(s.data)).map((s) => `- ${s.data.title} (${s.data.kind}, id: ${s.id})`), 10),
+          ...section("Finished by agents in the last 24 hours", runs.filter((r) => (r.data.status === "done" || r.data.status === "failed") && r.data.endedAt !== undefined && toMs(r.data.endedAt) > now - 86_400_000).map((r) => `${runLine(r)}${r.data.status === "failed" ? " [failed]" : ""}`), 10),
+        ];
+        const more = "Not in this list: calendar events (calendar_events) and mail (mail_list), if those tools are available to you.";
+        return out.length ? `${out.join("\n")}\n\n${more}` : `Nothing is due, waiting or unread right now.\n\n${more}`;
+      },
+    },
     {
       group: "team", write: false,
       spec: {

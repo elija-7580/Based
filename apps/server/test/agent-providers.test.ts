@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// Läufe auf dem Server mit Abo-Anmeldung (Claude über Claude Code, ChatGPT über Codex) und mit API-Keys vieler
+// Anbieter. Die CLIs sind hier Attrappen (Fake-ACP-Agent, Fake-`claude`/`codex`): geprüft ist der Weg durch Based,
+// nicht die echte Anmeldung.
+import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type RunData } from "@based/brain";
+import { spawnAgent } from "@based/brain/acp-node";
+import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { ServerAgents, type ServerProviderStatus } from "../src/agent-engine.js";
+import { get, startApp } from "./helpers.js";
+
+const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
+const agent = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [FAKE], env: {}, icon: "", enabled: true, note: "" });
+
+const apps: { close(): Promise<void> }[] = [];
+afterEach(async () => { for (const a of apps.splice(0)) await a.close(); });
+
+async function waitFor(ok: () => boolean, ms = 15_000) {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error("timeout");
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+function host(o: { claude?: boolean; codex?: "chatgpt" | "none" }) {
+  const bin = mkdtempSync(join(tmpdir(), "bin-")), home = mkdtempSync(join(tmpdir(), "home-"));
+  writeFileSync(join(bin, "claude"), "#!/bin/sh\necho '2.1.0 (Claude Code)'\n");
+  const say = o.codex === "chatgpt" ? "echo 'Logged in using ChatGPT' >&2; exit 0" : "echo 'Not logged in' >&2; exit 1";
+  writeFileSync(join(bin, "codex"), `#!/bin/sh\nif [ "$1" = "login" ]; then ${say}; fi\necho 'codex-cli 0.58.0'\n`);
+  chmodSync(join(bin, "claude"), 0o755);
+  chmodSync(join(bin, "codex"), 0o755);
+  if (o.claude) writeFileSync(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationName: "x" } }));
+  return { home, env: { PATH: `${bin}:${process.env.PATH}` }, approvedEnv: {} };
+}
+
+async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string> }) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "agents-")));
+  const coding = new CodingSessions({
+    agents: () => [agent("claude"), agent("codex"), agent("gemini"), { ...agent("goose"), command: "goose-not-installed" }],
+    roots: [root],
+    connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }),
+  });
+  const codingHost = host(o);
+  const now = Date.now();
+  const make = (store: WorkspaceStore) => new ServerAgents(store, { env: o.env ?? {}, coding, codingHost });
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, coding, codingHost, agentEngine: (store) => make(store).engine(), agentProviders: (store) => () => make(store).status() });
+  apps.push(app);
+  return { app, now, coding };
+}
+
+function schedule(app: Awaited<ReturnType<typeof server>>["app"], now: number, id: string, prompt: string, model?: string) {
+  const store = app.sync.store;
+  new AgentStore(store, () => now).saveMain((d) => { d.permissions = { mode: "free", rules: "" }; });
+  store.transact("s", (tx) => putRecord(store, tx, SCHEDULE_TYPE, id, "Routine", { v: 1, when: "every 2h", prompt, agentID: MAIN_AGENT_ID, enabled: true, nextAt: fromMs(now - 1000), ...(model ? { model } : {}) }));
+}
+const runsOf = (app: { sync: { store: WorkspaceStore } }) => listRecords<RunData>(app.sync.store, RUN_TYPE);
+
+describe("Agenten auf dem Server mit Abo", () => {
+  it("Claude-Abo: geplanter Lauf geht als Claude-Code-Sitzung durch und endet; die Sitzung wird danach geschlossen", async () => {
+    const { app, now, coding } = await server({ claude: true, codex: "none" });
+    expect(app.scheduler.executes).toBe(true);
+    schedule(app, now, "44444444-4444-4444-8444-444444444441", "hello");
+    expect(await app.scheduler.cycle()).toBe(1);
+    await waitFor(() => runsOf(app).some((r) => r.data.status === "done" || r.data.status === "failed"));
+    const run = runsOf(app)[0]!;
+    expect(run.data).toMatchObject({ status: "done", result: "Hi there", model: "Claude plan (Claude Code)" });
+    await waitFor(() => coding.list().every((s) => s.state === "closed"));
+  });
+
+  it("nur ChatGPT angemeldet: Codex übernimmt als Standard; Zustand nennt beide Abos und alle Key-Anbieter", async () => {
+    const { app, now } = await server({ claude: false, codex: "chatgpt" });
+    const r = await get(`${app.url}/agents/v1/providers`);
+    expect(r.status).toBe(200);
+    const list = r.body!.providers as ServerProviderStatus[];
+    expect(r.body!.executes).toBe(true);
+    expect(list.find((p) => p.id === "claude")).toMatchObject({ kind: "plan", ready: false, fix: "claude", isDefault: false });
+    expect(list.find((p) => p.id === "chatgpt")).toMatchObject({ kind: "plan", ready: true, isDefault: true });
+    expect(list.filter((p) => p.kind === "key").map((p) => p.id)).toEqual(["anthropic", "openai", "google", "mistral", "xai", "deepseek", "groq", "openrouter", "ollama", "compatible"]);
+    expect(list.filter((p) => p.kind === "key").every((p) => !p.ready)).toBe(true);
+    expect(JSON.stringify(r.body)).not.toMatch(/sk-/);
+    schedule(app, now, "44444444-4444-4444-8444-444444444442", "hello");
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app).some((x) => x.data.status === "done" || x.data.status === "failed"));
+    expect(runsOf(app)[0]!.data).toMatchObject({ status: "done", result: "Hi there" });
+    expect(runsOf(app)[0]!.data.model).toContain("ChatGPT");
+  });
+
+  it("niemand angemeldet: der Lauf scheitert mit dem Satz, was zu tun ist (kein ewiges Warten)", async () => {
+    const { app, now } = await server({ claude: false, codex: "none" });
+    schedule(app, now, "44444444-4444-4444-8444-444444444443", "hello");
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app).some((x) => x.data.status === "failed"));
+    expect(runsOf(app)[0]!.data.result).toContain("log in with your Claude account");
+  });
+
+  it("weitere CLIs (Gemini, Goose …): ein Agent mit Modell „gemini/auto“ läuft über die Gemini-CLI; nicht installierte melden das", async () => {
+    const { app, now } = await server({ claude: true, codex: "none" });
+    const agents = new AgentStore(app.sync.store, () => now);
+    agents.saveMain((d) => { d.permissions = { mode: "free", rules: "" }; });
+    agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "G", instructions: "hello", model: "gemini/auto" });
+    agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "X", instructions: "hello", model: "goose/auto" });
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app).every((x) => x.data.status === "done" || x.data.status === "failed"));
+    expect(runsOf(app).find((r) => r.name === "G")!.data).toMatchObject({ status: "done", result: "Hi there", model: "gemini (your plan)" });
+    expect(runsOf(app).find((r) => r.name === "X")!.data).toMatchObject({ status: "failed" });
+    expect(runsOf(app).find((r) => r.name === "X")!.data.result).toContain("not installed");
+    const list = (await get(`${app.url}/agents/v1/providers`)).body!.providers as ServerProviderStatus[];
+    expect(list.find((p) => p.id === "gemini")).toMatchObject({ kind: "plan", ready: true });
+    expect(list.find((p) => p.id === "goose")).toMatchObject({ kind: "plan", ready: false });
+  });
+
+  it("API-Keys: Modell des Laufs wählt den Anbieter; Standard, Low-Modell, fehlendes Modell; kein Schlüssel im Zustand", async () => {
+    const store = new WorkspaceStore({ node: "k", persistence: new MemoryPersistence() });
+    const policy = { mode: "free" as const };
+    const label = async (a: ServerAgents, req: { model?: string; forceLow?: boolean }) => ((await a.engine()({ policy, ...req })) as { label: string } | undefined)?.label;
+    const a = new ServerAgents(store, { env: { BASED_ANTHROPIC_API_KEY: "sk-ant-secret", BASED_OPENAI_API_KEY: "sk-secret", BASED_MISTRAL_API_KEY: "m", BASED_OLLAMA_URL: "http://127.0.0.1:11434/v1", BASED_AGENT_MODEL: "claude-sonnet-5", BASED_AGENT_LOW_MODEL: "claude-haiku-5" } });
+    expect(a.configured).toBe(true);
+    expect(await label(a, {})).toContain("claude-sonnet-5");
+    expect(await label(a, { forceLow: true })).toContain("claude-haiku-5");
+    expect(await label(a, { model: "anthropic/claude-opus-5" })).toContain("claude-opus-5");
+    expect(await label(a, { model: "claude-opus-5" })).toContain("claude-opus-5");
+    expect(await label(a, { model: "openai/gpt-x" })).toContain("gpt-x");
+    expect(await label(a, { model: "mistral/mistral-large" })).toContain("mistral-large");
+    expect(await label(a, { model: "ollama/llama" })).toContain("llama");
+    // Anbieter ohne Zugang (oder Abo ohne Sitzungen) → Standard
+    expect(await label(a, { model: "groq/x" })).toContain("claude-sonnet-5");
+    expect(await label(a, { model: "claude/auto" })).toContain("claude-sonnet-5");
+    const status = await a.status();
+    expect(status.filter((p) => p.ready).map((p) => p.id)).toEqual(["anthropic", "openai", "mistral", "ollama"]);
+    expect(status.find((p) => p.isDefault)?.id).toBe("anthropic");
+    expect(status.find((p) => p.id === "claude")).toMatchObject({ ready: false });
+    expect(JSON.stringify(status)).not.toContain("secret");
+    // Standard über einen anderen Anbieter
+    const b = new ServerAgents(store, { env: { BASED_OPENAI_API_KEY: "k", BASED_AGENT_MODEL: "openai/gpt-y" } });
+    expect(await label(b, {})).toContain("gpt-y");
+    // Key ohne Modell: nichts zu raten
+    const c = new ServerAgents(store, { env: { BASED_GROQ_API_KEY: "k" } });
+    expect(await label(c, {})).toBeUndefined();
+    expect(new ServerAgents(store, { env: {} }).configured).toBe(false);
+  });
+});

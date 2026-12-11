@@ -12,6 +12,7 @@ import { Icon } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
 import { registerBuiltinConnections } from "./builtin.js";
+import { registerServerAgentConnections } from "./serverAgents.js";
 import { grouped, listKey, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import "./connections.css";
@@ -31,6 +32,7 @@ export interface ConnectionsScreenProps {
 
 export function ConnectionsScreen({ client, embedded = false }: ConnectionsScreenProps) {
   registerBuiltinConnections(client);
+  registerServerAgentConnections();
   const version = useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const [query, setQuery] = useState("");

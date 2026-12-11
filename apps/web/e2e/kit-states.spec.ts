@@ -225,7 +225,6 @@ for (const theme of ["light", "dark"] as const) {
     await look("Seitenleiste: Nav-Eintrag", nav.getByRole("button", { name: "Search" }).first(), ["rest", "hover", "pressed", "focus"]);
     await look("Seitenleiste: Nav-Eintrag aktiv", nav.getByRole("button", { name: "Home" }).first(), ["rest", "hover"]);
     await look("Seitenleiste: Baumzeile", nav.locator(".tree-row[role=treeitem]").first(), ["rest", "hover", "focus"]);
-    await look("Home: Segmentwahl", page.getByRole("radio", { name: "Week" }).or(page.getByRole("tab", { name: "Week" })).or(page.getByRole("button", { name: "Week" })).first(), ["rest", "hover", "focus"]);
     await look("Home: Knopf", page.getByRole("button", { name: "New page" }).first(), ["rest", "hover", "pressed", "focus"]);
 
     // Slash-Menü: ausgewählte Zeile und überfahrene Zeile (11.11.: Überfahren war Bibliotheks-Blau)
@@ -578,20 +577,7 @@ for (const theme of ["light", "dark"] as const) for (const style of ["default", 
     await looksLike(nav, `sidebar-states-${style}-${theme}.png`);
     if (style === "default") await nav.screenshot({ path: `../../docs/design/screens/web-kit-sidebar-states-${theme}.png`, animations: "disabled" });
 
-    // Teil 8: Segmentwahl auf Home – „Today“ gewählt, „Week“ überfahren, „Month“ mit Tastaturfokus
-    const seg = (name: string) => page.getByRole("radio", { name }).or(page.getByRole("tab", { name })).first();
-    const group = page.getByRole("radiogroup", { name: "Time frame" }).or(page.getByRole("tablist", { name: "Time frame" })).or(page.getByLabel("Time frame")).first();
-    await expect(group).toBeVisible();
-    await page.addStyleTag({ content: `.home-head [role=radiogroup], .home-head [role=radiogroup] *, .home-head [role=tablist], .home-head [role=tablist] * { font-family: KitMatrix, sans-serif !important; }` });
-    await mark(seg("Week"), "seg-hover");
-    await mark(seg("Month"), "seg-focus");
-    await force(await ids("[data-force=seg-hover], [data-force=seg-hover] *"), FORCE.hover);
-    await force(await ids("[data-force=seg-focus]"), FORCE.focus);
-    for (const name of ["Today", "Week", "Month"]) {
-      for (const [k, c] of Object.entries(await colorsOf(seg(name)))) if (!transparent(c) && !isToken(c, allowed)) found.push(`Segmentwahl ${name} ${k}: ${c}`);
-    }
-    expect(found).toEqual([]);
-    await looksLike(group, `home-segments-${style}-${theme}.png`);
+    // (Teil 8, die Segmentwahl „Time frame“ auf Home, entfiel am 11.12.2026 mit dem Zeitbogen; der Umschalter steht im Design-Kit.)
   });
 }
 

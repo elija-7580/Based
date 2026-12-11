@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Elija 11.12.2026 (Aufbau wie Macro): jeder Bereich kann neben der Icon-Leiste seine eigene Leiste zeigen
+// (shell/areaSidebar.tsx). Calendar hat eine; Bereiche ohne eigene zeigen den Seitenbaum. In der geteilten Ansicht
+// gilt die Leiste der aktiven Hälfte. Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-area-sidebar-<theme>-<breite>.png.
+
+const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
+
+async function ready(page: Page, hash: string) {
+  await page.goto(`/${hash}`);
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+}
+
+test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await ready(page, "#calendar");
+  const area = page.getByTestId("area-sidebar");
+  await expect(area).toBeVisible();
+  await expect(area).toHaveAttribute("aria-label", "Calendar");
+  await expect(area.getByRole("button", { name: "All calendars" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+  // die Leiste liegt in der Seitenleiste der Hülle, neben der Icon-Leiste, und ragt nicht hinaus
+  const nav = (await page.locator("nav.sidebar").boundingBox())!;
+  const rail = (await page.getByTestId("rail").boundingBox())!;
+  const box = (await area.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width);
+  expect(box.x + box.width).toBeLessThanOrEqual(nav.x + nav.width);
+  // Zeilen sind 32 px hoch (Standardgröße md)
+  expect((await area.getByRole("button", { name: "All calendars" }).boundingBox())!.height).toBe(32);
+
+  // Tastatur: aus der Icon-Leiste nach rechts in die Leiste, mit den Pfeilen durch die Zeilen, Enter wählt
+  await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(area.getByRole("button", { name: "All calendars" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(area.getByRole("button", { name: "Connect a calendar" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#prefs-my-connections$/);
+  await expect(area).toHaveCount(0);
+  await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
+
+  if (process.env.BASED_SCREENSHOTS) {
+    for (const theme of ["light", "dark"] as const) {
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await page.emulateMedia({ colorScheme: theme });
+        await ready(page, "#calendar");
+        if (size.width >= 860) await expect(area).toBeVisible();
+        await page.screenshot({ path: `../../docs/design/screens/web-area-sidebar-${theme}-${size.width}.png` });
+      }
+    }
+  }
+});
+
+test("Geteilte Ansicht: es gilt die Leiste der aktiven Hälfte", async ({ page }) => {
+  await page.setViewportSize(SIZES[2]!);
+  await ready(page, "#library");
+  await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).click({ modifiers: ["Alt"] });
+  await expect(page.getByTestId("split")).toBeVisible();
+  // links Library (bleibt aktiv): der Seitenbaum; Klick in die rechte Hälfte (Calendar): dessen Leiste; und zurück
+  await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
+  await expect(page.getByTestId("area-sidebar")).toHaveCount(0);
+  await page.locator(".panel[data-pane=right]").click({ position: { x: 20, y: 300 } });
+  await expect(page.getByTestId("area-sidebar")).toBeVisible();
+  await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+  await page.locator(".panel[data-pane=left]").click({ position: { x: 20, y: 300 } });
+  await expect(page.getByTestId("area-sidebar")).toHaveCount(0);
+  await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
+});

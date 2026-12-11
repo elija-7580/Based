@@ -165,6 +165,15 @@ export function installArrowNav(win: Window = window): () => void {
     const dir = DIRS[e.key];
     if (!dir || e.shiftKey) return;
     if (!sidebar && active.closest(OWN_KEYS)) return;
+    // Leiste eines Bereichs (shell/areaSidebar.tsx): → aus der Icon-Leiste führt auf die gewählte Zeile, ← zurück.
+    if (sidebar && (dir === "right" || dir === "left")) {
+      const area = sidebar.querySelector<HTMLElement>(".area-sidebar");
+      const to = !area ? undefined
+        : dir === "right" && active.closest(".rail") ? area.querySelector<HTMLElement>(".nav-row[aria-current=page]") ?? area.querySelector<HTMLElement>(".nav-row")
+        : dir === "left" && area.contains(active) ? sidebar.querySelector<HTMLElement>(".rail button[aria-current=page]") ?? sidebar.querySelector<HTMLElement>(".rail button")
+        : undefined;
+      if (to) { e.preventDefault(); focusTo(to); return; }
+    }
     // Im Baum sind ←/→ schon vergeben (oben); ↑/↓ am Rand des Baums gehen weiter zu Search/Home bzw. zur Fußzeile.
     const t = spatialTarget(active, dir);
     if (!t) return;

@@ -13,6 +13,7 @@ import { calendarStore } from "../calendar/store.js";
 import { mailStore } from "../mail/store.js";
 import { mcpRuntime } from "./mcp.js";
 import { openChatPanel } from "./panel.js";
+import { viewContextPrompt } from "./viewContext.js";
 
 let shared: ChatController | undefined;
 
@@ -92,7 +93,10 @@ export function chatController(client: StoreClient): ChatController {
       ...brain,
       prepare: async (text, ctx) => {
         await Promise.all([mcp.ready(), calendarStore().load(), mailStore().ready()]);
-        return brain.prepare?.(text, ctx);
+        const prep = (await brain.prepare?.(text, ctx)) ?? {};
+        // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
+        const view = viewContextPrompt();
+        return view ? { ...prep, system: [prep.system, view].filter(Boolean).join("\n\n") } : prep;
       },
       tools: () => {
         // Kalender (calendar/store.ts): `calendar_events`, sobald einer verbunden ist.

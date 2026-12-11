@@ -17,6 +17,7 @@ import type { AgentRunnerOptions, CodingSessions, PtyFactory } from "@based/brai
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
+import type { ServerProviderStatus } from "./agent-engine.js";
 import { TerminalSockets } from "./terminal-ws.js";
 import { OwnerDevices } from "./devices.js";
 import { Backups, unreachableMessage } from "./backups.js";
@@ -74,7 +75,9 @@ export interface AppOptions extends SyncServiceOptions {
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
-  agentEngine?: ((store: WorkspaceStore, extra: { mail: import("@based/brain/mail").MailApi | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore) => AgentRunnerOptions["engine"]) | undefined;
+  /** Zustand der Anbieter für `GET /agents/v1/providers`. */
+  agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
   /** BSD-231 Teil 3c: whisper.cpp für POST /local/transcribe (Meeting Notes); ohne: keine Route. */
   whisper?: WhisperConfig | undefined;
   /**
@@ -144,8 +147,9 @@ export function createApp(opts: AppOptions): App {
   // Mail (docs/mail.md): vor dem Scheduler, damit Läufe auf dem Server die Mail-Werkzeuge bekommen.
   const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
   const scheduler = new Scheduler(sync.store, { log, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
-    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail }) } : {}) });
+    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
+  const agentProviders = opts.agentProviders?.(sync.store);
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
   const devices = new OwnerDevices(db);
@@ -319,6 +323,8 @@ export function createApp(opts: AppOptions): App {
   }
   void brain.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
+  // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
+  router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
 
   // MARK: Backups (BSD-274)
   const backups = opts.backupDir ? new Backups(opts.backupDir, sync.store, assets, log, opts.backupCreate ?? true) : undefined;
