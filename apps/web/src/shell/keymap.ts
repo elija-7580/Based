@@ -130,7 +130,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "mail.archive", label: "Archive", keys: "E", scope: "mail", group: "Mail", hud: true },
   { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "mail", group: "Mail", hud: true },
   { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "mail", group: "Mail", hud: true },
-  { id: "mail.flag", label: "Flag", keys: "S", scope: "mail", group: "Mail" },
+  { id: "mail.flag", label: "Flag", keys: "L", scope: "mail", group: "Mail" },
   { id: "mail.reply", label: "Reply, reply all, forward", keys: "R / A / F", scope: "mail", group: "Mail", hud: true },
   { id: "mail.compose", label: "New message", keys: "C", scope: "mail", group: "Mail" },
   { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "mail", group: "Mail" },

@@ -62,25 +62,30 @@ export function Composer({ draftKey, store = mailStore(), onClose }: { draftKey:
   return (
     <div className="mail-composer" ref={root} data-testid="mail-composer" data-mode={d.mode} role={inline ? "group" : undefined} aria-label={inline ? TITLE[d.mode] : undefined} onKeyDown={onKey}>
       <div className="mail-form-fields">
-      {inline ? <h3 className="t-label mail-composer-title">{TITLE[d.mode]}</h3> : null}
-      {s.accounts.length > 1 ? (
-        <div className="mail-composer-from">
-          <BasedPicker label="From" value={d.accountId} onChange={(accountId) => set({ accountId })} options={s.accounts.map((a) => ({ id: a.id, label: a.email }))} testID="mail-composer-from" />
+        {/* Ein Blatt statt eines Formulars: Empfänger und Betreff als Zeilen mit leiser Beschriftung, darunter der Text. */}
+        <div className="mail-sheet">
+          {inline ? <h3 className="t-meta mail-composer-title">{TITLE[d.mode]}</h3> : null}
+          {s.accounts.length > 1 ? (
+            <div className="mail-composer-from">
+              <BasedPicker label="From" value={d.accountId} onChange={(accountId) => set({ accountId })} options={s.accounts.map((a) => ({ id: a.id, label: a.email }))} testID="mail-composer-from" />
+            </div>
+          ) : null}
+          <div className="mail-line mail-composer-to">
+            <BasedField label="To" value={d.to} onChange={(to) => set({ to })} placeholder="name@example.com" autoComplete="off" disabled={s.sending} autoFocus={d.mode === "new" || d.mode === "forward"} {...(problems.to ? { error: problems.to } : {})} />
+            {!d.showCc ? <BasedButton label="Cc/Bcc" variant="ghost" ariaLabel="Add Cc/Bcc" onClick={() => set({ showCc: true })} /> : null}
+          </div>
+          {d.showCc ? (
+            <>
+              <div className="mail-line"><BasedField label="Cc" value={d.cc} onChange={(cc) => set({ cc })} autoComplete="off" disabled={s.sending} {...(problems.cc ? { error: problems.cc } : {})} /></div>
+              <div className="mail-line"><BasedField label="Bcc" value={d.bcc} onChange={(bcc) => set({ bcc })} autoComplete="off" disabled={s.sending} {...(problems.bcc ? { error: problems.bcc } : {})} /></div>
+            </>
+          ) : null}
+          <div className="mail-line"><BasedField label="Subject" value={d.subject} onChange={(subject) => set({ subject })} autoComplete="off" disabled={s.sending} /></div>
+          <div className="mail-body">
+            <BasedTextArea label="Message" placeholder="Write your message" value={d.text} onChange={(text) => set({ text })} rows={Math.min(18, Math.max(inline ? 6 : 10, lines + 1))} disabled={s.sending} autoFocus={d.mode === "reply" || d.mode === "replyAll"} />
+          </div>
         </div>
-      ) : null}
-      <div className="mail-composer-to">
-        <BasedField label="To" value={d.to} onChange={(to) => set({ to })} placeholder="name@example.com" autoComplete="off" disabled={s.sending} autoFocus={d.mode === "new" || d.mode === "forward"} {...(problems.to ? { error: problems.to } : {})} />
-        {!d.showCc ? <BasedButton label="Cc/Bcc" variant="ghost" ariaLabel="Add Cc/Bcc" onClick={() => set({ showCc: true })} /> : null}
-      </div>
-      {d.showCc ? (
-        <>
-          <BasedField label="Cc" value={d.cc} onChange={(cc) => set({ cc })} autoComplete="off" disabled={s.sending} {...(problems.cc ? { error: problems.cc } : {})} />
-          <BasedField label="Bcc" value={d.bcc} onChange={(bcc) => set({ bcc })} autoComplete="off" disabled={s.sending} {...(problems.bcc ? { error: problems.bcc } : {})} />
-        </>
-      ) : null}
-      <BasedField label="Subject" value={d.subject} onChange={(subject) => set({ subject })} autoComplete="off" disabled={s.sending} />
-      <BasedTextArea label="Message" value={d.text} onChange={(text) => set({ text })} rows={Math.min(18, Math.max(inline ? 6 : 10, lines + 1))} disabled={s.sending} autoFocus={d.mode === "reply" || d.mode === "replyAll"} />
-      {s.sendError ? <p className="mail-form-alert" role="alert" data-testid="mail-send-error">{s.sendError} Your message is still here.</p> : null}
+        {s.sendError ? <p className="mail-form-alert" role="alert" data-testid="mail-send-error">{s.sendError} Your message is still here.</p> : null}
       </div>
       <div className="mail-form-actions">
         <span className="mail-form-extra">

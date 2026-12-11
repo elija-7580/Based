@@ -132,6 +132,40 @@ export function listTime(ms: number, now = new Date()): string {
   return d.toLocaleDateString("en-US", d.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
 }
 
+const DAY_MS = 86_400_000;
+const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/**
+ * Gruppe einer Unterhaltung in der Liste, nach Ortszeit: „Today“, „Yesterday“, „This week“ (die Woche beginnt am
+ * Montag), „Last week“, danach der Monat („November“, außerhalb des laufenden Jahres mit Jahr).
+ */
+export function dateGroup(ms: number, now = new Date()): string {
+  const d = new Date(ms);
+  // Runden fängt die 23- und 25-Stunden-Tage der Zeitumstellung ab.
+  const days = Math.round((dayStart(now) - dayStart(d)) / DAY_MS);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  const sinceMonday = (now.getDay() + 6) % 7;
+  if (days <= sinceMonday) return "This week";
+  if (days <= sinceMonday + 7) return "Last week";
+  const month = d.toLocaleDateString("en-US", { month: "long" });
+  return d.getFullYear() === now.getFullYear() ? month : `${month} ${d.getFullYear()}`;
+}
+
+export type GroupedItem<T> = { kind: "group"; label: string } | { kind: "thread"; thread: T };
+
+/** Liste (neueste zuerst) mit einer Überschrift vor jeder neuen Gruppe. */
+export function groupByDate<T extends { date: number }>(threads: readonly T[], now = new Date()): GroupedItem<T>[] {
+  const out: GroupedItem<T>[] = [];
+  let last: string | undefined;
+  for (const thread of threads) {
+    const label = dateGroup(thread.date, now);
+    if (label !== last) { out.push({ kind: "group", label }); last = label; }
+    out.push({ kind: "thread", thread });
+  }
+  return out;
+}
+
 /** Zeit an einer Nachricht: „Dec 3, 2026, 14:05“. */
 export function fullTime(ms: number): string {
   const d = new Date(ms);

@@ -134,24 +134,45 @@ Anhänge liefert `GET /mail/v1/messages/:id/attachments/:att` immer als Datei zu
 
 ## Oberfläche
 
-Bereich „Mail“ in der Icon-Leiste (`#mail`, `#mail/<Unterhaltung>`; auf beta ausgeblendet). Links Konten und Ordner
-(Inbox, Flagged, Drafts, Sent, Archive, Trash, weitere unter „More“), in der Mitte die Unterhaltungen mit Suche und
-All/Unread, rechts die Lesefläche. Unter 56 rem Breite ersetzt die Lesefläche die Liste.
+Bereich „Mail“ in der Icon-Leiste (`#mail`, `#mail/<Unterhaltung>`; auf beta ausgeblendet). Eine ruhige Fläche ohne
+Ordnerspalte (Redesign 11. 12. 2026, Vorbild im Verhalten: Superhuman und Notion Mail – in der Designsprache von Based):
+
+- **Kopf:** Name der Ansicht mit der Zahl der Ungelesenen als Meta, rechts Suche (`/`) und „Compose“ – die eine
+  primäre Aktion. Darunter die Ansichten als Reiter (Inbox · Flagged · Drafts · Sent · Archive · Trash; ist es eng,
+  die ersten drei und der Rest unter „More“), bei mehreren Konten davor die Konto-Pille („All accounts“), rechts der
+  Filter All/Unread. „Add account“ und die Konto-Einstellungen stehen im Konto-Menü, bei nur einem Konto unter „More“
+  (dort auch die übrigen Ordner).
+- **Liste:** eine Zeile je Unterhaltung im festen Raster Punktspalte · Absender (mit Anzahl) · Betreff und Vorschau ·
+  Zeit. Ungelesen = Punkt und kräftigere Schrift, die Kanten bleiben stehen. Gruppen nach Datum (Today, Yesterday,
+  This week, Last week, dann der Monat; `dateGroup` in `body.ts`, Woche ab Montag, Ortszeit). Beim Überfahren und an
+  der Zeile mit dem Tastatur-Zeiger stehen auf dem Platz der Zeit die Werkzeuge Archive, Trash, Read/Unread, Flag.
+  Unter der Liste die Tastenhinweise (weg, wenn der Bereich schmaler als 36 rem ist oder die Liste leer).
+- **Lesefläche:** ersetzt die Liste in jeder Breite – Leiste mit Back (Esc), Position („3 of 40“), Blättern (K/J) und
+  den vier Werkzeugen, darunter die Lesespalte (höchstens 46 rem, in der Mitte): Betreff, frühere Nachrichten als je
+  eine Zeile, die letzte offen auf einer weichen Fläche, darunter Reply / Reply all / Forward; die Antwort öffnet an
+  dieser Stelle. Nach Archivieren oder Löschen rückt die nächste Unterhaltung nach, ohne nächste steht wieder die
+  Liste. Die Liste bleibt hinter der Lesefläche stehen: „Back“ findet Rollposition und Zeile wieder. Öffnen, Blättern
+  und Schließen setzen die Adresse (`onNavigate`), „Zurück“ des Browsers schließt die Unterhaltung.
+- **Schreiben:** ein Blatt statt eines Formulars – To, Cc/Bcc und Subject als Zeilen mit leiser Beschriftung auf
+  einer Fläche, darunter der Text; unten Discard, Save draft und Send (⌘↵). Neue Mail als Dialog, Antwort in der
+  Lesespalte.
+- **Schmal:** Container-Abfragen am Bereich (`.mail`, `container: mail`): der Absender wird schmaler, unter 34 rem
+  fällt die Vorschau weg.
 
 | Teil | Ort |
 | --- | --- |
 | Zustand, Server finden, Long-Poll, Aktionen mit Zurückrollen und Undo | `apps/web/src/mail/store.ts` |
-| Bereich, Liste, Lesefläche | `apps/web/src/mail/MailScreen.tsx`, `mail.css` |
-| Konten und Ordner (später die Bereichsleiste der Hülle) | `apps/web/src/mail/MailSidebar.tsx` |
+| Bereich, Kopf, Liste, Lesefläche | `apps/web/src/mail/MailScreen.tsx`, `mail.css` |
+| Konten und Ordner als Spalte (für die Bereichsleiste der Hülle; `MailScreen` zeigt sie mit `showSidebar`) | `apps/web/src/mail/MailSidebar.tsx` |
 | Antworten, Weiterleiten, neue Mail | `apps/web/src/mail/Composer.tsx` |
 | Konto hinzufügen und ändern | `apps/web/src/mail/AccountForm.tsx` |
 | Anmeldung an der Seite „Connections“ | `apps/web/src/mail/connectionSource.ts` |
-| Text, Zitate, HTML-Rahmen | `apps/web/src/mail/body.ts` |
+| Text, Zitate, HTML-Rahmen, Zeiten und Datumsgruppen | `apps/web/src/mail/body.ts` |
 
 - **Text zuerst:** Gezeigt wird der Textteil; das HTML der Mail steht hinter „Show original formatting“ (zuerst nur,
   wenn der Text unbrauchbar ist). HTML läuft immer in einem `iframe` mit `sandbox` ohne Skripte und ohne Netz (CSP);
   Bilder aus dem Netz lädt erst „Load images“, je Nachricht.
-- **Tasten:** `j`/`k` oder Pfeile, `Enter`/`o` öffnen, `e` archivieren, `#` Papierkorb, `u` ungelesen, `s` markieren,
+- **Tasten:** `j`/`k` oder Pfeile, `Enter`/`o` öffnen, `e` archivieren, `#` Papierkorb, `u` ungelesen, `l` markieren,
   `r` antworten, `a` allen antworten, `f` weiterleiten, `c` neue Mail, `/` suchen, `Esc` zurück, `⌘Z` nimmt
   Archivieren und Papierkorb zurück, `⌘Enter` sendet. Sie stehen in der Übersicht der Tastenkürzel.
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.

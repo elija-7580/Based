@@ -3,7 +3,8 @@
 //
 // Ordnerspalte des Mail-Bereichs: bei mehreren Konten „All inboxes“ und je Konto eine Zeile, darunter Inbox, Flagged,
 // Drafts, Sent, Archive, Trash und – zugeklappt unter „More“ – die übrigen Ordner. Ungelesene als schlichte Zahl.
-// Eigener Baustein, der nur den Speicher liest: er kann später in die Seitenleiste der App-Hülle umziehen.
+// Eigener Baustein, der nur den Speicher liest: er zieht in die Bereichsleiste der App-Hülle um, sobald es sie gibt.
+// Bis dahin stehen die Ansichten als Reiter im Kopf von `MailScreen`; mit `showSidebar` zeigt der Bereich diese Spalte.
 import type { MailAccount, MailFolder } from "@based/brain/mail";
 import { BasedButton, BasedMenu } from "@based/ui/astryx";
 import { useEffect, useSyncExternalStore, type KeyboardEvent } from "react";

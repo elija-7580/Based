@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Attrappe der `MailApi` für die Mail-Specs: läuft in der Seite (page.addInitScript) und hängt sich als
-// `__based.mailApi` ein, sobald die App `__based` setzt. Rund 40 Unterhaltungen in zwei Konten, darunter eine
+// `__based.mailApi` ein, sobald die App `__based` setzt. Rund 40 Unterhaltungen in zwei Konten (über gut eine Woche
+// verteilt, mit `extra` bis in den Vormonat – für die Datumsgruppen), darunter eine
 // ungelesene, eine markierte, eine mit sechs Nachrichten, ein Betreff mit 150 Zeichen, ein Wort mit 200 Zeichen,
 // ein HTML-Newsletter mit Bildern aus dem Netz und Anhänge. Steuerung aus dem Test über `__mailFake`.
 // Die Funktion muss ohne äußere Namen auskommen (sie wird als Text in die Seite gegeben).
@@ -12,6 +13,8 @@ export interface MailFakeOptions {
   accounts: 0 | 1 | 2;
   /** Zusätzliche einfache Unterhaltungen (zum Blättern). */
   extra?: number;
+  /** Der Posteingang ist leer („You're all caught up“): alles liegt schon im Archiv. */
+  inboxZero?: boolean;
   /** Antwortzeit je Aufruf in ms (Platzhalter sichtbar machen). */
   delay?: number;
 }
@@ -100,6 +103,8 @@ export function installMailFake(opts: MailFakeOptions) {
   }
   add({ threadId: "t-archived", from: jonas, subject: "Old invoice", folder: "Archive", text: "For your records.", date: now - 400 * HOUR });
   add({ threadId: "t-letter", from: p("Paper & Ink", "news@paperink.example"), subject: "New notebooks are here", folder: "Newsletters", text: "Three new colours.", date: now - 30 * HOUR, unread: true, accountId: "home" });
+
+  if (opts.inboxZero) for (const m of messages) if (m.folder === "INBOX") m.folder = "Archive";
 
   const control: MailFakeControl = { calls: [], fail: {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive };
   let seq = 1;

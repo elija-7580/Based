@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { fileSize, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
+import { dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 
 const frame = { images: false, ink: "black", muted: "gray", bg: "white", line: "silver", font: "system-ui", dark: false };
 
@@ -75,5 +75,37 @@ describe("Mail anzeigen", () => {
     expect(recipientLine([a("Ann")], [], self)).toBe("to me");
     expect(recipientLine([a("Ann"), a("Tom")], [a("Lena"), a("Mara")], self)).toBe("to me, Tom and 2 more");
     expect([fileSize(512), fileSize(482_113), fileSize(1_932_004), fileSize(25_000_000)]).toEqual(["512 B", "482 KB", "1.9 MB", "25 MB"]);
+  });
+  it("Datumsgruppen: heute, gestern, diese und letzte Woche (Montag zuerst), dann Monate", () => {
+    // Freitag, 11. Dezember 2026
+    const now = new Date(2026, 11, 11, 15, 0);
+    const at = (y: number, m: number, d: number, h = 12) => new Date(y, m, d, h).getTime();
+    expect(dateGroup(at(2026, 11, 11, 0), now)).toBe("Today");
+    expect(dateGroup(at(2026, 11, 11, 23), now)).toBe("Today");
+    expect(dateGroup(at(2026, 11, 12), now)).toBe("Today"); // Uhr des Absenders geht vor
+    expect(dateGroup(at(2026, 11, 10, 23), now)).toBe("Yesterday");
+    expect(dateGroup(at(2026, 11, 9), now)).toBe("This week");
+    expect(dateGroup(at(2026, 11, 7, 0), now)).toBe("This week"); // Montag
+    expect(dateGroup(at(2026, 11, 6, 23), now)).toBe("Last week"); // Sonntag davor
+    expect(dateGroup(at(2026, 10, 30, 0), now)).toBe("Last week"); // Montag der Vorwoche, schon im November
+    expect(dateGroup(at(2026, 10, 29), now)).toBe("November");
+    expect(dateGroup(at(2026, 0, 2), now)).toBe("January");
+    expect(dateGroup(at(2025, 11, 30), now)).toBe("December 2025");
+    // Montag: „This week“ gibt es nicht, gestern ist Sonntag
+    const monday = new Date(2026, 11, 7, 9, 0);
+    expect(dateGroup(at(2026, 11, 6), monday)).toBe("Yesterday");
+    expect(dateGroup(at(2026, 11, 5), monday)).toBe("Last week");
+    expect(dateGroup(at(2026, 10, 30), monday)).toBe("Last week");
+    expect(dateGroup(at(2026, 10, 29), monday)).toBe("November");
+    // Zeitumstellung (29. März 2026, 23-Stunden-Tag in Europa): der Tag davor bleibt „Yesterday“
+    expect(dateGroup(at(2026, 2, 28, 23), new Date(2026, 2, 29, 12))).toBe("Yesterday");
+  });
+
+  it("Liste mit Überschriften: eine je Gruppe, in der Reihenfolge der Liste", () => {
+    const now = new Date(2026, 11, 11, 15, 0);
+    const t = (id: string, d: Date) => ({ id, date: d.getTime() });
+    const list = [t("a", new Date(2026, 11, 11, 9)), t("b", new Date(2026, 11, 11, 8)), t("c", new Date(2026, 11, 10, 8)), t("d", new Date(2026, 10, 3)), t("e", new Date(2026, 10, 1))];
+    expect(groupByDate(list, now).map((i) => (i.kind === "group" ? `# ${i.label}` : i.thread.id))).toEqual(["# Today", "a", "b", "# Yesterday", "c", "# November", "d", "e"]);
+    expect(groupByDate([], now)).toEqual([]);
   });
 });
