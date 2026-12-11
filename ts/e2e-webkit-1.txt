@@ -1,61 +1,61 @@
-success e508cceb40ec88c2ed5daa0522ecb530b74b2622
-  -  195 [webkit] › e2e/editor-html-block.spec.ts:11:1 › Bildschirmfotos: HTML-Block
-  -  196 [webkit] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher
-  ✓  194 [webkit] › e2e/database-views.spec.ts:585:1 › BSD-216 Teil 2: Diagramm – Farben und Höhe (4.8s)
-  ✓  197 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, light) (2.3s)
-  ✓  199 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, light) (2.4s)
-  ✓  198 [webkit] › e2e/database-views.spec.ts:610:1 › BSD-216 Teil 3: Personen aus einer Liste wählen (schon verwendete Namen) (5.7s)
-  ✓  200 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, light) (3.0s)
-  ✓  202 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (2.1s)
-  ✓  201 [webkit] › e2e/database-views.spec.ts:628:1 › BSD-225 Teil 2 / BSD-293: Property per AI ausfüllen (Skript-Engine), ⌘Z/⇧⌘Z in der Datenbank (4.3s)
-  ✓  203 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (1.8s)
-  ✓  205 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (2.0s)
-  ✓  204 [webkit] › e2e/database-views.spec.ts:659:1 › BSD-238 Teil 3: Pfeiltasten wandern zwischen Kalender-Einträgen und Timeline-Balken (5.5s)
-  ✓  206 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (4.1s)
-  ✓  207 [webkit] › e2e/database-views.spec.ts:693:1 › BSD-238: Pfeiltasten wandern zwischen Board-Karten und Listenzeilen, ⇧F10 öffnet das Zeilenmenü (3.4s)
-  ✓  208 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (2.9s)
-  ✓  210 [webkit] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (2.5s)
-  ✓  211 [webkit] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (2.5s)
-  ✓  209 [webkit] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (9.7s)
-  ✓  212 [webkit] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (4.7s)
-  ✓  214 [webkit] › e2e/editor-notion.spec.ts:50:1 › Titel und Text: Enter teilt, ↓ und ↑ wechseln (4.0s)
-  ✓  213 [webkit] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (4.4s)
-  ✓  215 [webkit] › e2e/editor-notion.spec.ts:69:1 › Enter im Titel nimmt die leere erste Zeile, statt eine weitere anzulegen (3.6s)
-  ✓  216 [webkit] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (6.0s)
-  ✓  217 [webkit] › e2e/editor-notion.spec.ts:79:1 › Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text (3.7s)
-  -  218 [webkit] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
-  ✓  219 [webkit] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (3.7s)
-  ✓  220 [webkit] › e2e/editor-parity.spec.ts:113:1 › Markdown einfügen erzeugt Blöcke, ist ein Undo-Schritt und bleibt nach dem Neuladen (7.1s)
-  ✓  221 [webkit] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (5.7s)
-  -  223 [webkit] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht
-  ✓  224 [webkit] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (3.6s)
-  ✓  222 [webkit] › e2e/editor-parity.spec.ts:169:1 › Einfügen: HTML hat Vorrang, ⇧⌘V bleibt Klartext, eine Zeile mit Inline-Markdown landet im Absatz (5.4s)
-  ✓  226 [webkit] › e2e/editor-parity.spec.ts:212:1 › Notion-/Google-Docs-HTML einfügen über den Kern-Importer (BSD-211) (4.9s)
-  ✓  225 [webkit] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (5.9s)
-  ✓  228 [webkit] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (6.6s)
-  ✓  227 [webkit] › e2e/editor-parity.spec.ts:236:1 › Button-Block: Vorlage einfügen, Seite in Datenbank anlegen, Rückfrage, öffnen (BSD-210) (12.0s)
-  ✓  229 [webkit] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (4.5s)
-  ✓  230 [webkit] › e2e/editor-parity.spec.ts:312:1 › @ erwähnt Seiten: Titel live, Klick navigiert, Backlink sichtbar, Papierkorb markiert (5.8s)
-  ✓  231 [webkit] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (5.8s)
-  ✓  233 [webkit] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (6.8s)
-  ✓  234 [webkit] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (4.0s)
-  ✓  232 [webkit] › e2e/editor-parity.spec.ts:349:1 › Gliederung: Balken am rechten Rand, Klick scrollt, aktuelle Position, Inhaltsverzeichnis, pro Seite abschaltbar (12.9s)
-  ✓  235 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (4.9s)
-  ✓  237 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (8.5s)
-  -  238 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
-  -  239 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
-  ✓  236 [webkit] › e2e/editor-parity.spec.ts:427:1 › Synced Block: zwei Seiten, Bearbeiten in beide Richtungen, zweite Kopie abgelehnt, Unsync, Hinweis bei Original im Papierkorb (12.8s)
-  -  240 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
-  ✓  241 [webkit] › e2e/editor-parity.spec.ts:498:1 › Blockmenü: Turn into Heading 2 und Block equation, Duplicate, ⌘D (6.3s)
-  ✓  242 [webkit] › e2e/editor-parity.spec.ts:531:1 › ⌘⌥T klappt alle Toggles auf und wieder zu (3.6s)
-  ✓  243 [webkit] › e2e/editor-parity.spec.ts:555:1 › Esc-Blockauswahl: Pfeile, ⇧↓ erweitern, ⌘D, Löschen, Enter (4.6s)
-  ✓  244 [webkit] › e2e/editor-parity.spec.ts:598:1 › Duplicate kopiert Unterseiten tief (5.9s)
-  ✓  245 [webkit] › e2e/editor-parity.spec.ts:627:1 › Nummerierung 1./a./i. und Spalten 4–5 mit ziehbarer Breite (4.7s)
-  ✓  246 [webkit] › e2e/editor-parity.spec.ts:670:1 › Callout-Icon aus dem Emoji-Picker mit Suche (4.5s)
-  ✓  247 [webkit] › e2e/editor-parity.spec.ts:702:1 › Dateien hochladen: PDF mit Anzeige, Video, Audio und Datei offline (4.8s)
-  ✓  248 [webkit] › e2e/editor-parity.spec.ts:736:1 › Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre (5.2s)
-  -  249 [webkit] › e2e/editor-parity.spec.ts:778:1 › Fotos: Synced-Block-Kopie, Hinweis am Editor
-  -  250 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+success d7064b13bad9ba0bff869b7caf3709c9a2f21718
+  -  221 [webkit] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
+  ✓  222 [webkit] › e2e/editor-notion.spec.ts:79:1 › Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text (5.0s)
+  ✓  223 [webkit] › e2e/editor-parity.spec.ts:113:1 › Markdown einfügen erzeugt Blöcke, ist ein Undo-Schritt und bleibt nach dem Neuladen (8.3s)
+  ✓  224 [webkit] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (5.0s)
+  ✓  225 [webkit] › e2e/editor-parity.spec.ts:169:1 › Einfügen: HTML hat Vorrang, ⇧⌘V bleibt Klartext, eine Zeile mit Inline-Markdown landet im Absatz (6.7s)
+  ✓  226 [webkit] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (7.0s)
+  -  228 [webkit] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht
+  ✓  227 [webkit] › e2e/editor-parity.spec.ts:212:1 › Notion-/Google-Docs-HTML einfügen über den Kern-Importer (BSD-211) (6.0s)
+  ✓  229 [webkit] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (4.7s)
+  ✓  231 [webkit] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (7.5s)
+  ✓  230 [webkit] › e2e/editor-parity.spec.ts:236:1 › Button-Block: Vorlage einfügen, Seite in Datenbank anlegen, Rückfrage, öffnen (BSD-210) (15.1s)
+  ✓  232 [webkit] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (8.3s)
+  ✓  234 [webkit] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (6.3s)
+  ✓  233 [webkit] › e2e/editor-parity.spec.ts:312:1 › @ erwähnt Seiten: Titel live, Klick navigiert, Backlink sichtbar, Papierkorb markiert (9.1s)
+  ✓  235 [webkit] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (6.8s)
+  ✓  237 [webkit] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (8.3s)
+  ✓  236 [webkit] › e2e/editor-parity.spec.ts:349:1 › Gliederung: Balken am rechten Rand, Klick scrollt, aktuelle Position, Inhaltsverzeichnis, pro Seite abschaltbar (16.6s)
+  ✓  238 [webkit] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (5.3s)
+  ✓  240 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (6.5s)
+  ✓  239 [webkit] › e2e/editor-parity.spec.ts:427:1 › Synced Block: zwei Seiten, Bearbeiten in beide Richtungen, zweite Kopie abgelehnt, Unsync, Hinweis bei Original im Papierkorb (16.4s)
+  ✓  241 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (11.7s)
+  -  243 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
+  -  244 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
+  -  245 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+  ✓  242 [webkit] › e2e/editor-parity.spec.ts:498:1 › Blockmenü: Turn into Heading 2 und Block equation, Duplicate, ⌘D (9.6s)
+  ✓  246 [webkit] › e2e/editor-parity.spec.ts:531:1 › ⌘⌥T klappt alle Toggles auf und wieder zu (4.4s)
+  ✓  247 [webkit] › e2e/editor-parity.spec.ts:555:1 › Esc-Blockauswahl: Pfeile, ⇧↓ erweitern, ⌘D, Löschen, Enter (5.4s)
+  ✓  248 [webkit] › e2e/editor-parity.spec.ts:598:1 › Duplicate kopiert Unterseiten tief (7.0s)
+  ✓  249 [webkit] › e2e/editor-parity.spec.ts:627:1 › Nummerierung 1./a./i. und Spalten 4–5 mit ziehbarer Breite (5.6s)
+  ✓  250 [webkit] › e2e/editor-parity.spec.ts:670:1 › Callout-Icon aus dem Emoji-Picker mit Suche (5.5s)
+  ✓  251 [webkit] › e2e/editor-parity.spec.ts:702:1 › Dateien hochladen: PDF mit Anzeige, Video, Audio und Datei offline (6.0s)
+  ✓  252 [webkit] › e2e/editor-parity.spec.ts:736:1 › Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre (6.4s)
+  -  253 [webkit] › e2e/editor-parity.spec.ts:778:1 › Fotos: Synced-Block-Kopie, Hinweis am Editor
+  -  254 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
 
+
+  1) [webkit] › e2e/appearance-baked.spec.ts:12:1 › HTML-Ergebnis folgt App-Schrift und Seitenschrift – auch wieder zurück 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('block-editor').first().locator('.bx2-code-lang-btn')
+
+
+      25 |     document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      26 |   });
+    > 27 |   await blockEditor(page).locator(".bx2-code-lang-btn").click();
+         |                                                         ^
+      28 |   await page.getByLabel("Search languages").fill("html");
+      29 |   await page.keyboard.press("Enter");
+      30 |   await page.getByLabel("Page title").click();
+        at /home/runner/work/Based/Based/apps/web/e2e/appearance-baked.spec.ts:27:57
+
+    Error Context: test-results/appearance-baked-HTML-Erge-5388d-chrift-–-auch-wieder-zurück-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/appearance-baked.spec.ts:12:1 › HTML-Ergebnis folgt App-Schrift und Seitenschrift – auch wieder zurück 
   29 skipped
-  221 passed (12.2m)
+  223 passed (15.8m)
