@@ -138,6 +138,7 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
   const publishedURL = published?.path ? full(published.path) : undefined;
   const invites = pendingInvites(access);
   const ready = access !== undefined && !busy;
+  const copyLater = useRef(false);
 
   const invite = () => {
     const name = who.trim();
@@ -162,7 +163,8 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
 
   /** „Copy link“ liefert immer einen Link: veröffentlicht → der; sonst der Link für alle (notfalls neu, nur lesen). */
   const copyLink = () => {
-    if (!ready) return;
+    // Während eine Änderung läuft (z. B. General access), merkt sich ⌘↩ den Wunsch und kopiert danach
+    if (!ready) { if (access !== undefined) copyLater.current = true; return; }
     if (tab === "publish" && publishedURL) {
       void copy(publishedURL).then((ok) => setStatus(ok ? "Public link copied." : "Couldn't copy. Select the link and copy it."));
       return;
@@ -186,6 +188,12 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
         : (ok ? "Link copied. Anyone with it can view." : "Made a link anyone can view."));
     });
   };
+
+  useEffect(() => {
+    if (!ready || !copyLater.current) return;
+    copyLater.current = false;
+    copyLink();
+  });
 
   const tailnet = isTailnetURL(server), local = isLocalURL(server);
   const reach = local
