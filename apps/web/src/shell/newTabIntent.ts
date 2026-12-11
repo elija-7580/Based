@@ -18,8 +18,28 @@ const PAGE_LINKS = [
   "[data-page-link]",
 ].join(",");
 
+/** Ziele für ⌥-Klick: Seiten-Verweise und die Knöpfe der Icon-Leiste. */
+const SPLIT_LINKS = PAGE_LINKS + ", .rail-btn:not(.rail-create)";
+
 let intent = false;
+let beside = false;
 let installed = false;
+
+/** Wurde die laufende Aktion mit ⌥ (Alt) ausgelöst? Dann öffnet das Ziel daneben, in der geteilten Ansicht. */
+export function wantsSplit(): boolean {
+  return beside;
+}
+
+/** `fn` so ausführen, als käme es per ⌥-Klick (öffnet in der geteilten Ansicht). */
+export function asSplit(fn: () => void) {
+  const before = beside;
+  beside = true;
+  try {
+    fn();
+  } finally {
+    beside = before;
+  }
+}
 
 /** Wurde die laufende Aktion mit ⌘/Strg oder der mittleren Taste ausgelöst? */
 export function wantsNewTab(): boolean {
@@ -35,11 +55,19 @@ function mark() {
 export function installNewTabIntent(win: Window = window): () => void {
   if (installed) return () => undefined;
   installed = true;
+  const markBeside = () => {
+    beside = true;
+    setTimeout(() => (beside = false), 0);
+  };
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey) mark();
+    // ⌥-Klick auf einen Verweis oder einen Bereich: daneben öffnen. Nicht im Editor (dort setzt ⌥ die Schreibmarke).
+    else if (e.altKey && !e.shiftKey && e.target instanceof Element && e.target.closest(SPLIT_LINKS) && !e.target.closest("[data-testid=block-editor] [contenteditable]:not(.bx-pagelink):not(.bx-mention)")) markBeside();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) mark();
+    // ⌥Enter auf einem fokussierten Verweis oder Bereich: daneben öffnen (wie ⌥-Klick)
+    else if (e.key === "Enter" && e.altKey && !e.shiftKey && e.target instanceof Element && e.target.closest(SPLIT_LINKS) && !(e.target as HTMLElement).isContentEditable) markBeside();
   };
   const onDown = (e: MouseEvent) => {
     // Linux: Mittelklick fügt sonst ein / scrollt automatisch

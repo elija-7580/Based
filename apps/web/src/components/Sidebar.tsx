@@ -12,7 +12,7 @@ import { MoveDialog } from "./MoveDialog.js";
 import { DeleteTeamspaceDialog, TeamspaceDialog, type TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { openPageWindow } from "../desktop.js";
-import { asNewTabs } from "../shell/newTabIntent.js";
+import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "./ImportExport.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { isGuest } from "../shell/guest.js";
@@ -81,6 +81,9 @@ interface Menu {
   x: number;
   y: number;
 }
+
+/** Sprung-Taste des Bereichs (g + Buchstabe, shell/goKeys.ts) für den Tooltip. */
+const jumpOf = (id: NavID) => NAV.find((d) => d.id === id)?.jump;
 
 export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
   const { outline, titles, status } = state;
@@ -501,7 +504,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const dropClass = (id: NavID) => (navDrop?.id === id ? ` nav-drop-${navDrop.side}` : "");
   // Ein Knopf der Icon-Leiste: nur das Icon, der Name steht im Tooltip und für Screenreader im Label.
   const railButton = (n: NavEntry, list: "top" | "footer") => (
-    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badge} pages` : n.name} title={n.key ? `${n.name} (${n.key})` : n.name}
+    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badge} pages` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}>
       <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} />
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
@@ -630,6 +633,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
           onDuplicate={() => void client.command({ op: "duplicate", ids: [menu.id] })}
           onOpenWindow={() => void openPageWindow(routeToHash({ name: "page", id: menu.id }), titles.get(menu.id) ?? "")}
           onOpenTab={() => asNewTabs(() => onOpenPage(menu.id))}
+          onOpenSplit={() => asSplit(() => onOpenPage(menu.id))}
           onCopyLink={() => void copyPageLinks([menu.id])}
           onExport={(format) => void client.exportPage(menu.id, format).then(download).catch(() => undefined)}
           isHome={homePage === menu.id}
@@ -974,7 +978,7 @@ function copyPageLinks(ids: string[]): Promise<void> {
   return navigator.clipboard?.writeText(text).catch(() => undefined) ?? Promise.resolve();
 }
 
-function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {
+function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {
   menu: Menu;
   favorite: boolean;
   canNest: boolean;
@@ -989,6 +993,8 @@ function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAd
   onOpenWindow: () => void;
   /** BSD-288 (wie Swift): neuer Tab, Link kopieren, als Markdown/HTML exportieren. */
   onOpenTab: () => void;
+  /** Neben der offenen Ansicht öffnen (geteilte Ansicht, wie ⌥-Klick). */
+  onOpenSplit: () => void;
   onCopyLink: () => void;
   onExport: (format: "markdown" | "html") => void;
   /** Diese Seite ist Home bzw. soll es werden (aus: zurück zum Dashboard). */
@@ -1036,6 +1042,7 @@ function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAd
       {canNest ? item("Add a page inside", "plus", onAdd) : null}
       {item("Duplicate", "duplicate", onDuplicate)}
       {item("Open in new tab", "expand", onOpenTab)}
+      {item("Open in split view", "split", onOpenSplit)}
       {item("Open in new window", "expand", onOpenWindow)}
       {item("Copy link", "link", onCopyLink)}
       {item("Move to…", "move", onMove)}
