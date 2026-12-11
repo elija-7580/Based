@@ -202,7 +202,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.sub", label: "Open or leave a submenu", keys: "ArrowRight / ArrowLeft", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
   // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
-  { id: "team.new", label: "New agent, squad or routine", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.new", label: "New agent, squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
@@ -216,6 +216,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.planStart", label: "Plans: start the plan", keys: "Mod+Enter", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.planCancel", label: "Plans: cancel the running plan", keys: "Shift+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planRetry", label: "Plans: retry failed steps", keys: "Shift+R", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planBudget", label: "Plans: set or raise the budget", keys: "B", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planDelete", label: "Plans: delete a draft or finished plan", keys: "Mod+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
   // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
   { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
   { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },

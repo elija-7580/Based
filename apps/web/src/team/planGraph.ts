@@ -6,7 +6,7 @@
 // Start die Knoten des Plans, danach ihre Läufe), Pfeile = Abhängigkeiten. Positionen in Rastereinheiten
 // (1 = `--space-1`), damit Kacheln (HTML) und Pfeile (SVG) mit derselben Rechnung auf derselben Stelle landen.
 import {
-  agentName, computeWaves, MAIN_AGENT_ID, dependencyState, planProgress, runsByID,
+  agentName, computeWaves, MAIN_AGENT_ID, dependencyState, planBudget, planProgress, runsByID,
   type AgentData, type AgentPlanData, type AgentPlanStatus, type AgentSnapshot, type DependencyState, type Rec, type RunData, type RunStatus,
 } from "@based/brain";
 
@@ -45,6 +45,57 @@ export function planRows(snap: Pick<AgentSnapshot, "plans" | "runs">): PlanRow[]
     };
   }).sort((a, b) => RANK[a.status] - RANK[b.status] || b.createdAt - a.createdAt);
 }
+
+// MARK: Budget, Name, Löschen
+
+/** Was der Plan zum Budget zeigt: Stand, und ob ein Hinweis nötig ist (Low-Modell ab 80 %, Stopp bei 100 %). */
+export interface PlanBudgetView {
+  spentEUR: number;
+  budgetEUR?: number;
+  /** `low`: weitere Schritte laufen auf dem Low-Modell; `stop`: Budget aufgebraucht, `waiting` Schritte warten. */
+  notice?: "low" | "stop";
+  /** Schritte, die noch warten (Lauf „queued“). */
+  waiting: number;
+}
+
+export function planBudgetView(plan: Rec<AgentPlanData>, runs: readonly Rec<RunData>[]): PlanBudgetView {
+  const b = planBudget(plan.id, plan.data.budgetEUR, runs);
+  const byID = runsByID(runs);
+  const waiting = plan.data.status === "started" ? plan.data.nodes.filter((n) => n.runID && byID.get(n.runID)?.data.status === "queued").length : 0;
+  const pr = planProgress(plan.data, runs);
+  const open = plan.data.status === "started" && pr.status !== "done";
+  const notice = !open || b.budgetEUR === undefined ? undefined : pr.budgetStop || (b.level === "stop" && waiting) ? "stop" : b.level === "low" ? "low" : undefined;
+  return { spentEUR: b.spentEUR, waiting, ...(b.budgetEUR !== undefined ? { budgetEUR: b.budgetEUR } : {}), ...(notice ? { notice } : {}) };
+}
+
+/**
+ * Betrag aus dem Budget-Feld: „5“, „5.50“, „5,50“, „€ 5“. Leer heißt kein Budget (`null`); was keine Zahl ≥ 0 ist,
+ * `undefined`. 0 entfernt das Budget wie leer.
+ */
+export function parseEuro(text: string): number | null | undefined {
+  const t = text.trim().replace(/^€\s*|\s*€$/g, "").replace(/\s/g, "");
+  if (!t) return null;
+  if (!/^\d+([.,]\d{1,2})?$/.test(t)) return undefined;
+  const n = Number(t.replace(",", "."));
+  return n > 0 ? Math.round(n * 100) / 100 : null;
+}
+
+/** Vorschlag für „Raise budget“: das Doppelte des alten Budgets, mindestens 1 € über dem Verbrauchten. */
+export function raisedBudget(spentEUR: number, budgetEUR: number | undefined): number {
+  return Math.ceil(Math.max((budgetEUR ?? 0) * 2, spentEUR + 1));
+}
+
+/** Name eines neuen Plans aus dem Ziel: der Anfang bis zum Wortende, höchstens 60 Zeichen. */
+export function planNameFromGoal(goal: string): string {
+  const g = goal.trim().replace(/\s+/g, " ").replace(/[.!?]+$/, "");
+  if (g.length <= 60) return g;
+  const cut = g.slice(0, 60);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 30 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** Löschen gibt es für Entwürfe und Pläne, an denen nichts mehr arbeitet; ein laufender Plan wird erst abgebrochen. */
+export const planDeletable = (status: AgentPlanStatus) => status === "draft" || status === "done" || status === "failed" || status === "cancelled";
 
 // MARK: Spalten (Wellen) und Kacheln (Schritte)
 

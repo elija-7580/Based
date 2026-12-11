@@ -21,6 +21,7 @@ import { RoutineDialog } from "./RoutineDialog.js";
 import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
+import { NewPlanDialog } from "./PlanDialogs.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
 import { useTeamKeys } from "./keys.js";
@@ -35,7 +36,8 @@ type Editing =
   | { kind: "agent"; id?: string }
   | { kind: "squad"; id?: string }
   | { kind: "routine"; id?: string; preset?: RoutinePreset }
-  | { kind: "assign"; to: Assignee; name: string };
+  | { kind: "assign"; to: Assignee; name: string }
+  | { kind: "plan" };
 
 const SAME = "same";
 const NONE = "none";
@@ -103,6 +105,8 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
           {tab === "agents" ? <BasedButton label="New agent" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} /> : null}
           {tab === "squads" ? <BasedButton label="New squad" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
           {tab === "routines" ? <BasedButton label="New routine" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
+          {/* Plans: „Start“ eines Entwurfs ist die primäre Aktion der Ansicht, „New plan“ daher sekundär */}
+          {tab === "plans" ? <BasedButton label="New plan" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "plan" })} disabled={!snap} /> : null}
         </header>
         {!ui.ready ? (
           <p className="t-desc team-note" data-testid="team-no-model">
@@ -133,7 +137,7 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
         ) : tab === "routines" ? (
           <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "plans" ? (
-          <PlansView client={client} snap={snap} planID={planID} onNavigate={onNavigate} />
+          <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (
           stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
         ) : squads.length === 0 ? (
@@ -189,6 +193,7 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
       {editing?.kind === "squad" && snap ? <SquadDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
       {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} onNavigate={onNavigate} /> : null}
+      {editing?.kind === "plan" && snap ? <NewPlanDialog client={client} snap={snap} onClose={() => setEditing(undefined)} onCreated={(id) => onNavigate({ name: "team", plan: id })} /> : null}
       {editing?.kind === "assign" && snap ? (
         <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} />
       ) : null}
