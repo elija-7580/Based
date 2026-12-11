@@ -60,6 +60,10 @@ export interface RunData {
   system?: string;
   /** Squad, in dessen Auftrag der Lauf arbeitet (Lauf der Leitung und die weitergegebenen Läufe). */
   squadID?: string;
+  /** Routinen (11.12.2026): warum der Lauf entstand – Uhr, „Run now“ oder Ereignis (`RunCause`, routines.ts). */
+  trigger?: unknown;
+  /** Vermerk des Schleifenschutzes (kein echter Lauf): die Routine lief in einer Stunde zu oft. */
+  loopGuard?: boolean;
   lease?: { owner: string; until: number };
   /** BSD-168: Aufruf, auf dessen Freigabe der Lauf wartet („Needs you“) – übersteht Neuladen und gilt auf jedem Tab. */
   approval?: RunApproval;
@@ -139,6 +143,13 @@ export interface ScheduleData {
   lastAt?: number;
   /** Auftrag, der den Zeitplan angelegt hat. */
   taskID?: string;
+  /**
+   * Routinen mit Auslösern (11.12.2026): startet bei einem Ereignis statt nach der Uhr (`RoutineTrigger`, routines.ts).
+   * Dann ist `when` leer und es gibt kein `nextAt` – ältere Apps sehen einen Zeitplan ohne weiteren Termin.
+   */
+  trigger?: unknown;
+  /** Ja/Nein-Bedingung in Worten; der Agent prüft sie zuerst und hört auf, wenn sie nicht gilt. */
+  condition?: string;
   [key: string]: unknown;
 }
 

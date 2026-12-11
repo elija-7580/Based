@@ -4,7 +4,7 @@
 // Haken für Tests/E2E (`globalThis.__basedTasks`): Scripted-Planer (Regeln) und Skripte für Unteragenten statt echter
 // Modelle – deterministisch, ohne Netz.
 import {
-  AgentRunner, combineToolHosts, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  AgentRunner, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   type AgentData, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
@@ -114,6 +114,7 @@ export class TasksRuntime {
     void this.agents.tick();
     // abgelaufene Leases (anderer Tab geschlossen) und fällige Zeitpläne
     this.timer = setInterval(() => {
+      void this.routinesTick();
       void this.agents.tick();
       void this.runner.resume();
     }, 30_000);
@@ -125,6 +126,19 @@ export class TasksRuntime {
       if (ids && ids !== queued) void this.agents.tick();
       queued = ids;
     });
+  }
+
+  /**
+   * Routinen mit Auslösern: Ereignisse im Workspace feuert der Store-Worker, sobald ihr Gegenstand ruhig ist; Termine
+   * kennt nur dieses Gerät (calendar/store.ts), also prüft sie der Hauptthread. Doppelte Läufe verhindert der Worker.
+   */
+  async routinesTick(nowMs = Date.now()): Promise<void> {
+    const q = this.client.agents.bind(this.client);
+    await q({ op: "routinesFlush" }).catch(() => undefined);
+    const schedules = (this.client.getState().agents?.schedules ?? []).filter((x) => x.data.enabled && triggerOf(x.data)?.event === "calendar.event");
+    if (schedules.length === 0) return;
+    await calendarStore().refresh().catch(() => undefined); // holt nur, wenn der Stand älter als zehn Minuten ist
+    for (const f of calendarFires(schedules, calendarStore().getState().events, nowMs)) await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
   }
 
   stop() {
@@ -204,6 +218,12 @@ export class TasksRuntime {
       /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
       useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {
         this.agentOverride = (req) => new ScriptedEngine({ script: (r) => (r.system?.includes("You lead the squad") ? lead : member), tools: this.toolHost(), policy: req.policy, delayMs });
+      },
+      /** Routinen mit Auslösern: Wartendes sofort feuern, als wären `aheadMs` vergangen, dann wartende Läufe starten. */
+      flushRoutines: async (aheadMs = 0) => {
+        await this.client.agents({ op: "routinesFlush", nowMs: Date.now() + aheadMs });
+        await this.routinesTick(Date.now() + aheadMs);
+        await this.agents.tick();
       },
       useModel: () => {
         this.plannerOverride = undefined;

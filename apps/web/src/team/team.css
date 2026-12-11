@@ -30,3 +30,10 @@
 .team-table thead th { color: var(--muted); font-size: var(--type-meta-size); }
 .team-table tbody tr:nth-child(odd) { background: var(--surface-raised); }
 .team-table tbody th { color: var(--ink); }
+/* Routinen mit Auslösern: Auswahl-Pillen des Dialogs in einer umbrechenden Reihe, Fehler am Formular. */
+/* Der Satz „was sie startet“ darf zwei Zeilen haben (900 px: drei Aktionen daneben), erst dann kürzt er. */
+.team-routines .team-text .t-desc:not(.routine-last) { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.routine-pickers { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.routine-text { margin: 0; }
+.routine-error { margin: 0; color: var(--danger); }
+.routine-runs .row { min-width: 0; }

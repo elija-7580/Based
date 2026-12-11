@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereich „Team“ → Routines: Dialog zum Anlegen und Ändern einer Routine (Elija 11.12.2026: Automations wie bei einer
+// Management-Plattform). „Starts“ wählt die Uhr oder ein Ereignis; je nach Wahl kommen die Felder dazu (Datenbank,
+// Property, „Becomes“, Minuten vor einem Termin). Beim Ändern zeigt der zweite Reiter die letzten Läufe mit ihrem
+// Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
+import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
+import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { calendarStore } from "../calendar/store.js";
+import { useNow } from "../home/hooks.js";
+import type { Route } from "../shell/router.js";
+import type { ShellState, StoreClient } from "../worker/client.js";
+import { listRoutineDatabases, loadRoutineProperties, type RoutineDatabase } from "./databases.js";
+import {
+  ANY, becomesInput, OTHER_START, routineCreate, routineForm, routineHistory, routinePatch, routineProblem, START_OPTIONS,
+  type RoutineForm, type RoutinePreset, type RoutineProperty, type StartKind,
+} from "./routines.js";
+
+type View = "setup" | "runs";
+const VIEWS: readonly { id: View; label: string }[] = [{ id: "setup", label: "Setup" }, { id: "runs", label: "Recent runs" }];
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Meldung des Stores → Feld, an dem sie steht (sonst unter dem Formular). */
+const fieldOfError = (m: string) => (m.startsWith("Can't read the time") ? "when" : m.includes("1440") ? "leadMinutes" : m.includes("name") ? "name" : "form");
+
+export interface RoutineDialogProps {
+  client: StoreClient;
+  snap: AgentSnapshot;
+  outline: ShellState["outline"];
+  id?: string | undefined;
+  preset?: RoutinePreset | undefined;
+  onClose: () => void;
+  onNavigate: (r: Route) => void;
+}
+
+export function RoutineDialog({ client, snap, outline, id, preset, onClose, onNavigate }: RoutineDialogProps) {
+  const cur = id ? snap.schedules.find((x) => x.id === id) : undefined;
+  const [form, setForm] = useState<RoutineForm>(() => routineForm(cur, preset));
+  const [error, setError] = useState<{ field: string; message: string }>();
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [view, setView] = useState<View>("setup");
+  const [databases, setDatabases] = useState<readonly RoutineDatabase[]>();
+  const [properties, setProperties] = useState<{ databaseID: string; list: readonly RoutineProperty[] }>();
+  const now = useNow(60_000);
+  const cal = calendarStore();
+  const calendars = useSyncExternalStore(cal.subscribe, cal.getState);
+
+  const set = (patch: Partial<RoutineForm>) => { setForm((f) => ({ ...f, ...patch })); setError(undefined); };
+  const err = (field: string) => (error?.field === field ? { error: error.message } : {});
+  const rowEvent = form.start === "row.created" || form.start === "row.changed";
+  const agents = snap.agents ?? [];
+  const withAgent = agents.length > 0;
+
+  useEffect(() => {
+    if (form.start === "calendar.event") void cal.load();
+  }, [form.start, cal]);
+  useEffect(() => {
+    if (!rowEvent || databases) return;
+    let live = true;
+    void listRoutineDatabases(client).then((list) => { if (live) setDatabases(list); }, () => { if (live) setDatabases([]); });
+    return () => { live = false; };
+  }, [rowEvent, databases, client]);
+  const watched = form.start === "row.changed" ? form.databaseID : ANY;
+  useEffect(() => {
+    if (!watched) return;
+    let live = true;
+    void loadRoutineProperties(client, watched).then((list) => { if (live) setProperties({ databaseID: watched, list: list ?? [] }); }, () => { if (live) setProperties({ databaseID: watched, list: [] }); });
+    return () => { live = false; };
+    // die Gliederung ändert sich bei jeder Eingabe im Workspace; die Properties einer Datenbank hängen nicht daran
+  }, [watched, client]);
+
+  const props = properties && properties.databaseID === watched ? properties.list : undefined;
+  const property = props?.find((p) => p.id === form.propertyID);
+  const becomes = becomesInput(property);
+  const history = useMemo(() => (id ? routineHistory(snap, id, now) : []), [snap, id, now]);
+
+  const startOptions = form.start === "other" ? [...START_OPTIONS, OTHER_START] : START_OPTIONS;
+  const databaseOptions = [
+    { id: ANY, label: "Any database" },
+    ...(databases ?? []).map((d) => ({ id: d.id, label: d.title })),
+    ...(form.databaseID && databases && !databases.some((d) => d.id === form.databaseID) ? [{ id: form.databaseID, label: "Removed database" }] : []),
+    ...(form.databaseID && !databases ? [{ id: form.databaseID, label: "…" }] : []),
+  ];
+  const propertyOptions = [
+    { id: ANY, label: "Any property" },
+    ...(props ?? []).map((p) => ({ id: p.id, label: p.name })),
+    ...(form.propertyID && props && !property ? [{ id: form.propertyID, label: "Removed property" }] : []),
+    ...(form.propertyID && !props ? [{ id: form.propertyID, label: "…" }] : []),
+  ];
+  const becomesOptions = becomes.kind === "options"
+    ? [{ id: ANY, label: "Any value" }, ...becomes.options.map((o) => ({ id: o, label: o })), ...(form.equals && !becomes.options.some((o) => o.toLocaleLowerCase() === form.equals.toLocaleLowerCase()) ? [{ id: form.equals, label: form.equals }] : [])]
+    : [];
+  const becomesValue = becomes.kind === "options" ? becomes.options.find((o) => o.toLocaleLowerCase() === form.equals.toLocaleLowerCase()) ?? form.equals : form.equals;
+
+  const save = () => {
+    const problem = routineProblem(form);
+    if (problem) {
+      setView("setup");
+      return setError(problem);
+    }
+    setBusy(true);
+    const done = cur
+      ? client.agents({ op: "updateSchedule", id: cur.id, patch: routinePatch(form, cur, withAgent) })
+      : client.agents({ op: "createSchedule", ...routineCreate(form, withAgent) });
+    done.then(onClose, (e: unknown) => { setBusy(false); setView("setup"); setError({ field: fieldOfError(message(e)), message: message(e) }); });
+  };
+
+  return (
+    <>
+      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit routine" : "New routine"} form busy={busy} width={520} testID="team-routine-dialog"
+        actions={<>
+          {id ? <BasedButton label="Remove routine" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
+          <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
+          <BasedButton label={id ? "Save" : "Create routine"} variant="primary" onClick={save} busy={busy} />
+        </>}>
+        {id ? <div className="team-bar"><BasedSwitcher label="Show" value={view} onChange={(v) => setView(v === "runs" ? "runs" : "setup")} items={[...VIEWS]} /></div> : null}
+        {view === "runs" ? (
+          history.length === 0 ? (
+            <p className="t-desc routine-text" data-testid="routine-runs-empty">This routine has not run yet. “Run now” in the list starts it once.</p>
+          ) : (
+            <ul className="group routine-runs" aria-label="Recent runs" data-testid="routine-runs">
+              {history.map((h) => (
+                <li key={h.runID} className="row" aria-label={h.why} data-status={h.status}>
+                  <span className={`dot${h.status === "running" ? " agent" : h.status === "failed" ? " error-dot" : h.status === "done" ? " synced-dot" : ""}`} aria-hidden="true" />
+                  <span className="grow team-text">
+                    <strong title={h.why}>{h.why}</strong>
+                    <span className="t-desc" title={h.result}>{h.label} · {h.when}{h.result ? ` · ${h.result}` : ""}</span>
+                  </span>
+                  <BasedButton label="Open" variant="ghost" ariaLabel={`Open run: ${h.why}`} onClick={() => { onClose(); onNavigate({ name: "agent", id: h.runID }); }} />
+                </li>
+              ))}
+            </ul>
+          )
+        ) : (
+          <>
+            <BasedField label="Name" value={form.name} onChange={(v) => set({ name: v })} placeholder="Morning briefing" autoFocus={!preset && !id} required {...err("name")} onEnter={save} />
+            <div className="routine-pickers" data-testid="routine-start">
+              <BasedPicker label="Starts" options={startOptions} value={form.start} onChange={(v) => set({ start: v as StartKind })} testID="routine-starts" />
+              {rowEvent ? <BasedPicker label="Database" options={databaseOptions} value={form.databaseID} onChange={(v) => set({ databaseID: v, propertyID: ANY, equals: "" })} defaultValue={ANY} testID="routine-database" /> : null}
+              {form.start === "row.changed" && form.databaseID ? <BasedPicker label="Property" options={propertyOptions} value={form.propertyID} onChange={(v) => set({ propertyID: v, equals: "" })} defaultValue={ANY} testID="routine-property" /> : null}
+              {form.start === "row.changed" && form.propertyID && becomes.kind === "options" ? <BasedPicker label="Becomes" options={becomesOptions} value={becomesValue} onChange={(v) => set({ equals: v })} defaultValue={ANY} testID="routine-becomes" /> : null}
+            </div>
+            {form.start === "other" ? <p className="t-desc routine-text">This routine starts on an event from a newer version of Based. You can change everything else here; what starts it stays as it is.</p> : null}
+            {form.start === "row.changed" && !form.databaseID ? <p className="t-desc routine-text">It starts when any value or the title of a row changes. Choose a database to watch one property.</p> : null}
+            {form.start === "schedule" ? (
+              <BasedField label="When" value={form.when} onChange={(v) => set({ when: v })} placeholder="daily 07:00" hint="For example daily 07:00, weekdays 18:00, weekly mon,thu 09:00, every 2h. Local time." required {...err("when")} onEnter={save} />
+            ) : null}
+            {form.start === "row.changed" && form.propertyID && becomes.kind === "text" ? (
+              <BasedField label="Becomes" value={form.equals} onChange={(v) => set({ equals: v })} placeholder="Optional. Empty: every change of this property counts" onEnter={save} />
+            ) : null}
+            {form.start === "calendar.event" ? (
+              <>
+                <BasedField label="Minutes before" value={form.leadMinutes} onChange={(v) => set({ leadMinutes: v })} inputMode="numeric" placeholder="15" hint="0 starts it when the event begins. All-day events are skipped." required {...err("leadMinutes")} onEnter={save} />
+                {calendars.loaded && calendars.calendars.length === 0 ? (
+                  <p className="t-desc team-note routine-text" data-testid="routine-no-calendar">
+                    No calendar is connected on this device, so this routine does not start here yet.{" "}
+                    <BasedButton label="Connect a calendar" variant="ghost" onClick={() => { onClose(); onNavigate({ name: "settings", page: "my-connections" }); }} />
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+            {form.start !== "schedule" && form.start !== "other" ? (
+              <BasedField label="Title contains" value={form.titleContains} onChange={(v) => set({ titleContains: v })} placeholder="Optional. Only when the title has this text" onEnter={save} />
+            ) : null}
+            {form.start !== "schedule" && form.start !== "other" && form.start !== "calendar.event" ? (
+              <BasedCheck label="Also when an agent made the change" description="Off: only changes made by people count, so routines do not start each other." checked={form.anyone} onChange={(on) => set({ anyone: on })} />
+            ) : null}
+            {withAgent ? (
+              <div className="routine-pickers">
+                <BasedPicker label="Run by" options={[{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map((a) => ({ id: a.id, label: a.name }))]} value={form.agentID} onChange={(v) => set({ agentID: v })} defaultValue={MAIN_AGENT_ID} testID="routine-agent" />
+              </div>
+            ) : null}
+            <BasedTextArea label="Only if" value={form.condition} onChange={(v) => set({ condition: v })} rows={2} placeholder="The page has more than a title" hint="Optional. The agent checks this first and stops if it is not met." {...err("condition")} />
+            <BasedTextArea label="What to do" value={form.prompt} onChange={(v) => set({ prompt: v })} rows={5} required {...err("prompt")} />
+            {error?.field === "form" ? <p className="t-desc routine-error" role="alert">{error.message}</p> : null}
+          </>
+        )}
+      </BasedDialog>
+      <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "routine"}?`}
+        description="It stops running. Pages it already wrote stay." actionLabel="Remove routine"
+        onConfirm={async () => { await client.agents({ op: "deleteSchedule", id: id! }); onClose(); }} />
+    </>
+  );
+}

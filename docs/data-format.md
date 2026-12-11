@@ -28,6 +28,7 @@ sind? Diese Seite sagt je Schicht, was gilt. Sie wird bei jeder Formatänderung 
 | Wer hat geschrieben (`createdBy`, `updatedBy`, Personen-Werte) | fest als Regel: **`"me"` heißt „der Besitzer des Workspaces“** (s. u.) | kein Record wird je umgeschrieben; das erste Konto setzt einmal `workspace.ownerID` |
 | Herkunft Mensch/Agent (`origin`, `author`) | im Format (BSD-522) | – |
 | Agenten und Squads (11. 12. 2026) | additiv: neue Record-Art `agentSquad` (Leitung, Mitglieder), optionale Felder `role`/`instructions` am Agenten und `system`/`squadID` am Lauf | ältere Apps lassen die neue Art und die Felder unangetastet (ADR 0002); nichts wird umgeschrieben |
+| Routinen mit Auslösern (11. 12. 2026) | additiv: optionale Felder `trigger` (Ereignis statt Uhr) und `condition` am Zeitplan (`agentSchedule`), `trigger` (Anlass) und `loopGuard` am Lauf; eine Ereignis-Routine hat `when: ""` und kein `nextAt` | ältere Apps zeigen sie als Zeitplan ohne weiteren Termin und starten sie nicht; unbekannte Ereignisse bleiben stehen und feuern nicht; nichts wird umgeschrieben |
 | Datei `based.sqlite` | Records als Zeilen, fest; Spalten und Indizes darüber sind abgeleitet (ADR 0017 B) | Index-Aufbau beim Start, keine Umstellung der Daten |
 | Kompakte Records, Umschlag für Ende-zu-Ende (ADR 0017 C) | geplant vor Based Cloud – nach dem Grundsatz unten: beides lesen, Neues schreiben | bestehende Records bleiben, wie sie sind |
 | Ort der Daten am Mac | OPFS im Datenbereich der App (`~/Library/WebKit/<Kennung>/`); natives SQLite geplant | Umzug der Datei, kein Formatwechsel |
