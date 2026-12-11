@@ -962,3 +962,17 @@ test("Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der
   const box = (await page.locator("main .composer-field").first().boundingBox())!.width;
   expect(own).toBeGreaterThan(box * 0.8);
 });
+
+// 11.12.2026: Eine Suche mit drei Wörtern zeigt zuerst die Seiten; „Hand to the main agent“ nur, wenn nichts gefunden ist.
+test("⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("sync server in Settings");
+  const list = page.getByRole("listbox", { name: "Results" });
+  await expect(list.getByRole("option").first()).toContainText("Welcome to Based");
+  await expect(list.getByText(/Hand to the main agent/)).toHaveCount(0);
+  await page.getByRole("combobox").or(page.getByRole("searchbox")).first().fill("plan quarterly zeppelin flights");
+  await expect(list.getByText(/Hand to the main agent: plan quarterly zeppelin flights/)).toBeVisible();
+});
