@@ -239,7 +239,12 @@
 .dbui-board-col.drop { box-shadow: inset 0 0 0 2px var(--control-border); }
 .dbui-board-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }
 /* Zähler rechts wie auf der Website; „Hide“ und „+“ nehmen ihren Platz schon ein und blenden erst beim Überfahren oder mit Fokus ein. */
-.dbui-board-head .dbui-icon-btn:first-of-type { margin-left: auto; }
+/* 11. 12. 2026: „Hide“ und „New“ liegen rechts über dem Kopf statt daneben – solange sie unsichtbar sind, nehmen sie
+   dem Namen der Spalte keinen Platz weg („Not started“ stand als „Not sta…“ da). Sichtbar decken sie nur das Ende ab. */
+.dbui-board-head { position: relative; }
+.dbui-board-head .dbui-icon-btn { position: absolute; top: 50%; translate: 0 -50%; right: var(--space-1); background: var(--surface-raised); }
+.dbui-board-head .dbui-icon-btn:nth-last-of-type(2) { right: calc(var(--space-1) + var(--space-6)); }
+.dbui-board-head .dbui-icon-btn:hover { background: var(--selected); }
 .dbui-board-head .dbui-icon-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .dbui-board-col:hover .dbui-board-head .dbui-icon-btn, .dbui-board-head .dbui-icon-btn:focus-visible { opacity: 1; }
 @media (hover: none) { .dbui-board-head .dbui-icon-btn { opacity: 1; } }
