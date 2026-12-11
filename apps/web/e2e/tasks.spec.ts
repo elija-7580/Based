@@ -18,6 +18,8 @@ async function open(page: Page) {
   await page.goto("/#tasks");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(page.getByTestId("tasks-screen")).toBeVisible();
+  // Bereich „Tasks“ (11.12.2026): die Auftragsliste liegt unter „Requests“, zuerst steht der Aufgaben-Tracker
+  await page.getByTestId("tasks-screen").getByRole("radio", { name: /^Requests/ }).click();
   await hook(page);
 }
 
@@ -119,8 +121,7 @@ test("Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorsch
   await s.getByRole("textbox", { name: "Rules" }).fill("deny based.schedule");
   await s.getByRole("button", { name: "Save" }).click();
   await expect(s.getByTestId("agent-settings-status")).toHaveText("Saved");
-  await page.goto("/#tasks");
-  await hook(page);
+  await open(page);
   await call(page, "useRules", 0);
   await call(page, "useAgentScript", [{ text: "Found three sync engines." }]);
   await expect(page.getByTestId("tasks-budget")).toContainText("of 5.00 €");

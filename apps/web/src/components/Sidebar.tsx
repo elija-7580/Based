@@ -18,6 +18,7 @@ import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, row
 import { isGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
 import { cleanNavPrefs, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { areaSlot, useAreaSidebarFilled } from "../shell/areaSidebar.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -103,6 +104,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const activeID = route.name === "page" ? route.id : undefined;
 
   // Breite ziehen (gemerkt), ⌘\ blendet die Seitenleiste aus und wieder ein.
+  const areaFilled = useAreaSidebarFilled();
   const [width, setWidth] = useState(sidebarSize.width);
   const [hidden, setHidden] = useState(sidebarSize.hidden);
   // BSD-203: eingeklappt → Zeiger an den linken Rand (oder über „Show sidebar“) zeigt sie schwebend (Hover-Peek).
@@ -436,6 +438,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     tasks: { id: "tasks", name: "Tasks", icon: "tasks", active: route.name === "tasks", go: () => onNavigate({ name: "tasks" }) },
     calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
     team: { id: "team", name: "Agents", icon: "agent", active: route.name === "team" || route.name === "agent", go: () => onNavigate({ name: "team" }) },
+    connections: { id: "connections", name: "Connections", icon: "link", active: route.name === "connections", go: () => onNavigate({ name: "connections" }) },
     coding: { id: "coding", name: "Coding", icon: "terminal", active: route.name === "coding", go: () => onNavigate({ name: "coding" }) },
     graph: { id: "graph", name: "Graph", icon: "graph", active: route.name === "graph", go: () => onNavigate({ name: "graph" }) },
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
@@ -579,7 +582,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         </button>
       </div>
       <RecordingPill onOpenPage={onOpenPage} />
-      <VirtualList
+      {/* Leiste des Bereichs (shell/areaSidebar.tsx); ohne eigene Leiste steht hier der Seitenbaum. */}
+      <div className="area-slot" ref={areaSlot.set} hidden={!areaFilled} />
+      {areaFilled ? null : <VirtualList
         className="tree"
         role="tree"
         aria-label="Pages"
@@ -588,7 +593,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         rowKey={(i) => rows[i]!.key}
         renderRow={renderRow}
         revealIndex={reveal}
-      />
+      />}
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}
       <div className="synced-row">{syncStatus}{syncCard}</div>
       </div>

@@ -6,7 +6,7 @@
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "coding" | "graph" | "library" | "trash" | "settings";
+export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "coding" | "graph" | "library" | "trash" | "settings";
 
 export interface NavDef {
   id: NavID;
@@ -29,6 +29,7 @@ export const NAV: readonly NavDef[] = [
   { id: "tasks", name: "Tasks", home: "top", jump: "t" },
   { id: "calendar", name: "Calendar", home: "top", jump: "d" },
   { id: "team", name: "Agents", home: "top", jump: "a" },
+  { id: "connections", name: "Connections", home: "top", jump: "o" },
   { id: "coding", name: "Coding", home: "none" },
   { id: "graph", name: "Graph", home: "none" },
   { id: "trash", name: "Trash", home: "footer", jump: "x" },
@@ -166,6 +167,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "tasks", label: "All tasks", keywords: ["tasks", "agents", "inbox"] },
   { id: "calendar", label: "Calendar", keywords: ["events", "agenda", "schedule"] },
   { id: "team", label: "Agents", keywords: ["team", "squads", "assign", "routines", "automations"] },
+  { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "recordings", "transcripts"] },

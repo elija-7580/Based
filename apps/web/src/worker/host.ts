@@ -48,7 +48,7 @@ import {
   titleOf,
   trashPages,
   trashedPages,
-  createDatabase, createTaskTracker,
+  createDatabase, createTaskTracker, ensureWorkspaceTasks,
   createMeeting,
   meetingTitleFor,
   voiceNoteTitleFor,
@@ -81,7 +81,10 @@ import {
   type SearchOptions,
   type SearchSort,
   compareStamps,
+  databaseOfRow,
   migrateAssetURLBlocks,
+  pv,
+  setValue,
   type Stamp,
 } from "@based/core";
 import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, PUSHED_KEY, SyncClient, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
@@ -93,7 +96,7 @@ import { addWelcomeGuides } from "./welcomeGuides.js";
 import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { BrainHost } from "./brain.js";
-import { dueItems } from "@based/brain/home";
+import { doneValue, dueItems } from "@based/brain/home";
 import { localModels } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
 import { BUSY_REPORT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
@@ -259,6 +262,7 @@ export class StoreHost {
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
         case "relationCandidates": reply(this.relationCandidates(msg.pageID, msg.databaseID, msg.query, msg.limit, msg.exclude)); break;
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
+        case "completeDue": reply(this.completeDue(msg.rowID)); break;
         case "meetings": reply(this.meetings()); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
@@ -488,6 +492,11 @@ export class StoreHost {
         const created = c.template === "tasks" ? createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}) });
         return store.blocks.has(created.blockID) ? created.blockID : undefined;
       }
+      case "ensureTasks": {
+        // Bereich „Tasks“: der eine Aufgaben-Tracker des Workspaces (feste Kennung); liegt er im Papierkorb, bleibt er dort.
+        const t = ensureWorkspaceTasks(store);
+        return t ? { blockID: t.blockID, trashed: store.blocks.get(t.blockID)?.trashedAt !== undefined } : undefined;
+      }
       case "rename": return renamePage(store, c.id, c.title);
       case "trash": return trashPages(store, this.guardDelete(c.ids, false));
       case "restore": return restorePages(store, c.ids);
@@ -633,6 +642,15 @@ export class StoreHost {
     return out.sort((a, b) => b.atMs - a.atMs);
   }
 
+  /** Startseite, „e“: die Zeile gilt danach als erledigt (ein gewöhnlicher, rückgängig machbarer Zell-Edit). */
+  private completeDue(rowID: string): boolean {
+    const db = databaseOfRow(this.store, rowID);
+    const done = db && doneValue(db);
+    if (!done) return false;
+    setValue(this.store, rowID, done.propertyID, pv(done.kind, done.value));
+    return true;
+  }
+
   private seedDueTasks(): string {
     const store = this.store;
     const made = createDatabase(store, { parent: "w", title: "Due tasks", viewType: "board", sampleRows: 0, undoable: false });
@@ -711,7 +729,8 @@ export class StoreHost {
       }
     }
     this.chatHost?.noteChange(change);
-    this.agentHost?.noteChange(change);
+    // Immer (nicht nur, wenn die Agenten-Ansicht offen war): eine Aufgabe mit einem Agenten als Zuständigem wird ein Lauf.
+    this.agents.noteChange(change);
     this.brain.noteChange(change);
     this.scheduleFlush();
   }
@@ -1255,6 +1274,8 @@ export class StoreHost {
       for (const k of deletions) tx.remove(k);
     }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
     if (store.isReadOnly) throw new Error("read-only: " + (store.writeFailure?.message ?? ""));
+    // Aufgaben-Tracker: hat der Mensch einer Aufgabe einen Agenten gegeben, wird daraus ein Lauf (agents/taskRows.ts).
+    if (!derived) this.agents.noteEdited(upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])));
   }
 
   // MARK: Lokale Modelle (BSD-231 Teil 2c)

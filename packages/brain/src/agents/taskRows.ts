@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Agenten als Zuständige einer Aufgabe (Elija 11.12.2026, Stand wie Macro: ein Task ist ein Dokument mit Eigenschaften,
+// zuständig kann ein Agent sein). Eine Aufgabe ist eine Zeile in einem Aufgaben-Tracker (`isTaskTracker`); steht in
+// einem ihrer Personen-Felder `agent:<id>` oder `squad:<id>`, wird daraus ein wartender Lauf (`AgentStore.assign`) mit
+// Titel, Eigenschaften und Text der Aufgabe. Der Lauf merkt sich die Zeile (`taskRowID`, `assignee`); die Zeile bleibt,
+// wie sie ist, bis auf den Status: „In progress“ beim Übernehmen, „In review“ wenn der Lauf fertig ist – dann steht das
+// Ergebnis unten in der Aufgabe. Fertige Aufgaben schließt der Mensch.
+//
+// Ohne Gedächtnis gebaut: ob eine Zeile schon vergeben ist, sagt der Lauf mit ihrer Kennung; ob ein Ergebnis schon in
+// der Aufgabe steht, sagt der Block mit der aus dem Lauf abgeleiteten Kennung. So entsteht auch mit zwei Geräten
+// nichts doppelt, und kein Record wird wegen dieser Funktion umgeschrieben (docs/data-format.md).
+import {
+  cellText, databaseOfRow, isTaskTracker, MarkdownImporter, parseKey, personRef, plainText, pv, QueryEngine, setValue, sortKeys, valueCase,
+  type Block, type Database, type PropertySchema, type StoreChange, type WorkspaceStore,
+} from "@based/core";
+import { putMarkdownBlocks } from "../tools/base.js";
+import { isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData } from "./records.js";
+import type { AgentStore, Assignee } from "./store.js";
+
+/** Höchstens so viel Text der Aufgabe geht in den Auftrag. */
+export const TASK_ROW_TEXT_MAX = 4000;
+const RESULT_MAX = 20_000;
+
+/** Kennung des Blocks, mit dem das Ergebnis eines Laufs in der Aufgabe beginnt (aus der Kennung des Laufs abgeleitet). */
+export const taskResultBlockID = (runID: string) => runID.slice(0, -4) + "7A5C";
+
+const isRow = (b: Block | undefined): b is Block => !!b && b.parent.startsWith("d:") && b.trashedAt === undefined && b.props?.isTemplate !== true;
+
+/** Zeile eines Aufgaben-Trackers (nicht im Papierkorb, keine Vorlage)? */
+export function taskRowDatabase(store: WorkspaceStore, row: Block | undefined): Database | undefined {
+  if (!isRow(row)) return undefined;
+  const db = databaseOfRow(store, row.id);
+  return db && isTaskTracker(store.blocks.get(db.blockID)) ? db : undefined;
+}
+
+/** Agenten und Squads, die in den Personen-Feldern der Zeile stehen (Werte wie gespeichert). */
+export function rowAgents(row: Block, db: Database): string[] {
+  const out: string[] = [];
+  for (const p of db.properties) {
+    if (p.type !== "person") continue;
+    const c = valueCase(row.values?.[p.id]);
+    if (c?.[0] !== "person" || !Array.isArray(c[1])) continue;
+    for (const v of c[1] as unknown[]) if (typeof v === "string" && personRef(v) && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+const statusProperty = (db: Database): PropertySchema | undefined => db.properties.find((p) => p.type === "status");
+
+/** Gruppe (0 = offen, 1 = in Arbeit, 2 = abgeschlossen) des Status der Zeile; `undefined` ohne Status. */
+function statusGroup(row: Block, p: PropertySchema): number | undefined {
+  const c = valueCase(row.values?.[p.id]);
+  const id = c?.[0] === "status" || c?.[0] === "select" ? c[1] : undefined;
+  if (typeof id !== "string") return undefined;
+  const i = (p.statusGroups ?? []).findIndex((g) => g.optionIDs.includes(id));
+  return i < 0 ? undefined : i;
+}
+
+const optionNamed = (p: PropertySchema, name: string) => p.options?.find((o) => o.name.toLowerCase() === name.toLowerCase())?.id;
+
+function pageText(store: WorkspaceStore, pageID: string, max: number): string {
+  const lines: string[] = [];
+  let size = 0;
+  const walk = (parent: string, depth: number) => {
+    for (const id of store.children(parent)) {
+      if (size >= max || depth > 6) return;
+      const b = store.blocks.get(id);
+      if (!b || b.trashedAt !== undefined) continue;
+      const t = plainText(b.text).trim();
+      if (t) { lines.push("  ".repeat(depth) + t); size += t.length + 1; }
+      walk("b:" + id, depth + 1);
+    }
+  };
+  walk("b:" + pageID, 0);
+  const text = lines.join("\n");
+  return text.length > max ? text.slice(0, max) + "…" : text;
+}
+
+/** Der Auftrag an den Agenten: Titel, Eigenschaften, Text der Aufgabe. */
+export function taskRowBrief(store: WorkspaceStore, row: Block, db: Database): string {
+  const engine = new QueryEngine(store);
+  const facts: string[] = [];
+  for (const p of db.properties) {
+    if (p.type === "title" || p.type === "person" || p.type === "status") continue;
+    const t = cellText(store, engine.value(row, p, db)).trim();
+    if (t) facts.push(`${p.name}: ${t}`);
+  }
+  const body = pageText(store, row.id, TASK_ROW_TEXT_MAX);
+  return [
+    plainText(row.text).trim(),
+    facts.join(" · "),
+    body ? "Notes in the task:\n" + body : "",
+    `This is the task "${plainText(row.text).trim()}" in the database "${plainText(db.title) || "Tasks"}" (page id ${row.id}). Do the work, then answer with the result: Based adds your answer to the task and moves it to "In review".`,
+  ].filter(Boolean).join("\n\n");
+}
+
+export class TaskRowAgents {
+  private rows = new Set<string>();
+  private runs = new Set<string>();
+  private queued = false;
+
+  constructor(private readonly store: WorkspaceStore, private readonly agents: AgentStore, private readonly opts: {
+    /** Wartezeit, bevor ein Ergebnis eingetragen wird, dessen Lauf woanders endete (ms) – wer ihn ausgeführt hat, trägt selbst ein. */
+    remoteDelayMs?: () => number;
+    onError?: (e: unknown) => void;
+  } = {}) {}
+
+  /** Vom Store-Beobachter: merkt sich berührte Zeilen und Läufe, gearbeitet wird nach der Transaktion. */
+  noteChange(change: StoreChange) {
+    if (change.origin === "load" || change.origin === "derived") return;
+    for (const key of change.keys) {
+      const { kind, id } = parseKey(key);
+      if (kind !== "block") continue;
+      const b = this.store.blocks.get(id);
+      if (!b) continue;
+      if (b.type === RUN_TYPE) {
+        const d = dataOf<RunData>(b, RUN_TYPE);
+        if (d && typeof d.taskRowID === "string" && isRunFinished(d.status)) {
+          if (change.origin === "remote") {
+            const wait = this.opts.remoteDelayMs?.() ?? 3000 + Math.random() * 5000;
+            setTimeout(() => this.guard(() => this.report(id)), wait);
+          } else this.runs.add(id);
+        }
+      } else if (change.origin === "local" && isRow(b)) this.rows.add(id);
+    }
+    this.schedule();
+  }
+
+  /**
+   * Blöcke, die der Mensch gerade in einer Ansicht geändert hat. Die App schreibt solche Änderungen mit ihren Stempeln
+   * in den Store (Herkunft „import“, wie ein echter Import – der soll nichts vergeben); sie meldet sie deshalb hier.
+   */
+  noteEdited(blockIDs: Iterable<string>) {
+    for (const id of blockIDs) if (isRow(this.store.blocks.get(id))) this.rows.add(id);
+    this.schedule();
+  }
+
+  private schedule() {
+    if ((this.rows.size || this.runs.size) && !this.queued) {
+      this.queued = true;
+      queueMicrotask(() => this.flush());
+    }
+  }
+
+  /** Arbeitet ab, was `noteChange` gesammelt hat (Tests rufen es direkt). */
+  flush() {
+    this.queued = false;
+    const rows = [...this.rows], runs = [...this.runs];
+    this.rows.clear();
+    this.runs.clear();
+    for (const id of rows) this.guard(() => this.assignRow(id));
+    for (const id of runs) this.guard(() => this.report(id));
+  }
+
+  private guard(f: () => void) {
+    try { f(); } catch (e) { this.opts.onError?.(e); }
+  }
+
+  /** Für jeden Agenten oder Squad in der Zeile, der sie noch nicht hat: ein wartender Lauf. Gibt die neuen Läufe zurück. */
+  assignRow(rowID: string): Rec<RunData>[] {
+    const store = this.store;
+    if (store.isReadOnly) return [];
+    const row = store.blocks.get(rowID);
+    const db = taskRowDatabase(store, row);
+    if (!row || !db || !plainText(row.text).trim()) return [];
+    const wanted = rowAgents(row, db);
+    if (wanted.length === 0) return [];
+    const status = statusProperty(db);
+    const group = status ? statusGroup(row, status) : undefined;
+    if (status && group !== undefined && group === (status.statusGroups?.length ?? 0) - 1) return [];
+    const have = new Set(this.agents.runs().filter((r) => r.data.taskRowID === rowID).map((r) => r.data.assignee));
+    const out: Rec<RunData>[] = [];
+    let brief: string | undefined;
+    for (const value of wanted) {
+      if (have.has(value)) continue;
+      const ref = personRef(value)!;
+      const to: Assignee = ref.kind === "agent" ? { agentID: ref.id } : { squadID: ref.id };
+      brief ??= taskRowBrief(store, row, db);
+      // Gelöschter Agent: die Zeile behält den Wert, es entsteht kein Lauf.
+      try { out.push(this.agents.assign(to, brief, { taskRowID: rowID, assignee: value })); } catch (e) { this.opts.onError?.(e); }
+    }
+    if (out.length && status && (group === undefined || group === 0)) {
+      const next = optionNamed(status, "In progress") ?? status.statusGroups?.[1]?.optionIDs[0];
+      if (next) setValue(store, rowID, status.id, pv("status", next));
+    }
+    return out;
+  }
+
+  /** Ergebnis eines fertigen Laufs in die Aufgabe schreiben (einmal) und sie auf „In review“ stellen. */
+  report(runID: string): boolean {
+    const store = this.store;
+    const run = this.agents.run(runID);
+    if (store.isReadOnly || !run || !isRunFinished(run.data.status) || typeof run.data.taskRowID !== "string") return false;
+    const row = store.blocks.get(run.data.taskRowID);
+    const db = taskRowDatabase(store, row);
+    const first = taskResultBlockID(runID);
+    if (!row || !db || store.blocks.has(first) || run.data.status === "cancelled") return false;
+    const who = this.agents.agentName(run.data.agentID);
+    const done = run.data.status === "done";
+    const result = (run.data.result ?? "").trim().slice(0, RESULT_MAX);
+    const markdown = done ? `### Result from ${who}\n\n${result || "Done."}` : `### ${who} could not finish\n\n${result || "The run failed."}`;
+    const items = new MarkdownImporter().parse(markdown);
+    store.transact("Task result", (tx) => {
+      putMarkdownBlocks(store, tx, items, "b:" + row.id, sortKeys(store, "b:" + row.id, { kind: "end" }, items.length), first);
+    }, { undoable: false });
+    const status = statusProperty(db);
+    if (done && status && statusGroup(store.blocks.get(row.id)!, status) !== (status.statusGroups?.length ?? 0) - 1) {
+      // Arbeiten noch andere an der Aufgabe, bleibt sie in Arbeit.
+      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status));
+      const next = optionNamed(status, "In review");
+      if (!others && next) setValue(store, row.id, status.id, pv("status", next));
+    }
+    return true;
+  }
+}

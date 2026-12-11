@@ -4,9 +4,9 @@
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { AgentStore, fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData, type ScheduleData, type TaskData, type TaskView } from "../src/index.js";
-import { createDatabase, keysBetween } from "@based/core";
+import { createDatabase, keysBetween, pv, setValue } from "@based/core";
 import {
-  agentDetail, dueItems, groupByProject, showCost, arcGeometry, arcStageHeight, fitArcWidth, arcPath, arcPoint, arcTicks, composerTask, costLine, frameStart, greetingSentence, homeModel, overlaps, placeSide,
+  agentDetail, doneValue, dueItems, groupByProject, showCost, arcGeometry, arcStageHeight, fitArcWidth, arcPath, arcPoint, arcTicks, composerTask, costLine, frameStart, greetingSentence, homeModel, overlaps, placeSide,
   projectDetail, ringLayout, taskCard, timeToT, visibleTicks, type HomeModel, BRIEF_DAYS, briefChartLabel, briefLabel, briefWindow, dayStart, morningBrief,
 } from "../src/home/index.js";
 
@@ -392,6 +392,17 @@ describe("BSD-278: Startseite – Ring ohne Doppelkarte, fällige Aufgaben, Erle
     const got = dueItems(store, from, to);
     expect(got.map((d) => [d.title, d.databaseTitle, d.allDay])).toEqual([["Pay rent", "Tasks", true], ["Water plants", "Chores", false]]);
     expect(got[0]!.dueMs).toBe(from);
+
+    // Startseite, „e“: der Erledigt-Wert der Datenbank macht die Zeile nicht mehr fällig – und lässt sich zurücknehmen
+    expect(doneValue(noDate)).toBeUndefined();
+    const s = doneValue(withStatus)!, c = doneValue(boxes)!;
+    expect(s).toEqual({ propertyID: st.id, kind: "status", value: done });
+    expect(c).toEqual({ propertyID: "ok", kind: "checkbox", value: true });
+    setValue(store, "row0", s.propertyID, pv(s.kind, s.value));
+    setValue(store, "row4", c.propertyID, pv(c.kind, c.value));
+    expect(dueItems(store, from, to)).toEqual([]);
+    store.undo();
+    expect(dueItems(store, from, to).map((d) => d.title)).toEqual(["Water plants"]);
   });
 });
 

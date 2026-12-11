@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Startseite: die eine Liste (Elija 11.12.2026). Eine Auswahlliste mit Gruppen nach Zeit; die Liste ist ein einziger
+// Tab-Stopp, die Auswahl wandert mit j/k bzw. ↑/↓ (Home.tsx hört auf die Tasten, auch ohne Fokus in der Liste).
+// Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
+import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
+import { useEffect, useRef } from "react";
+import { Icon, type IconName } from "../icons.js";
+
+const KIND_ICON: Record<HomeItemKind, IconName> = {
+  approval: "perm", question: "ask", stale: "stop", running: "agent", due: "database", event: "calendar", finished: "agent", notification: "inbox",
+};
+
+export const KIND_LABEL: Record<HomeItemKind, string> = {
+  approval: "Approval", question: "Question", stale: "Stopped run", running: "Running", due: "Due", event: "Event", finished: "Finished", notification: "Notification",
+};
+
+export const rowID = (key: string) => "home-row-" + key.replace(/[^a-zA-Z0-9_-]/g, "_");
+
+interface Props {
+  list: List;
+  nowMs: number;
+  selected: string | undefined;
+  onSelect: (key: string) => void;
+  onOpen: (item: HomeItem) => void;
+}
+
+export function HomeList({ list, nowMs, selected, onSelect, onOpen }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Auswahl per Tastatur bleibt im Blick, ohne dass die Liste bei jedem Klick springt
+  useEffect(() => {
+    if (selected) ref.current?.querySelector(`#${CSS.escape(rowID(selected))}`)?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+  return (
+    <div ref={ref} className="home-list" role="listbox" data-list-keys="" data-arrow-nav="off" tabIndex={0} aria-label="Needs your attention" data-testid="home-list"
+      aria-activedescendant={selected ? rowID(selected) : undefined}>
+      {list.groups.map((g) => (
+        <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
+          <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
+            <span>{g.label}</span>
+            <span className="home-group-count">{g.items.length}</span>
+          </div>
+          {g.items.map((it) => {
+            const time = homeItemTime(it, nowMs);
+            return (
+              <div key={it.key} id={rowID(it.key)} role="option" aria-selected={it.key === selected} className="home-row" data-testid="home-row"
+                data-kind={it.kind} data-agent={it.agent ? "" : undefined} data-unseen={it.unseen ? "" : undefined} data-key={it.key}
+                onClick={() => onSelect(it.key)} onDoubleClick={() => onOpen(it)}>
+                <span className="home-row-icon" aria-hidden="true"><Icon name={KIND_ICON[it.kind]} size={16} /></span>
+                <span className="home-row-title" title={it.title}>{it.title}</span>
+                {it.context ? <span className="home-row-context t-desc">{it.context}</span> : null}
+                {time ? <span className="home-row-time t-meta">{time}</span> : null}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}

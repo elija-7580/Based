@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Verbindungen (Elija 11.12.2026: eine Seite für alles, was Based mit der Außenwelt verbindet): Kalender, Mail-Konten,
+// Werkzeuge für Agenten (MCP) und KI-Anbieter. Jeder Bereich meldet hier eine Quelle an und muss die Seite nicht
+// anfassen:
+//
+//   registerConnectionSource({ id: "mail", subscribe, getVersion, items, offers });
+//
+// `items()` sind die bestehenden Verbindungen, `offers()` das, was sich hinzufügen lässt. Die Seite
+// (ConnectionsScreen.tsx) zeichnet Liste, Suche, Zustand und die Dialoghülle; Formulare bringt die Quelle mit.
+import type { ComponentType } from "react";
+import type { IconName } from "../icons.js";
+
+/** Die drei Abschnitte der Seite. */
+export type ConnectionGroup = "accounts" | "tools" | "models";
+
+/**
+ * connected = läuft; paused = vom Nutzer angehalten; reconnect = war eingerichtet und geht nicht mehr (Token
+ * abgelaufen, Adresse falsch, Schlüssel fehlt); connecting = wird gerade aufgebaut; unavailable = geht auf diesem
+ * Gerät nicht (z. B. lokaler Befehl im Browser).
+ */
+export type ConnectionState = "connected" | "paused" | "reconnect" | "connecting" | "unavailable";
+
+export interface ConnectionAction {
+  id: string;
+  label: string;
+  run(): Promise<void> | void;
+  /** Lässt sich nicht zurücknehmen: die Seite fragt vorher nach. */
+  danger?: boolean;
+  /** Text der Rückfrage (nur mit `danger`). */
+  confirm?: string;
+}
+
+export interface ConnectionItem {
+  /** Eindeutig über alle Quellen (z. B. „calendar:<id>“). */
+  id: string;
+  group: ConnectionGroup;
+  name: string;
+  /** Zweite Zeile: wo die Verbindung hinführt („calendar.google.com“). Nie ein Geheimnis. */
+  detail?: string;
+  icon: IconName;
+  state: ConnectionState;
+  /** Genauer als der Zustand („2 tools“, „Not connected: 401“). */
+  stateText?: string;
+  actions: ConnectionAction[];
+  /** Inhalt des Dialogs „Edit …“ (z. B. neues Token); fehlt er, gibt es den Menüeintrag nicht. */
+  Edit?: ComponentType<{ onDone(message?: string): void }>;
+}
+
+export interface ConnectionOffer {
+  id: string;
+  group: ConnectionGroup;
+  name: string;
+  /** Ein Satz, wofür die Verbindung da ist. */
+  purpose: string;
+  icon: IconName;
+  /** Wonach man außer dem Namen sucht. */
+  keywords?: readonly string[];
+  /** Inhalt des Dialogs „Add …“. `onDone` schließt ihn und zeigt die Meldung, `onCancel` führt zur Auswahl zurück. */
+  Form: ComponentType<{ onDone(message?: string): void; onCancel(): void }>;
+}
+
+export interface ConnectionSource {
+  id: string;
+  subscribe(fn: () => void): () => void;
+  /** Ändert sich mit jedem neuen Stand (für useSyncExternalStore). */
+  getVersion(): number;
+  items(): ConnectionItem[];
+  offers(): ConnectionOffer[];
+  /** Beim Öffnen der Seite: Stand auffrischen (Kalender neu holen, Server prüfen). */
+  refresh?(): void;
+}
+
+const sources = new Map<string, ConnectionSource>();
+const listeners = new Set<() => void>();
+const unsubscribe = new Map<string, () => void>();
+let version = 0;
+
+const changed = () => {
+  version++;
+  for (const fn of listeners) fn();
+};
+
+/** Quelle anmelden (dieselbe ID ersetzt die alte); die Rückgabe meldet sie wieder ab. */
+export function registerConnectionSource(source: ConnectionSource): () => void {
+  unsubscribe.get(source.id)?.();
+  sources.set(source.id, source);
+  unsubscribe.set(source.id, source.subscribe(changed));
+  changed();
+  return () => {
+    if (sources.get(source.id) !== source) return;
+    unsubscribe.get(source.id)?.();
+    unsubscribe.delete(source.id);
+    sources.delete(source.id);
+    changed();
+  };
+}
+
+/** Alle Quellen als ein Abo: ändert sich eine, ändert sich die Version. */
+export const connectionSources = {
+  subscribe: (fn: () => void): (() => void) => {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  },
+  getVersion: (): number => version,
+  list: (): ConnectionSource[] => [...sources.values()],
+  items: (): ConnectionItem[] => [...sources.values()].flatMap((s) => safe(() => s.items())),
+  offers: (): ConnectionOffer[] => [...sources.values()].flatMap((s) => safe(() => s.offers())),
+  refresh: (): void => { for (const s of sources.values()) safe(() => { s.refresh?.(); return []; }); },
+};
+
+/** Eine kaputte Quelle nimmt die Seite nicht mit. */
+function safe<T>(f: () => T[]): T[] {
+  try {
+    return f();
+  } catch {
+    return [];
+  }
+}

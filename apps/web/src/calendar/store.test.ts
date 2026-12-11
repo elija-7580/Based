@@ -79,4 +79,27 @@ describe("CalendarStore", () => {
     expect(store.getState()).toMatchObject({ calendars: [], events: [] });
     expect(t.kept.size).toBe(0);
   });
+
+  it("hält ein Abo an: keine Termine, kein Abruf, die Adresse bleibt; Fortsetzen holt neu", async () => {
+    const url = "https://calendar.google.com/ical/secret/basic.ics";
+    const t = setup({ [url]: ics("Standup", 9) });
+    const store = t.make();
+    const info = await store.add({ url });
+    await store.setPaused(info.id, true);
+    expect(store.getState().calendars[0]).toMatchObject({ name: "Standup cal", paused: true });
+    expect(store.getState().events).toEqual([]);
+    expect(store.tools()).toBeUndefined();
+    const asked = t.asked.length;
+    await store.refresh(true);
+    expect(t.asked.length).toBe(asked);
+    // Ein neuer Start kennt den Zustand noch.
+    const again = t.make();
+    await again.refresh(true);
+    expect(again.getState().calendars[0]?.paused).toBe(true);
+    expect(t.asked.length).toBe(asked);
+    await again.setPaused(info.id, false);
+    expect(again.getState().calendars[0]?.paused).toBeUndefined();
+    expect(again.getState().events.map((e) => e.title)).toEqual(["Standup"]);
+    expect(t.kept.get("calendars")).not.toContain("paused");
+  });
 });
