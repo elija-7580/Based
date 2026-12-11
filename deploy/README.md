@@ -21,7 +21,13 @@ curl https://based.example.com/health      # {"ok":true,"impl":"ts",…}
 - `based` runs as user `node`, read-only file system except `/data` and `/tmp`, no extra capabilities, health check on
   `/health`.
 - `backup` writes a daily `sqlite3 .backup` of the workspace and the real-time text state into the `based-backup` volume
-  (7 days, `backup.sh`) and copies files and images next to them.
+  (7 days, `backup.sh`) and copies files and images next to them. With `BASED_BACKUP_AGE_RECIPIENT` (an
+  [age](https://age-encryption.org) public key) each day becomes one encrypted `based-<day>.tar.age` (workspace,
+  real-time text, mail, calendar and their key files) and every file one `based.assets.age/<name>.age`. The server
+  only holds the public key, so neither the server nor the backup volume can read them. Plain text exists only in RAM
+  (`tmpfs /work`) while a backup is written. Restore: `age -d -i based-backup-key.txt based-<day>.tar.age | tar -x`.
+  Older unencrypted backups are not deleted for you: remove `based.assets/` and `*.sqlite` from the `based-backup`
+  volume once you have restored one encrypted backup as a test.
 - `caddy` obtains the TLS certificate automatically and forwards WebSockets (`/collab`). Point the DNS A record at the
   VPS first.
 
