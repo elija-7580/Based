@@ -360,7 +360,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
           <button type="button" className={"twisty" + (row.collapsed ? "" : " open")} aria-label={row.collapsed ? "Expand" : "Collapse"} tabIndex={-1} onClick={(e) => { e.stopPropagation(); toggleSection(row.id); }}>
             <Icon name="right" size={14} />
           </button>
-          <span className="tree-icon" aria-hidden="true">{row.icon ?? <Icon name="teamspace" size={16} />}</span>
+          <span className="tree-icon" aria-hidden="true"><IconView icon={row.icon} fallback={<Icon name="teamspace" size={16} />} /></span>
           <span className="tree-title">{row.name}</span>
           <span className="tree-actions" onClick={(e) => e.stopPropagation()}>
             <DropdownMenu

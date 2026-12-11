@@ -976,3 +976,28 @@ test("⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Tref
   await page.getByRole("combobox").or(page.getByRole("searchbox")).first().fill("plan quarterly zeppelin flights");
   await expect(list.getByText(/Hand to the main agent: plan quarterly zeppelin flights/)).toBeVisible();
 });
+
+// 11.12.2026 (Elijás Library, 20.424 Einträge): Phosphor-Icons standen als Text „phosphor:gear-fine:gray“ über der
+// Checkbox, und die Anzahl las sich „20 , 424 items“ (Tabellenziffern tauschen auch das Komma).
+test("Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#chat");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  const out = await page.evaluate(async () => {
+    const g = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } }; __basedChat: { controller: { o: { backend: { chatTool(n: string, i: unknown): Promise<{ text: string }> } } } } };
+    const id = await g.__based.client.command({ op: "createPage", title: "Second Brain" });
+    const r = await g.__basedChat.controller.o.backend.chatTool("update_page", { id, icon: "phosphor:gear-fine:gray" });
+    await g.__based.client.command({ op: "seed", count: 1000 });
+    return r.text;
+  });
+  expect(out).not.toMatch(/unknown|error/i);
+  await page.goto("/#library");
+  await expect(page.getByTestId("library-count")).toContainText(/1,0\d\d items/);
+  await expect(page.getByTestId("library-count")).toHaveCSS("font-variant-numeric", "normal");
+  await page.getByRole("searchbox").first().fill("Second Brain");
+  const row = page.getByRole("listitem").filter({ hasText: "Second Brain" }).first();
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText("phosphor:");
+  await expect(row.locator(".bx-phosphor-wrap")).toHaveCount(1);
+});
