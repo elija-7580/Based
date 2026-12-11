@@ -14,6 +14,7 @@ import { createMcpServer, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory } from "@based/brain";
+import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { TerminalSockets } from "./terminal-ws.js";
 import { OwnerDevices } from "./devices.js";
@@ -53,6 +54,8 @@ export interface AppOptions extends SyncServiceOptions {
   coding?: CodingSessions | undefined;
   /** Long-Poll-Grenze für /coding in ms (Tests kürzer). */
   codingLongPollMs?: number;
+  /** Kalender-Abos holen (Tests: eigene Namensauflösung und http). */
+  calendar?: { lookup?: import("node:net").LookupFunction; allowHttp?: boolean };
   /** Rechner der Agenten (CLI-Verlauf, Setup-Doctor); ohne: diese Routen fehlen. */
   codingHost?: CodingHost | undefined;
   /** BSD-274: Ordner für automatische Backups (stündlich bei Änderungen, beim Beenden); ohne: keine. */
@@ -294,6 +297,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
+  registerCalendarRoutes(router, opts.calendar);
   void brain.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
 

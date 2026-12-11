@@ -9,6 +9,7 @@ import { brainSettings } from "../brain/settings.js";
 import { installBrain } from "../brain/setup.js";
 import { aiEnabled } from "../shell/ai.js";
 import { ChatController } from "./controller.js";
+import { calendarStore } from "../calendar/store.js";
 import { mcpRuntime } from "./mcp.js";
 import { openChatPanel } from "./panel.js";
 
@@ -89,12 +90,13 @@ export function chatController(client: StoreClient): ChatController {
     shared.hooks = {
       ...brain,
       prepare: async (text, ctx) => {
-        await mcp.ready();
+        await Promise.all([mcp.ready(), calendarStore().load()]);
         return brain.prepare?.(text, ctx);
       },
       tools: () => {
-        const a = brain.tools?.(), b = mcp.tools();
-        return a && b ? combineToolHosts(a, b) : (a ?? b);
+        // Kalender (calendar/store.ts): `calendar_events`, sobald einer verbunden ist.
+        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools()].filter((h) => h !== undefined);
+        return hosts.length > 1 ? combineToolHosts(...hosts) : hosts[0];
       },
     };
     let last: string | undefined;

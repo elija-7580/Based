@@ -14,6 +14,7 @@ import { SYNC_LABEL } from "../components/Sidebar.js";
 import { dismissedCards, reducedMotion, useDismissed, useNow } from "../home/hooks.js";
 import { MOTION } from "../shell/motion.js";
 import { MorningBrief } from "../home/MorningBrief.js";
+import { Agenda } from "../calendar/Agenda.js";
 import { TaskCard } from "../home/TaskCard.js";
 import { ARC_EMPTY_MIN_WIDTH, SIZES, TimeArc } from "../home/TimeArc.js";
 import "../home/home.css";
@@ -252,6 +253,7 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
         </section>
 
         <MorningBrief brief={brief} capped={briefDue.capped} onOpenPage={onOpenPage} />
+        <Agenda />
 
         <header className="home-head">
           <BasedSwitcher label="Time frame" value={frame} onChange={(v) => {

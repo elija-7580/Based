@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Kalender-Abos (iCalendar, RFC 5545) lesen: Google („Secret address in iCal format“), iCloud (öffentlicher
+// Kalender-Link) und jeder andere Dienst, der eine .ics-Adresse hergibt. Reine Funktionen ohne Netz: Text hinein,
+// Termine eines Zeitfensters heraus. Wiederholungen (RRULE: täglich, wöchentlich, monatlich, jährlich mit INTERVAL,
+// COUNT, UNTIL, BYDAY, BYMONTHDAY), Ausnahmen (EXDATE), verschobene Einzeltermine (RECURRENCE-ID) und Zeitzonen
+// (TZID, UTC, „floating“, ganztägig) werden aufgelöst. Was die Regel nicht kennt (BYSETPOS, stündlich …), zeigt nur
+// den ersten Termin – lieber einer zu wenig als falsche.
+
+export interface CalendarEvent {
+  /** UID des Termins, bei Wiederholungen mit dem Beginn dahinter (eindeutig je Vorkommen). */
+  id: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  allDay: boolean;
+  location?: string;
+  /** Name des Kalenders, aus dem der Termin kommt (setzt der Aufrufer). */
+  calendar?: string;
+}
+
+export interface ICSWindow {
+  fromMs: number;
+  toMs: number;
+  /** IANA-Zeitzone des Betrachters: für ganztägige und „floating“-Zeiten. Standard: die des Geräts. */
+  zone?: string;
+}
+
+/** Obergrenzen: ein Abo darf die App nicht aufhalten. */
+export const ICS_MAX_EVENTS = 5000;
+export const ICS_MAX_OCCURRENCES = 2000;
+const MAX_STEPS = 20000;
+
+interface Prop { name: string; params: Record<string, string>; value: string }
+/** Zeit „an der Wand“: als wäre sie UTC gerechnet, dazu woher sie stammt. */
+interface Wall { wall: number; zone: "utc" | "float" | string; date: boolean }
+interface Raw {
+  uid: string;
+  title: string;
+  location?: string;
+  start: Wall;
+  durationMs: number;
+  rrule?: Record<string, string>;
+  exdates: number[];
+  recurrenceID?: number;
+  cancelled: boolean;
+}
+
+const DAY = 86_400_000;
+const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+function unfold(text: string): string[] {
+  return text.replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").split("\n");
+}
+
+function parseLine(line: string): Prop | undefined {
+  // Name und Parameter bis zum ersten Doppelpunkt außerhalb von Anführungszeichen.
+  let quoted = false, colon = -1;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') quoted = !quoted;
+    else if (c === ":" && !quoted) { colon = i; break; }
+  }
+  if (colon <= 0) return undefined;
+  const head = line.slice(0, colon).split(/;(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+  const params: Record<string, string> = {};
+  for (const p of head.slice(1)) {
+    const eq = p.indexOf("=");
+    if (eq > 0) params[p.slice(0, eq).toUpperCase()] = p.slice(eq + 1).replace(/^"|"$/g, "");
+  }
+  return { name: head[0]!.toUpperCase(), params, value: line.slice(colon + 1) };
+}
+
+const unescapeText = (s: string) => s.replace(/\\([nN,;\\])/g, (_, c: string) => (c === "n" || c === "N" ? " " : c)).trim();
+
+function parseTime(value: string, params: Record<string, string>): Wall | undefined {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(value.trim());
+  if (!m) return undefined;
+  const [, y, mo, d, h, mi, s, z] = m;
+  const date = h === undefined;
+  const wall = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h ?? 0), Number(mi ?? 0), Number(s ?? 0));
+  if (Number.isNaN(wall)) return undefined;
+  if (date) return { wall, zone: "float", date: true };
+  if (z) return { wall, zone: "utc", date: false };
+  const tz = params.TZID;
+  return { wall, zone: tz && zoneKnown(tz) ? tz : "float", date: false };
+}
+
+function parseDuration(value: string): number | undefined {
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(value.trim());
+  if (!m) return undefined;
+  const ms = (Number(m[2] ?? 0) * 7 + Number(m[3] ?? 0)) * DAY + Number(m[4] ?? 0) * 3_600_000 + Number(m[5] ?? 0) * 60_000 + Number(m[6] ?? 0) * 1000;
+  return m[1] === "-" ? 0 : ms;
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat | null>();
+function formatter(zone: string): Intl.DateTimeFormat | null {
+  let f = formatters.get(zone);
+  if (f === undefined) {
+    try {
+      f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+    } catch {
+      f = null; // unbekannter Name (z. B. „W. Europe Standard Time“)
+    }
+    formatters.set(zone, f);
+  }
+  return f;
+}
+const zoneKnown = (zone: string) => formatter(zone) !== null;
+
+/** Die Wandzeit der Zone zu einem Zeitpunkt, als UTC-Zahl gerechnet. */
+export function wallAt(ms: number, zone: string): number {
+  const f = formatter(zone);
+  if (!f) return ms;
+  const p: Record<string, number> = {};
+  for (const part of f.formatToParts(new Date(ms))) if (part.type !== "literal") p[part.type] = Number(part.value);
+  return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour! % 24, p.minute!, p.second!);
+}
+
+/** Wandzeit einer Zone → Zeitpunkt. Zeiten in der Lücke der Zeitumstellung rutschen eine Stunde nach hinten. */
+export function fromWall(wall: number, zone: string): number {
+  let guess = wall - (wallAt(wall, zone) - wall);
+  guess = wall - (wallAt(guess, zone) - guess);
+  return guess;
+}
+
+const deviceZone = (): string => {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+};
+
+const toReal = (w: Wall, viewer: string, wall = w.wall): number => (w.zone === "utc" ? wall : fromWall(wall, w.zone === "float" ? viewer : w.zone));
+
+function parseRule(value: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of value.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq > 0) out[part.slice(0, eq).toUpperCase()] = part.slice(eq + 1).toUpperCase();
+  }
+  return out;
+}
+
+/** Alle VEVENT-Blöcke lesen (ohne sie aufzulösen). */
+function parseEvents(text: string): Raw[] {
+  const out: Raw[] = [];
+  let cur: Prop[] | undefined;
+  let depth = 0; // VALARM u. Ä. innerhalb eines Termins überspringen
+  for (const line of unfold(text)) {
+    if (!line) continue;
+    const p = parseLine(line);
+    if (!p) continue;
+    if (p.name === "BEGIN") {
+      if (p.value.toUpperCase() === "VEVENT" && !cur) { cur = []; depth = 0; }
+      else if (cur) depth++;
+      continue;
+    }
+    if (p.name === "END") {
+      if (cur && depth > 0) { depth--; continue; }
+      if (cur && p.value.toUpperCase() === "VEVENT") {
+        const raw = toRaw(cur);
+        if (raw) out.push(raw);
+        cur = undefined;
+        if (out.length >= ICS_MAX_EVENTS) break;
+      }
+      continue;
+    }
+    if (cur && depth === 0) cur.push(p);
+  }
+  return out;
+}
+
+function toRaw(props: Prop[]): Raw | undefined {
+  const get = (name: string) => props.find((p) => p.name === name);
+  const dtstart = get("DTSTART");
+  const start = dtstart && parseTime(dtstart.value, dtstart.params);
+  if (!start) return undefined;
+  const dtend = get("DTEND");
+  const end = dtend && parseTime(dtend.value, dtend.params);
+  const dur = get("DURATION");
+  let durationMs = start.date ? DAY : 0;
+  if (end) {
+    // Gleiche Zone wie der Beginn angenommen (üblich); sonst über echte Zeitpunkte rechnen.
+    durationMs = end.zone === start.zone ? end.wall - start.wall : toReal(end, deviceZone()) - toReal(start, deviceZone());
+  } else if (dur) durationMs = parseDuration(dur.value) ?? durationMs;
+  if (!(durationMs >= 0)) durationMs = 0;
+  const exdates: number[] = [];
+  for (const p of props) {
+    if (p.name !== "EXDATE") continue;
+    for (const v of p.value.split(",")) {
+      const t = parseTime(v, p.params);
+      if (t) exdates.push(t.wall);
+    }
+  }
+  const rid = get("RECURRENCE-ID");
+  const ridTime = rid && parseTime(rid.value, rid.params);
+  const rrule = get("RRULE");
+  const location = unescapeText(get("LOCATION")?.value ?? "");
+  return {
+    uid: get("UID")?.value.trim() || `${dtstart.value}:${get("SUMMARY")?.value ?? ""}`,
+    title: unescapeText(get("SUMMARY")?.value ?? "") || "Untitled event",
+    ...(location ? { location } : {}),
+    start,
+    durationMs,
+    ...(rrule ? { rrule: parseRule(rrule.value) } : {}),
+    exdates,
+    ...(ridTime ? { recurrenceID: ridTime.wall } : {}),
+    cancelled: get("STATUS")?.value.trim().toUpperCase() === "CANCELLED",
+  };
+}
+
+const utcParts = (wall: number) => {
+  const d = new Date(wall);
+  return { y: d.getUTCFullYear(), mo: d.getUTCMonth(), d: d.getUTCDate(), dow: d.getUTCDay(), time: wall - Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) };
+};
+const daysIn = (y: number, mo: number) => new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+
+/** Die Tage eines Monats, die `BYDAY` mit Ordnungszahl meint (z. B. 2TU, -1FR) oder alle dieses Wochentags. */
+function monthDays(y: number, mo: number, byday: string[]): number[] {
+  const n = daysIn(y, mo);
+  const out = new Set<number>();
+  for (const item of byday) {
+    const m = /^([+-]?\d+)?([A-Z]{2})$/.exec(item);
+    if (!m) continue;
+    const dow = WEEKDAYS.indexOf(m[2]!);
+    if (dow < 0) continue;
+    const days: number[] = [];
+    for (let d = 1; d <= n; d++) if (new Date(Date.UTC(y, mo, d)).getUTCDay() === dow) days.push(d);
+    if (!m[1]) days.forEach((d) => out.add(d));
+    else {
+      const ord = Number(m[1]);
+      const pick = ord > 0 ? days[ord - 1] : days[days.length + ord];
+      if (pick) out.add(pick);
+    }
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * Wandzeiten aller Vorkommen bis `untilWall` (aufsteigend). Ohne Regel oder mit einer, die wir nicht kennen: nur
+ * der Beginn.
+ */
+function occurrences(e: Raw, untilWall: number): number[] {
+  const r = e.rrule;
+  const first = e.start.wall;
+  if (!r) return [first];
+  const freq = r.FREQ;
+  if (!["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(freq ?? "") || r.BYSETPOS || r.BYWEEKNO || r.BYYEARDAY || r.BYHOUR || r.BYMINUTE) return [first];
+  if (freq === "YEARLY" && (r.BYDAY || r.BYMONTHDAY || (r.BYMONTH && r.BYMONTH.includes(",")))) return [first];
+  const interval = Math.max(1, Number(r.INTERVAL ?? 1) || 1);
+  const count = r.COUNT ? Number(r.COUNT) : Infinity;
+  let until = untilWall;
+  if (r.UNTIL) {
+    const u = parseTime(r.UNTIL, {});
+    // UNTIL steht meist in UTC, der Beginn in einer Zone: einen Tag Spielraum, damit der letzte Termin nicht fehlt.
+    if (u) until = Math.min(until, u.date ? u.wall + DAY - 1 : u.wall + (u.zone === "utc" && e.start.zone !== "utc" ? DAY : 0));
+  }
+  const s = utcParts(first);
+  const byday = r.BYDAY ? r.BYDAY.split(",") : [];
+  const out: number[] = [];
+  const push = (wall: number): boolean => {
+    if (wall < first) return true;
+    if (wall > until || out.length >= count) return false;
+    out.push(wall);
+    return out.length < count;
+  };
+  let steps = 0;
+  if (freq === "DAILY") {
+    const days = byday.map((d) => WEEKDAYS.indexOf(d)).filter((d) => d >= 0);
+    for (let w = first; steps++ < MAX_STEPS; w += interval * DAY) {
+      if (days.length && !days.includes(new Date(w).getUTCDay())) { if (w > until) break; continue; }
+      if (!push(w)) break;
+    }
+  } else if (freq === "WEEKLY") {
+    const wkst = Math.max(0, WEEKDAYS.indexOf(r.WKST ?? "MO"));
+    const days = (byday.length ? byday.map((d) => WEEKDAYS.indexOf(d.slice(-2))).filter((d) => d >= 0) : [s.dow]).sort((a, b) => ((a - wkst + 7) % 7) - ((b - wkst + 7) % 7));
+    const weekStart = first - s.time - ((s.dow - wkst + 7) % 7) * DAY;
+    outer: for (let w = weekStart; steps++ < MAX_STEPS; w += interval * 7 * DAY) {
+      for (const d of days) if (!push(w + ((d - wkst + 7) % 7) * DAY + s.time)) break outer;
+    }
+  } else if (freq === "MONTHLY") {
+    const bymonthday = r.BYMONTHDAY ? r.BYMONTHDAY.split(",").map(Number).filter((n) => Number.isInteger(n) && n !== 0) : [];
+    outer: for (let i = 0; steps++ < MAX_STEPS; i += interval) {
+      const y = s.y + Math.floor((s.mo + i) / 12), mo = (s.mo + i) % 12;
+      const n = daysIn(y, mo);
+      const days = byday.length ? monthDays(y, mo, byday) : bymonthday.length ? bymonthday.map((d) => (d > 0 ? d : n + 1 + d)).filter((d) => d >= 1 && d <= n).sort((a, b) => a - b) : s.d <= n ? [s.d] : [];
+      if (Date.UTC(y, mo, 1) > until) break;
+      for (const d of days) if (!push(Date.UTC(y, mo, d) + s.time)) break outer;
+    }
+  } else {
+    const mo = r.BYMONTH ? Number(r.BYMONTH) - 1 : s.mo;
+    for (let y = s.y; steps++ < MAX_STEPS; y += interval) {
+      if (s.d > daysIn(y, mo)) { if (Date.UTC(y, mo, 1) > until) break; continue; } // 29. Februar
+      if (!push(Date.UTC(y, mo, s.d) + s.time)) break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Die Termine eines Abos, die das Fenster berühren, nach Beginn sortiert. Abgesagte fehlen; ein verschobener
+ * Einzeltermin ersetzt sein Vorkommen in der Reihe.
+ */
+export function eventsInWindow(text: string, window: ICSWindow): CalendarEvent[] {
+  const viewer = window.zone && zoneKnown(window.zone) ? window.zone : deviceZone();
+  const raws = parseEvents(text);
+  // Verschobene oder abgesagte Einzeltermine je UID: deren ursprüngliche Zeit fällt aus der Reihe.
+  const moved = new Map<string, Set<number>>();
+  for (const e of raws) {
+    if (e.recurrenceID === undefined) continue;
+    let set = moved.get(e.uid);
+    if (!set) moved.set(e.uid, (set = new Set()));
+    set.add(e.recurrenceID);
+  }
+  const out: CalendarEvent[] = [];
+  // Wandzeit und echte Zeit liegen höchstens gut einen Tag auseinander: so weit über das Fenster hinaus rechnen.
+  const untilWall = window.toMs + 2 * DAY;
+  for (const e of raws) {
+    if (e.cancelled) continue;
+    const walls = e.recurrenceID !== undefined ? [e.start.wall] : occurrences(e, untilWall);
+    const skip = e.recurrenceID === undefined ? moved.get(e.uid) : undefined;
+    const ex = e.exdates.length ? new Set(e.exdates) : undefined;
+    const repeats = Boolean(e.rrule) || e.recurrenceID !== undefined;
+    for (const wall of walls) {
+      if (wall + e.durationMs < window.fromMs - 2 * DAY || wall > untilWall) continue;
+      if (skip?.has(wall) || ex?.has(wall)) continue;
+      const startMs = toReal(e.start, viewer, wall);
+      // Ganztägig und „floating“ behalten ihre Dauer an der Wand (ein Tag bleibt ein Tag, auch bei Zeitumstellung).
+      const endMs = e.start.date ? toReal(e.start, viewer, wall + e.durationMs) : startMs + e.durationMs;
+      if (endMs < window.fromMs || startMs >= window.toMs) continue;
+      // Ein Termin, der genau am Fensterbeginn endet, gehört nicht mehr dazu (ganztägig von gestern).
+      if (endMs === window.fromMs && endMs > startMs) continue;
+      out.push({ id: repeats ? `${e.uid}@${startMs}` : e.uid, title: e.title, startMs, endMs, allDay: e.start.date, ...(e.location ? { location: e.location } : {}) });
+      if (out.length >= ICS_MAX_OCCURRENCES) break;
+    }
+    if (out.length >= ICS_MAX_OCCURRENCES) break;
+  }
+  return out.sort((a, b) => a.startMs - b.startMs || Number(b.allDay) - Number(a.allDay) || a.title.localeCompare(b.title));
+}
+
+/** Sieht der Text nach einem Kalender aus? (Für die Meldung „That link is not a calendar“.) */
+export const looksLikeICS = (text: string): boolean => /^\s*BEGIN:VCALENDAR/i.test(text);
+
+/** Name des Kalenders, wie ihn der Dienst nennt (X-WR-CALNAME), falls vorhanden. */
+export function calendarName(text: string): string | undefined {
+  const m = /^X-WR-CALNAME[^:\n]*:(.+)$/im.exec(text.slice(0, 4000).replace(/\r/g, ""));
+  const name = m ? unescapeText(m[1]!) : "";
+  return name ? name.slice(0, 80) : undefined;
+}
+
+/**
+ * Eine Abo-Adresse prüfen und vereinheitlichen: `webcal://` wird `https://`, nur https, ohne Zugangsdaten in der
+ * Adresse. Gibt die Adresse oder den Grund zurück, warum sie nicht geht.
+ */
+export function normalizeCalendarURL(input: string): { url: string } | { problem: string } {
+  const raw = input.trim().replace(/^webcals?:\/\//i, "https://");
+  let u: URL;
+  try { u = new URL(raw); } catch { return { problem: "That is not a link. Paste the calendar's address (it starts with https:// or webcal://)." }; }
+  if (u.protocol !== "https:") return { problem: "Calendar links must start with https:// or webcal://." };
+  if (u.username || u.password) return { problem: "Links with a user name or password are not supported." };
+  return { url: u.href };
+}

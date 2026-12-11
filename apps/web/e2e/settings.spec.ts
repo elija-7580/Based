@@ -16,10 +16,10 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Settings pages
 /** Zeile der Navigation (Astryx setzt aria-current und den „Not yet“-Hinweis an das Listenelement, nicht an den Button). */
 const navRow = (page: Page, name: string) => nav(page).getByRole("listitem").filter({ has: page.getByRole("button", { name, exact: true }) });
 
-test("Navigation: 15 Seiten in App, Workspace und System, Auswahl steht in der Adresse und übersteht das Neuladen", { tag: "@smoke" }, async ({ page }) => {
+test("Navigation: 16 Seiten in App, Workspace und System, Auswahl steht in der Adresse und übersteht das Neuladen", { tag: "@smoke" }, async ({ page }) => {
   await open(page);
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
-  await expect(nav(page).getByRole("listitem").getByRole("button")).toHaveCount(15);
+  await expect(nav(page).getByRole("listitem").getByRole("button")).toHaveCount(16);
   for (const group of ["App", "Workspace", "System"]) await expect(nav(page).getByText(group, { exact: true })).toBeVisible();
 
   await nav(page).getByRole("button", { name: "Sync & server" }).click();
@@ -41,7 +41,7 @@ test("Unfertige Seiten fehlen in der Liste und in der Suche; ein alter Link öff
   await open(page, "prefs-people");
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
   await expect(nav(page).getByText("Not yet")).toHaveCount(0);
-  for (const hidden of ["Notifications", "Connected accounts", "People", "Teamspaces", "Security"]) await expect(nav(page).getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
+  for (const hidden of ["Notifications", "People", "Teamspaces", "Security"]) await expect(nav(page).getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search settings" }).fill("teamspaces");
   await expect(page.getByTestId("settings-no-results")).toBeVisible();
@@ -223,7 +223,7 @@ for (const theme of ["light", "dark"] as const) {
       await open(page);
       await expect(nav(page).getByText("Not yet")).toHaveCount(0);
       const rows = nav(page).getByRole("listitem").getByRole("button");
-      await expect(rows).toHaveCount(15);
+      await expect(rows).toHaveCount(16);
       for (const b of await rows.all()) expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "Eintrag nicht abgeschnitten").toBe(true);
       if (h >= 820) await expect(rows.last()).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "kein waagrechter Rollbalken").toBe(true);
