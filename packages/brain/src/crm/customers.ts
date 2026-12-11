@@ -25,6 +25,10 @@ import {
   companyNameFromDomain, domainOfEmail, isCompanyDomain, isPersonalDomain, isRoleAddress, normalizeEmail, parseDomains, personNameFromEmail,
 } from "./domains.js";
 
+import { RHYTHMS } from "./types.js";
+
+export { RHYTHMS };
+
 // MARK: feste IDs
 
 export const CRM_BLOCK_ID = "00000000-0000-4000-8000-000000C12000";
@@ -206,12 +210,6 @@ export function view(store: WorkspaceStore, id: string, databaseID: string, bloc
   const t = store.now();
   return { id, databaseID, blockID, name, type, sortKey, createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP } };
 }
-
-/** In Kontakt bleiben: feste Options-IDs (zwei Geräte legen dieselbe Spalte an), Abstand in Tagen. */
-export const RHYTHMS: readonly { id: string; name: string; days: number }[] = [
-  { id: "crmEveryWeek", name: "Every week", days: 7 }, { id: "crmEveryMonth", name: "Every month", days: 30 }, { id: "crmEveryQuarter", name: "Every 3 months", days: 91 },
-  { id: "crmEveryHalfYear", name: "Every 6 months", days: 182 }, { id: "crmEveryYear", name: "Every year", days: 365 },
-];
 
 /**
  * Spalten mit festen IDs nachtragen, die einer Datenbank noch fehlen – eine Transaktion, kein Undo-Schritt. Nur vor

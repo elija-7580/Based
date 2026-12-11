@@ -6,7 +6,8 @@ import { BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/ast
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { routeToHash, type Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import type { AddEntryResult, CompanyItem, Created, CustomersOverview, PersonItem, PipelineInfo, Tracks } from "../worker/customers.js";
+import { RELATION_CHOICES } from "@based/brain/crm/types";
+import type { AddEntryResult, CompanyItem, Created, CustomersOverview, LinkResult, PersonItem, PipelineInfo, Tracks } from "../worker/customers.js";
 import { normalizeDomain, normalizeEmail } from "./domains.js";
 import { initial } from "./model.js";
 
@@ -199,6 +200,58 @@ export function AddEntryDialog({ client, onClose, onDone, pipeline, data }: Dial
         <BasedField label={company ? "Company" : "Contact"} value={text} onChange={setText} placeholder={company ? "Name or domain, like acme.com" : "Name or address, like jane@acme.com"} autoFocus onEnter={() => void save()} />
         {pipeline.stages.length ? <BasedPicker label="Stage" options={pipeline.stages.map((s) => ({ id: s.id, label: s.name }))} value={stage} onChange={setStage} /> : null}
         {plan ? <p className="t-desc" data-testid="customers-entry-plan">{plan}</p> : null}
+        {error ? <p className="t-desc" role="alert">{error}</p> : null}
+      </div>
+    </BasedDialog>
+  );
+}
+
+/**
+ * „Add relationship“: wie diese Person mit einer anderen verbunden ist. Man tippt Name oder Adresse; eine bekannte
+ * Person wird genommen, eine unbekannte angelegt. Darunter steht der Satz, der gespeichert wird.
+ */
+export function AddRelationDialog({ client, onClose, onDone, person, people }: DialogProps & { onDone: (text: string) => void; person: { id: string; name: string }; people: readonly PersonItem[] }) {
+  const [text, setText] = useState("");
+  const [type, setType] = useState(RELATION_CHOICES[0]!.id);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const q = text.trim();
+  const match = useMemo(() => {
+    const low = q.toLowerCase(), email = normalizeEmail(low);
+    return low ? people.find((p) => !p.archived && p.id !== person.id && (p.name.toLowerCase() === low || (email !== undefined && p.email === email))) : undefined;
+  }, [q, people, person.id]);
+  const self = q !== "" && !match && people.some((p) => p.id === person.id && p.name.toLowerCase() === q.toLowerCase());
+  const label = RELATION_CHOICES.find((c) => c.id === type)?.label ?? "";
+  const plan = !q || self ? "" : `${person.name}: ${label.toLowerCase()} ${match ? personLabel(match) : q}.${match ? "" : " This person isn't in Customers yet and will be added."}`;
+  const save = async () => {
+    if (!q || busy || self) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const email = normalizeEmail(q);
+      const toID = match?.id ?? (await client.customers<Created>({ op: "createContact", ...(email ? { email } : { name: q }) })).id;
+      const r = await client.customers<LinkResult>({ op: "link", fromID: person.id, toID, type, ...(note.trim() ? { note } : {}) });
+      if ("error" in r) {
+        setError(r.error === "same" ? "Pick another person." : "This person is gone. Close and try again.");
+        setBusy(false);
+        return;
+      }
+      onDone(r.existed ? "This relationship was already there" : "Relationship added");
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <BasedDialog open onClose={onClose} title="Add relationship" subtitle={person.name} form busy={busy} testID="customers-add-relation"
+      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Add relationship" variant="primary" busy={busy} disabled={!q || self} onClick={() => void save()} /></>}>
+      <div className="cust-form">
+        <BasedPicker label="Relationship" options={RELATION_CHOICES.map((c) => ({ id: c.id, label: c.label }))} value={type} onChange={setType} testID="customers-relation-type" />
+        <BasedField label="Person" value={text} onChange={setText} placeholder="Name or address, like omar@acme.com" autoFocus onEnter={() => void save()}
+          {...(self ? { error: "A person can't be related to themselves." } : {})} />
+        <BasedField label="Note" value={note} onChange={setNote} placeholder="Optional, like how they met" onEnter={() => void save()} />
+        {plan ? <p className="t-desc" data-testid="customers-relation-plan">{plan}</p> : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
       </div>
     </BasedDialog>

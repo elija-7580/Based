@@ -18,7 +18,8 @@
     "./localmodels": "./src/localmodels/index.ts",
     "./tools": "./src/tools.ts",
     "./crm": "./src/crm/index.ts",
-    "./crm/domains": "./src/crm/domains.ts"
+    "./crm/domains": "./src/crm/domains.ts",
+    "./crm/types": "./src/crm/types.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

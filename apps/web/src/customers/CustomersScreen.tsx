@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Bereich „Customers“ (Elija 11.12.2026, Aufbau nach Vorbild Macro): Firmen, Personen und Pipelines. Die Daten sind
-// gewöhnliche Datenbanken (worker/customers.ts); hier stehen die Listen mit Suche, Filter und Sortierung, und je
-// Pipeline das Board der Datenbank-Ansicht.
+// gewöhnliche Datenbanken (worker/customers.ts); hier stehen die Listen mit Suche, Filter und Sortierung, je
+// Pipeline das Board der Datenbank-Ansicht und „Sales“: Prognose je Pipeline, Deals, die einen Schritt brauchen, und
+// Personen, bei denen es Zeit für einen Kontakt ist – alles gerechnet, nichts davon gespeichert.
 import type { WorkspaceStore } from "@based/core";
 import { BasedButton, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -12,14 +13,14 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
-import type { CompanyItem, ImportResult, PersonItem, PipelineInfo } from "../worker/customers.js";
+import type { CompanyItem, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
-import { DEFAULT_SORT, countLabel, filterCompanies, filterPeople, fullDate, parseView, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
+import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import "./customers.css";
 
-const LISTS: readonly { id: ListName; label: string }[] = [{ id: "companies", label: "Companies" }, { id: "people", label: "People" }, { id: "pipelines", label: "Pipelines" }];
+const LISTS: readonly { id: ListName; label: string }[] = [{ id: "companies", label: "Companies" }, { id: "people", label: "People" }, { id: "pipelines", label: "Pipelines" }, { id: "sales", label: "Sales" }];
 const VISIBILITY = [{ id: "visible", label: "Visible" }, { id: "archived", label: "Archived" }] as const;
 /** So viele Zeilen stehen sofort da; „Show more“ holt die nächsten (1 000+ Firmen bleiben flüssig). */
 const PAGE = 400;
@@ -65,6 +66,102 @@ function PipelineBoard({ client, pipeline, onOpenPage }: { client: StoreClient; 
   return <View store={store} blockID={pipeline.blockID} databaseID={pipeline.id} readOnly={store.isReadOnly} onOpenPage={onOpenPage} />;
 }
 
+const dealNeeds = (d: DealItem, now: number): string =>
+  d.attention === "overdue" && d.nextMs !== undefined ? dueLabel(d.nextMs, now).replace(/^due today$/, "Due today").replace(/^(\d+ days? overdue)$/, "$1") : d.attention === "close" ? "Close date passed" : "No next step";
+
+/** „Sales“: Zahlen je Pipeline, dann was als Nächstes dran ist. */
+function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount }: { client: StoreClient; state: ShellState; now: number; onNavigate: (r: Route) => void; onNewPipeline: () => void; onCount: (n: number | undefined) => void }) {
+  const [data, setData] = useState<SalesOverview>();
+  useEffect(() => {
+    if (!state.ready) return;
+    let live = true;
+    client.customers<SalesOverview>({ op: "sales" }).then((d) => { if (live) { setData(d); onCount(d.attentionTotal + d.reconnects.length); } }, () => { if (live) setData({ pipelines: [], attention: [], attentionTotal: 0, reconnects: [] }); });
+    return () => { live = false; };
+  }, [client, state.ready, state.titles, onCount]);
+  useEffect(() => () => onCount(undefined), [onCount]);
+  if (!data) return <p className="t-desc" aria-busy="true">Loading…</p>;
+  if (!data.pipelines.length && !data.reconnects.length) return (
+    <div className="cust-empty" data-testid="customers-empty">
+      <p className="t-desc">Nothing to follow up yet. Sales adds up your pipelines (open value and forecast by stage), lists deals whose next step is due, and people you want to stay in touch with.</p>
+      <BasedButton label="New pipeline" onClick={onNewPipeline} />
+    </div>
+  );
+  return (
+    <>
+      {data.pipelines.map((p) => (
+        <section key={p.id} className="cust-section cust-list" aria-label={`Forecast: ${p.name}`} data-testid="sales-pipeline">
+          <div className="cust-section-head">
+            <h2 className="t-section">{p.name}</h2>
+            <BasedButton label="Open board" variant="ghost" ariaLabel={`Open the ${p.name} board`} onClick={() => onNavigate({ name: "customers", view: "pipeline-" + p.id })} />
+          </div>
+          {p.open.count + p.won.count + p.lost.count === 0 ? null : <dl className="cust-totals">
+            <div><dt className="t-meta">Open</dt><dd>{amount(p.open.amount)} · {countLabel(p.open.count, "deal", "deals")}</dd></div>
+            <div><dt className="t-meta">Forecast</dt><dd data-testid="sales-forecast">{amount(p.open.weighted)}</dd></div>
+            <div><dt className="t-meta">Won</dt><dd>{amount(p.won.amount)} · {countLabel(p.won.count, "deal", "deals")}</dd></div>
+            <div><dt className="t-meta">Lost</dt><dd>{countLabel(p.lost.count, "deal", "deals")}</dd></div>
+          </dl>}
+          {p.open.count ? (
+            <>
+              <div className="cust-head" aria-hidden="true">
+                <span className="t-meta cust-col-main">Stage</span><span className="t-meta cust-num">Deals</span><span className="t-meta cust-num">Value</span><span className="t-meta cust-num">Forecast</span>
+              </div>
+              <ul className="group">
+                {p.stages.filter((s) => s.count > 0).map((s) => (
+                  <li key={s.name}>
+                    <span className="row cust-static">
+                      <span className="grow cust-text"><strong>{s.name}</strong><span className="t-desc">{s.amount > 0 ? `${percent(s.weighted / s.amount)} likely` : "No value yet"}</span></span>
+                      <span className="cust-num">{s.count}</span><span className="cust-num">{amount(s.amount)}</span><span className="cust-num">{amount(s.weighted)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : <p className="t-desc">{p.won.count + p.lost.count === 0 ? "Nothing in this pipeline yet." : "No open deals."} Forecast is each open deal's value times the likelihood of its stage.</p>}
+        </section>
+      ))}
+      {data.attention.length ? (
+        <section className="cust-section cust-list" aria-label="Next steps" data-testid="sales-attention">
+          <h2 className="t-section">Next steps</h2>
+          <ul className="group">
+            {data.attention.map((d) => (
+              <li key={d.rowID}>
+                <RowLink to={{ name: "page", id: d.rowID }} onNavigate={onNavigate} label={`${d.title}: ${d.next ?? dealNeeds(d, now)}`}>
+                  <span className="tile"><Icon name="board" /></span>
+                  <span className="grow cust-text">
+                    <strong>{d.title}</strong>
+                    <span className="t-desc">{[d.next, d.pipelineName, d.stage, d.amount !== undefined ? amount(d.amount) : undefined].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <span className="t-meta cust-col-time">{dealNeeds(d, now)}</span>
+                </RowLink>
+              </li>
+            ))}
+          </ul>
+          {data.attentionTotal > data.attention.length ? <p className="t-desc">{data.attentionTotal - data.attention.length} more open deals have no next step. Open the pipeline to see them all.</p> : null}
+        </section>
+      ) : null}
+      {data.reconnects.length ? (
+        <section className="cust-section cust-list" aria-label="Stay in touch" data-testid="sales-reconnects">
+          <h2 className="t-section">Stay in touch</h2>
+          <ul className="group">
+            {data.reconnects.map((r) => (
+              <li key={r.id}>
+                <RowLink to={{ name: "customer", id: r.id }} onNavigate={onNavigate} label={r.name}>
+                  <Tile name={r.name} />
+                  <span className="grow cust-text">
+                    <strong>{r.name}</strong>
+                    <span className="t-desc">{[r.companyName, r.rhythm, r.lastMs !== undefined ? `last contacted ${relativeTime(r.lastMs, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}` : "not contacted yet"].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <span className="t-meta cust-col-time">{dueLabel(r.dueMs, now)}</span>
+                </RowLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 function SortHead({ label, column, sort, onSort }: { label: string; column: Sort["key"]; sort: Sort; onSort: (s: Sort) => void }) {
   const active = sort.key === column;
   const order = !active ? "" : column === "name" ? (sort.reversed ? ", Z to A" : ", A to Z") : sort.reversed ? ", oldest first" : ", newest first";
@@ -83,6 +180,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<Editing>();
   const [notice, setNotice] = useState<string>();
+  const [followUps, setFollowUps] = useState<number>();
   const now = useNow(60_000);
   const fileRef = useRef<HTMLInputElement>(null);
   const importing = useRef<"companies" | "contacts">("companies");
@@ -113,7 +211,8 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
   const pipelines = data?.pipelines ?? [];
   const pipeline = pipelines.find((p) => p.id === at.pipelineID) ?? pipelines[0];
   const total = !data ? "" : at.list === "companies" ? countLabel(data.companies.filter((c) => !c.archived).length, "company", "companies")
-    : at.list === "people" ? countLabel(data.people.filter((p) => !p.archived).length, "person", "people") : countLabel(pipelines.length, "pipeline", "pipelines");
+    : at.list === "people" ? countLabel(data.people.filter((p) => !p.archived).length, "person", "people")
+    : at.list === "sales" ? (followUps === undefined ? "" : followUps === 0 ? "Nothing to follow up" : `${followUps.toLocaleString("en-US")} to follow up`) : countLabel(pipelines.length, "pipeline", "pipelines");
 
   const pickFile = (kind: "companies" | "contacts") => {
     importing.current = kind;
@@ -233,7 +332,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
                 <BasedButton label="New pipeline" variant="ghost" onClick={() => setEditing({ kind: "pipeline" })} />
               </>
             ) : null
-          ) : (
+          ) : at.list === "sales" ? null : (
             <>
               <BasedPicker label="Show" options={[...VISIBILITY]} value={archived ? "archived" : "visible"} defaultValue="visible" onChange={(v) => setArchived(v === "archived")} testID="customers-visibility" />
               <span className="cust-search">
@@ -255,6 +354,8 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
               <BasedButton label="New pipeline" onClick={() => setEditing({ kind: "pipeline" })} />
             </div>
           )
+        ) : at.list === "sales" ? (
+          <SalesView client={client} state={state} now={now} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} onCount={setFollowUps} />
         ) : rows.length === 0 ? emptyList(rows.length) : (
           <section className="cust-list" aria-label={at.list === "people" ? "People" : "Companies"}>
             <div className="cust-head">

@@ -14,27 +14,17 @@
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
 import { FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import {
-  COMPANIES_DB_ID, CRM_BLOCK_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
+  COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
   personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
 } from "./customers.js";
 import { parseDomains } from "./domains.js";
+import { RELATION_CHOICES, RELATION_TYPES } from "./types.js";
 
 export const LINKS_BLOCK_ID = "00000000-0000-4000-8000-000000C12021";
 export const LINKS_DB_ID = "00000000-0000-4000-8000-000000C12022";
 const LINKS_VIEW_ID = "00000000-0000-4000-8000-000000C12023";
 
-/** Arten von Beziehungen. Ohne `reverse` gilt die Art in beide Richtungen. Feste IDs, die Namen darf man ändern. */
-export const RELATION_TYPES: readonly { id: string; name: string; reverse?: string }[] = [
-  { id: "crmRelKnows", name: "Knows" }, { id: "crmRelColleague", name: "Colleague of" }, { id: "crmRelFriend", name: "Friend of" },
-  { id: "crmRelFamily", name: "Family of" }, { id: "crmRelPartner", name: "Partner of" },
-  { id: "crmRelReports", name: "Reports to", reverse: "Manages" }, { id: "crmRelIntro", name: "Introduced by", reverse: "Introduced" },
-  { id: "crmRelMentor", name: "Mentored by", reverse: "Mentors" },
-];
-
-/** Auswahl in der Oberfläche und für Agenten: jede Richtung als eigener Eintrag. */
-export const RELATION_CHOICES: readonly { id: string; label: string }[] = RELATION_TYPES.flatMap((t) => [
-  { id: t.id, label: t.name }, ...(t.reverse ? [{ id: t.id + ":reverse", label: t.reverse }] : []),
-]);
+export { RELATION_CHOICES, RELATION_TYPES };
 
 const DAY_MS = 86_400_000;
 

@@ -39,6 +39,16 @@
 .cust-section > p { margin: 0; }
 .cust-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .cust-notes { min-width: 0; }
+/* Zeile mit einer Aktion daneben (Beziehung entfernen, Dublette zusammenführen): der Link füllt, der Knopf steht rechts. */
+.cust-list li.cust-pair { display: flex; align-items: center; gap: var(--space-2); }
+.cust-pair > a.row { flex: 1; min-width: 0; }
+.cust-static { cursor: default; }
+/* Sales: Zahlen einer Pipeline je Stage – Spalten rechtsbündig, Ziffern gleich breit. */
+.cust-num { flex: none; width: calc(var(--space-8) * 2); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cust-totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; }
+.cust-totals div { display: flex; flex-direction: column; min-width: 0; }
+.cust-totals dt { color: var(--muted); user-select: none; }
+.cust-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
 @media (max-width: 62rem) {
   .cust-col-side { display: none; }
   .cust-col-time { width: auto; }

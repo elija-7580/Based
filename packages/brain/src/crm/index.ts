@@ -7,7 +7,7 @@
 import type { WorkspaceStore } from "@based/core";
 import { baseRequest, type BaseQuery } from "./customers.js";
 import { duplicatesOf, link, merge, reconnects, relationsOf, timeline, touch, unlink } from "./relations.js";
-import { salesSummary } from "./sales.js";
+import { salesSummary, saveDeal, type DealPatch } from "./sales.js";
 
 export * from "./customers.js";
 export * from "./relations.js";
@@ -22,6 +22,8 @@ export type CustomersQuery =
   /** „Heute Kontakt gehabt“. */
   | { op: "touch"; id: string }
   | { op: "merge"; keepID: string; dropID: string }
+  /** Deal ändern: Stage, Ergebnis, Betrag, Abschluss, nächster Schritt (Antwort: SaveDealResult). */
+  | { op: "saveDeal"; rowID: string; patch: DealPatch }
   /** Prognose, nächste Schritte, fällige Kontakte (Antwort: SalesOverview). */
   | { op: "sales" };
 
@@ -42,6 +44,7 @@ export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unkn
     case "unlink": return unlink(store, q.edgeID);
     case "touch": return touch(store, q.id, Date.now());
     case "merge": return merge(store, q.keepID, q.dropID);
+    case "saveDeal": return saveDeal(store, { rowID: q.rowID }, q.patch);
     case "sales": return { ...salesSummary(store, Date.now()), reconnects: reconnects(store, Date.now()) } satisfies SalesOverview;
     default: return baseRequest(store, q);
   }

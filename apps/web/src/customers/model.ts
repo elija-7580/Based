@@ -7,18 +7,19 @@ import type { CallListItem } from "../worker/calls.js";
 import type { CompanyItem, PersonItem } from "../worker/customers.js";
 import { normalizeDomain } from "./domains.js";
 
-export type ListName = "companies" | "people" | "pipelines";
+export type ListName = "companies" | "people" | "pipelines" | "sales";
 
-/** `view` der Route: nichts = Companies, "people", "pipelines" oder "pipeline-<ID der Datenbank>". */
+/** `view` der Route: nichts = Companies, "people", "pipelines", "pipeline-<ID der Datenbank>" oder "sales". */
 export function parseView(view: string | undefined): { list: ListName; pipelineID?: string } {
   if (view === "people") return { list: "people" };
   if (view === "pipelines") return { list: "pipelines" };
+  if (view === "sales") return { list: "sales" };
   if (view?.startsWith("pipeline-") && view.length > 9) return { list: "pipelines", pipelineID: view.slice(9) };
   return { list: "companies" };
 }
 
 export const viewFor = (list: ListName, pipelineID?: string): string | undefined =>
-  list === "people" ? "people" : list === "pipelines" ? (pipelineID ? "pipeline-" + pipelineID : "pipelines") : undefined;
+  list === "people" ? "people" : list === "sales" ? "sales" : list === "pipelines" ? (pipelineID ? "pipeline-" + pipelineID : "pipelines") : undefined;
 
 /** Sortierung einer Liste: nach Name (A→Z) oder nach letzter Interaktion (neueste zuerst); `reversed` dreht um. */
 export interface Sort { key: "name" | "last"; reversed: boolean }
@@ -134,3 +135,20 @@ export function durationLabel(seconds: number | undefined): string {
   const m = Math.floor(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
+
+/** Fälligkeit in Worten: „due today“, „3 days overdue“, „in 5 days“. */
+export function dueLabel(ms: number, now: number): string {
+  const days = Math.floor((startOfDay(ms) - startOfDay(now)) / DAY);
+  if (days === 0) return "due today";
+  if (days < 0) return `${-days} ${days === -1 ? "day" : "days"} overdue`;
+  return `in ${days} ${days === 1 ? "day" : "days"}`;
+}
+
+function startOfDay(ms: number): number {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** Anteil als Prozent: 0.25 → „25%“. */
+export const percent = (p: number): string => `${Math.round(p * 100)}%`;

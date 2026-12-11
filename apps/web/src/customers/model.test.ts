@@ -127,3 +127,17 @@ describe("CSV", () => {
     expect(parseCSV(peopleCSV([pe("a", "Jane", "jane@acme.com", "Acme")]))[1]).toEqual(["Jane", "jane@acme.com", "", "Acme", "", "", ""]);
   });
 });
+
+describe("Fälligkeit und Anteil", () => {
+  it("dueLabel zählt in ganzen Tagen", async () => {
+    const { dueLabel, percent, parseView, viewFor } = await import("./model.js");
+    const now = new Date(2026, 11, 11, 15, 0).getTime();
+    expect(dueLabel(new Date(2026, 11, 11, 8, 0).getTime(), now)).toBe("due today");
+    expect(dueLabel(new Date(2026, 11, 10, 23, 0).getTime(), now)).toBe("1 day overdue");
+    expect(dueLabel(new Date(2026, 11, 1, 9, 0).getTime(), now)).toBe("10 days overdue");
+    expect(dueLabel(new Date(2026, 11, 14, 9, 0).getTime(), now)).toBe("in 3 days");
+    expect(percent(0.25)).toBe("25%");
+    expect(parseView("sales")).toEqual({ list: "sales" });
+    expect(viewFor("sales")).toBe("sales");
+  });
+});

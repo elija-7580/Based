@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Bereich „Customers“: die Seite einer Firma oder Person. Oben Name, Domain bzw. Adresse und die Aktionen; darunter
-// Overview (Pipelines, Angaben), People (nur Firma), Calls (Aufnahmen mit diesen Personen) und Notes – die Notizen
-// sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
-import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+// Overview (Pipelines, Beziehungen zu anderen Personen, Angaben), People (nur Firma), Timeline (was zuletzt war –
+// beim Lesen aus Aufnahmen, Deals, Beziehungen und Kontakt zusammengesetzt), Calls (Aufnahmen mit diesen Personen)
+// und Notes – die Notizen sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
+import { RHYTHMS } from "@based/brain/crm/types";
+import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDetailKeys } from "../shell/areaKeys.js";
 import { loadChatRuntime } from "../chat/load.js";
@@ -15,19 +17,26 @@ import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem } from "../worker/calls.js";
-import type { AddEntryResult, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordPatch } from "../worker/customers.js";
+import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch, TimelineEvent } from "../worker/customers.js";
 import { normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
-import { amount, dateLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
-import { NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
+import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
+import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
 import "./customers.css";
 
-type Tab = "overview" | "people" | "calls" | "notes";
+type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
 
-interface Draft { name: string; domains: string; description: string; email: string; phone: string; linkedin: string; company: string }
+const DAY_MS = 86_400_000;
+const NO_RHYTHM = "off";
+const RHYTHM_OPTIONS = [{ id: NO_RHYTHM, label: "Off" }, ...RHYTHMS.map((r) => ({ id: r.id, label: r.name }))];
+const EVENT_ICON: Record<TimelineEvent["kind"], "phone" | "board" | "teamspace" | "chat" | "plus"> = { call: "phone", deal: "board", relation: "teamspace", contact: "chat", added: "plus" };
+const eventRoute = (e: TimelineEvent): Route | undefined =>
+  e.target?.kind === "call" ? { name: "call", id: e.target.id } : e.target?.kind === "page" ? { name: "page", id: e.target.id } : e.target?.kind === "customer" ? { name: "customer", id: e.target.id } : undefined;
+
+interface Draft { name: string; domains: string; description: string; email: string; phone: string; linkedin: string; company: string; title: string }
 
 function draftOf(d: RecordDetail): Draft {
-  if (d.kind === "company") return { name: d.company.name, domains: d.company.domains.join(", "), description: d.company.description ?? "", email: "", phone: "", linkedin: "", company: "" };
-  return { name: d.person.name, domains: "", description: "", email: d.person.email ?? "", phone: d.person.phone ?? "", linkedin: d.person.linkedin ?? "", company: d.person.companyName ?? "" };
+  if (d.kind === "company") return { name: d.company.name, domains: d.company.domains.join(", "), description: d.company.description ?? "", email: "", phone: "", linkedin: "", company: "", title: "" };
+  return { name: d.person.name, domains: "", description: "", email: d.person.email ?? "", phone: d.person.phone ?? "", linkedin: d.person.linkedin ?? "", company: d.person.companyName ?? "", title: d.person.title ?? "" };
 }
 
 const entryDetail = (e: PipelineEntry) => [e.stage, e.outcome, e.revenue !== undefined ? amount(e.revenue) : undefined].filter(Boolean).join(" · ");
@@ -42,7 +51,9 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [confirm, setConfirm] = useState(false);
-  const [dialog, setDialog] = useState<"contact" | "pipeline">();
+  const [dialog, setDialog] = useState<"contact" | "pipeline" | "relation">();
+  const [extras, setExtras] = useState<RecordExtras>();
+  const [mergeFrom, setMergeFrom] = useState<PersonItem | CompanyItem>();
   const [calls, setCalls] = useState<CallListItem[]>();
   const now = useNow(60_000);
   // Der zuletzt geladene Stand, um eigene Eingaben von Änderungen von außen zu unterscheiden.
@@ -58,6 +69,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
       setDraft((cur) => (d && (!cur || !dirtyAgainst(cur, prevRef.current)) ? draftOf(d) : cur));
       prevRef.current = d ?? undefined;
     }, () => { if (live) setDetail(null); });
+    client.customers<RecordExtras>({ op: "extras", id: recordID }).then((x) => { if (live) setExtras(x); }, () => undefined);
     return () => { live = false; };
   }, [client, recordID, state.ready, state.titles, tick]);
 
@@ -131,6 +143,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
         if (saved.email.trim() !== draft.email.trim()) patch.email = draft.email;
         if (saved.phone.trim() !== draft.phone.trim()) patch.phone = draft.phone;
         if (saved.linkedin.trim() !== draft.linkedin.trim()) patch.linkedin = draft.linkedin;
+        if (saved.title.trim() !== draft.title.trim()) patch.title = draft.title;
         if (saved.company.trim() !== draft.company.trim()) {
           // Firma über Name oder Domain: eine bekannte wird verbunden, eine unbekannte angelegt, leer löst die Verbindung.
           const q = draft.company.trim();
@@ -169,10 +182,32 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
     ...(fitting.length ? [{}] : []),
     { label: "New pipeline…", description: company ? "No company pipeline fits? Create one" : "No contact pipeline fits? Create one", onSelect: () => setDialog("pipeline") },
   ];
-  const tabs: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, ...(company ? [{ id: "people" as const, label: "People" }] : []), { id: "calls", label: "Calls" }, { id: "notes", label: "Notes" }];
+  const tabs: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, ...(company ? [{ id: "people" as const, label: "People" }] : []), { id: "timeline", label: "Timeline" }, { id: "calls", label: "Calls" }, { id: "notes", label: "Notes" }];
   const subtitle = company
     ? detail.company.domains.join(", ")
-    : [detail.person.email, detail.person.companyName].filter(Boolean).join(" · ");
+    : [detail.person.title, detail.person.email, detail.person.companyName].filter(Boolean).join(" · ");
+  // In Kontakt bleiben: fällig = letzter Kontakt (sonst der älteste Eintrag im Verlauf, also das Anlegen) + Abstand.
+  const rhythm = company ? undefined : RHYTHMS.find((r) => r.id === detail.person.rhythm);
+  const since = item.lastMs ?? extras?.timeline.at(-1)?.atMs;
+  const due = rhythm && since !== undefined ? since + rhythm.days * DAY_MS : undefined;
+  const logContact = async () => {
+    await client.customers({ op: "touch", id: recordID });
+    setNotice("Contact logged for today");
+    reload();
+  };
+  const removeRelation = async (edgeID: string) => {
+    await client.customers({ op: "unlink", edgeID });
+    setNotice("Relationship removed");
+    reload();
+  };
+  const mergeNow = async () => {
+    if (!mergeFrom) return;
+    const name = "domains" in mergeFrom ? companyLabel(mergeFrom) : personLabel(mergeFrom);
+    await client.customers({ op: "merge", keepID: recordID, dropID: mergeFrom.id });
+    setMergeFrom(undefined);
+    setNotice(`Merged ${name} into this ${company ? "company" : "person"}. Undo brings both back.`);
+    reload();
+  };
 
   return (
     <div className="content" data-testid="customer-screen" data-loaded="" data-kind={detail.kind}>
@@ -186,12 +221,14 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
             <p className="t-meta">
               {item.archived ? "Archived · " : ""}
               {item.lastMs !== undefined ? <span title={fullDate(item.lastMs)}>{company ? "Last interacted" : "Last contacted"} {relativeTime(item.lastMs, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}</span> : company ? "No interaction yet" : "Not contacted yet"}
+              {due !== undefined ? <span data-testid="customer-due" title={fullDate(due)}> · Stay in touch: {dueLabel(due, now)}</span> : null}
             </p>
           </div>
         </header>
         <div className="cust-actions" aria-label="Actions" role="group">
           <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
             onClick={() => { window.location.href = "mailto:" + emails.map(encodeURIComponent).join(","); }} />
+          {company ? null : <BasedButton label="Log contact" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
           <BasedMenu label="Add to pipeline" items={pipelineItems} />
           {aiEnabled() ? <BasedButton label="Ask Based" onClick={ask} /> : null}
           {item.archived ? <BasedButton label="Restore" onClick={() => void update({ archived: false })} /> : null}
@@ -210,6 +247,50 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
 
         {tab === "overview" ? (
           <>
+            {extras?.duplicates.length ? (
+              <section className="cust-section cust-list" aria-label="Possible duplicates" data-testid="customer-duplicates">
+                <h2 className="t-section">Possible duplicates</h2>
+                <ul className="group">
+                  {extras.duplicates.map((d) => {
+                    const label = "domains" in d ? companyLabel(d) : personLabel(d);
+                    const hint = "domains" in d ? d.domains[0] : [d.email, d.companyName].filter(Boolean).join(" · ");
+                    return (
+                      <li key={d.id} className="cust-pair">
+                        <RowLink to={{ name: "customer", id: d.id }} onNavigate={onNavigate} label={label}>
+                          <Tile name={d.name} fallback={"domains" in d ? d.domains[0] ?? "" : d.email ?? ""} />
+                          <span className="grow cust-text"><strong>{label}</strong><span className="t-desc">{hint || "Same name"}</span></span>
+                        </RowLink>
+                        <BasedButton label="Merge" ariaLabel={`Merge ${label} into this ${company ? "company" : "person"}`} onClick={() => setMergeFrom(d)} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null}
+            {detail.kind === "person" ? (
+              <section className="cust-section cust-list" aria-label="Relationships" data-testid="customer-relations">
+                <div className="cust-section-head">
+                  <h2 className="t-section">Relationships</h2>
+                  <BasedButton label="Add relationship" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />
+                </div>
+                {extras?.relations.length ? (
+                  <ul className="group">
+                    {extras.relations.map((r) => (
+                      <li key={r.edgeID} className="cust-pair">
+                        <RowLink to={{ name: "customer", id: r.personID }} onNavigate={onNavigate} label={`${r.label} ${r.name}`}>
+                          <Tile name={r.name} />
+                          <span className="grow cust-text">
+                            <strong>{r.name}</strong>
+                            <span className="t-desc">{[r.label, r.companyName, r.note].filter(Boolean).join(" · ")}</span>
+                          </span>
+                        </RowLink>
+                        <BasedButton label="Remove" variant="ghost" ariaLabel={`Remove relationship with ${r.name}`} onClick={() => void removeRelation(r.edgeID)} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="t-desc">No relationships yet. Note who {title} knows, reports to or was introduced by, so you and Based see the connection later.</p>}
+              </section>
+            ) : null}
             <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">
               <h2 className="t-section">Pipelines</h2>
               {detail.entries.length ? (
@@ -244,6 +325,12 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                     <BasedField label="Phone" value={draft.phone} onChange={set("phone")} inputMode="tel" placeholder="+43 660 1234567" onEnter={() => void save()} />
                     <BasedField label="LinkedIn" type="url" value={draft.linkedin} onChange={set("linkedin")} placeholder="linkedin.com/in/name" onEnter={() => void save()} />
                     <BasedField label="Company" value={draft.company} onChange={set("company")} placeholder="Name or domain" hint="A company you don't have yet is created. Leave empty for no company." onEnter={() => void save()} />
+                    <BasedField label="Job title" value={draft.title} onChange={set("title")} placeholder="Head of Sales" onEnter={() => void save()} />
+                    <span className="cust-actions">
+                      <BasedPicker label="Stay in touch" options={RHYTHM_OPTIONS} value={detail.person.rhythm ?? NO_RHYTHM} defaultValue={NO_RHYTHM} testID="customer-rhythm"
+                        onChange={(v) => void update({ rhythm: v === NO_RHYTHM ? null : v })} />
+                      <span className="t-desc">{rhythm ? "Based reminds you in Customers under Sales when it's time." : "Pick how often you want to be in touch."}</span>
+                    </span>
                   </>
                 )}
                 {error ? <p className="t-desc" role="alert">{error}</p> : null}
@@ -279,6 +366,29 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
               </ul>
             ) : <p className="t-desc">No contacts yet. Add the people you talk to at {title}.</p>}
           </section>
+        ) : tab === "timeline" ? (
+          <section className="cust-section cust-list" aria-label="Timeline" data-testid="customer-timeline">
+            <h2 className="t-section">Timeline</h2>
+            {!extras ? <p className="t-desc" aria-busy="true">Loading…</p> : (
+              <ul className="group">
+                {extras.timeline.map((e, i) => {
+                  const to = eventRoute(e);
+                  const body = (
+                    <>
+                      <span className="tile"><Icon name={EVENT_ICON[e.kind]} /></span>
+                      <span className="grow cust-text">
+                        <strong>{e.title}</strong>
+                        {e.detail || e.who ? <span className="t-desc">{[e.who, e.detail].filter(Boolean).join(" · ")}</span> : null}
+                      </span>
+                      <time className="t-meta cust-col-time" dateTime={new Date(e.atMs).toISOString()} title={fullDate(e.atMs)}>{dateLabel(e.atMs, now)}</time>
+                    </>
+                  );
+                  return <li key={i}>{to ? <RowLink to={to} onNavigate={onNavigate} label={e.title}>{body}</RowLink> : <span className="row cust-static">{body}</span>}</li>;
+                })}
+              </ul>
+            )}
+            <p className="t-desc">Calls, deals, relationships and logged contact, newest first. Nothing is copied: the timeline is put together from what is already in Based.</p>
+          </section>
         ) : tab === "calls" ? (
           <section className="cust-section cust-list" aria-label="Calls" data-testid="customer-calls">
             <h2 className="t-section">Calls</h2>
@@ -313,6 +423,9 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
       </div>
 
       {dialog === "contact" && company ? <NewContactDialog client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
+      {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
+      <BasedConfirm open={mergeFrom !== undefined} onClose={() => setMergeFrom(undefined)} title={company ? "Merge these companies?" : "Merge these people?"}
+        description={`${title} stays. Details it lacks, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />
       {dialog === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={company ? "Delete this company?" : "Delete this person?"}
         description={company ? `${title} moves to Trash. Its people stay in Customers without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
