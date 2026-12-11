@@ -34,3 +34,11 @@
 .based-hints { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; min-height: var(--control-sm); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); user-select: none; }
 .based-hints > span { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 @media (pointer: coarse) { .based-hints { display: none; } }
+/* Freigabe: Fläche mit Marker-Punkt (Agentenarbeit wartet), Satz, drei Knöpfe; nach der Antwort ein Beleg. */
+.based-approval { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); min-width: 0; }
+.based-approval-dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--marker-strong); flex: none; }
+.based-approval[data-answer] .based-approval-dot { background: var(--line); }
+.based-approval[data-answer="deny"] .based-approval-dot { background: var(--danger); }
+.based-approval-text { flex: 1 1 14rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.based-approval-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.based-approval-receipt { color: var(--muted); user-select: none; }

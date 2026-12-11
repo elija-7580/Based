@@ -30,6 +30,7 @@ export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProp
 import "./elements.css";
 export { BasedHints, type BasedHint, type BasedHintsProps } from "./hints.js";
 export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty.js";
+export { approvalKey, BasedApproval, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
 export { BasedToken, tokenColor, type BasedTokenColor, type BasedTokenProps } from "./token.js";
 
 export interface BasedButtonProps {

@@ -2,6 +2,7 @@
 // Kennzahlen, Timeline je Beteiligtem, Schritte (Werkzeug-Aufrufe aus dem Transkript) und Live-Protokoll; rechts
 // Needs you, „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { BasedApproval } from "@based/ui/astryx";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -141,16 +142,14 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>
-                <span>{`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}</span>
-                <span className="task-actions">
-                  <Button variant="primary" label="Allow" onClick={() => rt.agents.approve(runID, a.callID, true)} />
-                  <Button variant="secondary" label="Always" onClick={() => act(async () => {
-                    const rules = snap.main.permissions.rules.trim();
-                    await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${a.name}` } });
-                    rt.agents.approve(runID, a.callID, true);
-                  })} />
-                  <Button variant="ghost" label="No" onClick={() => rt.agents.approve(runID, a.callID, false)} />
-                </span>
+                <BasedApproval testID="run-approval" denyLabel="No" text={`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}
+                  onAnswer={(c) => c === "always"
+                    ? act(async () => {
+                      const rules = snap.main.permissions.rules.trim();
+                      await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${a.name}` } });
+                      rt.agents.approve(runID, a.callID, true);
+                    })
+                    : rt.agents.approve(runID, a.callID, c === "allow")} />
               </section>
             ))}
             <section className="panel-box" aria-label="Who works here">

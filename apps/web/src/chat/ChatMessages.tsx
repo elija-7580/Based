@@ -9,7 +9,7 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
 import { createContext, memo, useContext, type ComponentType, type ReactNode } from "react";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedApproval } from "@based/ui/astryx";
 import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
 
@@ -110,11 +110,8 @@ function ToolCard({ part, approval, onAnswer, undo }: { part: ChatPart; approval
       </div>
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
       {approval ? (
-        <div className="chat-approval" role="group" aria-label="Approval needed">
-          <span className="t-desc">Based wants to {(TOOL_LABELS[part.toolName] ?? part.toolName).toLowerCase()}{part.detail ? ` “${part.detail}”` : ""}.</span>
-          <Button variant="primary" label="Allow" onClick={() => onAnswer(part.id, true)} />
-          <Button variant="ghost" label="Deny" onClick={() => onAnswer(part.id, false)} />
-        </div>
+        <BasedApproval testID="chat-approval" always={false} text={`Based wants to ${(TOOL_LABELS[part.toolName] ?? part.toolName).toLowerCase()}${part.detail ? ` “${part.detail}”` : ""}.`}
+          onAnswer={(c) => onAnswer(part.id, c !== "deny")} />
       ) : null}
     </div>
   );
