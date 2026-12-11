@@ -123,6 +123,11 @@ Web-Ansicht — offene Architekturfrage.
   Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
   Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`
   dazu, nicht als Zeile im Seitenbaum.
+- **Leiste je Bereich (11. 12. 2026):** ein Bereich zeigt seine eigene Leiste, indem sein Screen `<AreaSidebar>` rendert
+  (`shell/areaSidebar.tsx`): Abschnitte (`AreaSection`) mit Zeilen (`BasedNavRow`) – Ordner, Kalender, Ansichten,
+  Filter. Sie steht an der Stelle des Seitenbaums; Bereiche ohne eigene Leiste zeigen den Baum. In der geteilten
+  Ansicht gilt die Leiste der aktiven Hälfte. → aus der Icon-Leiste führt auf die gewählte Zeile, ← zurück, ↑/↓ durch
+  die Zeilen. Calendar ist das Muster (`calendar/CalendarScreen.tsx`).
 - **Geteilte Ansicht (11. 12. 2026, wie Macro):** ⌥-Klick auf eine Seite oder einen Bereich, oder „Open in split
   view“ im Rechtsklick-Menü, öffnet das Ziel neben der offenen Ansicht. Zwei Panels nebeneinander (Abstand `space-2`),
   je ein Tab mit eigenem Verlauf; die aktive Hälfte ist das Panel wie immer (`bg`, `shadow-panel`), die andere liegt
