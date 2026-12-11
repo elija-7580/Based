@@ -15,6 +15,7 @@ import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory } from "@based/brain";
 import { registerCalendarRoutes } from "./calendar-routes.js";
+import type { MailApi } from "@based/brain/mail";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import type { ServerProviderStatus } from "./agent-engine.js";
