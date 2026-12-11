@@ -117,6 +117,25 @@ export interface SavedTabs {
   v: 1;
   tabs: { id: string; entries: string[]; index: number }[];
   active: string;
+  /** Zwei Tabs nebeneinander (links, rechts); fehlt ohne geteilte Ansicht. */
+  split?: [string, string];
+}
+
+/** Geteilte Ansicht: zwei Tabs nebeneinander. Sichtbar, solange einer der beiden der aktive Tab ist. */
+export interface SplitView {
+  left: TabInfo;
+  right: TabInfo;
+  /** Welche Hälfte der aktive Tab ist (dorthin gehen Seitenleiste, ⌘K und Zurück/Vor). */
+  active: "left" | "right";
+}
+
+/** Verlauf einer Hälfte der geteilten Ansicht – für Zurück/Vor in deren Kopf (aktiviert die Hälfte zuerst). */
+export interface PaneHistory {
+  subscribe(fn: () => void): () => void;
+  readonly canBack: boolean;
+  readonly canForward: boolean;
+  back(): void;
+  forward(): void;
 }
 
 export interface TabsStorage {
@@ -180,6 +199,8 @@ export class History {
   private pos = 0;
   private listeners = new Set<() => void>();
   private snapshot: readonly TabInfo[] = [];
+  private pair: [string, string] | undefined;
+  private splitSnapshot: SplitView | undefined;
 
   constructor(
     private readonly win: Pick<Window, "location" | "history" | "addEventListener"> = window,
@@ -192,6 +213,8 @@ export class History {
     if (validSaved(saved)) {
       this.list = saved.tabs.map((t) => ({ id: t.id, ...mergeStops(t.entries.map((h) => routeFromHash("#" + h)), Math.min(Math.max(0, t.index | 0), t.entries.length - 1)) }));
       this.activeIndex = Math.max(0, this.list.findIndex((t) => t.id === saved.active));
+      const sp = saved.split;
+      if (Array.isArray(sp) && sp.length === 2 && sp[0] !== sp[1] && sp.every((id) => this.list.some((t) => t.id === id))) this.pair = [sp[0], sp[1]];
     } else {
       this.list = [{ id: newTabID(), entries: [win.location.hash.replace(/^#\/?/, "") ? fromHash : this.home()], index: 0 }];
     }
@@ -313,11 +336,56 @@ export class History {
     if (i < 0) return;
     const wasActive = i === this.activeIndex;
     this.list.splice(i, 1);
+    if (this.pair?.includes(id)) this.pair = undefined;
     if (this.list.length === 0) this.list.push({ id: newTabID(), entries: [this.home()], index: 0 });
     if (i < this.activeIndex || (wasActive && this.activeIndex >= this.list.length)) this.activeIndex -= 1;
     this.activeIndex = Math.max(0, Math.min(this.activeIndex, this.list.length - 1));
     this.syncURL();
     this.changed();
+  }
+
+  // MARK: geteilte Ansicht (Aufbau wie Macro, 11.12.2026)
+
+  /** Die geteilte Ansicht, wenn der aktive Tab zu ihr gehört und beide Hälften Verschiedenes zeigen. */
+  get split(): SplitView | undefined {
+    return this.splitSnapshot;
+  }
+
+  /**
+   * `r` neben dem aktiven Tab öffnen (⌥-Klick, „Open in split view“). Gibt es die geteilte Ansicht schon, ersetzt `r`
+   * die andere Hälfte; der Fokus bleibt, wo er ist. Dieselbe Route zweimal nebeneinander gibt es nicht.
+   */
+  openBeside(r: Route) {
+    if (sameRoute(r, this.route)) return;
+    const here = this.activeID;
+    if (this.pair?.includes(here)) {
+      const other = this.list.find((t) => t.id === (this.pair![0] === here ? this.pair![1] : this.pair![0]))!;
+      if (!sameRoute(r, other.entries[other.index]!)) this.push(other, r);
+    } else {
+      const tab: TabState = { id: newTabID(), entries: [r], index: 0 };
+      this.list.splice(this.activeIndex + 1, 0, tab);
+      this.pair = [here, tab.id];
+    }
+    this.changed();
+  }
+
+  /** Geteilte Ansicht auflösen; beide Tabs bleiben offen, der aktive bleibt aktiv. */
+  closeSplit() {
+    if (!this.pair) return;
+    this.pair = undefined;
+    this.changed();
+  }
+
+  /** Verlauf eines bestimmten Tabs (für die Kopfzeile seiner Hälfte). */
+  pane(id: string): PaneHistory {
+    const tab = () => this.list.find((t) => t.id === id);
+    return {
+      subscribe: this.subscribe,
+      get canBack() { return (tab()?.index ?? 0) > 0; },
+      get canForward() { const t = tab(); return !!t && t.index < t.entries.length - 1; },
+      back: () => { this.activate(id); if (this.activeID === id) this.back(); },
+      forward: () => { this.activate(id); if (this.activeID === id) this.forward(); },
+    };
   }
 
   /** Tab an Position `to` verschieben (Ziehen). */
@@ -363,11 +431,17 @@ export class History {
 
   private refresh() {
     this.snapshot = this.list.map((t) => ({ id: t.id, route: t.entries[t.index]!, canBack: t.index > 0, canForward: t.index < t.entries.length - 1 }));
+    const left = this.pair && this.snapshot.find((t) => t.id === this.pair![0]);
+    const right = this.pair && this.snapshot.find((t) => t.id === this.pair![1]);
+    const active = this.list[this.activeIndex]?.id;
+    this.splitSnapshot = left && right && (active === left.id || active === right.id) && !sameRoute(left.route, right.route)
+      ? { left, right, active: active === left.id ? "left" : "right" }
+      : undefined;
   }
 
   private changed() {
     this.refresh();
-    this.storage?.save({ v: 1, tabs: this.list.map((t) => ({ id: t.id, entries: t.entries.map(routeToHash), index: t.index })), active: this.activeID });
+    this.storage?.save({ v: 1, tabs: this.list.map((t) => ({ id: t.id, entries: t.entries.map(routeToHash), index: t.index })), active: this.activeID, ...(this.pair ? { split: this.pair } : {}) });
     for (const fn of this.listeners) fn();
   }
 }

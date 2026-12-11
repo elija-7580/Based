@@ -131,6 +131,11 @@ Web-Ansicht — offene Architekturfrage.
   links die Listen (Today, To do, Suggestions, Done) und Themen, rechts eine Spalte (max. 720 px) mit Gruppen wie in
   den Einstellungen; ein Klick öffnet den Vorschlag als Dialog, erst dort wird gestartet. Erledigtes und Verworfenes
   bleibt bis zum Verlassen gedimmt stehen, mit „Undo“. Kein Zähler an „For you“. Stile: `apps/web/src/inbox/inbox.css`.
+- **Geteilte Ansicht (11. 12. 2026, wie Macro):** ⌥-Klick auf eine Seite oder einen Bereich, oder „Open in split
+  view“ im Rechtsklick-Menü, öffnet das Ziel neben der offenen Ansicht. Zwei Panels nebeneinander (Abstand `space-2`),
+  je ein Tab mit eigenem Verlauf; die aktive Hälfte ist das Panel wie immer (`bg`, `shadow-panel`), die andere liegt
+  auf `surface-soft` mit Linie statt Schatten. Leisten und ⌘K wirken auf die aktive Hälfte. Unter 720 px Platz bleibt
+  nur die aktive Hälfte sichtbar. Auflösen über den Knopf am Ende der Tab-Leiste.
 - **Seitenleiste (22. 11. 2026, wie auf basednotes.app):** ohne Teamspaces gibt es keinen Abschnitt „Teamspaces“ und
   keine Zeile „Create a teamspace“. Angelegt wird über „•••“ am Abschnitt „Private“ („New teamspace…“); mit dem ersten
   Teamspace erscheint der Abschnitt mit seinem „+“ wie bisher.
