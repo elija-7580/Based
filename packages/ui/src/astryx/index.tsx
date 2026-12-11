@@ -20,7 +20,7 @@ export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./var
 export { BasedChip, type BasedChipProps } from "./chip.js";
 export { BasedNavRow, type BasedNavRowProps } from "./navrow.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
-import { BasedKeys } from "./keys.js";
+import { BasedKeys, visibleKeys } from "./keys.js";
 export { BasedKeys, kbdKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
@@ -55,7 +55,7 @@ export interface BasedButtonProps {
 }
 
 export function BasedButton({ label, variant, size = "md", type = "button", disabled = false, busy = false, icon, onClick, ariaLabel, keys }: BasedButtonProps) {
-  return <Button label={label} {...(keys ? { children: <>{label}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel ? { "aria-label": ariaLabel } : {})} />;
+  return <Button label={keys ? `${label} ${visibleKeys(keys)}` : label} {...(keys ? { children: <>{label}{" "}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel ? { "aria-label": ariaLabel } : {})} />;
 }
 
 export interface BasedIconButtonProps {

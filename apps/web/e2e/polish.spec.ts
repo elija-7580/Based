@@ -846,7 +846,7 @@ test("Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffne
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#team");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const button = page.getByRole("button", { name: "New agent", exact: true });
+  const button = page.getByRole("button", { name: "New agent N", exact: true });
   await expect(button).toBeVisible();
   await expect(button.locator(".keycap")).toHaveText("N");
   expect((await button.boundingBox())!.height).toBe(32);

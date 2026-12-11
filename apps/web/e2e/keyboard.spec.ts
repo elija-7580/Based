@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { editorFields, expectEditable } from "./editor-helpers.js";
+import { editorFields, expectEditable, seedRows } from "./editor-helpers.js";
 
 // BSD-238: App per Tastatur – F6 zwischen Bereichen, Tabellen-Zellen (Fokus, Tab, Leertaste), Menüs (Pfeile, Fokus zurück).
 
@@ -28,6 +28,8 @@ test("Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die 
   await ready(page);
   await page.getByRole("button", { name: "Home" }).click();
   await page.getByRole("button", { name: "New database" }).click();
+  await expect(page.locator(".shell-database.full")).toBeVisible();
+  await seedRows(page);
   const grid = page.locator(".shell-database.full [role=grid]");
   await expect(grid).toBeVisible();
   await grid.focus();
