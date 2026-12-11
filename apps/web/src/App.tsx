@@ -59,6 +59,7 @@ const Library = lazy(() => import("./screens/Library.js").then((m) => ({ default
 const Settings = lazy(() => import("./screens/Settings.js").then((m) => ({ default: m.Settings })));
 const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
 const TasksScreen = lazy(() => import("./tasks/TasksScreen.js").then((m) => ({ default: m.TasksScreen })));
+const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
@@ -415,6 +416,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <TasksScreen client={client} state={state} />;
   } else if (route.name === "team") {
     screen = <TeamScreen client={client} state={state} onNavigate={navigate} />;
+  } else if (route.name === "calendar") {
+    screen = <CalendarScreen onNavigate={navigate} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -437,7 +440,7 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   return (
     <div className="shell" data-testid="based-root" data-ready={state.ready ? "" : undefined}>
-      <Sidebar client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} />
+      <Sidebar client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette(true); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} />
       <main className="main">
         <TabBar history={history} titles={state.titles} />
         <div className="panel" onScroll={keepPanelStill}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screen}</Suspense></div>
@@ -467,7 +470,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

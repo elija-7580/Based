@@ -143,7 +143,7 @@ test("Klick mit leichtem Zittern öffnet die Seite und die Suche", async ({ page
   const names = () => page.locator('[role="treeitem"][aria-level="1"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
   await expect.poll(names).toEqual(["Welcome to Based", "Alpha", "Beta"]);
   const search = (await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Search" }).boundingBox())!;
-  await wobble(search.x + 30, search.y + search.height / 2);
+  await wobble(search.x + search.width / 2 - 2, search.y + search.height / 2);
   await expect(page.getByLabel("Search pages")).toBeVisible();
 });
 

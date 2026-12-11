@@ -116,7 +116,8 @@ async function walk(page: Page, screen: string, max = 60, within?: string): Prom
     // oder in derselben Zeile nach links (Ausnahme: ein neuer Bereich beginnt).
     if (prev && prev.region === s.region) {
       const sameLine = Math.abs(s.y - prev.y) < Math.max(8, Math.min(s.h, prev.h) / 2);
-      if (!sameLine && s.y < prev.y) found.push(`${screen}: Leserichtung – „${s.name}“ (${s.tag}) liegt über „${prev.name}“ (${s.region})`);
+      // Der Trenngriff der Seitenleiste ist so hoch wie das Fenster und steht nach ihrer letzten Zeile (Sync-Status).
+      if (!sameLine && s.y < prev.y && !s.tag.includes("sidebar-resize")) found.push(`${screen}: Leserichtung – „${s.name}“ (${s.tag}) liegt über „${prev.name}“ (${s.region})`);
       else if (sameLine && s.x < prev.x - 4) found.push(`${screen}: Leserichtung – „${s.name}“ (${s.tag}) liegt links von „${prev.name}“ (${s.region})`);
     }
     prev = s;

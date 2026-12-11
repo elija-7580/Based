@@ -16,13 +16,13 @@ test("⌘/Strg halten zeigt Plaketten, Loslassen blendet aus; ⌘/Strg+Taste lä
   // wie die App (shell/keyHints.ts): Playwright-WebKit meldet sich als Mac (User-Agent) → ⌘
   const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent));
   const mod = apple ? "Meta" : "Control";
-  const searchKey = page.getByRole("navigation", { name: "Workspace" }).locator(".nav-item .key").first();
+  const searchKey = page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Search" }).locator(".key-badge");
   await expect(searchKey).toBeHidden();
   await page.keyboard.down(mod);
   await expect.poll(() => shown(page), { timeout: 3000 }).toBe(true);
   await expect(searchKey).toBeVisible();
   await expect(searchKey).toHaveText(apple ? "⌘K" : "Ctrl+K");
-  await expect(page.locator(".sidebar-footer .key-badge")).toHaveText([apple ? "⌘," : "Ctrl+,"]);
+  await expect(page.locator(".rail-tools .key-badge")).toHaveText([apple ? "⌘," : "Ctrl+,"]);
   await page.keyboard.up(mod);
   await expect.poll(() => shown(page)).toBe(false);
   await expect(searchKey).toBeHidden();
