@@ -207,3 +207,21 @@
 .arc-tick[data-end="done"] .arc-caption { margin-right: var(--space-2); }
 .arc-tick[data-end="planned"] .arc-caption { margin-left: var(--space-2); }
 .arc-time { margin-right: var(--space-2); }
+
+/* „Good morning“ (Elija 11.12.2026): Datum unter der Begrüßung, Suche neben „New page“ und die Zeile mit dem, was
+   ansteht – links die Auswahlen (überfällig, heute, nächste Tage), rechts „fällig je Tag“ als sieben Balken. */
+.home-date { user-select: none; }
+.home-search { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* Schmal (900 × 600 mit Seitenleiste): die Suche steht dort schon in der Seitenleiste; hier bräche sie die Zeile um. */
+@container home (max-width: 48rem) { .home-search { display: none; } }
+.home-brief { display: flex; align-items: center; gap: var(--space-4); min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); }
+.home-brief-lists { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); flex: 1; min-width: 0; }
+.home-brief-overdue button { color: var(--danger); }
+.home-brief-week { display: flex; align-items: flex-end; gap: var(--space-2); flex: none; user-select: none; }
+.home-brief-day { display: flex; flex-direction: column; align-items: center; gap: var(--space-half); }
+.home-brief-track { display: flex; align-items: flex-end; width: var(--space-3); height: var(--space-6); border-radius: var(--radius-xs); background: var(--surface-raised); overflow: hidden; }
+.home-brief-bar { display: block; width: 100%; background: var(--muted); border-radius: var(--radius-xs); }
+.home-brief-day[data-today] .home-brief-bar { background: var(--ink); }
+.home-brief-day[data-today] .t-meta { color: var(--ink); }
+/* Schmal (900 × 600 mit Seitenleiste): die Grafik rückt unter die Auswahlen statt sie zu quetschen. */
+@container home (max-width: 36rem) { .home-brief { flex-direction: column; align-items: flex-start; gap: var(--space-2); } }

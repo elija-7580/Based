@@ -5,7 +5,7 @@
 // Ablauf beim Senden: Eingabe wird zur Karte → „versteht“ (Skelett) → Plan → die Karte fliegt in den inneren Ring
 // bzw. ins Ziel auf dem Bogen (FLIP, nur Position und Deckkraft, 180 ms; bei „reduzierter Bewegung“ ohne Flug).
 import {
-  arcStageHeight, composerTask, costLine, FRAME_SPAN_MS, frameStart, greetingSentence, greetingWord, homeModel, showCost, taskCard, type DueItem, type Frame, type NeedsYou,
+  arcStageHeight, briefWindow, composerTask, costLine, FRAME_SPAN_MS, frameStart, greetingSentence, greetingWord, homeModel, morningBrief, showCost, taskCard, type DueItem, type Frame, type NeedsYou,
 } from "@based/brain/home";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { chatController, openChatPanel } from "../chat/runtime.js";
@@ -13,6 +13,7 @@ import { Composer } from "../components/Composer.js";
 import { SYNC_LABEL } from "../components/Sidebar.js";
 import { dismissedCards, reducedMotion, useDismissed, useNow } from "../home/hooks.js";
 import { MOTION } from "../shell/motion.js";
+import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard } from "../home/TaskCard.js";
 import { ARC_EMPTY_MIN_WIDTH, SIZES, TimeArc } from "../home/TimeArc.js";
 import "../home/home.css";
@@ -22,7 +23,7 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedKeys, BasedSwitcher } from "@based/ui/astryx";
 import { recentPages } from "../shell/storage.js";
 
 interface Props {
@@ -34,6 +35,7 @@ interface Props {
   onNewPage: () => void;
   onNewDatabase?: () => void;
   onImport?: () => void;
+  onQuickFind?: () => void;
 }
 
 /** Wie viele zuletzt geöffnete Seiten Home zeigt (eine bis zwei Zeilen Pillen). */
@@ -53,7 +55,7 @@ const readFrame = (): Frame => {
   }
 };
 
-export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport }: Props) {
+export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
   // Elija 22.11.2026: Home zeigt zuerst die eigenen Notizen (neu anlegen, zuletzt geöffnet), der Agenten-Bogen steht darunter.
   const [recentList, setRecentList] = useState(recentPages.get);
   useEffect(() => recentPages.subscribe(setRecentList), []);
@@ -90,6 +92,22 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
     client.dueItems(frameStart("today", at), at + 60_000 + FRAME_SPAN_MS[frame]).then((d) => { if (live) setDue(d); }, () => undefined);
     return () => { live = false; };
   }, [state.ready, client, frame, minute, state.titles, state.outline]);
+
+  // „Good morning“ (Elija 11.12.2026): Überblick über Fälliges – überfällig (90 Tage zurück), heute, sieben Tage voraus.
+  // Zwei Abfragen, weil jede höchstens 50 Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen.
+  const DUE_LIMIT = 50;
+  const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; capped: boolean }>({ items: [], capped: false });
+  const hour = Math.floor(now / 3_600_000);
+  useEffect(() => {
+    if (!state.ready) return;
+    let live = true;
+    const w = briefWindow(Date.now());
+    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs)]).then(([a, b]) => {
+      if (live) setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
+    }, () => undefined);
+    return () => { live = false; };
+  }, [state.ready, client, hour, state.titles, state.outline]);
+  const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   const composer = useMemo(() => (snap ? composerTask(snap.tasks, snap.runs, now, dismissed) : {}), [snap, now, dismissed]);
   const composerView = composer.id && snap ? taskCard(snap.tasks.find((t) => t.id === composer.id)!, snap.runs, projectName) : undefined;
@@ -208,12 +226,19 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
       <div className="home-inner">
         <section className="home-greet" aria-label="Greeting">
           <h1 className="t-greeting">{greetingWord(now)}.</h1>
+          <span className="t-meta home-date" data-testid="home-date">{brief.date}</span>
         </section>
         <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
           <div className="home-notes-row">
             <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />
             {onNewDatabase ? <BasedButton label="New database" icon={<Icon name="database" size={16} />} onClick={onNewDatabase} /> : null}
             {onImport ? <BasedButton label="Import from Notion" variant="ghost" icon={<Icon name="library" size={16} />} onClick={onImport} /> : null}
+            {onQuickFind ? (
+              <span className="home-search">
+                <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
+                <BasedKeys keys="Mod+K" />
+              </span>
+            ) : null}
           </div>
           {recent.length ? (
             <div className="home-notes-row home-recent" data-testid="home-recent">
@@ -225,6 +250,8 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
             </div>
           ) : null}
         </section>
+
+        <MorningBrief brief={brief} capped={briefDue.capped} onOpenPage={onOpenPage} />
 
         <header className="home-head">
           <BasedSwitcher label="Time frame" value={frame} onChange={(v) => {
