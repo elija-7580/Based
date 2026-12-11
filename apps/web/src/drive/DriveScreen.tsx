@@ -6,17 +6,19 @@
 // Ablegen; Verschieben durch Ziehen auf einen Ordner oder „Move to…“; ein Klick öffnet die Datei in der Ansicht
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
-import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
+import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { fileText } from "./contentIndex.js";
+import { CONTENT_QUERY_MIN, contentHits, contentSummary, type ContentHit } from "./contentSearch.js";
 import { DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
-import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 
@@ -39,7 +41,7 @@ export function DriveScreen({ client, state, route, onNavigate }: { client: Stor
   if (route.file) {
     return (
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>
-        <FileView key={route.file} client={client} snap={snap} fileID={route.file} onNavigate={onNavigate} />
+        <FileView key={route.file} client={client} snap={snap} fileID={route.file} page={route.page} onNavigate={onNavigate} />
       </Suspense>
     );
   }
@@ -76,6 +78,29 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
   const picked = useMemo(() => order.filter((id) => selected.has(id)), [order, selected]);
   const inTrash = tab === "trash";
   const folderID = tab === "drive" && !listing?.missing ? route.folder : undefined;
+
+  // Suche im Inhalt (PDF, Text): über das ganze Drive, nicht nur den offenen Ordner; läuft Datei für Datei.
+  const [found, setFound] = useState<{ query: string; scanning: boolean; files: { file: DriveItem & { kind: "file" }; hits: ContentHit[] }[] }>();
+  const needle = tab === "trash" ? "" : query.trim();
+  useEffect(() => {
+    if (!snap || !ix || needle.length < CONTENT_QUERY_MIN) { setFound(undefined); return; }
+    let alive = true;
+    const wait = setTimeout(() => void (async () => {
+      const files: { file: DriveItem & { kind: "file" }; hits: ContentHit[] }[] = [];
+      setFound({ query: needle, scanning: true, files });
+      for (const file of snap.files) {
+        if (driveTrashed(ix, file)) continue;
+        const text = await fileText(client, file);
+        if (!alive) return;
+        const hits = text ? contentHits(text.pages, needle, { paged: text.paged }) : [];
+        if (hits.length) { files.push({ file, hits }); setFound({ query: needle, scanning: true, files: [...files] }); }
+      }
+      setFound({ query: needle, scanning: false, files: [...files] });
+    })(), 250);
+    return () => { alive = false; clearTimeout(wait); };
+    // Nur bei neuer Suche oder neuen Dateien, nicht bei jedem Stern oder Umbenennen.
+  }, [client, needle, snap?.files.length]);
+  const matches = found?.files.reduce((n, f) => n + f.hits.length, 0) ?? 0;
 
   const say = useCallback((text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, ...(undo ? { undo } : {}) })), []);
   const run = useCallback(async (body: () => Promise<unknown>) => {
@@ -177,17 +202,18 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
   keys.current = (e) => {
     // Aus der Suche führen Esc und ↓ zurück in die Liste.
     if (e.target instanceof HTMLInputElement && e.target.closest(".drive-search") && (e.key === "Escape" || e.key === "ArrowDown" || e.key === "Enter") && !e.isComposing) {
-      const first = list.current?.querySelector<HTMLElement>("a.drive-open");
+      const first = root.current?.querySelector<HTMLElement>("a.drive-open");
       if (first || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (first) first.focus(); else e.target.blur(); }
       return;
     }
     if (!driveKeyFree(e)) return;
-    const links = [...(list.current?.querySelectorAll<HTMLElement>("a.drive-open") ?? [])];
-    const li = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-drive-row]") ?? null;
+    // Zeilen der Liste und darunter die Treffer im Inhalt: j/k laufen durch beide.
+    const links = [...(root.current?.querySelectorAll<HTMLElement>("a.drive-open") ?? [])];
+    const li = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-drive-row], [data-drive-hit]") ?? null;
     const it = li && ix ? ix.byID.get(li.dataset.driveRow!) : undefined;
     const done = () => { e.preventDefault(); e.stopPropagation(); };
     const step = (d: 1 | -1) => {
-      const at = links.findIndex((l) => l.closest("[data-drive-row]") === li);
+      const at = links.findIndex((l) => l.closest("[data-drive-row], [data-drive-hit]") === li);
       links[at < 0 ? (d === 1 ? 0 : links.length - 1) : Math.max(0, Math.min(links.length - 1, at + d))]?.focus();
     };
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") { if (li) { done(); setSelected(new Set(order)); } return; }
@@ -353,7 +379,7 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
 
         {!listing ? (
           <div className="screen-loading" role="status" aria-label="Loading" />
-        ) : listing.empty ? (
+        ) : listing.empty && listing.filtered && matches > 0 ? null : listing.empty ? (
           <div className="drive-empty" data-testid="drive-empty">
             <span className="tile"><Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} /></span>
             <h2 className="t-section">{listing.empty.title}</h2>
@@ -381,6 +407,28 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
             </ul>
           </div>
         )}
+        {found && (matches > 0 || found.scanning) ? (
+          <section className="drive-content" aria-label="Found inside documents" data-testid="drive-content" data-scanning={found.scanning ? "" : undefined}>
+            <h2 className="t-label drive-content-head">Inside documents <span className="t-meta" role="status" data-testid="drive-content-count">{contentSummary(matches, found.files.length, found.scanning)}</span></h2>
+            {matches > 0 ? (
+              <ul className="group drive-hits" data-arrow-nav="off">
+                {found.files.flatMap(({ file, hits }) => hits.map((h) => (
+                  <li key={`${file.id}:${h.page}`} className="drive-hit" data-drive-hit={file.id} data-name={file.name} data-page={h.page}>
+                    <a className="drive-open" href={"#" + driveRouteToHash({ name: "drive", file: file.id, ...(h.page > 1 ? { page: h.page } : {}) })}
+                      onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onNavigate({ name: "drive", file: file.id, ...(h.page > 1 ? { page: h.page } : {}) }); }}>
+                      <span className="tile drive-tile" data-kind={driveKind(file)}><Icon name={kindIcon(driveKind(file))} /></span>
+                      <span className="drive-hit-text">
+                        <span className="drive-hit-name">{file.name}{h.page > 0 ? <span className="t-meta"> · Page {h.page}</span> : null}</span>
+                        <span className="t-desc drive-snippet">{h.before}<mark>{h.match}</mark>{h.after}</span>
+                      </span>
+                    </a>
+                  </li>
+                )))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
+
       </div>
 
       {dropping ? <div className="drive-drop" aria-hidden="true"><span className="t-label">Drop files to add them {listing?.path.length ? `to “${listing.path[listing.path.length - 1]!.name}”` : "to your Drive"}</span></div> : null}
