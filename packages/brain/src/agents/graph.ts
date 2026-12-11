@@ -177,6 +177,13 @@ const ROLE_HINT: Record<string, string> = {
   researcher: "Find and check sources; report what you found with links. Do not change content.",
 };
 
+/**
+ * Rollen-Rechte: Prüfer, Advisor und Rechercheure ändern nichts. Ihr Lauf geht in den Plan-Modus – Schreibschritte
+ * werden nur gesammelt und stehen im Ergebnis, statt ausgeführt zu werden.
+ */
+export const READ_ONLY_ROLES: readonly string[] = ["advisor", "reviewer", "researcher"];
+export const isReadOnlyRole = (role: unknown) => typeof role === "string" && READ_ONLY_ROLES.includes(role);
+
 // MARK: Graph für die Ansicht
 
 export interface GraphNode {

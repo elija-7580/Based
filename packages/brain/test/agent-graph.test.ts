@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Agenten-Graph (11.12.2026): Abhängigkeiten, Wellen, Rollen, Pläne; der Runner startet erst nach den Abhängigkeiten.
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentRunner, AgentStore, computeWaves, dependencyContext, dependencyState, fromMs, getRecord, MAIN_AGENT_ID, PLAN_TYPE, planProgress, runGraph, runsByID, ScriptedEngine, startableRuns, validatePlan,
+  AgentRunner, AgentStore, computeWaves, isReadOnlyRole, dependencyContext, dependencyState, fromMs, getRecord, MAIN_AGENT_ID, PLAN_TYPE, planProgress, runGraph, runsByID, ScriptedEngine, startableRuns, validatePlan,
   type AgentPlanData, type AgentRunBackend, type PlanNode,
 } from "../src/index.js";
+import { WorkspaceTools } from "../src/tools.js";
 
 async function setup() {
   let t = fromMs(Date.UTC(2026, 11, 11, 8));
@@ -181,5 +182,61 @@ describe("AgentRunner beachtet Abhängigkeiten", () => {
     await settle(agents, ids);
     expect(ids.map((id) => agents.run(id)!.data.status)).toEqual(["failed", "queued", "queued", "queued"]);
     expect(engine.requests).toEqual([]);
+  });
+});
+
+describe("Welle 3: Kontext-Pakete und Rollen-Rechte", () => {
+  it("Kontext-Paket: Seiten des Projekts und des Knotens als Text, gelöschte und fehlende fallen weg", async () => {
+    const { store, agents } = await setup();
+    const roadmap = createPage(store, { title: "Roadmap" });
+    const spec = createPage(store, { title: "Spec" });
+    const proj = agents.createProject("Launch");
+    agents.updateProject(proj.id, { contextPages: [roadmap, roadmap, "weg"] });
+    expect(agents.projects()[0]!.data.contextPages).toEqual([roadmap, "weg"]);
+    const p = agents.startPlan(agents.createPlan({ name: "P", projectID: proj.id, nodes: [{ id: "a", title: "A", contextPack: [spec] }] }).id);
+    const pack = agents.contextPack(p.data.nodes[0]!.runID!);
+    expect(pack).toContain("Context for this run");
+    expect(pack).toContain("# Roadmap");
+    expect(pack).toContain("# Spec");
+    expect(pack).not.toContain("weg");
+    agents.updateProject(proj.id, { contextPages: null });
+    expect(agents.projects()[0]!.data.contextPages).toBeUndefined();
+    const plain = agents.assign({ agentID: MAIN_AGENT_ID }, "ohne Projekt");
+    expect(agents.contextPack(plain.id)).toBe("");
+  });
+
+  it("Runner: Kontext geht in den System-Text; Prüfer laufen im Plan-Modus, Umsetzer nicht", async () => {
+    const { store, agents } = await setup();
+    const roadmap = createPage(store, { title: "Roadmap" });
+    const proj = agents.createProject("Launch");
+    agents.updateProject(proj.id, { contextPages: [roadmap] });
+    const p = agents.startPlan(agents.createPlan({ name: "P", projectID: proj.id, nodes: [{ id: "a", title: "A", role: "implementer" }, { id: "b", title: "B", role: "reviewer", dependsOn: ["a"] }] }).id);
+    const ids = p.data.nodes.map((n) => n.runID!);
+    const engine = new ScriptedEngine({ script: [{ text: "ok" }] });
+    const modes: string[] = [];
+    const backend = { ...backendOf(agents), contextPack: async (id: string) => agents.contextPack(id) };
+    const runner = new AgentRunner({ backend, engine: (req) => { modes.push(req.policy.mode); return engine; }, concurrency: 2 });
+    for (let i = 0; i < 2; i++) { await runner.tick(); await settle(agents, ids); }
+    expect(ids.map((id) => agents.run(id)!.data.status)).toEqual(["done", "done"]);
+    expect(modes).toEqual(["askEdits", "plan"]);
+    expect(engine.requests[0]!.system).toContain("# Roadmap");
+    expect(isReadOnlyRole("advisor")).toBe(true);
+    expect(isReadOnlyRole("implementer")).toBe(false);
+  });
+
+  it("update_project setzt das Kontext-Paket, get_project zeigt es", async () => {
+    const { store } = await setup();
+    const roadmap = createPage(store, { title: "Roadmap" });
+    const tools = new WorkspaceTools(store);
+    const agents = new AgentStore(store);
+    agents.createProject("Launch");
+    const call = async (n: string, a: Record<string, unknown>) => (await tools.call(n, a as never));
+    expect((await call("update_project", { project: "Launch", context_pages: [roadmap] })).text).toContain("contextPages");
+    expect((await call("get_project", { project_id: "Launch" })).text).toContain(`Context pack (every run reads these first): Roadmap (id: ${roadmap})`);
+    const bad = await call("update_project", { project: "Launch", context_pages: ["nope"] });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain("Not a page: nope");
+    expect((await call("update_project", { project: "Launch", context_pages: [] })).text).toContain("contextPages");
+    expect(agents.projects()[0]!.data.contextPages).toBeUndefined();
   });
 });

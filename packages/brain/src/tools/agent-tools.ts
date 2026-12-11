@@ -100,8 +100,8 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       group: "agents", write: true,
       spec: {
         name: "update_project",
-        description: "Change a project: name, goal, status, monthly budget in € (0 clears).",
-        inputSchema: obj({ project: str("Project id or name"), name: S, goal: S, status: str("active | paused | done"), budget_eur: { type: "number", minimum: 0 } }, ["project"]),
+        description: "Change a project: name, goal, status, monthly budget in € (0 clears), and its context pack: pages every agent run in the project reads first (page ids; [] clears).",
+        inputSchema: obj({ project: str("Project id or name"), name: S, goal: S, status: str("active | paused | done"), budget_eur: { type: "number", minimum: 0 }, context_pages: { type: "array", items: { type: "string" }, maxItems: 12, description: "Page ids for the context pack" } }, ["project"]),
       },
       run: (a) => {
         const agents = new AgentStore(store);
@@ -115,6 +115,12 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
         if (optStr(a, "goal") !== undefined) patch.goal = optStr(a, "goal")!;
         if (status) patch.status = status as ProjectStatus;
         if (typeof a.budget_eur === "number") patch.budgetEUR = a.budget_eur > 0 ? a.budget_eur : null;
+        if (Array.isArray(a.context_pages)) {
+          const ids = a.context_pages.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim());
+          const missing = ids.filter((id) => !store.blocks.get(id) || !["page", "databasePage"].includes(store.blocks.get(id)!.type));
+          if (missing.length) throw new ToolError(`Not a page: ${missing.join(", ")} (search finds page ids).`);
+          patch.contextPages = ids.length ? ids : null;
+        }
         if (Object.keys(patch).length === 0) return "Nothing to change.";
         agents.updateProject(p.id, patch);
         return `Updated project “${patch.name ?? p.name}”: ${Object.keys(patch).join(", ")}`;
