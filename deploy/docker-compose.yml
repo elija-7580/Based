@@ -16,9 +16,25 @@ services:
       BASED_TOKEN: ${BASED_TOKEN:?set a long random token}
       BASED_PUBLIC_URL: https://${BASED_DOMAIN}
       BASED_LOG_LEVEL: info
-      # BSD-243: geplante Agenten-Läufe auf dem Server (leer = sie laufen, solange die App offen ist)
+      # Agenten-Läufe auf dem Server. Mit Abo: einmal im Container anmelden (deploy/README.md, „Agents“), nichts
+      # hier eintragen. Mit API-Key: den Key des Anbieters setzen. Alles leer = Läufe warten auf die offene App.
       BASED_ANTHROPIC_API_KEY: ${BASED_ANTHROPIC_API_KEY:-}
+      BASED_OPENAI_API_KEY: ${BASED_OPENAI_API_KEY:-}
+      BASED_GOOGLE_API_KEY: ${BASED_GOOGLE_API_KEY:-}
+      BASED_MISTRAL_API_KEY: ${BASED_MISTRAL_API_KEY:-}
+      BASED_XAI_API_KEY: ${BASED_XAI_API_KEY:-}
+      BASED_DEEPSEEK_API_KEY: ${BASED_DEEPSEEK_API_KEY:-}
+      BASED_GROQ_API_KEY: ${BASED_GROQ_API_KEY:-}
+      BASED_OPENROUTER_API_KEY: ${BASED_OPENROUTER_API_KEY:-}
+      BASED_OLLAMA_URL: ${BASED_OLLAMA_URL:-}
+      BASED_COMPATIBLE_URL: ${BASED_COMPATIBLE_URL:-}
+      BASED_COMPATIBLE_API_KEY: ${BASED_COMPATIBLE_API_KEY:-}
+      # Standard für Läufe ohne eigenes Modell: <anbieter>/<modell>, z. B. claude/auto, chatgpt/auto, openai/<modell>
       BASED_AGENT_MODEL: ${BASED_AGENT_MODEL:-}
+      BASED_AGENT_LOW_MODEL: ${BASED_AGENT_LOW_MODEL:-}
+      # Claude-Abo ohne Anmeldung im Container: Token aus `claude setup-token` (auf dem eigenen Rechner erzeugt)
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      BASED_CODING_ENV: claude=CLAUDE_CODE_OAUTH_TOKEN
       TZ: Europe/Vienna
     volumes:
       - based-data:/data

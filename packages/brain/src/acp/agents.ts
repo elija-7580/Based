@@ -95,7 +95,8 @@ export function childEnvironment(
 ): Record<string, string> {
   const pass = new Set<string>([...(opts.agentId ? AGENT_DEFAULT_PASSTHROUGH[opts.agentId] ?? [] : []), ...(opts.approved ?? [])]);
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(base)) if (v !== undefined && childMayInherit(k, pass)) out[k] = v;
+  // Leere Geheimnisse (z. B. ein nicht gesetzter Token aus docker-compose) gehen nicht mit: sie würden die Anmeldung der CLI überdecken.
+  for (const [k, v] of Object.entries(base)) if (v !== undefined && !(v === "" && looksSecret(k)) && childMayInherit(k, pass)) out[k] = v;
   for (const [k, v] of Object.entries(opts.extra ?? {})) if (validEnvName(k)) out[k] = v;
   return out;
 }

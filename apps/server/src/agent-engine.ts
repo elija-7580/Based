@@ -1,8 +1,9 @@
 // BSD-243 Teil 2: Modell für Läufe auf dem Server (Zeitpläne bei geschlossener App). Eingerichtet über
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Connections der Agenten laufen auf dem Server (noch) nicht mit – sie leben in der App.
-import { AnthropicProvider, ModelEngine, WorkspaceTools, type AgentRunnerOptions, type FetchLike } from "@based/brain";
+import { AnthropicProvider, claudePlanAgent, CodexChatEngine, isComputeLevel, ModelEngine, OpenAIProvider, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
+import { chatgptStatusOf, claudeStatusOf, localPlanBackend, type CodingHost } from "./plan-backend.js";
 
 export const DEFAULT_AGENT_MODEL = "claude-sonnet-5-5";
 
@@ -33,4 +34,167 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
   return (req) => new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools, policy: req.policy });
+}
+
+// MARK: Alle Anbieter (11.12.2026): Abo-Anmeldungen und API-Keys
+// Läufe auf dem Server gehen über das Abo (Claude über Claude Code, ChatGPT über Codex: die offizielle CLI mit der
+// Anmeldung ihres Besitzers, als Sitzung dieses Servers) oder über einen API-Key. Welcher Anbieter einen Lauf
+// ausführt, sagt sein Modell („claude/auto“, „chatgpt/high“, „openai/<modell>“ …); sonst gilt der Standard.
+
+/** API-Anbieter mit OpenAI-kompatibler Schnittstelle: Kennung (= Präfix im Modell), Name, Adresse. */
+export const KEY_PROVIDERS: readonly { id: string; name: string; baseURL: string | undefined }[] = [
+  { id: "openai", name: "OpenAI", baseURL: undefined },
+  { id: "google", name: "Google Gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai" },
+  { id: "mistral", name: "Mistral", baseURL: "https://api.mistral.ai/v1" },
+  { id: "xai", name: "xAI", baseURL: "https://api.x.ai/v1" },
+  { id: "deepseek", name: "DeepSeek", baseURL: "https://api.deepseek.com/v1" },
+  { id: "groq", name: "Groq", baseURL: "https://api.groq.com/openai/v1" },
+  { id: "openrouter", name: "OpenRouter", baseURL: "https://openrouter.ai/api/v1" },
+];
+
+export type ServerProviderKind = "plan" | "key";
+
+/** Ein Anbieter, wie ihn `GET /agents/v1/providers` meldet (nie ein Schlüssel oder Token). */
+export interface ServerProviderStatus {
+  id: string;
+  name: string;
+  kind: ServerProviderKind;
+  /** Kann jetzt Läufe ausführen. */
+  ready: boolean;
+  /** Ein Satz für die Oberfläche. */
+  summary: string;
+  /** Befehl oder Einstellung, die das Problem behebt. */
+  fix: string | undefined;
+  /** Führt Läufe aus, die keinen Anbieter nennen. */
+  isDefault: boolean;
+}
+
+export interface ServerAgentConfig {
+  env: Readonly<Record<string, string | undefined>>;
+  /** Coding-Sitzungen dieses Servers (für die Abo-Anbieter); ohne: nur API-Keys. */
+  coding?: CodingSessions | undefined;
+  codingHost?: CodingHost | undefined;
+  fetch?: FetchLike;
+}
+
+const keyOf = (env: ServerAgentConfig["env"], id: string) => (env[`BASED_${id.toUpperCase()}_API_KEY`] ?? "").trim();
+const splitRef = (ref: string | undefined): { kind: string; model: string } | undefined => {
+  const slash = ref?.indexOf("/") ?? -1;
+  return ref && slash > 0 && ref.length > slash + 1 ? { kind: ref.slice(0, slash), model: ref.slice(slash + 1) } : undefined;
+};
+
+/** Anbieter und Engines des Servers: wer eingerichtet ist, wer Standard ist, welche Engine ein Lauf bekommt. */
+export class ServerAgents {
+  private readonly sessions = new Map<string, string>();
+  constructor(private readonly store: WorkspaceStore, private readonly c: ServerAgentConfig) {}
+
+  private get plan() {
+    return this.c.coding && this.c.codingHost ? { coding: this.c.coding, host: this.c.codingHost } : undefined;
+  }
+
+  /** Kennungen der API-Anbieter, für die ein Zugang eingetragen ist. */
+  keyed(): string[] {
+    const env = this.c.env;
+    return [
+      ...(keyOf(env, "anthropic") ? ["anthropic"] : []),
+      ...KEY_PROVIDERS.filter((p) => keyOf(env, p.id)).map((p) => p.id),
+      ...((env.BASED_OLLAMA_URL ?? "").trim() ? ["ollama"] : []),
+      ...((env.BASED_COMPATIBLE_URL ?? "").trim() ? ["compatible"] : []),
+    ];
+  }
+
+  /** Kann dieser Server überhaupt Läufe ausführen (jetzt oder nach einer Anmeldung)? */
+  get configured(): boolean {
+    return this.plan !== undefined || this.keyed().length > 0;
+  }
+
+  private defaultRef(): { kind: string; model: string } | undefined {
+    const env = this.c.env;
+    const named = splitRef((env.BASED_AGENT_MODEL ?? "").trim());
+    if (named) return named;
+    const provider = (env.BASED_AGENT_PROVIDER ?? "").trim();
+    const bare = (env.BASED_AGENT_MODEL ?? "").trim();
+    if (provider) return { kind: provider, model: bare || (provider === "anthropic" ? DEFAULT_AGENT_MODEL : provider === "claude" || provider === "chatgpt" ? "auto" : "") };
+    if (keyOf(env, "anthropic")) return { kind: "anthropic", model: bare || DEFAULT_AGENT_MODEL };
+    const first = this.keyed().find((k) => k !== "anthropic");
+    return first && bare ? { kind: first, model: bare } : undefined;
+  }
+
+  /** Standard-Anbieter: ausdrücklich gewählt, sonst ein API-Key, sonst die erste angemeldete CLI. */
+  private async defaultChoice(): Promise<{ kind: string; model: string } | undefined> {
+    const d = this.defaultRef();
+    if (d) return d;
+    const plan = this.plan;
+    if (!plan) return undefined;
+    if ((await claudeStatusOf(plan.coding, plan.host)).ready) return { kind: "claude", model: "auto" };
+    if ((await chatgptStatusOf(plan.coding, plan.host)).ready) return { kind: "chatgpt", model: "auto" };
+    return { kind: "claude", model: "auto" };
+  }
+
+  private usable(kind: string): boolean {
+    return kind === "claude" || kind === "chatgpt" ? this.plan !== undefined : this.keyed().includes(kind);
+  }
+
+  private provider(kind: string): AIProvider | undefined {
+    const env = this.c.env, f = this.c.fetch ? { fetch: this.c.fetch } : {};
+    if (!this.keyed().includes(kind)) return undefined;
+    if (kind === "anthropic") return new AnthropicProvider({ apiKey: keyOf(env, "anthropic"), ...(env.BASED_ANTHROPIC_BASE_URL ? { baseURL: env.BASED_ANTHROPIC_BASE_URL } : {}), ...f });
+    if (kind === "ollama") return OpenAIProvider.ollama({ baseURL: (env.BASED_OLLAMA_URL ?? "").trim(), ...f });
+    if (kind === "compatible") return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: keyOf(env, "compatible") || "none", baseURL: (env.BASED_COMPATIBLE_URL ?? "").trim(), ...f });
+    const p = KEY_PROVIDERS.find((x) => x.id === kind);
+    return p ? new OpenAIProvider({ id: p.id, displayName: p.name, apiKey: keyOf(env, p.id), ...(p.baseURL ? { baseURL: p.baseURL } : {}), ...f }) : undefined;
+  }
+
+  /** Engine-Fabrik für den AgentRunner. */
+  engine(): AgentRunnerOptions["engine"] {
+    // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten).
+    const tools = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host();
+    return async (req) => {
+      const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
+      const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
+      if (!choice || !this.usable(choice.kind)) return undefined;
+      const plan = this.plan;
+      if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
+        const backend = localPlanBackend(plan.coding, plan.host);
+        // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
+        if (choice.kind === "claude") return new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: claudePlanAgent(backend) });
+        return new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: this.sessions, policy: req.policy });
+      }
+      const provider = this.provider(choice.kind);
+      if (!provider) return undefined;
+      const low = (this.c.env.BASED_AGENT_LOW_MODEL ?? "").trim();
+      const lowRef = splitRef(low);
+      const model = req.forceLow && low && (!lowRef || lowRef.kind === choice.kind) ? (lowRef?.model ?? low) : choice.model;
+      if (!model) return undefined;
+      return new ModelEngine({ provider, model, tools, policy: req.policy });
+    };
+  }
+
+  /** Zustand aller Anbieter für die Oberfläche (Verbindungen). Nennt nie einen Schlüssel. */
+  async status(): Promise<ServerProviderStatus[]> {
+    const plan = this.plan;
+    const def = await this.defaultChoice();
+    const out: ServerProviderStatus[] = [];
+    const noRoot = "Start based-server with --coding-root <folder> (the Docker setup does this).";
+    if (plan) {
+      const [c, g] = await Promise.all([claudeStatusOf(plan.coding, plan.host), chatgptStatusOf(plan.coding, plan.host)]);
+      out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: c.ready, summary: c.summary, fix: c.fix, isDefault: false });
+      out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: g.ready, summary: g.summary, fix: g.fix, isDefault: false });
+    } else {
+      out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: false, summary: "Agent sessions are off on this server.", fix: noRoot, isDefault: false });
+      out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: false, summary: "Agent sessions are off on this server.", fix: noRoot, isDefault: false });
+    }
+    const keyed = new Set(this.keyed());
+    const key = (id: string, name: string, variable: string) => {
+      const ready = keyed.has(id);
+      const needsModel = ready && id !== "anthropic" && def?.kind === id && !def.model;
+      out.push({ id, name, kind: "key", ready, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
+    };
+    key("anthropic", "Anthropic API", "BASED_ANTHROPIC_API_KEY");
+    for (const p of KEY_PROVIDERS) key(p.id, p.name, `BASED_${p.id.toUpperCase()}_API_KEY`);
+    key("ollama", "Ollama", "BASED_OLLAMA_URL");
+    key("compatible", "OpenAI-compatible server", "BASED_COMPATIBLE_URL");
+    for (const p of out) p.isDefault = def?.kind === p.id;
+    return out;
+  }
 }
