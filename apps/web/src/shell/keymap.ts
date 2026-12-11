@@ -63,6 +63,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "previousTab", label: "Previous tab", keys: "Mod+Shift+[", scope: "global", group: TABS, menu: "View", menuLabel: "Previous Tab" },
   { id: "tabNumber", label: "Tab 1 to 8, last tab", keys: "Mod+1–9", scope: "global", group: TABS },
 
+  // MARK: Bereich Connections (Liste; apps/web/src/connections)
+  { id: "connections.move", label: "Next or previous connection", keys: "J / K", scope: "global", group: "Connections" },
+  { id: "connections.pause", label: "Pause or resume the selected connection", keys: "P", scope: "global", group: "Connections" },
+  { id: "connections.reconnect", label: "Reconnect or update the selected connection", keys: "R", scope: "global", group: "Connections" },
+  { id: "connections.remove", label: "Remove the selected connection", keys: "Backspace", scope: "global", group: "Connections" },
+
   // MARK: Seitenleiste
   { id: "sidebar.move", label: "Up and down through everything", keys: "ArrowUp / ArrowDown", scope: "sidebar", group: "Sidebar", hud: true },
   { id: "sidebar.open", label: "Open", keys: "Enter", scope: "sidebar", group: "Sidebar", hud: true },
@@ -132,7 +138,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Connections", "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 

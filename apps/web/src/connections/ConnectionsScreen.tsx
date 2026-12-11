@@ -5,13 +5,14 @@
 // die bestehenden Verbindungen in drei Gruppen (Mail & calendar, Agent tools, AI models) mit ihrem Zustand
 // (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { openOverlay } from "@based/ui/native";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
 import { Icon } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
 import { registerBuiltinConnections } from "./builtin.js";
-import { grouped, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { grouped, listKey, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import "./connections.css";
 
@@ -62,9 +63,70 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
   ];
   const done = (text?: string) => { setOpen(undefined); if (text) setNote(text); };
 
+  // Tastatur (wie Home und Notifications): j/k oder Pfeile wandern durch Verbundenes und Verbindbares, Enter öffnet,
+  // p hält an oder setzt fort, r verbindet neu, ⌫ entfernt (mit Rückfrage), Esc löst die Auswahl. „/“, „c“, „g“ und „s“ gehören der Hülle.
+  const [current, setCurrent] = useState<string>();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const rows = [...groups.flatMap((g) => g.items.map((i) => ({ key: i.id, item: i }))), ...available.flatMap((g) => g.items.map((o) => ({ key: "add:" + o.id, offer: o })))];
+  const live = useRef({ rows, current, busy: open !== undefined });
+  live.current = { rows, current, busy: open !== undefined };
+  const select = (key: string | undefined) => {
+    setCurrent(key);
+    if (key) queueMicrotask(() => listRef.current?.querySelector(`[data-row="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }));
+  };
+  const act = useRef({ run, pick, select, setOpen });
+  act.current = { run, pick, select, setOpen };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const cmd = listKey(e);
+      const { rows, current, busy } = live.current;
+      // ⌫ ohne Textfeld hält die App immer an (WebKit ginge sonst zurück): das zählt hier nicht als verbraucht.
+      if (!cmd || busy || (e.defaultPrevented && cmd !== "remove")) return;
+      const target = e.target as Element | null;
+      if (target?.closest?.("input, textarea, select, [role=menu], [contenteditable=''], [contenteditable='true']")) return;
+      // Enter auf einem Knopf mit Fokus drückt den Knopf, nicht die gewählte Zeile.
+      if (cmd === "open" && target?.closest?.("button, a")) return;
+      // Geschlossene Dialoge bleiben im DOM (<dialog> ohne open): nur offene zählen.
+      if (openOverlay(document, "[role=menu], [role=listbox]", "dialog[open]")) return;
+      const row = rows.find((r) => r.key === current);
+      const item = row && "item" in row ? row.item : undefined;
+      const byID = (id: string) => item?.actions.find((a) => a.id === id);
+      const go = () => { e.preventDefault(); };
+      if (cmd === "next" || cmd === "prev") { go(); (document.activeElement as HTMLElement | null)?.blur?.(); act.current.select(moveRow(rows.map((r) => r.key), current, cmd === "next" ? 1 : -1)); return; }
+      if (cmd === "leave") { if (current !== undefined) { go(); act.current.select(undefined); } return; }
+      if (!row) return;
+      if (cmd === "open") {
+        go();
+        if ("offer" in row) return act.current.setOpen({ kind: "add", offer: row.offer });
+        const first = primaryAction(row.item);
+        if (first?.kind === "edit") act.current.setOpen({ kind: "edit", name: row.item.name, Edit: row.item.Edit! });
+        else if (first) act.current.run(row.item, byID(first.id)!);
+        return;
+      }
+      const action = cmd === "pause" ? byID("pause") ?? byID("resume") : cmd === "reconnect" ? byID("reconnect") : byID("remove");
+      if (item && action) { go(); act.current.pick(item, action); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // Aus der Suche: ↓ oder Enter geht in die Liste, Esc leert erst das Feld und gibt es dann frei.
+  const onSearchKey = (e: FieldKey<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "Enter") {
+      e.preventDefault();
+      e.currentTarget.blur();
+      select(rows[0]?.key);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (query) { setQuery(""); setCurrent(undefined); }
+      else e.currentTarget.blur();
+    }
+  };
+
   const search = (
     <span className="conn-search" data-testid="connections-search">
-      <BasedField label="Search connections" labelHidden type="search" placeholder="Search connections" value={query} onChange={setQuery} />
+      <BasedField label="Search connections" labelHidden type="search" placeholder="Search connections" value={query} onChange={(v) => { setQuery(v); setCurrent(undefined); }} inputRef={searchRef} onKeyDown={onSearchKey} />
     </span>
   );
 
@@ -82,6 +144,11 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
         </>
       )}
 
+      <p className="t-meta conn-keys" data-testid="connections-keys">
+        <span><BasedKeys keys="J / K" /> move</span><span><BasedKeys keys="Enter" /> open</span><span><BasedKeys keys="P" /> pause or resume</span>
+        <span><BasedKeys keys="R" /> reconnect</span><span><BasedKeys keys="Backspace" /> remove</span>
+      </p>
+
       {visible.length === 0 && !searching ? (
         <p className="t-desc conn-empty" data-testid="connections-empty">
           Nothing is connected yet. Connect a calendar to see your day on Home{ai ? ", tools your agents may use, or the AI model Based works with" : ""}.
@@ -96,7 +163,7 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
               const fix = item.state === "reconnect" ? item.actions.find((a) => a.id === "reconnect") : undefined;
               const second = [item.detail, item.stateText].filter(Boolean).join(" · ");
               return (
-                <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy === item.id || undefined}>
+                <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy === item.id || undefined} data-row={item.id} aria-current={current === item.id || undefined}>
                   <span className="tile"><Icon name={item.icon} /></span>
                   <span className="grow conn-text">
                     <strong title={item.name}>{item.name}</strong>
@@ -122,7 +189,7 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
               <h3 className="t-meta conn-title">{g.title}</h3>
               <ul className="group" aria-label={`Add to ${g.title}`}>
                 {g.items.map((o) => (
-                  <li key={o.id} className="row conn-row" aria-label={o.name} data-testid="connection-offer">
+                  <li key={o.id} className="row conn-row" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined}>
                     <span className="tile"><Icon name={o.icon} /></span>
                     <span className="grow conn-text">
                       <strong title={o.name}>{o.name}</strong>
@@ -158,10 +225,10 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
     </>
   );
 
-  if (embedded) return <div className="conn" data-testid="connections">{body}</div>;
+  if (embedded) return <div className="conn" data-testid="connections" ref={listRef} data-arrow-nav="off">{body}</div>;
   return (
     <div className="content" data-testid="connections-screen">
-      <div className="column conn" data-testid="connections">{body}</div>
+      <div className="column conn" data-testid="connections" ref={listRef} data-arrow-nav="off">{body}</div>
     </div>
   );
 }

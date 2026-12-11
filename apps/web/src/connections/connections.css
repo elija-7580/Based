@@ -31,3 +31,8 @@
 .conn-form p { margin: 0; }
 .conn-form-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 @media (prefers-reduced-motion: reduce) { .conn-state[data-state="connecting"]::before { animation: none; } }
+/* Tastatur: die gewählte Zeile ist eine Fläche (selected), kein Rahmen – der Fokusrahmen bleibt dem Element mit Fokus. */
+.conn-row[aria-current="true"] { background: var(--selected); }
+.conn-keys { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding-inline: var(--space-3); user-select: none; }
+.conn-keys span { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+@media (pointer: coarse) { .conn-keys { display: none; } }

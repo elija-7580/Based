@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { calendarState, grouped, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
+import { calendarState, grouped, listKey, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -82,5 +82,35 @@ describe("Verbindungen: Registry der Quellen", () => {
     expect(connectionSources.getVersion()).toBe(v + 1);
     off(); bad();
     expect(connectionSources.items().map((i) => i.id)).not.toContain("mail:1");
+  });
+});
+
+describe("Verbindungen: Tastatur", () => {
+  it("j/k und Pfeile wandern, Enter öffnet, p/r/⌫ wirken auf die Zeile, / sucht; mit ⌘ gehört die Taste der App", () => {
+    expect(["j", "ArrowDown", "k", "ArrowUp", "Enter", "p", "r", "Backspace", "Escape", "/", "x"].map((key) => listKey({ key })))
+      .toEqual(["next", "next", "prev", "prev", "open", "pause", "reconnect", "remove", "leave", undefined, undefined]);
+    expect(listKey({ key: "k", metaKey: true })).toBeUndefined();
+    expect(listKey({ key: "r", ctrlKey: true })).toBeUndefined();
+  });
+
+  it("wandert durch die Zeilen und bleibt an den Enden stehen", () => {
+    const keys = ["a", "b", "c"];
+    expect(moveRow(keys, undefined, 1)).toBe("a");
+    expect(moveRow(keys, undefined, -1)).toBe("c");
+    expect(moveRow(keys, "a", 1)).toBe("b");
+    expect(moveRow(keys, "c", 1)).toBe("c");
+    expect(moveRow(keys, "a", -1)).toBe("a");
+    expect(moveRow(keys, "gone", 1)).toBe("a");
+    expect(moveRow([], "a", 1)).toBeUndefined();
+  });
+
+  it("Enter: erst beheben, sonst bearbeiten, sonst auffrischen oder fortsetzen", () => {
+    const act = (id: string) => ({ id, label: id, run: () => {} });
+    const Edit = () => null;
+    expect(primaryAction({ state: "reconnect", actions: [act("reconnect")], Edit })).toEqual({ kind: "action", id: "reconnect" });
+    expect(primaryAction({ state: "connected", actions: [act("reconnect")], Edit })).toEqual({ kind: "edit" });
+    expect(primaryAction({ state: "connected", actions: [act("reconnect"), act("pause")] })).toEqual({ kind: "action", id: "reconnect" });
+    expect(primaryAction({ state: "paused", actions: [act("resume"), act("remove")] })).toEqual({ kind: "action", id: "resume" });
+    expect(primaryAction({ state: "connected", actions: [act("remove")] })).toBeUndefined();
   });
 });

@@ -180,3 +180,76 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("connections-screen")).toBeVisible();
   });
 }
+
+// Elija 11.12.2026: alles ohne Maus. j/k (oder Pfeile) wandern durch die Liste, Enter öffnet, p hält an, r verbindet
+// neu, ⌫ entfernt mit Rückfrage, / springt in die Suche, Esc löst die Auswahl – dieselben Tasten wie in Home.
+test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen, entfernen", async ({ page, browserName }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await open(page, "#connections");
+  const screen = page.getByTestId("connections-screen");
+  const current = screen.locator('[aria-current="true"]');
+  await expect(screen.getByTestId("connections-keys")).toContainText("move");
+
+  // j wählt die erste Zeile, Enter öffnet deren Dialog; der Fokus steht im ersten Feld, Enter schickt ab
+  await page.keyboard.press("j");
+  await expect(current).toHaveAttribute("aria-label", "Google Calendar");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Calendar link")).toBeFocused();
+  await page.keyboard.type("https://calendar.test/work.ics");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  const work = screen.getByTestId("connection");
+  await expect(work).toHaveAttribute("data-state", "connected");
+
+  // Die neue Verbindung steht oben: j wählt sie, p hält an, p setzt fort, r holt neu
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("j");
+  await expect(current).toHaveAttribute("aria-label", "Work");
+  await shoot(page, browserName, "keys-light-1280");
+  await page.keyboard.press("p");
+  await expect(work).toHaveAttribute("data-state", "paused");
+  await page.keyboard.press("p");
+  await expect(work).toHaveAttribute("data-state", "connected");
+  await page.keyboard.press("r");
+  await expect(work).toHaveAttribute("data-state", "connected");
+  // gewählt ist eine Fläche, kein Rahmen: höchstens ein Fokusrahmen auf dem Bildschirm
+  expect(await page.evaluate(() => document.querySelectorAll(":focus-visible").length)).toBeLessThanOrEqual(1);
+
+  // Pfeile gehen genauso; am Ende der Liste bleibt die Auswahl stehen
+  await page.keyboard.press("ArrowDown");
+  await expect(current).toHaveAttribute("aria-label", "Google Calendar");
+  await page.keyboard.press("k");
+  await expect(current).toHaveAttribute("aria-label", "Work");
+  await page.keyboard.press("k");
+  await expect(current).toHaveAttribute("aria-label", "Work");
+
+  // Aus der Suche (die Taste „/“ gehört der Hülle) geht ↓ in die Treffer; Esc leert das Feld
+  const search = screen.getByRole("searchbox", { name: "Search connections" });
+  await search.focus();
+  await page.keyboard.type("linear");
+  await page.keyboard.press("ArrowDown");
+  await expect(current).toHaveAttribute("aria-label", "Linear");
+  await search.focus();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("");
+  await page.keyboard.press("Escape");
+
+  // ⌫ entfernt erst nach Rückfrage; Esc bricht ab, Enter bestätigt
+  await page.keyboard.press("j");
+  await page.keyboard.press("Backspace");
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("Remove Work?");
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(work).toHaveCount(1);
+  await page.keyboard.press("Backspace");
+  await confirm.getByRole("button", { name: "Remove" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(work).toHaveCount(0);
+  // Esc löst die Auswahl
+  await page.keyboard.press("j");
+  await expect(current).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(current).toHaveCount(0);
+});

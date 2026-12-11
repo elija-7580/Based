@@ -124,3 +124,39 @@ export const CALENDAR_KINDS: readonly CalendarKind[] = [
     steps: "Copy the calendar's iCal or .ics link from its sharing settings.",
     keywords: ["ical", "ics", "webcal", "outlook", "fastmail", "events"] },
 ];
+
+// MARK: Tastatur (Elija 11.12.2026: alles ohne Maus, wie in Home und Notifications: j/k, Enter, Esc)
+
+export type ListKey = "next" | "prev" | "open" | "pause" | "reconnect" | "remove" | "leave";
+
+/** Taste → Befehl der Liste. Mit Strg/⌘/Alt gehört die Taste der App, nicht der Liste. */
+export function listKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean }): ListKey | undefined {
+  if (e.metaKey || e.ctrlKey || e.altKey) return undefined;
+  switch (e.key) {
+    case "j": case "ArrowDown": return "next";
+    case "k": case "ArrowUp": return "prev";
+    case "Enter": return "open";
+    case "p": return "pause";
+    case "r": return "reconnect";
+    case "Backspace": case "Delete": return "remove";
+    case "Escape": return "leave";
+    default: return undefined;
+  }
+}
+
+/** Nächste Zeile: ohne Auswahl die erste (bzw. letzte), an den Enden bleibt die Auswahl stehen. */
+export function moveRow(keys: readonly string[], current: string | undefined, delta: 1 | -1): string | undefined {
+  if (!keys.length) return undefined;
+  const i = current === undefined ? -1 : keys.indexOf(current);
+  if (i < 0) return delta > 0 ? keys[0] : keys[keys.length - 1];
+  return keys[Math.min(keys.length - 1, Math.max(0, i + delta))];
+}
+
+/** Was Enter auf einer Verbindung tut: erst beheben, sonst bearbeiten, sonst auffrischen. */
+export function primaryAction(item: Pick<ConnectionItem, "state" | "actions" | "Edit">): { kind: "action"; id: string } | { kind: "edit" } | undefined {
+  const fix = item.actions.find((a) => a.id === "reconnect");
+  if (item.state === "reconnect" && fix) return { kind: "action", id: fix.id };
+  if (item.Edit) return { kind: "edit" };
+  const resume = item.actions.find((a) => a.id === "resume");
+  return fix ? { kind: "action", id: fix.id } : resume ? { kind: "action", id: resume.id } : undefined;
+}
