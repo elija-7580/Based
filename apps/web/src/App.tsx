@@ -47,7 +47,7 @@ import { CHANNEL, commandVisible } from "./shell/beta.js";
 import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
-import { fallbackHomePage, homeStaysEmpty, homeTarget, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
+import { fallbackHomePage, homeStaysEmpty, homeTarget, meetingAutoStopPref, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
 import type { StoreClient } from "./worker/client.js";
 
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
@@ -306,6 +306,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         openPage(id);
         await meetingHost()?.startOnPage(id);
       })(),
+      onCallEnded: () => { if (meetingAutoStopPref.get()) void meetingHost()?.stop(); },
     });
   }, [client, openPage]);
 
