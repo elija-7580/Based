@@ -61,7 +61,7 @@ test("Seite anlegen, umbenennen, in den Papierkorb, wiederherstellen, endgültig
   await expect(entry).toBeVisible();
   await entry.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByRole("treeitem", { name: "Project plan" })).toBeVisible();
-  await expect(page.getByText("The Trash is empty.")).toBeVisible();
+  await expect(page.getByText("The Trash is empty", { exact: true })).toBeVisible();
 
   // endgültig löschen
   await page.getByRole("treeitem", { name: "Project plan" }).click({ button: "right" });
@@ -90,7 +90,7 @@ test("Seite anlegen, umbenennen, in den Papierkorb, wiederherstellen, endgültig
     await page.keyboard.press("ControlOrMeta+Shift+l");
   }
   await trashRow.getByRole("button", { name: "Delete “Project plan” forever" }).click();
-  await expect(page.getByText("The Trash is empty.")).toBeVisible();
+  await expect(page.getByText("The Trash is empty", { exact: true })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: "Project plan" })).toHaveCount(0);
 });
 

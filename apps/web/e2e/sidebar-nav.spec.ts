@@ -41,7 +41,7 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   }
   await expect(page.getByTestId("calendar-screen")).toHaveCount(0);
   await nav(page).getByRole("button", { name: "Calendar", exact: true }).click();
-  await expect(page.getByTestId("calendar-screen").getByRole("heading", { name: "Calendar" })).toBeVisible();
+  await expect(page.getByTestId("calendar-screen").getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
   await expect(page.getByTestId("calendar-empty")).toBeVisible();
 
   // Graph als Reiter der Library, und zurück
