@@ -899,6 +899,16 @@ test("Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht", asy
   const cut = await heads.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
   expect(cut).toEqual([]);
   await expect(page.getByTestId("tasks-keys")).toContainText("new task");
+  // Tasks zählt Tasks, nicht Seiten; fünf Spalten passen nicht: der Rand blendet aus, sobald es seitlich weitergeht
+  await expect(tracker.locator(".dbui-rowcount")).toHaveText(/^\d+ tasks?$/);
+  const board = tracker.locator(".dbui-board");
+  if (await board.evaluate((e) => e.scrollWidth > e.clientWidth + 1)) await expect(board).toHaveAttribute("data-more-right", "");
+});
+
+test("Notifications: Einstellungen als benannter Knopf statt Sinnbild", async ({ page }) => {
+  await page.goto("/#notifications");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByRole("button", { name: "Notification settings" })).toHaveText("Settings");
 });
 
 // Datenbank als ganze Seite: Filter, Sortierung, Suche und Anzahl sind immer voll sichtbar (vorher 45 %), die Anzahl

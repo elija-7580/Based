@@ -124,7 +124,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
 
     // Einstellungen: eine Art abwählen bleibt gespeichert
-    await screen.getByTestId("notifications-settings").click();
+    await screen.getByRole("button", { name: "Notification settings" }).click();
     const dialog = page.getByTestId("notifications-settings-dialog");
     const routines = dialog.getByRole("checkbox", { name: /^Routines/ });
     await expect(routines).toBeChecked();
@@ -132,7 +132,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(routines).not.toBeChecked();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
-    await screen.getByTestId("notifications-settings").click();
+    await screen.getByRole("button", { name: "Notification settings" }).click();
     await expect(page.getByTestId("notifications-settings-dialog").getByRole("checkbox", { name: /^Routines/ })).not.toBeChecked();
     await page.keyboard.press("Escape");
 

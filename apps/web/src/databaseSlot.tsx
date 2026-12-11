@@ -91,7 +91,7 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
   return (
     <>
     <div ref={wrap} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView key={tracker ? version : ""} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} />
+      <DatabaseView key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {fullPage && !tracker ? <div className="shell-database-keys"><BasedHints testID="database-keys" hints={[{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "Space", label: "open" }, { keys: "Shift+F10", label: "row menu" }, { keys: "Mod+C", label: "copy" }]} /></div> : null}
