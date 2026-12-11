@@ -17,6 +17,9 @@ import { PlanRecorder } from "../planmode.js";
 import { fromMs, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
 import type { NewRun, RunPatch } from "./store.js";
 
+
+/** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
+const STAMPED = new Set(["started", "toolStart", "toolUse", "toolResult", "thinking", "text", "usage", "failed", "result"]);
 export interface AgentRunBackend {
   runs(): Promise<Rec<RunData>[]>;
   claimRun(id: string, owner: string): Promise<boolean>;
@@ -275,8 +278,17 @@ export class AgentRunner {
       let cost = run.data.costEUR, stopReason: string | undefined, final = "", failed: string | undefined;
       const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : ""].filter(Boolean).join("\n");
       const history = prior.length ? historyFromEvents(prior) : undefined;
-      for await (const e of runTurn(engine, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+      // Zeitachse des Laufs (Multica-Abgleich): fertige Ereignisse tragen ihre Uhrzeit (`at`, ms seit 1970; zusätzliches
+      // Feld, die Ereignisse sind „loose“). Nach jedem Werkzeug-Ergebnis wird das Transkript gesichert, damit die
+      // Lauf-Seite die Schritte schon während des Laufs zeigt (höchstens alle zwei Sekunden).
+      let savedAt = 0;
+      for await (const raw of runTurn(engine, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+        const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
         events.push(e);
+        if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
+          savedAt = this.now();
+          void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
+        }
         if (e.type === "usage") {
           const updated = await b.updateRun(runID, { addUsage: { inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 } });
           cost = updated?.data.costEUR ?? cost;
