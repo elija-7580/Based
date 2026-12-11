@@ -2,7 +2,7 @@
 // scrollbar; Karten per Drag & Drop in andere Spalten bzw. an andere Stellen (moveRowToGroup, ein Undo-Schritt).
 // Swimlanes (11.12.2026, Tasks wie Macro): mit `swimlanePropertyID` steht das Board in Bahnen übereinander, je
 // Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
-import { memo, useContext, useMemo, useRef, useState, type DragEvent } from "react";
+import { memo, useContext, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { moveRowToCell, moveRowToGroup, propertyOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
@@ -209,8 +209,24 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
+  // 11. 12. 2026: Reichen die Spalten über den Rand, blendet die Kante aus – man sieht, dass es seitlich weitergeht.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const read = () => {
+      const left = el.scrollLeft > 1, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+    };
+    read();
+    el.addEventListener("scroll", read, { passive: true });
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => { el.removeEventListener("scroll", read); ro.disconnect(); };
+  }, []);
   return (
-    <div className={"dbui-board" + (lanes ? " lanes" : "")} data-testid="board" onKeyDown={cardKeys}>
+    <div className={"dbui-board" + (lanes ? " lanes" : "")} data-testid="board" onKeyDown={cardKeys} ref={boardRef} data-more-left={more.left ? "" : undefined} data-more-right={more.right ? "" : undefined}>
       {/* Die Spalte „No …“ steht nur da, wenn etwas drin liegt – leer nimmt sie dem Board den ersten Platz weg. */}
       {lanes ? <Lanes view={view} gp={gp} props={props} prop={lanes.prop} lanes={lanes.lanes} onMenu={onMenu} onEditTitle={onEditTitle} />
         : result.groups.filter((g) => g.id !== "" || g.rows.length > 0).map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} />)}

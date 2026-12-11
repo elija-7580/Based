@@ -5,6 +5,7 @@ import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { AgentStore, fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData, type ScheduleData, type TaskData, type TaskView } from "../src/index.js";
 import { createDatabase, keysBetween, pv, setValue } from "@based/core";
+import { CRM_BLOCK_ID } from "../src/crm/customers.js";
 import {
   agentDetail, doneValue, dueItems, groupByProject, showCost, arcGeometry, arcStageHeight, fitArcWidth, arcPath, arcPoint, arcTicks, composerTask, costLine, frameStart, greetingSentence, homeModel, overlaps, placeSide,
   projectDetail, ringLayout, taskCard, timeToT, visibleTicks, type HomeModel, BRIEF_DAYS, briefChartLabel, briefLabel, briefWindow, dayStart, morningBrief,
@@ -402,6 +403,19 @@ describe("BSD-278: Startseite – Ring ohne Doppelkarte, fällige Aufgaben, Erle
     setValue(store, "row4", c.propertyID, pv(c.kind, c.value));
     expect(dueItems(store, from, to)).toEqual([]);
     store.undo();
+    expect(dueItems(store, from, to).map((d) => d.title)).toEqual(["Water plants"]);
+
+    // 11.12.2026: Start und Due – fällig ist Due, nicht Start; Datenbanken von Customers zählen nie.
+    const both = mk("Project plan", [{ id: "start", name: "Start", type: "date" }, { id: "due2", name: "Due", type: "date" }]);
+    const crm = mk("Companies", [{ id: "last", name: "Last interacted", type: "date" }]);
+    store.transact("crm", (tx) => tx.put({ kind: "block", data: { ...store.blocks.get(crm.blockID)!, parent: "b:" + CRM_BLOCK_ID } }), { undoable: false });
+    const k2 = keysBetween(2, undefined, undefined);
+    store.transact("rows2", (tx) => {
+      tx.put({ kind: "block", data: { id: "plan", type: "page", parent: "d:" + both.id, sk: k2[0]!, text: "Launch", createdAt: 0, updatedAt: 0,
+        values: { start: { date: { _0: { start: fromMs(NOW + hour), includeTime: true } } }, due2: { date: { _0: { start: fromMs(NOW + 200 * hour), includeTime: true } } } } as never } });
+      tx.put({ kind: "block", data: { id: "acme", type: "page", parent: "d:" + crm.id, sk: k2[1]!, text: "Acme", createdAt: 0, updatedAt: 0,
+        values: { last: { date: { _0: { start: fromMs(NOW + hour), includeTime: true } } } } as never } });
+    }, { undoable: false });
     expect(dueItems(store, from, to).map((d) => d.title)).toEqual(["Water plants"]);
   });
 });

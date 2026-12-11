@@ -2,11 +2,12 @@
 // Kennzahlen, Timeline je Beteiligtem, Schritte (Werkzeug-Aufrufe aus dem Transkript) und Live-Protokoll; rechts
 // Needs you, „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { BasedApproval } from "@based/ui/astryx";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { isRunFinished, toMs, type StoredChatEvent } from "@based/brain";
-import { agentDetail } from "@based/brain/home";
+import { agentDetail, runLanes } from "@based/brain/home";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import type { Route } from "../shell/router.js";
@@ -14,6 +15,7 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { clock, useNow } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
+import { RunLanesView } from "./RunLanes.js";
 import "./home.css";
 
 interface Props {
@@ -29,7 +31,7 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const snap = state.agents;
   const now = useNow(1000);
-  const [steps, setSteps] = useState<{ id: string; name: string; ok: boolean | undefined }[]>([]);
+  const [events, setEvents] = useState<readonly StoredChatEvent[]>([]);
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -39,17 +41,14 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
   const d = snap ? agentDetail(runID, snap, now, (id) => state.titles.get(id)) : undefined;
   const chatID = d?.run.data.chatID;
   const finished = d ? isRunFinished(d.run.data.status) : false;
-  // Schritte aus dem Transkript (wird am Ende eines Laufs gespeichert)
+  // Schritte aus dem Transkript: der Runner sichert es nach Werkzeug-Ergebnissen, also auch während des Laufs (alle 2 s nachladen)
   useEffect(() => {
     if (!chatID) return;
     let live = true;
-    client.chatLoad(chatID).then((c) => {
-      if (!live) return;
-      const results = new Map<string, boolean>();
-      for (const e of c.events as StoredChatEvent[]) if (e.type === "toolResult") results.set((e as { id: string }).id, !(e as { isError: boolean }).isError);
-      setSteps(c.events.filter((e): e is Extract<StoredChatEvent, { type: "toolUse" }> => e.type === "toolUse").map((e) => ({ id: e.id, name: e.name, ok: results.get(e.id) })));
-    }).catch(() => undefined);
-    return () => { live = false; };
+    const load = () => client.chatLoad(chatID).then((c) => { if (live) setEvents(c.events as StoredChatEvent[]); }).catch(() => undefined);
+    void load();
+    const timer = finished ? undefined : setInterval(load, 2000);
+    return () => { live = false; if (timer) clearInterval(timer); };
   }, [client, chatID, finished]);
 
   if (!snap) return <div className="detail"><p className="t-desc">Loading…</p></div>;
@@ -118,14 +117,7 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
               <h2 className="t-section">Who did what, when</h2>
               <Timeline data={d.timeline} />
             </section>
-            {steps.length > 0 ? (
-              <section aria-label="Steps" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                <h2 className="t-section">Steps</h2>
-                <ol className="plain-list">
-                  {steps.map((s) => <li key={s.id}><span aria-label={s.ok === false ? "failed" : "done"}>{s.ok === false ? "✗" : "✓"}</span><span className="grow">{s.name.replace(/_/g, " ")}</span></li>)}
-                </ol>
-              </section>
-            ) : null}
+            <RunLanesView lanes={runLanes(events, { startMs: toMs(r.startedAt), endMs: r.endedAt !== undefined ? toMs(r.endedAt) : undefined, nowMs: now })} />
             <section aria-label="Live" style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
               <h2 className="t-section">Live</h2>
               <ol className="plain-list" data-testid="agent-live">
@@ -141,16 +133,14 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>
-                <span>{`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}</span>
-                <span className="task-actions">
-                  <Button variant="primary" label="Allow" onClick={() => rt.agents.approve(runID, a.callID, true)} />
-                  <Button variant="secondary" label="Always" onClick={() => act(async () => {
-                    const rules = snap.main.permissions.rules.trim();
-                    await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${a.name}` } });
-                    rt.agents.approve(runID, a.callID, true);
-                  })} />
-                  <Button variant="ghost" label="No" onClick={() => rt.agents.approve(runID, a.callID, false)} />
-                </span>
+                <BasedApproval testID="run-approval" denyLabel="No" text={`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}
+                  onAnswer={(c) => c === "always"
+                    ? act(async () => {
+                      const rules = snap.main.permissions.rules.trim();
+                      await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${a.name}` } });
+                      rt.agents.approve(runID, a.callID, true);
+                    })
+                    : rt.agents.approve(runID, a.callID, c === "allow")} />
               </section>
             ))}
             <section className="panel-box" aria-label="Who works here">

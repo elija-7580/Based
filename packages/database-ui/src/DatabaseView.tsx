@@ -91,6 +91,8 @@ export interface DatabaseViewProps {
   renderForm?: ((p: FormRenderProps) => ReactNode) | undefined;
   /** Zeilen als Side/Center Peek öffnen (je Ansicht „Open pages in“); ohne das öffnet alles über `onOpenPage`. */
   peek?: PeekOptions | undefined;
+  /** Wie die Einträge heißen, Einzahl und Mehrzahl („task“, „tasks“); Standard „page“, „pages“. */
+  noun?: readonly [string, string] | undefined;
 }
 
 /**
@@ -195,7 +197,8 @@ function TemplateMenu({ anchor, onClose, onNew }: { anchor: Anchor; onClose: () 
   );
 }
 
-function Toolbar({ view, search, setSearch, onNew, settingsRequest, onSettingsShown }: {
+function Toolbar({ view, search, setSearch, onNew, settingsRequest, onSettingsShown, noun }: {
+  noun?: readonly [string, string] | undefined;
   view: View; search: string; setSearch: (s: string) => void; onNew: (template?: string) => void; settingsRequest?: Anchor | null; onSettingsShown?: () => void;
 }) {
   const { store, db, locked } = useDB();
@@ -236,7 +239,7 @@ function Toolbar({ view, search, setSearch, onNew, settingsRequest, onSettingsSh
         ? <input className="dbui-input dbui-search" type="search" placeholder="Search" aria-label="Search this view" value={search} autoFocus onChange={(e) => setSearch(e.target.value)}
             onBlur={() => { if (!search) setSearching(false); }} onKeyDown={(e) => { if (e.key === "Escape") { setSearch(""); setSearching(false); } }} />
         : <button type="button" className="dbui-icon-btn" aria-label="Search" onClick={() => setSearching(true)}><Icon name="search" size={14} /></button>)}
-      {showsRows && <span className="dbui-data dbui-rowcount" aria-label="Pages in view">{result.rows.length.toLocaleString("en-US")}</span>}
+      {showsRows && <span className="dbui-rowcount"><span className="dbui-data" aria-label="Pages in view">{result.rows.length.toLocaleString("en-US")}</span> {result.rows.length === 1 ? (noun?.[0] ?? "page") : (noun?.[1] ?? "pages")}</span>}
       <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>
       {!locked && showsRows && !isForm && (
         <span className="dbui-split">
@@ -310,7 +313,7 @@ function Peek({ state, view, search, options, onChange }: { state: PeekState; vi
 /** `onOpenPage` der Shell (im Kontext steckt die Variante, die Zeilen als Peek öffnet). */
 const OuterOpenPage = createContext<((rowID: string) => void) | undefined>(undefined);
 
-function Inner({ blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline }: { blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
+function Inner({ blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun }: { noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
   const ctx = useDB();
   const { store, db, version } = ctx;
   const views = useMemo(() => {
@@ -375,7 +378,7 @@ function Inner({ blockID, viewID, onViewChange, showTitle, peek: peekOptions, in
         {titled && <Title />}
         <div className="dbui-toolbar">
           <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} />
-          <Toolbar view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} />
+          <Toolbar view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} noun={noun} />
           {inline && outerOpen ? (
             <button type="button" className="dbui-icon-btn dbui-open-full" aria-label="Open as full page" title="Open as full page" onClick={() => outerOpen(blockID)}>
               <Icon name="open" size={14} />
@@ -425,7 +428,7 @@ export function DatabaseView(props: DatabaseViewProps) {
       <ShellSlots.Provider value={slots}>
       <InlineView.Provider value={inline}>
       <div className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view">
-        <Inner blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} />
+        <Inner blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} />
       </div>
       </InlineView.Provider>
       </ShellSlots.Provider>

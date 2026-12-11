@@ -128,3 +128,43 @@ export function teamCount(snap: AgentSnapshot | undefined): string {
   const a = (snap?.agents?.length ?? 0) + 1, s = snap?.squads?.length ?? 0;
   return `${a} ${a === 1 ? "agent" : "agents"} · ${s} ${s === 1 ? "squad" : "squads"}`;
 }
+
+/** Ein Agent im Squad-Bild: was er tut, und wie oft die Leitung ihm in sieben Tagen etwas gegeben hat. */
+export interface SquadNode {
+  id: string;
+  name: string;
+  role?: string;
+  presence: Presence;
+  now?: { runID: string; title: string; startedAt: number };
+  /** Übergaben der Leitung an diesen Agenten (letzte sieben Tage). */
+  handoffs: number;
+  /** Eine Übergabe an ihn läuft oder wartet gerade. */
+  live: boolean;
+  /** Die neueste Übergabe (zum Öffnen). */
+  lastRunID?: string;
+}
+export interface SquadMap { id: string; name: string; lead: SquadNode; members: SquadNode[]; label: string }
+
+/** Das Bild eines Squads: Leitung oben, Mitglieder darunter, Kanten = Übergaben (Läufe mit squadID und parentID). */
+export function squadMap(snap: AgentSnapshot, squadID: string, nowMs = Date.now()): SquadMap | undefined {
+  const q = (snap.squads ?? []).find((s) => s.id === squadID);
+  if (!q) return undefined;
+  const agents = snap.agents ?? [];
+  const known = (id: string) => id === MAIN_AGENT_ID || agents.some((a) => a.id === id);
+  const since = dayStart(nowMs, -(SPARK_DAYS - 1));
+  const handed = snap.runs.filter((r) => r.data.squadID === squadID && typeof r.data.parentID === "string" && toMs(r.data.startedAt) >= since)
+    .sort((a, b) => toMs(b.data.startedAt) - toMs(a.data.startedAt));
+  const node = (id: string, lead: boolean): SquadNode => {
+    const mine = lead ? [] : handed.filter((r) => ownerOf(r) === id);
+    const role = agents.find((a) => a.id === id)?.data.role;
+    return {
+      id, name: agentName(id, agents), ...(role ? { role } : {}), ...presenceOf(snap.runs, id),
+      handoffs: mine.length, live: mine.some((r) => !isRunFinished(r.data.status)), ...(mine[0] ? { lastRunID: mine[0].id } : {}),
+    };
+  };
+  const lead = node(q.data.leaderID, true);
+  const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID && known(m)).map((m) => node(m, false));
+  const working = [lead, ...members].filter((n) => n.presence === "working").length;
+  const label = `${q.name}: lead ${lead.name} (${PRESENCE_LABEL[lead.presence].toLowerCase()}), ${members.map((m) => `${m.name} ${PRESENCE_LABEL[m.presence].toLowerCase()}, ${m.handoffs} ${m.handoffs === 1 ? "handoff" : "handoffs"}`).join("; ") || "no members"}. ${working} working.`;
+  return { id: q.id, name: q.name, lead, members, label };
+}

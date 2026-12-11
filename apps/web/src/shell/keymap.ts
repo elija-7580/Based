@@ -170,6 +170,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
   { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
   { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "area", area: "Home", group: "Home" },
+  { id: "approval.allow", label: "Allow the oldest request on screen (Shift: always)", keys: "A / Shift+A", scope: "global", group: G, ai: true },
+  { id: "approval.deny", label: "Deny the oldest request on screen", keys: "D", scope: "global", group: G, ai: true },
   { id: "home.ask", label: "Tell Based what to do (Esc: back to the list)", keys: "I", scope: "area", area: "Home", group: "Home" },
 
   // MARK: einfache Tabelle im Text

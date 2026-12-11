@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { onAssignRequest, takeAssign } from "./commands.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedNavRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -17,6 +18,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, metricOf, metricText, METRICS, PERIODS, type Analytics, type AnalyticsRow, type Metric } from "./analytics.js";
 import { agentRows, elapsed, PRESENCE_LABEL, squadRows, teamCount, workingCount, workRows, type AgentRow, type Presence } from "./model.js";
 import { RoutineDialog } from "./RoutineDialog.js";
+import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
@@ -46,6 +48,12 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
   const root = useRef<HTMLDivElement>(null);
   useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), []) });
   const [editing, setEditing] = useState<Editing>();
+  // „Assign a task to …“ aus ⌘K öffnet hier den Dialog
+  useEffect(() => {
+    const take = () => { const c = takeAssign(); if (c) setEditing({ kind: "assign", to: c.to, name: c.name }); };
+    take();
+    return onAssignRequest(take);
+  }, []);
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
   }, [state.ready, snap, client]);
@@ -144,6 +152,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
             ))}
           </ul>
         )}
+        {tab === "squads" && snap ? squads.map((q) => <SquadMap key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
         {tab === "analytics" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
@@ -223,11 +232,11 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   };
   return (
     <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit agent" : "New agent"} form busy={busy} width={480} testID="team-agent-dialog"
+      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit agent" : "New agent"} form busy={busy} width={480} testID="team-agent-dialog" onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove agent" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create agent"} variant="primary" onClick={save} busy={busy} />
+          <BasedButton label={id ? "Save" : "Create agent"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
         </>}>
         <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Researcher" autoFocus required {...(error ? { error } : {})} onEnter={save} />
         <BasedField label="Role" value={role} onChange={setRole} placeholder="finds and checks sources" hint="One line. A squad's lead picks members by their role." onEnter={save} />
@@ -260,11 +269,11 @@ function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const others = everyone.filter((a) => a.id !== leaderID);
   return (
     <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit squad" : "New squad"} form busy={busy} width={480} testID="team-squad-dialog"
+      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit squad" : "New squad"} form busy={busy} width={480} testID="team-squad-dialog" onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove squad" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create squad"} variant="primary" onClick={save} busy={busy} />
+          <BasedButton label={id ? "Save" : "Create squad"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
         </>}>
         <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Launch" autoFocus required {...(error ? { error } : {})} onEnter={save} />
         <BasedPicker label="Lead" options={everyone.map((a) => ({ id: a.id, label: a.name }))} value={leaderID} onChange={setLeaderID} testID="team-squad-lead" />
@@ -297,11 +306,11 @@ function AssignDialog({ client, snap, to, name, onClose }: { client: StoreClient
     client.agents<Rec<RunData>>({ op: "assign", to, task, ...(projectID !== NONE ? { projectID } : {}) }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
-    <BasedDialog open onClose={onClose} title={`Assign a task to ${name}`} form busy={busy} width={480} testID="team-assign-dialog"
+    <BasedDialog open onClose={onClose} title={`Assign a task to ${name}`} form busy={busy} width={480} testID="team-assign-dialog" onSubmit={send}
       subtitle={"squadID" in to ? "The lead splits it and hands the parts to the members." : "It runs in the background. You find it under Recent tasks and on Home."}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-        <BasedButton label="Assign task" variant="primary" onClick={send} busy={busy} />
+        <BasedButton label="Assign task" variant="primary" onClick={send} busy={busy} keys="Mod+Enter" />
       </>}>
       <BasedTextArea label="Task" value={task} onChange={(v) => { setTask(v); setError(undefined); }} rows={5} autoFocus required placeholder="What should be done, and what does a good result look like?" {...(error ? { error } : {})} />
       {projects.length ? (
