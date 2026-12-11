@@ -33,7 +33,7 @@ function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
 
 const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading form" />}><FormView {...p} /></Suspense>;
 
-export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpenPage, asPage }: DatabaseViewProps) {
+export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpenPage, asPage, scope }: DatabaseViewProps) {
   // Ganze Seite: Datenbankseite, oder eine Inline-Datenbank, die per „Open as full page“ als Seite offen ist (BSD-255).
   const fullPage = store.blocks.get(blockID)?.type === "databasePage" || asPage === true;
   // BSD-205: Wochenbeginn aus Einstellungen → Language & region (sonst aus der Sprache des Systems).
@@ -89,7 +89,7 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
   return (
     <div ref={wrap} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView key={tracker ? version : ""} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} />
+      <DatabaseView key={tracker ? version : ""} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} />
     </div>
   );
 }
