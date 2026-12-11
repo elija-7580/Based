@@ -48,10 +48,10 @@ export function rowAgents(row: Block, db: Database): string[] {
   return out;
 }
 
-const statusProperty = (db: Database): PropertySchema | undefined => db.properties.find((p) => p.type === "status");
+export const statusProperty = (db: Database): PropertySchema | undefined => db.properties.find((p) => p.type === "status");
 
 /** Gruppe (0 = offen, 1 = in Arbeit, 2 = abgeschlossen) des Status der Zeile; `undefined` ohne Status. */
-function statusGroup(row: Block, p: PropertySchema): number | undefined {
+export function statusGroup(row: Block, p: PropertySchema): number | undefined {
   const c = valueCase(row.values?.[p.id]);
   const id = c?.[0] === "status" || c?.[0] === "select" ? c[1] : undefined;
   if (typeof id !== "string") return undefined;
