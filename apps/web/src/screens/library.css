@@ -1,7 +1,7 @@
 /* Library: Kopf, Filterleiste, Auswahl-Leiste, virtualisierte Tabelle. Nur Tokens. */
 .lib { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; padding: var(--space-6) var(--space-6) 0; gap: var(--space-3); }
 .lib-head { display: flex; align-items: baseline; gap: var(--space-4); flex-wrap: wrap; }
-.lib-head { row-gap: var(--space-3); }
+.lib-head { row-gap: var(--space-3); min-height: var(--control-md); align-content: center; padding-block-start: var(--space-half); }
 .lib-head .t-meta { font-variant-numeric: tabular-nums; }
 .lib-toolbar { flex: none; }
 /* Zeile 2 nach docs/design/elements.md: links der Umschalter, rechts das Suchfeld; die Filter stehen in der Zeile darunter. */

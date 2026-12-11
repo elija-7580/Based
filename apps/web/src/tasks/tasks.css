@@ -17,7 +17,8 @@
 }
 .task-error { color: var(--danger); }
 /* Bereich „Tasks“ (11.12.2026): Kopf mit Umschalter über dem Aufgaben-Tracker; die Auftragsliste in Lesebreite. */
-.tasks-screen .page { padding-block-start: var(--space-8); }
+.tasks-screen .page { padding-block-start: var(--space-6); }
+[data-density="compact"] .tasks-screen .page { padding-block-start: var(--space-4); }
 .tasks-head { min-width: 0; }
 .tasks-requests { max-width: var(--page-measure); min-width: 0; }
 .tasks-trashed { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }

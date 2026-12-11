@@ -852,3 +852,20 @@ test("Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffne
   await expect(button.locator(".keycap")).toHaveText("N");
   expect((await button.boundingBox())!.height).toBe(32);
 });
+
+// Ein Kopf für alle Bereiche: der Titel steht überall auf derselben Höhe, damit er beim Wechsel nicht springt.
+test("Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const tops: Record<string, number> = {};
+  for (const [hash, name] of [["library", "Library"], ["notifications", "Notifications"], ["trash", "Trash"], ["calendar", "Calendar"], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Tasks"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const h1 = page.getByRole("heading", { level: 1, name, exact: true });
+    await expect(h1).toBeVisible();
+    const box = (await h1.boundingBox())!;
+    tops[hash] = Math.round(box.y + box.height / 2);
+  }
+  const values = Object.values(tops);
+  expect(Math.max(...values) - Math.min(...values), JSON.stringify(tops)).toBeLessThanOrEqual(2);
+});
