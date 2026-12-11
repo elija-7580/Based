@@ -44,6 +44,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "shortcuts", label: "Keyboard shortcuts", keys: "Mod+Shift+/", scope: "global", group: G, menu: "Help", menuLabel: "Keyboard Shortcuts", hud: true },
   { id: "toggleTheme", label: "Switch between light and dark", keys: "Mod+Shift+L", scope: "global", group: G, menu: "View", menuLabel: "Switch Light / Dark" },
   { id: "reportProblem", label: "Report a problem", keys: "Mod+Shift+B", scope: "global", group: G },
+  // Share-Panel (components/Share.tsx): Seite teilen; im Panel ⌘↩ = Link kopieren, ↩ im Feld = einladen.
+  { id: "share", label: "Share this page (invite, copy link, publish)", keys: "Mod+Alt+S", scope: "global", group: G },
 
   { id: "back", label: "Back", keys: "Mod+[", scope: "global", group: NAV, menu: "Go", menuSeparator: true },
   { id: "forward", label: "Forward", keys: "Mod+]", scope: "global", group: NAV, menu: "Go" },

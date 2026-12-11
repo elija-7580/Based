@@ -1,2 +1,6 @@
 /* Share-Panel: lange Links umbrechen statt den Dialog zu sprengen. Sonst Astryx-Standard. */
 .share-url { overflow-wrap: anywhere; user-select: all; }
+/* Einladen: das Feld nimmt den Platz, Rolle und Knopf stehen rechts daneben (wie Notion). */
+.share-invite-field { flex: 1 1 auto; min-width: 0; }
+/* Fuß: links Tastenhinweise bzw. die letzte Meldung, rechts „Copy link“. */
+.share-foot { flex: 1 1 auto; min-width: 0; }

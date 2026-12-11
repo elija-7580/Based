@@ -85,20 +85,31 @@ test("Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404",
     return JSON.stringify(await r.json()).includes("Ship the public beta");
   }, { timeout: 20_000 }).toBe(true);
 
-  await a.getByRole("button", { name: "Share", exact: true }).click();
+  await a.getByRole("button", { name: /^Share/ }).click();
   const dialog = a.getByRole("dialog");
-  await expect(dialog.getByText("Publish to web")).toBeVisible();
+  // Teilen wie in Notion: Name oder E-Mail eintippen, Enter → Einladung; sie steht sofort in der Liste
+  await dialog.getByPlaceholder("Name or email").fill("ana@example.com");
+  await dialog.getByPlaceholder("Name or email").press("Enter");
+  await expect(dialog.getByTestId("share-invite")).toHaveAttribute("data-url", /\/s\/bdl_/, { timeout: 10_000 });
+  await expect(dialog.getByRole("link", { name: "Email invite" })).toHaveAttribute("href", /^mailto:ana%40example\.com\?/);
+  await expect(dialog.getByText("ana@example.com", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Invited · hasn't joined yet")).toBeVisible();
+  // General access: nur Eingeladene → jeder mit dem Link; ⌘↩ kopiert den Link
+  await expect(dialog.getByRole("button", { name: "Only people invited" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Only people invited" }).click();
+  await a.getByRole("menuitem", { name: /Anyone with the link/ }).click();
+  await expect(dialog.getByRole("button", { name: "Anyone with the link" })).toBeVisible({ timeout: 10_000 });
+  await expect(dialog.getByRole("button", { name: "Can view", exact: true })).toBeVisible();
+  await a.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog.getByTestId("share-status")).toHaveText(/Link copied|link/i);
+  if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-light.png") });
+
+  await dialog.getByRole("radio", { name: "Publish" }).click();
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   const urlText = dialog.getByTestId("share-published-url");
   await expect(urlText).toHaveText(new RegExp(`^${serverURL.replace(/[.]/g, "\\.")}/p/[A-Za-z0-9_-]+$`), { timeout: 10_000 });
   const published = (await urlText.textContent())!.trim();
-  // ein Access-Link mit Rolle dazu, damit das Panel alles zeigt
-  await dialog.getByRole("button", { name: "Can view" }).click();
-  await a.getByRole("menuitem", { name: "Can edit" }).click();
-  await dialog.getByRole("button", { name: "Create link", exact: true }).click();
-  await expect(dialog.getByTestId("share-new-url")).toHaveText(/\/s\/bdl_/);
-  await expect(dialog.getByText("Anyone with the link", { exact: true })).toBeVisible();
-  if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-light.png") });
+  if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-publish-light.png") });
 
   // frischer Kontext, kein Token, kein Web-Client: die Seite ist lesbar
   const guest = await browser.newContext({ viewport: { width: 1024, height: 700 } });
@@ -127,7 +138,7 @@ test("dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinwei
   // ohne Server
   const offline = await deviceOn(browser, baseURL!);
   await newPage(offline, "Offline Notes", "Only on this device.");
-  await offline.getByRole("button", { name: "Share", exact: true }).click();
+  await offline.getByRole("button", { name: /^Share/ }).click();
   await expect(offline.getByRole("dialog").getByText("Sharing needs a sync server")).toBeVisible();
   await offline.getByRole("dialog").getByRole("button", { name: "Open settings" }).click();
   await expect(offline.getByLabel("Server URL")).toBeVisible();
@@ -140,8 +151,9 @@ test("dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinwei
     const r = await fetch(`${serverURL}/sync/v2/pull?after=0&limit=5000`, { headers: { Authorization: `Bearer ${TOKEN}`, "X-Based-Protocol": "3" } });
     return JSON.stringify(await r.json()).includes("Read-only for the world");
   }, { timeout: 20_000 }).toBe(true);
-  await d.getByRole("button", { name: "Share", exact: true }).click();
+  await d.keyboard.press("ControlOrMeta+Alt+KeyS");
   const dialog = d.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Publish" }).click();
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   const published = (await dialog.getByTestId("share-published-url").textContent({ timeout: 10_000 }))!.trim();
   if (browserName === "chromium") await d.screenshot({ path: join(screens, "web-share-dark.png") });
