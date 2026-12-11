@@ -247,6 +247,8 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   await confirm.getByRole("button", { name: "Remove" }).focus();
   await page.keyboard.press("Enter");
   await expect(work).toHaveCount(0);
+  // Die Rückfrage schließt, sobald das Entfernen fertig ist; bis dahin gehören die Tasten ihr.
+  await expect(confirm).toHaveCount(0);
   // End und Home springen ans Ende und an den Anfang
   await page.keyboard.press("End");
   await expect(current).toHaveAttribute("data-testid", "connection-offer");
