@@ -9,7 +9,7 @@
 // `store.transact(...)`, `setText`, `undo()` usw. speichert der Worker (OPFS) und synct sie; Änderungen von
 // anderswo kommen per `applyRemote` an (Herkunft "remote" in `store.observe`).
 import type { ComponentType } from "react";
-import type { WorkspaceStore } from "@based/core";
+import type { FilterGroup, WorkspaceStore } from "@based/core";
 
 export interface PageEditorProps {
   /** Replik der Seite (siehe oben). */
@@ -35,6 +35,8 @@ export interface DatabaseViewProps {
   onOpenPage: (pageID: string) => void;
   /** BSD-255: als eigene Seite offen (Datenbankseite oder Inline-Datenbank per „Open as full page“). */
   asPage?: boolean;
+  /** Zusätzlicher Filter von außen, für alle Ansichten (z. B. ein Projekt aus der Leiste des Bereichs Tasks); wird nicht gespeichert. */
+  scope?: FilterGroup | undefined;
 }
 
 export interface Slots {

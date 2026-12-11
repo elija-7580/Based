@@ -8,7 +8,7 @@ import {
 } from "@based/core";
 import {
   addItem, conditionItem, countConditions, describeCondition, groupItem, isComplete, itemAt, newCondition, removeItem, replaceItem,
-  setCombinator, topConditions, valueKind, EMPTY_FILTER,
+  scoped, setCombinator, topConditions, valueKind, EMPTY_FILTER,
 } from "./logic/filters.js";
 import { columnWidth, fillWidths, flatten, galleryColumns, hasStoredWidths, nextRowIndex } from "./logic/layout.js";
 import { defaultIsAgentEdit, editText, fromInputValue, optionTone, parseNumberInput, rowToneClass, parseTextInput, toInputValue, withDate } from "./logic/values.js";
@@ -252,5 +252,21 @@ describe("Inline-Tabelle: Zeilen begrenzen (BSD-255)", async () => {
     const r = limitRows(items, 2);
     expect(r.items.map((i) => i.key)).toEqual(["g:x", "r:a", "r:b", "n:x"]);
     expect(r.hidden).toBe(1);
+  });
+});
+
+describe("Filter von außen (scope)", () => {
+  const view = { id: "v", databaseID: "db", name: "All", type: "table", sk: "a0", blockID: "b", createdAt: 0, updatedAt: 0 } as unknown as Parameters<typeof scoped>[0];
+  const cond = (id: string) => ({ condition: { _0: { id, propertyID: "p", op: "equals", value: { options: { _0: [id] } } } } });
+  it("ohne Filter von außen bleibt die Ansicht, wie sie ist", () => {
+    expect(scoped(view, undefined)).toBe(view);
+  });
+  it("„und“ auf beiden Seiten wird eine flache Liste (neue Zeilen übernehmen beide Werte)", () => {
+    const v = { ...view, filter: { combinator: "and", items: [cond("a")] } };
+    expect(scoped(v, { combinator: "and", items: [cond("b")] }).filter).toEqual({ combinator: "and", items: [cond("a"), cond("b")] });
+  });
+  it("„oder“ in der Ansicht bleibt als eigene Gruppe erhalten", () => {
+    const or = { combinator: "or", items: [cond("a"), cond("c")] };
+    expect(scoped({ ...view, filter: or }, { combinator: "and", items: [cond("b")] }).filter).toEqual({ combinator: "and", items: [{ group: { _0: or } }, { group: { _0: { combinator: "and", items: [cond("b")] } } }] });
   });
 });
