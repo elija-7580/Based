@@ -1,61 +1,61 @@
-success 2a6a911c8cc4e29465aaa3760869dd3c3c718867
-(node:17869) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  179 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (3.5s)
-  ✓  182 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (2.9s)
-  ✓  183 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (3.2s)
-  ✓  184 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (6.0s)
-  ✓  185 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (5.5s)
-  ✓  181 [webkit] › e2e/sync-assets.spec.ts:102:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (18.9s)
-  -  186 [webkit] › e2e/switch-parity.spec.ts:149:1 › Bildschirmfotos: Kopfzeile mit AI-Knopf, Writing-Einstellungen, Bildansicht
-  ✓  187 [webkit] › e2e/sync-assets.spec.ts:167:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (1.8s)
-(node:18857) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  188 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.4s)
-  ✓  189 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (4.8s)
-  ✓  191 [webkit] › e2e/task-tracker.spec.ts:10:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (4.0s)
-  ✓  192 [webkit] › e2e/task-tracker.spec.ts:10:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (3.4s)
-  ✓  190 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (11.4s)
-  ✓  194 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.2s)
-  ✓  193 [webkit] › e2e/tasks.spec.ts:32:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (14.5s)
-  ✓  196 [webkit] › e2e/tasks.spec.ts:109:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (4.5s)
-  -  197 [webkit] › e2e/tasks.spec.ts:143:3 › Screenshot Auftragsliste (light)
-  -  198 [webkit] › e2e/tasks.spec.ts:143:3 › Screenshot Auftragsliste (dark)
-  ✓  195 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (15.3s)
-  ✓  199 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (4.2s)
-  ✓  201 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (2.9s)
-  ✓  202 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (3.1s)
-  ✓  203 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme dark bei System light (1.7s)
-  ✓  200 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (9.4s)
-  ✓  204 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme light bei System dark (1.9s)
-  ✓  206 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (2.8s)
-  ✓  207 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (3.2s)
-  ✓  208 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (3.1s)
-  ✓  209 [webkit] › e2e/theme.spec.ts:191:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (2.8s)
-  ✓  205 [webkit] › e2e/team.spec.ts:158:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (13.2s)
-  ✓  210 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.6s)
-  ✓  212 [webkit] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (3.2s)
-  ✓  211 [webkit] › e2e/team.spec.ts:158:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (8.7s)
-  ✓  214 [webkit] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.0s)
-  ✓  215 [webkit] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.0s)
-  ✓  216 [webkit] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.9s)
-  ✓  213 [webkit] › e2e/welcome.spec.ts:35:1 › Frischer Speicher → Einstieg in Schritten → Turn on agents → Start empty → Anleitungsseiten, danach Home @smoke (9.6s)
-  ✓  217 [webkit] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.7s)
-  ✓  218 [webkit] › e2e/welcome.spec.ts:98:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (4.9s)
-  ✓  219 [webkit] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.8s)
-  ✓  220 [webkit] › e2e/welcome.spec.ts:123:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.8s)
-  ✓  221 [webkit] › e2e/welcome.spec.ts:135:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Turn on agents“ ohne Scrollen sichtbar, nichts gekürzt (1.8s)
-  -  222 [webkit] › e2e/welcome.spec.ts:164:1 › Willkommen: Bildschirmfotos
-  ✓  223 [webkit] › e2e/welcome.spec.ts:207:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (4.8s)
-  ✓  224 [webkit] › e2e/welcome.spec.ts:242:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (5.3s)
-  ✓  225 [webkit] › e2e/welcome.spec.ts:281:1 › Vorlagen auch später über ⌘N: Journal (1.5s)
-  ✓  226 [webkit] › e2e/welcome.spec.ts:296:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (6.3s)
-  ✓  227 [webkit] › e2e/welcome.spec.ts:324:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (5.3s)
-  ✓  228 [webkit] › e2e/welcome.spec.ts:353:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.4s)
-  ✓  229 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.5s)
-  ✓  230 [webkit] › e2e/welcome.spec.ts:421:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.0s)
-  -  231 [webkit] › e2e/welcome.spec.ts:443:1 › Einstieg: Bildschirmfotos
-  ✓  232 [webkit] › e2e/welcome.spec.ts:494:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (4.0s)
+failure 14bb1c7cb9483af3d87babc7b3ad399d816344b9
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
 
+    Call log:
+      - Expect "toHaveCount" getByTestId('timeline-links').locator('.dbui-tl-link') with timeout 5000ms
+      - waiting for getByTestId('timeline-links').locator('.dbui-tl-link')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      250 |     await expect(peek).toHaveCount(0);
+      251 |     const link = page.getByTestId("timeline-links").locator(".dbui-tl-link");
+    > 252 |     await expect(link).toHaveCount(1);
+          |                        ^
+      253 |     await expect(link).not.toHaveClass(/late/);
+      254 |     await fits(page);
+      255 |     await shots(page, "dependency", theme, browserName);
+        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:252:24
+
+    Error Context: test-results/tasks-area-Tasks-Abhängigk-ccaa8-üher-Beginn-fällt-auf-dark--webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('timeline-links').locator('.dbui-tl-link')
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByTestId('timeline-links').locator('.dbui-tl-link') with timeout 5000ms
+      - waiting for getByTestId('timeline-links').locator('.dbui-tl-link')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      250 |     await expect(peek).toHaveCount(0);
+      251 |     const link = page.getByTestId("timeline-links").locator(".dbui-tl-link");
+    > 252 |     await expect(link).toHaveCount(1);
+          |                        ^
+      253 |     await expect(link).not.toHaveClass(/late/);
+      254 |     await fits(page);
+      255 |     await shots(page, "dependency", theme, browserName);
+        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:252:24
+
+    Error Context: test-results/tasks-area-Tasks-Abhängigk-ccaa8-üher-Beginn-fällt-auf-dark--webkit-retry1/error-context.md
+
+  5 failed
+    [webkit] › e2e/polish.spec.ts:874:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open 
+    [webkit] › e2e/sidebar-nav.spec.ts:103:3 › Hülle: Icon-Leiste und Calendar in drei Größen (light) 
+    [webkit] › e2e/sidebar-nav.spec.ts:103:3 › Hülle: Icon-Leiste und Calendar in drei Größen (dark) 
+    [webkit] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) 
+    [webkit] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) 
   36 skipped
-  196 passed (8.8m)
+  224 passed (10.1m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf
