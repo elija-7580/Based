@@ -1,61 +1,61 @@
-failure 232afa6efc71e8c25a5875fc2e7b223c14cc936d
-    Error: expect(locator).toHaveCount(expected) failed
+failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
+  -  264 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  260 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (8.6s)
+  ✓  266 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (1.3s)
+  ✓  267 [chromium] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (1.4s)
+  ✓  265 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (4.4s)
+  ✓  269 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.2s)
+  ✓  270 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (1.9s)
+  ✓  268 [chromium] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (4.9s)
+  ✓  271 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.6s)
+  ✓  273 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.3s)
+  ✓  272 [chromium] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (3.2s)
 
-    Locator:  locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
 
+  1) [chromium] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toHaveCount" locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]') with timeout 5000ms
-      - waiting for locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
+      - waiting for getByTestId('home-approval').getByRole('button', { name: 'Allow', exact: true })
 
 
-      33 |   await grid.focus();
-      34 |   const active = grid.locator("[role=gridcell][aria-selected=true]");
-    > 35 |   await expect(active).toHaveCount(1);
-         |                        ^
-      36 |   await expect(active).toHaveAttribute("data-cell", /:0$/);
-      37 |   await page.keyboard.press("Tab");
-      38 |   await expect(active).toHaveAttribute("data-cell", /:1$/);
-        at /home/runner/work/Based/Based/apps/web/e2e/keyboard.spec.ts:35:24
+      143 |   // Allow in der Vorschau → Lauf endet, der Eintrag wandert nach „Finished“, der Composer ist zurück
+      144 |   await asking.click();
+    > 145 |   await page.getByTestId("home-approval").getByRole("button", { name: "Allow", exact: true }).click();
+          |                                                                                               ^
+      146 |   await expect(group(page, "needs")).toHaveCount(0);
+      147 |   const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
+      148 |   await expect(finished).toBeVisible({ timeout: 10_000 });
+        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:145:95
 
-    Error Context: test-results/keyboard-Tabelle-Fokus-wäh-dd6e1-die-Zeile-Menüs-mit-Pfeilen-chromium/error-context.md
+    Error Context: test-results/home-Needs-you-in-der-List-9fb01-low-Ergebnis-unter-Finished-chromium/error-context.md
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(locator).toHaveCount(expected) failed
+    Test timeout of 30000ms exceeded.
 
-    Locator:  locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
-
+    Error: locator.click: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toHaveCount" locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]') with timeout 5000ms
-      - waiting for locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
+      - waiting for getByTestId('home-approval').getByRole('button', { name: 'Allow', exact: true })
 
 
-      33 |   await grid.focus();
-      34 |   const active = grid.locator("[role=gridcell][aria-selected=true]");
-    > 35 |   await expect(active).toHaveCount(1);
-         |                        ^
-      36 |   await expect(active).toHaveAttribute("data-cell", /:0$/);
-      37 |   await page.keyboard.press("Tab");
-      38 |   await expect(active).toHaveAttribute("data-cell", /:1$/);
-        at /home/runner/work/Based/Based/apps/web/e2e/keyboard.spec.ts:35:24
+      143 |   // Allow in der Vorschau → Lauf endet, der Eintrag wandert nach „Finished“, der Composer ist zurück
+      144 |   await asking.click();
+    > 145 |   await page.getByTestId("home-approval").getByRole("button", { name: "Allow", exact: true }).click();
+          |                                                                                               ^
+      146 |   await expect(group(page, "needs")).toHaveCount(0);
+      147 |   const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
+      148 |   await expect(finished).toBeVisible({ timeout: 10_000 });
+        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:145:95
 
-    Error Context: test-results/keyboard-Tabelle-Fokus-wäh-dd6e1-die-Zeile-Menüs-mit-Pfeilen-chromium-retry1/error-context.md
+    Error Context: test-results/home-Needs-you-in-der-List-9fb01-low-Ergebnis-unter-Finished-chromium-retry1/error-context.md
 
-  2 failed
-    [chromium] › e2e/keyboard-select.spec.ts:77:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen 
-    [chromium] › e2e/keyboard.spec.ts:27:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen 
+  1 failed
+    [chromium] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
   5 skipped
-  265 passed (6.9m)
+  266 passed (8.5m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf

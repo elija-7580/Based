@@ -1,61 +1,61 @@
-failure 232afa6efc71e8c25a5875fc2e7b223c14cc936d
-    Expected: < 3
-    Received:   3.9010009765625
+failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
 
-       97 |     const c = await graph.locator('.plan-tile[data-tile="c"]').boundingBox();
-       98 |     expect(Math.abs(edge!.x - (a!.x + a!.width))).toBeLessThan(3);
-    >  99 |     expect(Math.abs(edge!.x + edge!.width - c!.x)).toBeLessThan(3);
-          |                                                    ^
-      100 |
-      101 |     // Tastenkappen: Start trägt ⌘↵/Ctrl+Enter, die Leiste nennt die Tasten des Graphen
-      102 |     const startButton = page.getByRole("button", { name: "Start", exact: true });
-        at /home/runner/work/Based/Based/apps/web/e2e/plans.spec.ts:99:52
 
-    Error Context: test-results/plans-Plans-Graph-mit-Well-73c57-lockiert-Retry-Tasten-dark--webkit/error-context.md
+      61 |     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
+      62 |     const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)$/ });
+    > 63 |     await save.scrollIntoViewIfNeeded();
+         |                ^
+      64 |     await expect(save).toBeInViewport();
+      65 |     const inside = await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
+      66 |     expect(inside, `${size.width} px`).toBe(true);
+        at dialogFits (/home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:63:16)
+        at /home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:110:5
+
+    Error Context: test-results/routines-Routinen-mit-Ausl-3c05b-ndert-sich-entfernen-light--webkit-retry1/error-context.md
+
+  2) [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) 
+
+    TimeoutError: locator.scrollIntoViewIfNeeded: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog').getByRole('button', { name: /^(Save|Create routine)$/ })
+
+
+      61 |     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
+      62 |     const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)$/ });
+    > 63 |     await save.scrollIntoViewIfNeeded();
+         |                ^
+      64 |     await expect(save).toBeInViewport();
+      65 |     const inside = await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
+      66 |     expect(inside, `${size.width} px`).toBe(true);
+        at dialogFits (/home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:63:16)
+        at /home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:110:5
+
+    Error Context: test-results/routines-Routinen-mit-Ausl-5650c-ändert-sich-entfernen-dark--webkit/error-context.md
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(received).toBeLessThan(expected)
+    TimeoutError: locator.scrollIntoViewIfNeeded: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('dialog').getByRole('button', { name: /^(Save|Create routine)$/ })
 
-    Expected: < 3
-    Received:   3.9010009765625
 
-       97 |     const c = await graph.locator('.plan-tile[data-tile="c"]').boundingBox();
-       98 |     expect(Math.abs(edge!.x - (a!.x + a!.width))).toBeLessThan(3);
-    >  99 |     expect(Math.abs(edge!.x + edge!.width - c!.x)).toBeLessThan(3);
-          |                                                    ^
-      100 |
-      101 |     // Tastenkappen: Start trägt ⌘↵/Ctrl+Enter, die Leiste nennt die Tasten des Graphen
-      102 |     const startButton = page.getByRole("button", { name: "Start", exact: true });
-        at /home/runner/work/Based/Based/apps/web/e2e/plans.spec.ts:99:52
+      61 |     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
+      62 |     const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)$/ });
+    > 63 |     await save.scrollIntoViewIfNeeded();
+         |                ^
+      64 |     await expect(save).toBeInViewport();
+      65 |     const inside = await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
+      66 |     expect(inside, `${size.width} px`).toBe(true);
+        at dialogFits (/home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:63:16)
+        at /home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:110:5
 
-    Error Context: test-results/plans-Plans-Graph-mit-Well-73c57-lockiert-Retry-Tasten-dark--webkit-retry1/error-context.md
-
-  3) [webkit] › e2e/report.spec.ts:231:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-      243 |   await page.goto(`/#page-${other}`);
-      244 |   await expect(editor(page)).toBeVisible();
-    > 245 |   expect(await page.evaluate(([r, d, s, rr]) => (globalThis as unknown as { __basedReport: H }).__basedReport.load(r as string, d, s, rr as string), [other, b.state.doc, { type: "text", anchor: 1, head: 1, block: b.state.doc.blocks[1]!.id }, id] as const)).toBe(true);
-          |                                                                                                                                                                                                                                                                  ^
-      246 |   await expect(editor(page).locator("[data-editable-id]")).toHaveText(["One", "Two"]);
-      247 |   await expect(editor(page).locator("[data-editable-id]").nth(1)).toBeFocused();
-      248 |   await page.keyboard.type("!");
-        at /home/runner/work/Based/Based/apps/web/e2e/report.spec.ts:245:258
-
-    Error Context: test-results/report-Wiedergabe-Haken-im-a0a86-nwenden-Schreibmarke-setzen-webkit/error-context.md
+    Error Context: test-results/routines-Routinen-mit-Ausl-5650c-ändert-sich-entfernen-dark--webkit-retry1/error-context.md
 
   2 failed
-    [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) 
-    [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) 
-  1 flaky
-    [webkit] › e2e/report.spec.ts:231:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen 
+    [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) 
+    [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) 
   36 skipped
-  229 passed (12.1m)
+  230 passed (10.6m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf

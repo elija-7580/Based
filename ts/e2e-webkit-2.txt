@@ -1,61 +1,61 @@
-failure 232afa6efc71e8c25a5875fc2e7b223c14cc936d
-    Error: expect(locator).toHaveCount(expected) failed
+failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
+      147 |   const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
+      148 |   await expect(finished).toBeVisible({ timeout: 10_000 });
+        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:145:95
 
-    Locator:  locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
+    Error Context: test-results/home-Needs-you-in-der-List-9fb01-low-Ergebnis-unter-Finished-webkit-retry1/error-context.md
 
-    Call log:
-      - Expect "toHaveCount" locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]') with timeout 5000ms
-      - waiting for locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
+  2) [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung 
 
+    Error: expect(received).toEqual(expected) // deep equality
 
-      33 |   await grid.focus();
-      34 |   const active = grid.locator("[role=gridcell][aria-selected=true]");
-    > 35 |   await expect(active).toHaveCount(1);
-         |                        ^
-      36 |   await expect(active).toHaveAttribute("data-cell", /:0$/);
-      37 |   await page.keyboard.press("Tab");
-      38 |   await expect(active).toHaveAttribute("data-cell", /:1$/);
-        at /home/runner/work/Based/Based/apps/web/e2e/keyboard.spec.ts:35:24
+    - Expected  - 1
+    + Received  + 3
 
-    Error Context: test-results/keyboard-Tabelle-Fokus-wäh-dd6e1-die-Zeile-Menüs-mit-Pfeilen-webkit/error-context.md
+    - Array []
+    + Array [
+    +   "page 1728×1000: auf fast nichts gekürzt: span.spacer „Edited just now“ (22 px)",
+    + ]
+
+      112 |     { name: "home", hash: "#home", primary: HOME_COMPOSER }, { name: "library", hash: "#library", primary: LIBRARY_SEARCH },
+      113 |   ], "extreme", browserName);
+    > 114 |   expect(found).toEqual([]);
+          |                 ^
+      115 | });
+      116 |
+      117 | // BSD-324: Die Gliederung rechts lag bei 900 px Breite (Seitenleiste offen) über dem Text. Jetzt blendet sie sich aus,
+        at /home/runner/work/Based/Based/apps/web/e2e/overflow.spec.ts:114:17
+
+    Error Context: test-results/overflow-Extrem-Workspace--b57f7--Wort-tiefe-Verschachtelung-webkit/error-context.md
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(locator).toHaveCount(expected) failed
+    Error: expect(received).toEqual(expected) // deep equality
 
-    Locator:  locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
+    - Expected  - 1
+    + Received  + 3
 
-    Call log:
-      - Expect "toHaveCount" locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]') with timeout 5000ms
-      - waiting for locator('.shell-database.full [role=grid]').locator('[role=gridcell][aria-selected=true]')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
+    - Array []
+    + Array [
+    +   "page 1728×1000: auf fast nichts gekürzt: span.spacer „Edited just now“ (22 px)",
+    + ]
 
+      112 |     { name: "home", hash: "#home", primary: HOME_COMPOSER }, { name: "library", hash: "#library", primary: LIBRARY_SEARCH },
+      113 |   ], "extreme", browserName);
+    > 114 |   expect(found).toEqual([]);
+          |                 ^
+      115 | });
+      116 |
+      117 | // BSD-324: Die Gliederung rechts lag bei 900 px Breite (Seitenleiste offen) über dem Text. Jetzt blendet sie sich aus,
+        at /home/runner/work/Based/Based/apps/web/e2e/overflow.spec.ts:114:17
 
-      33 |   await grid.focus();
-      34 |   const active = grid.locator("[role=gridcell][aria-selected=true]");
-    > 35 |   await expect(active).toHaveCount(1);
-         |                        ^
-      36 |   await expect(active).toHaveAttribute("data-cell", /:0$/);
-      37 |   await page.keyboard.press("Tab");
-      38 |   await expect(active).toHaveAttribute("data-cell", /:1$/);
-        at /home/runner/work/Based/Based/apps/web/e2e/keyboard.spec.ts:35:24
-
-    Error Context: test-results/keyboard-Tabelle-Fokus-wäh-dd6e1-die-Zeile-Menüs-mit-Pfeilen-webkit-retry1/error-context.md
+    Error Context: test-results/overflow-Extrem-Workspace--b57f7--Wort-tiefe-Verschachtelung-webkit-retry1/error-context.md
 
   2 failed
-    [webkit] › e2e/keyboard-select.spec.ts:77:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen 
-    [webkit] › e2e/keyboard.spec.ts:27:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen 
+    [webkit] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
+    [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung 
   28 skipped
-  242 passed (18.4m)
+  242 passed (12.4m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/3 --grep-invert @perf

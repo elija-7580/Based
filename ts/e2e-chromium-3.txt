@@ -1,17 +1,61 @@
-failure 232afa6efc71e8c25a5875fc2e7b223c14cc936d
-(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
-Hit:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-updates InRelease
-Hit:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-backports InRelease
-Hit:5 http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble-security InRelease
-Err:6 https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease
-  403  Forbidden [IP: 13.107.213.70 443]
-Reading package lists...
-E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  403  Forbidden [IP: 13.107.213.70 443]
-E: The repository 'https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease' is no longer signed.
-Failed to install browser dependencies
-Error: Installation process exited with code: 100
+failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveText" getByRole('dialog').getByTestId('share-status') with timeout 5000ms
+      - waiting for getByRole('dialog').getByTestId('share-status')
+        14 × locator resolved to <span role="status" class="share-foot" data-testid="share-status">…</span>
+           - unexpected value "EnterinviteEscclose"
+
+
+      102 |   await expect(dialog.getByRole("button", { name: "Can view", exact: true })).toBeVisible();
+      103 |   await a.keyboard.press("ControlOrMeta+Enter");
+    > 104 |   await expect(dialog.getByTestId("share-status")).toHaveText(/Link copied|link/i);
+          |                                                    ^
+      105 |   if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-light.png") });
+      106 |
+      107 |   await dialog.getByRole("radio", { name: "Publish" }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/sharing.spec.ts:104:52
+
+    Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium/error-context.md
+
+    Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByRole('dialog').getByTestId('share-status')
+    Expected pattern: /Link copied|link/i
+    Received string:  "EnterinviteEscclose"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveText" getByRole('dialog').getByTestId('share-status') with timeout 5000ms
+      - waiting for getByRole('dialog').getByTestId('share-status')
+        14 × locator resolved to <span role="status" class="share-foot" data-testid="share-status">…</span>
+           - unexpected value "EnterinviteEscclose"
+
+
+      102 |   await expect(dialog.getByRole("button", { name: "Can view", exact: true })).toBeVisible();
+      103 |   await a.keyboard.press("ControlOrMeta+Enter");
+    > 104 |   await expect(dialog.getByTestId("share-status")).toHaveText(/Link copied|link/i);
+          |                                                    ^
+      105 |   if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-light.png") });
+      106 |
+      107 |   await dialog.getByRole("radio", { name: "Publish" }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/sharing.spec.ts:104:52
+
+    Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium-retry1/error-context.md
+
+    Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium-retry1/error-context.md
+
+  3 failed
+    [chromium] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) 
+    [chromium] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) 
+    [chromium] › e2e/sharing.spec.ts:77:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 
+  11 skipped
+  254 passed (5.9m)
 undefined
 /home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright install-deps chromium
-::warning title=Playwright-Setup::Systempakete (apt): Exit 1 (Versuch 2/2)
-::error title=Playwright-Setup (BSD-548)::Systempakete (apt) für [chromium] nach 2 Versuchen gescheitert (Exit 1). Kein Testergebnis – Runner-Image/apt/Netz prüfen, nicht die Tests.
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=3/3 --grep-invert @perf
