@@ -452,3 +452,33 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("drive-rows")).toBeVisible();
 });
+
+// „KI überall“ (Elijá, 11.12.2026): Chat und Agenten sehen das Drive und lesen den Inhalt – auch den Text im PDF.
+test("Agenten lesen das Drive: drive_list findet die Dateien, drive_read liest Text und PDF-Seiten", async ({ page }) => {
+  await open(page);
+  await upload(page, "pdf", "txt", "png");
+  await expect.poll(() => names(page)).toEqual(["logo.png", "notes.txt", "Offer 2026.pdf"]);
+  await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await expect(page.getByTestId("chat-context-chip")).toHaveAccessibleName("Drive");
+  const call = (name: string, input: Record<string, unknown>) => page.evaluate(async ([n, i]) => {
+    type Host = { call(name: string, input: unknown): Promise<{ text: string; isError: boolean }> };
+    const c = (globalThis as unknown as { __basedChat: { controller: { hooks: { tools(): Host } } } }).__basedChat.controller;
+    return c.hooks.tools().call(n as string, i);
+  }, [name, input] as const);
+
+  const list = await call("drive_list", {});
+  expect(list.isError).toBe(false);
+  expect(list.text).toContain("Offer 2026.pdf (id: ");
+  const id = (file: string) => new RegExp(`- ${file.replace(".", "\\.")} \\(id: ([^)]+)\\)`).exec(list.text)![1]!;
+
+  const pdfText = await call("drive_read", { id: id("Offer 2026.pdf") });
+  expect(pdfText.text).toContain("# Offer 2026.pdf (PDF, 2 pages)");
+  expect(pdfText.text).toContain("## Page 1\n\nFirst page of the offer");
+  expect(pdfText.text).toContain("## Page 2\n\nSecond page");
+  expect((await call("drive_read", { id: id("Offer 2026.pdf"), from_page: 2 })).text).not.toContain("First page");
+
+  expect((await call("drive_read", { id: id("notes.txt") })).text).toBe("# notes.txt\n\nRemember the milk.\nSecond line.");
+  expect((await call("drive_read", { id: id("logo.png") })).text).toContain("can't be read as text: it is an image.");
+  expect((await call("drive_list", { query: "offer" })).text).toContain("Offer 2026.pdf");
+});
