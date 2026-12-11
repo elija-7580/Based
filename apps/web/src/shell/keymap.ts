@@ -7,7 +7,7 @@
 // Die Tasten selbst verarbeiten weiterhin die Stellen, an denen sie gelten (shortcuts.ts für die App, der
 // Block-Editor, die Datenbank-Tabelle, die Seitenleiste). Wer dort eine Taste ändert, ändert sie auch hier.
 
-export type KeyScope = "global" | "list" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu";
+export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "area";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -17,6 +17,9 @@ export interface KeyEntry {
   scope: KeyScope;
   /** Überschrift in der Übersicht. */
   group: string;
+  /** Nur mit `scope: "area"`: der Bereich, in dem die Taste gilt (z. B. „Mail“). Tasten dürfen sich zwischen Bereichen
+   *  wiederholen; `group` ist dann der Name des Bereichs. Gemeinsame Listen-Tasten stehen unter „list“, nicht hier. */
+  area?: string;
   /** Steht im Mac-Menü unter diesem Menü (in Register-Reihenfolge). */
   menu?: "App" | "File" | "Edit" | "View" | "Go" | "Help";
   /** Trennlinie davor im Mac-Menü. */
@@ -29,7 +32,7 @@ export interface KeyEntry {
   hud?: boolean;
 }
 
-const G = "General", NAV = "Navigation", TABS = "Tabs";
+const G = "General", NAV = "Navigation", TABS = "Tabs", GO = "Go to", SPLIT = "Split view", LISTS = "Lists";
 
 export const KEYMAP: readonly KeyEntry[] = [
   // MARK: überall
@@ -62,6 +65,31 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "nextTab", label: "Next tab", keys: "Mod+Shift+]", scope: "global", group: TABS, menu: "View", menuSeparator: true, menuLabel: "Next Tab" },
   { id: "previousTab", label: "Previous tab", keys: "Mod+Shift+[", scope: "global", group: TABS, menu: "View", menuLabel: "Previous Tab" },
   { id: "tabNumber", label: "Tab 1 to 8, last tab", keys: "Mod+1–9", scope: "global", group: TABS },
+
+  // MARK: Hülle ohne Maus (shell/goKeys.ts) – einfache Tasten, wenn kein Textfeld den Fokus hat. „G H“ = erst G, dann H.
+  { id: "go.create", label: "Create", keys: "C", scope: "global", group: GO },
+  { id: "go.search", label: "Search", keys: "/", scope: "global", group: GO },
+  { id: "go.home", label: "Home", keys: "G H", scope: "global", group: GO },
+  { id: "go.chat", label: "Chat", keys: "G C", scope: "global", group: GO, ai: true },
+  { id: "go.library", label: "Library", keys: "G L", scope: "global", group: GO },
+  { id: "go.tasks", label: "Tasks", keys: "G T", scope: "global", group: GO, ai: true },
+  { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
+  { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
+  { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
+  { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
+  // MARK: geteilte Ansicht
+  { id: "split.open", label: "Open the focused item beside", keys: "Alt+Enter", scope: "global", group: SPLIT },
+  { id: "split.other", label: "Switch to the other half", keys: "S S", scope: "global", group: SPLIT },
+  { id: "split.close", label: "Close the split view", keys: "S C", scope: "global", group: SPLIT },
+  // MARK: Listen in allen Bereichen (shell/listKeys.ts)
+  { id: "list.move", label: "Next or previous row", keys: "J / K", scope: "list", group: LISTS, hud: true },
+  { id: "list.arrows", label: "Next or previous row", keys: "ArrowDown / ArrowUp", scope: "list", group: LISTS },
+  { id: "list.ends", label: "First or last row", keys: "Home / End", scope: "list", group: LISTS },
+  { id: "list.open", label: "Open", keys: "Enter", scope: "list", group: LISTS, hud: true },
+  { id: "list.beside", label: "Open beside", keys: "Alt+Enter", scope: "list", group: LISTS, hud: true },
+  { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
+  { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
+  { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
 
   // MARK: Seitenleiste
   { id: "sidebar.move", label: "Up and down through everything", keys: "ArrowUp / ArrowDown", scope: "sidebar", group: "Sidebar", hud: true },
@@ -118,16 +146,11 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
-  // MARK: Home (eine Liste; j/k, Enter, e, Esc gelten in allen Listen der Bereiche)
-  { id: "home.move", label: "Next or previous entry", keys: "J / K", scope: "list", group: "Home", hud: true },
-  { id: "home.ends", label: "First or last entry", keys: "Home / End", scope: "list", group: "Home" },
-  { id: "home.open", label: "Open the entry", keys: "Enter", scope: "list", group: "Home", hud: true },
-  { id: "home.done", label: "Mark done", keys: "E", scope: "list", group: "Home", hud: true },
-  { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "list", group: "Home" },
-  { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "list", group: "Home" },
-  { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "list", group: "Home" },
-  { id: "home.ask", label: "Tell Based what to do", keys: "I", scope: "list", group: "Home", hud: true },
-  { id: "home.close", label: "Close the preview, or leave the composer", keys: "Escape", scope: "list", group: "Home" },
+  // MARK: Home (die gemeinsamen Listentasten stehen unter „Lists“)
+  { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
+  { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
+  { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "area", area: "Home", group: "Home" },
+  { id: "home.ask", label: "Tell Based what to do (Esc: back to the list)", keys: "I", scope: "area", area: "Home", group: "Home" },
 
   // MARK: einfache Tabelle im Text
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
@@ -143,7 +166,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Home", "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
@@ -156,7 +179,9 @@ export function searchKeymap(entries: readonly KeyEntry[], query: string): KeyEn
 
 /** Nach Abschnitt gruppiert, in fester Reihenfolge; leere Abschnitte fallen weg. */
 export function groupKeymap(entries: readonly KeyEntry[]): { group: string; entries: KeyEntry[] }[] {
-  return KEY_GROUPS.map((group) => ({ group, entries: entries.filter((e) => e.group === group) })).filter((g) => g.entries.length);
+  // feste Abschnitte zuerst, danach die Bereiche in Register-Reihenfolge
+  const areas = [...new Set(entries.filter((e) => e.scope === "area").map((e) => e.group))];
+  return [...KEY_GROUPS, ...areas].map((group) => ({ group, entries: entries.filter((e) => e.group === group) })).filter((g) => g.entries.length);
 }
 
 /** Womit die Stelle bestimmt wird: nur `closest`, damit es ohne DOM testbar bleibt. */
@@ -165,7 +190,7 @@ export interface ScopeTarget { closest(selector: string): unknown }
 /** An welcher Stelle steht der Fokus? Bestimmt, welche Tasten die Kurzanzeige beim Halten von ⌘ nennt. */
 export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (!el) return "global";
-  if (el.closest("[data-testid=home-list]")) return "list";
+  if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell")) return "table";
   if (el.closest("[role=grid]")) return "database";
@@ -176,8 +201,8 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
 }
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
-  global: "Everywhere", list: "In a list", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
-  database: "In a database table", table: "In a table", menu: "In menus and dialogs",
+  global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
+  database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", area: "In this area",
 };
 
 /** Kurzanzeige: die wichtigsten Tasten der Stelle, dazu (außer in Menüs) die wichtigsten von überall. */

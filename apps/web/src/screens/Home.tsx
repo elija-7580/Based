@@ -9,6 +9,7 @@ import {
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
 import { inboxRows } from "@based/brain";
+import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { calendarStore } from "../calendar/store.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
@@ -257,8 +258,15 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
         homeRef.current?.querySelector<HTMLElement>("[role=listbox]")?.focus({ preventScroll: true });
         return;
       }
-      if (keysBlocked(e)) return;
       const k = keys.current;
+      // ⌥Enter: daneben öffnen (geteilte Ansicht)
+      if (e.key === "Enter" && e.altKey && !e.metaKey && !e.ctrlKey && !e.defaultPrevented && k.selected && !(e.target instanceof Element && e.target.closest("input, textarea, [contenteditable=true], [role=menu], [role=dialog]"))) {
+        e.preventDefault();
+        asSplit(() => k.open(k.selected!));
+        return;
+      }
+      // mitten in einer Tastenfolge der Hülle (g …, s …) gehört die nächste Taste ihr
+      if (keysBlocked(e) || document.documentElement.dataset.chord) return;
       const t = e.target instanceof Element ? e.target : null;
       // Pfeile und Enter gehören einem fokussierten Knopf; in der Liste oder ohne Fokus steuern sie die Auswahl
       const free = !t || t === document.body || !!t.closest("[role=listbox]");
