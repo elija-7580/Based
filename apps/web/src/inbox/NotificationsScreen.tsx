@@ -139,7 +139,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
             { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
             { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
           ]} />
-          <BasedIconButton label="Notification settings" icon={<Icon name="settings" />} onClick={() => setSettings(true)} testID="notifications-settings" />
+          <BasedButton label="Settings" ariaLabel="Notification settings" variant="ghost" onClick={() => setSettings(true)} />
         </div>
       </header>
       <div className="inbox-bar">
