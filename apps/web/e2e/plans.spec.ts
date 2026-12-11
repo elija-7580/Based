@@ -92,14 +92,21 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-plan-edges").locator(".plan-edge")).toHaveCount(3);
     await expect(page.getByTestId("team-plan-status")).toContainText("Draft · 0 of 4 done · €0.00 of €5.00");
     // Pfeile beginnen am rechten Rand des Vorgängers und enden am linken Rand des Schritts
-    const edge = await page.locator('[data-edge="a>c"] path').first().boundingBox();
+    // Endpunkte aus der Geometrie des Pfads (getPointAtLength + Bildschirm-Matrix), nicht aus boundingBox(): WebKit
+    // rechnet in die Box eines SVG-Pfads Strich und Rundung ein, Chromium nicht.
+    const ends = await page.locator('[data-edge="a>c"] path').first().evaluate((el) => {
+      const p = el as SVGPathElement, m = p.getScreenCTM()!, len = p.getTotalLength();
+      const at = (l: number) => { const q = p.getPointAtLength(l); return { x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f }; };
+      return { start: at(0), end: at(len) };
+    });
     const a = await graph.locator('.plan-tile[data-tile="a"]').boundingBox();
     const c = await graph.locator('.plan-tile[data-tile="c"]').boundingBox();
-    expect(Math.abs(edge!.x - (a!.x + a!.width))).toBeLessThan(3);
-    expect(Math.abs(edge!.x + edge!.width - c!.x)).toBeLessThan(3);
+    expect(Math.abs(ends.start.x - (a!.x + a!.width))).toBeLessThan(2);
+    expect(Math.abs(ends.end.x - c!.x)).toBeLessThan(2);
+    expect(Math.abs(ends.end.y - (c!.y + c!.height / 2))).toBeLessThan(2);
 
     // Tastenkappen: Start trägt ⌘↵/Ctrl+Enter, die Leiste nennt die Tasten des Graphen
-    const startButton = page.getByRole("button", { name: "Start", exact: true });
+    const startButton = page.getByRole("button", { name: /^Start( |$)/ });
     await expect(startButton.locator(".based-button-keys")).toBeVisible();
     await expect(page.getByTestId("team-keys")).toContainText("start");
     await expect(page.getByTestId("team-keys")).toContainText("new plan");
