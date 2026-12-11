@@ -917,6 +917,9 @@ test("Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im F
     expect(await db.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).opacity), name).toBe("1");
   }
   const keys = page.getByTestId("database-keys");
-  await expect(keys).toBeInViewport();
+  await expect(keys).toBeInViewport({ ratio: 1 });
+  // ganz in der Fläche, nicht halb unter ihrem Rand (11.12.2026, 1280 × 820)
+  const panel = (await page.locator("main.main").boundingBox())!;
+  expect((await keys.boundingBox())!.y + (await keys.boundingBox())!.height).toBeLessThanOrEqual(panel.y + panel.height);
   await expect(keys).toContainText("row menu");
 });
