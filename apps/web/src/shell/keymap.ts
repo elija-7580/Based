@@ -205,7 +205,13 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.period", label: "Analytics: next period", keys: "T", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.metric", label: "Analytics: runs, cost, tokens or run time", keys: "M", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.watch", label: "Open what the agent is working on", keys: "W", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics, Plans", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "Agents", group: "Agents", ai: true },
+  // Plans (Agenten-Graph, team/PlansView.tsx): j/k und Enter in der Liste stehen unter „Lists“
+  { id: "team.planWaves", label: "Plans: move through the graph (waves left and right)", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planBack", label: "Plans: from the graph back to the list", keys: "Escape", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planStart", label: "Plans: start the plan", keys: "Mod+Enter", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.planCancel", label: "Plans: cancel the running plan", keys: "Shift+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planRetry", label: "Plans: retry failed steps", keys: "Shift+R", scope: "area", area: "Agents", group: "Agents", ai: true },
   // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
   { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
   { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },

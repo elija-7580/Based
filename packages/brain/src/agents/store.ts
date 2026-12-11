@@ -785,4 +785,4 @@ export class AgentStore {
 }
 
 /** Gehört ein Block-Typ zu den Agenten-Records? (für das Beobachten von Änderungen) */
-export const AGENT_RECORD_TYPES: ReadonlySet<string> = new Set([TASK_TYPE, RUN_TYPE, PROJECT_TYPE, AGENT_TYPE, SCHEDULE_TYPE, SQUAD_TYPE]);
+export const AGENT_RECORD_TYPES: ReadonlySet<string> = new Set([TASK_TYPE, RUN_TYPE, PROJECT_TYPE, AGENT_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, PLAN_TYPE]);
