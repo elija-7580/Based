@@ -81,3 +81,25 @@
 .team-heat-cell[data-level="3"] { background: color-mix(in srgb, var(--ink) 75%, var(--surface-raised)); }
 .team-heat-cell[data-level="4"] { background: var(--ink); }
 .team-heat-cell[data-future] { visibility: hidden; }
+/* Squad als Bild: Leitung oben, Mitglieder darunter; Linien wie ein Organigramm (1-px-Linie), eine laufende Übergabe als Marker. */
+.squad-map { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); min-width: 0; }
+.squad-map h2 { margin: 0; }
+.squad-canvas { display: flex; flex-direction: column; align-items: center; padding: var(--space-4) var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); overflow-x: auto; }
+.squad-top { display: flex; justify-content: center; padding-bottom: var(--space-4); position: relative; }
+.squad-top::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 1px; height: var(--space-4); background: var(--line); }
+.squad-members { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--squad-cols), minmax(11rem, 1fr)); gap: 0 var(--space-3); width: 100%; min-width: min-content; }
+.squad-branch { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding-top: var(--space-4); min-width: 0; }
+/* waagrechte Schiene über allen Mitgliedern (von der ersten bis zur letzten Mitte) */
+.squad-branch::before { content: ""; position: absolute; top: 0; left: calc(var(--space-3) / -2); right: calc(var(--space-3) / -2); height: 1px; background: var(--line); }
+.squad-branch:first-child::before { left: 50%; }
+.squad-branch:last-child::before { right: 50%; }
+.squad-branch:only-child::before { display: none; }
+.squad-edge { position: absolute; top: 0; left: 50%; width: 1px; height: var(--space-4); background: var(--line); }
+.squad-branch[data-live] .squad-edge { width: var(--marker-width); margin-left: calc(var(--marker-width) / -2); background: var(--marker-strong); }
+.squad-handoffs { user-select: none; white-space: nowrap; }
+.squad-branch[data-live] .squad-handoffs { color: var(--ink); }
+.squad-node { display: flex; align-items: center; gap: var(--space-2); width: 100%; max-width: 16rem; min-width: 0; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); font: inherit; text-align: left; }
+.squad-top .squad-node { width: 16rem; }
+.squad-node .team-text { min-width: 0; flex: 1; }
+.squad-top .squad-node, .squad-node { max-width: 18rem; }
+.squad-lead-tag { color: var(--muted); font-weight: normal; }

@@ -121,6 +121,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(part).toHaveAttribute("data-status", "done", { timeout: 15_000 });
     await expect(part).toContainText("Writer · Launch · Done · Draft is on the page.");
     await expect(work.getByRole("listitem")).toHaveCount(2);
+    // Squad als Bild: Leitung oben, Writer darunter mit einer Übergabe; ein Klick öffnet seinen Lauf
+    const map = page.getByTestId("squad-map");
+    await expect(map.getByRole("heading", { name: "Launch" })).toBeVisible();
+    const writer = map.getByTestId("squad-member");
+    await expect(writer).toHaveCount(1);
+    await expect(writer.getByTestId("squad-handoffs")).toHaveText("1 handoff");
+    await expect(writer.getByRole("button", { name: /^Writer: / })).toBeVisible();
     await fits(page);
     await shots(page, "squads", theme, browserName);
 
