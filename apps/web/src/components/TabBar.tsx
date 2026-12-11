@@ -1,5 +1,6 @@
 // Tabs der Shell (wie Notion/Browser): erscheinen ab dem zweiten Tab über der Seite. Klick wechselt, Mittelklick
 // oder × schließt, Ziehen sortiert um, + öffnet einen neuen Tab. Jeder Tab hat seinen eigenen Verlauf (router.ts).
+import { BasedIconButton } from "@based/ui/astryx";
 import { useState, useSyncExternalStore, type DragEvent } from "react";
 import { Icon, type IconName } from "../icons.js";
 import type { History, Route } from "../shell/router.js";
@@ -52,6 +53,8 @@ export function routeIcon(r: Route): IconName {
 export function TabBar({ history, titles }: { history: History; titles: ReadonlyMap<string, string> }) {
   const tabs = useSyncExternalStore(history.subscribe, () => history.tabs);
   const active = useSyncExternalStore(history.subscribe, () => history.activeID);
+  // Geteilte Ansicht: die beiden Tabs nebeneinander tragen ein Zeichen; ein Knopf am Ende löst sie auf.
+  const split = useSyncExternalStore(history.subscribe, () => history.split);
   const [drop, setDrop] = useState<{ id: string; after: boolean } | undefined>();
   if (tabs.length < 2) return null;
 
@@ -94,7 +97,8 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
             aria-selected={selected}
             aria-label={title}
             tabIndex={selected ? 0 : -1}
-            className={"tab" + (selected ? " active" : "") + mark}
+            className={"tab" + (selected ? " active" : "") + (split && (t.id === split.left.id || t.id === split.right.id) ? " paired" : "") + mark}
+            data-pane={split ? (t.id === split.left.id ? "left" : t.id === split.right.id ? "right" : undefined) : undefined}
             title={title}
             draggable
             data-tab-id={t.id}
@@ -125,7 +129,7 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
             onDrop={(e) => onDrop(e, t.id)}
             onDragEnd={() => setDrop(undefined)}
           >
-            <Icon name={routeIcon(t.route)} size={14} />
+            <Icon name={split && (t.id === split.left.id || t.id === split.right.id) ? "split" : routeIcon(t.route)} size={14} />
             <span className="tab-title">{title}</span>
             {digit ? <span className="key-badge" aria-hidden="true">{keyLabel(String(digit))}</span> : null}
             <button
@@ -147,6 +151,9 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
       <button type="button" className="icon-btn ghost tab-new" aria-label="New tab" title="New tab (⌘T)" onClick={() => history.openTab()}>
         <Icon name="plus" size={16} />
       </button>
+      {split ? (
+        <BasedIconButton label="Close split view" testID="split-close" icon={<Icon name="collapse" size={18} />} onClick={() => history.closeSplit()} />
+      ) : null}
     </div>
   );
 }
