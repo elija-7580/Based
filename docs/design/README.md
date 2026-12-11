@@ -119,10 +119,18 @@ Web-Ansicht — offene Architekturfrage.
 - **Seitenkopf (22. 11. 2026, wie auf basednotes.app):** oben rechts nur Stand („Edited …“), Favorit, Share, Chat und
   „•••“. Export und Papierkorb stehen im •••-Menü. Unter dem Titel steht „Created …“, „Edited …“ nicht noch einmal.
 - **Hülle (11. 12. 2026, Aufbau wie Macro):** ganz links die Icon-Leiste (56 px, `canvas`): oben „Create“, dann ein
-  Icon-Knopf (40 px, `control-lg`) je Bereich – Search, Home, Chat, Library, Tasks, Calendar, Agents –, unten Trash und
+  Icon-Knopf (40 px, `control-lg`) je Bereich – Search, Home, Chat, Library, Tasks, Calendar, Agents, For you, Notifications –, unten Trash und
   Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
   Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`
   dazu, nicht als Zeile im Seitenbaum.
+- **Eingang (11. 12. 2026, Aufbau wie Macro):** zwei Bereiche in der Icon-Leiste. „Notifications“ zeigt, was passiert
+  ist: links die Liste (eine Zeile je Sache, mehrere Meldungen zur selben Sache als Stapel mit „n more“, Trenner nach
+  Zeit, ungelesen = Punkt in Tinte links und fetter Titel), rechts die Vorschau als ruhige Fläche (`surface`); ist der
+  Bereich schmaler als 46 rem, steht nur eine der beiden, die Vorschau mit „Back“. „Mark done“ erscheint in der Zeile an der Stelle der Zeit.
+  Tasten J/K, ↵, E, U; die Leiste zeigt die Zahl der ungelesenen. „For you“ schlägt vor, was als Nächstes zu tun ist:
+  links die Listen (Today, To do, Suggestions, Done) und Themen, rechts eine Spalte (max. 720 px) mit Gruppen wie in
+  den Einstellungen; ein Klick öffnet den Vorschlag als Dialog, erst dort wird gestartet. Erledigtes und Verworfenes
+  bleibt bis zum Verlassen gedimmt stehen, mit „Undo“. Kein Zähler an „For you“. Stile: `apps/web/src/inbox/inbox.css`.
 - **Seitenleiste (22. 11. 2026, wie auf basednotes.app):** ohne Teamspaces gibt es keinen Abschnitt „Teamspaces“ und
   keine Zeile „Create a teamspace“. Angelegt wird über „•••“ am Abschnitt „Private“ („New teamspace…“); mit dem ersten
   Teamspace erscheint der Abschnitt mit seinem „+“ wie bisher.

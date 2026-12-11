@@ -41,6 +41,7 @@ import type { History, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
+import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
 import { fallbackHomePage, homeStaysEmpty, homeTarget, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
@@ -60,6 +61,8 @@ const Settings = lazy(() => import("./screens/Settings.js").then((m) => ({ defau
 const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
 const TasksScreen = lazy(() => import("./tasks/TasksScreen.js").then((m) => ({ default: m.TasksScreen })));
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
+const NotificationsScreen = lazy(() => import("./inbox/NotificationsScreen.js").then((m) => ({ default: m.NotificationsScreen })));
+const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({ default: m.ForYouScreen })));
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
@@ -120,6 +123,29 @@ export function App({ client, history }: { client: StoreClient; history: History
     });
     return () => { gone = true; stop?.(); };
   }, [state.ready, client, ai]);
+  // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist – auch ohne AI
+  // (fällige Zeilen, Termine). Neues meldet sich als Desktop-Hinweis, wenn eingeschaltet und Based im Hintergrund ist.
+  const inboxOn = commandVisible("notifications");
+  useEffect(() => {
+    if (!state.ready || !inboxOn) return;
+    let stop: (() => void) | undefined, gone = false;
+    void client.agentSnapshot().catch(() => undefined);
+    void import("./inbox/ticker.js").then(({ inboxTicker }) => {
+      if (gone) return;
+      const t = inboxTicker(client);
+      t.start();
+      stop = () => t.stop();
+    });
+    return () => { gone = true; stop?.(); };
+  }, [state.ready, client, inboxOn]);
+  const knownNotifications = useRef<Set<string> | undefined>(undefined);
+  useEffect(() => {
+    const list = state.agents?.notifications;
+    if (!list) return;
+    const { known, fresh } = newUnseen(knownNotifications.current, list);
+    knownNotifications.current = known;
+    if (fresh.length) showDesktopAlerts(fresh, () => navigate({ name: "notifications" }));
+  }, [state.agents?.notifications]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (route.name === "page") recentPages.touch(route.id);
     welcomeTour.close();
@@ -146,7 +172,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // („Welcome to Based“, sonst die erste unter Private) – keine leere Seite „Home“ mehr. Nur ein Workspace ganz ohne
   // Seiten bekommt einmal eine. Schon angelegte Home-Seiten älterer Starts bleiben, wie sie sind.
   const creatingHome = useRef(false);
-  const aiRoute = route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project";
+  const aiRoute = route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project" || route.name === "foryou";
   const wantsHome = route.name === "home" || (!ai && aiRoute);
   // BSD-486: ausgeblendete Ansicht (alter Tab, Lesezeichen) → Home, und die Adresse wird #home statt stehen zu bleiben.
   const hidden = hiddenRoute(route, ai);
@@ -418,6 +444,10 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <TeamScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "calendar") {
     screen = <CalendarScreen onNavigate={navigate} />;
+  } else if (route.name === "notifications") {
+    screen = <NotificationsScreen client={client} state={state} onNavigate={navigate} />;
+  } else if (route.name === "foryou") {
+    screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -470,7 +500,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

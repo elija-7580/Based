@@ -21,5 +21,11 @@ describe("hiddenRoute (BSD-486)", () => {
     expect(hiddenRoute({ name: "graph" }, false, all)).toBe(false);
     expect(hiddenRoute({ name: "calendar" }, false, all)).toBe(false);
     expect(hiddenRoute({ name: "calendar" }, true, beta)).toBe(true);
+    // Eingang (11.12.): Notifications hängt nicht an AI, For you schon; auf beta beide ausgeblendet
+    const noInbox = (id: string) => !["foryou", "notifications"].includes(id);
+    expect(hiddenRoute({ name: "notifications" }, false, all)).toBe(false);
+    expect(hiddenRoute({ name: "foryou" }, false, all)).toBe(true);
+    expect(hiddenRoute({ name: "foryou" }, true, all)).toBe(false);
+    for (const name of ["foryou", "notifications"] as const) expect(hiddenRoute({ name }, true, noInbox)).toBe(true);
   });
 });

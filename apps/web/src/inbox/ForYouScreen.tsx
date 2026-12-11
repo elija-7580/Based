@@ -21,7 +21,7 @@ import { forYouDateLine, refreshWaitLabel, suggestionIcon, targetLabel, targetRo
 import { inboxTicker } from "./ticker.js";
 import "./inbox.css";
 
-const LIST_ICON: Record<SuggestionList, IconName> = { today: "home", toDo: "tasks", suggestions: "agent", done: "check" };
+const LIST_ICON: Record<SuggestionList, IconName> = { today: "bulb", toDo: "tasks", suggestions: "agent", done: "check" };
 const EMPTY: Record<Exclude<SuggestionList, "today">, string> = { toDo: "Nothing is waiting on you.", suggestions: "Based has nothing to suggest right now.", done: "Nothing is done yet." };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^read-only: ?/, "This workspace is read-only right now. ");
 const press = (run: () => void) => (e: KeyboardEvent) => {

@@ -14,19 +14,19 @@
 .inbox-row:hover { background: var(--surface-raised); }
 .inbox-row[aria-selected="true"] { background: var(--selected); }
 .inbox-list:focus-visible .inbox-row[aria-selected="true"] { box-shadow: inset 0 0 0 var(--space-half) var(--focus-ring); }
-.inbox-dot { flex: none; width: var(--space-2); height: var(--space-2); margin-top: var(--space-3); border-radius: var(--radius-pill); background: transparent; }
+.inbox-dot { flex: none; width: var(--space-2); height: var(--space-2); margin-top: calc(var(--space-3) + var(--space-half)); border-radius: var(--radius-pill); background: transparent; }
 .inbox-row[data-unread] .inbox-dot { background: var(--ink); }
 .inbox-row .tile { background: var(--surface-raised); }
 .inbox-row:hover .tile, .inbox-row[aria-selected="true"] .tile { background: var(--bg); }
 .inbox-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-half); }
-.inbox-line1 { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-7); position: relative; }
+.inbox-line1 { display: flex; align-items: center; gap: var(--space-2); position: relative; }
 .inbox-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .inbox-row[data-unread] .inbox-title { color: var(--ink); font-weight: var(--weight-heading); }
 .inbox-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .inbox-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .inbox-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* „Mark done“ nimmt den Platz der Zeit ein, ohne die Zeile zu verbreitern (elements.md, Abschnitt 5). */
-.inbox-row-actions { position: absolute; right: 0; top: 0; display: flex; opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
+.inbox-row-actions { position: absolute; right: calc(-1 * var(--space-1)); top: 50%; translate: 0 -50%; display: flex; opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
 .inbox-row:hover .inbox-row-actions, .inbox-row[aria-selected="true"] .inbox-row-actions, .inbox-row-actions:focus-within { opacity: 1; pointer-events: auto; }
 .inbox-row:hover .inbox-time, .inbox-row[aria-selected="true"] .inbox-line1 > .inbox-time { visibility: hidden; }
 .inbox-stack { display: flex; margin-left: calc(-1 * var(--space-3)); }
