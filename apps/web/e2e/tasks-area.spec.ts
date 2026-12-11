@@ -253,6 +253,27 @@ for (const theme of ["light", "dark"] as const) {
     await expect(link).not.toHaveClass(/late/);
     await fits(page);
     await shots(page, "dependency", theme, browserName);
+    // Zweite Abhängigkeit durch Ziehen: vom Punkt unter dem Balkenende von „Build“ auf „Ship“ – Ship wartet auf Build
+    await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
+    await addTask(page, "Ship the page");
+    await page.keyboard.press("Escape");
+    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
+    await expect(tracker.locator(".dbui-tl-side").getByText("Ship the page")).toBeVisible();
+    await place("Ship the page", 400);
+    const from = tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" });
+    await from.hover();
+    const dot = (await from.getByTestId("bar-connect").boundingBox())!;
+    const ship = (await tracker.locator(".dbui-tl-bar").filter({ hasText: "Ship the page" }).boundingBox())!;
+    await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(ship.x + ship.width / 2, ship.y + ship.height / 2, { steps: 8 });
+    await expect(tracker.locator(".dbui-tl-bar.link-target")).toHaveCount(1);
+    await expect(page.getByTestId("timeline-links").locator(".pending")).toHaveCount(1);
+    // Foto mitten im Ziehen (nur 1280, der Zeiger bleibt auf Ship)
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-tasks-dependency-drag-${theme}-1280.png` });
+    await page.mouse.up();
+    await expect(link).toHaveCount(2);
+    await expect(page.getByTestId("row-peek")).toHaveCount(0);
     // Build vor das Ende von Design ziehen: der Pfeil wird rot
     const bar = (await tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" }).boundingBox())!;
     const design = (await tracker.locator(".dbui-tl-bar").filter({ hasText: "Design the page" }).boundingBox())!;
@@ -260,7 +281,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.mouse.down();
     await page.mouse.move(design.x + design.width / 2, bar.y + bar.height / 2, { steps: 10 });
     await page.mouse.up();
-    await expect(link).toHaveClass(/late/);
+    await expect(link.first()).toHaveClass(/late/);
     await shots(page, "dependency-late", theme, browserName);
   });
 }
