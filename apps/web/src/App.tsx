@@ -475,7 +475,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "tasks") {
     screen = <TasksScreen client={client} state={state} />;
   } else if (route.name === "team") {
-    screen = <TeamScreen client={client} state={state} onNavigate={navigate} />;
+    screen = <TeamScreen client={client} state={state} onNavigate={navigate} planID={route.plan} />;
   } else if (route.name === "mail") {
     screen = <MailScreen onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
