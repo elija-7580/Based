@@ -17,6 +17,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, metricOf, metricText, METRICS, PERIODS, type Analytics, type AnalyticsRow, type Metric } from "./analytics.js";
 import { agentRows, elapsed, PRESENCE_LABEL, squadRows, teamCount, workingCount, workRows, type AgentRow, type Presence } from "./model.js";
 import { RoutineDialog } from "./RoutineDialog.js";
+import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
@@ -144,6 +145,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
             ))}
           </ul>
         )}
+        {tab === "squads" && snap ? squads.map((q) => <SquadMap key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
         {tab === "analytics" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
