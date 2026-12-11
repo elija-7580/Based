@@ -1,7 +1,7 @@
 // BSD-223 Teil 2: Coding-Agent-Sitzungen über den Server (nur Owner). Die Logik liegt in `@based/brain`
 // (`CodingSessions`); hier nur HTTP. Ereignisse und Freigabe-Inbox per Long-Poll (wie /sync/pull), damit jedes Gerät
 // mitlesen und Freigaben beantworten kann. Aus, solange der Server ohne `--coding-root` startet.
-import { agentStatus, chatgptStatus, CodingError, isComputeLevel, rankFiles, toolCatalog, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
+import { agentStatus, chatgptStatus, claudePlanStatus, CodingError, isComputeLevel, rankFiles, toolCatalog, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
 import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, toolVersion, readCliTranscript, scanCliSessions, testAgent, which } from "@based/brain/acp-node";
 import { stat } from "node:fs/promises";
 import type { CliSession } from "@based/brain";
@@ -203,6 +203,13 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     const [version, login] = path ? await Promise.all([toolVersion(path, host.env), codexLoginState(path, host.env)]) : [undefined, "none" as CodexLogin];
     const install = toolCatalog(process.platform).find((t) => t.id === "codex")?.install ?? "npm install -g @openai/codex";
     return json(chatgptStatus({ agentEnabled: coding.agents().some((a) => a.id === "codex"), path, version, login, cwd: coding.roots[0], install }));
+  });
+  // MARK: Claude-Abo über Claude Code: gleicher Weg wie ChatGPT über Codex (Based liest keine Token)
+  router.add("GET", "/coding/claude", async () => {
+    const [path, npx] = await Promise.all([which("claude", host.env), which("npx", host.env)]);
+    const [version, loggedIn] = path ? await Promise.all([toolVersion(path, host.env), claudeLoggedIn(host.home, approvedValues(host, "claude"))]) : [undefined, false];
+    const install = toolCatalog(process.platform).find((t) => t.id === "claude")?.install ?? "npm install -g @anthropic-ai/claude-code";
+    return json(claudePlanStatus({ agentEnabled: coding.agents().some((a) => a.id === "claude"), path, version, loggedIn, npx: npx !== undefined, cwd: coding.roots[0], install }));
   });
   router.add("POST", "/coding/doctor/:agent/test", async ({ params }) => {
     const agent = coding.agents().find((a) => a.id === params.agent);

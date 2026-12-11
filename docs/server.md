@@ -250,6 +250,7 @@ Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `-
 | `POST /coding/sessions/:id/mode` `{mode}` | ask · askEdits · free · plan |
 | `POST /coding/sessions/:id/cancel`, `DELETE /coding/sessions/:id` | Turn stoppen bzw. Sitzung beenden |
 | `GET /coding/inbox?since=V&wait=ms` | offene Freigaben (Long-Poll auf die Version) |
+| `GET /coding/chatgpt`, `GET /coding/claude` | Abo über die CLI auf diesem Rechner: ist Codex mit ChatGPT bzw. Claude Code angemeldet? (`ready`, `summary`, `fix`; Based liest keine Token) |
 | `POST /coding/inbox/:id` `{optionId}` | Freigabe beantworten (`null` = abbrechen) |
 | `GET /coding/history`, `GET /coding/history/:tool/:id` | CLI-Verlauf des Server-Rechners (`~/.claude/projects`, `~/.codex/sessions`, nur lesend; Transkript als ChatEvents) |
 | `GET /coding/doctor`, `POST /coding/doctor/:agent/test` | Setup-Doctor: CLIs (Pfad, Version), Login, Befehl zum Beheben; Test = Agent starten + ACP-Handshake |

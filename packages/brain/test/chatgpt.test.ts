@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentStatus, chatgptStatus, DEFAULT_AGENTS, parseCodexLoginStatus, toolCatalog, withCodexEffort, type DoctorTool, type StatusContext } from "../src/index.js";
+import { agentStatus, chatgptStatus, claudePlanStatus, DEFAULT_AGENTS, parseCodexLoginStatus, toolCatalog, withCodexEffort, type DoctorTool, type StatusContext } from "../src/index.js";
 import { codexLoginState } from "../src/acp/stdio.js";
 
 describe("BSD-257 Codex-Login", () => {
@@ -52,5 +52,15 @@ describe("BSD-257 Codex-Login", () => {
     expect(await codexLoginState(path, { PATH: process.env.PATH })).toBe("chatgpt");
     writeFileSync(path, "#!/bin/sh\necho 'Not logged in'; exit 1\n");
     expect(await codexLoginState(path, { PATH: process.env.PATH })).toBe("none");
+  });
+
+  it("Claude-Abo: Status je Fund", () => {
+    const base = { agentEnabled: true, path: "/bin/claude", version: "2.1.0 (Claude Code)", loggedIn: true, npx: true, cwd: "/w", install: "npm i -g @anthropic-ai/claude-code" };
+    expect(claudePlanStatus(base)).toMatchObject({ ready: true, agent: "claude", summary: "Logged in through Claude Code (2.1.0 (Claude Code))." });
+    expect(claudePlanStatus({ ...base, agentEnabled: false })).toMatchObject({ ready: false, summary: expect.stringContaining("turned off") });
+    expect(claudePlanStatus({ ...base, path: undefined })).toMatchObject({ ready: false, installed: false, fix: "npm i -g @anthropic-ai/claude-code" });
+    expect(claudePlanStatus({ ...base, loggedIn: false })).toMatchObject({ ready: false, fix: "claude" });
+    expect(claudePlanStatus({ ...base, npx: false })).toMatchObject({ ready: false, summary: expect.stringContaining("npx") });
+    expect(claudePlanStatus({ ...base, cwd: undefined })).toMatchObject({ ready: false, summary: expect.stringContaining("--coding-root") });
   });
 });

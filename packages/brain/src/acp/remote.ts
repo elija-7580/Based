@@ -6,6 +6,7 @@ import type { InboxItem } from "./inbox.js";
 import type { CliSession } from "./history.js";
 import type { AgentStatus, DoctorTool } from "./doctor.js";
 import type { ChatGPTStatus } from "./chatgpt.js";
+import type { ClaudePlanStatus } from "./claude-plan.js";
 import type { ComputeLevel } from "../routing.js";
 import type { FileMatch } from "./files.js";
 
@@ -130,6 +131,11 @@ export class CodingClient {
   /** BSD-257: Ist Codex auf dem Server installiert und mit ChatGPT angemeldet? */
   chatgpt(): Promise<ChatGPTStatus> {
     return this.request("GET", "/coding/chatgpt");
+  }
+
+  /** Ist Claude Code auf dem Server installiert und angemeldet (Claude-Abo)? */
+  claude(): Promise<ClaudePlanStatus> {
+    return this.request("GET", "/coding/claude");
   }
 
   testAgent(agentId: string): Promise<{ ok: boolean; message: string }> {

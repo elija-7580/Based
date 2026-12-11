@@ -113,7 +113,7 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
     { name: "Deep", level: "high", desc: "Strongest model, long reasoning", icon: "deep" },
   ];
   const levelOptions: ComposerOption[] = models.length > 1 ? LEVELS.map((l) => ({ name: l.name, desc: l.desc, icon: l.icon })) : [];
-  const computeOptions: ComposerOption[] = [...levelOptions, ...models.map((m) => ({ name: m.ref, desc: m.kind === "ollama" ? "On this computer" : m.kind === "chatgpt" ? "Your ChatGPT plan via Codex" : "Your API key", icon: (m.kind === "ollama" ? "fast" : "model") as ComposerOption["icon"] }))];
+  const computeOptions: ComposerOption[] = [...levelOptions, ...models.map((m) => ({ name: m.ref, desc: m.kind === "ollama" ? "On this computer" : m.kind === "chatgpt" ? "Your ChatGPT plan via Codex" : m.kind === "claude" ? "Your Claude plan via Claude Code" : "Your API key", icon: (m.kind === "ollama" ? "fast" : "model") as ComposerOption["icon"] }))];
   const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 

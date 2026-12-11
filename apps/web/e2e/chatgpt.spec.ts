@@ -63,7 +63,8 @@ test("ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn", async ({ page }
   // ohne Server: ehrlicher Hinweis
   await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
-  await section.getByRole("radio", { name: "ChatGPT" }).click();
+  await section.getByTestId("ai-provider").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "ChatGPT" }).click();
   await expect(section.getByTestId("chatgpt-status")).toHaveAttribute("data-state", "no-server");
 
   await nav.getByRole("button", { name: "Sync & server" }).click();
@@ -73,7 +74,8 @@ test("ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn", async ({ page }
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
 
   await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
-  await section.getByRole("radio", { name: "ChatGPT" }).click();
+  await section.getByTestId("ai-provider").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "ChatGPT" }).click();
   const status = section.getByTestId("chatgpt-status");
   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
   await expect(status).toContainText("Signed in with ChatGPT through Codex");

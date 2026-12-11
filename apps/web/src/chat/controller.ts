@@ -9,7 +9,10 @@ import {
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
-import type { AiConfig } from "./aiConfig.js";
+import type { AiConfig, ProviderKind } from "./aiConfig.js";
+
+/** Anbieter, die als Sitzung einer CLI auf dem Server laufen (ChatGPT über Codex, Claude-Abo über Claude Code). */
+const viaSession = (kind: ProviderKind): boolean => kind === "chatgpt" || kind === "claude";
 
 /** Was der Controller vom Store-Client braucht (StoreClient; in Tests ein Fake). */
 export interface ChatBackend {
@@ -285,7 +288,7 @@ export class ChatController {
     if (!cfg || !choice) return undefined;
     // BSD-257: ChatGPT (Codex) ist eine Engine ohne Anbieter-Schnittstelle (wie eine CLI) → wrapEngine.
     const e = await cfg.engine(choice, { tools: ctx.tools, policy: ctx.policy, system, key: ctx.chatID, fetch: this.o.fetch, wrapProvider: prep?.wrapProvider });
-    return choice.kind === "chatgpt" && prep?.wrapEngine ? prep.wrapEngine(e) : e;
+    return viaSession(choice.kind) && prep?.wrapEngine ? prep.wrapEngine(e) : e;
   }
 
   /** Wohin das eingestellte Modell spricht. */
@@ -294,7 +297,7 @@ export class ChatController {
     const choice = this.o.config?.activeModel();
     if (!choice) return "external";
     if (choice.kind === "ollama") return "local";
-    if (choice.kind === "chatgpt") return "external";
+    if (viaSession(choice.kind)) return "external";
     const base = this.o.config?.getState().settings.providers[choice.kind]?.baseURL ?? "";
     return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(base) ? "local" : "external";
   }
@@ -317,7 +320,7 @@ export class ChatController {
       const cfg = this.o.config;
       const choice = cfg?.activeModel();
       if (!cfg || !choice) throw new Error("No model is set up. Add a provider and a model in Settings → Agents & AI.");
-      if (choice.kind === "chatgpt") return this.oneShot(await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch }), system, prompt, signal);
+      if (viaSession(choice.kind)) return this.oneShot(await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch }), system, prompt, signal);
       const provider = await cfg.provider(choice, this.o.fetch);
       const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 2048, signal });
       return r.message.content;
@@ -341,7 +344,7 @@ export class ChatController {
     const choice = cfg?.activeModel();
     if (!cfg || !choice) throw new Error("No model is set up.");
     // BSD-257: keine Codex-Sitzung je Nebenaufruf (Memory-Vorschläge) – der Hook überspringt das still.
-    if (choice.kind === "chatgpt") throw new Error("Memory suggestions need an API model.");
+    if (viaSession(choice.kind)) throw new Error("Memory suggestions need an API model.");
     let provider = await cfg.provider(choice, this.o.fetch);
     if (wrap) provider = wrap(provider);
     const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 1024 });
