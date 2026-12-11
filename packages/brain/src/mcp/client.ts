@@ -6,6 +6,7 @@ import type { JSONValue } from "@based/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { ToolResult } from "../engine.js";
 
 export const CLIENT_INFO = { name: "Based", version: "0.3.0" } as const;
@@ -26,6 +27,8 @@ export interface HttpTransportOptions {
   /** Header für das Token (Standard `Authorization` mit `Bearer `). */
   headerName?: string | undefined;
   fetch?: typeof fetch | undefined;
+  /** Anmeldung per Browser (oauth.ts): Token und Refresh übernimmt das SDK. */
+  authProvider?: OAuthClientProvider | undefined;
 }
 
 /** Streamable-HTTP-Transport (MCP 2025-03-26 und neuer). */
@@ -38,6 +41,7 @@ export function httpTransport(url: string, opts: HttpTransportOptions = {}): Tra
   return new StreamableHTTPClientTransport(new URL(url), {
     requestInit: { headers },
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    ...(opts.authProvider ? { authProvider: opts.authProvider } : {}),
   });
 }
 

@@ -5,16 +5,16 @@
 // die bestehenden Verbindungen in drei Gruppen (Mail & calendar, Agent tools, AI models) mit ihrem Zustand
 // (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
 import { Icon } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
-import { registerBuiltinConnections } from "./builtin.js";
+import { MARKET_ORDER, registerBuiltinConnections } from "./builtin.js";
 import { registerServerAgentConnections } from "./serverAgents.js";
-import { grouped, listKey, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { ACCESS_LABEL, grouped, listKey, marketplace, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import "./connections.css";
 
@@ -49,7 +49,10 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
   const view = { ai };
   const visible = grouped(all, view).flatMap((g) => g.items);
   const groups = grouped(searchConnections(all, query), view);
-  const available = grouped(searchOffers(offers, query), view);
+  const [category, setCategory] = useState("all");
+  const sections = marketplace(offers, { ...view, order: MARKET_ORDER });
+  const available = marketplace(searchOffers(offers, query), { ...view, order: MARKET_ORDER, ...(category !== "all" ? { category } : {}) });
+  const offerCount = available.reduce((n, g) => n + g.items.length, 0);
   const searching = query.trim() !== "";
 
   // 11.12.2026: Aktionen laufen nacheinander statt verworfen zu werden. Vorher ging ein zweites p (fortsetzen) verloren,
@@ -139,9 +142,14 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
     </span>
   );
 
+  const categoryPicker = (
+    <BasedPicker label="Category" testID="connections-category" value={category} defaultValue="all" onChange={(v) => { setCategory(v); setCurrent(undefined); }}
+    options={[{ id: "all", label: "All" }, ...sections.map((g) => ({ id: g.id, label: g.title }))]} />
+  );
+
   const body = (
     <>
-      {embedded ? <div className="conn-bar">{search}<span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span></div> : (
+      {embedded ? <div className="conn-bar">{search}{categoryPicker}<span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span></div> : (
         <>
           <header className="trash-head">
             <div className="trash-title">
@@ -149,7 +157,7 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
               <p className="t-meta" data-head-count="" data-testid="connections-count">{summary(visible)}</p>
             </div>
           </header>
-          <div className="conn-bar">{search}</div>
+          <div className="conn-bar">{search}{categoryPicker}</div>
         </>
       )}
 
@@ -188,8 +196,11 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
       ))}
 
       {available.length ? (
-        <section className="conn-group" aria-label="Add a connection" data-testid="connections-available">
-          <h2 className="t-heading conn-add-title">Add a connection</h2>
+        <section className="conn-group" aria-label="Marketplace" data-testid="connections-available">
+          <div className="conn-market-head">
+            <h2 className="t-heading conn-add-title">Marketplace</h2>
+            <span className="t-meta" data-testid="connections-offer-count">{offerCount === 1 ? "1 app" : `${offerCount} apps`}</span>
+          </div>
           {available.map((g) => (
             <div key={g.id} className="conn-group">
               <h3 className="t-meta conn-title">{g.title}</h3>
@@ -200,6 +211,7 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
                     <span className="grow conn-text">
                       <strong title={o.name}>{o.name}</strong>
                       <span className="t-desc" title={o.purpose}>{o.purpose}</span>
+                      {o.access || o.how ? <span className="t-meta conn-how" data-testid="connection-how">{[o.access ? ACCESS_LABEL[o.access] : undefined, o.how].filter(Boolean).join(" · ")}</span> : null}
                     </span>
                     <BasedButton label="Connect" ariaLabel={`Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />
                   </li>

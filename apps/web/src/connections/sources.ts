@@ -57,6 +57,12 @@ export interface ConnectionOffer {
   icon: IconName;
   /** Wonach man außer dem Namen sucht. */
   keywords?: readonly string[];
+  /** Abschnitt im Marktplatz (sonst der Titel der Gruppe). */
+  category?: string;
+  /** Was die KI dort darf. */
+  access?: "read" | "write";
+  /** Wie man sich verbindet, kurz („Sign in with Google“, „Access token“). */
+  how?: string;
   /** Inhalt des Dialogs „Add …“. `onDone` schließt ihn und zeigt die Meldung, `onCancel` führt zur Auswahl zurück. */
   Form: ComponentType<{ onDone(message?: string): void; onCancel(): void }>;
 }

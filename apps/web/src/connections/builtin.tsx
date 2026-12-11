@@ -5,17 +5,19 @@
 // (MCP, chat/mcp.ts) und KI-Anbieter (chat/aiConfig.ts). Hier steht nur die Abbildung auf Zeilen und die Formulare;
 // gespeichert und verbunden wird in den Bereichen selbst. Geheimnisse (Kalender-Adresse, Token, Schlüssel) gehen in
 // die verschlüsselte Ablage des Geräts und stehen nie in einer Zeile.
-import { catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
+import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
 import { BasedButton, BasedField, BasedTextArea } from "@based/ui/astryx";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { calendarStore, type CalendarInfo } from "../calendar/store.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
 import { aiConfig, parseModelList, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "../chat/aiConfig.js";
 import { mcpRuntime, type McpRuntime } from "../chat/mcp.js";
 import { relative } from "../shell/format.js";
+import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
+import { googleClient, googleClientProblem, signIn } from "./oauth.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionOffer, type ConnectionSource } from "./sources.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -115,6 +117,59 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
   );
 }
 
+const GOOGLE_SETUP = "https://developers.google.com/workspace/guides/configure-mcp-servers";
+
+/**
+ * Verbinden per Anmeldung im Browser. Google braucht einmal den eigenen OAuth-Client (Kennung und Geheimnis, nur im
+ * verschlüsselten Gerätespeicher); alle anderen registrieren Based beim ersten Mal selbst.
+ */
+function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: CatalogEntry; onDone(message?: string): void; onCancel(): void }) {
+  const google = entry.oauthClient === "google";
+  const [hasClient, setHasClient] = useState<boolean>();
+  const [clientID, setClientID] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => { if (google) void googleClient.get().then((c) => setHasClient(Boolean(c))); }, [google]);
+  const needClient = google && hasClient === false;
+  const problem = needClient ? googleClientProblem(clientID) : undefined;
+  const provider = google ? "Google" : entry.name;
+  const go = () => {
+    setBusy(true); setError(undefined);
+    (async () => {
+      if (needClient) await googleClient.set({ client_id: clientID, client_secret: clientSecret });
+      const c = await rt.add(connectionFromCatalog(entry));
+      try {
+        await signIn(c);
+      } catch (e) {
+        await rt.remove(c.id).catch(() => undefined);
+        throw e;
+      }
+      await rt.test(c.id);
+      return c.name;
+    })().then((name) => onDone(`Connected ${name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+  };
+  return (
+    <ConnectionForm submit={busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && hasClient === undefined) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
+      <p className="t-desc">
+        {entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there; changes ask you first unless you let Based work freely." : "Based's AI can read there."}
+        {" "}A {provider} window opens to sign in. The sign-in stays encrypted on this device.
+      </p>
+      {needClient ? (
+        <>
+          <p className="t-desc" data-testid="google-client-hint">
+            Google needs your own sign-in client once. In Google Cloud, create an OAuth client for an AI agent (personal mode is enough), then paste its ID and secret here. Based uses it for all Google connections.{" "}
+            <a href={GOOGLE_SETUP} target="_blank" rel="noreferrer">How to create it</a>
+          </p>
+          <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} placeholder="….apps.googleusercontent.com" autoComplete="off" autoFocus required {...(problem ? { error: problem } : {})} />
+          <BasedField label="Client secret" type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
+        </>
+      ) : null}
+      {error ? <p className="t-desc conn-error" role="alert" data-testid="connection-error">{error}</p> : null}
+    </ConnectionForm>
+  );
+}
+
 function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(message?: string): void }) {
   const [name, setName] = useState(c.name);
   const [url, setURL] = useState(c.data.url ?? "");
@@ -128,8 +183,8 @@ function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(mes
   return (
     <ConnectionForm submit="Save" busy={busy} disabled={!name.trim()} onSubmit={save}>
       <BasedField label="Name" value={name} onChange={setName} required {...(error ? { error } : {})} />
-      {c.data.transport === "http" ? <BasedField label="Server address" type="url" value={url} onChange={setURL} autoComplete="off" required /> : null}
-      {c.data.transport === "http" ? <BasedField label="Token" type="password" value={token} onChange={setToken} autoComplete="off" placeholder={c.data.secretRef ? "Saved. Enter a new token to replace it" : "Optional"} /> : null}
+      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Server address" type="url" value={url} onChange={setURL} autoComplete="off" required /> : null}
+      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Token" type="password" value={token} onChange={setToken} autoComplete="off" placeholder={c.data.secretRef ? "Saved. Enter a new token to replace it" : "Optional"} /> : null}
     </ConnectionForm>
   );
 }
@@ -139,16 +194,21 @@ const toolSource = (client: StoreClient): ConnectionSource => {
   const item = (c: Connection): ConnectionItem => {
     const state = toolState(c.data.enabled, rt.getState().status[c.id], c.data.exposeToAgents);
     return {
-      id: `tool:${c.id}`, group: "tools", name: c.name, icon: "link", ...state,
+      id: `tool:${c.id}`, group: "tools", name: c.name, icon: iconFor(catalog(c.data.catalogID)), ...state,
       ...(c.data.url ?? c.data.command ? { detail: c.data.url ? hostOf(c.data.url) : c.data.command! } : {}),
       actions: [
         ...(c.data.enabled
-          ? [{ id: "reconnect", label: state.state === "reconnect" ? "Reconnect" : "Test connection", run: async () => { await rt.test(c.id); } }, { id: "pause", label: "Pause", run: () => rt.update(c.id, { enabled: false }) }]
+          ? [
+            rt.getState().status[c.id]?.signIn
+              ? { id: "reconnect", label: "Sign in again", run: async () => { await signIn(c); await rt.test(c.id); } }
+              : { id: "reconnect", label: state.state === "reconnect" ? "Reconnect" : "Test connection", run: async () => { await rt.test(c.id); } },
+            { id: "pause", label: "Pause", run: () => rt.update(c.id, { enabled: false }) },
+          ]
           : [{ id: "resume", label: "Resume", run: () => rt.update(c.id, { enabled: true }) }]),
         c.data.exposeToAgents
           ? { id: "chat-only", label: "Use in chat only", run: () => rt.update(c.id, { exposeToAgents: false }) }
           : { id: "agents", label: "Let agents use it", run: () => rt.update(c.id, { exposeToAgents: true }) },
-        { id: "remove", label: "Remove", danger: true, confirm: "Based forgets the server and its token. Agents can no longer use its tools.", run: () => rt.remove(c.id) },
+        { id: "remove", label: "Remove", danger: true, confirm: c.data.auth === "oauth" ? `Based signs out of ${c.name} on this device. Agents can no longer use its tools.` : "Based forgets the server and its token. Agents can no longer use its tools.", run: () => rt.remove(c.id) },
       ],
       Edit: (p) => <ToolEdit rt={rt} c={c} {...p} />,
     };
@@ -156,15 +216,23 @@ const toolSource = (client: StoreClient): ConnectionSource => {
   return sourceOf("tools", rt.subscribe, {
     items: () => rt.getState().connections.map(item),
     offers: () => [
-      ...MCP_CATALOG.filter((e) => catalogUsable(e, { stdio: false })).map((e): ConnectionOffer => ({
-        id: `tool:${e.id}`, group: "tools", name: e.name, purpose: e.purpose, icon: "link", keywords: ["mcp", "tools", "agent"],
-        Form: (p) => <ToolForm rt={rt} entry={e} {...p} />,
+      ...MCP_CATALOG.filter((e) => catalogUsable(e, { stdio: false, oauth: true })).map((e): ConnectionOffer => ({
+        id: `tool:${e.id}`, group: "tools", name: e.name, purpose: e.purpose, icon: iconFor(e), category: e.category, access: e.access,
+        how: e.auth === "oauth" ? `Sign in with ${e.oauthClient === "google" ? "Google" : e.name}` : e.auth === "token" ? "Access token" : "No sign-in",
+        keywords: ["mcp", "tools", "agent", ...(e.keywords ?? [])],
+        Form: (p) => (e.auth === "oauth" ? <OAuthForm rt={rt} entry={e} {...p} /> : <ToolForm rt={rt} entry={e} {...p} />),
       })),
-      { id: "tool:custom", group: "tools", name: "Custom MCP server", purpose: "Connect any MCP server by its address.", icon: "link", keywords: ["mcp", "tools", "agent", "url", "server", "own"], Form: (p) => <ToolForm rt={rt} {...p} /> },
+      { id: "tool:custom", group: "tools", name: "Custom MCP server", purpose: "Connect any MCP server by its address.", icon: "link", how: "Address and token", keywords: ["mcp", "tools", "agent", "url", "server", "own"], Form: (p) => <ToolForm rt={rt} {...p} /> },
     ],
     refresh: () => void rt.refresh().catch(() => undefined),
   });
 };
+
+const catalog = (id: string | undefined) => MCP_CATALOG.find((e) => e.id === id);
+const ICONS: Record<string, IconName> = { "google-drive": "drive", "google-docs": "page", "google-sheets": "database", "google-slides": "board", "google-gmail": "mail", "google-calendar": "calendar", "google-tasks": "tasks", notion: "page", airtable: "database", granola: "mic", fireflies: "mic", github: "terminal", linear: "tasks", sentry: "flag", stripe: "buildings", attio: "buildings", canva: "palette", filesystem: "folder" };
+const iconFor = (e: CatalogEntry | undefined): IconName => (e && ICONS[e.id]) || "link";
+/** Reihenfolge der Abschnitte im Marktplatz. */
+export const MARKET_ORDER: readonly string[] = CATALOG_CATEGORIES;
 
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 

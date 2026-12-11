@@ -1,0 +1,41 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
+# Connections and the marketplace
+
+The Connections area (`#connections`, `g o`) lists what Based is connected to and, below, a marketplace of apps that
+can be connected: calendars, mail, AI models and MCP servers whose tools Based's AI and agents use. Code:
+`apps/web/src/connections/`, catalog `packages/brain/src/mcp/catalog.ts`.
+
+## Signing in with the browser (OAuth)
+
+Remote MCP servers that support MCP authorization (OAuth 2.1 with PKCE and dynamic client registration) need no app
+of our own: Notion, Linear, Sentry, Stripe, Airtable, Canva, Vercel and the others in the catalog with `auth: "oauth"`.
+The official MCP SDK runs the protocol; Based stores tokens, the registered client and the PKCE verifier as one JSON
+under `mcp-oauth:<connection id>` in the device's encrypted store (`packages/brain/src/mcp/oauth.ts`). Nothing of it
+is in the record or synced.
+
+- Mac app: the sign-in page opens in the default browser and returns to the local Based server
+  (`http://127.0.0.1:<port>/oauth/callback`, `apps/server/src/oauth-routes.ts`), which keeps code and state in memory
+  for ten minutes and hands them once to the owner (`GET /local/oauth/result`). The opener may only open the
+  providers' sign-in hosts (`apps/desktop/src-tauri/capabilities/default.json`); a new provider needs its host there.
+- Browser: a small window returns to the app's own address; `connections/oauthReturn.ts` passes the code to the tab
+  over a `BroadcastChannel` and closes the window.
+
+Tokens are renewed with the refresh token before each connect. Without a valid sign-in the row says "Not connected"
+and its action is "Sign in again".
+
+## Google Workspace
+
+Drive, Docs, Sheets, Slides, Gmail, Calendar and Tasks use Google's official remote MCP servers
+(`https://<product>mcp.googleapis.com/mcp/v1`, see developers.google.com/workspace/guides/configure-mcp-servers).
+Google offers no dynamic client registration, so the user creates one OAuth client once in Google Cloud (an "AI agent"
+client, personal mode is enough) and pastes its ID and secret into the first Google connection. Based keeps them under
+`google:oauth-client` on the device and uses them for every Google connection.
+
+Google's Workspace AI terms (from 1 Feb 2027) only allow AI agents to reach Workspace through Google's MCP servers or
+`gwscli`, not the REST APIs. Features that act in Google therefore use these connections' tools.
+
+## Writing
+
+Every tool without `readOnlyHint` counts as writing and goes through the approval in chat, runs and tasks unless the
+user lets Based work freely.

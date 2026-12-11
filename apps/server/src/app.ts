@@ -15,6 +15,7 @@ import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory } from "@based/brain";
 import { registerCalendarRoutes } from "./calendar-routes.js";
+import { registerOAuthRoutes } from "./oauth-routes.js";
 import type { MailApi } from "@based/brain/mail";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
@@ -314,6 +315,7 @@ export function createApp(opts: AppOptions): App {
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
+  registerOAuthRoutes(router);
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
     registerMailRoutes(router, mail);

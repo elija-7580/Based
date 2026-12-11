@@ -14,6 +14,7 @@ import { fetchGuestMe, guestIDFromSearch, guestStartPage, loadGuest, parseShareF
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { GuestRevoked } from "./shell/GuestRevoked.js";
 import { firstRun } from "./shell/firstRun.js";
+import { handleOAuthReturn } from "./connections/oauthReturn.js";
 import { ANY_APP, isPromptWindow } from "./meeting/detect.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
@@ -84,7 +85,9 @@ const fontsBeforeFirstPaint = appearanceStore.get().font === "based" ? waitForBa
 interface GuestBoot { id: string; config: GuestConfig; me: GuestMe | undefined; start: string | undefined }
 
 const share = parseShareFragment(location.hash);
-if (isPromptWindow()) {
+if (handleOAuthReturn()) {
+  // Nur die Rückkehr einer Anmeldung per Browser (Verbindungen): Code an den Tab geben, Fenster schließen.
+} else if (isPromptWindow()) {
   // Feedback 18. 11.: kleines Fenster „Meeting detected“ – nur dieses, ohne Speicher-Worker und ohne Tabs.
   void showMeetingPrompt();
 } else if (share) {
