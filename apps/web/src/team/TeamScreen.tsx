@@ -62,9 +62,9 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
             <h1 className="t-heading">Agents</h1>
             <p className="t-meta" data-head-count="" data-testid="team-count">{teamCount(snap)}</p>
           </div>
-          {tab === "agents" ? <BasedButton label="New agent" variant="primary" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} /> : null}
-          {tab === "squads" ? <BasedButton label="New squad" variant="primary" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
-          {tab === "routines" ? <BasedButton label="New routine" variant="primary" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
+          {tab === "agents" ? <BasedButton label="New agent" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} /> : null}
+          {tab === "squads" ? <BasedButton label="New squad" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
+          {tab === "routines" ? <BasedButton label="New routine" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
         </header>
         <div className="team-bar">
           <BasedSwitcher label="Show" value={tab} onChange={(v) => setTab(TABS.find((t) => t.id === v)?.id ?? "agents")} items={[...TABS]} />

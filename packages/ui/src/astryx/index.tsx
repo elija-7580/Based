@@ -19,6 +19,7 @@ export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./var
 export { BasedChip, type BasedChipProps } from "./chip.js";
 export { BasedNavRow, type BasedNavRowProps } from "./navrow.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
+import { BasedKeys } from "./keys.js";
 export { BasedKeys, kbdKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
@@ -43,10 +44,15 @@ export interface BasedButtonProps {
   onClick?: () => void;
   /** Genauerer Name für Screenreader, wenn das Label allein mehrdeutig ist (z. B. „Link“ in einer Liste). */
   ariaLabel?: string;
+  /**
+   * Tastenkürzel der Aktion in Register-Schreibweise („N“, „Mod+Enter“): steht als Tastenkappe hinter dem Label.
+   * Für die Hauptaktion eines Screens und die Aktionen einer Vorschau – nicht für jede Zeile einer Liste.
+   */
+  keys?: string;
 }
 
-export function BasedButton({ label, variant, size = "md", type = "button", disabled = false, busy = false, icon, onClick, ariaLabel }: BasedButtonProps) {
-  return <Button label={label} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel ? { "aria-label": ariaLabel } : {})} />;
+export function BasedButton({ label, variant, size = "md", type = "button", disabled = false, busy = false, icon, onClick, ariaLabel, keys }: BasedButtonProps) {
+  return <Button label={label} {...(keys ? { children: <>{label}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel ? { "aria-label": ariaLabel } : {})} />;
 }
 
 export interface BasedIconButtonProps {

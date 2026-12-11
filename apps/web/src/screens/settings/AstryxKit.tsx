@@ -127,6 +127,8 @@ export function AstryxKit() {
               <BasedKeys keys="Mod+Shift+/" />
               <BasedKeys keys="Tab / Shift+Tab" />
               <BasedKeys keys="Arrows" />
+              <BasedButton label="New agent" variant="primary" keys="N" />
+              <BasedButton label="Mark done" keys="E" />
             </HStack>
             {/* Leerzustand: Icon-Kachel, Titel, ein Satz, nächster Schritt mit Tastenkappe */}
             <BasedEmpty testID="kit-empty" icon={<Icon name="library" />} title="Nothing here yet" description="Pages, databases and rows you create show up here."
