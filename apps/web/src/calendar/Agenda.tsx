@@ -12,13 +12,14 @@ import { calendarStore } from "./store.js";
 /** So viele Zeilen zeigt die Startseite (der Rest steht als „+ n more“ darunter). */
 const HOME_ROWS = 6;
 
-export function Agenda({ rows = HOME_ROWS, testID = "home-agenda" }: { rows?: number; testID?: string } = {}) {
+/** `only`: Name eines Kalenders – dann stehen nur dessen Termine da (Leiste des Bereichs Calendar). */
+export function Agenda({ rows = HOME_ROWS, testID = "home-agenda", only }: { rows?: number; testID?: string; only?: string } = {}) {
   const store = calendarStore();
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const now = useNow(60_000);
   // Beim Öffnen der Startseite und danach mit der Uhr: der Speicher holt höchstens alle zehn Minuten neu.
   useEffect(() => { void store.refresh(); }, [store, now]);
-  const a = useMemo(() => agenda(s.events, now, { maxRows: rows }), [s.events, now, rows]);
+  const a = useMemo(() => agenda(only === undefined ? s.events : s.events.filter((e) => e.calendar === only), now, { maxRows: rows }), [s.events, now, rows, only]);
   if (!s.loaded || s.calendars.length === 0) return null;
   const failed = s.calendars.filter((c) => c.error && c.fetchedAt === undefined);
   const waiting = s.loading && s.calendars.every((c) => c.fetchedAt === undefined);
