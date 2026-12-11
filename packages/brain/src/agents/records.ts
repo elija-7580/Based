@@ -82,6 +82,12 @@ export interface RunData {
   /** Plan (`agentPlan`) und Knoten, aus dem der Lauf entstand. */
   planID?: string;
   planNodeID?: string;
+  /**
+   * Lauf eines Agenten außerhalb von Based (Claude Code, Codex …), der sich über MCP selbst eingetragen hat
+   * (`create_run` mit `external: true`). Based führt ihn nie aus und meldet ihn ohne Lease nicht als unterbrochen;
+   * Stand, Ergebnis und Kosten meldet der Agent mit `update_run`.
+   */
+  external?: boolean;
   [key: string]: unknown;
 }
 

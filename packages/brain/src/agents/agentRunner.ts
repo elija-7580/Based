@@ -161,6 +161,8 @@ export class AgentRunner {
     // idempotent), sondern als unterbrochen melden.
     for (const r of runs) {
       if ((r.data.status !== "running" && r.data.status !== "needsYou") || this.running.has(r.id)) continue;
+      // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
+      if (r.data.external === true) continue;
       const lease = r.data.lease;
       if (!lease || lease.owner === this.owner || toMs(lease.until) < this.now()) {
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
