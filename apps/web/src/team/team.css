@@ -162,3 +162,4 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .plan-context { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-template-desc { margin: 0; }
 .plan-template-desc strong { color: var(--ink); font-weight: var(--type-label-weight); }
+
