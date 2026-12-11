@@ -44,11 +44,17 @@ test("Seitenleiste: Breite ziehen (gemerkt), ⌘\\ blendet aus und ein", async (
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(Math.round(w0 + 80));
 
+  // ⌘\ blendet die Leiste des Bereichs aus; die Icon-Leiste bleibt, und die Seite bekommt den Platz
+  const view = sidebar.locator(".sidebar-view");
   await page.keyboard.press("ControlOrMeta+Backslash");
-  await expect(sidebar).toBeHidden();
+  await expect(view).toBeHidden();
+  await expect(page.getByTestId("rail")).toBeVisible();
+  expect(Math.round((await sidebar.boundingBox())!.width)).toBe(56);
+  expect(Math.round((await page.locator(".main").boundingBox())!.x)).toBe(56);
   await expect(page.getByTestId("sidebar-show")).toBeVisible();
   await page.getByTestId("sidebar-show").click();
-  await expect(sidebar).toBeVisible();
+  await expect(view).toBeVisible();
+  await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(Math.round(w0 + 80));
 });
 
 test("„/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten nutzen die volle Breite", async ({ page }) => {

@@ -118,3 +118,21 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg", async ({ page }) => {
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const row = page.locator(".lib-list .lib-row").first();
+  await expect(row.locator(".lib-kind")).toBeVisible();
+  await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).click({ modifiers: ["Alt"] });
+  await expect(page.getByTestId("split")).toBeVisible();
+  await expect(row.locator(".lib-kind")).toBeHidden();
+  await expect(row.locator(".lib-location")).toBeHidden();
+  // der Name nutzt mehr als die Hälfte der Zeile und ragt nicht hinaus
+  const r = (await row.boundingBox())!;
+  const title = (await row.locator(".lib-title").boundingBox())!;
+  expect(title.width).toBeGreaterThan(r.width / 2);
+  expect(title.x + title.width).toBeLessThanOrEqual(r.x + r.width);
+  if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: "../../docs/design/screens/web-split-library-light-1728.png" });
+});

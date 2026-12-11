@@ -37,22 +37,25 @@ test("schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status
 
 test("Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \\", async ({ page }) => {
   await ready(page);
+  // seit 11.12.2026: ausgeblendet wird die Leiste des Bereichs, die Icon-Leiste bleibt stehen
+  const view = page.locator("nav.sidebar .sidebar-view");
   await page.getByTestId("sidebar-hide").click();
-  await expect(nav(page)).toBeHidden();
+  await expect(view).toBeHidden();
+  await expect(page.getByTestId("rail")).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await expect(nav(page)).toBeHidden();
+  await expect(view).toBeHidden();
   await page.getByTestId("sidebar-show").click();
-  await expect(nav(page)).toBeVisible();
+  await expect(view).toBeVisible();
   await expect(page.getByTestId("sidebar-hide")).toBeVisible();
   // Der Zeiger steht noch dort, wo „Show sidebar“ war: am linken Rand zeigt die ausgeblendete Leiste sich schwebend
   // (BSD-203), sobald der Browser nach dem Umbau ein mouseenter nachliefert. Für diesen Test weg vom Rand.
   await page.mouse.move(700, 450);
   // deutsche Belegung: die Taste an der Stelle von \ liefert „#“
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "#", code: "Backslash", metaKey: true, bubbles: true })));
-  await expect(nav(page)).toBeHidden();
+  await expect(view).toBeHidden();
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", code: "Digit7", metaKey: true, altKey: true, shiftKey: true, bubbles: true })));
-  await expect(nav(page)).toBeVisible();
+  await expect(view).toBeVisible();
 });
 
 test("Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen", async ({ page }) => {

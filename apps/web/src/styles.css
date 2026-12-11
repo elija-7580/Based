@@ -98,6 +98,17 @@ input::placeholder { color: var(--muted); }
 .key-badge.beside { position: absolute; left: 100%; top: 50%; transform: translate(calc(-1 * var(--space-2)), -50%); z-index: 3; }
 .sidebar-view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-1); }
 .sidebar[hidden] { display: none; }
+/* ⌘\ (11. 12. 2026): nur die Leiste des Bereichs verschwindet, die Icon-Leiste bleibt. Über „Show sidebar“ oben in
+   der Icon-Leiste schwebt sie als Karte daneben (view-peek), ein Klick stellt sie wieder fest hin. */
+.sidebar.rail-only, .sidebar.view-peek { width: var(--rail-width); overflow: visible; }
+.sidebar.rail-only .sidebar-view, .sidebar:is(.rail-only, .view-peek) .sidebar-resize, .sidebar.view-peek .sidebar-hide { display: none; }
+.sidebar.view-peek .sidebar-view {
+  position: fixed; left: var(--rail-width); top: var(--space-3); bottom: var(--space-3); z-index: 32;
+  width: calc(var(--sidebar-current, var(--shell-sidebar)) - var(--rail-width)); padding-left: var(--space-3);
+  background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-xl); box-shadow: var(--shadow-float); overflow: auto;
+}
+[data-sidebar="rail"] .titlebar-drag-sidebar { width: var(--rail-width); }
+[data-shell="desktop"][data-sidebar="rail"] .tabbar { padding-left: var(--space-6); }
 /* Leiste eines Bereichs (shell/areaSidebar.tsx) an der Stelle des Seitenbaums: Abschnitte mit Überschrift, darunter
    Zeilen wie im Baum (BasedNavRow). */
 .area-slot { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
