@@ -6,10 +6,11 @@
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
-import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedNavRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
+import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -24,6 +25,7 @@ import "./team.css";
 
 type Tab = "agents" | "squads" | "routines" | "analytics";
 const TABS: readonly { id: Tab; label: string }[] = [{ id: "agents", label: "Agents" }, { id: "squads", label: "Squads" }, { id: "routines", label: "Routines" }, { id: "analytics", label: "Analytics" }];
+const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database" } as const;
 const TAB_IDS: readonly string[] = TABS.map((t) => t.id);
 type Editing =
   | { kind: "agent"; id?: string }
@@ -56,6 +58,14 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
 
   return (
     <div className="content" data-testid="team-screen" ref={root}>
+      <AreaSidebar label="Agents">
+        <AreaSection label="Agents">
+          {TABS.map((t) => (
+            <BasedNavRow key={t.id} label={t.label} icon={<Icon name={TAB_ICON[t.id]} size={16} />} current={tab === t.id} onClick={() => setTab(t.id)} testID={`team-tab-${t.id}`}
+              {...(t.id === "agents" ? { count: agents.length } : t.id === "squads" ? { count: squads.length } : t.id === "routines" ? { count: snap?.schedules.length ?? 0 } : {})} />
+          ))}
+        </AreaSection>
+      </AreaSidebar>
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">
@@ -66,9 +76,6 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
           {tab === "squads" ? <BasedButton label="New squad" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
           {tab === "routines" ? <BasedButton label="New routine" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "routine" })} disabled={!snap} /> : null}
         </header>
-        <div className="team-bar">
-          <BasedSwitcher label="Show" value={tab} onChange={(v) => setTab(TABS.find((t) => t.id === v)?.id ?? "agents")} items={[...TABS]} />
-        </div>
         {!ui.ready ? (
           <p className="t-desc team-note" data-testid="team-no-model">
             No model is set up yet, so tasks wait in the queue.{" "}

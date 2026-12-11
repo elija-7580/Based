@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Signatur eines Mail-Kontos: der Dialog zum Bearbeiten (reiner Text oder HTML für das Branding, mit Vorschau) und der
+// abgeschottete Rahmen, der eine HTML-Signatur zeigt – derselbe wie für Mail-Inhalte (`mailDocument`: iframe mit
+// `sandbox`, strenge CSP, keine Skripte). Bilder sind in der Vorschau erlaubt: die Signatur hat der Mensch selbst
+// geschrieben. Gespeichert wird über `updateAccount`; der Server bereinigt das HTML und leitet die Textfassung ab.
+import { hasSignature, MAIL_SIGNATURE_LIMIT, type MailAccount } from "@based/brain/mail";
+import { BasedButton, BasedDialog, BasedKeys, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { mailDocument } from "./body.js";
+import { mailStore, type MailStore } from "./store.js";
+
+/** Farben und Schrift der App für den abgeschotteten Rahmen; liest neu, wenn das Theme wechselt. */
+export function useFrameStyle() {
+  const read = () => {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n: string) => cs.getPropertyValue(n).trim();
+    return { ink: v("--ink"), muted: v("--muted"), bg: v("--bg"), line: v("--line"), font: v("--font-ui") || "system-ui, sans-serif", dark: document.documentElement.dataset.theme === "dark" };
+  };
+  const [style, setStyle] = useState(read);
+  useEffect(() => {
+    const mo = new MutationObserver(() => setStyle(read()));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-typeface"] });
+    return () => mo.disconnect();
+  }, []);
+  return style;
+}
+
+/** HTML-Signatur im abgeschotteten Rahmen (feste Höhe, rollt bei Bedarf). */
+export function SignatureFrame({ html, title, testID }: { html: string; title: string; testID?: string }) {
+  const frame = useFrameStyle();
+  // Skripte laufen im Rahmen ohnehin nicht (sandbox, CSP); ohne sie meldet der Browser auch keinen Versuch.
+  const doc = useMemo(() => mailDocument(html.replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, ""), { images: true, ...frame }), [html, frame]);
+  return <iframe className="mail-signature-frame" data-testid={testID} title={title} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={doc} />;
+}
+
+type Kind = "plain" | "html";
+const KINDS = [{ id: "plain", label: "Plain text" }, { id: "html", label: "HTML" }] as const;
+
+function SignatureForm({ account, store, onClose }: { account: MailAccount; store: MailStore; onClose: () => void }) {
+  const current = hasSignature(account.signature) ? account.signature : undefined;
+  const [kind, setKind] = useState<Kind>(current?.html ? "html" : "plain");
+  const [text, setText] = useState(current?.text ?? "");
+  const [html, setHtml] = useState(current?.html ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const value = kind === "html" ? html : text;
+  const empty = !value.trim();
+
+  const save = async () => {
+    if (busy) return;
+    if (new Blob([value]).size > MAIL_SIGNATURE_LIMIT) { setError(`This signature is too large. It can be at most ${MAIL_SIGNATURE_LIMIT / 1000} KB – use a smaller logo image.`); return; }
+    setBusy(true);
+    setError(undefined);
+    try {
+      // Gespeichert wird die Fassung, die gerade zu sehen ist; ein leeres Feld entfernt die Signatur.
+      await store.updateAccount(account.id, { signature: empty ? null : kind === "html" ? { text: "", html } : { text } });
+      store.notify(empty ? "Signature removed" : "Signature saved", "info");
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); void save(); }
+  };
+
+  return (
+    <div className="mail-form" data-testid="mail-signature-form" onKeyDown={onKey}>
+      <div className="mail-form-fields">
+        <div className="mail-signature-kind"><BasedSwitcher label="Signature format" items={KINDS} value={kind} onChange={(k) => { setKind(k as Kind); setError(undefined); }} disabled={busy} testID="mail-signature-kind" /></div>
+        {kind === "plain" ? (
+          <BasedTextArea label="Signature" value={text} onChange={(v) => { setText(v); setError(undefined); }} rows={5} placeholder={"Your name\nCompany · example.com"} disabled={busy} autoFocus />
+        ) : (
+          <>
+            <div className="mail-signature-code">
+              <BasedTextArea label="HTML code" value={html} onChange={(v) => { setHtml(v); setError(undefined); }} rows={5} placeholder={"<table>…</table>"} disabled={busy} autoFocus
+                hint="Recipients see this HTML. A plain-text version is created automatically for mail apps that do not show HTML." />
+            </div>
+            {empty ? null : (
+              <div className="mail-signature-preview" role="group" aria-label="Preview">
+                <h3 className="t-meta">Preview</h3>
+                <SignatureFrame html={html} title="Signature preview" testID="mail-signature-preview" />
+              </div>
+            )}
+          </>
+        )}
+        {empty ? <p className="t-desc mail-form-note" data-testid="mail-signature-empty">{current ? "Save to remove the signature. Mail from this account then goes out without one." : kind === "html" ? "No signature yet. Paste the HTML of your signature to see it here." : "No signature yet. Based adds it below your text and above the quoted message."}</p> : null}
+        {error ? <p className="mail-form-alert" role="alert" data-testid="mail-signature-error">{error}</p> : null}
+      </div>
+      <div className="mail-form-actions">
+        <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />
+        <span className="mail-composer-send">
+          <BasedKeys keys="Mod+Enter" />
+          <BasedButton label={busy ? "Saving…" : "Save"} variant="primary" busy={busy} onClick={() => void save()} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Dialog „Signature“ für das Konto in `signatureDialog`. Esc schließt, ⌘↵ speichert. */
+export function SignatureDialog({ store = mailStore() }: { store?: MailStore }) {
+  const s = useSyncExternalStore(store.subscribe, store.getState);
+  const account = s.accounts.find((a) => a.id === s.signatureDialog);
+  if (!account) return null;
+  const close = () => store.showSignatureDialog(undefined);
+  return (
+    <BasedDialog open onClose={close} title="Signature" subtitle={account.email} form width={560} testID="mail-signature-dialog">
+      <SignatureForm key={account.id} account={account} store={store} onClose={close} />
+    </BasedDialog>
+  );
+}

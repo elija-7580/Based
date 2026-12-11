@@ -17,7 +17,16 @@ export interface MailFakeOptions {
   inboxZero?: boolean;
   /** Antwortzeit je Aufruf in ms (Platzhalter sichtbar machen). */
   delay?: number;
+  /** Das Konto „Work“ hat schon eine Signatur: reiner Text oder HTML mit Logo, Tabelle und Link. */
+  signature?: "plain" | "html";
+  /** Das HTML dazu (die Funktion kommt ohne äußere Namen aus – der Test reicht `SIGNATURE_HTML` herein). */
+  signatureHtml?: string;
 }
+
+/** Logo der HTML-Signatur in Tests und Fotos: ein blaues Quadrat als data:-Bild. */
+export const SIGNATURE_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAMElEQVR42u3NQQkAAAgEsGtiNPun0BKCn8H+S/W8iFgsFovFYrFYLBaLxWKxWHxnAQLaTcgKwkRKAAAAAElFTkSuQmCC";
+/** HTML-Signatur fürs Branding: Tabelle, Logo, Link. */
+export const SIGNATURE_HTML = `<table cellpadding="0" cellspacing="0" style="font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#1a1a1a"><tr><td style="padding-right:12px"><img src="${SIGNATURE_LOGO}" width="40" height="40" alt="Northwind" style="border-radius:8px;display:block"></td><td><b>Ann Lee</b><br>Head of Operations · Northwind<br><a href="https://northwind.example" style="color:#1f5fff">northwind.example</a></td></tr></table>`;
 
 export interface MailFakeControl {
   calls: { method: string; args: unknown[] }[];
@@ -45,6 +54,11 @@ export function installMailFake(opts: MailFakeOptions) {
     { id: "work", name: "Work", email: me.work!.address, user: me.work!.address, senderName: "Ann Lee", imap: server("imap.work.example", 993), smtp: server("smtp.work.example", 465), state: "connected", unread: 0, syncedAt: now },
     { id: "home", name: "Private", email: me.home!.address, user: me.home!.address, senderName: "Ann Lee", imap: server("imap.mail.me.com", 993), smtp: server("smtp.mail.me.com", 587), state: "connected", unread: 0, syncedAt: now },
   ];
+  if (opts.signature) {
+    (allAccounts[0] as { signature?: unknown }).signature = opts.signature === "plain"
+      ? { text: "Ann Lee\nHead of Operations · Northwind\nnorthwind.example" }
+      : { text: "Ann Lee\nHead of Operations · Northwind\nnorthwind.example", html: opts.signatureHtml };
+  }
   let accounts = allAccounts.slice(0, opts.accounts);
   const ROLE_PATH: Record<string, string> = { inbox: "INBOX", sent: "Sent", drafts: "Drafts", archive: "Archive", trash: "Trash", junk: "Junk" };
   const FOLDERS = [["INBOX", "Inbox", "inbox"], ["Sent", "Sent", "sent"], ["Drafts", "Drafts", "drafts"], ["Archive", "Archive", "archive"], ["Trash", "Trash", "trash"], ["Junk", "Junk", "junk"], ["Newsletters", "Newsletters", "other"], ["Receipts/2026", "2026", "other"]] as const;
@@ -150,8 +164,20 @@ export function installMailFake(opts: MailFakeOptions) {
       return withUnread().find((a) => a.id === account.id);
     },
     testAccount: () => undefined,
-    updateAccount: (id: string, patch: { paused?: boolean; senderName?: string }) => {
-      accounts = accounts.map((a) => (a.id === id ? { ...a, ...(patch.senderName ? { senderName: patch.senderName } : {}), ...(patch.paused !== undefined ? { state: patch.paused ? "paused" : "connected" } : {}) } : a));
+    updateAccount: (id: string, patch: { paused?: boolean; senderName?: string; signature?: { text: string; html?: string } | null }) => {
+      // Signatur wie der Server: Skripte und Ereignis-Attribute fallen weg, die Textfassung entsteht aus dem HTML.
+      const clean = (h: string) => h.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").trim();
+      const signature = (sig: { text: string; html?: string } | null | undefined) => {
+        const html = sig?.html ? clean(sig.html) : "";
+        const text = sig?.text.trim() || html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        return text || html ? { text, ...(html ? { html } : {}) } : undefined;
+      };
+      accounts = accounts.map((a) => {
+        if (a.id !== id) return a;
+        const next = { ...a, ...(patch.senderName ? { senderName: patch.senderName } : {}), ...(patch.paused !== undefined ? { state: patch.paused ? "paused" : "connected" } : {}) } as typeof a & { signature?: unknown };
+        if (patch.signature !== undefined) { const sig = signature(patch.signature); if (sig) next.signature = sig; else delete next.signature; }
+        return next;
+      });
       return withUnread().find((a) => a.id === id);
     },
     removeAccount: (id: string) => { accounts = accounts.filter((a) => a.id !== id); bump(); },
@@ -186,14 +212,14 @@ export function installMailFake(opts: MailFakeOptions) {
       for (const m of messages) if (ids.includes(m.id)) { m.folder = path(to); m.id = `m${++n}`; }
       bump();
     },
-    send: (input: { accountId: string; to: Addr[]; cc?: Addr[]; subject: string; text: string; replyTo?: string }) => {
+    send: (input: { accountId: string; to: Addr[]; cc?: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {
       control.sent.push(input);
       const re = messages.find((m) => m.id === input.replyTo);
       if (re) re.answered = true;
       add({ threadId: re?.threadId ?? `t-sent-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, cc: input.cc ?? [], subject: input.subject, text: input.text, date: Date.now(), folder: "Sent" });
       bump();
     },
-    saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string }) => {
+    saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string; html?: string }) => {
       control.drafts.push(input);
       add({ threadId: `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, date: Date.now(), folder: "Drafts" });
       bump();
