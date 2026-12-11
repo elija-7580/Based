@@ -17,6 +17,12 @@ const apple = (): boolean => {
   return /Mac|iPhone|iPad/.test(nav.platform ?? "") || /Mac OS X|iPhone|iPad/.test(nav.userAgent ?? "");
 };
 
+/** Was die Kappen sichtbar zeigen; Knöpfe mit Kappe nehmen das in ihren Namen auf (axe label-content-name-mismatch). */
+export function visibleKeys(keys: string): string {
+  const mac = apple();
+  return keys.split(" / ").map((k) => comboLabel(k, mac)).join(" ");
+}
+
 export function BasedKeys({ keys }: { keys: string }) {
   const mac = apple();
   const all = keys.split(" / ");

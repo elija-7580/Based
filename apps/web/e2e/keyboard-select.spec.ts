@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { seedRows } from "./editor-helpers.js";
 
 // Elija 16.11.: ordentliche Tab- und Pfeilsteuerung in Tabellen und Datenbanken, Zellbereiche und Blockauswahl mit
 // der Maus von überall (wie Notion); ⌫ außerhalb eines Textfelds springt nicht mehr zur vorigen Seite (WebKit).
@@ -81,6 +82,8 @@ test("Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Ein
   const db = page.locator(".shell-database.full");
   const grid = db.getByRole("grid");
   const title = (r: number) => db.locator(".dbui-vrow[data-row-id] .dbui-cell.title").nth(r);
+  await expect(db).toBeVisible();
+  await seedRows(page);
   await expect(title(2)).toBeVisible();
 
   // Titel eintippen: Enter übernimmt und geht eine Zeile tiefer, Tab eine Zelle weiter
