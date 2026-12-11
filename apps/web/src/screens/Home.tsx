@@ -352,7 +352,7 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
                   {onImport ? <BasedButton label="Import from Notion" variant="ghost" icon={<Icon name="library" size={16} />} onClick={onImport} /> : null}
                   {onQuickFind ? (
                     <span className="home-search">
-                      <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} keys="Mod+K" onClick={onQuickFind} />
+                      <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
                     </span>
                   ) : null}
                 </div>
