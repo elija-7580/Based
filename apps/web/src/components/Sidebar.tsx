@@ -533,7 +533,10 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   // `named`: als Zeile im „More“-Menü, mit Namen neben dem Icon.
   const railButton = (n: NavEntry, list: "top" | "footer", named = false) => (
     <button key={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
-      aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}>
+      aria-current={n.active ? "page" : undefined} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}
+      // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
+      // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
+      onClick={(e) => { n.go(); if (e.detail > 0) e.currentTarget.blur(); }}>
       <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} {...(named ? { size: 16 } : {})} />
       {named ? n.name : null}
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
