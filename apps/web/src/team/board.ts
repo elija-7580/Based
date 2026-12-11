@@ -35,6 +35,8 @@ export interface BoardCard {
   costEUR: number;
   /** Zeitpunkt für die Sortierung (ms): Ende, sonst Start. */
   at: number;
+  /** Ungelesene Benachrichtigungen zu diesem Lauf (Vorbild Orca: fertige Arbeit ist „ungelesen“, bis man sie ansieht). */
+  unread: string[];
 }
 
 export interface BoardColumn {
@@ -64,7 +66,7 @@ function ago(ms: number): string {
   return t === "<1 min" ? "just now" : `${t} ago`;
 }
 
-function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number): BoardCard {
+function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: ReadonlyMap<string, string[]>): BoardCard {
   const d = r.data;
   const agentID = d.agentID ?? MAIN_AGENT_ID;
   const started = toMs(d.startedAt), ended = d.endedAt !== undefined ? toMs(d.endedAt) : undefined;
@@ -88,7 +90,7 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number): BoardCard {
   const same = (a: string, b: string) => a.toLowerCase().replace(/[.…\s]+$/, "") === b.toLowerCase().replace(/[.…\s]+$/, "");
   return {
     runID: r.id, title, agentID, agent: agentName(agentID, snap.agents ?? []), status: d.status, kind: d.kind,
-    state, preview: same(preview, title) ? "" : preview, origin, costEUR: d.costEUR ?? 0, at: ended ?? started,
+    state, preview: same(preview, title) ? "" : preview, origin, costEUR: d.costEUR ?? 0, at: ended ?? started, unread: [...(unread.get(r.id) ?? []), ...(d.taskID ? unread.get(`task:${d.taskID}`) ?? [] : [])],
   };
 }
 
@@ -102,7 +104,8 @@ export interface BoardFilter {
 /** Das Board: vier Spalten, offene Arbeit älteste zuerst (wer am längsten wartet, steht oben), Fertiges neueste zuerst. */
 export function boardColumns(snap: AgentSnapshot, nowMs = Date.now(), filter: BoardFilter = {}): BoardColumn[] {
   const q = filter.query?.trim().toLowerCase() ?? "";
-  const cards = snap.runs.filter(onBoard).map((r) => card(r, snap, nowMs)).filter((c) =>
+  const unread = unreadByRun(snap);
+  const cards = snap.runs.filter(onBoard).map((r) => card(r, snap, nowMs, unread)).filter((c) =>
     (!filter.agentID || c.agentID === filter.agentID)
     && (!q || [c.title, c.agent, c.preview, c.origin].some((s) => s.toLowerCase().includes(q))));
   return BOARD_COLUMNS.map(({ id, label, empty }) => {
@@ -113,6 +116,21 @@ export function boardColumns(snap: AgentSnapshot, nowMs = Date.now(), filter: Bo
     return { id, label, empty, cards: open ? mine : mine.slice(0, BOARD_LIMIT), total: mine.length };
   });
 }
+/** Ungelesene Benachrichtigungen je Lauf (Ziel „run“) bzw. je Auftrag (Ziel „task“, Schlüssel `task:<id>`). */
+function unreadByRun(snap: AgentSnapshot): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const n of snap.notifications ?? []) {
+    const t = n.data.target;
+    if (n.data.state !== "unseen" || !t || (t.type !== "run" && t.type !== "task")) continue;
+    const key = t.type === "run" ? t.id : `task:${t.id}`;
+    out.set(key, [...(out.get(key) ?? []), n.id]);
+  }
+  return out;
+}
+
+/** „2 new“ im Kopf einer Spalte. */
+export const unreadIn = (c: BoardColumn) => c.cards.filter((x) => x.unread.length > 0).length;
+
 const rank = (c: BoardCard) => (c.status === "running" ? 0 : 1);
 
 /** Kopfzeile einer Spalte: „3“ oder „30 of 112“. */

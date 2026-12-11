@@ -14,7 +14,7 @@ import { ownsPlainKeys } from "../shell/goKeys.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
-import { boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, type BoardCard, type BoardCursor } from "./board.js";
+import { boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn, type BoardCard, type BoardCursor } from "./board.js";
 import { agentRows } from "./model.js";
 
 const ALL = "all";
@@ -86,10 +86,18 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
     tasksRuntime(client).agents.cancel(c.runID);
     await client.agents({ op: "updateRun", id: c.runID, patch: { status: "cancelled", lease: null } });
   });
-  const open = (c: BoardCard) => onNavigate({ name: "agent", id: c.runID });
+  // Öffnen liest die Benachrichtigungen zum Lauf (Vorbild Orca: angesehen = gelesen)
+  const open = (c: BoardCard) => {
+    if (c.unread.length) void client.agents({ op: "inboxSeen", ids: c.unread }).catch(() => undefined);
+    onNavigate({ name: "agent", id: c.runID });
+  };
+  // Agent stumm (Vorbild Orca): „fertig“/„gescheitert“ dieses Agenten melden sich nicht mehr; „braucht dich“ schon
+  const muted = agentID !== ALL && (snap?.inboxPrefs?.mutedAgents ?? []).includes(agentID);
+  const agentLabel = agents.find((a) => a.id === agentID)?.name ?? "agent";
+  const toggleMute = () => { if (agentID !== ALL) act(() => client.agents({ op: "inboxMuteAgent", agentID, muted: !muted })); };
 
   // ⌘F sucht (wie Orcas Feed-Filter); im Suchfeld führen Esc und ↓ zurück aufs Board
-  const keyState = { selected, retry, stop };
+  const keyState = { selected, retry, stop, toggleMute, filtered: agentID !== ALL };
   const ref = useRef(keyState);
   ref.current = keyState;
   useEffect(() => {
@@ -97,6 +105,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
       if (e.defaultPrevented || e.altKey) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); search.current?.focus(); search.current?.select(); return; }
       if (e.metaKey || e.ctrlKey || ownsPlainKeys(e.target)) return;
+      if (!e.shiftKey && e.key === "m" && ref.current.filtered) { e.preventDefault(); ref.current.toggleMute(); return; }
       const c = ref.current.selected;
       if (!c) return;
       if (!e.shiftKey && e.key === "r" && canRetry(c)) { e.preventDefault(); ref.current.retry(c); }
@@ -145,6 +154,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
           <BasedField label="Search runs" labelHidden type="search" value={query} onChange={setQuery} placeholder="Search title, agent or result" inputRef={search} onKeyDown={onSearchKey} />
         </span>
         <BasedPicker label="Agent" options={[{ id: ALL, label: "All agents" }, ...agents.map((a) => ({ id: a.id, label: a.name }))]} value={agentID} onChange={setAgentID} defaultValue={ALL} testID="team-runs-agent" />
+        {agentID !== ALL ? <BasedButton label={muted ? `Unmute ${agentLabel}` : `Mute ${agentLabel}`} variant="ghost" keys="M" onClick={toggleMute} /> : null}
         {query || agentID !== ALL ? <span className="t-meta runs-found" data-testid="team-runs-found">{total} {total === 1 ? "run" : "runs"}</span> : null}
       </div>
       {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
@@ -154,16 +164,16 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
           <section key={col.id} className="runs-col" aria-label={`${col.label}: ${col.total}`} data-col={col.id} data-testid={`team-runs-${col.id}`}>
             <header className="runs-col-head">
               <span className="runs-col-title">{col.label}</span>
-              <span className="t-meta">{columnCount(col)}</span>
+              <span className="t-meta">{columnCount(col)}{unreadIn(col) ? <span className="runs-col-new"> · {unreadIn(col)} new</span> : null}</span>
             </header>
             {col.cards.length === 0 ? <p className="t-meta runs-col-empty">{query || agentID !== ALL ? "No match." : col.empty}</p> : null}
             {col.cards.map((c, ri) => {
               const isAt = at?.col === ci && at.row === ri;
               return (
-                <a key={c.runID} className="runs-card" data-run={c.runID} data-status={c.status} href={"#" + routeToHash({ name: "agent", id: c.runID })} onClick={click(c)}
+                <a key={c.runID} className="runs-card" data-run={c.runID} data-status={c.status} data-unread={c.unread.length ? "" : undefined} href={"#" + routeToHash({ name: "agent", id: c.runID })} onClick={click(c)}
                   tabIndex={isAt ? 0 : -1} onFocus={() => { chosen.current = c.runID; setCursor({ col: ci, row: ri }); }} aria-current={isAt && inBoard ? "true" : undefined}
-                  aria-label={`${c.title}, ${c.agent}, ${c.state}${c.preview ? `. ${c.preview}` : ""}`} title={`${c.title} · ${c.agent} (Enter opens the run)`}>
-                  <span className="runs-card-who t-desc"><span className={DOT[c.status]} aria-hidden="true" />{c.agent}</span>
+                  aria-label={`${c.unread.length ? "New: " : ""}${c.title}, ${c.agent}, ${c.state}${c.preview ? `. ${c.preview}` : ""}`} title={`${c.title} · ${c.agent} (Enter opens the run)`}>
+                  <span className="runs-card-who t-desc"><span className={DOT[c.status]} aria-hidden="true" /><span className="runs-card-agent">{c.agent}</span>{c.unread.length ? <span className="runs-card-new" title="New" aria-hidden="true" /> : null}</span>
                   <span className="runs-card-title">{c.title}</span>
                   {c.preview ? <span className="runs-card-preview t-desc">{c.preview}</span> : null}
                   <span className="runs-card-foot">

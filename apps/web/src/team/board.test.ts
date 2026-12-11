@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { BOARD_LIMIT, boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard } from "./board.js";
+import { BOARD_LIMIT, boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn } from "./board.js";
 
 const NOW = 1_800_000_000_000;
 const min = (n: number) => fromMs(NOW - n * 60_000);
@@ -65,6 +65,17 @@ describe("Agents → Runs: Board", () => {
     expect(done.cards[0]!.runID).toBe("d0");
     expect(columnCount(done)).toBe(`${BOARD_LIMIT} of ${BOARD_LIMIT + 5}`);
     expect(columnCount(cols[0]!)).toBe("1");
+  });
+
+  it("ungelesen: Benachrichtigungen zum Lauf oder zu seinem Auftrag, nur „unseen“", () => {
+    const note = (id: string, state: "unseen" | "seen", target: { type: string; id: string }) => ({ id, name: id, createdAt: 0, updatedAt: 0, data: { v: 1 as const, kind: "runFinished", state, at: 0, key: "k", title: "t", target } });
+    const s2 = snap({
+      runs: [run("a", { status: "done" }), run("b", { status: "done", taskID: "t1" }), run("c", { status: "done" })],
+      notifications: [note("n1", "unseen", { type: "run", id: "a" }), note("n2", "unseen", { type: "task", id: "t1" }), note("n3", "seen", { type: "run", id: "c" })],
+    });
+    const done = boardColumns(s2, NOW)[2]!;
+    expect(Object.fromEntries(done.cards.map((c) => [c.runID, c.unread]))).toEqual({ a: ["n1"], b: ["n2"], c: [] });
+    expect(unreadIn(done)).toBe(2);
   });
 
   it("Tastatur: H/L überspringen leere Spalten, J/K bleiben am Rand stehen", () => {

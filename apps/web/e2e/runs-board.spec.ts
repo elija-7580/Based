@@ -110,8 +110,33 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("team-runs-agent").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Researcher" }).click();
     await expect(board.locator(".runs-card")).toHaveCount(2);
+    // M schaltet den gefilterten Agenten stumm (und wieder laut)
+    await page.getByTestId("team-runs-board").locator(".runs-card").first().focus();
+    await page.keyboard.press("m");
+    await expect(page.getByRole("button", { name: /Unmute Researcher/ })).toBeVisible();
+    await page.getByRole("button", { name: /Unmute Researcher/ }).click();
+    await expect(page.getByRole("button", { name: /^Mute Researcher/ })).toBeVisible();
+    await page.getByTestId("team-runs-agent").getByRole("button").click();
+    await page.getByRole("menuitem", { name: "All agents" }).click();
+
+    // ungelesen: nach dem Abgleich des Eingangs trägt der fertige Lauf einen Punkt; Öffnen liest ihn
+    await page.evaluate(async () => {
+      const c = (globalThis as unknown as { __basedTasks: { runtime: { client: { agents: (a: unknown) => Promise<unknown> } } } }).__basedTasks.runtime.client;
+      await c.agents({ op: "inboxSync", extra: {} });
+    });
+    const doneCard = col("done").locator(".runs-card");
+    await expect(doneCard).toHaveAttribute("data-unread", "");
+    await expect(col("done")).toContainText("1 new");
+    await shots(page, "unread", theme, browserName);
+    await doneCard.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#agent-/);
+    await page.goBack();
+    await expect(col("done").locator(".runs-card")).not.toHaveAttribute("data-unread", "");
 
     // Enter öffnet den Lauf
+    await page.getByTestId("team-runs-agent").getByRole("button").click();
+    await page.getByRole("menuitem", { name: "Researcher" }).click();
     await col("working").locator(".runs-card").first().focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#agent-/);

@@ -93,6 +93,7 @@ export type AgentAction =
   | { op: "inboxSeen" | "inboxDone" | "inboxUndo"; ids: string[] }
   | { op: "inboxClear"; scope?: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: InboxCategory[] } }
   | { op: "inboxMute"; categories: InboxCategory[] }
+  | { op: "inboxMuteAgent"; agentID: string; muted: boolean }
   | { op: "suggestionRun" | "suggestionStop" | "suggestionTurnOn" | "suggestionOpened" | "suggestionUndo"; id: string }
   | { op: "suggestionSettle"; id: string; as: "done" | "dismissed" }
   | { op: "suggestionsRefresh" };
@@ -236,6 +237,7 @@ export class AgentHost {
       case "inboxUndo": return this.checked(() => this.inbox.undo(a.ids));
       case "inboxClear": return this.checked(() => this.inbox.clear(a.scope ?? {}));
       case "inboxMute": return this.checked(() => this.inbox.setMuted(a.categories));
+      case "inboxMuteAgent": return this.checked(() => this.inbox.setAgentMuted(a.agentID, a.muted));
       case "suggestionRun": return this.checked(() => this.inbox.runSuggestion(a.id));
       case "suggestionStop": return this.checked(() => this.inbox.stopSuggestion(a.id));
       case "suggestionTurnOn": return this.checked(() => this.inbox.turnOn(a.id));

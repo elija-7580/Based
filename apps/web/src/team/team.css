@@ -195,3 +195,8 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .runs-card-cost { flex: none; font-variant-numeric: tabular-nums; }
 .runs-selected { display: flex; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; }
 .runs-selected-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Ungelesen (Vorbild Orca): fertige Arbeit, die man noch nicht angesehen hat – Punkt in `ink` rechts, Titel 600 (wie die Eingangszeile). */
+.runs-card-agent { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.runs-card-new { flex: none; margin-left: auto; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--ink); }
+.runs-card[data-unread] .runs-card-title { font-weight: 600; }
+.runs-col-new { color: var(--ink); }
