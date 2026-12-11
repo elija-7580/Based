@@ -5,7 +5,7 @@
 import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, addTaskComment, taskActivity, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  addConnection, addTaskComment, taskActivity, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -67,6 +67,8 @@ export type AgentAction =
   /** Kommentare und Verlauf einer Aufgabe (11.12.2026, brain agents/taskComments.ts): @Agent im Kommentar startet einen Lauf. */
   | { op: "taskComment"; rowID: string; body: string }
   | { op: "taskActivity"; rowID: string }
+  | { op: "taskSubtasks"; rowID: string }
+  | { op: "addSubtask"; rowID: string; title: string }
   | { op: "fireRoutine"; id: string; cause: RunCause }
   | { op: "routinesFlush"; nowMs?: number }
   /** Properties einer Datenbank (Kennung, Name, Art, Optionsnamen) für das Routine-Formular; `undefined`: gibt es nicht. */
@@ -205,6 +207,8 @@ export class AgentHost {
       case "updateSchedule": return this.primed(this.checked(() => s.updateSchedule(a.id, a.patch)));
       case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));
       case "taskActivity": return taskActivity(s, a.rowID);
+      case "taskSubtasks": return taskSubtasks(this.store, a.rowID);
+      case "addSubtask": return addSubtask(this.store, a.rowID, a.title);
       case "runSchedule": return this.checked(() => s.fireRoutine(a.id, { kind: "manual" }));
       case "fireRoutine": return this.checked(() => s.fireRoutine(a.id, a.cause));
       case "routinesFlush": return this.flushRoutines(a.nowMs);

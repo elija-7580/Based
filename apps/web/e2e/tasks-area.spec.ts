@@ -243,7 +243,7 @@ for (const theme of ["light", "dark"] as const) {
     await tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" }).click();
     const peek = page.getByTestId("row-peek");
     await expect(peek.getByText("Blocked by")).toBeVisible();
-    await peek.getByText("Empty").last().click();
+    await peek.getByRole("listitem").filter({ hasText: "Blocked by" }).getByText("Empty").click();
     await page.getByRole("option", { name: "Design the page" }).click();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
@@ -423,4 +423,24 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
   // die Aufgabe bleibt, wie sie war: kein Ergebnis im Text, nicht „In review“
   await expect(page.getByTestId("row-peek")).not.toContainText("Result from");
+});
+
+test("Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await addTask(page, "Launch the site");
+  const tracker = page.getByTestId("tasks-tracker");
+  await (await cell(page, "Launch the site", "Name")).hover();
+  await tracker.getByRole("button", { name: "Open Launch the site" }).click();
+  const subs = page.getByTestId("row-peek").getByTestId("task-subtasks");
+  const field = subs.getByRole("textbox", { name: "New sub-task" });
+  await field.fill("Write the post");
+  await field.press("Enter");
+  await field.fill("Record a video");
+  await field.press("Enter");
+  await expect(subs.getByTestId("task-subtask")).toHaveCount(2);
+  await expect(subs).toContainText("0/2");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-subtasks-light-1280.png" });
+  await subs.getByRole("button", { name: "Open sub-task: Write the post" }).click();
+  await expect(page.locator("main")).toContainText("Write the post");
 });
