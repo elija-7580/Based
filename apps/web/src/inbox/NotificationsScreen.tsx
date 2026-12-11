@@ -14,6 +14,7 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { desktopAlerts } from "./alerts.js";
+import { asSplit } from "../shell/newTabIntent.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
 import "./inbox.css";
@@ -108,7 +109,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
     if (!k) return;
     switch (k.do) {
       case "move": setSelected(moveSelection(keys, selected, k.by)); break;
-      case "open": if (current) open(current); else return; break;
+      case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
       case "undo": if (toast) undo(); else return; break;
       case "expand": if (current && current.items.length > 1) setExpanded((x) => { const n = new Set(x); if (k.open) n.add(current.key); else n.delete(current.key); return n; }); else return; break;
@@ -154,7 +155,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
           </div>
         ) : (
           <>
-            <ul className="inbox-list" role="listbox" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list">
+            <ul className="inbox-list" role="listbox" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list" data-list-keys="">
               {lines.map((line) => line.kind === "divider" ? (
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (

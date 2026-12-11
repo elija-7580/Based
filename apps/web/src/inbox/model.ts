@@ -72,7 +72,8 @@ export function suggestionIcon(d: SuggestionData): IconName {
 
 export type InboxKey =
   | { do: "move"; by: 1 | -1 }
-  | { do: "open" }
+  /** `beside`: mit ⌥ – öffnet in der geteilten Ansicht (wie in jeder Liste, shell/listKeys.ts). */
+  | { do: "open"; beside?: boolean }
   | { do: "done" }
   | { do: "undo" }
   | { do: "expand"; open: boolean }
@@ -81,7 +82,7 @@ export type InboxKey =
 
 /** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, ⌘Z/u nimmt zurück, l/→ und h/← klappen einen Stapel, 1/2 schalten All/Unread. */
 export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): InboxKey | undefined {
-  if (e.altKey) return undefined;
+  if (e.altKey) return e.key === "Enter" && !e.metaKey && !e.ctrlKey ? { do: "open", beside: true } : undefined;
   if (e.metaKey || e.ctrlKey) return e.key.toLowerCase() === "z" && !e.shiftKey ? { do: "undo" } : undefined;
   switch (e.key) {
     case "j": case "ArrowDown": return { do: "move", by: 1 };
