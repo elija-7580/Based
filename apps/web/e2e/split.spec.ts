@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Geteilte Ansicht (Elija 11.12.2026, Aufbau wie Macro): ⌥-Klick oder „Open in split view“ öffnet ein Ziel neben der
+// offenen Ansicht. Jede Hälfte ist ein Tab mit eigenem Verlauf; Seitenleiste und Icon-Leiste wirken auf die aktive
+// Hälfte. Checkliste: drei Größen, hell und dunkel, Fotos docs/design/screens/web-split-….
+
+type Client = { command: (c: Record<string, unknown>) => Promise<unknown> };
+const command = (page: Page, c: Record<string, unknown>) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c);
+const pane = (page: Page, side: "left" | "right") => page.locator(`.panel[data-pane=${side}]`);
+
+async function ready(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await command(page, { op: "createPage", title: "Alpha" });
+  await command(page, { op: "createPage", title: "Beta" });
+  await page.getByRole("treeitem", { name: "Alpha" }).click();
+  await expect(page.getByLabel("Page title")).toHaveValue("Alpha");
+}
+
+test("⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken auf die aktive Hälfte", async ({ page, browserName }) => {
+  await ready(page);
+  await page.getByRole("treeitem", { name: "Beta" }).click({ modifiers: ["Alt"] });
+  await expect(page.getByTestId("split")).toBeVisible();
+  await expect(pane(page, "left").getByLabel("Page title")).toHaveValue("Alpha");
+  await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Beta");
+  // der Fokus bleibt links; die Adresse zeigt die aktive Hälfte
+  await expect(pane(page, "left")).toHaveAttribute("data-active", "");
+  await expect(page.getByRole("tab")).toHaveCount(2);
+
+  // beide Hälften gleich breit, nichts ragt hinaus
+  const l = (await pane(page, "left").boundingBox())!, r = (await pane(page, "right").boundingBox())!;
+  expect(Math.abs(l.width - r.width)).toBeLessThanOrEqual(1);
+  expect(r.x).toBeGreaterThanOrEqual(l.x + l.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // Klick in die rechte Hälfte macht sie aktiv – der Klick selbst kommt an (Titel hat den Fokus, Tippen landet dort)
+  await pane(page, "right").getByLabel("Page title").click();
+  await expect(pane(page, "right")).toHaveAttribute("data-active", "");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" two");
+  await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Beta two");
+  await expect(pane(page, "left").getByLabel("Page title")).toHaveValue("Alpha");
+
+  // die Icon-Leiste navigiert die aktive (rechte) Hälfte; links bleibt die Seite stehen
+  await page.getByTestId("rail").getByRole("button", { name: "Library" }).click();
+  await expect(pane(page, "right").getByRole("heading", { name: "Library" })).toBeVisible();
+  await expect(pane(page, "left").getByLabel("Page title")).toHaveValue("Alpha");
+  await expect(page).toHaveURL(/#library$/);
+
+  // Seitenleiste: Klick ersetzt die aktive Hälfte; dieselbe Seite links und rechts gibt nur eine Fläche
+  await page.getByRole("treeitem", { name: "Beta two" }).click();
+  await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Beta two");
+  await page.getByRole("treeitem", { name: "Alpha" }).click();
+  await expect(page.getByTestId("split")).toHaveCount(0);
+  await expect(page.locator(".panel")).toHaveCount(1);
+  await page.getByRole("treeitem", { name: "Beta two" }).click();
+  await expect(page.getByTestId("split")).toBeVisible();
+
+  // bleibt nach dem Neuladen (WebKit behält OPFS im Testprofil nicht)
+  if (browserName === "chromium") {
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await expect(pane(page, "left").getByLabel("Page title")).toHaveValue("Alpha");
+    await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Beta two");
+  }
+
+  // auflösen: beide Tabs bleiben, eine Fläche
+  await page.getByTestId("split-close").click();
+  await expect(page.getByTestId("split")).toHaveCount(0);
+  await expect(page.locator(".panel")).toHaveCount(1);
+  await expect(page.getByRole("tab")).toHaveCount(2);
+});
+
+test("Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("treeitem", { name: "Beta" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in split view" }).click();
+  await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Beta");
+  await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in split view" }).click();
+  await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Welcome to Based");
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  // die rechte Hälfte kennt ihren Weg zurück
+  await pane(page, "right").getByRole("button", { name: /^Back/ }).click();
+  await expect(pane(page, "right").getByLabel("Page title")).toHaveValue("Beta");
+  await expect(pane(page, "right")).toHaveAttribute("data-active", "");
+  // ⌥-Klick in der Icon-Leiste: Bereich daneben
+  await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).click({ modifiers: ["Alt"] });
+  await expect(pane(page, "left").getByTestId("calendar-screen")).toBeVisible();
+  await page.getByRole("tab", { name: "Calendar" }).getByRole("button", { name: "Close tab" }).click({ force: true });
+  await expect(page.getByTestId("split")).toHaveCount(0);
+  await expect(page.getByLabel("Page title")).toHaveValue("Beta");
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Geteilte Ansicht in drei Größen (${theme}): nichts ragt hinaus; im kleinen Fenster bleibt die aktive Hälfte`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await ready(page);
+    await page.getByRole("treeitem", { name: "Beta" }).click({ modifiers: ["Alt"] });
+    await expect(page.getByTestId("split")).toBeVisible();
+    for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.mouse.move(700, 450);
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}`).toBe(true);
+      const shown = await page.locator(".panes.split > .panel").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => (e as HTMLElement).dataset.pane));
+      // 900 × 600: neben den Leisten ist für zwei Hälften kein Platz (unter 720 px) – die aktive bleibt
+      expect(shown, `${width}`).toEqual(width < 1000 ? ["left"] : ["left", "right"]);
+      for (const side of shown) {
+        const b = (await pane(page, side as "left" | "right").boundingBox())!;
+        expect(b.x + b.width, `${side} ${width}`).toBeLessThanOrEqual(width);
+        expect(b.width, `${side} ${width}`).toBeGreaterThanOrEqual(360);
+      }
+      if (browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-split-${width}x${height}-${theme}.png` });
+    }
+  });
+}
