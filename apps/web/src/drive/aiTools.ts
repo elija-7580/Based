@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// „KI überall“ (Elijá, 11.12.2026): das Drive für Chat und Agenten der App – `drive_list` und `drive_read`
-// (@based/brain/drive). Die Bytes kommen aus dem Dateispeicher dieses Geräts; PDF-Text liest pdf.js (derselbe Chunk
-// wie die Anzeige). Nur lesen: nichts wird verschoben, umbenannt oder gelöscht.
-import { decodeTextBytes, previewKind, splitExtension, type DriveFile, type DriveSnapshot } from "@based/core";
+// „KI überall“ (Elijá, 11.12.2026): die Drive-Werkzeuge der App, die Bytes brauchen – `drive_read` und
+// `drive_write_text` (@based/brain/drive). Die Bytes kommen aus dem Dateispeicher dieses Geräts; PDF-Text liest pdf.js
+// (derselbe Chunk wie die Anzeige). Auflisten, Ordner, Verschieben, Papierkorb laufen über die Werkzeug-Schicht.
+import { decodeTextBytes, previewKind, splitExtension, type AssetRef, type DriveFile, type DriveSnapshot } from "@based/core";
 import { driveToolHost, type DriveSource, type DriveText } from "@based/brain/drive";
 import type { ToolHost } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
@@ -54,6 +54,13 @@ export function driveSource(client: StoreClient): DriveSource {
       if (kind === "pdf") return { kind: "pdf", ...(await pdfText(loaded.bytes, o.fromPage, o.maxPages)) };
       const decoded = decodeTextBytes(new Uint8Array(loaded.bytes));
       return decoded ? { kind: "text", text: decoded.text } : { kind: "none", reason: "it is not a text file (binary content)." };
+    },
+    async writeText(o): Promise<DriveFile> {
+      const bytes = new TextEncoder().encode(o.content);
+      const info = await client.assetPut(o.name, bytes.buffer as ArrayBuffer, o.mime);
+      const asset: AssetRef = { id: info.id, name: info.name, size: info.size, ...(info.mime ? { mime: info.mime } : { mime: o.mime }) };
+      if (o.id) return client.drive<DriveFile>({ op: "replaceContent", id: o.id, asset });
+      return client.drive<DriveFile>({ op: "addFile", asset, ...(o.folderID ? { folderID: o.folderID } : {}) });
     },
   };
 }

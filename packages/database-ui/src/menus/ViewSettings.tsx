@@ -4,7 +4,7 @@ import { useContext, useState } from "react";
 import { CHART_THEMES } from "../layouts/Chart.js";
 import {
   CALENDAR_PROPERTY_TYPES, DASHBOARD_COLUMNS, PROPERTY_TYPE_LABELS, TIMELINE_SCALES, calendarDateProperty, addDashboardWidget, deleteView, duplicateView, movePropertyInView, removeDashboardWidget,
-  renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setGroupHidden, setPropertyVisible,
+  renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setGroupHidden, setSwimlanes, setPropertyVisible,
   setViewType, updateChart, updateView, visiblePropertyIDs, valueCase, WIDGET_TYPES,
   type DatabaseView,
 } from "@based/core";
@@ -12,6 +12,7 @@ import { InlineView, useDB } from "../context.js";
 import { openModeOf } from "../logic/peek.js";
 import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
+import { groupProperty } from "../layouts/shared.js";
 import { Icon, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 
 export const LAYOUTS = ["table", "board", "list", "gallery", "chart", "calendar", "timeline", "form", "map"];
@@ -65,6 +66,14 @@ function GroupSection({ view, groups }: { view: DatabaseView; groups: { id: stri
         <label className="dbui-field"><span className="dbui-field-label">Date by</span>
           <select className="dbui-select" aria-label="Date grouping" value={g.dateGrouping ?? "relative"} onChange={(e) => setGroupBy(store, view.id, { ...g, dateGrouping: e.target.value as never })}>
             {["relative", "day", "week", "month", "year"].map((x) => <option key={x} value={x}>{x[0]!.toUpperCase() + x.slice(1)}</option>)}
+          </select>
+        </label>
+      )}
+      {view.type === "board" && (
+        <label className="dbui-field"><span className="dbui-field-label">Swimlanes</span>
+          <select className="dbui-select" aria-label="Swimlanes" value={view.swimlanePropertyID ?? ""} onChange={(e) => setSwimlanes(store, view.id, e.target.value || undefined)}>
+            <option value="">None</option>
+            {db.properties.filter((x) => ["select", "status", "multiSelect", "person", "checkbox"].includes(x.type) && x.id !== (g?.propertyID ?? groupProperty(db, view)?.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
       )}

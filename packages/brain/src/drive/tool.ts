@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// „KI überall“ (Elijá, 11.12.2026): Werkzeuge `drive_list` und `drive_read` für Chat und Agenten – die Dateien und
-// Ordner des Drive sehen und den Inhalt lesen (Text, CSV, Code und den Text von PDFs, seitenweise). Nur lesen. Die
-// Bytes und das Lesen von PDFs hält der Host (die App, das Gerät); hier stehen Form, Auswahl und Ausgabe als Text.
+// „KI überall“ (Elijá, 11.12.2026): die Werkzeuge des Drive, die Bytes brauchen – `drive_read` (Inhalt als Text:
+// Text, CSV, Code und PDFs seitenweise) und `drive_write_text` (eine Text- oder Markdown-Datei anlegen oder neu
+// schreiben). Bytes, Dateispeicher und pdf.js hält der Host (App oder Server); hier stehen Form und Ausgabe. Auflisten,
+// Ordner, Verschieben, Papierkorb stehen in der Werkzeug-Schicht (tools/drive-tools.ts).
 import { driveIndex, driveParent, drivePath, driveTrashed, type DriveFile, type DriveIndex, type DriveItem, type DriveSnapshot, type JSONValue } from "@based/core";
 import type { ToolHost, ToolResult } from "../engine.js";
 import type { ToolSpec } from "../messages.js";
 
-export const DRIVE_LIST_TOOL = "drive_list";
 export const DRIVE_READ_TOOL = "drive_read";
+export const DRIVE_WRITE_TEXT_TOOL = "drive_write_text";
+/** So groß darf eine Datei aus `drive_write_text` höchstens werden. */
+export const DRIVE_WRITE_MAX_CHARS = 1_000_000;
 /** So viele Zeichen gibt ein Aufruf von `drive_read` höchstens zurück. */
 export const DRIVE_READ_MAX_CHARS = 24_000;
 /** So viele PDF-Seiten liest ein Aufruf höchstens. */
@@ -17,19 +20,6 @@ export const DRIVE_READ_MAX_PAGES = 20;
 const LIST_MAX = 200;
 
 export const DRIVE_TOOL_SPECS: ToolSpec[] = [
-  {
-    name: DRIVE_LIST_TOOL,
-    description: "Files and folders in the user's Drive (read-only): name, id, kind, size and the folder they are in. Without arguments: the top level. folder: what is in that folder. query: everything whose name contains the words, in any folder. Read a file's content with drive_read.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        folder: { type: "string", description: "Folder id (from an earlier drive_list)" },
-        query: { type: "string", description: "Words to find in file and folder names, across all folders" },
-        limit: { type: "integer", minimum: 1, maximum: LIST_MAX, description: "Max items (default 50)" },
-      },
-      additionalProperties: false,
-    },
-  },
   {
     name: DRIVE_READ_TOOL,
     description: `The content of one Drive file as text (read-only): text, Markdown, CSV and code files, and the text of PDFs page by page. Long content comes in parts: for a PDF pass from_page (up to ${DRIVE_READ_MAX_PAGES} pages a call), for text pass offset. Images, audio, video and Office files have no readable text here.`,
@@ -41,6 +31,21 @@ export const DRIVE_TOOL_SPECS: ToolSpec[] = [
         offset: { type: "integer", minimum: 0, description: "Text files: skip this many characters" },
       },
       required: ["id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: DRIVE_WRITE_TEXT_TOOL,
+    description: "Write a text file into the user's Drive: Markdown (.md), plain text (.txt), CSV or code. Without id it creates a new file (name with extension, optional folder); with id it replaces the content of that file (name and folder stay). Use pages for notes the user edits in Based; use this for files they want as files.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        content: { type: "string", maxLength: DRIVE_WRITE_MAX_CHARS, description: "The whole content of the file" },
+        name: { type: "string", description: "New file: name with extension, e.g. “Offer summary.md”" },
+        folder: { type: "string", description: "New file: folder id (from drive_list); leave out for the top level" },
+        id: { type: "string", description: "Existing file to overwrite (from drive_list)" },
+      },
+      required: ["content"],
       additionalProperties: false,
     },
   },
@@ -57,7 +62,14 @@ export type DriveText =
 export interface DriveSource {
   snapshot(): Promise<DriveSnapshot>;
   text(file: DriveFile, opts: { fromPage: number; maxPages: number }): Promise<DriveText>;
+  /** Bytes in den Dateispeicher legen und im Drive anlegen (ohne `id`) oder den Inhalt von `id` ersetzen. */
+  writeText?(o: { content: string; name: string; mime: string; folderID?: string | undefined; id?: string | undefined }): Promise<DriveFile>;
 }
+
+const TEXT_MIME: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", csv: "text/csv", tsv: "text/tab-separated-values", json: "application/json", html: "text/html", xml: "application/xml" };
+/** Erlaubte Endungen für `drive_write_text` (Text, der als Text gelesen wird). */
+const WRITABLE = /\.(md|markdown|txt|csv|tsv|json|ya?ml|html?|xml|js|ts|tsx|jsx|py|rb|go|rs|swift|java|kt|c|h|cpp|css|sh|sql|toml|ini|log)$/i;
+export const textMime = (name: string) => TEXT_MIME[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? ""] ?? "text/plain";
 
 const size = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const kindOf = (f: DriveFile) => {
@@ -130,14 +142,11 @@ export function formatDriveText(file: DriveFile, t: DriveText, o: { fromPage: nu
 export function driveToolHost(source: DriveSource): ToolHost {
   const int = (v: JSONValue | undefined, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback);
   return {
-    specs: DRIVE_TOOL_SPECS,
-    isWrite: () => false,
+    specs: source.writeText ? DRIVE_TOOL_SPECS : DRIVE_TOOL_SPECS.filter((t) => t.name !== DRIVE_WRITE_TEXT_TOOL),
+    isWrite: (name) => name === DRIVE_WRITE_TEXT_TOOL,
     async call(name: string, input: JSONValue): Promise<ToolResult> {
       const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, JSONValue>;
       try {
-        if (name === DRIVE_LIST_TOOL) {
-          return formatDriveList(await source.snapshot(), { folder: typeof a.folder === "string" && a.folder ? a.folder : undefined, query: typeof a.query === "string" ? a.query : undefined, limit: typeof a.limit === "number" ? a.limit : undefined });
-        }
         if (name === DRIVE_READ_TOOL) {
           if (typeof a.id !== "string" || !a.id) return { text: "Missing argument id (the file id from drive_list).", isError: true };
           const ix = driveIndex(await source.snapshot());
@@ -146,6 +155,29 @@ export function driveToolHost(source: DriveSource): ToolHost {
           if (file.kind === "folder") return { text: `“${file.name}” is a folder. List it with drive_list {folder: "${file.id}"}.`, isError: true };
           const fromPage = Math.max(1, int(a.from_page, 1));
           return formatDriveText(file, await source.text(file, { fromPage, maxPages: DRIVE_READ_MAX_PAGES }), { fromPage, offset: int(a.offset, 0) });
+        }
+        if (name === DRIVE_WRITE_TEXT_TOOL && source.writeText) {
+          if (typeof a.content !== "string") return { text: "Missing argument content.", isError: true };
+          if (a.content.length > DRIVE_WRITE_MAX_CHARS) return { text: `content is too long (max ${DRIVE_WRITE_MAX_CHARS} characters).`, isError: true };
+          const ix = driveIndex(await source.snapshot());
+          if (typeof a.id === "string" && a.id) {
+            const f = ix.byID.get(a.id);
+            if (!f || driveTrashed(ix, f)) return { text: `No file with id ${a.id} (drive_list shows them).`, isError: true };
+            if (f.kind === "folder") return { text: `“${f.name}” is a folder; give a file id, or name and folder for a new file.`, isError: true };
+            if (!WRITABLE.test(f.name)) return { text: `“${f.name}” is not a text file; only text, Markdown, CSV and code files can be written.`, isError: true };
+            const out = await source.writeText({ content: a.content, name: f.asset.name || f.name, mime: textMime(f.name), id: f.id });
+            return { text: `Wrote ${a.content.length} characters to “${out.name}” (id: ${out.id}).`, isError: false };
+          }
+          const fname = typeof a.name === "string" ? a.name.trim() : "";
+          if (!fname) return { text: "Give name (with extension, e.g. “Notes.md”) for a new file, or id to overwrite one.", isError: true };
+          if (!WRITABLE.test(fname)) return { text: `“${fname}” needs a text extension such as .md, .txt or .csv.`, isError: true };
+          const folder = typeof a.folder === "string" && a.folder ? a.folder : undefined;
+          if (folder) {
+            const f = ix.byID.get(folder);
+            if (!f || f.kind !== "folder" || driveTrashed(ix, f)) return { text: `No folder with id ${folder} (drive_list shows them).`, isError: true };
+          }
+          const out = await source.writeText({ content: a.content, name: fname, mime: textMime(fname), folderID: folder });
+          return { text: `Created “${out.name}” in the Drive (id: ${out.id}).`, isError: false };
         }
         return { text: `Unknown tool ${name}`, isError: true };
       } catch (e) {

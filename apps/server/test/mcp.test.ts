@@ -49,7 +49,7 @@ describe("MCP über Streamable HTTP", () => {
     cleanup.push(() => all.close());
     const full = (await all.listTools()).tools;
     expect(full.map((t) => t.name).sort()).toEqual(
-      ["about_me", "add_log", "add_row", "add_rows", "add_suggestion", "append_markdown", "ask_main_agent", "assign_task", "backlinks", "cancel_plan", "create_plan", "create_run", "list_plans", "read_plan", "start_plan", "update_run", "based_guide", "create_database", "create_page", "create_project", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_get", "crm_link", "crm_merge", "crm_save", "crm_search", "crm_summary", "database_schema", "delegate_task", "delete_forever", "delete_teamspace", "delete_view", "draw_board", "due", "duplicate_page", "edit_blocks", "empty_trash", "export_page", "export_workspace", "find_replace", "get_project", "get_run", "get_workspace", "import_files", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_projects", "list_runs", "list_schedules", "list_shares", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "move_page", "notify_user", "notion_import", "overview", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_skill_file", "recall", "related", "remember", "replace_page_content", "resolve_inbox", "restore_page", "revoke_share", "save_skill", "search", "set_favorite", "share_page", "trash_page", "undo_last", "update_database", "update_meeting", "update_page", "update_project", "update_project_status", "update_row", "update_rows", "update_schedule", "update_teamspace", "update_view", "update_workspace", "upload_file"].sort(),
+      ["about_me", "add_log", "add_row", "add_rows", "add_suggestion", "append_markdown", "ask_main_agent", "assign_task", "backlinks", "based_guide", "cancel_plan", "create_database", "create_page", "create_plan", "create_project", "create_run", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_get", "crm_link", "crm_merge", "crm_save", "crm_search", "crm_summary", "database_schema", "delegate_task", "delete_forever", "delete_teamspace", "delete_view", "draw_board", "drive_add_file", "drive_create_folder", "drive_delete_forever", "drive_list", "drive_move", "drive_read", "drive_rename", "drive_restore", "drive_star", "drive_trash", "drive_write_text", "due", "duplicate_page", "edit_blocks", "empty_trash", "export_page", "export_workspace", "find_replace", "get_project", "get_run", "get_workspace", "import_files", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_shares", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "move_page", "notify_user", "notion_import", "overview", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "remember", "replace_page_content", "resolve_inbox", "resolve_notifications", "restore_page", "revoke_share", "save_skill", "search", "set_favorite", "settle_suggestion", "share_page", "start_plan", "trash_page", "undo_last", "update_database", "update_meeting", "update_page", "update_project", "update_project_status", "update_row", "update_rows", "update_run", "update_schedule", "update_teamspace", "update_view", "update_workspace", "upload_file"].sort(),
     );
     // Die kurze Liste kostet höchstens ein Drittel der ganzen (gemessen an Beschreibung + Schema).
     const size = (l: unknown[]) => JSON.stringify(l).length;
@@ -781,5 +781,42 @@ describe("Whiteboard über MCP", () => {
     expect(local.isError).toBe(true);
     expect(textOf(await call("upload_file", { url: "ftp://example.com/x.png" }))).toContain("only http and https");
     expect(textOf(await call("upload_file", { url: "https://127.0.0.1/x.png" }))).toContain("not reachable");
+  });
+});
+
+// „KI überall, auch schreiben“ (Elijá, 11.12.2026): das Drive am Server – für Agenten im Hintergrund und MCP-Clients.
+describe("Drive am Server: Ordner, PDF lesen, Markdown schreiben", () => {
+  /** Kleines gültiges PDF mit je einer Textzeile pro Seite. */
+  function pdf(pages: string[]): Buffer {
+    const objs: string[] = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+    for (const [i, text] of pages.entries()) {
+      const stream = `BT /F1 24 Tf 72 700 Td (${text}) Tj ET`;
+      objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + i * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    }
+    let out = "%PDF-1.4\n";
+    const offsets: number[] = [];
+    objs.forEach((o, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return Buffer.from(out, "latin1");
+  }
+
+  it("upload_file → drive_add_file → drive_read liest den PDF-Text; drive_write_text legt Markdown an und überschreibt es", async () => {
+    const { call } = await httpClient();
+    const id = (text: string) => /\(id: ([^)]+)\)/.exec(text)![1]!;
+    const folder = id(textOf(await call("drive_create_folder", { name: "Offers" })));
+    const up = textOf(await call("upload_file", { name: "Offer.pdf", data: pdf(["Price is 4200 EUR", "Valid until March"]).toString("base64") }));
+    const ref = /based-asset:[0-9a-f]{64}/.exec(up)![0];
+    const file = id(textOf(await call("drive_add_file", { ref, folder })));
+    const read = textOf(await call("drive_read", { id: file }));
+    expect(read).toContain("# Offer.pdf (PDF, 2 pages)");
+    expect(read).toContain("## Page 1\n\nPrice is 4200 EUR");
+    expect(read).toContain("## Page 2\n\nValid until March");
+
+    const md = id(textOf(await call("drive_write_text", { name: "Summary.md", folder, content: "# Offer\n\n4200 EUR" })));
+    expect(textOf(await call("drive_read", { id: md }))).toBe("# Summary.md\n\n# Offer\n\n4200 EUR");
+    expect(textOf(await call("drive_write_text", { id: md, content: "# Offer\n\n4500 EUR" }))).toContain("Wrote 17 characters to “Summary.md”");
+    expect(textOf(await call("drive_read", { id: md }))).toContain("4500 EUR");
+    expect(textOf(await call("drive_list", { folder }))).toMatch(/Offer\.pdf[\s\S]*Summary\.md/);
   });
 });

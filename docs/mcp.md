@@ -205,6 +205,9 @@ Not ported from the Swift server: the resources `brain://about` and
 | `read_plan` / `list_plans` | A plan wave by wave: each step with run status, role, agent, cost, dependency state (ready, waiting, blocked) and result; all plans with progress |
 | `create_run` | One run in the graph (`depends_on` = run ids). With `external: true` an agent outside Based (Claude Code, Codex …) registers its own work: the run shows as running, Based never runs it |
 | `update_run` | Only for such external runs: status (running, needsYou, done, failed), result, usage (`add_cost_usd`, tokens) |
+| `drive_list`, `drive_read` | The Drive: list a folder or find by name; read a file as text (text, CSV, code, PDFs page by page) |
+| `drive_write_text`, `drive_add_file` | Write a Markdown/text file into the Drive (new or overwrite); put a stored file (`upload_file` ref) into the Drive |
+| `drive_create_folder`, `drive_rename`, `drive_move`, `drive_star`, `drive_trash`, `drive_restore` | Organise the Drive. `drive_delete_forever` empties items from the Drive's Trash only after the user allows it in Based |
 | `overview` | Everything going on across areas in one call: overdue and due soon, runs waiting for the user, unread notifications, open “For you” suggestions, what agents finished in the last 24 hours. The start of a briefing |
 | `notify_user` | Send the user a notification (Notifications and Home in the app): one or two sentences, optionally about a page. At most 60 an hour |
 | `list_suggestions` / `add_suggestion` | The user's “For you” list: read the open suggestions; add one (`entity` = they do it, `prompt` = an agent can do it on one click, `routine` = a repeating job to turn on) |
