@@ -9,7 +9,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const hook = (page: Page, fn: string, ...args: unknown[]) =>
   page.evaluate(([f, a]) => ((globalThis as unknown as { __basedTasks: Record<string, (...x: unknown[]) => unknown> }).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
-const tab = (page: Page, name: string) => page.getByRole("radio", { name }).or(page.getByRole("tab", { name })).or(page.getByRole("button", { name, exact: true })).first();
+// Reiter des Bereichs stehen in seiner Leiste (shell/areaSidebar.tsx); „Recent runs“ ist der Umschalter im Dialog.
+const tab = (page: Page, name: string) => page.getByTestId(`team-tab-${name.toLowerCase()}`).or(page.getByRole("dialog").getByRole("radio", { name })).or(page.getByRole("dialog").getByRole("tab", { name })).first();
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
 async function openRoutines(page: Page) {
