@@ -3,9 +3,10 @@
 import { MemoryPersistence, WorkspaceStore, plainText } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentStore, assess, assignTargets, executePlan, extractJSON, INBOX_PAGE_ID, localBackend, parsePlan, planOnce, Permissions, RulesPlannerEngine, TaskRunner,
+  actionLabel, AgentStore, assess, assignTargets, executePlan, extractJSON, graphWaves, INBOX_PAGE_ID, localBackend, parsePlan, planOnce, Permissions, RulesPlannerEngine, TaskRunner,
   undoChanges, type ValidPlan,
 } from "../src/index.js";
+import { taskCard } from "../src/home/index.js";
 import { fixtureText } from "./helpers.js";
 
 interface GoldenCase { input: string; expect: string[]; project?: string; due?: string; when?: string; unsure?: boolean }
@@ -65,7 +66,8 @@ describe("Golden-Set (Scripted-Engine)", () => {
     if (c.due) expect(first.type === "create_task" ? first.due : undefined).toBe(c.due);
     if (c.when) expect(first.type === "schedule" ? first.when : undefined).toBe(c.when);
     const verdict = assess(p, { mode: "free" });
-    expect(verdict.next).toBe(c.unsure || first.type === "ask" ? "question" : "executing");
+    // plan_graph läuft nie ohne Freigabe
+    expect(verdict.next).toBe(c.unsure || first.type === "ask" ? "question" : first.type === "plan_graph" ? "proposal" : "executing");
   });
 });
 
@@ -223,5 +225,109 @@ describe("Ausführer", () => {
     await r.idle();
     await r.dismiss(t3.id);
     expect(agents.task(t3.id).data.state).toBe("filed");
+  });
+});
+
+// Agenten-Graph: plan_graph als Katalog-Baustein (Schema, Sicherheitsstufe, Ausführer, Runner bis zur Karte).
+describe("plan_graph", () => {
+  const graph = (extra: object = {}) => ({
+    type: "plan_graph", title: "Compare sync engines", estimateEUR: 1.2,
+    nodes: [
+      { id: "a", title: "Yjs", role: "researcher" },
+      { id: "b", title: "Automerge", role: "researcher" },
+      { id: "c", title: "Comparison", role: "implementer", depends_on: ["a", "b"] },
+      { id: "d", title: "Review", role: "reviewer", depends_on: ["c"] },
+    ],
+    ...extra,
+  });
+
+  it("Schema: gültiger Graph; Wellen und Beschriftung", () => {
+    const p = ok(JSON.stringify({ actions: [graph()] }));
+    const a = p.actions[0]!;
+    expect(a.type).toBe("plan_graph");
+    if (a.type !== "plan_graph") return;
+    expect(graphWaves(a).map((w) => [w.wave, w.steps.map((s) => s.id)])).toEqual([[1, ["a", "b"]], [2, ["c"]], [3, ["d"]]]);
+    expect(graphWaves(a)[1]!.steps[0]!.after).toEqual(["Yjs", "Automerge"]);
+    expect(actionLabel(a)).toBe("Plan “Compare sync engines” · 4 steps in 3 waves · up to 1.20 €");
+  });
+
+  it.each([
+    ["nur ein Schritt", { nodes: [{ id: "a", title: "Alone" }] }, "nodes"],
+    ["Kreis", { nodes: [{ id: "a", title: "A", depends_on: ["b"] }, { id: "b", title: "B", depends_on: ["a"] }] }, "circle"],
+    ["unbekannte Abhängigkeit", { nodes: [{ id: "a", title: "A" }, { id: "b", title: "B", depends_on: ["x"] }] }, "not in the plan"],
+    ["doppelte ID", { nodes: [{ id: "a", title: "A" }, { id: "a", title: "B" }] }, "used twice"],
+    ["unbekannte Rolle", { nodes: [{ id: "a", title: "A", role: "boss" }, { id: "b", title: "B" }] }, "role"],
+    ["zu viele Schritte", { nodes: Array.from({ length: 13 }, (_, i) => ({ id: `s${i}`, title: `S${i}` })) }, "nodes"],
+  ])("Schema ungültig: %s", (_name, extra, msg) => {
+    const r = parsePlan(JSON.stringify({ actions: [graph(extra)] }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain(msg);
+  });
+
+  it("Sicherheit: immer Vorschlag (auch Work freely und mit Erlaubt-Regel), deny blockiert, Budget nennt den Grund", () => {
+    const p = ok(JSON.stringify({ actions: [graph()] }));
+    expect(assess(p, { mode: "free" })).toMatchObject({ next: "proposal", decisions: { a1: "propose" }, proposal: ["Plan “Compare sync engines” starts 4 agents after your OK"] });
+    const allow = Permissions.from("allow based.*");
+    expect(assess(p, { mode: "free", rules: (a) => allow.ruleVerdict({ tool: "based." + a.type }) }).decisions.a1).toBe("propose");
+    const deny = Permissions.from("deny based.plan_graph");
+    expect(assess(p, { mode: "free", rules: (a) => deny.ruleVerdict({ tool: "based." + a.type }) }).decisions.a1).toBe("deny");
+    expect(assess(p, { mode: "free", perTaskEUR: 0.5 }).proposal).toContain("≈ 1.20 € is above the 0.50 € limit per task");
+    // ohne Schätzung: Standard je Schritt
+    const cheap = ok(JSON.stringify({ actions: [graph({ estimateEUR: undefined })] }));
+    expect(assess(cheap, { mode: "free", remainingEUR: 1, defaultEstimateEUR: 0.4 }).proposal).toContain("only 1.00 € left of this month's budget");
+  });
+
+  it("Ausführer: createPlan + startPlan in einem Schritt; Läufe mit Abhängigkeiten, Welle, Rolle, Agent, Auftrag", () => {
+    const s = store();
+    const agents = new AgentStore(s);
+    const writer = agents.createAgent({ name: "Writer", role: "writes" });
+    const p = ok(JSON.stringify({ summary: "Plan", actions: [graph({ nodes: [
+      { id: "a", title: "Yjs", role: "researcher" },
+      { id: "b", title: "Automerge", role: "researcher" },
+      { id: "c", title: "Comparison", agent: "writer", depends_on: ["a", "b"] },
+    ] })] }));
+    const targets = assignTargets(p);
+    expect(() => executePlan(s, { taskID: "t1", input: "x", plan: p, decisions: { a1: "propose" }, targets, confirmed: true, nowMs: 0 })).toThrow("can't start");
+    expect(agents.plans()).toHaveLength(0);
+    const before = s.revision;
+    const r = executePlan(s, { taskID: "t1", input: "Compare them", plan: p, decisions: { a1: "propose" }, targets, confirmed: true, nowMs: 0, runID: "main-run", plans: agents });
+    expect(s.revision).toBe(before + 1);
+    expect(r.result).toBe("Plan “Compare sync engines” started · 3 steps in 2 waves");
+    const plan = agents.plan(targets.a1!)!;
+    expect(plan.data).toMatchObject({ status: "started", taskID: "t1", runID: "main-run", budgetEUR: 1.2, goal: "Compare them" });
+    const runs = agents.runs();
+    expect(runs).toHaveLength(3);
+    const byNode = new Map(runs.map((x) => [x.data.planNodeID, x]));
+    expect(byNode.get("c")!.data).toMatchObject({ agentID: writer.id, wave: 2, taskID: "t1", parentID: "main-run", status: "queued" });
+    expect(byNode.get("c")!.data.dependsOn).toEqual([byNode.get("a")!.id, byNode.get("b")!.id]);
+    expect(byNode.get("a")!.data).toMatchObject({ role: "researcher", wave: 1 });
+    // idempotent: noch einmal → nichts doppelt
+    executePlan(s, { taskID: "t1", input: "x", plan: p, decisions: { a1: "propose" }, targets, confirmed: true, nowMs: 0, plans: agents });
+    expect(agents.runs()).toHaveLength(3);
+    // ⌘Z nimmt Plan und Läufe zusammen zurück
+    s.undo();
+    expect(agents.plans()).toHaveLength(0);
+    expect(agents.runs()).toHaveLength(0);
+  });
+
+  it("Runner: Eingabe → Vorschlag an der Karte → Go ahead → Plan gestartet, Karte übergeben", async () => {
+    const s = store();
+    const agents = new AgentStore(s);
+    agents.saveMain((d) => { d.permissions.mode = "free"; d.perTaskEUR = 10; });
+    const r = new TaskRunner({ backend: localBackend(agents), engine: () => new RulesPlannerEngine(), today: () => "2026-11-10" });
+    const t = await r.submit("Research Yjs, Automerge and Loro in parallel, then write a comparison");
+    await r.idle();
+    const proposed = agents.task(t.id);
+    expect(proposed.data.state).toBe("proposal");
+    const card = taskCard(proposed, agents.runs());
+    expect(card).toMatchObject({ phase: "proposal", canConfirm: true });
+    expect(card.plan[0]!.graph!.map((w) => w.steps.map((x) => x.title))).toEqual([["Yjs", "Automerge", "Loro"], ["write a comparison"], ["Review"]]);
+    expect(agents.plans()).toHaveLength(0);
+    await r.confirm(t.id);
+    expect(agents.task(t.id).data.state).toBe("done");
+    expect(agents.plans()[0]!.data).toMatchObject({ status: "started", taskID: t.id });
+    const done = taskCard(agents.task(t.id), agents.runs());
+    expect(done.phase).toBe("handedOff");
+    expect(done.runID).toBeDefined();
   });
 });

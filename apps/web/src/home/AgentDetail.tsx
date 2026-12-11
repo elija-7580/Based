@@ -8,7 +8,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { isRunFinished, toMs, type StoredChatEvent } from "@based/brain";
 import { agentDetail, runLanes } from "@based/brain/home";
+import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Icon } from "../icons.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
@@ -100,6 +102,8 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
           </span>
           <span className="task-actions">
             {r.chatID && finished ? <Button variant="secondary" label="Open transcript" onClick={() => openChat(r.chatID!)} /> : null}
+            {r.planID ? <BasedButton label="Open plan" ariaLabel="Open the plan this step belongs to" icon={<Icon name="graph" size={16} />} onClick={() => onNavigate({ name: "team", plan: r.planID! })} /> : null}
+            {r.planID && (r.status === "failed" || r.status === "cancelled") ? <BasedButton label="Retry" onClick={() => act(() => client.agents({ op: "retryRun", id: runID }))} /> : null}
             {!finished ? <Button variant="secondary" label="Stop" onClick={() => act(async () => { rt.agents.cancel(runID); await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } }); })} /> : null}
           </span>
           {error ? <p className="t-desc" role="alert" style={{ color: "var(--danger)", margin: 0 }}>{error}</p> : null}

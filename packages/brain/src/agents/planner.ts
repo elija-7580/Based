@@ -32,6 +32,8 @@ export interface PlannerContext {
   previousError?: string | undefined;
   /** Heute (YYYY-MM-DD). */
   today: string;
+  /** Eigene Agenten (für `plan_graph`, Feld `agent`). */
+  agents?: readonly { name: string; role?: string | undefined }[] | undefined;
 }
 
 export const PLANNER_SYSTEM = `You are the planner of Based's main agent. Turn the user's input into a plan made ONLY of these actions:
@@ -44,6 +46,7 @@ Rules:
 - Use projectID only from the PROJECTS list; to file into a project that is not listed, use projectName.
 - Pure questions get one "answer" action with the answer text.
 - When two targets fit equally well or something essential is missing, use "ask" with 2-3 short options.
+- Use "plan_graph" only for a bigger order with several steps where some parts are independent and can run in parallel (e.g. research three topics, then one step combines them, then a reviewer checks). Steps without depends_on run at once; a step with depends_on gets the results of those steps. Give each step a role; name an agent only from AGENTS. Never use plan_graph for a single step (use "spawn_agent") or for a simple page, task or answer.
 - Keep the input's language for titles and notes.`;
 
 export interface PlanAttempt {
@@ -58,6 +61,7 @@ export interface PlanAttempt {
 /** Die Eingabe als Prompt (strukturiert, damit auch die Regel-Engine sie lesen kann). */
 export function plannerPrompt(input: string, ctx: PlannerContext): string {
   const parts = [`TODAY: ${ctx.today}`, `PROJECTS: ${JSON.stringify(ctx.projects.map((p) => ({ id: p.id, name: p.name, ...(p.goal ? { goal: p.goal } : {}) })))}`];
+  if (ctx.agents?.length) parts.push(`AGENTS: ${JSON.stringify(ctx.agents.map((a) => ({ name: a.name, ...(a.role ? { role: a.role } : {}) })))}`);
   if (ctx.examples?.length) parts.push("CORRECTIONS (the user corrected earlier plans like this):\n" + ctx.examples.slice(0, 8).map((e) => `- "${e.input}" → ${e.correction}`).join("\n"));
   if (ctx.answers?.length) parts.push(`ANSWERS TO YOUR QUESTIONS: ${JSON.stringify(ctx.answers)}`);
   if (ctx.previousError) parts.push(`YOUR LAST REPLY WAS INVALID: ${ctx.previousError}. Reply with valid JSON only.`);
@@ -101,6 +105,22 @@ const RESEARCH = ["research", "recherchier", "find out", "investigate", "compare
 const TASK = ["todo", "to-do", "to do", "task", "aufgabe", "buy", "kaufen", "call", "anrufen", "email", "mail", "pay", "bezahl", "book ", "buchen", "send", "schick", "fix", "repar", "submit", "abgeben", "renew", "verlänger", "pick up", "abholen", "don't forget", "nicht vergessen", "must", "muss", "need to", "have to"];
 const PAGE = ["page", "seite", "note", "notiz", "write", "schreib", "draft", "entwurf", "outline", "gliederung", "list of", "liste", "ideas", "ideen", "journal", "protokoll", "minutes", "meeting notes", "recipe", "rezept", "plan for", "plan für", "checklist", "checkliste"];
 const PROJECT_WORD = ["project", "projekt"];
+const PARALLEL = ["in parallel", "parallel", "gleichzeitig", "at the same time", "side by side", "nebeneinander"];
+
+/** Teile eines größeren Auftrags („A, B and C“, „A; B“, Aufzählung): nur, wenn es mindestens zwei sind. */
+function parallelParts(input: string): string[] {
+  const lines = input.split("\n").map((l) => l.trim()).filter(Boolean);
+  const bullets = lines.filter((l) => /^([-*•]|\d+[.)])\s+/.test(l)).map((l) => l.replace(/^([-*•]|\d+[.)])\s+/, ""));
+  if (bullets.length >= 2) return bullets;
+  const first = lines[0] ?? "";
+  // „Research A, B and C in parallel, then …“: was vor „then/dann“ steht, nach dem Doppelpunkt
+  let core = first.split(/,?\s+(?:then|dann|and then|und dann|afterwards|danach)\s+/i)[0]!;
+  core = core.replace(new RegExp(`\\s*(${PARALLEL.join("|")})\\s*`, "gi"), " ").trim();
+  if (core.includes(":")) core = core.slice(core.indexOf(":") + 1);
+  else core = core.replace(/^(please|bitte)\s+/i, "").replace(/^(research|recherchier\p{L}*|compare|vergleich\p{L}*|analy[sz]e|investigate|look into|untersuch\p{L}*|build|bau\p{L}*|write|schreib\p{L}*)\s+/iu, "");
+  const parts = core.split(/\s*(?:;|,|\band\b|\bund\b|\bsowie\b)\s*/i).map((x) => x.replace(/[.!?]+$/, "").trim()).filter((x) => x.length > 1);
+  return parts.length >= 2 ? parts.slice(0, 6) : [];
+}
 
 /** Datum aus „tomorrow“, „morgen“, „friday“, „2026-11-14“ (relativ zu `today`). */
 export function dueFrom(input: string, today: string): string | undefined {
@@ -172,6 +192,16 @@ export function rulesPlan(input: string, ctx: { projects: readonly PlannerProjec
   if (has(lower, SCHEDULE) || /\b(every \d+ ?(h|hours?|m|min))|alle \d+ (stunden|minuten)/.test(lower)) {
     const t = title.replace(/^(remind me to|remind me|erinnere mich( daran)?,?( dass| an)?)\s*/i, "");
     return { summary: "Schedules a reminder", actions: [{ type: "schedule", reason: "a time or repetition is named", confidence: 0.85, title: t || title, when: whenFrom(s, ctx.today), prompt: s, ...pid }] };
+  }
+  const parts = has(lower, PARALLEL) ? parallelParts(s) : [];
+  if (parts.length >= 2) {
+    const research = has(lower, RESEARCH);
+    const nodes = parts.map((p, i) => ({ id: `s${i + 1}`, title: p.length > 80 ? p.slice(0, 79).trimEnd() + "…" : p, instructions: `${p}\n\n(Part of: ${title})`, role: research ? "researcher" as const : "implementer" as const }));
+    const ids = nodes.map((n) => n.id);
+    const then = /\b(then|dann|afterwards|danach)\b\s*(.*)$/i.exec(s.split("\n")[0]!)?.[2]?.replace(/[.!?]+$/, "").trim();
+    const merge = { id: "merge", title: then ? (then.length > 80 ? then.slice(0, 79).trimEnd() + "…" : then) : "Bring the results together", instructions: then || "Combine the results of the steps before into one answer.", role: "implementer" as const, depends_on: ids };
+    const review = { id: "review", title: "Review", instructions: "Check the combined result against the order; say what is missing.", role: "reviewer" as const, depends_on: ["merge"] };
+    return { summary: `Proposes a plan with ${nodes.length + 2} steps`, actions: [{ type: "plan_graph", reason: "several independent parts, then one step builds on them", confidence: 0.8, title, goal: s, nodes: [...nodes, merge, review], estimateEUR: 0.4 * (nodes.length + 2), ...pid }] };
   }
   if (has(lower, RESEARCH)) {
     return { summary: "Starts a research agent", actions: [{ type: "spawn_agent", reason: "research takes several steps", confidence: 0.85, title: title, instructions: s, estimateEUR: 0.4, ...pid }] };

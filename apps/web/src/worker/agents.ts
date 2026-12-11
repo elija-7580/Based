@@ -6,7 +6,7 @@ import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   addConnection, addTaskComment, taskActivity, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -45,6 +45,10 @@ export type AgentAction =
   | { op: "updateSquad"; id: string; patch: Partial<SquadInput> }
   | { op: "deleteSquad"; id: string }
   | { op: "assign"; to: Assignee; task: string; projectID?: string }
+  /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
+  | { op: "createPlan"; input: PlanInput; id?: string }
+  | { op: "startPlan" | "cancelPlan"; id: string }
+  | { op: "retryRun"; id: string }
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null } }
@@ -177,6 +181,10 @@ export class AgentHost {
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
       case "deleteSquad": return this.checked(() => s.deleteSquad(a.id));
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
+      case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
+      case "startPlan": return this.checked(() => s.startPlan(a.id));
+      case "cancelPlan": return this.checked(() => s.cancelPlan(a.id));
+      case "retryRun": return this.checked(() => s.retryRun(a.id));
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
