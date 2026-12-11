@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
-import { CalDavClient, CalDavError, caldavApiOf, caldavToolHost, type CalDavAccountInfo, type CalDavFetch } from "@based/brain/calendar";
+import { CalDavClient, CalDavError, caldavApiOf, eventsInWindow, hasGuests, isRecurring, type CalendarEvent, caldavToolHost, type CalDavAccountInfo, type CalDavFetch } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import { MailVault } from "./mail/store.js";
@@ -79,6 +79,19 @@ export class CalDavAccounts {
     return { account: this.info(row), calendars: calendars.length };
   }
 
+  /** Termine aller Kalender im Fenster, mit `ref` zum Ändern (für die Kalender-Ansicht der App). */
+  async events(fromMs: number, toMs: number, zone?: string): Promise<{ calendars: Array<{ id: string; name: string; readOnly: boolean }>; events: CalendarEvent[] }> {
+    const cals = await this.api.calendars();
+    const events: CalendarEvent[] = [];
+    for (const c of cals) {
+      for (const obj of await this.api.objects(c.url, fromMs, toMs)) {
+        const locked = c.readOnly || hasGuests(obj.ics) || isRecurring(obj.ics);
+        for (const e of eventsInWindow(obj.ics, { fromMs, toMs, ...(zone ? { zone } : {}) })) events.push({ ...e, id: `caldav:${e.id}`, calendar: c.name, ref: obj.url, ...(locked ? { locked: true } : {}) });
+      }
+    }
+    return { calendars: cals.map((c) => ({ id: c.url, name: c.name, readOnly: c.readOnly })), events: events.sort((a, b) => a.startMs - b.startMs) };
+  }
+
   remove(id: string): boolean {
     const before = this.rows.length;
     this.rows = this.rows.filter((r) => r.id !== id);
@@ -115,6 +128,13 @@ export function registerCalDavRoutes(router: Router, accounts: CalDavAccounts) {
     }
   });
   router.add("DELETE", "/calendar/v1/accounts/:id", async ({ params }) => (accounts.remove(params.id!) ? json({ ok: true }) : error("no such account", 404)));
+  router.add("GET", "/calendar/v1/events", async ({ url }) => {
+    const from = Number(url.searchParams.get("from")), to = Number(url.searchParams.get("to"));
+    const zone = url.searchParams.get("zone") ?? undefined;
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 100 * 86_400_000) return error("from and to (ms, at most 100 days)", 400);
+    if (zone && !/^[A-Za-z_+\-/0-9]{1,64}$/.test(zone)) return error("zone", 400);
+    try { return json(await accounts.events(from, to, zone)); } catch (e) { return error(e instanceof CalDavError ? e.message : "The calendar server could not be reached.", 502); }
+  });
   router.add("POST", "/calendar/v1/tool", async ({ body }) => {
     const parsed = parse(toolInput, body);
     if (!parsed.ok) return error(parsed.message, 400);

@@ -4,7 +4,7 @@
 // Startseite: die Termine aus den verbundenen Kalendern (Google, iCloud …) für heute und die nächsten Tage, unter
 // dem Überblick über Fälliges. Ohne verbundenen Kalender entfällt der Abschnitt ganz; verbunden wird unter
 // Einstellungen → Connections. Gerechnet wird in @based/brain/calendar (agenda.ts), geholt in store.ts.
-import { agenda, agendaSummary } from "@based/brain/calendar";
+import { agenda, agendaSummary, type CalendarEvent } from "@based/brain/calendar";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useNow } from "../home/hooks.js";
 import { calendarStore } from "./store.js";
@@ -13,23 +13,23 @@ import { calendarStore } from "./store.js";
 const HOME_ROWS = 6;
 
 /** `only`: Name eines Kalenders – dann stehen nur dessen Termine da (Leiste des Bereichs Calendar). */
-export function Agenda({ rows = HOME_ROWS, testID = "home-agenda", only }: { rows?: number; testID?: string; only?: string } = {}) {
+export function Agenda({ rows = HOME_ROWS, testID = "home-agenda", only, selected, onPick }: { rows?: number; testID?: string; only?: string; selected?: string | undefined; onPick?: ((e: CalendarEvent) => void) | undefined } = {}) {
   const store = calendarStore();
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const now = useNow(60_000);
   // Beim Öffnen der Startseite und danach mit der Uhr: der Speicher holt höchstens alle zehn Minuten neu.
   useEffect(() => { void store.refresh(); }, [store, now]);
   const a = useMemo(() => agenda(only === undefined ? s.events : s.events.filter((e) => e.calendar === only), now, { maxRows: rows }), [s.events, now, rows, only]);
-  if (!s.loaded || s.calendars.length === 0) return null;
+  if (!s.loaded || s.calendars.length + s.writable.length === 0) return null;
   const failed = s.calendars.filter((c) => c.error && c.fetchedAt === undefined);
-  const waiting = s.loading && s.calendars.every((c) => c.fetchedAt === undefined);
-  const several = s.calendars.length > 1;
+  const waiting = s.loading && !s.writable.length && s.calendars.every((c) => c.fetchedAt === undefined);
+  const several = s.calendars.length + s.writable.length > 1;
   return (
     <section className="home-agenda" aria-label="Calendar" data-testid={testID}>
       <div className="home-agenda-head">
         <span className="t-label">Calendar</span>
         <span className="t-meta" data-testid="agenda-summary">
-          {waiting ? "Loading your calendars…" : failed.length === s.calendars.length ? "Your calendars could not be loaded. See Settings → Connections." : agendaSummary(a, now)}
+          {waiting ? "Loading your calendars…" : s.calendars.length > 0 && failed.length === s.calendars.length && !s.writable.length ? "Your calendars could not be loaded. See Settings → Connections." : agendaSummary(a, now)}
         </span>
       </div>
       {a.days.map((d) => (
@@ -37,7 +37,9 @@ export function Agenda({ rows = HOME_ROWS, testID = "home-agenda", only }: { row
           <span className="t-meta home-agenda-daylabel">{d.label}</span>
           <ul className="home-agenda-list">
             {d.entries.map((x) => (
-              <li key={x.key} className="home-agenda-row" data-past={x.past ? "" : undefined} data-now={x.now ? "" : undefined}>
+              <li key={x.key} className="home-agenda-row" data-past={x.past ? "" : undefined} data-now={x.now ? "" : undefined}
+                data-selected={selected !== undefined && selected === x.event.id ? "" : undefined} data-testid={x.event.ref ? "agenda-editable" : undefined}
+                {...(onPick && x.event.ref ? { role: "button", tabIndex: -1, onClick: () => onPick(x.event), title: x.event.locked ? "Has guests or repeats: change it in your calendar app" : "Edit event (Enter)" } : {})}>
                 <span className="t-data home-agenda-time">{x.time}</span>
                 <span className="home-agenda-title">{x.event.title}</span>
                 {several || x.event.location ? <span className="t-meta home-agenda-where">{[x.event.location, several ? x.event.calendar : undefined].filter(Boolean).join(" · ")}</span> : null}

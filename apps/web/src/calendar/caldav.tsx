@@ -4,13 +4,14 @@
 // Kalender mit Schreibrecht (iCloud und andere CalDAV-Server) in der App. Konto und Passwort liegen beim
 // Based-Server (`/calendar/v1/accounts`, verschlüsselt); Browser dürfen CalDAV nicht direkt. Die App kennt nur die
 // Liste der Konten und gibt dem Chat die Werkzeuge `calendar_*`, die der Server ausführt.
-import { CALDAV_PRESETS, httpCalDavTools, type CalDavAccountInfo } from "@based/brain/calendar";
+import { agendaWindow, CALDAV_PRESETS, httpCalDavTools, type CalDavAccountInfo, type CalendarEvent } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import { BasedField } from "@based/ui/astryx";
 import { useState } from "react";
 import { ConnectionForm } from "../connections/builtin.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
 import { serverAccess } from "../mail/store.js";
+import { calendarStore, type CalendarState } from "./store.js";
 
 type Server = { url: string; token: string };
 interface State { server?: Server | undefined; accounts: CalDavAccountInfo[]; loaded: boolean }
@@ -41,19 +42,41 @@ class CalDavStore {
       if (!server) { this.set({ server: undefined, accounts: [], loaded: true }); return; }
       this.state = { ...this.state, server };
       try { this.set({ accounts: (await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts")).accounts, loaded: true }); } catch { this.set({ loaded: true }); }
+      await this.loadEvents();
     })();
     return this.loading;
+  }
+
+  /** Termine der nächsten Tage in die Kalender-Ansicht und auf Home legen (über calendarStore). */
+  async loadEvents(): Promise<void> {
+    if (!this.state.accounts.length) { calendarStore().setWritable([], []); return; }
+    const { fromMs, toMs } = agendaWindow(Date.now());
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    try {
+      const r = await this.call<{ calendars: CalendarState["writable"]; events: CalendarEvent[] }>("GET", `/calendar/v1/events?from=${fromMs}&to=${toMs}&zone=${encodeURIComponent(zone)}`);
+      calendarStore().setWritable([...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly)), r.events);
+    } catch { /* der alte Stand bleibt */ }
+  }
+
+  /** Ein Werkzeug des Servers ausführen (Anlegen, Ändern, Löschen aus der Ansicht); danach neu laden. */
+  async run(name: string, input: Record<string, string>): Promise<string> {
+    const r = await this.call<{ text: string; isError: boolean }>("POST", "/calendar/v1/tool", { name, input });
+    if (r.isError) throw new Error(r.text.replace(/^Calendar failed: /, ""));
+    await this.loadEvents();
+    return r.text;
   }
 
   async add(input: { name?: string; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number }> {
     const r = await this.call<{ account: CalDavAccountInfo; calendars: number }>("POST", "/calendar/v1/accounts", input);
     this.set({ accounts: [...this.state.accounts.filter((a) => a.id !== r.account.id), r.account] });
+    void this.loadEvents();
     return r;
   }
 
   async remove(id: string): Promise<void> {
     await this.call("DELETE", `/calendar/v1/accounts/${encodeURIComponent(id)}`);
     this.set({ accounts: this.state.accounts.filter((a) => a.id !== id) });
+    await this.loadEvents();
   }
 
   /** Werkzeuge für den Chat – nur mit Server und mindestens einem Konto. */
@@ -104,7 +127,7 @@ export function caldavConnectionSource(): ConnectionSource {
       actions: [{ id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password. The calendar itself does not change.", run: () => store.remove(a.id) }],
     })),
     offers: () => [
-      { id: "caldav:icloud", group: "accounts", name: "iCloud Calendar (read and write)", purpose: "Lets the AI add, move and change events in your iCloud calendars.", icon: "calendar", keywords: ["calendar", "icloud", "apple", "caldav", "write"], Form: (p) => <CalDavForm preset="icloud" {...p} /> },
+      { id: "caldav:icloud", group: "accounts", name: "iCloud, read and write", purpose: "Lets the AI add, move and change events in your iCloud calendars.", icon: "calendar", keywords: ["calendar", "icloud", "apple", "caldav", "write"], Form: (p) => <CalDavForm preset="icloud" {...p} /> },
       { id: "caldav:other", group: "accounts", name: "CalDAV calendar", purpose: "Fastmail, Nextcloud and other calendars with a CalDAV address, read and write.", icon: "calendar", keywords: ["calendar", "caldav", "fastmail", "nextcloud", "write"], Form: (p) => <CalDavForm preset="other" {...p} /> },
     ] satisfies ConnectionOffer[],
     refresh: () => void store.load(true),
