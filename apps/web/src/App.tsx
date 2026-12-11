@@ -40,7 +40,7 @@ import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell
 import type { History, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
-import { commandVisible } from "./shell/beta.js";
+import { CHANNEL, commandVisible } from "./shell/beta.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
 import { fallbackHomePage, homeStaysEmpty, homeTarget, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
@@ -59,6 +59,7 @@ const Library = lazy(() => import("./screens/Library.js").then((m) => ({ default
 const Settings = lazy(() => import("./screens/Settings.js").then((m) => ({ default: m.Settings })));
 const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
 const TasksScreen = lazy(() => import("./tasks/TasksScreen.js").then((m) => ({ default: m.TasksScreen })));
+const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
 const WelcomeTourScreen = lazy(() => import("./screens/WelcomeTour.js").then((m) => ({ default: m.WelcomeTourScreen })));
@@ -144,7 +145,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // („Welcome to Based“, sonst die erste unter Private) – keine leere Seite „Home“ mehr. Nur ein Workspace ganz ohne
   // Seiten bekommt einmal eine. Schon angelegte Home-Seiten älterer Starts bleiben, wie sie sind.
   const creatingHome = useRef(false);
-  const aiRoute = route.name === "chat" || route.name === "tasks" || route.name === "coding" || route.name === "agent" || route.name === "project";
+  const aiRoute = route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project";
   const wantsHome = route.name === "home" || (!ai && aiRoute);
   // BSD-486: ausgeblendete Ansicht (alter Tab, Lesezeichen) → Home, und die Adresse wird #home statt stehen zu bleiben.
   const hidden = hiddenRoute(route, ai);
@@ -216,6 +217,12 @@ export function App({ client, history }: { client: StoreClient; history: History
       markFreshPage(id, token);
       openPage(id);
     } else cancelFreshPage(token);
+  }, [client, openPage]);
+
+  // Aufgaben-Tracker (Elija 11.12.2026): Datenbank „Tasks“ mit Status, Priorität, Fälligkeit und Projekt, fertig eingerichtet.
+  const newTaskTracker = useCallback(async () => {
+    const id = await client.command<string | undefined>({ op: "createDatabase", title: "Tasks", template: "tasks" });
+    if (id) openPage(id);
   }, [client, openPage]);
 
   const newFromTemplate = useCallback(async (template: StarterTemplateID) => {
@@ -371,6 +378,9 @@ export function App({ client, history }: { client: StoreClient; history: History
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "voice-note", title: "Record a voice note", icon: "mic", keywords: "audio idea memo dictate record sprachnotiz", run: () => void newVoiceNote() } satisfies PaletteCommand] : []),
+    // Aufgaben-Tracker: fertige Datenbank mit Status, Priorität, Fälligkeit, Projekt (nach den festen Ziffern 1–5; nicht
+    // auf beta, dort bleibt die Liste, wie sie ist). Heißt „project tracker“, damit „tasks“ + Enter die Vorlage Tasks trifft.
+    ...(CHANNEL !== "beta" ? [{ id: "task-tracker", title: "New project tracker", icon: "database", keywords: "priorities kanban roadmap todo", run: () => void newTaskTracker() } satisfies PaletteCommand] : []),
     // BSD-436: Startvorlagen auch später (wie im Willkommensbildschirm), oben unter Private
     ...STARTER_TEMPLATES.map((t) => ({ id: "template-" + t.id, title: `${t.title} template`, icon: t.icon as IconName, keywords: "template starter", run: () => void newFromTemplate(t.id) }) satisfies PaletteCommand),
   ];
@@ -403,6 +413,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <ChatPage client={client} history={history} />;
   } else if (route.name === "tasks") {
     screen = <TasksScreen client={client} state={state} />;
+  } else if (route.name === "team") {
+    screen = <TeamScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -455,7 +467,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

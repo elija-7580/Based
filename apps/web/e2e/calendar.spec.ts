@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Kalender (Elija 11.12.2026: Google und iCloud zuerst): unter Einstellungen → Connected accounts einen Kalender über
+// seine iCalendar-Adresse verbinden, die Termine stehen auf der Startseite unter dem Überblick. Ohne Netz: der
+// Test-Haken `__based.calendarICS` liefert den Kalender. Fotos (BASED_SCREENSHOTS=1):
+// docs/design/screens/web-home-agenda-<theme>-<breite>.png und web-settings-calendars-<theme>-<breite>.png.
+
+/** Kalender mit Terminen relativ zu heute (Ortszeit des Browsers), dazu eine Anmeldeseite statt Kalender. */
+async function useCalendars(page: Page) {
+  await page.evaluate(() => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const day = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`; };
+    const ev = (uid: string, title: string, lines: string[]) => ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${title}`, ...lines, "END:VEVENT"].join("\r\n");
+    const work = ["BEGIN:VCALENDAR", "X-WR-CALNAME:Work",
+      ev("1", "Standup", [`DTSTART:${day(0)}T000500`, `DTEND:${day(0)}T001000`]),
+      ev("2", "Design review with a very long title that has to be cut off at the edge of the list instead of wrapping", [`DTSTART:${day(0)}T235000`, `DTEND:${day(0)}T235500`, "LOCATION:Room 4"]),
+      ev("3", "Offsite", [`DTSTART;VALUE=DATE:${day(1)}`, `DTEND;VALUE=DATE:${day(3)}`]),
+      ev("4", "Weekly sync", [`DTSTART:${day(-14)}T100000`, `DTEND:${day(-14)}T103000`, "RRULE:FREQ=WEEKLY"]),
+      "END:VCALENDAR"].join("\r\n");
+    const home = ["BEGIN:VCALENDAR", ev("5", "Dinner", [`DTSTART:${day(1)}T190000`, `DTEND:${day(1)}T210000`]), ev("6", "Dentist", [`DTSTART:${day(4)}T083000`, `DTEND:${day(4)}T090000`]), "END:VCALENDAR"].join("\r\n");
+    const g = globalThis as unknown as { __based: { calendarICS?: (u: string) => Promise<string>; calendarCalls?: string[] } };
+    g.__based.calendarCalls = [];
+    g.__based.calendarICS = async (u) => {
+      g.__based.calendarCalls!.push(u);
+      if (u.includes("work")) return work;
+      if (u.includes("home")) return home;
+      if (u.includes("login")) return "<html>Sign in</html>";
+      throw new Error("The calendar was not found.");
+    };
+  });
+}
+
+async function openSettings(page: Page) {
+  await page.goto("/#prefs-my-connections");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "my-connections");
+  await useCalendars(page);
+}
+
+const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
+const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Kalender verbinden, Termine auf der Startseite, entfernen (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await openSettings(page);
+    const section = page.getByTestId("settings-page");
+    await expect(section.getByText("No calendars yet")).toBeVisible();
+    const link = section.getByLabel("Calendar link");
+    const connect = section.getByRole("button", { name: "Connect calendar" });
+    await expect(connect).toBeDisabled();
+
+    // Kein Kalender, kein https: Grund am Feld, nichts gespeichert
+    await link.fill("https://calendar.test/login");
+    await connect.click();
+    await expect(section.getByText(/did not return a calendar/)).toBeVisible();
+    await link.fill("http://calendar.test/work.ics");
+    await link.press("Enter");
+    await expect(section.getByText(/must start with https/)).toBeVisible();
+    await expect(section.getByText("No calendars yet")).toBeVisible();
+
+    // webcal-Adresse (iCloud) und https (Google); der Name kommt aus dem Kalender oder vom Feld
+    await link.fill("webcal://calendar.test/work/basic.ics");
+    await connect.click();
+    await expect(page.getByTestId("calendar-message")).toHaveText("Connected Work. Its events show on Home.");
+    await expect(link).toHaveValue("");
+    await link.fill("https://calendar.test/home.ics");
+    await section.getByLabel("Name").fill("Private");
+    await connect.click();
+    await expect(page.getByTestId("calendar-message")).toHaveText("Connected Private. Its events show on Home.");
+    await expect(section.getByText(/calendar\.test · \d+ events? in the next 7 days · updated/)).toHaveCount(2);
+    // Die Adresse selbst steht nirgends mehr
+    await expect(section.getByText("basic.ics")).toHaveCount(0);
+    expect(await page.evaluate(() => (globalThis as unknown as { __based: { calendarCalls: string[] } }).__based.calendarCalls[1])).toBe("https://calendar.test/work/basic.ics");
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      expect(await noSideScroll(page)).toBe(true);
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+        await page.mouse.move(0, 0);
+        await page.screenshot({ path: `../../docs/design/screens/web-settings-calendars-${theme}-${size.width}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+
+    // Startseite: Termine je Tag unter „New page …“, vor dem Zeitraum-Umschalter
+    await page.goto("/#home");
+    const agenda = page.getByTestId("home-agenda");
+    await expect(agenda).toBeVisible();
+    const days = agenda.getByTestId("agenda-day");
+    await expect(days.first()).toContainText("Today");
+    await expect(days.first()).toContainText("Standup");
+    await expect(days.first()).toContainText("00:05 – 00:10");
+    await expect(days.first()).toContainText("Room 4 · Work");
+    await expect(days.nth(1)).toContainText("Tomorrow");
+    await expect(days.nth(1)).toContainText("All day");
+    await expect(days.nth(1)).toContainText("Offsite");
+    await expect(agenda.getByTestId("agenda-summary")).toHaveText(/left today|Nothing else today/);
+    // höchstens sechs Zeilen, der Rest als Zahl
+    await expect(agenda.locator(".home-agenda-row")).toHaveCount(6);
+    await expect(agenda.getByTestId("agenda-more")).toHaveText(/^\+ \d+ more this week$/);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      expect(await noSideScroll(page)).toBe(true);
+      const a = (await agenda.boundingBox())!;
+      const notes = (await page.getByTestId("home-notes").boundingBox())!;
+      const head = (await page.locator(".home-head").boundingBox())!;
+      expect(notes.y + notes.height).toBeLessThanOrEqual(a.y + 1);
+      expect(a.y + a.height).toBeLessThanOrEqual(head.y + 1);
+      // lange Titel werden gekürzt, keine Zeile ragt aus der Fläche
+      for (const box of await agenda.locator(".home-agenda-row").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { right: r.right, height: r.height }; }))) {
+        expect(box.right).toBeLessThanOrEqual(a.x + a.width + 1);
+        expect(box.height).toBeLessThan(40);
+      }
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+        await page.mouse.move(0, 0);
+        await page.screenshot({ path: `../../docs/design/screens/web-home-agenda-${theme}-${size.width}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+
+    // Neuladen: die Kalender sind noch verbunden (verschlüsselt in diesem Browser); entfernen nimmt die Termine weg
+    await openSettings(page);
+    if (browserName !== "webkit") { // WebKit behält seine Ablage nur in einem dauerhaften Profil (siehe home.spec.ts)
+      await page.reload();
+      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      await useCalendars(page);
+    }
+    await expect(section.getByText("Work", { exact: true })).toBeVisible();
+    await expect(section.getByText("Private", { exact: true })).toBeVisible();
+    await section.getByRole("button", { name: "Update now" }).click();
+    await expect(section.getByText(/events? in the next 7 days · updated/)).toHaveCount(2);
+    await section.getByRole("button", { name: "Remove Work" }).click();
+    await section.getByRole("button", { name: "Remove Private" }).click();
+    await expect(section.getByText("No calendars yet")).toBeVisible();
+    await page.goto("/#home");
+    await expect(page.getByTestId("home")).toBeVisible();
+    await expect(page.getByTestId("home-agenda")).toHaveCount(0);
+  });
+}

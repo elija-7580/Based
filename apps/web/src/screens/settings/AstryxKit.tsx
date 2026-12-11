@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedButton, BasedChip, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 
@@ -18,6 +18,8 @@ export function AstryxKit() {
   const [chip, setChip] = useState(true);
   const [view, setView] = useState("pages");
   const [type, setType] = useState("all");
+  const [notes, setNotes] = useState("Cite every source.");
+  const [member, setMember] = useState(true);
   const [sheet, setSheet] = useState(false);
   const [toast, setToast] = useState(false);
   return (
@@ -51,6 +53,9 @@ export function AstryxKit() {
             <BasedField label="Page name" value={name} onChange={setName} hint="Shown in the sidebar" />
             <BasedField label="Server URL" type="url" value={url} onChange={setURL} error={/^https?:\/\//.test(url) ? "" : "The address must start with https://"} />
             <BasedField label="Token" type="password" value="secret" onChange={() => undefined} disabled />
+            <BasedTextArea label="Instructions" value={notes} onChange={setNotes} rows={3} hint="How this agent should work" />
+            <BasedCheck label="Researcher" description="finds and checks sources" checked={member} onChange={setMember} />
+            <BasedCheck label="Writer" checked={false} onChange={() => undefined} disabled />
           </VStack>
         </Card>
       </VStack>

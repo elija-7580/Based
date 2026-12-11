@@ -202,6 +202,61 @@ export function createDatabase(store: WorkspaceStore, opts: { parent: string; ti
   }, { undoable: opts.undoable ?? true });
 }
 
+/** Prioritäten des Aufgaben-Trackers, wichtigste zuerst (Reihenfolge der Optionen = Sortierung). */
+export const TASK_PRIORITIES: readonly { name: string; color: string }[] = [
+  { name: "Urgent", color: "red" }, { name: "High", color: "orange" }, { name: "Medium", color: "yellow" }, { name: "Low", color: "gray" },
+];
+
+export interface CreatedTaskTracker extends CreatedDatabase {
+  /** Property-IDs, damit Aufrufer Zeilen füllen können. */
+  properties: { status: string; priority: string; due: string; project: string; assignee: string };
+  /** Alle Ansichten in ihrer Reihenfolge: Board, All tasks, By project, Calendar. */
+  viewIDs: string[];
+}
+
+/**
+ * Aufgaben-Tracker (Elija 11.12.2026: Tasks mit Prioritäten, nach Projekten unterteilt): eine gewöhnliche Datenbank
+ * mit Status, Priority, Due, Project und Assignee und vier Ansichten – Board nach Status, Tabelle nach Priorität,
+ * Board nach Projekt, Kalender nach Fälligkeit. Nur vorhandene Record-Formen; alles lässt sich danach frei ändern.
+ */
+export function createTaskTracker(store: WorkspaceStore, opts: { parent: string; title?: RichText; position?: InsertPosition; undoable?: boolean }): CreatedTaskTracker {
+  return store.transact("New task tracker", (tx) => {
+    const t = store.now();
+    const blockID = newID();
+    const status = makeProperty("Status", "status");
+    const priority = makeProperty("Priority", "select");
+    priority.options = TASK_PRIORITIES.map((o) => ({ id: newID(), name: o.name, color: o.color }));
+    const due = newProperty("Due", "date");
+    const project = makeProperty("Project", "select");
+    const assignee = newProperty("Assignee", "text");
+    const db: Database = {
+      id: newID(), blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
+      properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, priority, due, project, assignee],
+    };
+    tx.put({ kind: "database", data: db });
+    const keys = keysBetween(4, undefined, undefined);
+    const byPriority = [{ propertyID: priority.id, ascending: true }, { propertyID: due.id, ascending: true }];
+    const board = newView(store, db.id, blockID, "Board", "board", keys[0]!);
+    // Jede Aufgabe hat einen Status: die leere Spalte bleibt zu (wie in der Startvorlage „Tasks“).
+    board.groupBy = { propertyID: status.id, hiddenGroups: [""] };
+    board.sorts = byPriority;
+    const all = newView(store, db.id, blockID, "All tasks", "table", keys[1]!);
+    all.sorts = byPriority;
+    const projects = newView(store, db.id, blockID, "By project", "board", keys[2]!);
+    projects.groupBy = { propertyID: project.id };
+    projects.sorts = byPriority;
+    const calendar = newView(store, db.id, blockID, "Calendar", "calendar", keys[3]!);
+    calendar.datePropertyID = due.id;
+    const views = [board, all, projects, calendar];
+    for (const v of views) tx.put({ kind: "view", data: v });
+    const block = newBlock(store, { type: "databasePage", parent: opts.parent, sk: sortKeyIn(store, opts.parent, opts.position) });
+    block.id = blockID;
+    block.props = { databaseID: db.id, viewIDs: views.map((v) => v.id) };
+    tx.put({ kind: "block", data: block });
+    return { blockID, databaseID: db.id, viewID: board.id, viewIDs: views.map((v) => v.id), properties: { status: status.id, priority: priority.id, due: due.id, project: project.id, assignee: assignee.id } };
+  }, { undoable: opts.undoable ?? true });
+}
+
 /** „Linked view of database“: ein Block, der eine bestehende Datenbank mit eigenen Ansichten zeigt. */
 export function createLinkedView(store: WorkspaceStore, databaseID: string, parent: string, type = "table", opts: { blockID?: string; position?: InsertPosition; undoable?: boolean } = {}): { blockID: string; viewID: string } | undefined {
   if (!store.databases.has(databaseID)) return undefined;

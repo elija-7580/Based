@@ -1,0 +1,32 @@
+/* Bereich „Team“ (Elija 11.12.2026): Listen der Agenten und Squads, darunter die letzten Aufgaben. Nur Tokens. */
+.team-bar { display: flex; align-items: center; gap: var(--space-2); }
+.team-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.team-text { display: flex; flex-direction: column; min-width: 0; }
+.team-text strong, .team-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-open { flex: none; white-space: nowrap; user-select: none; }
+.team-work { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
+.team-work h2 { margin: 0; }
+.team-members { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.team-members legend { padding: 0; margin-bottom: var(--space-1); user-select: none; }
+/* Routines und Analytics: dieselben Listen; Kennzahlen als Kacheln, Läufe je Tag als Balken, Tabellen ohne Linienraster. */
+.team-routines, .team-stats { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.team-routines h2, .team-stats h2 { margin: var(--space-2) 0 0; }
+.team-routines p, .team-stats p { margin: 0; }
+.team-routines .row[data-off] strong { color: var(--muted); }
+.team-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--space-2); margin: 0; }
+.team-tile { display: flex; flex-direction: column; gap: var(--space-half); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); min-width: 0; }
+.team-tile dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-chart { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); user-select: none; }
+.team-chart-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.team-chart-day .t-meta { min-height: var(--type-meta-leading); white-space: nowrap; }
+.team-chart-track { display: flex; align-items: flex-end; width: 100%; max-width: var(--space-6); height: calc(var(--space-6) * 3); border-radius: var(--radius-xs); background: var(--surface-raised); overflow: hidden; }
+.team-chart-bar { display: block; width: 100%; background: var(--muted); border-radius: var(--radius-xs); }
+.team-chart-day[data-today] .team-chart-bar { background: var(--ink); }
+.team-chart-day[data-today] .t-meta { color: var(--ink); }
+.team-stats-table { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; overflow-x: auto; }
+.team-table { width: 100%; border-collapse: collapse; }
+.team-table th, .team-table td { padding: var(--space-2) var(--space-3); text-align: right; white-space: nowrap; font-weight: inherit; }
+.team-table th:first-child { text-align: left; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+.team-table thead th { color: var(--muted); font-size: var(--type-meta-size); }
+.team-table tbody tr:nth-child(odd) { background: var(--surface-raised); }
+.team-table tbody th { color: var(--ink); }

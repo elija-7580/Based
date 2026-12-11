@@ -191,8 +191,11 @@ Not ported from the Swift server: the resources `brain://about` and
 | `inbox` | Runs that wait for the user |
 | `resolve_inbox` | Allow or deny the tool call a run asked for; only with the rule `allow based.resolve_inbox`. Never for requests like `delete_forever` |
 | `ask_main_agent` | Hand a task to the main agent; it appears on Home and its run shows up in `list_runs` |
+| `list_team` | Agents (name, role) and squads (lead, members) |
+| `assign_task` | Give a task to an agent or a squad; it becomes a queued run that Based works on. A squad's lead hands out the parts |
+| `delegate_task` | For a squad's lead during its run: hand one part to a member (`parent_run` links it to the lead's run) |
 
-The app's own chat gets the groups pages, blocks, boards, files and databases from the same layer; memories, skills,
+The app's own chat gets the groups pages, blocks, boards, files, databases and team from the same layer; memories, skills,
 runs and approvals it handles through its own hosts (`WorkspaceToolsOptions.groups`).
 
 ## Permission rules

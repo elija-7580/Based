@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Startseite: die Termine aus den verbundenen Kalendern (Google, iCloud …) für heute und die nächsten Tage, unter
+// dem Überblick über Fälliges. Ohne verbundenen Kalender entfällt der Abschnitt ganz; verbunden wird unter
+// Einstellungen → Connected accounts. Gerechnet wird in @based/brain/calendar (agenda.ts), geholt in store.ts.
+import { agenda, agendaSummary } from "@based/brain/calendar";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useNow } from "../home/hooks.js";
+import { calendarStore } from "./store.js";
+
+/** So viele Zeilen zeigt die Startseite (der Rest steht als „+ n more“ darunter). */
+const HOME_ROWS = 6;
+
+export function Agenda() {
+  const store = calendarStore();
+  const s = useSyncExternalStore(store.subscribe, store.getState);
+  const now = useNow(60_000);
+  // Beim Öffnen der Startseite und danach mit der Uhr: der Speicher holt höchstens alle zehn Minuten neu.
+  useEffect(() => { void store.refresh(); }, [store, now]);
+  const a = useMemo(() => agenda(s.events, now, { maxRows: HOME_ROWS }), [s.events, now]);
+  if (!s.loaded || s.calendars.length === 0) return null;
+  const failed = s.calendars.filter((c) => c.error && c.fetchedAt === undefined);
+  const waiting = s.loading && s.calendars.every((c) => c.fetchedAt === undefined);
+  const several = s.calendars.length > 1;
+  return (
+    <section className="home-agenda" aria-label="Calendar" data-testid="home-agenda">
+      <div className="home-agenda-head">
+        <span className="t-label">Calendar</span>
+        <span className="t-meta" data-testid="agenda-summary">
+          {waiting ? "Loading your calendars…" : failed.length === s.calendars.length ? "Your calendars could not be loaded. See Settings → Connected accounts." : agendaSummary(a, now)}
+        </span>
+      </div>
+      {a.days.map((d) => (
+        <div key={d.startMs} className="home-agenda-day" data-testid="agenda-day">
+          <span className="t-meta home-agenda-daylabel">{d.label}</span>
+          <ul className="home-agenda-list">
+            {d.entries.map((x) => (
+              <li key={x.key} className="home-agenda-row" data-past={x.past ? "" : undefined} data-now={x.now ? "" : undefined}>
+                <span className="t-data home-agenda-time">{x.time}</span>
+                <span className="home-agenda-title">{x.event.title}</span>
+                {several || x.event.location ? <span className="t-meta home-agenda-where">{[x.event.location, several ? x.event.calendar : undefined].filter(Boolean).join(" · ")}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {a.hidden ? <span className="t-meta" data-testid="agenda-more">+ {a.hidden} more this week</span> : null}
+    </section>
+  );
+}

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MemoryPersistence, QueryEngine, WorkspaceStore, addDashboardWidget, addOption, addProperty, addRow, addView, calculationOptions,
-  calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, dashboardInsert,
+  calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert,
   dashboardMove, dashboardRemove, dashboardSetWidth, databaseDependencies, deleteOption, deleteProperty, deleteView, duplicateProperty,
   duplicateRow, duplicateView, evenWidths, filledCellCount, formatNumber, makeRelationTwoWay, movePropertyInView, moveRowToGroup, moveView,
   pv, removeDashboardWidget, renameProperty, renamingFormulaReferences, renamingRelatedReferences, setCalculation, setColumnWidth, setColumnWidths,
@@ -59,6 +59,30 @@ describe("Datenbank anlegen", () => {
     expect(s.blocks.get(c.blockID)!.props!.viewIDs).toEqual([c.viewID]);
     expect(s.children("d:" + c.databaseID)).toHaveLength(3);
     s.undo();
+    expect(s.databases.has(c.databaseID)).toBe(false);
+  });
+
+  it("createTaskTracker: Status, Priorität, Fälligkeit, Projekt; vier Ansichten; ein Undo-Schritt", () => {
+    const s = fixture();
+    const c = createTaskTracker(s, { parent: "w" });
+    const db = s.databases.get(c.databaseID)!;
+    expect(db.title).toBe("Tasks");
+    expect(db.properties.map((p) => [p.name, p.type])).toEqual([["Name", "title"], ["Status", "status"], ["Priority", "select"], ["Due", "date"], ["Project", "select"], ["Assignee", "text"]]);
+    expect(db.properties[2]!.options!.map((o) => o.name)).toEqual(["Urgent", "High", "Medium", "Low"]);
+    const views = c.viewIDs.map((id) => s.views.get(id)!);
+    expect(views.map((v) => [v.name, v.type])).toEqual([["Board", "board"], ["All tasks", "table"], ["By project", "board"], ["Calendar", "calendar"]]);
+    expect(viewsForBlock(s, c.blockID).map((v) => v.id)).toEqual(c.viewIDs);
+    expect(views[0]!.groupBy!.propertyID).toBe(c.properties.status);
+    expect(views[1]!.sorts).toEqual([{ propertyID: c.properties.priority, ascending: true }, { propertyID: c.properties.due, ascending: true }]);
+    expect(views[2]!.groupBy!.propertyID).toBe(c.properties.project);
+    expect(views[3]!.datePropertyID).toBe(c.properties.due);
+    // Zeilen sortieren nach Priorität in der Reihenfolge der Optionen (Urgent zuerst), nicht nach dem Alphabet
+    const [urgent, , , low] = db.properties[2]!.options!;
+    const a = addRow(s, c.databaseID)!, b = addRow(s, c.databaseID)!;
+    setValue(s, a, c.properties.priority, pv("select", low!.id));
+    setValue(s, b, c.properties.priority, pv("select", urgent!.id));
+    expect(new QueryEngine(s).run(views[1]!).rows.map((r) => r.id)).toEqual([b, a]);
+    for (let i = 0; i < 5; i++) s.undo();
     expect(s.databases.has(c.databaseID)).toBe(false);
   });
 });

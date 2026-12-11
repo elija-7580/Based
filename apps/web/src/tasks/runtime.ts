@@ -9,6 +9,7 @@ import {
 } from "@based/brain";
 import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
+import { calendarStore } from "../calendar/store.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import type { ToolCatalog } from "../worker/chat.js";
 
@@ -166,7 +167,10 @@ export class TasksRuntime {
     // BSD-250: Projekt-Scope des Laufs gilt zusätzlich (nur Connections, die Agent und Projekt erlauben).
     const agent: AgentData = main ?? { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" } };
     const extra = mcp.tools(req.project ? { agent, project: req.project } : { agent });
-    const tools = extra ? combineToolHosts(base, extra) : base;
+    // Kalender (calendar/store.ts): Agenten lesen die Termine mit `calendar_events`, sobald einer verbunden ist.
+    await calendarStore().load();
+    const calendar = calendarStore().tools();
+    const tools = combineToolHosts(...[base, extra, calendar].filter((h) => h !== undefined));
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
     return this.modelEngine(ref, { tools, policy: req.policy });
@@ -196,6 +200,10 @@ export class TasksRuntime {
       /** Skript für Unteragenten (ein Turn). */
       useAgentScript: (script: ScriptStep[], delayMs = 0) => {
         this.agentOverride = (req) => new ScriptedEngine({ script, tools: this.toolHost(), policy: req.policy, delayMs });
+      },
+      /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
+      useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {
+        this.agentOverride = (req) => new ScriptedEngine({ script: (r) => (r.system?.includes("You lead the squad") ? lead : member), tools: this.toolHost(), policy: req.policy, delayMs });
       },
       useModel: () => {
         this.plannerOverride = undefined;

@@ -196,13 +196,13 @@ describe("WorkspaceTools – Seiten", () => {
     const { tools } = setup();
     const write = tools.specs.map((s) => s.name).filter((n) => tools.isWrite(n));
     expect([...write].sort()).toEqual([
-      "add_log", "add_row", "add_rows", "append_markdown", "ask_main_agent", "create_database", "create_page", "create_project", "create_schedule", "create_teamspace", "create_view", "delete_forever", "delete_teamspace", "delete_view",
+      "add_log", "add_row", "add_rows", "append_markdown", "ask_main_agent", "assign_task", "create_database", "create_page", "create_project", "create_schedule", "create_teamspace", "create_view", "delete_forever", "delete_teamspace", "delete_view",
       "draw_board", "duplicate_page", "edit_blocks", "empty_trash", "find_replace", "move_page", "remember", "replace_page_content", "resolve_inbox", "restore_page", "save_skill", "set_favorite", "trash_page", "undo_last",
       "update_database", "update_meeting", "update_page", "update_project", "update_project_status", "update_row", "update_rows", "update_schedule", "update_teamspace", "update_view", "update_workspace",
     ]);
     expect(tools.specs.map((s) => s.name).filter((n) => !tools.isWrite(n)).sort()).toEqual([
-      "about_me", "backlinks", "based_guide", "database_schema", "due", "get_project", "get_run", "get_workspace", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages",
-      "list_projects", "list_runs", "list_schedules", "list_skills", "list_trash", "list_views", "load_skill", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_skill_file", "recall", "related", "search",
+      "about_me", "backlinks", "based_guide", "database_schema", "delegate_task", "due", "get_project", "get_run", "get_workspace", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages",
+      "list_projects", "list_runs", "list_schedules", "list_skills", "list_team", "list_trash", "list_views", "load_skill", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_skill_file", "recall", "related", "search",
     ]);
     // was etwas verwerfen kann, ist als solches markiert
     expect(tools.specs.map((s) => s.name).filter((n) => tools.isDestructive(n)).sort()).toEqual(["delete_forever", "delete_teamspace", "delete_view", "empty_trash", "replace_page_content", "trash_page", "update_database", "update_schedule"]);

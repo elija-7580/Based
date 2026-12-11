@@ -76,7 +76,7 @@ export type AssetGetResult =
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
-  | { op: "createDatabase"; parent?: string; title?: string }
+  | { op: "createDatabase"; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt und vier Ansichten. */ template?: "tasks" }
   /** BSD-256: neue Seite „Meeting …“ mit einem Meeting-Block darin (⌘N → Meeting notes). */
   | { op: "createMeetingPage" }
   /**

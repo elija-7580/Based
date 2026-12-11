@@ -225,3 +225,18 @@
 .home-brief-day[data-today] .t-meta { color: var(--ink); }
 /* Schmal (900 × 600 mit Seitenleiste): die Grafik rückt unter die Auswahlen statt sie zu quetschen. */
 @container home (max-width: 36rem) { .home-brief { flex-direction: column; align-items: flex-start; gap: var(--space-2); } }
+
+/* Kalender auf der Startseite (calendar/Agenda.tsx): Termine je Tag, dieselbe ruhige Fläche wie der Überblick. */
+.home-agenda { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); }
+.home-agenda-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); user-select: none; }
+.home-agenda-day { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--space-3); align-items: baseline; }
+.home-agenda-daylabel { user-select: none; }
+.home-agenda-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.home-agenda-row { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
+.home-agenda-time { flex: none; min-width: 7rem; }
+.home-agenda-title { color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-agenda-where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-agenda-row[data-past] .home-agenda-title { color: var(--muted); }
+.home-agenda-row[data-now] .home-agenda-time { color: var(--ink); }
+/* Schmal: der Tag steht über seinen Terminen statt daneben. */
+@container home (max-width: 36rem) { .home-agenda-day { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } }

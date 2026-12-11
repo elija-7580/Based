@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Kalender-Abos dieses Geräts (Elija 11.12.2026: Google und iCloud zuerst). Jedes Abo ist eine geheime
+// iCalendar-Adresse; sie liegt verschlüsselt in diesem Browser (secrets.ts), nie im Workspace und nie im Sync.
+// Geholt wird in der Mac-App direkt (Tauri-HTTP, kein CORS), im Browser über den eigenen Server
+// (POST /local/calendar/fetch). Termine bleiben nur im Speicher, nichts davon wird gespeichert.
+import { agendaWindow, calendarName, calendarToolHost, eventsInWindow, looksLikeICS, normalizeCalendarURL, type CalendarEvent } from "@based/brain/calendar";
+import type { ToolHost } from "@based/brain";
+import { isTauri } from "../desktop.js";
+import { localServer } from "../desktop/localServer.js";
+import { secretVault, syncConfig } from "../shell/storage.js";
+
+export interface CalendarLink { id: string; name: string; url: string }
+export interface CalendarInfo {
+  id: string;
+  name: string;
+  /** Wo der Kalender liegt („calendar.google.com“) – die Adresse selbst bleibt geheim. */
+  host: string;
+  /** Zuletzt geholt (ms) oder der Grund, warum nicht. */
+  fetchedAt?: number;
+  error?: string;
+  events?: number;
+}
+export interface CalendarState {
+  /** Die Abos sind aus der Ablage gelesen. */
+  loaded: boolean;
+  loading: boolean;
+  calendars: CalendarInfo[];
+  /** Termine aller Abos im Fenster der Startseite, nach Beginn. */
+  events: CalendarEvent[];
+}
+
+const SECRET = "calendars";
+/** So lange gilt ein geholter Stand, bevor die Startseite neu holt. */
+export const CALENDAR_MAX_AGE_MS = 10 * 60_000;
+export const CALENDAR_RETRY_MS = 60_000;
+export const CALENDAR_MAX = 12;
+
+type Fetcher = (url: string) => Promise<string>;
+type TestHook = { __based?: { calendarICS?: Fetcher } };
+
+async function serverAccess(): Promise<{ url: string; token: string } | undefined> {
+  const local = await localServer().syncConfig().catch(() => undefined);
+  return local ?? syncConfig.get();
+}
+
+/** Holer für .ics-Adressen oder der Grund, warum es hier nicht geht. */
+export async function fetchICS(url: string, g: TestHook = globalThis as TestHook): Promise<string> {
+  const hook = g.__based?.calendarICS;
+  if (typeof hook === "function") return hook(url);
+  if (isTauri()) {
+    const http = await import("@tauri-apps/plugin-http");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20_000);
+    try {
+      const res = await http.fetch(url, { method: "GET", headers: { Accept: "text/calendar, text/plain;q=0.8, */*;q=0.5" }, signal: ctrl.signal });
+      if (!res.ok) throw new Error(res.status === 404 || res.status === 403 ? "The calendar was not found. Check that the link is the secret iCal address." : `The calendar could not be loaded (HTTP ${res.status}).`);
+      return await res.text();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const server = await serverAccess();
+  if (!server?.url) throw new Error("Calendars load in the Mac app, or in the browser once a Based server is connected (Settings → Sync & server).");
+  const res = await fetch(`${server.url.replace(/\/+$/, "")}/local/calendar/fetch`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(res.status === 404 ? "Your Based server is too old to load calendars. Update it and try again." : `The calendar could not be loaded: ${body.error ?? `HTTP ${res.status}`}.`);
+  }
+  return res.text();
+}
+
+const hostOf = (url: string) => { try { return new URL(url).hostname; } catch { return ""; } };
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export class CalendarStore {
+  private links: CalendarLink[] = [];
+  private state: CalendarState = { loaded: false, loading: false, calendars: [], events: [] };
+  private listeners = new Set<() => void>();
+  private byCalendar = new Map<string, CalendarEvent[]>();
+  /** Zuletzt geholter Text je Abo (nur im Speicher): für Fenster außerhalb der Startseite (Werkzeug der Agenten). */
+  private texts = new Map<string, string>();
+  private status = new Map<string, { fetchedAt?: number; error?: string; events?: number }>();
+  private loadOnce: Promise<void> | undefined;
+  private running: Promise<void> | undefined;
+  private lastRefresh = 0;
+
+  constructor(private readonly opts: { vault?: { getSecret(name: string): Promise<string | undefined>; setSecret(name: string, value: string | undefined): Promise<void> }; fetch?: Fetcher; now?: () => number } = {}) {}
+
+  private vault() { return this.opts.vault ?? secretVault(); }
+  private now() { return this.opts.now?.() ?? Date.now(); }
+  private fetchICS(url: string) { return (this.opts.fetch ?? fetchICS)(url); }
+
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  getState = (): CalendarState => this.state;
+
+  private publish(patch: Partial<CalendarState> = {}) {
+    const calendars = this.links.map((l) => ({ id: l.id, name: l.name, host: hostOf(l.url), ...this.status.get(l.id) }));
+    const events = this.links.flatMap((l) => this.byCalendar.get(l.id) ?? []).sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+    this.state = { ...this.state, ...patch, calendars, events };
+    for (const fn of this.listeners) fn();
+  }
+
+  /** Abos aus der verschlüsselten Ablage lesen (einmal). */
+  load(): Promise<void> {
+    return (this.loadOnce ??= (async () => {
+      try {
+        const raw = await this.vault().getSecret(SECRET);
+        const list = raw ? (JSON.parse(raw) as unknown) : [];
+        if (Array.isArray(list)) this.links = list.filter((l): l is CalendarLink => typeof l?.id === "string" && typeof l?.name === "string" && typeof l?.url === "string").slice(0, CALENDAR_MAX);
+      } catch {
+        this.links = []; // Ablage nicht lesbar: wie ohne Abos
+      }
+      this.publish({ loaded: true });
+    })());
+  }
+
+  private async save() { await this.vault().setSecret(SECRET, this.links.length ? JSON.stringify(this.links) : undefined); }
+
+  private read(link: CalendarLink, text: string, window = agendaWindow(this.now())): CalendarEvent[] {
+    this.texts.set(link.id, text);
+    return eventsInWindow(text, window).map((e) => ({ ...e, id: `${link.id}:${e.id}`, calendar: link.name }));
+  }
+
+  /** Termine aller Abos in einem beliebigen Fenster (holt vorher neu, wenn der Stand alt ist). */
+  async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
+    await this.refresh();
+    return this.links.flatMap((l) => {
+      const text = this.texts.get(l.id);
+      return text ? eventsInWindow(text, { fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name })) : [];
+    }).sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+  }
+
+  /** Werkzeug `calendar_events` für Chat und Agenten – nur, wenn ein Kalender verbunden ist. */
+  tools(): ToolHost | undefined {
+    if (!this.links.length) return undefined;
+    return calendarToolHost({ calendars: async () => { await this.load(); return this.links.map((l) => l.name); }, events: (from, to) => this.eventsBetween(from, to) }, () => this.now());
+  }
+
+  /** Abo anlegen: die Adresse wird einmal geholt und geprüft, erst dann gespeichert. */
+  async add(input: { name?: string; url: string }): Promise<CalendarInfo> {
+    await this.load();
+    const norm = normalizeCalendarURL(input.url);
+    if ("problem" in norm) throw new Error(norm.problem);
+    if (this.links.length >= CALENDAR_MAX) throw new Error(`You can connect up to ${CALENDAR_MAX} calendars.`);
+    if (this.links.some((l) => l.url === norm.url)) throw new Error("That calendar is already connected.");
+    const text = await this.fetchICS(norm.url);
+    if (!looksLikeICS(text)) throw new Error("That link did not return a calendar. In Google Calendar use “Secret address in iCal format”, in iCloud the public calendar link.");
+    const name = (input.name?.trim() || calendarName(text) || hostOf(norm.url) || "Calendar").slice(0, 80);
+    const link: CalendarLink = { id: crypto.randomUUID(), name, url: norm.url };
+    this.links = [...this.links, link];
+    await this.save();
+    const events = this.read(link, text);
+    this.byCalendar.set(link.id, events);
+    this.status.set(link.id, { fetchedAt: this.now(), events: events.length });
+    this.publish();
+    return this.state.calendars.find((c) => c.id === link.id)!;
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.load();
+    this.links = this.links.filter((l) => l.id !== id);
+    this.byCalendar.delete(id);
+    this.texts.delete(id);
+    this.status.delete(id);
+    await this.save();
+    this.publish();
+  }
+
+  /** Alle Abos neu holen. Ohne `force` nur, wenn der Stand älter als zehn Minuten ist. */
+  refresh(force = false): Promise<void> {
+    if (this.running) return this.running;
+    this.running = (async () => {
+      await this.load();
+      if (!this.links.length) return;
+      if (!force && this.now() - this.lastRefresh < CALENDAR_MAX_AGE_MS) return;
+      this.lastRefresh = this.now();
+      this.publish({ loading: true });
+      let failed = false;
+      await Promise.all(this.links.map(async (link) => {
+        try {
+          const text = await this.fetchICS(link.url);
+          if (!looksLikeICS(text)) throw new Error("The link no longer returns a calendar.");
+          const events = this.read(link, text);
+          this.byCalendar.set(link.id, events);
+          this.status.set(link.id, { fetchedAt: this.now(), events: events.length });
+        } catch (e) {
+          // Der letzte gute Stand bleibt stehen; der Grund steht in den Einstellungen.
+          this.status.set(link.id, { ...this.status.get(link.id), error: message(e) });
+          failed = true;
+        }
+      }));
+      // Nach einem Fehler (offline, Server noch nicht bereit) schon nach einer Minute wieder versuchen.
+      if (failed) this.lastRefresh = this.now() - CALENDAR_MAX_AGE_MS + CALENDAR_RETRY_MS;
+      this.publish({ loading: false });
+    })().finally(() => { this.running = undefined; });
+    return this.running;
+  }
+}
+
+let shared: CalendarStore | undefined;
+export const calendarStore = (): CalendarStore => (shared ??= new CalendarStore());

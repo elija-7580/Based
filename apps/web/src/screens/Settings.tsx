@@ -23,6 +23,7 @@ import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
 import "../brain/BrainSettings.js";
 import "../chat/ConnectionsSection.js";
+import "../calendar/CalendarsSection.js";
 import "../desktop/LocalServerSection.js";
 import "../desktop/AIAppsSection.js";
 import "../desktop/AIRequestsSection.js";

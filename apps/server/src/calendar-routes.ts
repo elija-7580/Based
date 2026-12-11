@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Kalender-Abos für die Startseite: Der Browser darf fremde .ics-Adressen nicht selbst lesen (CORS), also holt der
+// eigene Server sie. Nur der Besitzer, nur https, nie ins eigene Netz (`fetchRemote`: Weiterleitungen einzeln
+// geprüft, Größe und Zeit begrenzt). Der Server merkt sich weder Adresse noch Inhalt und schreibt die Adresse nicht
+// ins Protokoll – sie ist bei Google und iCloud das Geheimnis.
+import type { LookupFunction } from "node:net";
+import { fetchRemote, UploadError } from "./board-files.js";
+import { error, type Router } from "./router.js";
+
+/** Größter Kalender (8 MiB: mehrere Jahre mit vielen Terminen). */
+export const CALENDAR_MAX_BYTES = 8 << 20;
+
+export function registerCalendarRoutes(router: Router, opts: { lookup?: LookupFunction; allowHttp?: boolean } = {}) {
+  router.add("POST", "/local/calendar/fetch", async ({ body }) => {
+    let url: unknown;
+    try { ({ url } = JSON.parse(body.toString("utf8")) as { url?: unknown }); } catch { return error("JSON body {url}", 400); }
+    if (typeof url !== "string" || !url.trim()) return error("JSON body {url}", 400);
+    const address = url.trim().replace(/^webcals?:\/\//i, "https://");
+    if (!/^https:\/\//i.test(address) && !(opts.allowHttp && /^http:\/\//i.test(address))) return error("calendar links must start with https:// or webcal://", 400);
+    try {
+      const got = await fetchRemote(address, CALENDAR_MAX_BYTES, 20_000, opts.lookup);
+      const text = got.bytes.toString("utf8");
+      if (!/^\s*BEGIN:VCALENDAR/i.test(text.replace(/^\uFEFF/, ""))) return error("that link did not return a calendar", 422);
+      return { status: 200, text };
+    } catch (e) {
+      if (e instanceof UploadError) return error(e.message.replace("the file is larger", "the calendar is larger"), 502);
+      throw e;
+    }
+  });
+}

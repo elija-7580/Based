@@ -9,6 +9,8 @@ export const RUN_TYPE = "agentRun";
 export const PROJECT_TYPE = "agentProject";
 export const AGENT_TYPE = "agentProfile";
 export const SCHEDULE_TYPE = "agentSchedule";
+/** Squad (Elija 11.12.2026): eine Gruppe aus Agenten mit einer Leitung, der man Aufgaben gibt. Neue Record-Art. */
+export const SQUAD_TYPE = "agentSquad";
 
 /** Feste IDs je Workspace (nicht gerätelokal): zwei Geräte legen denselben Record an, Sync führt zusammen. */
 export const MAIN_AGENT_ID = "00000000-0000-4000-8000-0000000a6e17";
@@ -54,6 +56,10 @@ export interface RunData {
   /** Anteil an einem Abo-Kontingent (0…1), wenn ein CLI-Abo lief – nur Feld, Based schätzt es nicht. */
   subscriptionShare?: number;
   result?: string;
+  /** Squads (11.12.2026): Rolle und Anweisungen des Agenten bzw. der Leitung für diesen Lauf – zum Zeitpunkt der Zuweisung festgehalten. */
+  system?: string;
+  /** Squad, in dessen Auftrag der Lauf arbeitet (Lauf der Leitung und die weitergegebenen Läufe). */
+  squadID?: string;
   lease?: { owner: string; until: number };
   /** BSD-168: Aufruf, auf dessen Freigabe der Lauf wartet („Needs you“) – übersteht Neuladen und gilt auf jedem Tab. */
   approval?: RunApproval;
@@ -102,6 +108,22 @@ export interface AgentData {
   subscription?: { name: string; share?: number };
   /** BSD-222: erlaubte MCP-Connections (IDs); `undefined` = alle, die für Agenten freigegeben sind. */
   connections?: string[];
+  /** Squads (11.12.2026), nur `kind: "agent"`: wofür der Agent da ist, in einer Zeile („Researcher“). */
+  role?: string;
+  /** Wie er arbeiten soll (geht als System-Text in jeden seiner Läufe). */
+  instructions?: string;
+  [key: string]: unknown;
+}
+
+export interface SquadData {
+  v: 1;
+  /** Agent, der Aufgaben annimmt und verteilt (`MAIN_AGENT_ID` oder ein eigener Agent). */
+  leaderID: string;
+  /** Weitere Mitglieder (Agenten-IDs), ohne die Leitung. */
+  memberIDs: string[];
+  /** Wie der Squad arbeitet (geht an die Leitung). */
+  instructions?: string;
+  createdAt: number;
   [key: string]: unknown;
 }
 
@@ -131,7 +153,7 @@ export interface Rec<T> {
 /** BSD-222: MCP-Connection (Konfiguration, ohne Geheimnis), siehe mcp/connections.ts. */
 export const CONNECTION_TYPE = "mcpConnection";
 
-const FIELD: Record<string, string> = { [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", agentTask: "task", [CONNECTION_TYPE]: "connection" };
+const FIELD: Record<string, string> = { [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection" };
 
 /** Daten aus einem Block lesen (Feld je Typ). */
 export function dataOf<T>(b: Block | undefined, type: string): T | undefined {
