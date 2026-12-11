@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { slashItemsFor } from "@based/editor";
 import { BETA_HIDDEN, BETA_HIDDEN_SETTINGS, CHANNEL, commandVisible, featureVisible, hiddenBlockTypes, copyReportHint, productBlurb, productName, reportSendingHint, settingsPageVisible, workspaceNameHint } from "./beta.js";
 import { SETTINGS_PAGES } from "./settings.js";
-import { matchCommands, navAvailable, NAV_COMMANDS } from "./sidebarNav.js";
+import { EMPTY_NAV_PREFS, matchCommands, navAvailable, navLayout, NAV_COMMANDS, pinNav } from "./sidebarNav.js";
 
 describe("Beta-Gate", () => {
   it("ohne Build-Schalter ist der Kanal dev und alles sichtbar", () => {
@@ -13,7 +13,7 @@ describe("Beta-Gate", () => {
     expect(hiddenBlockTypes().size).toBe(0);
   });
 
-  it("beta blendet Graph, Echtzeit-Text und Coding aus; Meeting-Notizen sind drin (Elija 17.11.)", () => {
+  it("beta blendet Graph, Echtzeit-Text, Coding und Calendar aus; Meeting-Notizen sind drin (Elija 17.11.)", () => {
     expect(featureVisible("meetings", "beta")).toBe(true);
     for (const id of ["meetings", "meeting"]) expect(commandVisible(id, "beta")).toBe(true);
     expect(featureVisible("graph", "beta")).toBe(false);
@@ -21,7 +21,11 @@ describe("Beta-Gate", () => {
     expect(featureVisible("coding", "beta")).toBe(false);
     expect(featureVisible("sharing", "beta")).toBe(false);
     expect(featureVisible("whiteboard", "beta")).toBe(true); // BSD-93: seit 17.11. freigeschaltet
-    for (const id of ["graph", "coding"]) expect(commandVisible(id, "beta")).toBe(false);
+    // Kalender (11.12.2026): auf beta weg, weil „Connected accounts“ dort fehlt (BSD-460)
+    expect(featureVisible("calendar", "beta")).toBe(false);
+    expect(featureVisible("calendar", "dev")).toBe(true);
+    for (const id of ["graph", "coding", "calendar"]) expect(commandVisible(id, "beta")).toBe(false);
+    for (const id of ["graph", "coding", "calendar"]) expect(commandVisible(id, "dev")).toBe(true);
     for (const ch of ["dev", "beta"] as const) expect(commandVisible("board", ch)).toBe(true);
     expect(featureVisible("fastStart", "beta")).toBe(false);
     for (const id of ["home", "library", "trash", "settings", "report"]) expect(commandVisible(id, "beta")).toBe(true);
@@ -31,18 +35,25 @@ describe("Beta-Gate", () => {
     const ids = (q: string, channel: "dev" | "beta") => matchCommands(q, { ai: false, channel }).map((c) => c.id);
     expect(ids("meet", "beta")).toEqual(expect.arrayContaining(["meetings", "meeting"]));
     expect(ids("graph", "beta")).toEqual([]);
+    expect(ids("cal", "beta")).toEqual([]);
+    expect(ids("cal", "dev")).toEqual(["calendar"]);
+    // „meetings“ ist auch ein Suchwort des Kalenders – auf beta bleiben nur die Meeting-Befehle
+    expect(ids("meet", "beta")).toEqual(["meetings", "meeting"]);
     expect(ids("meet", "dev")).toEqual(expect.arrayContaining(["meetings", "meeting"]));
     expect(ids("lib", "beta")).toEqual(["library"]);
     expect(ids("report", "beta")).toEqual(["report"]);
     // jeder Befehl ist entweder sichtbar oder steht für eine ausgeblendete Funktion
-    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["coding", "graph"]);
+    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "coding", "graph"]);
   });
 
-  it("Seitenleiste: Graph und Coding erscheinen auf beta auch angepinnt nicht", () => {
+  it("Seitenleiste: Graph, Coding und Calendar erscheinen auf beta nicht (Graph und Coding auch angepinnt nicht)", () => {
     expect(navAvailable("graph", { advanced: true, channel: "beta" })).toBe(false);
     expect(navAvailable("coding", { advanced: true, channel: "beta" })).toBe(false);
     expect(navAvailable("library", { advanced: false, channel: "beta" })).toBe(true);
     expect(navAvailable("graph", { advanced: false, channel: "dev" })).toBe(true);
+    expect(navAvailable("calendar", { advanced: false, channel: "beta" })).toBe(false);
+    expect(navAvailable("calendar", { advanced: false, channel: "dev" })).toBe(true);
+    expect(navLayout(pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding"), { advanced: true, channel: "beta" })).toEqual({ top: ["search", "home", "chat", "library", "tasks", "team"], footer: ["trash", "settings"] });
   });
 
   it("Slash-Menü: „Meeting notes“ auch auf beta (Elija 17.11.), sonst unverändert", () => {

@@ -222,7 +222,7 @@ export class StoreHost {
   }
 
   private get agents(): AgentHost {
-    return (this.agentHost ??= new AgentHost(this.store, () => this.chat.tools()));
+    return (this.agentHost ??= new AgentHost(this.store, () => this.chat.tools(), { autoSync: true }));
   }
 
   private memoryYDocs: YDocStorage | undefined;
@@ -1610,6 +1610,7 @@ export class StoreHost {
 
   stop() {
     this.stopped = true;
+    this.agentHost?.dispose();
     this.assets?.stop();
     this.sync?.stop();
     if (this.historyTimer) clearInterval(this.historyTimer);
