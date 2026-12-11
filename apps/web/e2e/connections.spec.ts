@@ -106,8 +106,10 @@ for (const theme of ["light", "dark"] as const) {
     await search.fill("calendar");
     await expect(list.getByTestId("connection")).toHaveCount(2);
     await expect(page.getByTestId("connections-models")).toHaveCount(0);
-    // drei Kalender-Angebote und „Email (IMAP)“ (Gruppe „Mail & calendar“), dazu Googles Kalender für Agenten (Marktplatz)
-    await expect(offers.getByTestId("connection-offer")).toHaveCount(5);
+    // Kalender-Angebote der Gruppe „Mail & calendar“ (auch CalDAV und „Email (IMAP)“) und Googles Kalender für Agenten;
+    // keine KI-Modelle
+    for (const name of ["Google Calendar", "iCloud Calendar", "Other calendar", "Calendar (Google Workspace)"]) await expect(offers.getByRole("listitem", { name, exact: true })).toBeVisible();
+    await expect(offers.getByRole("listitem", { name: "Anthropic", exact: true })).toHaveCount(0);
     await search.fill("gpt");
     await expect(list.getByTestId("connection")).toHaveCount(0);
     await expect(offers.getByTestId("connection-offer")).toHaveText([/OpenAI/, /ChatGPT/]);
@@ -349,4 +351,15 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await expect(page.getByTestId("connections")).not.toContainText("tok-1");
   await page.getByRole("heading", { level: 1, name: "Connections" }).scrollIntoViewIfNeeded();
   await shoot(page, browserName, "market-connected-light-1280");
+});
+
+test("Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gleich die Anmeldung", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await page.goto("/#drive");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByTestId("drive-nav-google").click();
+  await expect(page).toHaveURL(/#connections$/);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Connect Google Drive" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
 });

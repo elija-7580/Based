@@ -68,6 +68,7 @@ const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ def
 const CustomersScreen = lazy(() => import("./customers/CustomersScreen.js").then((m) => ({ default: m.CustomersScreen })));
 const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
 const MailScreen = lazy(() => import("./mail/MailScreen.js").then((m) => ({ default: m.MailScreen })));
+import { connectIntent } from "./connections/intent.js";
 const ConnectionsScreen = lazy(() => import("./connections/ConnectionsScreen.js").then((m) => ({ default: m.ConnectionsScreen })));
 const DriveScreen = lazy(() => import("./drive/DriveScreen.js").then((m) => ({ default: m.DriveScreen })));
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
@@ -504,7 +505,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "foryou") {
     screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "drive") {
-    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} />;
+    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {

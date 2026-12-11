@@ -15,6 +15,7 @@ import type { StoreClient } from "../worker/client.js";
 import { MARKET_ORDER, registerBuiltinConnections } from "./builtin.js";
 import { registerServerAgentConnections } from "./serverAgents.js";
 import { ACCESS_LABEL, grouped, listKey, marketplace, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import "./connections.css";
 
@@ -46,6 +47,12 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
   // `version` ist der Stand der Quellen: ändert er sich, wird neu gelesen.
   const all = useMemo(() => sortConnections(connectionSources.items()), [version]);
   const offers = useMemo(() => connectionSources.offers(), [version]);
+  // Aus einem anderen Bereich gekommen (Drive → „Connect Google Drive“): gleich dessen Dialog öffnen.
+  useEffect(() => {
+    const want = connectIntent.take();
+    const offer = want ? offers.find((o) => o.id === want) : undefined;
+    if (offer) setOpen({ kind: "add", offer });
+  }, []);
   const view = { ai };
   const visible = grouped(all, view).flatMap((g) => g.items);
   const groups = grouped(searchConnections(all, query), view);
