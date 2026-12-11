@@ -36,14 +36,14 @@ describe("Beta-Gate", () => {
     expect(ids("meet", "beta")).toEqual(expect.arrayContaining(["meetings", "meeting"]));
     expect(ids("graph", "beta")).toEqual([]);
     expect(ids("cal", "beta")).toEqual([]);
-    expect(ids("cal", "dev")).toEqual(["calendar"]);
+    expect(ids("cal", "dev")).toEqual(["calendar", "calls"]);
     // „meetings“ ist auch ein Suchwort des Kalenders – auf beta bleiben nur die Meeting-Befehle
     expect(ids("meet", "beta")).toEqual(["meetings", "meeting"]);
     expect(ids("meet", "dev")).toEqual(expect.arrayContaining(["meetings", "meeting"]));
     expect(ids("lib", "beta")).toEqual(["library"]);
     expect(ids("report", "beta")).toEqual(["report"]);
     // jeder Befehl ist entweder sichtbar oder steht für eine ausgeblendete Funktion
-    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "coding", "connections", "foryou", "graph", "mail", "notifications"]);
+    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "calls", "coding", "connections", "customers", "foryou", "graph", "mail", "notifications"]);
   });
 
   it("Seitenleiste: Graph, Coding und Calendar erscheinen auf beta nicht (Graph und Coding auch angepinnt nicht)", () => {

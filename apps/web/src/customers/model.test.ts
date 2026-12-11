@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { describe, expect, it } from "vitest";
+import type { CallListItem } from "../worker/calls.js";
+import type { CompanyItem, PersonItem } from "../worker/customers.js";
+import { companiesCSV, companiesFromCSV, contactsFromCSV, parseCSV, peopleCSV, toCSV } from "./csv.js";
+import { companyNameFromDomain, isCompanyDomain, isPersonalDomain, isRoleAddress, normalizeDomain, normalizeEmail, parseDomains, personNameFromEmail } from "./domains.js";
+import { DEFAULT_SORT, durationLabel, filterCompanies, filterPeople, initial, matchCalls, parseView, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor } from "./model.js";
+
+const co = (id: string, name: string, domain: string, lastMs?: number, archived = false): CompanyItem => ({ id, name, domains: domain ? [domain] : [], archived, people: 0, ...(lastMs !== undefined ? { lastMs } : {}) });
+const pe = (id: string, name: string, email?: string, companyName?: string, lastMs?: number): PersonItem => ({ id, name, archived: false, ...(email ? { email } : {}), ...(companyName ? { companyName } : {}), ...(lastMs !== undefined ? { lastMs } : {}) });
+
+describe("Domains und Adressen", () => {
+  it("Domain aus Adresse, Link oder E-Mail", () => {
+    expect(normalizeDomain("https://www.Acme.com/pricing?x=1")).toBe("acme.com");
+    expect(normalizeDomain("jane@mail.acme.co.uk")).toBe("mail.acme.co.uk");
+    expect(normalizeDomain(" acme.com. ")).toBe("acme.com");
+    expect(normalizeDomain("acme.com:8080/x")).toBe("acme.com");
+    for (const bad of ["", "acme", "not a domain", "127.0.0.1", "http://"]) expect(normalizeDomain(bad), bad).toBeUndefined();
+    expect(parseDomains("acme.com; www.acme.io, acme.com nonsense")).toEqual(["acme.com", "acme.io"]);
+  });
+
+  it("Adressen, Privat-Anbieter, automatische Absender", () => {
+    expect(normalizeEmail("Jane Doe <Jane@Acme.com>")).toBe("jane@acme.com");
+    expect(normalizeEmail("jane@acme")).toBeUndefined();
+    expect(normalizeEmail("jane acme.com")).toBeUndefined();
+    expect(isPersonalDomain("gmail.com") && isPersonalDomain("GMX.de") && isPersonalDomain("icloud.com")).toBe(true);
+    expect(isPersonalDomain("acme.com")).toBe(false);
+    expect(isCompanyDomain("acme.com")).toBe(true);
+    for (const d of ["gmail.com", "printer.local", "example.com", "localhost"]) expect(isCompanyDomain(d), d).toBe(false);
+    for (const a of ["noreply@acme.com", "no-reply+x@acme.com", "newsletter@acme.com", "notifications-1@acme.com"]) expect(isRoleAddress(a), a).toBe(true);
+    for (const a of ["jane@acme.com", "systems.eng@acme.com", "alertsmith@acme.com"]) expect(isRoleAddress(a), a).toBe(false);
+  });
+
+  it("Namen aus Domain und Adresse", () => {
+    expect(companyNameFromDomain("acme-labs.co.uk")).toBe("Acme Labs");
+    expect(companyNameFromDomain("mail.globex.com")).toBe("Globex");
+    expect(personNameFromEmail("jane.doe+crm@acme.com")).toBe("Jane Doe");
+    expect(personNameFromEmail("omar_haddad2@acme.com")).toBe("Omar Haddad2");
+  });
+});
+
+describe("Listen", () => {
+  const NOW = Date.UTC(2026, 11, 11, 12);
+  const companies = [co("1", "Globex", "globex.com", NOW - 5000), co("2", "acme", "acme.com", NOW - 1000), co("3", "", "zeta.io"), co("4", "Initech", "initech.com", NOW - 9000, true), co("5", "Acme 10", "acme10.com", NOW - 2000), co("6", "Acme 2", "acme2.com", NOW - 3000)];
+
+  it("sortieren: neueste zuerst als Vorgabe; Klick auf dieselbe Spalte dreht um; ohne Name bzw. Datum steht am Ende", () => {
+    expect(sortCompanies(companies, DEFAULT_SORT).map((c) => c.id)).toEqual(["2", "5", "6", "1", "4", "3"]);
+    const rev = toggleSort(DEFAULT_SORT, "last");
+    expect(rev).toEqual({ key: "last", reversed: true });
+    expect(sortCompanies(companies, rev).map((c) => c.id)).toEqual(["4", "1", "6", "5", "2", "3"]);
+    const name = toggleSort(rev, "name");
+    expect(name).toEqual({ key: "name", reversed: false });
+    expect(sortCompanies(companies, name).map((c) => c.id)).toEqual(["2", "6", "5", "1", "4", "3"]);
+    expect(sortCompanies(companies, toggleSort(name, "name")).map((c) => c.id)).toEqual(["4", "1", "5", "6", "2", "3"]);
+    expect(sortPeople([pe("a", "", "zed@x.com"), pe("b", "Bo"), pe("c", "", "amy@x.com")], { key: "name", reversed: false }).map((p) => p.id)).toEqual(["b", "c", "a"]);
+  });
+
+  it("filtern: sichtbar oder archiviert, Name, Domain, eingefügte Adresse", () => {
+    const f = (query: string, archived = false) => filterCompanies(companies, { query, archived }).map((c) => c.id);
+    expect(f("")).toEqual(["1", "2", "3", "5", "6"]);
+    expect(f("", true)).toEqual(["4"]);
+    expect(f("ACME")).toEqual(["2", "5", "6"]);
+    expect(f("zeta")).toEqual(["3"]);
+    expect(f("https://www.globex.com/pricing")).toEqual(["1"]);
+    expect(f("jane@mail.acme.com")).toEqual(["2"]);
+    expect(f("nothing")).toEqual([]);
+    const people = [pe("a", "Jane Doe", "jane@acme.com", "Acme"), pe("b", "Omar", "omar@globex.com", "Globex")];
+    expect(filterPeople(people, { query: "glob", archived: false }).map((p) => p.id)).toEqual(["b"]);
+    expect(filterPeople(people, { query: "JANE@", archived: false }).map((p) => p.id)).toEqual(["a"]);
+    expect(filterPeople(people, { query: "", archived: true })).toEqual([]);
+  });
+
+  it("Zeiten, Kachel-Buchstabe, Dauer, Ansicht aus der Route", () => {
+    expect(relativeTime(NOW - 20_000, NOW)).toBe("Just now");
+    expect(relativeTime(NOW - 5 * 60_000, NOW)).toBe("5 min ago");
+    expect(relativeTime(NOW - 3 * 3_600_000, NOW)).toBe("3 h ago");
+    expect(relativeTime(NOW - 30 * 3_600_000, NOW)).toBe("Yesterday");
+    expect(relativeTime(NOW - 4 * 86_400_000, NOW)).toBe("4 days ago");
+    expect(relativeTime(Date.UTC(2026, 10, 2, 12), NOW)).toBe("2 Nov");
+    expect(relativeTime(Date.UTC(2025, 10, 2, 12), NOW)).toBe("2 Nov 2025");
+    expect(relativeTime(undefined, NOW)).toBe("");
+    expect([initial("acme"), initial("", "zeta.io"), initial("  „Über“ GmbH"), initial("")]).toEqual(["A", "Z", "Ü", "?"]);
+    expect([durationLabel(42), durationLabel(125), durationLabel(3900), durationLabel(undefined)]).toEqual(["42 s", "2 min", "1 h 5 min", ""]);
+    expect(parseView(undefined)).toEqual({ list: "companies" });
+    expect(parseView("people")).toEqual({ list: "people" });
+    expect(parseView("pipeline-AB-1")).toEqual({ list: "pipelines", pipelineID: "AB-1" });
+    expect([viewFor("companies"), viewFor("people"), viewFor("pipelines"), viewFor("pipelines", "X")]).toEqual([undefined, "people", "pipelines", "pipeline-X"]);
+  });
+
+  it("Aufnahmen einer Person oder Firma: über Sprecher und Teilnehmer, Name genau oder Adresse", () => {
+    const call = (id: string, atMs: number, speakers: string[], attendees: string[] = []): CallListItem => ({ id, pageID: "p" + id, title: "Call " + id, kind: "meeting", status: "done", atMs, speakers, attendees });
+    const calls = [call("1", 100, ["Me", "Jane Doe"]), call("2", 300, ["Speaker 1"], ["omar@acme.com"]), call("3", 200, ["Samantha"]), call("4", 400, ["Me"], ["Omar Haddad <omar@acme.com>"])];
+    expect(matchCalls(calls, [{ name: "Jane Doe" }]).map((c) => c.id)).toEqual(["1"]);
+    expect(matchCalls(calls, [{ name: "Omar", email: "omar@acme.com" }]).map((c) => c.id)).toEqual(["4", "2"]);
+    expect(matchCalls(calls, [{ name: "Sam" }])).toEqual([]);
+    expect(matchCalls(calls, [{ name: "jane doe" }, { name: "samantha" }]).map((c) => c.id)).toEqual(["3", "1"]);
+    expect(matchCalls(calls, [])).toEqual([]);
+  });
+});
+
+describe("CSV", () => {
+  it("lesen: Anführungszeichen, Zeilenumbrüche in Zellen, Strichpunkt als Trennzeichen, BOM", () => {
+    expect(parseCSV('﻿a,b\r\n"x, y","say ""hi"""\n\n"line\nbreak",z')).toEqual([["a", "b"], ["x, y", 'say "hi"'], ["line\nbreak", "z"]]);
+    expect(parseCSV("Name;Website\nAcme;acme.com")).toEqual([["Name", "Website"], ["Acme", "acme.com"]]);
+  });
+
+  it("Firmen: Domain ist Pflicht, Zeilen ohne Domain werden übersprungen", () => {
+    expect(companiesFromCSV("Company Name,Website,Notes\nAcme,https://www.acme.com/about,x\n,globex.com; globex.io,\nNo domain,,\n")).toEqual({ rows: [{ name: "Acme", domains: ["acme.com"] }, { domains: ["globex.com", "globex.io"] }], skipped: 1 });
+    expect(companiesFromCSV("Name,Notes\nAcme,x")).toEqual({ error: "Add a Domain column with values like acme.com." });
+    expect(companiesFromCSV("Name,Domain\nAcme,none")).toEqual({ error: "No row has a domain like acme.com." });
+    expect(companiesFromCSV("")).toEqual({ error: "This file is empty." });
+  });
+
+  it("Personen: Name, Vor- und Nachname, Adresse, Telefon", () => {
+    expect(contactsFromCSV("First Name,Last Name,Email Address,Mobile Phone\nJane,Doe,jane@acme.com,+1 555 0100; +1 555 0101\n,,omar@acme.com,\n,,,x\n")).toEqual({
+      rows: [{ name: "Jane Doe", email: "jane@acme.com", phone: "+1 555 0100" }, { email: "omar@acme.com" }], skipped: 1,
+    });
+    expect(contactsFromCSV("Company\nAcme")).toEqual({ error: "Add a Name or an Email column." });
+  });
+
+  it("schreiben: Zellen mit Komma, Anführungszeichen oder Umbruch werden eingefasst; was geschrieben wird, lässt sich wieder lesen", () => {
+    expect(toCSV(["a", "b"], [["x, y", 'q"'], ["1", "2"]])).toBe('a,b\r\n"x, y","q"""\r\n1,2\r\n');
+    const csv = companiesCSV([{ id: "1", name: "Acme, Inc.", domains: ["acme.com", "acme.io"], archived: false, people: 0, lastMs: Date.UTC(2026, 0, 2) }]);
+    expect(parseCSV(csv)).toEqual([["Company", "Domains", "Last interaction", "Description", "Archived"], ["Acme, Inc.", "acme.com; acme.io", "2026-01-02T00:00:00.000Z", "", ""]]);
+    expect(companiesFromCSV(csv.replace("Company,Domains", "Company,Domains"))).toMatchObject({ rows: [{ name: "Acme, Inc.", domains: ["acme.com", "acme.io"] }] });
+    expect(parseCSV(peopleCSV([pe("a", "Jane", "jane@acme.com", "Acme")]))[1]).toEqual(["Jane", "jane@acme.com", "", "Acme", "", "", ""]);
+  });
+});
+
+describe("Fälligkeit und Anteil", () => {
+  it("dueLabel zählt in ganzen Tagen", async () => {
+    const { dueLabel, percent, parseView, viewFor } = await import("./model.js");
+    const now = new Date(2026, 11, 11, 15, 0).getTime();
+    expect(dueLabel(new Date(2026, 11, 11, 8, 0).getTime(), now)).toBe("due today");
+    expect(dueLabel(new Date(2026, 11, 10, 23, 0).getTime(), now)).toBe("1 day overdue");
+    expect(dueLabel(new Date(2026, 11, 1, 9, 0).getTime(), now)).toBe("10 days overdue");
+    expect(dueLabel(new Date(2026, 11, 14, 9, 0).getTime(), now)).toBe("in 3 days");
+    expect(percent(0.25)).toBe("25%");
+    expect(parseView("sales")).toEqual({ list: "sales" });
+    expect(viewFor("sales")).toBe("sales");
+  });
+});
+
+describe("Netz einer Person", () => {
+  it("Mitte, Ring, außen in Richtung der Verbindung; alles bleibt in der Fläche", async () => {
+    const { networkLayout } = await import("./model.js");
+    const nodes = [{ id: "me", ring: 0 as const }, ...["a", "b", "c", "d"].map((id) => ({ id, ring: 1 as const })), { id: "a1", ring: 2 as const, via: "a" }, { id: "a2", ring: 2 as const, via: "a" }, { id: "c1", ring: 2 as const, via: "c" }];
+    const at = new Map(networkLayout(nodes).map((p) => [p.id, p]));
+    expect(at.get("me")).toEqual({ id: "me", x: 50, y: 50 });
+    expect(at.get("a")).toEqual({ id: "a", x: 50, y: 26 });
+    expect(at.get("c")).toEqual({ id: "c", x: 50, y: 74 });
+    expect(at.get("a1")!.y).toBeLessThan(at.get("a")!.y);
+    expect(at.get("a1")!.x).toBeLessThan(50);
+    expect(at.get("a2")!.x).toBeGreaterThan(50);
+    expect(at.get("c1")).toEqual({ id: "c1", x: 50, y: 91 });
+    for (const p of at.values()) expect(p.x > 5 && p.x < 95 && p.y > 5 && p.y < 95).toBe(true);
+    expect(networkLayout([{ id: "me", ring: 0 }, { id: "a", ring: 1 }, { id: "b", ring: 1 }]).map((p) => [p.x, p.y])).toEqual([[50, 50], [16, 50], [84, 50]]);
+  });
+});
+
+describe("vCard", () => {
+  it("liest Name, erste Adresse, Nummer, Firma, Rolle, LinkedIn – aus iCloud- und Google-Exporten", async () => {
+    const { contactsFromVCard } = await import("./vcard.js");
+    const text = [
+      "BEGIN:VCARD", "VERSION:3.0", "N:Doe;Jane;;Dr.;", "FN:Dr. Jane Doe", "ORG:Acme\\, Inc.;Sales", "TITLE:Head of Sales",
+      "item1.EMAIL;type=INTERNET;type=pref:jane@acme.com", "EMAIL;type=HOME:jane@gmail.com", "TEL;type=CELL:+43 660 1234567", "item2.URL;type=pref:https://www.linkedin.com/in/jane", "END:VCARD",
+      "BEGIN:VCARD", "VERSION:2.1", "N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=C3=B6rg", "TEL;CELL:+49 170 0000000", "END:VCARD",
+      "BEGIN:VCARD", "VERSION:4.0", "FN:Folded Na", " me", "EMAIL:folded@example.org", "END:VCARD",
+      "BEGIN:VCARD", "VERSION:3.0", "ORG:Only Org", "END:VCARD",
+    ].join("\r\n");
+    expect(contactsFromVCard(text)).toEqual({
+      rows: [
+        { name: "Dr. Jane Doe", company: "Acme, Inc.", title: "Head of Sales", email: "jane@acme.com", phone: "+43 660 1234567", linkedin: "https://www.linkedin.com/in/jane" },
+        { name: "Jörg Müller", phone: "+49 170 0000000" },
+        { name: "Folded Name", email: "folded@example.org" },
+      ],
+      skipped: 1,
+    });
+    expect(contactsFromVCard("Name,Email")).toEqual({ error: "This file has no contacts. Export a vCard (.vcf) from your address book." });
+  });
+});

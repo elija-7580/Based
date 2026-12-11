@@ -99,6 +99,8 @@ import { BrainHost } from "./brain.js";
 import { doneValue, dueItems } from "@based/brain/home";
 import { localModels } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
+import { callsRequest } from "./calls.js";
+import { customersRequest } from "./customers.js";
 import { BUSY_REPORT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
@@ -264,6 +266,8 @@ export class StoreHost {
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
         case "meetings": reply(this.meetings()); break;
+        case "calls": reply(await callsRequest(this.store, msg.q)); break;
+        case "customers": reply(await customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
         case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;

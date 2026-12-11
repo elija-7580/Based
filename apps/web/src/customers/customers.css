@@ -1,0 +1,63 @@
+/* Bereich „Customers“ (Elija 11.12.2026): Firmen, Personen, Pipelines – die Listen der Shell (.group/.row). Nur Tokens. */
+.cust-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.cust-bar .cust-search { flex: 1 1 calc(var(--space-8) * 4); min-width: 0; max-width: calc(var(--page-measure) / 2); margin-left: auto; }
+.cust-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.cust-list { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.cust-list ul { list-style: none; margin: 0; }
+.cust-list li { display: block; min-width: 0; }
+/* Spaltenköpfe: sortieren per Klick; dieselben Spalten wie die Zeilen darunter. */
+.cust-head { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-1); user-select: none; }
+.cust-head .cust-col-main { flex: 1; min-width: 0; }
+.cust-col-side { flex: none; width: calc(var(--space-8) * 3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cust-col-time { flex: none; width: calc(var(--space-8) * 3); text-align: right; white-space: nowrap; user-select: none; }
+.cust-head .cust-col-time { display: flex; justify-content: flex-end; }
+.cust-list a.row { color: inherit; text-decoration: none; }
+.cust-list a.row:focus-visible { outline-offset: calc(var(--marker-width) * -1); }
+.cust-text { display: flex; flex-direction: column; min-width: 0; }
+.cust-text strong, .cust-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cust-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.cust-name strong { min-width: 0; }
+.cust-flag { flex: none; color: var(--muted); white-space: nowrap; user-select: none; }
+.cust-tile { font-weight: var(--weight-heading); user-select: none; }
+.cust-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin: 0; }
+.cust-empty p { margin: 0; }
+.cust-more { display: flex; justify-content: center; padding: var(--space-2) 0; }
+/* Das Board braucht die Breite: die Pipeline-Ansicht nutzt das ganze Panel, Kopf und Leiste bleiben linksbündig. */
+.column.cust-wide { max-width: none; }
+.cust-pipeline { min-width: 0; }
+.cust-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.cust-form p { margin: 0; }
+/* Seite einer Firma oder Person */
+.cust-top { display: flex; align-items: center; gap: var(--space-2); }
+.cust-record-head { display: flex; align-items: flex-start; gap: var(--space-4); min-width: 0; }
+.cust-record-head .tile { width: var(--space-8); height: var(--space-8); border-radius: var(--radius-lg); background: var(--surface-raised); }
+.cust-record-title { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
+.cust-record-title h1 { margin: 0; overflow-wrap: anywhere; }
+.cust-record-title p { margin: 0; overflow-wrap: anywhere; }
+.cust-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.cust-section h2 { margin: 0; }
+.cust-section > p { margin: 0; }
+.cust-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.cust-notes { min-width: 0; }
+/* Zeile mit einer Aktion daneben (Beziehung entfernen, Dublette zusammenführen): der Link füllt, der Knopf steht rechts. */
+.cust-list li.cust-pair { display: flex; align-items: center; gap: var(--space-2); }
+.cust-pair > .row { flex: 1; min-width: 0; }
+.cust-static { cursor: default; }
+/* Sales: Zahlen einer Pipeline je Stage – Spalten rechtsbündig, Ziffern gleich breit. */
+.cust-num { flex: none; width: calc(var(--space-8) * 2); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cust-totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; }
+.cust-totals div { display: flex; flex-direction: column; min-width: 0; }
+.cust-totals dt { color: var(--muted); user-select: none; }
+.cust-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 62rem) {
+  .cust-col-side { display: none; }
+  .cust-col-time { width: auto; }
+}
+/* Netz einer Person: Linien als Zeichnung, Personen als Pillen darüber (Lage in Prozent, customers/model.ts). */
+.cust-net { position: relative; aspect-ratio: 3 / 2; min-width: 0; overflow: hidden; border-radius: var(--radius-xl); background: var(--surface-raised); }
+.cust-net svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cust-net line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.cust-node { position: absolute; transform: translate(-50%, -50%); max-width: calc(var(--space-8) * 2); padding: var(--space-1) var(--space-3); overflow: hidden; border-radius: var(--radius-pill); background: var(--bg); color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
+.cust-node[data-ring="0"] { background: var(--ink); color: var(--bg); font-weight: var(--weight-heading); }
+.cust-node[data-ring="2"] { color: var(--muted); }
+a.cust-node:hover { background: var(--selected); }

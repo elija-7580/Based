@@ -81,6 +81,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
   { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
+  { id: "go.calls", label: "Calls", keys: "G P", scope: "global", group: GO },
+  { id: "go.customers", label: "Customers", keys: "G U", scope: "global", group: GO },
   // MARK: geteilte Ansicht
   { id: "split.open", label: "Open the focused item beside", keys: "Alt+Enter", scope: "global", group: SPLIT },
   { id: "split.other", label: "Switch to the other half", keys: "S S", scope: "global", group: SPLIT },

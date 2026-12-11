@@ -18,7 +18,12 @@ export interface CalendarEvent {
   location?: string;
   /** Name des Kalenders, aus dem der Termin kommt (setzt der Aufrufer). */
   calendar?: string;
+  /** Einladende und Eingeladene mit Adresse (ORGANIZER, ATTENDEE), ohne Räume und Geräte. Höchstens `ICS_MAX_PEOPLE`. */
+  people?: EventPerson[];
 }
+
+export interface EventPerson { email: string; name?: string; organizer?: boolean }
+export const ICS_MAX_PEOPLE = 40;
 
 export interface ICSWindow {
   fromMs: number;
@@ -39,6 +44,7 @@ interface Raw {
   uid: string;
   title: string;
   location?: string;
+  people?: EventPerson[];
   start: Wall;
   durationMs: number;
   rrule?: Record<string, string>;
@@ -195,10 +201,21 @@ function toRaw(props: Prop[]): Raw | undefined {
   const ridTime = rid && parseTime(rid.value, rid.params);
   const rrule = get("RRULE");
   const location = unescapeText(get("LOCATION")?.value ?? "");
+  const people: EventPerson[] = [];
+  for (const p of props) {
+    if (p.name !== "ATTENDEE" && p.name !== "ORGANIZER") continue;
+    const email = p.value.trim().replace(/^mailto:/i, "").toLowerCase();
+    const kind = (p.params.CUTYPE ?? "").toUpperCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || kind === "ROOM" || kind === "RESOURCE" || people.some((x) => x.email === email)) continue;
+    const name = unescapeText((p.params.CN ?? "").replace(/^"|"$/g, ""));
+    people.push({ email, ...(name && name.toLowerCase() !== email ? { name } : {}), ...(p.name === "ORGANIZER" ? { organizer: true } : {}) });
+    if (people.length >= ICS_MAX_PEOPLE) break;
+  }
   return {
     uid: get("UID")?.value.trim() || `${dtstart.value}:${get("SUMMARY")?.value ?? ""}`,
     title: unescapeText(get("SUMMARY")?.value ?? "") || "Untitled event",
     ...(location ? { location } : {}),
+    ...(people.length ? { people } : {}),
     start,
     durationMs,
     ...(rrule ? { rrule: parseRule(rrule.value) } : {}),
@@ -329,7 +346,7 @@ export function eventsInWindow(text: string, window: ICSWindow): CalendarEvent[]
       if (endMs < window.fromMs || startMs >= window.toMs) continue;
       // Ein Termin, der genau am Fensterbeginn endet, gehört nicht mehr dazu (ganztägig von gestern).
       if (endMs === window.fromMs && endMs > startMs) continue;
-      out.push({ id: repeats ? `${e.uid}@${startMs}` : e.uid, title: e.title, startMs, endMs, allDay: e.start.date, ...(e.location ? { location: e.location } : {}) });
+      out.push({ id: repeats ? `${e.uid}@${startMs}` : e.uid, title: e.title, startMs, endMs, allDay: e.start.date, ...(e.location ? { location: e.location } : {}), ...(e.people ? { people: e.people } : {}) });
       if (out.length >= ICS_MAX_OCCURRENCES) break;
     }
     if (out.length >= ICS_MAX_OCCURRENCES) break;

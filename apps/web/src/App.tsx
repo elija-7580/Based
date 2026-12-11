@@ -63,6 +63,10 @@ const Library = lazy(() => import("./screens/Library.js").then((m) => ({ default
 const Settings = lazy(() => import("./screens/Settings.js").then((m) => ({ default: m.Settings })));
 const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
 const TasksScreen = lazy(() => import("./tasks/TasksScreen.js").then((m) => ({ default: m.TasksScreen })));
+const CallsScreen = lazy(() => import("./calls/CallsScreen.js").then((m) => ({ default: m.CallsScreen })));
+const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ default: m.CallScreen })));
+const CustomersScreen = lazy(() => import("./customers/CustomersScreen.js").then((m) => ({ default: m.CustomersScreen })));
+const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
 const MailScreen = lazy(() => import("./mail/MailScreen.js").then((m) => ({ default: m.MailScreen })));
 const ConnectionsScreen = lazy(() => import("./connections/ConnectionsScreen.js").then((m) => ({ default: m.ConnectionsScreen })));
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
@@ -474,6 +478,14 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <MailScreen onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
     screen = <CalendarScreen onNavigate={navigate} />;
+  } else if (route.name === "calls") {
+    screen = <CallsScreen client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+  } else if (route.name === "call") {
+    screen = <CallScreen key={route.id} client={client} state={state} callID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
+  } else if (route.name === "customers") {
+    screen = <CustomersScreen client={client} state={state} view={route.view} onNavigate={navigate} onOpenPage={openPage} />;
+  } else if (route.name === "customer") {
+    screen = <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "connections") {
     screen = <ConnectionsScreen client={client} />;
   } else if (route.name === "notifications") {
@@ -549,7 +561,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

@@ -279,6 +279,9 @@ export type Request =
   | { type: "relationCandidates"; pageID: string; databaseID: string; query: string; limit?: number; exclude?: string[] }
   /** BSD-281: alle Meeting-Blöcke (Antwort: MeetingListItem[], neueste zuerst). */
   | { type: "meetings" }
+  /** Bereich Calls (worker/calls.ts) und Bereich Customers (worker/customers.ts): je eine Anfrage mit eigener Aktion. */
+  | { type: "calls"; q: import("./calls.js").CallsQuery }
+  | { type: "customers"; q: import("./customers.js").CustomersQuery }
   /** BSD-90: Stellen, an denen der Titel der Seite als reiner Text vorkommt (Antwort: UnlinkedMentionInfo[]). */
   | { type: "unlinkedMentions"; pageID: string }
   /** BSD-278: fällige, offene Datenbank-Zeilen im Fenster (Antwort: DueItem[] aus @based/brain/home). */

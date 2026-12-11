@@ -1,0 +1,50 @@
+/* Bereich „Calls“ (Elija 11.12.2026): Liste der Aufnahmen und die Seite einer Aufnahme. Nur Tokens. */
+.calls-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.calls-search { margin-left: auto; flex: 0 1 16rem; min-width: 10rem; }
+.calls-empty { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.calls-list { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.calls-group { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 20rem; }
+.calls-group-title { margin: 0; padding: 0 var(--space-3); user-select: none; }
+.calls-group .group { list-style: none; margin: 0; }
+.calls-group li { min-width: 0; }
+.calls-row { color: inherit; text-decoration: none; cursor: default; }
+.calls-row:focus-visible { background: var(--bg); }
+.calls-text { display: flex; flex-direction: column; min-width: 0; }
+.calls-text strong, .calls-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calls-meta { flex: none; white-space: nowrap; user-select: none; font-variant-numeric: tabular-nums; }
+.calls-badge { flex: none; padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--bg); color: var(--ink-2); font-size: var(--type-meta-size); line-height: var(--type-meta-leading); white-space: nowrap; user-select: none; }
+
+/* Call-Seite */
+.call { max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.call[data-wide] { max-width: calc(var(--page-measure) * 1.8); }
+.call-top { display: flex; align-items: center; gap: var(--space-2); justify-content: space-between; flex-wrap: wrap; }
+.call-actions { display: flex; align-items: center; gap: var(--space-2); }
+.call-head { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.call-head h1 { margin: 0; overflow-wrap: anywhere; }
+.call-head p { margin: 0; }
+.call-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.call-player { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); min-width: 0; }
+.call-player-track { border-radius: var(--radius-pill); flex: 1 1 10rem; min-width: 6rem; accent-color: var(--ink); height: var(--space-5); margin: 0; }
+.call-player-time { flex: none; white-space: nowrap; user-select: none; font-variant-numeric: tabular-nums; }
+.call-body { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.call[data-wide] .call-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); align-items: start; gap: var(--space-5); }
+.call-main { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.call-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.call-section h2 { margin: 0; user-select: none; }
+.call-summary { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.call-summary p, .call-summary h3, .call-summary ul { margin: 0; }
+.call-summary ul { padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); list-style: disc; }
+.call-summary p, .call-summary li { font: inherit; color: inherit; }
+/* Schmal steht der Umschalter über dem Inhalt: die Überschriften „Summary“ und „Transcript“ wären doppelt. */
+.call:not([data-wide]) .call-switched > h2 { display: none; }
+.call-cite { color: inherit; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: var(--space-half); }
+.call-transcript { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.call[data-wide] .call-transcript { position: sticky; top: var(--space-4); max-height: calc(100vh - var(--space-8) * 2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); }
+.call-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-y: auto; }
+.call-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-lg); min-width: 0; }
+.call-line[data-active] { background: var(--selected); }
+.call-line strong { font-weight: var(--weight-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
+.call-line p { grid-column: 1 / -1; margin: 0; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.call-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; }
+.call-details dt { color: var(--muted); user-select: none; }
+.call-details dd { margin: 0; overflow-wrap: anywhere; }

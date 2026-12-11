@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Bereich „Customers“ (Elija 11.12.2026): Firmen, Personen, Pipelines. Leer, anlegen, E-Mail-Regel (Arbeitsadresse →
+// Firma), Pipeline mit Board, Seite einer Firma, archivieren, löschen; dann 1 200 Firmen mit sehr langen Namen:
+// suchen, sortieren, drei Fenstergrößen. Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-customers-<zustand>-<theme>-<breite>.png.
+
+type Client = { customers: (q: unknown) => Promise<unknown> };
+const customers = <T,>(page: Page, q: unknown) =>
+  page.evaluate((query) => (globalThis as unknown as { __based: { client: Client } }).__based.client.customers(query), q) as Promise<T>;
+
+const screen = (page: Page) => page.getByTestId("customers-screen");
+const record = (page: Page) => page.getByTestId("customer-screen");
+
+async function open(page: Page, hash = "customers") {
+  await page.goto("/#" + hash);
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId(hash.startsWith("customer-") ? "customer-screen" : "customers-screen")).toHaveAttribute("data-loaded", "");
+}
+
+async function shots(page: Page, name: string, theme: string, browserName: string) {
+  if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
+  for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(300);
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: `../../docs/design/screens/web-customers-${name}-${theme}-${size.width}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 820 });
+}
+
+/** Nichts läuft waagrecht über, in keiner der drei Größen; Zeilen bleiben in ihrer Liste, Text in seiner Zeile. */
+async function fits(page: Page, testID: "customers-screen" | "customer-screen") {
+  for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `kein Querrollen bei ${size.width}`).toBe(true);
+    const bad = await page.getByTestId(testID).locator(".group .row").evaluateAll((rows) => rows.filter((r) => {
+      const box = r.getBoundingClientRect(), list = r.closest(".group")!.getBoundingClientRect();
+      return box.right > list.right + 1 || [...r.querySelectorAll("strong, .t-desc, time")].some((t) => t.getBoundingClientRect().right > box.right + 1);
+    }).length);
+    expect(bad, `Zeilen bleiben in der Liste bei ${size.width}`).toBe(0);
+    const column = await page.getByTestId(testID).locator(".column").evaluate((c) => {
+      const box = c.getBoundingClientRect();
+      return [...c.querySelectorAll("h1, .cust-bar, .cust-actions, .cust-head")].every((e) => e.getBoundingClientRect().right <= box.right + 1);
+    });
+    expect(column, `Kopf und Leisten bleiben in der Spalte bei ${size.width}`).toBe(true);
+  }
+  await page.setViewportSize({ width: 1280, height: 820 });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Customers: leer, Firma, Person, Pipeline, archivieren, löschen (${theme})`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page);
+
+    // leer: ein Satz und der nächste Schritt, in allen drei Listen; die Leiste führt hierher
+    await page.goto("/#home");
+    await page.getByTestId("rail").getByRole("button", { name: "Customers" }).click();
+    await expect(screen(page)).toBeVisible();
+    await expect(page.getByTestId("customers-count")).toHaveText("0 companies");
+    await expect(page.getByTestId("customers-empty")).toContainText("No customers yet");
+    await expect(page.getByTestId("customers-empty").getByRole("button", { name: "Add company" })).toBeVisible();
+    await shots(page, "empty", theme, browserName);
+    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "People" }).click();
+    await expect(page).toHaveURL(/#customers-people$/);
+    await expect(page.getByTestId("customers-empty")).toContainText("No people yet");
+    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Pipelines" }).click();
+    await expect(page.getByTestId("customers-empty")).toContainText("No pipelines yet");
+    // Lesen legt nichts an: kein Eintrag im Seitenbaum, nichts in der Datenbank-Liste
+    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Companies" }).click();
+
+    // Firma anlegen: ungültige Domain wird abgelehnt
+    await screen(page).getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Company/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Create company" })).toBeDisabled();
+    await dialog.getByLabel("Company name").fill("Acme");
+    await dialog.getByLabel("Domain").fill("not a domain");
+    await expect(dialog).toContainText("Enter a domain like acme.com.");
+    await expect(dialog.getByRole("button", { name: "Create company" })).toBeDisabled();
+    await dialog.getByLabel("Domain").fill("https://www.acme.com/pricing");
+    if (theme === "light") await shots(page, "new-company", theme, browserName);
+    await dialog.getByRole("button", { name: "Create company" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // … öffnet die Seite der Firma
+    await expect(record(page)).toHaveAttribute("data-kind", "company");
+    await expect(page.getByTestId("customer-name")).toHaveText("Acme");
+    await expect(record(page)).toContainText("acme.com");
+    await expect(page.getByTestId("customer-pipelines")).toContainText("Not in a pipeline yet");
+    await expect(record(page).getByRole("button", { name: /^Email/ })).toBeDisabled();
+
+    // Angaben ändern: „Save changes“ erscheint erst mit einer Änderung
+    const details = page.getByTestId("customer-details");
+    await expect(details.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+    await details.getByLabel("Description").fill("Anvils and rockets.");
+    await details.getByLabel("Website").fill("acme.com, acme.io");
+    await details.getByRole("button", { name: "Save changes" }).click();
+    await expect(details.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+    await expect(record(page).locator(".cust-record-title")).toContainText("acme.com, acme.io");
+
+    // Person an der Firma
+    await page.getByTestId("customer-tabs").getByRole("radio", { name: "People" }).click();
+    await expect(page.getByTestId("customer-people")).toContainText("No contacts yet");
+    await page.getByTestId("customer-people").getByRole("button", { name: "Add contact" }).click();
+    await page.getByRole("dialog").getByLabel("Name").fill("Jane Doe");
+    await page.getByRole("dialog").getByLabel("Email").fill("jane@acme.com");
+    await page.getByRole("dialog").getByRole("button", { name: "Create contact" }).click();
+    await expect(page.getByTestId("customer-people").getByRole("link", { name: "Jane Doe" })).toContainText("jane@acme.com");
+    await expect(record(page).getByRole("button", { name: /^Email/ })).toBeEnabled();
+    await shots(page, "company-people", theme, browserName);
+
+    // E-Mail-Regel: neue Person mit Arbeitsadresse einer bekannten Domain landet bei der Firma; gmail.com ohne Firma
+    await page.goto("/#customers-people");
+    await expect(screen(page)).toHaveAttribute("data-loaded", "");
+    for (const [name, email] of [["Omar Haddad", "omar@acme.io"], ["Sam Private", "sam@gmail.com"], ["Mei Chen", "mei@globex.com"]]) {
+      await screen(page).getByRole("button", { name: "New", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^Contact/ }).click();
+      await page.getByRole("dialog").getByLabel("Name").fill(name!);
+      await page.getByRole("dialog").getByLabel("Email").fill(email!);
+      await page.getByRole("dialog").getByRole("button", { name: "Create contact" }).click();
+      await expect(page.getByTestId("customer-name")).toHaveText(name!);
+      await page.goto("/#customers-people");
+      await expect(screen(page)).toHaveAttribute("data-loaded", "");
+    }
+    const people = page.getByTestId("customers-people");
+    await expect(people.getByRole("listitem")).toHaveCount(4);
+    await expect(people.getByRole("link", { name: "Omar Haddad" })).toContainText("Acme");
+    await expect(people.getByRole("link", { name: "Mei Chen" })).toContainText("Globex");
+    await expect(people.getByRole("link", { name: "Sam Private" }).locator(".cust-col-side")).toHaveText("");
+    await expect(page.getByTestId("customers-count")).toHaveText("4 people");
+    await fits(page, "customers-screen");
+
+    // Pipeline: anlegen, Deal hinzufügen (bekannte Firma wird genommen, unbekannte angelegt), Board zeigt die Karten
+    await screen(page).getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Pipeline/ }).click();
+    await page.getByRole("dialog").getByLabel("Pipeline name").fill("Sales");
+    await page.getByRole("dialog").getByRole("button", { name: "Create pipeline" }).click();
+    await expect(page).toHaveURL(/#customers-pipeline-/);
+    const pipeline = page.getByTestId("customers-pipeline");
+    await expect(pipeline).toContainText("Lead");
+    await expect(pipeline).toContainText("Churned");
+    await screen(page).getByRole("button", { name: "Add deal" }).click();
+    const entry = page.getByTestId("customers-add-entry");
+    await entry.getByLabel("Company").fill("acme.io");
+    await expect(page.getByTestId("customers-entry-plan")).toHaveText("Adds Acme to Sales.");
+    await entry.getByRole("button", { name: "Add deal" }).click();
+    await expect(page.getByTestId("customers-notice")).toContainText("Added to Sales at Lead");
+    await screen(page).getByRole("button", { name: "Add deal" }).click();
+    await page.getByTestId("customers-add-entry").getByLabel("Company").fill("Initech");
+    await expect(page.getByTestId("customers-entry-plan")).toContainText("It will be created and added to Sales.");
+    await page.getByTestId("customers-add-entry").getByRole("button", { name: "Add deal" }).click();
+    await expect(pipeline).toContainText("Acme");
+    await expect(pipeline).toContainText("Initech");
+    await shots(page, "pipeline-new", theme, browserName);
+
+    // Seite der Firma zeigt den Deal; „Add to pipeline“ fügt einen zweiten hinzu
+    await page.goto("/#customers");
+    await expect(page.getByTestId("customers-count")).toHaveText("3 companies");
+    await page.getByTestId("customers-companies").getByRole("link", { name: "Acme" }).click();
+    await expect(page.getByTestId("customer-pipelines").getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByTestId("customer-pipelines")).toContainText("Lead · Open");
+    await record(page).getByRole("button", { name: "Add to pipeline" }).click();
+    await page.getByRole("menuitem", { name: /^Sales/ }).click();
+    await expect(page.getByTestId("customer-notice")).toContainText("Added to Sales at Lead");
+    await expect(page.getByTestId("customer-pipelines").getByRole("listitem")).toHaveCount(2);
+    await shots(page, "company", theme, browserName);
+    await fits(page, "customer-screen");
+
+    // Calls und Notes: leerer Zustand bzw. die Zeile als Seite zum Schreiben
+    await page.getByTestId("customer-tabs").getByRole("radio", { name: "Calls" }).click();
+    await expect(page.getByTestId("customer-calls")).toContainText("No calls linked yet");
+    await page.getByTestId("customer-tabs").getByRole("radio", { name: "Notes" }).click();
+    const notes = page.getByTestId("customer-notes");
+    await notes.getByTestId("block-editor-tail").click();
+    await page.keyboard.type("Met at the trade fair.");
+    await expect(notes).toContainText("Met at the trade fair.");
+    await shots(page, "company-notes", theme, browserName);
+
+    // archivieren: aus der Liste, unter „Archived“ zu finden (mit ihren Personen), zurückholen
+    await record(page).getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: /^Archive company/ }).click();
+    await expect(record(page).locator(".cust-record-title")).toContainText("Archived");
+    await page.goto("/#customers");
+    await expect(page.getByTestId("customers-count")).toHaveText("2 companies");
+    await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toHaveCount(0);
+    await page.getByTestId("customers-visibility").click();
+    await page.getByRole("menuitemradio", { name: "Archived" }).or(page.getByRole("menuitem", { name: "Archived" })).click();
+    await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toContainText("Archived");
+    await page.getByTestId("customers-companies").getByRole("link", { name: "Acme" }).click();
+    await record(page).getByRole("button", { name: "Restore", exact: true }).click();
+    await expect(record(page).locator(".cust-record-title")).not.toContainText("Archived");
+
+    // löschen: Rückfrage, dann zurück in der Liste ohne die Firma
+    await record(page).getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: /^Delete/ }).click();
+    await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", { name: "Delete" }).click();
+    await expect(screen(page)).toBeVisible();
+    await expect(page.getByTestId("customers-count")).toHaveText("2 companies");
+    // eine gelöschte Firma: verständlicher Hinweis statt leerer Seite
+    await page.goBack();
+    await expect(page.getByTestId("customer-missing")).toContainText("isn't in Customers anymore");
+  });
+
+  test(`Customers: 1 200 Firmen, lange Namen, suchen und sortieren (${theme})`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page);
+    const seeded = await customers<{ companyID: string; personID: string; pipelineID: string }>(page, { op: "seed", companies: 1200, long: true });
+    // Kein Neuladen: WebKit hat im flüchtigen Testprofil kein OPFS, die Daten wären weg. Nur den Bereich neu öffnen.
+    await page.goto("/#home");
+    await open(page);
+
+    // viele: die ersten 400 stehen sofort da, „Show more“ holt die nächsten; eine archivierte zählt nicht mit
+    await expect(page.getByTestId("customers-count")).toHaveText("1,199 companies");
+    const list = page.getByTestId("customers-companies");
+    await expect(list.getByRole("listitem")).toHaveCount(400);
+    await expect(list.getByRole("listitem").first()).toContainText("Acme International Holdings");
+    await shots(page, "many", theme, browserName);
+    await fits(page, "customers-screen");
+    await screen(page).getByRole("button", { name: "Show 400 more" }).click();
+    await expect(list.getByRole("listitem")).toHaveCount(800);
+
+    // sortieren: Klick auf „Customer“ = A→Z, noch einmal = Z→A; bleibt beim Wechsel zu People stehen
+    await screen(page).getByRole("button", { name: /^Sort by customer/ }).click();
+    await expect(list.getByRole("listitem").first()).toContainText("Acme 2");
+    await screen(page).getByRole("button", { name: "Sort by customer, A to Z" }).click();
+    await expect(list.getByRole("listitem").first()).toContainText("Zorg 60");
+    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "People" }).click();
+    await expect(screen(page).getByRole("button", { name: "Sort by person, Z to A" })).toBeVisible();
+    await expect(page.getByTestId("customers-count")).toHaveText("59 people");
+    await shots(page, "people", theme, browserName);
+    await fits(page, "customers-screen");
+    await screen(page).getByRole("button", { name: /^Sort by last contacted/ }).click();
+    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Companies" }).click();
+
+    // suchen: Name, eingefügte Adresse, nichts gefunden
+    const search = screen(page).getByRole("searchbox", { name: "Search companies" });
+    await search.fill("globex");
+    await expect(list.getByRole("listitem")).toHaveCount(60);
+    await shots(page, "search", theme, browserName);
+    await search.fill("https://www.hooli7.com/pricing?ref=mail");
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list.getByRole("listitem")).toContainText("Hooli 7");
+    await search.fill("zzzz");
+    await expect(page.getByTestId("customers-empty")).toContainText("No companies match “zzzz”");
+    await shots(page, "search-empty", theme, browserName);
+    await page.getByTestId("customers-empty").getByRole("button", { name: "Clear search" }).click();
+    await expect(list.getByRole("listitem")).toHaveCount(400);
+    // ⌘F / Strg-F führt ins Suchfeld
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(search).toBeFocused();
+    // Tastatur: Esc verlässt die Suche, j/k wandern durch die Zeilen, Enter öffnet, Esc führt zurück
+    await page.keyboard.press("Escape");
+    await expect(search).not.toBeFocused();
+    await page.keyboard.press("j");
+    await expect(list.locator("a.row").first()).toBeFocused();
+    await page.keyboard.press("j");
+    await expect(list.locator("a.row").nth(1)).toBeFocused();
+    await page.keyboard.press("k");
+    await expect(list.locator("a.row").first()).toBeFocused();
+    expect(await page.evaluate(() => document.querySelectorAll(":focus-visible").length)).toBe(1);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("customer-screen")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("customers-screen")).toBeVisible();
+
+    // Pipeline-Board mit zwölf Deals in fünf Stufen; zweite Pipeline über die Auswahl
+    await page.goto("/#customers-pipeline-" + seeded.pipelineID);
+    const pipeline = page.getByTestId("customers-pipeline");
+    await expect(pipeline).toContainText("Negotiation");
+    await expect(pipeline).toContainText("Globex");
+    await shots(page, "pipeline", theme, browserName);
+    await fits(page, "customers-screen");
+    await page.getByTestId("customers-pipeline-picker").click();
+    await page.getByRole("menuitemradio", { name: "Hiring" }).or(page.getByRole("menuitem", { name: "Hiring" })).click();
+    await expect(screen(page).getByRole("button", { name: "Add contact" })).toBeVisible();
+
+    // Seite der Firma mit sehr langem Namen, zwei Domains, Deal und zwei Personen
+    await open(page, "customer-" + seeded.companyID);
+    await expect(page.getByTestId("customer-name")).toContainText("Acme International Holdings");
+    await expect(page.getByTestId("customer-pipelines")).toContainText("Sales");
+    await shots(page, "company-long", theme, browserName);
+    await fits(page, "customer-screen");
+    await page.getByTestId("customer-tabs").getByRole("radio", { name: "People" }).click();
+    await expect(page.getByTestId("customer-people").getByRole("listitem")).toHaveCount(2);
+    await fits(page, "customer-screen");
+
+    // Seite einer Person: Firma als Angabe, „Back“ führt in die People-Liste
+    await open(page, "customer-" + seeded.personID);
+    await expect(record(page)).toHaveAttribute("data-kind", "person");
+    await expect(page.getByTestId("customer-details").getByLabel("Company")).toHaveValue(/Acme International/);
+    await shots(page, "person", theme, browserName);
+    await fits(page, "customer-screen");
+    await record(page).getByRole("button", { name: "Back to Customers" }).click();
+    await expect(page).toHaveURL(/#customers-people$/);
+  });
+}

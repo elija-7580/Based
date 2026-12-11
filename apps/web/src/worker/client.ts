@@ -16,6 +16,8 @@ import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import { LayeredMap } from "./titleMap.js";
 import type { ExportFile, PageExportFormat, HTMLExportChoice, ImportSummary, PrintDocument, WorkspaceExportFormat } from "./interop.js";
 import type { DueItem } from "@based/brain/home";
+import type { CallsQuery } from "./calls.js";
+import type { CustomersQuery } from "./customers.js";
 import type { MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
 import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } from "@based/brain";
 import type { AgentAction } from "./agents.js";
@@ -372,6 +374,16 @@ export class StoreClient {
   /** BSD-281: alle Meetings (Library-Reiter „Meetings“). */
   meetings(): Promise<MeetingListItem[]> {
     return this.request({ type: "meetings" });
+  }
+
+  /** Bereich Calls: Anfragen und Änderungen (worker/calls.ts). */
+  calls<T>(q: CallsQuery): Promise<T> {
+    return this.request({ type: "calls", q });
+  }
+
+  /** Bereich Customers: Anfragen und Änderungen (worker/customers.ts). */
+  customers<T>(q: CustomersQuery): Promise<T> {
+    return this.request({ type: "customers", q });
   }
 
   /** BSD-278: fällige Aufgaben aus den Datenbanken für den rechten Bogen der Startseite. */

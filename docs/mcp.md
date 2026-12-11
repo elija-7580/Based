@@ -143,6 +143,13 @@ sub-pages and databases.
 | `add_rows` / `update_rows` | Many rows in one step, all or nothing |
 | `create_database` / `update_database` | Create; rename; properties (add, rename, retype, delete); options (add, rename, colour, delete, order); formulas, relations (also two-way), rollups; number formats, ID prefix, descriptions; row templates; lock |
 | `list_views` / `create_view` / `update_view` / `delete_view` | Views with filters, sorts, grouping; visible properties and their order, wrap, card and date settings, footer calculations, chart settings, dashboard widgets |
+| `crm_search` | People, companies and deals in Customers by name, email, domain or job title; one line per hit, at most 25 |
+| `crm_get` | One person or company as a short card: details, relationships, deals, timeline (calls, deals, contact), possible duplicates |
+| `crm_summary` | Sales, already added up: open deals by stage with value and weighted forecast, won and lost, deals that need attention, people to get back in touch with |
+| `crm_save` | Add or change a person or company; a known email or domain returns the existing record |
+| `crm_link` | Record how two people are connected (“from reports to to”); one record covers both directions |
+| `crm_deal` | Add or change a deal: stage, outcome, amount, close date, next step and its date |
+| `crm_merge` | Join two duplicates; the kept record wins, deals and relationships move over |
 
 ### Agent brain (BSD-541)
 
