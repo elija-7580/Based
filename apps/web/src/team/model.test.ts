@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
+import { fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { agentRows, squadRows, teamCount, workRows } from "./model.js";
+import { agentRows, elapsed, squadRows, teamCount, workingCount, workRows } from "./model.js";
 
 const run = (id: string, patch: Partial<RunData>): Rec<RunData> => ({ id, name: id, createdAt: 0, updatedAt: 0, data: { v: 1, kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: id, startedAt: 0, usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, costEUR: 0, ...patch } });
 const snap = (p: Partial<AgentSnapshot> = {}): AgentSnapshot => ({ tasks: [], runs: [], projects: [], schedules: [], main: { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" } }, spentEUR: 0, ...p });
@@ -29,7 +29,7 @@ describe("Team: Listen", () => {
   });
 
   it("Squads: Leitung und Mitglieder mit Namen, entfernte als „Removed agent“", () => {
-    expect(squadRows(s)).toEqual([{ id: "q1", name: "Launch", detail: "Lead: Researcher · Writer, Main agent, Removed agent", open: 1 }]);
+    expect(squadRows(s)).toMatchObject([{ id: "q1", name: "Launch", detail: "Lead: Researcher · Writer, Main agent, Removed agent", open: 1 }]);
     expect(squadRows(snap({ squads: [{ id: "q", name: "Solo", createdAt: 0, updatedAt: 0, data: { v: 1, leaderID: MAIN_AGENT_ID, memberIDs: [], createdAt: 0 } }] }))[0]!.detail).toBe("Lead: Main agent · no other members");
   });
 
@@ -47,5 +47,45 @@ describe("Team: Listen", () => {
     expect(teamCount(snap())).toBe("1 agent · 0 squads");
     expect(agentRows(snap())).toHaveLength(1);
     expect(squadRows(snap())).toEqual([]);
+  });
+});
+
+describe("Team: Agenten bei der Arbeit", () => {
+  const at = fromMs, DAY = 86_400_000, now = new Date(2026, 11, 11, 12).getTime();
+  const s = snap({
+    agents: [agent("a1", "Researcher"), agent("a2", "Writer"), agent("a3", "Idle one")],
+    squads: [{ id: "q1", name: "Launch", createdAt: 0, updatedAt: 0, data: { v: 1, leaderID: "a1", memberIDs: ["a2", "gone"], createdAt: 0 } }],
+    runs: [
+      run("r1", { agentID: "a1", status: "running", title: "Find sources", startedAt: at(now - 125 * 60_000) }),
+      run("r2", { agentID: "a1", status: "queued", startedAt: at(now - 1000) }),
+      run("r3", { agentID: "a2", status: "needsYou", title: "Draft", startedAt: at(now - 5000) }),
+      run("r4", { agentID: "a2", status: "failed", startedAt: at(now - DAY) }),
+      run("r5", { agentID: "a2", status: "done", startedAt: at(now - DAY) }),
+      run("r6", { agentID: "a2", status: "done", startedAt: at(now - 9 * DAY) }),
+      run("r7", { status: "queued", startedAt: at(now) }),
+    ],
+  });
+  const rows = agentRows(s, now);
+
+  it("Präsenz: laufend vor „braucht dich“ vor wartend, sonst ruhend", () => {
+    expect(rows.map((r) => [r.name, r.presence, r.now?.title])).toEqual([
+      ["Main agent", "queued", undefined], ["Researcher", "working", "Find sources"], ["Writer", "needsYou", "Draft"], ["Idle one", "idle", undefined],
+    ]);
+    expect(workingCount(rows)).toBe(1);
+    expect(elapsed(now - rows[1]!.now!.startedAt)).toBe("2 h 5 min");
+    expect([elapsed(0), elapsed(60_000), elapsed(3_600_000)]).toEqual(["<1 min", "1 min", "1 h"]);
+  });
+
+  it("Sieben Tage: Läufe nach Starttag und Ausgang, Älteres zählt nicht", () => {
+    const w = rows[2]!;
+    expect(w.spark).toHaveLength(7);
+    expect([w.spark[5]!.done, w.spark[5]!.failed, w.spark[6]!.other, w.sparkPeak]).toEqual([1, 1, 1, 2]);
+    expect(w.sparkLabel).toBe("Last 7 days: 3 runs, 1 failed");
+  });
+
+  it("Squad: Mitglieder mit Präsenz, Leitung zuerst, Entfernte fehlen", () => {
+    const q = squadRows(s)[0]!;
+    expect(q.members.map((m) => [m.name, m.lead, m.presence])).toEqual([["Researcher", true, "working"], ["Writer", false, "needsYou"]]);
+    expect(q.working).toBe(1);
   });
 });
