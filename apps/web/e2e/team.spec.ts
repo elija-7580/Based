@@ -110,7 +110,7 @@ for (const theme of ["light", "dark"] as const) {
     const assign = page.getByRole("dialog");
     await assign.getByRole("button", { name: "Assign task" }).click();
     await expect(assign).toContainText("Say what should be done.");
-    await assign.getByLabel("Task").fill("Write a launch post for Based");
+    await assign.getByRole("textbox", { name: /^Task/ }).fill("Write a launch post for Based");
     await assign.getByRole("button", { name: "Assign task" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const work = page.getByTestId("team-work");
@@ -221,7 +221,7 @@ for (const theme of ["light", "dark"] as const) {
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 100);
     await tab(page, "Agents").click();
     await page.getByTestId("team-agents").getByRole("button", { name: "Assign a task to Main agent" }).click();
-    await page.getByRole("dialog").getByLabel("Task").fill("Find sources for the launch post");
+    await page.getByRole("dialog").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post");
     await page.getByRole("dialog").getByRole("button", { name: "Assign task" }).click();
     await expect(page.getByTestId("team-work").getByRole("listitem").first()).toHaveAttribute("data-status", "done", { timeout: 15_000 });
     await tab(page, "Analytics").click();
@@ -275,7 +275,7 @@ for (const theme of ["light", "dark"] as const) {
 
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 1500);
     await main.getByRole("button", { name: "Assign a task to Main agent" }).click();
-    await page.getByRole("dialog").getByLabel("Task").fill("Find sources for the launch post with a very long title that keeps going and going on");
+    await page.getByRole("dialog").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post with a very long title that keeps going and going on");
     await page.getByRole("dialog").getByRole("button", { name: "Assign task" }).click();
     await expect(main).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
     await expect(main.getByTestId("team-agent-now")).toContainText(/^Working · <1 min · Find sources/);
