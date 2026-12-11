@@ -235,7 +235,9 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
 
       {open?.kind === "add" ? (
         <BasedDialog open onClose={() => setOpen(undefined)} title={`Connect ${open.offer.name}`} form width={480} testID="connection-dialog">
-          <open.offer.Form onDone={done} onCancel={() => setOpen(undefined)} />
+          {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt.
+              Vorher hing das an einem Esc direkt nach dem Schließen, das WebKit manchmal noch dem Dialog gab. */}
+          <open.offer.Form onDone={(text) => { setCurrent(undefined); done(text); }} onCancel={() => setOpen(undefined)} />
         </BasedDialog>
       ) : null}
       {open?.kind === "edit" ? (
