@@ -8,14 +8,15 @@
 // Ins Protokoll kommen nur Zähler und Fehlerarten – nie Adressen, Betreffs, Inhalte oder Passwörter.
 import { randomBytes } from "node:crypto";
 import {
-  htmlToText, MAIL_ROLES, MailError, snippetOf,
+  htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, MailError, signatureTextFromHtml, snippetOf,
   type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFolder, type MailFolderRole,
-  type MailMessage, type MailMessageSummary, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary,
+  type MailMessage, type MailMessageSummary, type MailSendInput, type MailSignature, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { SqlDatabase } from "@based/sync";
 import type { Logger } from "../log.js";
 import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type ParsedAttachment } from "./message.js";
 import { assignRoles, providerStoresSent, ROLE_NAMES } from "./roles.js";
+import { sanitizeMailHtml } from "./sanitize.js";
 import { MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
 import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
 
@@ -54,6 +55,21 @@ const APP_PASSWORD_HOSTS: readonly { test: RegExp; hint: string }[] = [
 ];
 
 /** Aus einem Fehler des Transports eine Meldung, die ein Mensch versteht – und das Feld, das er ändern muss. */
+/**
+ * Signatur vor dem Speichern: Größe prüfen (Text und HTML zusammen höchstens 200 KB), HTML bereinigen wie eine fremde
+ * Mail – Tabellen, Stile, Links und Bilder (https oder data:) bleiben, Skripte und Ereignis-Attribute fallen weg –,
+ * und eine Textfassung ableiten, wenn nur HTML da ist. `undefined`: keine Signatur (entfernen).
+ */
+export function cleanSignature(input: MailSignature | null | undefined): MailSignature | undefined {
+  if (!input) return undefined;
+  const size = Buffer.byteLength(input.text) + Buffer.byteLength(input.html ?? "");
+  if (size > MAIL_SIGNATURE_LIMIT) throw new MailError(`The signature is too large (${Math.round(size / 1000)} KB). It can be at most ${MAIL_SIGNATURE_LIMIT / 1000} KB – use a smaller logo image.`, 413);
+  const html = input.html?.trim() ? sanitizeMailHtml(input.html, { httpsImagesOnly: true }).html.trim() : "";
+  const text = input.text.replace(/\r\n?/g, "\n").trim() || (html ? signatureTextFromHtml(html) : "");
+  if (!text && !html) return undefined;
+  return { text, ...(html ? { html } : {}) };
+}
+
 export function describeFailure(e: unknown, ctx: { email: string; imap: { host: string; port: number }; smtp: { host: string; port: number } }, status = 422): MailError {
   if (e instanceof MailError) return e;
   if (!(e instanceof MailTransportError)) return new MailError("Something went wrong while talking to the mail server.", status >= 500 ? status : 502);
@@ -539,6 +555,7 @@ export class MailService implements MailApi {
   private toAccount(a: AccountRow, unread = this.store.inboxUnread()): MailAccount {
     return {
       id: a.id, name: a.name, ...(a.senderName ? { senderName: a.senderName } : {}), email: a.email, user: a.user, imap: a.imap, smtp: a.smtp,
+      ...(a.signature ? { signature: a.signature } : {}),
       state: a.paused ? "paused" : a.state, ...(a.stateText && !a.paused ? { stateText: a.stateText } : {}), ...(a.syncedAt !== undefined ? { syncedAt: a.syncedAt } : {}), unread: unread.get(a.id) ?? 0,
     };
   }
@@ -576,12 +593,13 @@ export class MailService implements MailApi {
 
   async addAccount(input: MailAccountInput): Promise<MailAccount> {
     const c = MailService.clean(input);
+    const signature = cleanSignature(input.signature);
     if (this.store.accounts().some((a) => sameAddress(a.email, c.email) && a.imap.host === c.imap.host && sameAddress(a.user, c.user!)))
       throw new MailError("This account is already connected.", 409, "email");
     await this.verify({ user: c.user!, password: c.password, imap: c.imap, smtp: c.smtp }, c.email);
     if (this.closed) throw new MailError("The server is shutting down.", 503);
     const id = "a" + randomBytes(9).toString("hex");
-    const row: AccountRow = { id, name: c.name!, senderName: c.senderName, email: c.email, user: c.user!, imap: c.imap, smtp: c.smtp, paused: false, state: "connecting", firstSyncDone: false };
+    const row: AccountRow = { id, name: c.name!, senderName: c.senderName, email: c.email, user: c.user!, imap: c.imap, smtp: c.smtp, paused: false, state: "connecting", firstSyncDone: false, ...(signature ? { signature } : {}) };
     this.store.saveAccount(row, this.vault.seal(id, c.password));
     this.bump();
     this.log.info("mail: account added", { accounts: this.store.accounts().length });
@@ -598,6 +616,10 @@ export class MailService implements MailApi {
     if (patch.imap !== undefined) next.imap = { ...patch.imap, host: patch.imap.host.trim().toLowerCase() };
     if (patch.smtp !== undefined) next.smtp = { ...patch.smtp, host: patch.smtp.host.trim().toLowerCase() };
     if (patch.paused !== undefined) next.paused = patch.paused;
+    if (patch.signature !== undefined) {
+      const signature = cleanSignature(patch.signature);
+      if (signature) next.signature = signature; else delete next.signature;
+    }
     const same = (a: AccountRow["imap"], b: AccountRow["imap"]) => a.host === b.host && a.port === b.port && a.secure === b.secure;
     const connection = patch.password !== undefined || next.user !== old.user || !same(next.imap, old.imap) || !same(next.smtp, old.smtp);
     let sealed: Uint8Array | undefined;
@@ -980,9 +1002,11 @@ export class MailService implements MailApi {
       original = this.store.getMessage(this.resolve(input.replyTo));
       if (!original || original.accountId !== account.id) throw new MailError("The message you are replying to was not found (it may have been moved or deleted).", 404);
     }
+    // HTML-Fassung (Signatur mit Branding): wie fremdes HTML bereinigen – sie kommt aus der App oder von einem Agenten.
+    const html = input.html?.trim() ? sanitizeMailHtml(input.html, { httpsImagesOnly: true }).html.trim() : "";
     const compose = {
       from: account.senderName ? { name: account.senderName, address: account.email } : { address: account.email },
-      to, cc, bcc, subject: input.subject, text: input.text, messageId: newMessageId(account.email), date: new Date(this.now()),
+      to, cc, bcc, subject: input.subject, text: input.text, ...(html ? { html } : {}), messageId: newMessageId(account.email), date: new Date(this.now()),
       ...(original?.messageId ? { inReplyTo: original.messageId, references: [...original.references.filter((r) => r.toLowerCase() !== original!.messageId), original.messageId].slice(-30) } : {}),
     };
     return { compose, original, recipients: [...new Set([...to, ...cc, ...bcc].map((a) => a.address.trim()).filter(Boolean))] };

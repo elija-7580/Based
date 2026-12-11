@@ -8,7 +8,7 @@
 // allein kein Passwort verrät.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import type { MailAccountState, MailAddress, MailAttachment, MailFolderRole, MailServerSettings } from "@based/brain/mail";
+import type { MailAccountState, MailAddress, MailAttachment, MailFolderRole, MailServerSettings, MailSignature } from "@based/brain/mail";
 import type { SqlDatabase, SqlRow, SqlValue } from "@based/sync";
 
 // MARK: Passwörter
@@ -70,6 +70,8 @@ export interface AccountRow {
   syncedAt?: number | undefined;
   /** Der erste Abgleich ist durch – ab jetzt gibt es `mail.received`. */
   firstSyncDone: boolean;
+  /** Signatur (Text und, bereinigt, HTML). */
+  signature?: MailSignature | undefined;
 }
 
 export interface FolderRow {
@@ -172,6 +174,16 @@ export class MailStore {
       CREATE INDEX IF NOT EXISTS mail_messages_folder ON mail_messages (account_id, folder, date);
       CREATE INDEX IF NOT EXISTS mail_messages_mid ON mail_messages (account_id, message_id);
     `);
+    this.migrate();
+  }
+
+  /**
+   * Spalten, die später dazukamen. Konten stehen nur hier – eine ältere Datei wird ergänzt, nie neu angelegt.
+   * `signature`: JSON `{text, html?}` oder NULL.
+   */
+  private migrate() {
+    const columns = new Set(this.db.all("PRAGMA table_info(mail_accounts)").map((r) => str(r.name)));
+    if (!columns.has("signature")) this.db.exec("ALTER TABLE mail_accounts ADD COLUMN signature TEXT");
   }
 
   /** Mehrere Schreibzugriffe als einer (schneller, und ein Abbruch lässt nichts Halbes zurück). */
@@ -199,12 +211,14 @@ export class MailStore {
   // MARK: Konten
 
   private account(r: SqlRow): AccountRow {
+    const signature = parse<Partial<MailSignature> | undefined>(r.signature, undefined);
     return {
       id: str(r.id), name: str(r.name), senderName: opt(r.sender_name), email: str(r.email), user: str(r.user),
       imap: { host: str(r.imap_host), port: num(r.imap_port), secure: num(r.imap_secure) === 1 },
       smtp: { host: str(r.smtp_host), port: num(r.smtp_port), secure: num(r.smtp_secure) === 1 },
       paused: num(r.paused) === 1, state: (str(r.state) || "connecting") as MailAccountState, stateText: opt(r.state_text),
       syncedAt: r.synced_at === null || r.synced_at === undefined ? undefined : num(r.synced_at), firstSyncDone: num(r.first_sync_done) === 1,
+      ...(signature && typeof signature.text === "string" ? { signature: { text: signature.text, ...(typeof signature.html === "string" && signature.html ? { html: signature.html } : {}) } } : {}),
     };
   }
   accounts(): AccountRow[] {
@@ -226,8 +240,8 @@ export class MailStore {
         [a.id, a.name, a.email, a.user, sealedPassword, a.imap.host, a.imap.port, a.imap.secure ? 1 : 0, a.smtp.host, a.smtp.port, a.smtp.secure ? 1 : 0, Date.now()]);
     }
     this.db.run(
-      "UPDATE mail_accounts SET name = ?, sender_name = ?, user = ?, imap_host = ?, imap_port = ?, imap_secure = ?, smtp_host = ?, smtp_port = ?, smtp_secure = ?, paused = ?, state = ?, state_text = ?, synced_at = ?, first_sync_done = ? WHERE id = ?",
-      [a.name, a.senderName ?? null, a.user, a.imap.host, a.imap.port, a.imap.secure ? 1 : 0, a.smtp.host, a.smtp.port, a.smtp.secure ? 1 : 0, a.paused ? 1 : 0, a.state, a.stateText ?? null, a.syncedAt ?? null, a.firstSyncDone ? 1 : 0, a.id],
+      "UPDATE mail_accounts SET name = ?, sender_name = ?, user = ?, imap_host = ?, imap_port = ?, imap_secure = ?, smtp_host = ?, smtp_port = ?, smtp_secure = ?, paused = ?, state = ?, state_text = ?, synced_at = ?, first_sync_done = ?, signature = ? WHERE id = ?",
+      [a.name, a.senderName ?? null, a.user, a.imap.host, a.imap.port, a.imap.secure ? 1 : 0, a.smtp.host, a.smtp.port, a.smtp.secure ? 1 : 0, a.paused ? 1 : 0, a.state, a.stateText ?? null, a.syncedAt ?? null, a.firstSyncDone ? 1 : 0, a.signature ? JSON.stringify(a.signature) : null, a.id],
     );
     if (exists && sealedPassword) this.db.run("UPDATE mail_accounts SET password = ? WHERE id = ?", [sealedPassword, a.id]);
   }

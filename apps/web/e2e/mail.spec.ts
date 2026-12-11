@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { installMailFake, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
+import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, Unterhaltung öffnen, antworten, archivieren – mit Maus und
 // Tastatur. Aufbau seit dem Redesign: Kopf mit Reitern statt Ordnerspalte, eine Zeile je Unterhaltung mit
@@ -276,8 +276,8 @@ test("Mail: Reiter der Ansichten, Konto-Menü, Filter, weitere Ordner, neue Mail
   await expect(tab(page, "Inbox")).toHaveAttribute("aria-selected", "true");
   await expect(accountMenu(page)).toHaveText("All accounts");
   await accountMenu(page).click();
-  await expect(page.getByRole("menuitem")).toHaveText([/^All accounts/, /^Work/, /^Private/, "Add account", "Work settings", "Private settings"]);
-  await expect(page.getByRole("menuitem", { name: /^Work(?! settings)/ })).toContainText("1 unread");
+  await expect(page.getByRole("menuitem")).toHaveText([/^All accounts/, /^Work/, /^Private/, "Add account", "Work settings", "Private settings", "Work signature…", "Private signature…"]);
+  await expect(page.getByRole("menuitem", { name: /^Work(?! s)/ })).toContainText("1 unread");
   await page.keyboard.press("Escape");
 
   // Unread: nur die ungelesene; leer, sobald sie gelesen ist
@@ -295,7 +295,7 @@ test("Mail: Reiter der Ansichten, Konto-Menü, Filter, weitere Ordner, neue Mail
   await page.locator(".mail-rows").evaluate((el) => { el.scrollTop = 0; });
 
   // Ein Konto wählen: nur dessen Mails, die Pille nennt es; „More“ zeigt seine übrigen Ordner
-  await pickAccount(page, /^Private(?! settings)/);
+  await pickAccount(page, /^Private(?! s)/);
   await expect(accountMenu(page)).toHaveText("Private");
   await expect(row(page, "The Weekly Brief")).toBeVisible();
   await expect(row(page, "Contract draft v3")).toHaveCount(0);
@@ -331,7 +331,7 @@ test("Mail: Reiter der Ansichten, Konto-Menü, Filter, weitere Ordner, neue Mail
   await expect(rows(page).first()).toContainText("Just arrived while you watched");
   await expect(page.getByTestId("mail-unread-count")).toHaveText("2 unread");
   await accountMenu(page).click();
-  await expect(page.getByRole("menuitem", { name: /^Work(?! settings)/ })).toContainText("2 unread");
+  await expect(page.getByRole("menuitem", { name: /^Work(?! s)/ })).toContainText("2 unread");
 
   // Konto bearbeiten: dasselbe Formular, Passwort leer lassen
   await page.getByRole("menuitem", { name: "Work settings" }).click();
@@ -477,6 +477,152 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   await inline.getByRole("button", { name: "Discard" }).click();
   await expect(inline).toHaveCount(0);
   await expect(page.getByTestId("mail-reader").getByRole("button", { name: "Forward", exact: true })).toBeVisible();
+});
+
+test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat", async ({ page }) => {
+  const errors = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 });
+  await expect(rows(page).first()).toBeVisible();
+  const dialog = page.getByTestId("mail-signature-dialog");
+  const sent = () => control(page, ({ c }) => c.sent as { accountId: string; text: string; html?: string }[], null);
+
+  // Reiner Text: Dialog aus dem Konto-Menü, das Feld hat den Fokus, ⌘↵ speichert
+  await pickAccount(page, "Work signature…");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("ann@work.example");
+  await expect(dialog.getByLabel("Signature", { exact: true })).toBeFocused();
+  await expect(page.getByTestId("mail-signature-empty")).toContainText("No signature yet.");
+  await page.keyboard.insertText("Ann Lee\nNorthwind");
+  await expect(page.getByTestId("mail-signature-empty")).toHaveCount(0);
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("mail-toast")).toHaveText("Signature saved");
+  expect(await calls(page, "updateAccount")).toEqual([["work", { signature: { text: "Ann Lee\nNorthwind" } }]]);
+
+  // Antwort: die Signatur steht als leise Vorschau unter dem Text und geht zwischen Text und Zitat hinaus
+  await row(page, "Offsite planning").click();
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await page.getByTestId("mail-reader").getByRole("button", { name: "Reply", exact: true }).click();
+  const inline = page.getByTestId("mail-composer");
+  await expect(inline.getByLabel("Message")).toBeFocused();
+  await expect(page.getByTestId("mail-composer-signature-text")).toHaveText("Ann Lee\nNorthwind");
+  await expect(inline.getByRole("checkbox", { name: "Signature" })).toBeChecked();
+  await page.keyboard.insertText("Markers are on me this time.");
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
+  await expect.poll(async () => (await sent()).length).toBe(1);
+  const first = (await sent())[0]!;
+  expect(first.text).toMatch(/^Markers are on me this time\.\n\n-- \nAnn Lee\nNorthwind\n\nOn .+ wrote:\n> /);
+  expect(first.html).toBeUndefined();
+  await back(page);
+
+  // HTML: nur mit der Tastatur – vom Feld zurück zum Umschalter, Pfeil nach rechts, weiter ins Code-Feld
+  await pickAccount(page, "Work signature…");
+  await expect(dialog.getByLabel("Signature", { exact: true })).toHaveValue("Ann Lee\nNorthwind");
+  await expect(dialog.getByLabel("Signature", { exact: true })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.getByRole("radio", { name: "Plain text" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
+  const code = dialog.getByLabel("HTML code");
+  await expect(code).toBeVisible();
+  await expect(dialog).toContainText("Recipients see this HTML. A plain-text version is created automatically");
+  await code.focus();
+  await page.keyboard.insertText(`${SIGNATURE_HTML}<script>document.body.insertAdjacentHTML("beforeend", "<p id=pwned>pwned</p>")</script>`);
+  // Vorschau im abgeschotteten Rahmen: Tabelle, Logo, Link – das Skript läuft nicht
+  const preview = page.frameLocator("[data-testid=mail-signature-preview]");
+  await expect(page.getByTestId("mail-signature-preview")).toHaveAttribute("sandbox", "allow-popups allow-popups-to-escape-sandbox");
+  await expect(preview.getByRole("link", { name: "northwind.example" })).toBeVisible();
+  await expect(preview.locator("table")).toBeVisible();
+  await expect(preview.getByRole("img", { name: "Northwind" })).toBeVisible();
+  await expect(preview.locator("script, #pwned")).toHaveCount(0);
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(dialog).toBeHidden();
+  expect((await calls(page, "updateAccount"))[1]).toEqual(["work", { signature: { text: "", html: expect.stringContaining("<script>") } }]);
+
+  // Neue Mail: Vorschau im Rahmen; der Absender bestimmt die Signatur
+  await page.keyboard.press("c");
+  const compose = page.getByTestId("mail-compose-dialog");
+  await expect(compose).toBeVisible();
+  const frame = page.frameLocator("[data-testid=mail-composer-signature-frame]");
+  await expect(frame.getByRole("link", { name: "northwind.example" })).toBeVisible();
+  await expect(frame.getByRole("img", { name: "Northwind" })).toBeVisible();
+  await expect(frame.locator("script, #pwned")).toHaveCount(0);
+  await page.getByTestId("mail-composer-from").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "ann.lee@icloud.example" }).click();
+  await expect(page.getByTestId("mail-composer-signature")).toHaveCount(0);
+  await page.getByTestId("mail-composer-from").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "ann@work.example" }).click();
+  await expect(page.getByTestId("mail-composer-signature-frame")).toBeVisible();
+  await compose.getByLabel("To").fill("lena@northwind.example");
+  await compose.getByLabel("Subject").fill("Room plan");
+  await compose.getByLabel("Message").fill("Hi Lena,\n\nplan is attached & <final>.");
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(compose).toBeHidden();
+  await expect.poll(async () => (await sent()).length).toBe(2);
+  const second = (await sent())[1]!;
+  expect(second.text).toMatch(/^Hi Lena,\n\nplan is attached & <final>\.\n\n-- \nAnn Lee/);
+  expect(second.html).toContain(`<div><p>Hi Lena,</p><p>plan is attached &amp; &lt;final&gt;.</p><div class="signature"><table`);
+  expect(second.html).toContain(`src="${SIGNATURE_LOGO}"`);
+  expect(second.html).toContain('href="https://northwind.example"');
+  expect(second.html).not.toMatch(/<script|pwned|<blockquote/);
+
+  // Antwort mit HTML-Signatur: sie steht vor dem Zitat, das Zitat ist ein blockquote
+  await row(page, "Offsite planning").click();
+  await expect(page.getByTestId("mail-message")).toHaveCount(7);
+  await page.getByTestId("mail-reader").getByRole("button", { name: "Reply", exact: true }).click();
+  await expect(inline.getByLabel("Message")).toBeFocused();
+  await page.keyboard.insertText("See you there.");
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect.poll(async () => (await sent()).length).toBe(3);
+  const third = (await sent())[2]!;
+  expect(third.html).toMatch(/^<div><p>See you there\.<\/p><div class="signature"><table[\s\S]+<\/table><\/div><p>On .+ wrote:<\/p><blockquote>[\s\S]+<\/blockquote><\/div>$/);
+  expect(third.text.indexOf("-- \n")).toBeLessThan(third.text.indexOf("wrote:"));
+  await back(page);
+
+  // Abgewählt: nichts wird angehängt, die Vorschau verschwindet
+  await page.keyboard.press("c");
+  await expect(compose).toBeVisible();
+  const toggle = compose.getByRole("checkbox", { name: "Signature" });
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await expect(toggle).not.toBeChecked();
+  await expect(page.getByTestId("mail-composer-signature-frame")).toHaveCount(0);
+  await compose.getByLabel("To").fill("lena@northwind.example");
+  await compose.getByLabel("Subject").fill("Short");
+  await compose.getByLabel("Message").fill("No signature here.");
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(compose).toBeHidden();
+  await expect.poll(async () => (await sent()).length).toBe(4);
+  expect((await sent())[3]).toMatchObject({ text: "No signature here." });
+  expect((await sent())[3]!.html).toBeUndefined();
+
+  // Aus den Konto-Einstellungen erreichbar; ein leeres Feld entfernt die Signatur; Esc schließt ohne zu speichern
+  await pickAccount(page, "Work settings");
+  await expect(page.getByTestId("mail-account-signature")).toContainText("HTML signature");
+  await page.getByTestId("mail-account-signature").getByRole("button", { name: "Signature…" }).click();
+  await expect(page.getByTestId("mail-account-dialog")).toHaveCount(0);
+  await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
+  await expect(dialog.getByLabel("HTML code")).toBeFocused();
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.press("Backspace");
+  await expect(page.getByTestId("mail-signature-empty")).toContainText("Save to remove the signature.");
+  await expect(page.getByTestId("mail-signature-preview")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(await calls(page, "updateAccount")).toHaveLength(2);
+  await pickAccount(page, "Work signature…");
+  await expect(dialog.getByLabel("HTML code")).toBeFocused();
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(page.getByTestId("mail-toast")).toHaveText("Signature removed");
+  expect((await calls(page, "updateAccount"))[2]).toEqual(["work", { signature: null }]);
+  await page.keyboard.press("c");
+  await expect(compose).toBeVisible();
+  await expect(page.getByTestId("mail-composer-signature")).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test("Mail ohne Server, mit zu altem Server, mit Fehler und offline", async ({ page }) => {
@@ -1126,6 +1272,22 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("mail-preset-note")).toBeVisible();
     const dialog = await new AxeBuilder({ page }).include("[data-testid=mail-account-dialog]").exclude("[data-testid=mail-frame]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     found.push(...dialog.violations.flatMap((v) => v.nodes.map((n) => `account: ${v.id} – ${n.target.join(" ")}`)));
+    // Signatur: Dialog mit HTML-Vorschau und das Schreibfenster mit der Signatur darunter (die Rahmen bleiben außen vor)
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("mail-account-dialog")).toHaveCount(0);
+    await pickAccount(page, "Work signature…");
+    const signature = page.getByTestId("mail-signature-dialog");
+    await signature.getByRole("radio", { name: "HTML" }).click();
+    await signature.getByLabel("HTML code").fill(SIGNATURE_HTML);
+    await expect(page.getByTestId("mail-signature-preview")).toBeVisible();
+    const sig = await new AxeBuilder({ page }).include("[data-testid=mail-signature-dialog]").exclude("[data-testid=mail-signature-preview]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    found.push(...sig.violations.flatMap((v) => v.nodes.map((n) => `signature: ${v.id} – ${n.target.join(" ")}`)));
+    await signature.getByRole("button", { name: "Save" }).click();
+    await expect(signature).toBeHidden();
+    await page.getByRole("button", { name: "Compose" }).click();
+    await expect(page.getByTestId("mail-composer-signature-frame")).toBeVisible();
+    const signed = await new AxeBuilder({ page }).include("[data-testid=mail-compose-dialog]").exclude("[data-testid=mail-composer-signature-frame]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    found.push(...signed.violations.flatMap((v) => v.nodes.map((n) => `compose with signature: ${v.id} – ${n.target.join(" ")}`)));
     expect(found).toEqual([]);
   });
 }
@@ -1154,6 +1316,12 @@ const SHOTS: readonly Shot[] = [
   { name: "compose", sizes: [1280, 900, 1728], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByLabel("To").fill("Lena Hoffmann <lena@northwind.example>, not an address"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?\n\nAnn"); await d.getByRole("button", { name: "Send" }).click(); await expect(d.getByTestId("mail-composer").getByText(/Not an email address/)).toBeVisible(); } },
   { name: "account", sizes: [1280, 900, 1728], run: async (page) => { await pickAccount(page, "Add account"); const d = page.getByTestId("mail-account-dialog"); await d.getByLabel("Email address").fill("ann@gmail.com"); await page.keyboard.press("Enter"); await d.getByLabel("App password").fill("wrong"); await d.getByRole("button", { name: "Connect" }).click(); await expect(d.getByTestId("mail-account-form").getByText(/password was rejected/)).toBeVisible(); } },
   { name: "account-settings", sizes: [1280, 900], run: async (page) => { await pickAccount(page, "Add account"); const d = page.getByTestId("mail-account-dialog"); await d.getByLabel("Email address").fill("me@example.org"); await page.keyboard.press("Enter"); await expect(page.getByTestId("mail-server-settings")).toBeVisible(); } },
+  { name: "signature-empty", sizes: [1280, 900], run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.getByTestId("mail-signature-empty")).toBeVisible(); } },
+  { name: "signature-plain", sizes: [1280, 900], fake: { accounts: 2, signature: "plain" }, run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.getByTestId("mail-signature-dialog").getByLabel("Signature", { exact: true })).toHaveValue(/Northwind/); } },
+  { name: "signature-html", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.frameLocator("[data-testid=mail-signature-preview]").getByRole("img", { name: "Northwind" })).toBeVisible(); } },
+  { name: "compose-signature-plain", sizes: [1280, 900], fake: { accounts: 2, signature: "plain" }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByLabel("To").fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.getByTestId("mail-composer-signature-text")).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
+  { name: "compose-signature-html", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByLabel("To").fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
+  { name: "compose-signature-reply", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await reply(page); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
   { name: "error", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.threads = { message: "The Based server could not be reached.", status: 0 }; }, null); await tab(page, "Sent").click(); await expect(page.getByTestId("mail-list-error")).toBeVisible(); } },
   { name: "offline", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.wait = { message: "The Based server could not be reached.", status: 0 }; c.receive("wake"); }, null); await expect(page.getByTestId("mail-offline")).toBeVisible({ timeout: 15_000 }); } },
   { name: "undo", sizes: [1280], run: async (page) => { await row(page, "Contract draft").click(); await page.getByTestId("mail-archive").click(); await expect(page.getByTestId("mail-toast")).toContainText("Archived"); } },
@@ -1178,5 +1346,7 @@ async function photo(browser: Browser, shot: Shot, theme: Theme, width: number) 
 test("Fotos: Mail in allen Zuständen, hell und dunkel, drei Größen", async ({ browser, browserName }) => {
   test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium", "nur mit BASED_SCREENSHOTS=1 in Chromium");
   test.setTimeout(600_000);
-  for (const shot of SHOTS) for (const theme of ["light", "dark"] as const) for (const width of shot.sizes) await photo(browser, shot, theme, width);
+  // BASED_SHOTS=signature: nur die Zustände, deren Name das enthält (die übrigen Fotos bleiben unberührt).
+  const only = process.env.BASED_SHOTS;
+  for (const shot of SHOTS.filter((x) => !only || x.name.includes(only))) for (const theme of ["light", "dark"] as const) for (const width of shot.sizes) await photo(browser, shot, theme, width);
 });

@@ -5,7 +5,7 @@
 // die Seite „Connections“). Zuerst die Adresse; kennt Based den Anbieter, sind die Serverdaten gesetzt und bleiben
 // zugeklappt. Gmail und iCloud nehmen nur ein App-Passwort – das steht dann in einem Satz dabei, mit dem Link dorthin.
 // Geprüft wird die Anmeldung vom Server (`addAccount`); lehnt er ab, steht der Grund am betroffenen Feld.
-import { guessMailSettings, invalidAddresses, mailPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
+import { guessMailSettings, hasSignature, invalidAddresses, mailPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState, type ReactNode } from "react";
 import { errorField, mailStore } from "./store.js";
@@ -15,6 +15,8 @@ export interface AccountFormProps {
   account?: MailAccount | undefined;
   onDone: (message?: string) => void;
   onCancel?: (() => void) | undefined;
+  /** Öffnet den Dialog für die Signatur (nur bei einem vorhandenen Konto). */
+  onSignature?: (() => void) | undefined;
   /** Weitere Knöpfe links in der Aktionszeile (z. B. „Remove account“ im Mail-Bereich). */
   extraActions?: ReactNode;
 }
@@ -35,7 +37,7 @@ function readServer(s: ServerText, what: string): { value?: MailServerSettings; 
   return { value: { host, port, secure: s.secure } };
 }
 
-export function AccountForm({ account, onDone, onCancel, extraActions }: AccountFormProps) {
+export function AccountForm({ account, onDone, onCancel, onSignature, extraActions }: AccountFormProps) {
   const editing = !!account;
   const [email, setEmail] = useState(account?.email ?? "");
   const [password, setPassword] = useState("");
@@ -139,6 +141,12 @@ export function AccountForm({ account, onDone, onCancel, extraActions }: Account
           <BasedField label={preset?.appPassword ? "App password" : "Password"} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
             {...(editing ? { hint: "Leave empty to keep the current password." } : { hint: "Stored on your Based server only." })} {...err("password")} onEnter={() => void submit()} />
           <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Optional" hint="Shown as the sender of your mail." autoComplete="name" disabled={busy} onEnter={() => void submit()} />
+          {account && onSignature ? (
+            <div className="mail-form-toggle" data-testid="mail-account-signature">
+              <BasedButton label="Signature…" variant="ghost" disabled={busy} onClick={onSignature} />
+              <span className="t-desc mail-form-summary">{hasSignature(account.signature) ? (account.signature.html ? "HTML signature" : account.signature.text.split("\n")[0]) : "None yet"}</span>
+            </div>
+          ) : null}
           <div className="mail-form-toggle">
             <BasedButton label={settingsOpen ? "Hide server settings" : "Server settings"} variant="ghost" onClick={() => setSettingsOpen(!settingsOpen)} />
             {!settingsOpen ? <span className="t-desc mail-form-summary">{imap.host || "No IMAP server yet"}</span> : null}

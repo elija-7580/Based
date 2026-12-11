@@ -15,6 +15,7 @@ import { mcpRuntime, type McpRuntime } from "../chat/mcp.js";
 import { relative } from "../shell/format.js";
 import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
+import { mailConnectionSource } from "../mail/connectionSource.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionOffer, type ConnectionSource } from "./sources.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -255,4 +256,6 @@ export function registerBuiltinConnections(client: StoreClient): void {
   registerConnectionSource(calendarSource());
   registerConnectionSource(toolSource(client));
   registerConnectionSource(modelSource());
+  // Mail-Konten (IMAP/SMTP über den Based-Server): apps/web/src/mail/connectionSource.ts
+  registerConnectionSource(mailConnectionSource);
 }
