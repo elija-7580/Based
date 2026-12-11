@@ -900,3 +900,23 @@ test("Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht", asy
   expect(cut).toEqual([]);
   await expect(page.getByTestId("tasks-keys")).toContainText("new task");
 });
+
+// Datenbank als ganze Seite: Filter, Sortierung, Suche und Anzahl sind immer voll sichtbar (vorher 45 %), die Anzahl
+// nennt ihre Einheit, und die Tasten der Tabelle stehen sichtbar im Fenster.
+test("Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", title: "Projects" }));
+  await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+  const db = page.locator(".shell-database.full");
+  await expect(db.getByLabel("Pages in view")).toHaveText("3");
+  await expect(db.locator(".dbui-rowcount")).toHaveText("3 pages");
+  await page.mouse.move(5, 5);
+  for (const name of ["Filter", "Sort", "Search"]) {
+    expect(await db.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).opacity), name).toBe("1");
+  }
+  const keys = page.getByTestId("database-keys");
+  await expect(keys).toBeInViewport();
+  await expect(keys).toContainText("row menu");
+});

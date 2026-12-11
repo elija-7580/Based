@@ -89,9 +89,9 @@
 .dbui-chip.primary { background: var(--surface-raised); color: var(--ink); font-weight: var(--type-meta-weight); }
 .dbui-chip.primary:hover { background: var(--selected); }
 .dbui-rowcount { padding: 0 var(--space-2); }
-/* Ganze Seite: Werkzeuge treten zurück (wie inline), „New“ und gesetzte Filter bleiben voll; beim Überfahren oder mit Fokus alles voll. */
-.dbui-root:not(.inline) .dbui-actions > :is(.dbui-chip.ghost, .dbui-icon-btn, .dbui-rowcount) { opacity: 0.45; transition: opacity var(--duration-fast) var(--ease-out); }
-.dbui-root:not(.inline) .dbui-head:is(:hover, :focus-within) .dbui-actions > :is(.dbui-chip.ghost, .dbui-icon-btn, .dbui-rowcount) { opacity: 1; }
+/* 11. 12. 2026 (Elija: „verpackt, nicht funktional“): auf der ganzen Seite sind Filter, Sortierung, Suche und Anzahl
+   immer voll sichtbar – vorher traten sie auf 45 % zurück und waren erst beim Überfahren zu erkennen. */
+.dbui-rowcount { color: var(--muted); white-space: nowrap; }
 .dbui-search { width: calc(var(--space-8) * 3); min-height: var(--space-6); }
 .dbui-icon-btn {
   width: var(--space-6); height: var(--space-6); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--muted);

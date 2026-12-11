@@ -7,6 +7,7 @@ import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
 import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
 import { isTaskTracker, plainText } from "@based/core";
+import { BasedHints } from "@based/ui/astryx";
 import { DatabaseView, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
 import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
@@ -88,8 +89,12 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
   return (
+    <>
     <div ref={wrap} className={fullPage ? "shell-database full" : "shell-database inline"}>
       <DatabaseView key={tracker ? version : ""} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} />
     </div>
+    {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
+      {fullPage && !tracker ? <div className="shell-database-keys"><BasedHints testID="database-keys" hints={[{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "Space", label: "open" }, { keys: "Shift+F10", label: "row menu" }, { keys: "Mod+C", label: "copy" }]} /></div> : null}
+    </>
   );
 }
