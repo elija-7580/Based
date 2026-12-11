@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Attrappe der `MailApi` für die Mail-Specs: läuft in der Seite (page.addInitScript) und hängt sich als
+// `__based.mailApi` ein, sobald die App `__based` setzt. Rund 40 Unterhaltungen in zwei Konten (über gut eine Woche
+// verteilt, mit `extra` bis in den Vormonat – für die Datumsgruppen), darunter eine
+// ungelesene, eine markierte, eine mit sechs Nachrichten, ein Betreff mit 150 Zeichen, ein Wort mit 200 Zeichen,
+// ein HTML-Newsletter mit Bildern aus dem Netz und Anhänge. Steuerung aus dem Test über `__mailFake`.
+// Die Funktion muss ohne äußere Namen auskommen (sie wird als Text in die Seite gegeben).
+
+export interface MailFakeOptions {
+  /** Mit wie vielen Konten die Attrappe startet (0: leerer Zustand, „Add account“ legt das erste an). */
+  accounts: 0 | 1 | 2;
+  /** Zusätzliche einfache Unterhaltungen (zum Blättern). */
+  extra?: number;
+  /** Der Posteingang ist leer („You're all caught up“): alles liegt schon im Archiv. */
+  inboxZero?: boolean;
+  /** Antwortzeit je Aufruf in ms (Platzhalter sichtbar machen). */
+  delay?: number;
+}
+
+export interface MailFakeControl {
+  calls: { method: string; args: unknown[] }[];
+  /** Methode → Fehlermeldung: der nächste und alle weiteren Aufrufe scheitern, bis der Eintrag gelöscht ist. */
+  fail: Record<string, { message: string; status?: number; field?: string } | undefined>;
+  sent: unknown[];
+  drafts: unknown[];
+  /** Neue Mail im Posteingang (löst den Long-Poll aus). */
+  receive(subject?: string): void;
+  delay: number;
+}
+
+export function installMailFake(opts: MailFakeOptions) {
+  type Addr = { name?: string; address: string };
+  type Msg = {
+    id: string; accountId: string; folder: string; threadId: string; from: Addr; to: Addr[]; cc: Addr[]; bcc: Addr[]; replyTo: Addr[];
+    subject: string; snippet: string; date: number; unread: boolean; flagged: boolean; answered: boolean; hasAttachments: boolean;
+    text: string; html?: string; remoteImages: boolean; attachments: { id: string; filename: string; contentType: string; size: number; inline: boolean }[];
+  };
+  const HOUR = 3_600_000;
+  const now = Date.now();
+  const me: Record<string, Addr> = { work: { name: "Ann Lee", address: "ann@work.example" }, home: { name: "Ann Lee", address: "ann.lee@icloud.example" } };
+  const server = (host: string, port: number) => ({ host, port, secure: true });
+  const allAccounts = [
+    { id: "work", name: "Work", email: me.work!.address, user: me.work!.address, senderName: "Ann Lee", imap: server("imap.work.example", 993), smtp: server("smtp.work.example", 465), state: "connected", unread: 0, syncedAt: now },
+    { id: "home", name: "Private", email: me.home!.address, user: me.home!.address, senderName: "Ann Lee", imap: server("imap.mail.me.com", 993), smtp: server("smtp.mail.me.com", 587), state: "connected", unread: 0, syncedAt: now },
+  ];
+  let accounts = allAccounts.slice(0, opts.accounts);
+  const ROLE_PATH: Record<string, string> = { inbox: "INBOX", sent: "Sent", drafts: "Drafts", archive: "Archive", trash: "Trash", junk: "Junk" };
+  const FOLDERS = [["INBOX", "Inbox", "inbox"], ["Sent", "Sent", "sent"], ["Drafts", "Drafts", "drafts"], ["Archive", "Archive", "archive"], ["Trash", "Trash", "trash"], ["Junk", "Junk", "junk"], ["Newsletters", "Newsletters", "other"], ["Receipts/2026", "2026", "other"]] as const;
+
+  const messages: Msg[] = [];
+  let n = 0;
+  const snippet = (text: string) => text.split("\n").filter((l) => l.trim() && !l.startsWith(">") && !/wrote:$/.test(l.trim())).join(" ").replace(/\s+/g, " ").slice(0, 200);
+  const add = (m: Partial<Msg> & { threadId: string; from: Addr; subject: string; text: string; date: number }): Msg => {
+    const accountId = m.accountId ?? "work";
+    const full: Msg = {
+      id: `m${++n}`, accountId, folder: "INBOX", to: [me[accountId]!], cc: [], bcc: [], replyTo: [], snippet: snippet(m.text), unread: false, flagged: false, answered: false,
+      remoteImages: false, attachments: [], ...m, hasAttachments: (m.attachments ?? []).some((a) => !a.inline),
+    };
+    messages.push(full);
+    return full;
+  };
+  const p = (name: string, address: string): Addr => ({ name, address });
+  const lena = p("Lena Hoffmann", "lena@northwind.example"), jonas = p("Jonas Weber", "jonas.weber@atelier.example"), mara = p("Mara Lindqvist", "mara@northwind.example"), tomas = p("Tomás Ortega", "tomas@northwind.example");
+
+  // 1 · ungelesen, mit Anhängen
+  add({ threadId: "t-numbers", from: lena, subject: "Quarterly numbers are in", date: now - 0.4 * HOUR, unread: true,
+    text: "Hi Ann,\n\nthe Q4 numbers are attached. Revenue is up 12 % on last quarter, mostly from the two new accounts. Could you look at page 3 before Thursday? See https://northwind.example/reports/q4 for the live version.\n\nThanks,\nLena",
+    attachments: [{ id: "a1", filename: "Q4-report.pdf", contentType: "application/pdf", size: 482_113, inline: false }, { id: "a2", filename: "Forecast 2027 – working copy with all regional breakdowns (final).xlsx", contentType: "application/vnd.ms-excel", size: 1_932_004, inline: false }] });
+  // 2 · markiert
+  add({ threadId: "t-contract", from: jonas, subject: "Contract draft v3", date: now - 3 * HOUR, flagged: true,
+    text: "Dear Ann,\n\nplease find my comments on the third draft below. Clause 7 still needs a second look from your side.\n\nBest regards\nJonas" });
+  // 3 · sechs Nachrichten
+  const offsite: [Addr, string, number][] = [
+    [mara, "Hi all,\n\nI booked the house by the lake for the offsite, 14–16 January. Please tell me by Friday whether you can make it.\n\nMara", 50],
+    [tomas, "I'm in. I can drive and take three people.\n\nOn Tue, 8 Dec 2026 at 09:12, Mara Lindqvist <mara@northwind.example> wrote:\n> Hi all,\n>\n> I booked the house by the lake for the offsite, 14–16 January.", 47],
+    [me.work!, "Count me in as well. I will bring the projector.\n\nOn Tue, 8 Dec 2026 at 12:40, Tomás Ortega <tomas@northwind.example> wrote:\n> I'm in. I can drive and take three people.", 44],
+    [lena, "Same here. Is there a kitchen? Then I would plan the dinner for the first evening.", 30],
+    [mara, "Yes, a big one. I will send the room plan tomorrow.", 28],
+    [tomas, "Great. One more thing: who brings the whiteboard markers this time?\n\nOn Wed, 9 Dec 2026 at 08:03, Mara Lindqvist <mara@northwind.example> wrote:\n> Yes, a big one. I will send the room plan tomorrow.", 5],
+  ];
+  for (const [from, text, hours] of offsite) add({ threadId: "t-offsite", from, to: [mara, tomas, lena, me.work!].filter((a) => a !== from), subject: from === mara && hours === 50 ? "Offsite planning" : "Re: Offsite planning", text, date: now - hours * HOUR, folder: from === me.work ? "Sent" : "INBOX" });
+  // 4 · Betreff mit 150 Zeichen
+  add({ threadId: "t-long", from: p("Facilities and Workplace Experience Team", "facilities@northwind.example"), date: now - 6 * HOUR,
+    subject: "Reminder about the upcoming maintenance window for the building access system, the elevators in the east wing and the visitor parking deck".padEnd(150, "!"),
+    text: "The maintenance window is on Saturday from 08:00 to 14:00. Badges keep working, the elevators do not." });
+  // 5 · ein Wort mit 200 Zeichen
+  const word = "Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichen".repeat(4).slice(0, 200);
+  add({ threadId: "t-word", from: p(word.slice(0, 60), "wort@lang.example"), subject: word, text: `${word}\n\nThat was one word.`, date: now - 7 * HOUR, accountId: "home" });
+  // 6 · HTML-Newsletter mit Bildern aus dem Netz
+  add({ threadId: "t-news", from: p("The Weekly Brief", "hello@weeklybrief.example"), subject: "This week: five ideas for calmer mornings", date: now - 9 * HOUR, accountId: "home", remoteImages: true,
+    text: "View in browser https://weeklybrief.example/v/8841?utm=mail\nFive ideas https://weeklybrief.example/c/1?utm=mail\nRead more https://weeklybrief.example/c/2?utm=mail\nUnsubscribe https://weeklybrief.example/u/8841",
+    html: "<table width=\"100%\" bgcolor=\"#f4f1ea\"><tr><td align=\"center\"><table width=\"560\" style=\"background:#ffffff;color:#222222\"><tr><td><img src=\"https://weeklybrief.example/head.png\" width=\"560\" height=\"120\" alt=\"The Weekly Brief\"></td></tr><tr><td style=\"padding:24px;font-family:Georgia,serif\"><h1 style=\"margin:0 0 12px\">Five ideas for calmer mornings</h1><p>Start with the window open. Leave the phone in the hall. Write three lines before reading anything.</p><p><a href=\"https://weeklybrief.example/c/1\">Read the whole piece</a></p><img src=\"https://weeklybrief.example/photo.jpg\" width=\"512\" height=\"240\" alt=\"A desk by a window\"></td></tr></table></td></tr></table>" });
+  // 7 … · gewöhnliche Mails
+  const people = [lena, jonas, mara, tomas, p("Priya Raman", "priya@studio.example"), p("Dr. Felix Brandt", "brandt@praxis.example"), p("Ines Kowalski", "ines@verein.example"), p("Northwind Billing", "billing@northwind.example")];
+  const subjects = ["Lunch on Friday?", "Invoice 2026-118", "Notes from the client call", "Your appointment on Monday", "Photos from the weekend", "Budget review moved", "Welcome to the team calendar", "Question about the proposal", "Train tickets for January", "Minutes of the board meeting"];
+  const plain = 34 + (opts.extra ?? 0);
+  for (let i = 0; i < plain; i++) {
+    const from = people[i % people.length]!;
+    add({ threadId: `t-${i}`, from, subject: subjects[i % subjects.length]! + (i >= subjects.length ? ` (${Math.floor(i / subjects.length) + 1})` : ""), accountId: i % 3 === 2 ? "home" : "work",
+      date: now - (12 + i * 5) * HOUR, text: `Hello Ann,\n\njust a short note about “${subjects[i % subjects.length]}”. Let me know what you think.\n\n${from.name?.split(" ")[0]}` });
+  }
+  add({ threadId: "t-archived", from: jonas, subject: "Old invoice", folder: "Archive", text: "For your records.", date: now - 400 * HOUR });
+  add({ threadId: "t-letter", from: p("Paper & Ink", "news@paperink.example"), subject: "New notebooks are here", folder: "Newsletters", text: "Three new colours.", date: now - 30 * HOUR, unread: true, accountId: "home" });
+
+  if (opts.inboxZero) for (const m of messages) if (m.folder === "INBOX") m.folder = "Archive";
+
+  const control: MailFakeControl = { calls: [], fail: {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive };
+  let seq = 1;
+  let events: unknown[] = [];
+  let waiters: (() => void)[] = [];
+  const bump = () => { seq++; const w = waiters; waiters = []; for (const f of w) f(); };
+
+  function receive(subject = "Just arrived") {
+    const m = add({ threadId: `t-new-${n}`, from: lena, subject, text: "This one came in while you were looking.", date: Date.now(), unread: true });
+    events.push({ type: "mail.received", accountId: m.accountId, account: me.work!.address, messageId: m.id, threadId: m.threadId, folder: m.folder, from: m.from, to: [me.work!.address], subject, snippet: m.snippet, receivedAt: m.date, unread: true, hasAttachments: false });
+    bump();
+  }
+
+  const error = (e: { message: string; status?: number; field?: string }) => Object.assign(new Error(e.message), { name: "MailError", status: e.status ?? 500, field: e.field });
+  const visible = () => messages.filter((m) => accounts.some((a) => a.id === m.accountId));
+  const path = (folder: string) => ROLE_PATH[folder] ?? folder;
+  const summaries = (list: Msg[]) => {
+    const by = new Map<string, Msg[]>();
+    for (const m of list) by.set(m.threadId, [...(by.get(m.threadId) ?? []), m]);
+    return [...by.values()].map((ms) => {
+      ms.sort((a, b) => a.date - b.date);
+      const last = ms[ms.length - 1]!;
+      const all = visible().filter((m) => m.threadId === last.threadId).sort((a, b) => a.date - b.date);
+      const seen = new Set<string>();
+      return {
+        id: last.threadId, accountId: last.accountId, subject: all[0]!.subject, participants: all.map((m) => m.from).filter((a) => !seen.has(a.address) && seen.add(a.address)),
+        snippet: last.snippet, date: last.date, count: all.length, unread: ms.some((m) => m.unread), flagged: ms.some((m) => m.flagged), hasAttachments: ms.some((m) => m.hasAttachments), messageIds: ms.map((m) => m.id),
+      };
+    }).sort((a, b) => b.date - a.date);
+  };
+  const withUnread = () => accounts.map((a) => ({ ...a, unread: summaries(visible().filter((m) => m.accountId === a.id && m.folder === "INBOX")).filter((t) => t.unread).length }));
+
+  const impl: Record<string, (...args: never[]) => unknown> = {
+    accounts: () => withUnread(),
+    addAccount: (input: { email: string; password: string; imap: { host: string }; smtp: { host: string }; senderName?: string; user?: string }) => {
+      if (input.password === "wrong") throw error({ message: "The password was rejected. Gmail needs an app password.", status: 422, field: "password" });
+      if (input.imap.host.includes("nowhere")) throw error({ message: "The IMAP server could not be reached.", status: 422, field: "imap" });
+      const next = allAccounts.find((a) => !accounts.includes(a)) ?? allAccounts[0]!;
+      const account = { ...next, email: input.email, user: input.user ?? input.email, name: input.email, imap: { ...next.imap, ...input.imap }, smtp: { ...next.smtp, ...input.smtp } };
+      allAccounts[allAccounts.indexOf(next)] = account;
+      accounts = [...accounts, account];
+      bump();
+      return withUnread().find((a) => a.id === account.id);
+    },
+    testAccount: () => undefined,
+    updateAccount: (id: string, patch: { paused?: boolean; senderName?: string }) => {
+      accounts = accounts.map((a) => (a.id === id ? { ...a, ...(patch.senderName ? { senderName: patch.senderName } : {}), ...(patch.paused !== undefined ? { state: patch.paused ? "paused" : "connected" } : {}) } : a));
+      return withUnread().find((a) => a.id === id);
+    },
+    removeAccount: (id: string) => { accounts = accounts.filter((a) => a.id !== id); bump(); },
+    syncAccount: () => undefined,
+    folders: (accountId?: string) => accounts.filter((a) => !accountId || a.id === accountId).flatMap((a) => FOLDERS.map(([p2, name, role]) => {
+      const ts = summaries(visible().filter((m) => m.accountId === a.id && m.folder === p2));
+      return { accountId: a.id, path: p2, name, role, unread: ts.filter((t) => t.unread).length, total: ts.length };
+    })),
+    threads: (q: { accountId?: string; folder?: string; q?: string; unread?: boolean; flagged?: boolean; before?: number; limit?: number } = {}) => {
+      const folder = path(q.folder ?? "inbox");
+      const needle = q.q?.toLowerCase();
+      let list = summaries(visible().filter((m) => (!q.accountId || m.accountId === q.accountId) && m.folder === folder));
+      if (needle) list = list.filter((t) => `${t.subject} ${t.snippet} ${t.participants.map((a) => `${a.name} ${a.address}`).join(" ")}`.toLowerCase().includes(needle));
+      if (q.unread) list = list.filter((t) => t.unread);
+      if (q.flagged) list = list.filter((t) => t.flagged);
+      if (q.before !== undefined) list = list.filter((t) => t.date < q.before!);
+      const limit = Math.min(100, q.limit ?? 50);
+      return { threads: list.slice(0, limit), more: list.length > limit };
+    },
+    thread: (id: string) => {
+      const ms = visible().filter((m) => m.threadId === id).sort((a, b) => a.date - b.date);
+      if (!ms.length) throw error({ message: "This conversation no longer exists.", status: 404 });
+      return { ...summaries(ms)[0]!, messages: ms.map((m) => ({ ...m })) };
+    },
+    message: (id: string) => messages.find((m) => m.id === id),
+    setFlags: (ids: string[], flags: { unread?: boolean; flagged?: boolean }) => {
+      for (const m of messages) if (ids.includes(m.id)) { if (flags.unread !== undefined) m.unread = flags.unread; if (flags.flagged !== undefined) m.flagged = flags.flagged; }
+      bump();
+    },
+    // Wie beim echten Server: nach dem Verschieben trägt die Nachricht eine neue Kennung.
+    move: (ids: string[], to: string) => {
+      for (const m of messages) if (ids.includes(m.id)) { m.folder = path(to); m.id = `m${++n}`; }
+      bump();
+    },
+    send: (input: { accountId: string; to: Addr[]; cc?: Addr[]; subject: string; text: string; replyTo?: string }) => {
+      control.sent.push(input);
+      const re = messages.find((m) => m.id === input.replyTo);
+      if (re) re.answered = true;
+      add({ threadId: re?.threadId ?? `t-sent-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, cc: input.cc ?? [], subject: input.subject, text: input.text, date: Date.now(), folder: "Sent" });
+      bump();
+    },
+    saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string }) => {
+      control.drafts.push(input);
+      add({ threadId: `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, date: Date.now(), folder: "Drafts" });
+      bump();
+    },
+  };
+
+  const api: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
+  for (const [method, run] of Object.entries(impl)) {
+    api[method] = async (...args: unknown[]) => {
+      control.calls.push({ method, args });
+      if (control.delay) await new Promise((r) => setTimeout(r, control.delay));
+      const f = control.fail[method];
+      if (f) throw error(f);
+      return JSON.parse(JSON.stringify((run as (...a: unknown[]) => unknown)(...args) ?? null)) ?? undefined;
+    };
+  }
+  api.wait = (after: unknown, o: unknown) => new Promise((resolve, reject) => {
+    const { signal, timeoutSeconds } = (o ?? {}) as { signal?: AbortSignal; timeoutSeconds?: number };
+    const f = control.fail.wait;
+    if (f) { setTimeout(() => reject(error(f)), 50); return; }
+    const answer = () => { clearTimeout(timer); const out = { seq, events }; events = []; resolve(out); };
+    const timer = setTimeout(() => { waiters = waiters.filter((w) => w !== answer); answer(); }, (timeoutSeconds ?? 25) * 1000);
+    if (seq !== after) { answer(); return; }
+    waiters.push(answer);
+    signal?.addEventListener("abort", () => { clearTimeout(timer); waiters = waiters.filter((w) => w !== answer); reject(Object.assign(new Error("aborted"), { name: "AbortError" })); });
+  });
+
+  const g = globalThis as unknown as { __based?: Record<string, unknown>; __mailFake?: MailFakeControl };
+  g.__mailFake = control;
+  const hooks = { mailApi: api, mailDownload: async (_m: string, a: string) => new Blob([`attachment ${a}`], { type: "application/octet-stream" }) };
+  let real: Record<string, unknown> | undefined = g.__based ? Object.assign(g.__based, hooks) : undefined;
+  Object.defineProperty(globalThis, "__based", { configurable: true, get: () => real, set: (v: Record<string, unknown>) => { real = Object.assign(v, hooks); } });
+}

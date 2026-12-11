@@ -17,6 +17,7 @@ export type Route =
   /** Termine aller verbundenen Kalender als eigener Bereich. */
   | { name: "calendar" }
   | { name: "connections" }
+  | { name: "mail"; thread?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
   | { name: "foryou" }
   | { name: "notifications" }
@@ -41,6 +42,7 @@ export function routeToHash(r: Route): string {
     case "team": return "team";
     case "calendar": return "calendar";
     case "connections": return "connections";
+    case "mail": return r.thread ? "mail/" + encodeURIComponent(r.thread) : "mail";
     case "foryou": return "foryou";
     case "notifications": return "notifications";
     case "coding": return "coding";
@@ -58,6 +60,7 @@ export function routeFromHash(hash: string): Route {
   }
   if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: decodeURIComponent(h.slice(6)) };
   if (h.startsWith("project-") && h.length > 8) return { name: "project", id: decodeURIComponent(h.slice(8)) };
+  if (h.startsWith("mail/") && h.length > 5) return { name: "mail", thread: decodeURIComponent(h.slice(5)) };
   if (h.startsWith("prefs-") && h.length > 6) return { name: "settings", page: decodeURIComponent(h.slice(6)) };
   switch (h) {
     case "graph": return { name: "graph" };
@@ -70,6 +73,7 @@ export function routeFromHash(hash: string): Route {
     case "team": return { name: "team" };
     case "calendar": return { name: "calendar" };
     case "connections": return { name: "connections" };
+    case "mail": return { name: "mail" };
     case "foryou": return { name: "foryou" };
     case "notifications": return { name: "notifications" };
     case "coding": return { name: "coding" };

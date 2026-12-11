@@ -29,6 +29,8 @@ pnpm --filter @based/server start -- --stdio --db ./based.sqlite     # MCP für 
 | | `BASED_WHISPER_BIN`, `BASED_WHISPER_MODEL` | – | BSD-231: `whisper-cli` (whisper.cpp ≥ 1.7) → Route `/local/transcribe` für Meeting Notes. Der lokale Server der Mac-App (`desktop`/`--local`) hat die Route auch ohne die Variable und sucht `whisper-cli` selbst (PATH der Login-Shell, `/opt/homebrew/bin`, `/usr/local/bin`); `GET` meldet dann `engineInstalled`. Modell: eigene Datei (`BASED_WHISPER_MODEL`) oder whisper-base aus dem Katalog, erst nach `POST /local/transcribe/model {"action":"download"}` geladen (Ordner `<db>.models`, Größe + SHA-256 geprüft); optional `BASED_WHISPER_THREADS` |
 
 Neben der Datenbank legt der Server `<db>.collab.sqlite` an (Y-Zustände für `/collab`).
+Für Mail kommen `<db>.mail.sqlite` (Zwischenspeicher: Konten, Ordner, Nachrichten – abgeleitet, nie im Sync) und
+`<db>.mail.key` (Schlüssel für die gespeicherten Passwörter, Rechte 0600) dazu, siehe [mail.md](mail.md).
 
 Ohne Token gibt es keinen Loopback-Sondermodus wie beim Swift-Server (`--insecure-public`): der TS-Server
 verweigert den Start.
@@ -43,6 +45,19 @@ verweigert den Start.
 | GET, POST | `/local/transcribe` | Owner | 16 MiB | Nur mit `BASED_WHISPER_*`. GET → `{engine, ready}`; POST: WAV 16 kHz mono 16 Bit (`?language=de\|auto&prompt=…`) → JSON von `whisper-cli -oj`; ein Lauf nach dem anderen |
 | POST | `/local/transcribe/model` | Owner | 1 KiB | `{action: download\|select\|cancel\|remove, id?}` für die Modelle aus dem Katalog (whisper-base, whisper-small – Standard –, whisper-large-v3-turbo); `download` und `select` machen das Modell zum gewählten. GET `/local/transcribe` zeigt `model` (das gewählte) und `models` (alle: installed, downloading, loaded, error, active). Dateien werden direkt auf die Platte geladen (Fortsetzen per Range) |
 | POST | `/local/calendar/fetch` | Owner | 1 MiB | Kalender-Abo für die Startseite holen: `{url}` (https oder webcal) → Text des Kalenders (iCalendar). Nie ins eigene Netz, Weiterleitungen einzeln geprüft, höchstens 8 MiB und 20 s; 422, wenn die Adresse keinen Kalender liefert. Der Server speichert weder Adresse noch Inhalt |
+| GET, POST | `/mail/v1/accounts` | Owner | 1 MiB | Mail ([mail.md](mail.md)): Konten lesen → `{accounts}`; anlegen (`MailAccountInput`) → 201 `{account}`. Vor dem Speichern werden IMAP- und SMTP-Anmeldung geprüft; 422 `{error, field}` bei Ablehnung, 409 bei doppeltem Konto. Das Passwort kommt nie zurück |
+| POST | `/mail/v1/accounts/test` | Owner | 1 MiB | Nur prüfen, nichts speichern → `{ok: true}` oder 422 `{error, field}` |
+| PATCH, DELETE | `/mail/v1/accounts/:id` | Owner | 1 MiB | Ändern (`MailAccountPatch`, auch `paused`) → `{account}`; geänderte Zugangsdaten werden neu geprüft. Entfernen löscht das Konto und alle zwischengespeicherten Mails |
+| POST | `/mail/v1/accounts/:id/sync` | Owner | 1 MiB | Jetzt abgleichen (antwortet, wenn fertig); 409 bei pausiertem Konto, 502 wenn der Mailserver nicht erreichbar ist |
+| GET | `/mail/v1/folders?account` | Owner | | `{folders}` mit Rolle (`inbox`, `sent`, `drafts`, `archive`, `trash`, `junk`, `other`), Ungelesenen und Gesamtzahl |
+| GET | `/mail/v1/threads?account&folder&q&unread&flagged&before&limit` | Owner | | Unterhaltungen eines Ordners (Rolle oder IMAP-Pfad, Standard `inbox`; ohne `account` alle Konten), neueste zuerst → `{threads, more}`. `limit` 1…100 (Standard 50), `before` = Zeit in ms zum Weiterblättern, `q` höchstens 500 Zeichen |
+| GET | `/mail/v1/threads/:id` | Owner | | `{thread}` mit allen Nachrichten und Inhalt (Text, bereinigtes HTML, Angaben zu Anhängen); Inhalte holt der Server bei Bedarf vom Mailserver |
+| GET | `/mail/v1/messages/:id` | Owner | | `{message}` |
+| GET | `/mail/v1/messages/:id/attachments/:att` | Owner | | Bytes des Anhangs, immer `application/octet-stream` mit `Content-Disposition: attachment` und `nosniff` (nie als HTML ausgeliefert) |
+| POST | `/mail/v1/messages/flags` | Owner | 1 MiB | `{ids, unread?, flagged?}` (höchstens 500 Kennungen) → `{ok: true}` |
+| POST | `/mail/v1/messages/move` | Owner | 1 MiB | `{ids, to}` – `to` ist eine Rolle (`archive`, `trash`, `inbox` …) oder ein IMAP-Pfad |
+| POST | `/mail/v1/send`, `/mail/v1/drafts` | Owner | 8 MiB | `MailSendInput` → `{ok: true}`. Senden über SMTP (Kopie in „Gesendet“, außer der Anbieter legt sie selbst ab); Entwurf per APPEND in „Drafts“. Betreff einzeilig, Text bis 4 MiB |
+| GET | `/mail/v1/wait?after&timeout` | Owner | | Long-Poll, 1…55 s (Standard 25) → `{seq, events}`; `events` sind die `mail.received` seit `after` (die letzten 200 bleiben im Speicher) |
 | GET | `/local/brain` | Owner | – | BSD-541: Stand der Suche nach Bedeutung für `recall` → `{model, installed, downloading, loaded?, ready, runtime?, sections, pages, pending, bytes, error?}`. |
 | POST | `/local/brain/model` | Owner | 1 KiB | `{action: download\|cancel\|remove}` für das Embedding-Modell aus dem Katalog (multilingual-e5-small, 135 MB, feste Quelle, Größe und SHA-256 geprüft, Ordner `<db>.models`). Nach dem Laden baut der Server den Index `<db>.vectors` im Hintergrund auf (abgeleitet, nie synchronisiert); `remove` löscht Modell und Index. Laufzeit: `onnxruntime-node`, wenn installiert, sonst `onnxruntime-web` (WebAssembly). `BASED_EMBED_THREADS` begrenzt die Kerne. |
 | GET | `/sync/v2/pull?after&limit` | Owner, Gast | | Seiten, `limit` 1…5000 (Standard 500); Gäste gefiltert |
@@ -65,6 +80,8 @@ Timeouts: `headersTimeout` 30 s, `requestTimeout` 120 s (deckt den längsten Lon
 
 Logs: JSONL auf stderr (`t, level, category, message` + Felder). Nur Methode, Pfad ohne Query, Status, Dauer,
 Anzahlen – keine Titel, Texte, Bodies oder Tokens. Fehler loggen nur den Fehlertyp.
+Für Mail heißt das: nur Zähler (Ordner, neue Nachrichten, Empfänger) und die Art eines Fehlers (`auth`, `tls`,
+`timeout` …) – nie Adressen, Betreffs, Inhalte oder Passwörter; die IMAP- und SMTP-Bibliotheken protokollieren nichts.
 
 ## Sync v2: Umsetzung
 

@@ -56,19 +56,23 @@ test("Esc und normaler Klick heben die Auswahl auf", async ({ page }) => {
   await expect(tree.locator("[data-picked]")).toHaveCount(0);
 });
 
-test("Eingeklappt: Zeiger an den linken Rand zeigt die Seitenleiste schwebend", async ({ page }) => {
+test("Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend", async ({ page }) => {
   await ready(page);
   await page.locator(".panel").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("ControlOrMeta+Backslash");
   const sidebar = page.locator("nav.sidebar");
-  await expect(sidebar).toBeHidden();
+  const view = sidebar.locator(".sidebar-view");
+  await expect(view).toBeHidden();
+  // die Icon-Leiste allein löst nichts aus – nur der Knopf oben
   await page.mouse.move(400, 400);
-  await page.mouse.move(2, 400, { steps: 4 });
-  await expect(sidebar).toBeVisible();
-  await expect(sidebar).toHaveClass(/peek/);
+  await page.mouse.move(28, 400, { steps: 4 });
+  await expect(view).toBeHidden();
+  await page.getByTestId("sidebar-show").hover();
+  await expect(view).toBeVisible();
+  await expect(sidebar).toHaveClass(/view-peek/);
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   await page.mouse.move(900, 400, { steps: 4 });
-  await expect(sidebar).toBeHidden();
+  await expect(view).toBeHidden();
   await expect(page.getByTestId("sidebar-show")).toBeVisible();
 });
 

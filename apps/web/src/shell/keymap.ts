@@ -78,6 +78,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.foryou", label: "For you", keys: "G F", scope: "global", group: GO, ai: true },
   { id: "go.notifications", label: "Notifications", keys: "G N", scope: "global", group: GO },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
+  { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
   { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
   // MARK: geteilte Ansicht
@@ -173,6 +174,20 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "table.rows", label: "Row above or below", keys: "ArrowUp / ArrowDown", scope: "table", group: "Simple table", hud: true },
   { id: "table.down", label: "Cell below", keys: "Enter", scope: "table", group: "Simple table", hud: true },
   { id: "table.leave", label: "Select the table", keys: "Escape", scope: "table", group: "Simple table", hud: true },
+
+  // MARK: Mail (apps/web/src/mail/MailScreen.tsx)
+  { id: "mail.move", label: "Next or previous conversation", keys: "J / K", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.open", label: "Open the conversation", keys: "Enter / O", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.archive", label: "Archive", keys: "E", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.flag", label: "Flag", keys: "L", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.reply", label: "Reply, reply all, forward", keys: "R / A / F", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { id: "mail.compose", label: "New message", keys: "C", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.search", label: "Search mail", keys: "/", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.back", label: "Back to the list", keys: "Escape", scope: "area", area: "Mail", group: "Mail" },
 
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },

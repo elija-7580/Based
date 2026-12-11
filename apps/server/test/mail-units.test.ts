@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Mail ohne Netz und ohne Dienst: HTML bereinigen, Ordnerrollen, Unterhaltungen, Nachricht lesen/schreiben,
+// Fehlermeldungen, Passwort-Tresor.
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { classifyError, decodePreview, inspectStructure } from "../src/mail/imap-transport.js";
+import { composeMail, parseMail, safeFilename, threadIdFor, threadKey } from "../src/mail/message.js";
+import { assignRoles, folderRole, providerStoresSent } from "../src/mail/roles.js";
+import { contentDisposition } from "../src/mail/routes.js";
+import { sanitizeMailHtml, scrubCss } from "../src/mail/sanitize.js";
+import { describeFailure } from "../src/mail/service.js";
+import { openNodeDatabase } from "@based/sync/node";
+import { MailStore, MailVault, messageIdFor, type MessageRow } from "../src/mail/store.js";
+import { MailTransportError, type RemoteFolder } from "../src/mail/transport.js";
+
+describe("Mail: HTML bereinigen", () => {
+  it("Skripte, Formulare, Rahmen, Ereignis-Attribute und javascript:-Adressen fallen weg", () => {
+    const r = sanitizeMailHtml(`<html><head><title>T</title><script>alert(1)</script></head><body onload="x()">
+      <p onclick="steal()" style="color:red">Hi <b>there</b></p>
+      <a href="javascript:alert(1)">bad</a> <a href="JaVaScRiPt:alert(1)">bad2</a> <a href="data:text/html,<script>1</script>">bad3</a>
+      <form action="https://evil.example/x"><input name="pw"><button>go</button></form>
+      <iframe src="https://evil.example"></iframe><object data="x.swf"></object><embed src="x"><svg onload="x()"><script>1</script></svg>
+      <img src="x" onerror="alert(1)"><link rel="stylesheet" href="https://evil.example/a.css"><meta http-equiv="refresh" content="0;url=https://evil.example">
+      <base href="https://evil.example/"></body></html>`);
+    expect(r.html).toContain("<b>there</b>");
+    expect(r.html).toContain('style="color:red"');
+    for (const bad of ["<script", "alert(", "onclick", "onload", "onerror", "javascript:", "<form", "<input", "<iframe", "<object", "<embed", "<svg", "<link", "<meta", "<base", "evil.example", "data:text/html"]) expect(r.html.toLowerCase()).not.toContain(bad.toLowerCase());
+    expect(r.remoteImages).toBe(false);
+  });
+
+  it("Links öffnen neu und ohne Rückbezug; mailto bleibt", () => {
+    const r = sanitizeMailHtml(`<a href="https://example.org/a?b=1&c=2" target="_self" rel="opener">x</a> <a href="mailto:ann@example.org">m</a> <a name="top">anchor</a>`);
+    expect(r.html).toContain('<a href="https://example.org/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">x</a>');
+    expect(r.html).toContain('<a href="mailto:ann@example.org" target="_blank" rel="noopener noreferrer">m</a>');
+    expect(r.html).toContain('<a name="top">anchor</a>');
+  });
+
+  it("cid:-Bilder werden data:-Adressen (bis zur Grenze), Netz-Bilder bleiben und sind gemeldet", () => {
+    const png = new Uint8Array([137, 80, 78, 71]);
+    const r = sanitizeMailHtml(`<img src="cid:logo@x" alt="Logo"><img src="CID:big@x"><img src="cid:missing@x"><img src="https://track.example/p.gif" width="1"><img src="//cdn.example/x.png"><img src="data:image/svg+xml;base64,PHN2Zz4="><img src="data:image/png;base64,iVBORw==">`, {
+      inline: [{ contentId: "<logo@x>", contentType: "image/png", bytes: png }, { contentId: "big@x", contentType: "image/png", bytes: new Uint8Array(2000) }, { contentId: "svg@x", contentType: "image/svg+xml", bytes: png }],
+      maxInlineBytes: 1000,
+    });
+    expect(r.html).toContain(`<img src="data:image/png;base64,${Buffer.from(png).toString("base64")}" alt="Logo" />`);
+    expect(r.inlined).toEqual(["logo@x"]);
+    expect(r.html).toContain('src="https://track.example/p.gif"');
+    expect(r.html).toContain('src="data:image/png;base64,iVBORw=="');
+    expect(r.html).not.toContain("cid:");
+    expect(r.html).not.toContain("svg+xml");
+    expect(r.html).not.toContain("cdn.example");
+    expect(r.remoteImages).toBe(true);
+    expect(sanitizeMailHtml(`<p>plain</p><img src="cid:logo@x">`, { inline: [{ contentId: "logo@x", contentType: "image/png", bytes: png }] }).remoteImages).toBe(false);
+  });
+
+  it("CSS: kein @import, kein expression, url() nur für http(s) und data:-Bilder", () => {
+    const r = sanitizeMailHtml(`<style>@import url(https://evil.example/a.css); td > a { color: red } .x { background: url(https://img.example/bg.png); width: expression(alert(1)) } .y{background:url(javascript:alert(2))} .z{position:fixed}</style><p style="background:url('https://img.example/p.png');behavior:url(x.htc)">a</p><div style="background-image:u\\72l(javascript:alert(3))">b</div>`);
+    expect(r.html).toContain("td > a { color: red }");
+    expect(r.html).toContain('url("https://img.example/bg.png")');
+    for (const bad of ["@import", "evil.example", "expression(", "javascript:", "behavior", "position:fixed", ".htc"]) expect(r.html).not.toContain(bad);
+    expect(r.remoteImages).toBe(true);
+    expect(scrubCss("a{b:url( 'data:image/png;base64,AAAA' )}").css).toContain('url("data:image/png;base64,AAAA")');
+    expect(scrubCss("a{}</style><script>alert(1)</script>").css).not.toContain("<");
+  });
+});
+
+describe("Mail: Ordnerrollen", () => {
+  const f = (path: string, specialUse?: string, flags: string[] = []): RemoteFolder => ({ path, name: path.split(/[/.]/).pop()!, specialUse, flags });
+  it("Special-Use, englische und deutsche Namen, Gmail", () => {
+    expect(folderRole(f("INBOX"))).toBe("inbox");
+    expect(folderRole(f("inbox"))).toBe("inbox");
+    expect(folderRole(f("[Gmail]/Sent Mail", "\\Sent"))).toBe("sent");
+    expect(folderRole(f("[Gmail]/All Mail", "\\All"))).toBe("archive");
+    expect(folderRole(f("[Gmail]/Papierkorb", "\\Trash"))).toBe("trash");
+    expect(folderRole(f("[Gmail]/Spam", "\\Junk"))).toBe("junk");
+    expect(folderRole(f("Gesendet"))).toBe("sent");
+    expect(folderRole(f("Gesendete Elemente"))).toBe("sent");
+    expect(folderRole(f("Entwürfe"))).toBe("drafts");
+    expect(folderRole(f("Papierkorb"))).toBe("trash");
+    expect(folderRole(f("Deleted Messages"))).toBe("trash");
+    expect(folderRole(f("Junk-E-Mail"))).toBe("junk");
+    expect(folderRole(f("Archiv"))).toBe("archive");
+    expect(folderRole(f("INBOX.Sent"))).toBe("sent");
+    expect(folderRole(f("Projects/Client"))).toBe("other");
+  });
+
+  it("jede Rolle einmal: der Hinweis des Servers schlägt den Namen, \\Archive schlägt \\All, \\Noselect zählt nicht", () => {
+    const roles = assignRoles([f("INBOX"), f("Sent"), f("Sent Messages", "\\Sent"), f("Archive", "\\Archive"), f("[Gmail]/All Mail", "\\All"), f("Projects/Archive"), f("[Gmail]", undefined, ["\\Noselect"]), f("Trash"), f("Old/Trash")]);
+    expect(roles.get("INBOX")).toBe("inbox");
+    expect(roles.get("Sent Messages")).toBe("sent");
+    expect(roles.get("Sent")).toBe("other");
+    expect(roles.get("Archive")).toBe("archive");
+    expect(roles.get("[Gmail]/All Mail")).toBe("other");
+    expect(roles.get("Projects/Archive")).toBe("other");
+    expect(roles.get("[Gmail]")).toBe("other");
+    expect(roles.get("Trash")).toBe("trash");
+    expect(roles.get("Old/Trash")).toBe("other");
+    expect(assignRoles([f("INBOX"), f("[Gmail]/Alle Nachrichten", "\\All")]).get("[Gmail]/Alle Nachrichten")).toBe("archive");
+  });
+
+  it("Gmail legt Gesendetes selbst ab", () => {
+    expect(providerStoresSent("imap.gmail.com", "smtp.gmail.com", [])).toBe(true);
+    expect(providerStoresSent("mail.example.org", "mail.example.org", ["INBOX", "[Gmail]/Sent Mail"])).toBe(true);
+    expect(providerStoresSent("imap.mail.me.com", "smtp.mail.me.com", ["INBOX", "Sent Messages"])).toBe(false);
+  });
+});
+
+describe("Mail: Unterhaltungen", () => {
+  it("die Wurzel der Kette bestimmt die Unterhaltung; Gmail-Kennung geht vor", () => {
+    const root = threadKey({ messageId: "<a@x>", references: [] }, "u1");
+    expect(threadKey({ messageId: "<b@x>", references: ["<a@x>"], inReplyTo: "<a@x>" }, "u2")).toBe(root);
+    expect(threadKey({ messageId: "<c@x>", references: ["<A@x>", "<b@x>"], inReplyTo: "<b@x>" }, "u3")).toBe(root);
+    expect(threadKey({ messageId: "<d@x>", inReplyTo: "<a@x>" }, "u4")).toBe(root);
+    expect(threadKey({ messageId: "<e@x>" }, "u5")).not.toBe(root);
+    expect(threadKey({}, "u6")).toBe("one:u6");
+    expect(threadKey({ messageId: "<b@x>", references: ["<a@x>"], serverThreadId: "17" }, "u2")).toBe("srv:17");
+    expect(threadIdFor("acc1", root)).toMatch(/^t[0-9a-f]{24}$/);
+    expect(threadIdFor("acc1", root)).not.toBe(threadIdFor("acc2", root));
+  });
+});
+
+describe("Mail: Nachricht lesen und schreiben", () => {
+  it("composeMail: Kopfzeilen, Antwortbezug, Bcc nur in der Kopie", async () => {
+    const input = {
+      from: { name: "Elija Müller", address: "me@example.org" }, to: [{ name: "Ann", address: "ann@example.org" }], cc: [{ address: "cc@example.org" }], bcc: [{ address: "hidden@example.org" }],
+      subject: "Re: Grüße", text: "Hallo Ann,\n\nbis morgen.", messageId: "<new@example.org>", date: new Date(Date.UTC(2026, 11, 11, 10, 0, 0)), inReplyTo: "<a@x>", references: ["<root@x>", "<a@x>"],
+    };
+    const raw = (await composeMail(input)).toString("utf8");
+    expect(raw).toMatch(/^Message-ID: <new@example\.org>$/m);
+    expect(raw).toMatch(/^In-Reply-To: <a@x>$/m);
+    expect(raw).toMatch(/^References: <root@x> <a@x>$/m);
+    expect(raw).toMatch(/^To: Ann <ann@example\.org>$/m);
+    expect(raw).not.toMatch(/hidden@example\.org/);
+    expect(raw).not.toMatch(/^X-Mailer/im);
+    expect((await composeMail(input, { keepBcc: true })).toString("utf8")).toMatch(/^Bcc: hidden@example\.org$/m);
+    const back = await parseMail(await composeMail(input, { keepBcc: true }));
+    expect(back.text.trim()).toBe("Hallo Ann,\n\nbis morgen.");
+    expect(back.bcc).toEqual([{ address: "hidden@example.org" }]);
+    expect(back.html).toBeUndefined();
+  });
+
+  it("parseMail: HTML bereinigt, eingebettetes Bild eingesetzt, Anhang mit sicherem Namen, Text aus dem HTML", async () => {
+    const png = Buffer.from([137, 80, 78, 71]).toString("base64");
+    const raw = [
+      "From: Ann <ann@example.org>", "To: me@example.org", "Subject: Report", "Message-ID: <r1@example.org>", "Date: Fri, 11 Dec 2026 10:00:00 +0000", "MIME-Version: 1.0",
+      'Content-Type: multipart/mixed; boundary="mix"', "", "--mix", 'Content-Type: multipart/related; boundary="rel"', "",
+      "--rel", "Content-Type: text/html; charset=utf-8", "", '<p>Hello <b>you</b><script>alert(1)</script></p><img src="cid:logo@x"><img src="https://t.example/p.gif">',
+      "--rel", "Content-Type: image/png", "Content-ID: <logo@x>", "Content-Disposition: inline; filename=logo.png", "Content-Transfer-Encoding: base64", "", png, "--rel--",
+      "--mix", 'Content-Type: application/pdf; name="../../etc/Bericht Q4.pdf"', 'Content-Disposition: attachment; filename="../../etc/Bericht Q4.pdf"', "Content-Transfer-Encoding: base64", "", Buffer.from("%PDF-1.4 test").toString("base64"), "--mix--", "",
+    ].join("\r\n");
+    const m = await parseMail(Buffer.from(raw));
+    expect(m.html).toContain("<p>Hello <b>you</b></p>");
+    expect(m.html).toContain(`src="data:image/png;base64,${png}"`);
+    expect(m.html).not.toContain("script");
+    expect(m.remoteImages).toBe(true);
+    expect(m.text).toContain("Hello you");
+    expect(m.attachments.map((a) => ({ id: a.id, filename: a.filename, contentType: a.contentType, inline: a.inline, size: a.size }))).toEqual([
+      { id: "1", filename: "logo.png", contentType: "image/png", inline: true, size: 4 },
+      { id: "2", filename: "Bericht Q4.pdf", contentType: "application/pdf", inline: false, size: 13 },
+    ]);
+    expect(Buffer.from(m.attachments[1]!.bytes).toString()).toBe("%PDF-1.4 test");
+  });
+
+  it("Dateinamen und Content-Disposition", () => {
+    expect(safeFilename("../../secret.txt")).toBe("secret.txt");
+    expect(safeFilename("C:\\Users\\x\\a.doc")).toBe("a.doc");
+    expect(safeFilename("\u0000\n", "image")).toBe("image");
+    expect(safeFilename(null)).toBe("attachment");
+    expect(contentDisposition('Größe "A".pdf')).toBe(`attachment; filename="Gr__e _A_.pdf"; filename*=UTF-8''Gr%C3%B6%C3%9Fe%20%22A%22.pdf`);
+    expect(contentDisposition("a\r\nSet-Cookie: x.pdf")).not.toMatch(/[\r\n]/);
+  });
+
+  it("Vorschau aus einem abgeschnittenen Textteil; Aufbau mit Anhang", () => {
+    expect(decodePreview(Buffer.from("Gr=C3=BC=C3=9Fe aus K=C3=B6ln, wir sehen uns =\r\nmorgen=C3"), "quoted-printable", "utf-8")).toBe("Grüße aus Köln, wir sehen uns morgen");
+    expect(decodePreview(Buffer.from(Buffer.from("Hallo Welt, schön!").toString("base64").slice(0, 21)), "base64", "utf-8")).toBe("Hallo Welt, sch");
+    expect(decodePreview(Buffer.from([0x47, 0x72, 0xfc, 0xdf, 0x65]), "8bit", "iso-8859-1")).toBe("Grüße");
+    expect(decodePreview(Buffer.from("x"), "7bit", "no-such-charset")).toBe("x");
+    const s = inspectStructure({ type: "multipart/mixed", childNodes: [
+      { type: "multipart/alternative", childNodes: [{ part: "1.1", type: "text/plain", encoding: "quoted-printable", parameters: { charset: "UTF-8" } }, { part: "1.2", type: "text/html" }] },
+      { part: "2", type: "application/pdf", disposition: "attachment", dispositionParameters: { filename: "a.pdf" } },
+    ] });
+    expect(s).toEqual({ hasAttachments: true, text: { part: "1.1", html: false, encoding: "quoted-printable", charset: "utf-8" } });
+    expect(inspectStructure({ part: "1", type: "text/html" })).toEqual({ hasAttachments: false, text: { part: "1", html: true, encoding: "7bit", charset: "utf-8" } });
+    expect(inspectStructure({ type: "multipart/related", childNodes: [{ part: "1", type: "text/html" }, { part: "2", type: "image/png", id: "<x>", disposition: "inline", dispositionParameters: { filename: "x.png" } }] }).hasAttachments).toBe(false);
+  });
+});
+
+describe("Mail: Fehlermeldungen", () => {
+  const ctx = (host: string, email = "me@example.org") => ({ email, imap: { host, port: 993 }, smtp: { host: host.replace("imap", "smtp"), port: 465 } });
+  it("Passwort abgelehnt: bei Gmail und iCloud der Hinweis auf das App-Passwort", () => {
+    const gmail = describeFailure(new MailTransportError("auth", "imap"), ctx("imap.gmail.com", "me@gmail.com"));
+    expect(gmail.status).toBe(422);
+    expect(gmail.field).toBe("password");
+    expect(gmail.message).toMatch(/app password/i);
+    expect(describeFailure(new MailTransportError("auth", "smtp"), ctx("imap.mail.me.com", "me@icloud.com")).message).toMatch(/app-specific password/i);
+    expect(describeFailure(new MailTransportError("auth", "imap"), ctx("imap.example.org", "someone@me.com")).message).toMatch(/app-specific password/i);
+    const other = describeFailure(new MailTransportError("auth", "imap"), ctx("imap.example.org"));
+    expect(other.message).toMatch(/password was rejected/);
+    expect(other.message).not.toMatch(/app/i);
+  });
+  it("Server nicht gefunden, abgelehnt, TLS, Zeit: Feld und Klartext", () => {
+    const host = describeFailure(new MailTransportError("host", "imap"), ctx("imap.exmaple.org"));
+    expect([host.field, host.status]).toEqual(["imap", 422]);
+    expect(host.message).toContain("imap.exmaple.org");
+    expect(describeFailure(new MailTransportError("tls", "smtp"), ctx("imap.example.org")).field).toBe("smtp");
+    expect(describeFailure(new MailTransportError("tls", "smtp"), ctx("imap.example.org")).message).toMatch(/secure connection .*smtp\.example\.org:465/);
+    expect(describeFailure(new MailTransportError("timeout", "imap"), ctx("imap.example.org")).message).toMatch(/did not answer in time/);
+    expect(describeFailure(new MailTransportError("refused", "imap"), ctx("imap.example.org")).message).toMatch(/refused the connection/);
+    expect(describeFailure(new Error("boom with secret"), ctx("imap.example.org")).message).not.toContain("secret");
+  });
+  it("classifyError ordnet Fehler der Bibliotheken ein und übernimmt keine Meldung", () => {
+    expect(classifyError(Object.assign(new Error("x"), { authenticationFailed: true }), "imap").kind).toBe("auth");
+    expect(classifyError(Object.assign(new Error("Invalid login: 535 user@example.org"), { code: "EAUTH" }), "smtp").kind).toBe("auth");
+    expect(classifyError(Object.assign(new Error("Invalid login: 535 user@example.org"), { code: "EAUTH" }), "smtp").message).not.toContain("user@");
+    expect(classifyError(Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }), "imap").kind).toBe("host");
+    expect(classifyError(Object.assign(new Error("x"), { code: "EDNS" }), "smtp").kind).toBe("host");
+    expect(classifyError(Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:1"), { code: "ESOCKET" }), "smtp").kind).toBe("refused");
+    expect(classifyError(Object.assign(new Error("x"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }), "imap").kind).toBe("tls");
+    expect(classifyError(Object.assign(new Error("x"), { code: "ERR_SSL_WRONG_VERSION_NUMBER" }), "imap").kind).toBe("tls");
+    expect(classifyError(Object.assign(new Error("x"), { code: "CONNECT_TIMEOUT" }), "imap").kind).toBe("timeout");
+    expect(classifyError(Object.assign(new Error("x"), { code: "NoConnection" }), "imap").kind).toBe("network");
+    expect(classifyError(Object.assign(new Error("x"), { code: "EENVELOPE", responseCode: 550 }), "smtp").kind).toBe("rejected");
+    expect(classifyError(new Error("?"), "imap").kind).toBe("other");
+  });
+});
+
+describe("Mail: Passwort-Tresor", () => {
+  it("verschlüsselt, an das Konto gebunden, Schlüsseldatei mit 0600; ohne passenden Schlüssel nicht lesbar", () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-mail-vault-"));
+    try {
+      const file = join(dir, "x.mail.key");
+      const vault = new MailVault(file);
+      expect(readFileSync(file).length).toBe(32);
+      if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+      const sealed = vault.seal("acc1", "correct horse");
+      expect(Buffer.from(sealed).includes(Buffer.from("correct horse"))).toBe(false);
+      expect(Buffer.from(vault.seal("acc1", "correct horse")).equals(Buffer.from(sealed))).toBe(false);
+      expect(vault.open("acc1", sealed)).toBe("correct horse");
+      expect(vault.open("acc2", sealed)).toBeUndefined();
+      expect(new MailVault(file).open("acc1", sealed)).toBe("correct horse");
+      expect(new MailVault().open("acc1", sealed)).toBeUndefined();
+      const broken = Buffer.from(sealed); broken[broken.length - 1]! ^= 1;
+      expect(vault.open("acc1", broken)).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Mail: Zwischenspeicher", () => {
+  const row = (_store: MailStore, uid: number, date: number): MessageRow => ({
+    id: messageIdFor("acc", "INBOX", "1", uid), accountId: "acc", folder: "INBOX", uid, threadId: `t${uid}`, references: [], from: { address: "a@example.org" }, to: [], cc: [],
+    subject: `S${uid}`, snippet: "", date, unread: true, flagged: false, answered: false, hasAttachments: false,
+  });
+  it("hält nur die Inhalte der neuesten Nachrichten und nur die neuesten Köpfe je Ordner", () => {
+    const store = new MailStore(openNodeDatabase(":memory:"));
+    for (let uid = 1; uid <= 10; uid++) {
+      const m = row(store, uid, uid * 1000);
+      store.upsertMessage(m);
+      store.saveBody(m, { text: `body ${uid}`, remoteImages: false, bcc: [], replyTo: [], attachments: [] }, `body ${uid}`);
+    }
+    expect(store.trimBodies("acc", 20)).toBe(0);
+    expect(store.trimBodies("acc", 4)).toBe(6);
+    const cached = Array.from({ length: 10 }, (_, i) => store.getMessage(messageIdFor("acc", "INBOX", "1", i + 1))!).filter((m) => m.body).map((m) => m.uid);
+    expect(cached).toEqual([7, 8, 9, 10]);
+    // Köpfe und Vorschau bleiben, auch ohne Inhalt.
+    expect(store.getMessage(messageIdFor("acc", "INBOX", "1", 1))).toMatchObject({ subject: "S1", snippet: "body 1" });
+    expect(store.trimFolder("acc", "INBOX", 3)).toBe(7);
+    expect([...store.folderIndex("acc", "INBOX").keys()].sort((a, b) => a - b)).toEqual([8, 9, 10]);
+    expect(store.trimFolder("acc", "INBOX", 3)).toBe(0);
+    store.db.close();
+  });
+  it("Kennungen sind fest für (Konto, Ordner, UIDVALIDITY, UID)", () => {
+    expect(messageIdFor("a", "INBOX", "1", 7)).toBe(messageIdFor("a", "INBOX", "1", 7));
+    expect(messageIdFor("a", "INBOX", "1", 7)).toMatch(/^m[0-9a-f]{24}$/);
+    expect(new Set([messageIdFor("a", "INBOX", "1", 7), messageIdFor("a", "INBOX", "2", 7), messageIdFor("a", "Sent", "1", 7), messageIdFor("b", "INBOX", "1", 7), messageIdFor("a", "INBOX", "1", 8)]).size).toBe(5);
+  });
+});

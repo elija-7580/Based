@@ -4,16 +4,25 @@
 import { BasedKeys } from "@based/ui/astryx";
 import { useMemo, useSyncExternalStore } from "react";
 import { keyHints } from "../shell/keyHints.js";
-import { hudFor, scopeOf } from "../shell/keymap.js";
+import { chordHint } from "../shell/goKeys.js";
+import { hudFor, scopeOf, visibleEntries } from "../shell/keymap.js";
+
+/** Angefangene Tastenfolge → Gruppe im Register (shell/keymap.ts), deren Einträge die Folgetasten zeigen. */
+const CHORD_GROUP: Record<string, string> = { g: "Go to", s: "Split view" };
 
 export function ShortcutHud({ ai }: { ai: boolean }) {
   const shown = useSyncExternalStore(keyHints.subscribe, keyHints.get);
   // `shown` ist der Auslöser: die Stelle gilt für den Moment, in dem die Anzeige erscheint
   const groups = useMemo(() => (shown ? hudFor(scopeOf(document.activeElement), { ai }) : []), [shown, ai]);
-  if (!shown) return null;
+  // Nach „g“ oder „s“ (shell/goKeys.ts): dieselbe Anzeige, nur mit den Tasten, die jetzt folgen können.
+  const chord = useSyncExternalStore(chordHint.subscribe, chordHint.get);
+  const chordGroup = chord ? CHORD_GROUP[chord] : undefined;
+  const follow = useMemo(() => (chordGroup ? [{ title: chordGroup, entries: visibleEntries({ ai }).filter((e) => e.group === chordGroup && e.keys.toLowerCase().startsWith(`${chord} `)) }] : []), [chord, chordGroup, ai]);
+  const list = shown ? groups : follow;
+  if (!list.length) return null;
   return (
-    <div className="keys-hud" aria-hidden="true" data-testid="shortcut-hud">
-      {groups.map((g) => (
+    <div className="keys-hud" aria-hidden="true" data-testid={shown ? "shortcut-hud" : "chord-hud"}>
+      {list.map((g) => (
         <div key={g.title} className="keys-hud-group">
           <div className="keys-group-title t-meta">{g.title}</div>
           {g.entries.map((e) => (

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
+import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
+
+export interface MailHttpOptions {
+  /** Adresse des Servers ohne Pfad („http://127.0.0.1:8787“). */
+  url: string;
+  token: string;
+  fetch?: typeof fetch | undefined;
+}
+
+/** Adresse eines Anhangs (braucht denselben Bearer-Token; die App lädt ihn mit fetch und speichert den Blob). */
+export const mailAttachmentPath = (messageId: string, attachmentId: string) => `/mail/v1/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`;
+
+export function httpMailApi(opts: MailHttpOptions): MailApi {
+  const base = opts.url.replace(/\/+$/, "");
+  const call = async <T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> => {
+    let res: Response;
+    try {
+      res = await (opts.fetch ?? fetch)(base + path, {
+        method,
+        headers: { Authorization: `Bearer ${opts.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(signal ? { signal } : {}),
+      });
+    } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") throw e;
+      throw new MailError("The Based server could not be reached.", 0);
+    }
+    const data = (await res.json().catch(() => ({}))) as { error?: string; field?: MailError["field"] } & T;
+    if (!res.ok) {
+      if (res.status === 404 && !data.error) throw new MailError("Your Based server is too old for mail. Update it and try again.", 404);
+      throw new MailError(data.error ?? `Mail request failed (HTTP ${res.status}).`, res.status, data.field);
+    }
+    return data;
+  };
+  const query = (q: Record<string, string | number | boolean | undefined>) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "" && v !== false) p.set(k, v === true ? "1" : String(v));
+    const s = p.toString();
+    return s ? `?${s}` : "";
+  };
+  const id = encodeURIComponent;
+  return {
+    accounts: async () => (await call<{ accounts: MailAccount[] }>("GET", "/mail/v1/accounts")).accounts,
+    addAccount: async (input: MailAccountInput) => (await call<{ account: MailAccount }>("POST", "/mail/v1/accounts", input)).account,
+    testAccount: async (input: MailAccountInput) => { await call("POST", "/mail/v1/accounts/test", input); },
+    updateAccount: async (a: string, patch: MailAccountPatch) => (await call<{ account: MailAccount }>("PATCH", `/mail/v1/accounts/${id(a)}`, patch)).account,
+    removeAccount: async (a: string) => { await call("DELETE", `/mail/v1/accounts/${id(a)}`); },
+    syncAccount: async (a: string) => { await call("POST", `/mail/v1/accounts/${id(a)}/sync`, {}); },
+    folders: async (accountId?: string) => (await call<{ folders: MailFolder[] }>("GET", `/mail/v1/folders${query({ account: accountId })}`)).folders,
+    threads: (q: MailThreadQuery = {}) => call<{ threads: MailThreadSummary[]; more: boolean }>("GET", `/mail/v1/threads${query({ account: q.accountId, folder: q.folder, q: q.q, unread: q.unread, flagged: q.flagged, before: q.before, limit: q.limit })}`),
+    thread: async (t: string) => (await call<{ thread: MailThread }>("GET", `/mail/v1/threads/${id(t)}`)).thread,
+    message: async (m: string) => (await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${id(m)}`)).message,
+    setFlags: async (ids, flags) => { await call("POST", "/mail/v1/messages/flags", { ids, ...flags }); },
+    move: async (ids, to) => { await call("POST", "/mail/v1/messages/move", { ids, to }); },
+    send: async (input: MailSendInput) => { await call("POST", "/mail/v1/send", input); },
+    saveDraft: async (input: MailSendInput) => { await call("POST", "/mail/v1/drafts", input); },
+    wait: (after, o = {}) => call<MailChanges>("GET", `/mail/v1/wait${query({ after, timeout: o.timeoutSeconds })}`, undefined, o.signal),
+  };
+}
