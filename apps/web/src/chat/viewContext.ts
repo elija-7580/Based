@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// „KI überall“ (Elijá, 11.12.2026): der Chat weiß, was gerade offen oder ausgewählt ist. Jeder Bereich meldet hier,
+// was der Mensch vor sich hat; der Chat hängt es an die nächste Nachricht (System-Prompt), und über dem Composer steht
+// es als Pille „Looking at …“, die sich für diesen Stand abwählen lässt. Rein, ohne DOM und ohne den Chat-Code:
+// Bereiche importieren nur diese Datei.
+//
+// Zwei Ebenen: der Bereich aus der Route (`setRouteContext`, setzt App.tsx) und darüber die Auswahl im Bereich
+// (`setViewDetail`, setzt der Screen: die offene Mail, der gewählte Termin, die Firma …). Die Auswahl gewinnt.
+import type { Route } from "../shell/router.js";
+
+export interface ViewContext {
+  /** Woran man denselben Stand erkennt (Abwählen gilt bis zum nächsten anderen Stand). */
+  key: string;
+  /** Kurz, für die Pille: „Calendar“, „Page “Roadmap”“. */
+  label: string;
+  /** Ein bis drei Sätze fürs Modell: was offen ist, mit IDs, und womit es sich lesen lässt. */
+  prompt: string;
+}
+
+export interface ViewContextState {
+  /** Was gilt (Auswahl vor Bereich), auch wenn es abgewählt ist. */
+  context: ViewContext | undefined;
+  /** Der Mensch hat diesen Stand abgewählt: er wird nicht mitgeschickt. */
+  dismissed: boolean;
+}
+
+let routeContext: ViewContext | undefined;
+const details = new Map<string, ViewContext>();
+let dismissedKey: string | undefined;
+let state: ViewContextState = { context: undefined, dismissed: false };
+const listeners = new Set<() => void>();
+
+function update() {
+  const context = [...details.values()].pop() ?? routeContext;
+  if (dismissedKey !== undefined && context?.key !== dismissedKey) dismissedKey = undefined;
+  const dismissed = context !== undefined && context.key === dismissedKey;
+  if (state.context?.key === context?.key && state.context?.label === context?.label && state.context?.prompt === context?.prompt && state.dismissed === dismissed) return;
+  state = { context, dismissed };
+  for (const fn of listeners) fn();
+}
+
+const quote = (title: string | undefined) => `“${title?.trim() || "Untitled"}”`;
+
+/** Was die Route allein über den offenen Bereich sagt. Der Vollseiten-Chat und die Einstellungen haben keinen. */
+export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>): ViewContext | undefined {
+  switch (route.name) {
+    case "page": {
+      const title = quote(titles.get(route.id));
+      return { key: `page:${route.id}`, label: `Page ${title}`, prompt: `The user has the page ${title} open (id: ${route.id}). Read it with read_page before you answer questions about it or change it.` };
+    }
+    case "home": return { key: "home", label: "Home", prompt: "The user is on Home, the list of what is due and what needs them. The tools overview and calendar_events show the same things." };
+    case "calendar": return { key: "calendar", label: "Calendar", prompt: "The user is looking at their calendar. Read events with calendar_events." };
+    case "tasks": return { key: "tasks", label: "Tasks", prompt: "The user is looking at their tasks. The tool overview shows what is due and what waits for them." };
+    case "team": return { key: "team", label: "Agents", prompt: "The user is looking at their agents, squads and routines. list_team shows the agents and squads." };
+    case "library": return { key: "library", label: "Library", prompt: "The user is looking at the library, the list of all their pages. list_pages and search show them." };
+    case "meetings": return { key: "meetings", label: "Meetings", prompt: "The user is looking at their meeting notes. list_meetings and read_meeting show them." };
+    case "graph": return { key: "graph", label: "Graph", prompt: "The user is looking at the graph of links between their pages. backlinks and related show the links of a page." };
+    case "trash": return { key: "trash", label: "Trash", prompt: "The user is looking at the Trash. list_trash shows what is in it." };
+    case "project": return { key: `project:${route.id}`, label: "Task", prompt: `The user has a task open (project id: ${route.id}).` };
+    case "agent": return { key: `agent:${route.id}`, label: "Agent run", prompt: `The user has an agent run open (run id: ${route.id}).` };
+    case "chat": case "settings": case "coding": return undefined;
+  }
+}
+
+export function setRouteContext(context: ViewContext | undefined) {
+  routeContext = context;
+  update();
+}
+
+/**
+ * Die Auswahl in einem Bereich melden (`undefined` nimmt sie zurück). `source` ist der Name des Bereichs („mail“,
+ * „calendar“ …); je Quelle gilt der letzte Stand, über alle Quellen der zuletzt gesetzte.
+ */
+export function setViewDetail(source: string, context: ViewContext | undefined) {
+  details.delete(source);
+  if (context) details.set(source, context);
+  update();
+}
+
+/** Diesen Stand nicht mitschicken, bis etwas anderes offen ist. */
+export function dismissViewContext() {
+  if (!state.context) return;
+  dismissedKey = state.context.key;
+  update();
+}
+
+export function restoreViewContext() {
+  dismissedKey = undefined;
+  update();
+}
+
+export const viewContextState = (): ViewContextState => state;
+export function subscribeViewContext(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+/** Der Zusatz fürs System-Prompt der nächsten Nachricht; `undefined`, wenn nichts offen oder abgewählt. */
+export function viewContextPrompt(s: ViewContextState = state): string | undefined {
+  if (!s.context || s.dismissed) return undefined;
+  return `What the user is looking at right now in Based: ${s.context.prompt} When they say “this”, “here” or “it” without naming something, they mean this. Do not mention this note unless it helps.`;
+}
+
+/** Nur für Tests. */
+export function resetViewContext() {
+  routeContext = undefined;
+  details.clear();
+  dismissedKey = undefined;
+  update();
+}
