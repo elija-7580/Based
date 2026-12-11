@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Kontakte (Elija 11.12.2026: „das Beste heraussuchen und spezifisch und dateneffizient nachbauen“). Verglichen wurden
+// Monica, Twenty, Atomic CRM und Relaticle; übernommen sind Ideen, kein Code:
+//
+// - Beziehungen zwischen Personen: EIN Record je Beziehung (Zeile in der Datenbank „Relationships“: From, To, Type).
+//   Die Gegenrichtung wird nie gespeichert – der Typ kennt beide Namen („Reports to“ ↔ „Manages“) und die Seite der
+//   anderen Person liest dieselbe Zeile andersherum.
+// - Verlauf je Kontakt: nichts wird kopiert. Der Verlauf wird beim Lesen aus dem zusammengesetzt, was ohnehin da ist
+//   (Aufnahmen, Deals, Beziehungen, letzter Kontakt).
+// - In Kontakt bleiben: gespeichert ist nur der Abstand (eine Auswahl an der Person); fällig = letzter Kontakt + Abstand.
+// - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
+//   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
+import { FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
+import {
+  COMPANIES_DB_ID, CRM_BLOCK_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
+  personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
+} from "./customers.js";
+import { parseDomains } from "./domains.js";
+
+export const LINKS_BLOCK_ID = "00000000-0000-4000-8000-000000C12021";
+export const LINKS_DB_ID = "00000000-0000-4000-8000-000000C12022";
+const LINKS_VIEW_ID = "00000000-0000-4000-8000-000000C12023";
+
+/** Arten von Beziehungen. Ohne `reverse` gilt die Art in beide Richtungen. Feste IDs, die Namen darf man ändern. */
+export const RELATION_TYPES: readonly { id: string; name: string; reverse?: string }[] = [
+  { id: "crmRelKnows", name: "Knows" }, { id: "crmRelColleague", name: "Colleague of" }, { id: "crmRelFriend", name: "Friend of" },
+  { id: "crmRelFamily", name: "Family of" }, { id: "crmRelPartner", name: "Partner of" },
+  { id: "crmRelReports", name: "Reports to", reverse: "Manages" }, { id: "crmRelIntro", name: "Introduced by", reverse: "Introduced" },
+  { id: "crmRelMentor", name: "Mentored by", reverse: "Mentors" },
+];
+
+/** Auswahl in der Oberfläche und für Agenten: jede Richtung als eigener Eintrag. */
+export const RELATION_CHOICES: readonly { id: string; label: string }[] = RELATION_TYPES.flatMap((t) => [
+  { id: t.id, label: t.name }, ...(t.reverse ? [{ id: t.id + ":reverse", label: t.reverse }] : []),
+]);
+
+const DAY_MS = 86_400_000;
+
+export interface RelationItem {
+  /** Zeile in „Relationships“. */
+  edgeID: string;
+  /** Die andere Person. */
+  personID: string;
+  name: string;
+  companyName?: string;
+  /** Aus Sicht der gefragten Person: „Reports to“ bzw. „Manages“. */
+  label: string;
+  note?: string;
+}
+
+export type LinkResult = { edgeID: string; existed: boolean } | { error: "missing" | "same" | "type" };
+
+/** Die Datenbank „Relationships“ anlegen, wenn sie fehlt (feste IDs, eine Transaktion, kein Undo-Schritt). */
+function ensureLinks(store: WorkspaceStore) {
+  if (store.databases.has(LINKS_DB_ID)) return;
+  store.transact("Set up Customers", (tx) => {
+    const last = pipelineBlocks(store).at(-1)?.sk ?? store.blocks.get(PEOPLE_BLOCK_ID)?.sk;
+    putDatabase(store, tx, {
+      blockID: LINKS_BLOCK_ID, databaseID: LINKS_DB_ID, title: "Relationships", sk: keyBetween(last, undefined),
+      properties: [
+        prop("title", "Note", "title"),
+        prop(P.from, "From", "relation", { relation: { databaseID: PEOPLE_DB_ID, limitOne: true } }),
+        prop(P.kind, "Type", "select", { options: RELATION_TYPES.map((t) => ({ id: t.id, name: t.name, color: "gray" })) }),
+        prop(P.to, "To", "relation", { relation: { databaseID: PEOPLE_DB_ID, limitOne: true } }),
+      ],
+      views: [view(store, LINKS_VIEW_ID, LINKS_DB_ID, LINKS_BLOCK_ID, "All relationships", "table", FIRST_KEY)],
+    });
+  }, { undoable: false });
+}
+
+const edges = (store: WorkspaceStore): Block[] => (store.databases.has(LINKS_DB_ID) ? liveRows(store, LINKS_DB_ID) : []);
+const ends = (e: Block) => ({ from: related(e, P.from)[0], to: related(e, P.to)[0], kind: selected(e, P.kind) });
+const isPerson = (b: Block | undefined): b is Block => isRow(b) && b.parent === "d:" + PEOPLE_DB_ID;
+const isCompany = (b: Block | undefined): b is Block => isRow(b) && b.parent === "d:" + COMPANIES_DB_ID;
+
+function kindLabel(store: WorkspaceStore, kind: string | undefined, reversed: boolean): string {
+  const t = RELATION_TYPES.find((x) => x.id === kind);
+  // Der Name der Option gilt (man darf ihn in der Datenbank ändern); die Gegenrichtung steht nur hier.
+  const name = store.databases.get(LINKS_DB_ID)?.properties.find((p) => p.id === P.kind)?.options?.find((o) => o.id === kind)?.name;
+  if (reversed && t?.reverse) return t.reverse;
+  return name ?? t?.name ?? "Knows";
+}
+
+/** Beziehungen einer Person, aus ihrer Sicht. */
+export function relationsOf(store: WorkspaceStore, personID: string): RelationItem[] {
+  const out: RelationItem[] = [];
+  for (const e of edges(store)) {
+    const { from, to, kind } = ends(e);
+    if (from !== personID && to !== personID) continue;
+    const other = store.blocks.get(from === personID ? to ?? "" : from ?? "");
+    if (!isPerson(other)) continue;
+    const p = personItem(store, other);
+    const item: RelationItem = { edgeID: e.id, personID: other.id, name: p.name || p.email || "Untitled", label: kindLabel(store, kind, to === personID) };
+    if (p.companyName) item.companyName = p.companyName;
+    const note = plainText(e.text ?? "").trim();
+    if (note) item.note = note;
+    out.push(item);
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Art aus ID („crmRelReports“, „crmRelReports:reverse“) oder Name („manages“) lesen. */
+export function parseRelationType(input: string | undefined): { id: string; reversed: boolean } | undefined {
+  const q = (input ?? "").trim().toLowerCase();
+  if (!q) return { id: RELATION_TYPES[0]!.id, reversed: false };
+  for (const t of RELATION_TYPES) {
+    if (q === t.id.toLowerCase() || q === t.name.toLowerCase()) return { id: t.id, reversed: false };
+    if (t.reverse && (q === t.id.toLowerCase() + ":reverse" || q === t.reverse.toLowerCase())) return { id: t.id, reversed: true };
+  }
+  // „friend“, „colleague“ ohne das Verhältniswort
+  const short = RELATION_TYPES.find((t) => q === t.name.toLowerCase().replace(/ (of|by|to)$/, ""));
+  return short ? { id: short.id, reversed: false } : undefined;
+}
+
+/**
+ * Zwei Personen verbinden: „from [Art] to“ („Jane reports to Omar“). Dieselbe Beziehung gibt es nur einmal – bei
+ * Arten, die in beide Richtungen gelten, unabhängig von der Reihenfolge.
+ */
+export function link(store: WorkspaceStore, o: { fromID: string; toID: string; type?: string; note?: string }): LinkResult {
+  const type = parseRelationType(o.type);
+  if (!type) return { error: "type" };
+  if (o.fromID === o.toID) return { error: "same" };
+  if (!isPerson(store.blocks.get(o.fromID)) || !isPerson(store.blocks.get(o.toID))) return { error: "missing" };
+  const [fromID, toID] = type.reversed ? [o.toID, o.fromID] : [o.fromID, o.toID];
+  const symmetric = !RELATION_TYPES.find((t) => t.id === type.id)?.reverse;
+  const existing = edges(store).find((e) => {
+    const x = ends(e);
+    return x.kind === type.id && ((x.from === fromID && x.to === toID) || (symmetric && x.from === toID && x.to === fromID));
+  });
+  if (existing) {
+    if (o.note?.trim() && !plainText(existing.text ?? "").trim()) dbops.setRowTitle(store, existing.id, o.note.trim());
+    return { edgeID: existing.id, existed: true };
+  }
+  ensureLinks(store);
+  const values: Record<string, PropertyValue> = { [P.from]: pv("relation", [fromID]), [P.to]: pv("relation", [toID]), [P.kind]: pv("select", type.id) };
+  const edgeID = dbops.addRow(store, LINKS_DB_ID, { title: o.note?.trim() ?? "", values });
+  return edgeID ? { edgeID, existed: false } : { error: "missing" };
+}
+
+export function unlink(store: WorkspaceStore, edgeID: string): boolean {
+  const e = store.blocks.get(edgeID);
+  if (!isRow(e) || e.parent !== "d:" + LINKS_DB_ID) return false;
+  trashPages(store, [edgeID]);
+  return true;
+}
+
+// MARK: In Kontakt bleiben
+
+export interface Reconnect { id: string; name: string; companyName?: string; rhythm: string; lastMs?: number; dueMs: number }
+
+/** Wann der nächste Kontakt fällig ist (ohne Abstand: nie). Ohne letzten Kontakt zählt der Tag des Anlegens. */
+export function dueMs(person: Pick<PersonItem, "rhythm" | "lastMs">, createdMs: number): number | undefined {
+  const r = RHYTHMS.find((x) => x.id === person.rhythm);
+  return r ? (person.lastMs ?? createdMs) + r.days * DAY_MS : undefined;
+}
+
+/** Personen, bei denen der Kontakt fällig ist; die am längsten überfällige zuerst. */
+export function reconnects(store: WorkspaceStore, nowMs: number): Reconnect[] {
+  if (!hasSpace(store)) return [];
+  const out: Reconnect[] = [];
+  for (const b of liveRows(store, PEOPLE_DB_ID)) {
+    const p = personItem(store, b);
+    const due = p.archived ? undefined : dueMs(p, toMs(b.createdAt));
+    if (due === undefined || due > nowMs) continue;
+    const item: Reconnect = { id: p.id, name: p.name || p.email || "Untitled", rhythm: RHYTHMS.find((r) => r.id === p.rhythm)!.name, dueMs: due };
+    if (p.companyName) item.companyName = p.companyName;
+    if (p.lastMs !== undefined) item.lastMs = p.lastMs;
+    out.push(item);
+  }
+  return out.sort((a, b) => a.dueMs - b.dueMs);
+}
+
+/** „Heute Kontakt gehabt“: letzter Kontakt der Person (und ihrer Firma) rückt vor, nie zurück. */
+export function touch(store: WorkspaceStore, id: string, atMs: number): boolean {
+  const b = store.blocks.get(id);
+  if (!isPerson(b)) return false;
+  store.atomic("Log contact", () => {
+    bump(store, b, P.lastContacted, atMs);
+    const company = related(b, P.company).map((c) => store.blocks.get(c)).find(isRow);
+    if (company) bump(store, company, P.last, atMs);
+  });
+  return true;
+}
+
+// MARK: Verlauf (beim Lesen zusammengesetzt, nichts wird gespeichert)
+
+export interface TimelineEvent {
+  atMs: number;
+  kind: "call" | "deal" | "relation" | "contact" | "added";
+  title: string;
+  detail?: string;
+  /** Wohin der Eintrag führt: Aufnahme (Meeting-Block), Deal (Zeile) oder Person. */
+  target?: { kind: "call" | "page" | "customer"; id: string };
+  /** Bei einer Firma: um wen es geht. */
+  who?: string;
+}
+
+function meetingsOf(store: WorkspaceStore, people: readonly PersonItem[]): TimelineEvent[] {
+  const names = new Set<string>(), emails = new Set<string>();
+  for (const p of people) {
+    if (p.name.trim()) names.add(p.name.trim().toLowerCase());
+    if (p.email) emails.add(p.email.toLowerCase());
+  }
+  if (!names.size && !emails.size) return [];
+  const hit = (who: string) => {
+    const w = who.trim().toLowerCase();
+    return !!w && (names.has(w) || emails.has(w) || [...emails].some((e) => w.includes(e)));
+  };
+  const out: TimelineEvent[] = [];
+  store.scanBlocks(['"meeting"'], (b) => {
+    if (b.type !== "meeting" || isTrashed(store, b.id)) return;
+    const info = b.props?.meeting;
+    if (![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit)) return;
+    const e: TimelineEvent = { atMs: toMs(info?.startedAt ?? b.createdAt), kind: "call", title: plainText(b.text) || "Call", target: { kind: "call", id: b.id } };
+    if (info?.duration !== undefined) e.detail = `${Math.max(1, Math.round(info.duration / 60))} min`;
+    out.push(e);
+  });
+  return out;
+}
+
+/** Was mit dieser Person oder Firma war, neuestes zuerst. */
+export function timeline(store: WorkspaceStore, id: string, limit = 50): TimelineEvent[] {
+  const b = store.blocks.get(id);
+  if (!isPerson(b) && !isCompany(b)) return [];
+  const company = isCompany(b);
+  const people = company ? related(b, P.people).map((p) => store.blocks.get(p)).filter(isPerson).map((p) => personItem(store, p)) : [personItem(store, b)];
+  const out: TimelineEvent[] = [...meetingsOf(store, people)];
+  for (const p of listPipelines(store)) {
+    if ((p.tracks === "company") !== company) continue;
+    for (const row of liveRows(store, p.id)) {
+      if (!related(row, P.record).includes(id)) continue;
+      const stage = p.stages.find((s) => s.id === selected(row, P.stage))?.name;
+      out.push({ atMs: toMs(row.createdAt), kind: "deal", title: `Added to ${p.name}`, ...(stage ? { detail: `Now at ${stage}` } : {}), target: { kind: "page", id: row.id } });
+    }
+  }
+  for (const p of people) {
+    for (const r of relationsOf(store, p.id)) {
+      const e = store.blocks.get(r.edgeID)!;
+      out.push({ atMs: toMs(e.createdAt), kind: "relation", title: `${r.label} ${r.name}`, ...(r.note ? { detail: r.note } : {}), target: { kind: "customer", id: r.personID }, ...(company ? { who: p.name || p.email || "" } : {}) });
+    }
+    if (p.lastMs !== undefined && !out.some((e) => e.kind === "call" && Math.abs(e.atMs - p.lastMs!) < 60_000)) {
+      out.push({ atMs: p.lastMs, kind: "contact", title: "In contact", ...(company ? { who: p.name || p.email || "", target: { kind: "customer" as const, id: p.id } } : {}) });
+    }
+  }
+  out.push({ atMs: toMs(b.createdAt), kind: "added", title: "Added to Customers" });
+  return out.sort((x, y) => y.atMs - x.atMs).slice(0, limit);
+}
+
+// MARK: Dubletten
+
+const digits = (s: string | undefined) => (s ?? "").replace(/\D/g, "");
+
+/** Andere Records, die vermutlich dasselbe meinen: gleicher Name oder (Personen) gleiche Telefonnummer. */
+export function duplicatesOf(store: WorkspaceStore, id: string): (PersonItem | CompanyItem)[] {
+  const b = store.blocks.get(id);
+  if (isCompany(b)) {
+    const me = companyItem(b), name = me.name.trim().toLowerCase();
+    if (!name) return [];
+    return liveRows(store, COMPANIES_DB_ID).filter((o) => o.id !== id).map(companyItem).filter((c) => c.name.trim().toLowerCase() === name);
+  }
+  if (!isPerson(b)) return [];
+  const me = personItem(store, b), name = me.name.trim().toLowerCase(), phone = digits(me.phone);
+  if (!name && phone.length < 6) return [];
+  return liveRows(store, PEOPLE_DB_ID).filter((o) => o.id !== id).map((o) => personItem(store, o))
+    .filter((p) => (name !== "" && p.name.trim().toLowerCase() === name) || (phone.length >= 6 && digits(p.phone) === phone));
+}
+
+/**
+ * `dropID` in `keepID` zusammenführen (beide Personen oder beide Firmen). Der behaltene Record gewinnt; was bei ihm
+ * leer ist, kommt vom anderen. Deals, Beziehungen und (bei Firmen) Personen ziehen um, der andere Record geht in den
+ * Papierkorb. Ein Undo-Schritt.
+ */
+export function merge(store: WorkspaceStore, keepID: string, dropID: string): boolean {
+  const keep = store.blocks.get(keepID), drop = store.blocks.get(dropID);
+  if (keepID === dropID || !isRow(keep) || !isRow(drop) || keep.parent !== drop.parent) return false;
+  const company = isCompany(keep);
+  if (!company && !isPerson(keep)) return false;
+  const db = store.databases.get(company ? COMPANIES_DB_ID : PEOPLE_DB_ID)!;
+  store.atomic(company ? "Merge companies" : "Merge people", () => {
+    if (!plainText(keep.text ?? "").trim() && plainText(drop.text ?? "").trim()) dbops.setRowTitle(store, keepID, plainText(drop.text ?? "").trim());
+    for (const p of db.properties) {
+      if (p.id === "title" || p.id === P.archived || p.type === "relation") continue;
+      const mine = keep.values?.[p.id], theirs = drop.values?.[p.id];
+      if (p.id === P.domain) {
+        const all = [...new Set([...parseDomains(textOf(keep, P.domain)), ...parseDomains(textOf(drop, P.domain))])];
+        if (all.length) dbops.setValue(store, keepID, P.domain, pv("text", all.join(", ")));
+      } else if (p.id === P.last || p.id === P.lastContacted) {
+        const t = dateMs(drop, p.id);
+        if (t !== undefined && t > (dateMs(keep, p.id) ?? 0)) dbops.setValue(store, keepID, p.id, dateValue(t));
+      } else if (mine === undefined && theirs !== undefined) dbops.setValue(store, keepID, p.id, theirs);
+    }
+    if (company) {
+      for (const person of related(drop, P.people)) if (isRow(store.blocks.get(person))) setRelation(store, person, P.company, [keepID]);
+    } else {
+      if (related(keep, P.company).length === 0 && related(drop, P.company).length) setRelation(store, keepID, P.company, related(drop, P.company));
+      // Beziehungen umhängen; was dadurch doppelt oder zur Beziehung mit sich selbst würde, entfällt.
+      const seen = new Set(edges(store).filter((e) => ends(e).from !== dropID && ends(e).to !== dropID).map((e) => { const x = ends(e); return `${x.kind}|${x.from}|${x.to}`; }));
+      for (const e of edges(store)) {
+        const x = ends(e);
+        if (x.from !== dropID && x.to !== dropID) continue;
+        const from = x.from === dropID ? keepID : x.from!, to = x.to === dropID ? keepID : x.to!;
+        const symmetric = !RELATION_TYPES.find((t) => t.id === x.kind)?.reverse;
+        if (from === to || seen.has(`${x.kind}|${from}|${to}`) || (symmetric && seen.has(`${x.kind}|${to}|${from}`))) { trashPages(store, [e.id]); continue; }
+        seen.add(`${x.kind}|${from}|${to}`);
+        if (x.from === dropID) setRelation(store, e.id, P.from, [keepID]);
+        if (x.to === dropID) setRelation(store, e.id, P.to, [keepID]);
+      }
+    }
+    for (const p of listPipelines(store)) {
+      if ((p.tracks === "company") !== company) continue;
+      const rows = liveRows(store, p.id);
+      const has = rows.some((r) => related(r, P.record).includes(keepID));
+      for (const r of rows) {
+        if (!related(r, P.record).includes(dropID)) continue;
+        // Eine Person steht in einer Pipeline nur einmal.
+        if (!company && has) trashPages(store, [r.id]);
+        else setRelation(store, r.id, P.record, [keepID]);
+      }
+    }
+    trashPages(store, [dropID]);
+  });
+  return true;
+}

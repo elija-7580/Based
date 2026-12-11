@@ -1,0 +1,718 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereich Customers (Elija 11.12.2026, Aufbau nach Vorbild Macro, eigener Code): Firmen, Personen und Pipelines sind
+// gewöhnliche Based-Datenbanken – eigene Spalten, Ansichten, Board und Tabelle kommen damit von selbst. Sie hängen
+// als Inline-Datenbanken unter einem Markierungs-Block (Typ "crm", oben im Arbeitsbereich). So stehen sie nicht im
+// Seitenbaum (eine Inline-Datenbank ohne Seite darüber ist dort kein Eintrag, store/outline.ts – auch in älteren
+// Apps), bleiben aber in Library und Suche auffindbar:
+//
+//   crm (feste ID)                      { type: "crm", parent: "w", props: { crm: { v: 1 } } }
+//   ├─ Companies (feste IDs)            Name, Domain, Description, Last interaction, Archived, People (↔ Company)
+//   ├─ People (feste IDs)               Name, Email, Phone, LinkedIn, Company (↔ People, höchstens eine), Last contacted, Archived
+//   └─ je Pipeline eine Datenbank       Name, Company | Contact (Relation), Stage, Outcome, Revenue, Close date
+//
+// Feste IDs für Markierung, Companies und People (wie MAIN_AGENT_ID): legen zwei Geräte den Bereich gleichzeitig an,
+// entstehen dieselben Records und der Sync führt sie zusammen – keine zweite Firmenliste, nichts geht verloren.
+// Pipelines erkennt die App an ihrer Lage (Inline-Datenbank direkt unter dem Markierungs-Block) und an der Relation
+// mit der ID "crmRecord"; es gibt keine Liste, die zwei Geräte gegeneinander überschreiben könnten.
+// Format: nur vorhandene Record-Formen plus die offene Blockart "crm" (docs/data-format.md).
+import {
+  FIRST_KEY, TITLE_PROPERTY_ID, ZERO_STAMP, dbops, keyBetween, keysBetween, makeBlock, plainText, rowsOf, setRelation, trashPages,
+  type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type Tx, type WorkspaceStore,
+} from "@based/core";
+import {
+  companyNameFromDomain, domainOfEmail, isCompanyDomain, isPersonalDomain, isRoleAddress, normalizeEmail, parseDomains, personNameFromEmail,
+} from "./domains.js";
+
+// MARK: feste IDs
+
+export const CRM_BLOCK_ID = "00000000-0000-4000-8000-000000C12000";
+export const COMPANIES_BLOCK_ID = "00000000-0000-4000-8000-000000C12001";
+export const COMPANIES_DB_ID = "00000000-0000-4000-8000-000000C12002";
+const COMPANIES_VIEW_ID = "00000000-0000-4000-8000-000000C12003";
+export const PEOPLE_BLOCK_ID = "00000000-0000-4000-8000-000000C12011";
+export const PEOPLE_DB_ID = "00000000-0000-4000-8000-000000C12012";
+const PEOPLE_VIEW_ID = "00000000-0000-4000-8000-000000C12013";
+
+/** Spalten-IDs (fest, damit jede App dieselben Spalten findet; die Namen darf man ändern). */
+export const P = {
+  domain: "crmDomain", description: "crmDescription", last: "crmLastInteraction", archived: "crmArchived", people: "crmPeople",
+  email: "crmEmail", phone: "crmPhone", linkedin: "crmLinkedIn", company: "crmCompany", lastContacted: "crmLastContacted",
+  record: "crmRecord", stage: "crmStage", outcome: "crmOutcome", revenue: "crmRevenue", close: "crmCloseDate",
+  // Kontakte und Vertrieb (crm/relations.ts, crm/sales.ts): kommen bei der ersten Nutzung dazu, nie durch bloßes Lesen.
+  title: "crmTitle", rhythm: "crmRhythm", next: "crmNextStep", nextDate: "crmNextDate", from: "crmFrom", to: "crmTo", kind: "crmKind",
+} as const;
+
+/** Stufen einer neuen Pipeline, in dieser Reihenfolge, und die Ergebnisse eines Deals. */
+export const DEFAULT_STAGES: readonly { name: string; color: string }[] = [
+  { name: "Lead", color: "gray" }, { name: "Qualified", color: "blue" }, { name: "Demo", color: "purple" }, { name: "Trial", color: "orange" },
+  { name: "Negotiation", color: "yellow" }, { name: "Customer", color: "green" }, { name: "Churned", color: "red" },
+];
+export const OUTCOMES: readonly { name: string; color: string }[] = [
+  { name: "Open", color: "default" }, { name: "Won", color: "green" }, { name: "Lost", color: "red" }, { name: "Declined", color: "gray" },
+];
+
+const SWIFT_EPOCH_MS = 978_307_200_000;
+export const toMs = (swift: number) => swift * 1000 + SWIFT_EPOCH_MS;
+export const fromMs = (ms: number) => (ms - SWIFT_EPOCH_MS) / 1000;
+export const newID = () => crypto.randomUUID().toUpperCase();
+
+// MARK: Typen für die Oberfläche
+
+export type Tracks = "company" | "contact";
+
+export interface CompanyItem {
+  id: string;
+  name: string;
+  /** Erste Domain = Hauptdomain. */
+  domains: string[];
+  description?: string;
+  lastMs?: number;
+  archived: boolean;
+  people: number;
+}
+
+export interface PersonItem {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  linkedin?: string;
+  companyID?: string;
+  companyName?: string;
+  /** Rolle in der Firma („Head of Sales“). */
+  title?: string;
+  /** In Kontakt bleiben: ID der gewählten Option (RHYTHMS). */
+  rhythm?: string;
+  lastMs?: number;
+  archived: boolean;
+}
+
+export interface PipelineInfo {
+  /** ID der Datenbank. */
+  id: string;
+  /** Block der Datenbank-Seite (zum Öffnen der Replik). */
+  blockID: string;
+  name: string;
+  tracks: Tracks;
+  stages: { id: string; name: string }[];
+  count: number;
+}
+
+export interface PipelineEntry {
+  rowID: string;
+  pipelineID: string;
+  pipelineName: string;
+  title: string;
+  stage?: string;
+  outcome?: string;
+  revenue?: number;
+}
+
+export interface CustomersOverview {
+  companies: CompanyItem[];
+  people: PersonItem[];
+  pipelines: PipelineInfo[];
+}
+
+export type RecordDetail =
+  | { kind: "company"; company: CompanyItem; people: PersonItem[]; entries: PipelineEntry[] }
+  | { kind: "person"; person: PersonItem; entries: PipelineEntry[] };
+
+export interface RecordPatch {
+  name?: string;
+  /** Firma: alle Domains („acme.com, acme.io“). */
+  domains?: string;
+  description?: string;
+  email?: string;
+  phone?: string;
+  linkedin?: string;
+  /** Person: Firma setzen oder (null) lösen. */
+  companyID?: string | null;
+  /** Person: Rolle in der Firma. */
+  title?: string;
+  /** Person: In Kontakt bleiben (ID aus RHYTHMS) oder (null) aus. */
+  rhythm?: string | null;
+  archived?: boolean;
+}
+
+export interface ImportCompany { name?: string; domains: string[] }
+export interface ImportContact { name?: string; email?: string; phone?: string }
+
+export type BaseQuery =
+  | { op: "overview" }
+  | { op: "record"; id: string }
+  | { op: "createCompany"; name?: string; domain?: string }
+  | { op: "createContact"; name?: string; email?: string; companyID?: string }
+  | { op: "createPipeline"; name: string; tracks: Tracks }
+  | { op: "addEntry"; pipelineID: string; recordID: string; stageID?: string }
+  | { op: "update"; id: string; patch: RecordPatch }
+  | { op: "remove"; id: string }
+  | { op: "importCompanies"; rows: ImportCompany[] }
+  | { op: "importContacts"; rows: ImportContact[] }
+  /** Nur für Tests und Bildschirmfotos. */
+  | { op: "seed"; companies: number; long?: boolean };
+
+export interface Created { id: string; existed: boolean }
+export interface ImportResult { added: number; skipped: number }
+export type AddEntryResult = { rowID: string } | { error: "exists" | "missing" };
+
+// MARK: Werte lesen und schreiben
+
+export const raw = (v: PropertyValue | undefined, kind: string): unknown => (v as Record<string, { _0: unknown } | undefined> | undefined)?.[kind]?._0;
+export const textOf = (b: Block, prop: string): string => {
+  const v = b.values?.[prop];
+  const t = raw(v, "text");
+  if (t !== undefined) return plainText(t as string).trim();
+  for (const k of ["email", "phone", "url"]) {
+    const s = raw(v, k);
+    if (typeof s === "string") return s.trim();
+  }
+  return "";
+};
+export const dateMs = (b: Block, prop: string): number | undefined => {
+  const d = raw(b.values?.[prop], "date") as { start?: number } | undefined;
+  return typeof d?.start === "number" ? toMs(d.start) : undefined;
+};
+export const checked = (b: Block, prop: string): boolean => raw(b.values?.[prop], "checkbox") === true;
+export const related = (b: Block, prop: string): string[] => (raw(b.values?.[prop], "relation") as string[] | undefined) ?? [];
+export const selected = (b: Block, prop: string): string | undefined => raw(b.values?.[prop], "select") as string | undefined;
+
+export const pv = dbops.pv;
+export const textValue = (s: string): PropertyValue | null => (s.trim() ? pv("text", s.trim()) : null);
+export const dateValue = (ms: number): PropertyValue => pv("date", { start: fromMs(ms), includeTime: true });
+
+export const isRow = (b: Block | undefined): b is Block => !!b && b.trashedAt === undefined && b.props?.isTemplate !== true;
+export const liveRows = (store: WorkspaceStore, databaseID: string): Block[] => rowsOf(store, databaseID).filter(isRow);
+
+// MARK: anlegen (einmal, ohne Undo-Schritt)
+
+export function prop(id: string, name: string, type: string, more: Partial<PropertySchema> = {}): PropertySchema {
+  return { id, name, type, ...more };
+}
+const options = (list: readonly { name: string; color: string }[]) => list.map((o) => ({ id: newID(), name: o.name, color: o.color }));
+
+export function putDatabase(store: WorkspaceStore, tx: Tx, o: { blockID: string; databaseID: string; title: string; sk: string; properties: PropertySchema[]; views: DatabaseView[] }) {
+  const t = store.now();
+  const db: Database = { id: o.databaseID, blockID: o.blockID, title: o.title, properties: o.properties, createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP } };
+  tx.put({ kind: "database", data: db });
+  for (const v of o.views) tx.put({ kind: "view", data: v });
+  const block = makeBlock({ id: o.blockID, type: "databaseInline", parent: "b:" + CRM_BLOCK_ID, sk: o.sk, props: { databaseID: o.databaseID, viewIDs: o.views.map((v) => v.id) }, createdBy: store.userID ?? undefined }, t);
+  tx.put({ kind: "block", data: block });
+}
+
+export function view(store: WorkspaceStore, id: string, databaseID: string, blockID: string, name: string, type: string, sortKey: string): DatabaseView {
+  const t = store.now();
+  return { id, databaseID, blockID, name, type, sortKey, createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP } };
+}
+
+/** In Kontakt bleiben: feste Options-IDs (zwei Geräte legen dieselbe Spalte an), Abstand in Tagen. */
+export const RHYTHMS: readonly { id: string; name: string; days: number }[] = [
+  { id: "crmEveryWeek", name: "Every week", days: 7 }, { id: "crmEveryMonth", name: "Every month", days: 30 }, { id: "crmEveryQuarter", name: "Every 3 months", days: 91 },
+  { id: "crmEveryHalfYear", name: "Every 6 months", days: 182 }, { id: "crmEveryYear", name: "Every year", days: 365 },
+];
+
+/**
+ * Spalten mit festen IDs nachtragen, die einer Datenbank noch fehlen – eine Transaktion, kein Undo-Schritt. Nur vor
+ * einer Änderung aufrufen, die die Spalte braucht (Lesen legt nichts an, kein Update schreibt Bestehendes um).
+ */
+export function ensureColumns(store: WorkspaceStore, databaseID: string, wanted: readonly PropertySchema[]) {
+  const db = store.databases.get(databaseID);
+  const missing = db ? wanted.filter((w) => !db.properties.some((p) => p.id === w.id)) : [];
+  if (!db || !missing.length) return;
+  store.transact("Set up Customers", (tx) => {
+    const c = structuredClone(db);
+    c.properties.push(...missing.map((m) => structuredClone(m)));
+    tx.put({ kind: "database", data: c });
+  }, { undoable: false });
+}
+
+/** People: „Job title“ und „Stay in touch“ (für Bereiche, die vor diesen Spalten angelegt wurden). */
+export const ensurePeopleColumns = (store: WorkspaceStore) => ensureColumns(store, PEOPLE_DB_ID, [
+  prop(P.title, "Job title", "text"),
+  prop(P.rhythm, "Stay in touch", "select", { options: RHYTHMS.map((r) => ({ id: r.id, name: r.name, color: "gray" })) }),
+]);
+
+/** Pipeline: „Next step“ und „Next step date“ (für Pipelines, die vor diesen Spalten angelegt wurden). */
+export const ensureDealColumns = (store: WorkspaceStore, pipelineID: string) => ensureColumns(store, pipelineID, [prop(P.next, "Next step", "text"), prop(P.nextDate, "Next step date", "date")]);
+
+/** Gibt es den Bereich schon? (Lesen legt nichts an.) */
+export const hasSpace = (store: WorkspaceStore): boolean => store.databases.has(COMPANIES_DB_ID) && store.databases.has(PEOPLE_DB_ID);
+
+/** Markierung, Companies und People anlegen, soweit sie fehlen. Eine Transaktion, kein Undo-Schritt. */
+export function ensureSpace(store: WorkspaceStore) {
+  if (hasSpace(store) && store.blocks.get(CRM_BLOCK_ID)) return;
+  store.transact("Set up Customers", (tx) => {
+    const t = store.now();
+    if (!store.blocks.get(CRM_BLOCK_ID)) {
+      tx.put({ kind: "block", data: makeBlock({ id: CRM_BLOCK_ID, type: "crm", parent: "w", sk: FIRST_KEY, text: "Customers", props: { crm: { v: 1 } } as Block["props"] & object }, t) });
+    }
+    const [k1, k2] = keysBetween(2, undefined, undefined);
+    if (!store.databases.has(COMPANIES_DB_ID)) {
+      putDatabase(store, tx, {
+        blockID: COMPANIES_BLOCK_ID, databaseID: COMPANIES_DB_ID, title: "Companies", sk: k1!,
+        properties: [
+          prop(TITLE_PROPERTY_ID, "Name", "title"), prop(P.domain, "Domain", "text"), prop(P.description, "Description", "text"),
+          prop(P.last, "Last interaction", "date"), prop(P.archived, "Archived", "checkbox"),
+          prop(P.people, "People", "relation", { relation: { databaseID: PEOPLE_DB_ID, syncedPropertyID: P.company } }),
+        ],
+        views: [view(store, COMPANIES_VIEW_ID, COMPANIES_DB_ID, COMPANIES_BLOCK_ID, "All companies", "table", FIRST_KEY)],
+      });
+    }
+    if (!store.databases.has(PEOPLE_DB_ID)) {
+      putDatabase(store, tx, {
+        blockID: PEOPLE_BLOCK_ID, databaseID: PEOPLE_DB_ID, title: "People", sk: k2!,
+        properties: [
+          prop(TITLE_PROPERTY_ID, "Name", "title"), prop(P.email, "Email", "email"), prop(P.phone, "Phone", "phone"), prop(P.linkedin, "LinkedIn", "url"),
+          prop(P.company, "Company", "relation", { relation: { databaseID: COMPANIES_DB_ID, syncedPropertyID: P.people, limitOne: true } }),
+          prop(P.lastContacted, "Last contacted", "date"), prop(P.archived, "Archived", "checkbox"),
+          prop(P.title, "Job title", "text"),
+          prop(P.rhythm, "Stay in touch", "select", { options: RHYTHMS.map((r) => ({ id: r.id, name: r.name, color: "gray" })) }),
+        ],
+        views: [view(store, PEOPLE_VIEW_ID, PEOPLE_DB_ID, PEOPLE_BLOCK_ID, "All people", "table", FIRST_KEY)],
+      });
+    }
+  }, { undoable: false });
+}
+
+/** Neue Pipeline: Board nach Stage und eine Tabelle. */
+export function createPipeline(store: WorkspaceStore, name: string, tracks: Tracks): PipelineInfo {
+  ensureSpace(store);
+  const blockID = newID(), databaseID = newID();
+  const stage = prop(P.stage, "Stage", "select", { options: options(DEFAULT_STAGES) });
+  const outcome = prop(P.outcome, "Outcome", "select", { options: options(OUTCOMES) });
+  const target = tracks === "contact" ? PEOPLE_DB_ID : COMPANIES_DB_ID;
+  const title = name.trim() || "Pipeline";
+  store.transact("New pipeline", (tx) => {
+    const last = pipelineBlocks(store).at(-1)?.sk ?? store.blocks.get(PEOPLE_BLOCK_ID)?.sk;
+    const [k1, k2] = keysBetween(2, undefined, undefined);
+    const board = view(store, newID(), databaseID, blockID, "Board", "board", k1!);
+    board.groupBy = { propertyID: P.stage };
+    const table = view(store, newID(), databaseID, blockID, "Table", "table", k2!);
+    putDatabase(store, tx, {
+      blockID, databaseID, title, sk: keyBetween(last, undefined),
+      properties: [
+        prop(TITLE_PROPERTY_ID, "Name", "title"),
+        prop(P.record, tracks === "contact" ? "Contact" : "Company", "relation", { relation: { databaseID: target, limitOne: true } }),
+        stage, outcome, prop(P.revenue, "Revenue", "number"), prop(P.close, "Close date", "date"),
+        prop(P.next, "Next step", "text"), prop(P.nextDate, "Next step date", "date"),
+      ],
+      views: [board, table],
+    });
+  }, { undoable: false });
+  return { id: databaseID, blockID, name: title, tracks, stages: stage.options!.map((o) => ({ id: o.id, name: o.name })), count: 0 };
+}
+
+// MARK: lesen
+
+function pipelineBlocks(store: WorkspaceStore): Block[] {
+  const out: Block[] = [];
+  const parent = "b:" + CRM_BLOCK_ID;
+  for (const b of store.skeletonBlocks()) {
+    if (b.type !== "databaseInline" || b.parent !== parent || b.trashedAt !== undefined) continue;
+    if (b.id === COMPANIES_BLOCK_ID || b.id === PEOPLE_BLOCK_ID) continue;
+    out.push(b);
+  }
+  return out.sort((a, b) => (a.sk < b.sk ? -1 : a.sk > b.sk ? 1 : a.id < b.id ? -1 : 1));
+}
+
+export { pipelineBlocks };
+
+export function listPipelines(store: WorkspaceStore): PipelineInfo[] {
+  const out: PipelineInfo[] = [];
+  for (const b of pipelineBlocks(store)) {
+    const db = b.props?.databaseID ? store.databases.get(b.props.databaseID) : undefined;
+    const rec = db?.properties.find((p) => p.id === P.record);
+    if (!db || !rec) continue;
+    const stage = db.properties.find((p) => p.id === P.stage);
+    out.push({
+      id: db.id, blockID: b.id, name: plainText(db.title) || "Pipeline", tracks: rec.relation?.databaseID === PEOPLE_DB_ID ? "contact" : "company",
+      stages: (stage?.options ?? []).map((o) => ({ id: o.id, name: o.name })), count: liveRows(store, db.id).length,
+    });
+  }
+  return out;
+}
+
+export function companyItem(b: Block): CompanyItem {
+  const item: CompanyItem = { id: b.id, name: plainText(b.text ?? "").trim(), domains: parseDomains(textOf(b, P.domain)), archived: checked(b, P.archived), people: related(b, P.people).length };
+  const d = textOf(b, P.description);
+  if (d) item.description = d;
+  const last = dateMs(b, P.last);
+  if (last !== undefined) item.lastMs = last;
+  return item;
+}
+
+export function personItem(store: WorkspaceStore, b: Block): PersonItem {
+  const item: PersonItem = { id: b.id, name: plainText(b.text ?? "").trim(), archived: checked(b, P.archived) };
+  const email = textOf(b, P.email), phone = textOf(b, P.phone), linkedin = textOf(b, P.linkedin);
+  if (email) item.email = email;
+  if (phone) item.phone = phone;
+  if (linkedin) item.linkedin = linkedin;
+  const title = textOf(b, P.title), rhythm = selected(b, P.rhythm);
+  if (title) item.title = title;
+  if (rhythm && RHYTHMS.some((r) => r.id === rhythm)) item.rhythm = rhythm;
+  const company = related(b, P.company).map((id) => store.blocks.get(id)).find(isRow);
+  if (company) {
+    item.companyID = company.id;
+    item.companyName = plainText(company.text ?? "").trim() || parseDomains(textOf(company, P.domain))[0] || "Untitled";
+  }
+  const last = dateMs(b, P.lastContacted);
+  if (last !== undefined) item.lastMs = last;
+  return item;
+}
+
+export function overview(store: WorkspaceStore): CustomersOverview {
+  if (!hasSpace(store)) return { companies: [], people: [], pipelines: [] };
+  return {
+    companies: liveRows(store, COMPANIES_DB_ID).map(companyItem),
+    people: liveRows(store, PEOPLE_DB_ID).map((b) => personItem(store, b)),
+    pipelines: listPipelines(store),
+  };
+}
+
+function entriesOf(store: WorkspaceStore, recordID: string, tracks: Tracks): PipelineEntry[] {
+  const out: PipelineEntry[] = [];
+  for (const p of listPipelines(store)) {
+    if (p.tracks !== tracks) continue;
+    const db = store.databases.get(p.id)!;
+    const name = (propID: string, id: string | undefined) => db.properties.find((x) => x.id === propID)?.options?.find((o) => o.id === id)?.name;
+    for (const row of liveRows(store, p.id)) {
+      if (!related(row, P.record).includes(recordID)) continue;
+      const e: PipelineEntry = { rowID: row.id, pipelineID: p.id, pipelineName: p.name, title: plainText(row.text ?? "").trim() };
+      const stage = name(P.stage, selected(row, P.stage)), outcome = name(P.outcome, selected(row, P.outcome));
+      if (stage) e.stage = stage;
+      if (outcome) e.outcome = outcome;
+      const revenue = raw(row.values?.[P.revenue], "number");
+      if (typeof revenue === "number") e.revenue = revenue;
+      out.push(e);
+    }
+  }
+  return out;
+}
+
+export function recordDetail(store: WorkspaceStore, id: string): RecordDetail | undefined {
+  const b = store.blocks.get(id);
+  if (!isRow(b)) return undefined;
+  if (b.parent === "d:" + COMPANIES_DB_ID) {
+    const people = related(b, P.people).map((p) => store.blocks.get(p)).filter(isRow).map((p) => personItem(store, p));
+    return { kind: "company", company: companyItem(b), people, entries: entriesOf(store, id, "company") };
+  }
+  if (b.parent === "d:" + PEOPLE_DB_ID) return { kind: "person", person: personItem(store, b), entries: entriesOf(store, id, "contact") };
+  return undefined;
+}
+
+// MARK: finden
+
+export function companyByDomain(store: WorkspaceStore, domains: readonly string[]): Block | undefined {
+  if (!domains.length || !hasSpace(store)) return undefined;
+  return liveRows(store, COMPANIES_DB_ID).find((b) => parseDomains(textOf(b, P.domain)).some((d) => domains.includes(d)));
+}
+
+export function personByEmail(store: WorkspaceStore, email: string): Block | undefined {
+  if (!hasSpace(store)) return undefined;
+  return liveRows(store, PEOPLE_DB_ID).find((b) => textOf(b, P.email).toLowerCase() === email);
+}
+
+// MARK: schreiben
+
+/** Firma anlegen; gibt es schon eine mit einer der Domains, bleibt es bei der. */
+export function createCompany(store: WorkspaceStore, o: { name?: string; domain?: string; atMs?: number }): Created {
+  ensureSpace(store);
+  const domains = parseDomains(o.domain ?? "").filter((d) => !isPersonalDomain(d));
+  const existing = companyByDomain(store, domains);
+  if (existing) return { id: existing.id, existed: true };
+  const title = o.name?.trim() || (domains[0] ? companyNameFromDomain(domains[0]) : "New company");
+  const values: Record<string, PropertyValue> = { [P.last]: dateValue(o.atMs ?? Date.now()) };
+  if (domains.length) values[P.domain] = pv("text", domains.join(", "));
+  const id = dbops.addRow(store, COMPANIES_DB_ID, { title, values });
+  return { id: id!, existed: false };
+}
+
+/**
+ * Person anlegen. Lokale Fassung der E-Mail-Regel: Eine Arbeitsadresse („jane@acme.com“) verbindet die Person mit der
+ * Firma dieser Domain und legt die Firma an, wenn es sie noch nicht gibt; Adressen bei allgemeinen Anbietern
+ * (gmail.com …) legen nie eine Firma an.
+ */
+export function createContact(store: WorkspaceStore, o: { name?: string; email?: string; phone?: string; companyID?: string; atMs?: number; linkCompany?: boolean }): Created {
+  ensureSpace(store);
+  const email = o.email ? normalizeEmail(o.email) : undefined;
+  if (email) {
+    const existing = personByEmail(store, email);
+    if (existing) return { id: existing.id, existed: true };
+  }
+  return store.atomic("New contact", () => {
+    let companyID = o.companyID;
+    const domain = email ? domainOfEmail(email) : undefined;
+    if (!companyID && domain && isCompanyDomain(domain) && o.linkCompany !== false) companyID = createCompany(store, { domain, ...(o.atMs !== undefined ? { atMs: o.atMs } : {}) }).id;
+    const values: Record<string, PropertyValue> = {};
+    if (email) values[P.email] = pv("email", email);
+    if (o.phone?.trim()) values[P.phone] = pv("phone", o.phone.trim());
+    if (companyID) values[P.company] = pv("relation", [companyID]);
+    if (o.atMs !== undefined) values[P.lastContacted] = dateValue(o.atMs);
+    const id = dbops.addRow(store, PEOPLE_DB_ID, { title: o.name?.trim() || (email ? personNameFromEmail(email) : "New contact"), values });
+    return { id: id!, existed: false };
+  });
+}
+
+/** Firma oder Person in eine Pipeline aufnehmen. Eine Firma darf mehrmals (mehrere Deals), eine Person einmal. */
+export function addEntry(store: WorkspaceStore, pipelineID: string, recordID: string, stageID?: string): AddEntryResult {
+  const p = listPipelines(store).find((x) => x.id === pipelineID);
+  const rec = store.blocks.get(recordID);
+  const db = store.databases.get(pipelineID);
+  if (!p || !db || !isRow(rec)) return { error: "missing" };
+  if (p.tracks === "contact" && liveRows(store, pipelineID).some((r) => related(r, P.record).includes(recordID))) return { error: "exists" };
+  const open = db.properties.find((x) => x.id === P.outcome)?.options?.[0]?.id;
+  const stage = stageID && p.stages.some((s) => s.id === stageID) ? stageID : p.stages[0]?.id;
+  const values: Record<string, PropertyValue> = { [P.record]: pv("relation", [recordID]) };
+  if (stage) values[P.stage] = pv("select", stage);
+  if (open) values[P.outcome] = pv("select", open);
+  const rowID = dbops.addRow(store, pipelineID, { title: plainText(rec.text ?? "").trim() || "Untitled", values });
+  return rowID ? { rowID } : { error: "missing" };
+}
+
+export function updateRecord(store: WorkspaceStore, id: string, patch: RecordPatch) {
+  const b = store.blocks.get(id);
+  if (!isRow(b)) return;
+  const company = b.parent === "d:" + COMPANIES_DB_ID;
+  if (!company && b.parent !== "d:" + PEOPLE_DB_ID) return;
+  if (!company && (patch.title !== undefined || patch.rhythm !== undefined)) ensurePeopleColumns(store);
+  store.atomic("Edit record", () => {
+    if (patch.name !== undefined) dbops.setRowTitle(store, id, patch.name.trim());
+    if (patch.archived !== undefined) {
+      dbops.setValue(store, id, P.archived, patch.archived ? pv("checkbox", true) : null);
+      // Eine archivierte Firma nimmt ihre Personen mit; beim Zurückholen kommen sie wieder.
+      if (company) for (const p of related(b, P.people)) if (isRow(store.blocks.get(p))) dbops.setValue(store, p, P.archived, patch.archived ? pv("checkbox", true) : null);
+    }
+    if (company) {
+      if (patch.domains !== undefined) dbops.setValue(store, id, P.domain, textValue(parseDomains(patch.domains).filter((d) => !isPersonalDomain(d)).join(", ")));
+      if (patch.description !== undefined) dbops.setValue(store, id, P.description, textValue(patch.description));
+      return;
+    }
+    if (patch.email !== undefined) {
+      const email = normalizeEmail(patch.email);
+      dbops.setValue(store, id, P.email, email ? pv("email", email) : null);
+      // E-Mail-Regel: Arbeitsadresse ohne Firma → mit der Firma dieser Domain verbinden (anlegen, wenn sie fehlt).
+      const domain = email ? domainOfEmail(email) : undefined;
+      if (domain && isCompanyDomain(domain) && patch.companyID === undefined && related(b, P.company).length === 0) {
+        setRelation(store, id, P.company, [createCompany(store, { domain }).id]);
+      }
+    }
+    if (patch.phone !== undefined) dbops.setValue(store, id, P.phone, patch.phone.trim() ? pv("phone", patch.phone.trim()) : null);
+    if (patch.linkedin !== undefined) dbops.setValue(store, id, P.linkedin, patch.linkedin.trim() ? pv("url", patch.linkedin.trim()) : null);
+    if (patch.companyID !== undefined) setRelation(store, id, P.company, patch.companyID ? [patch.companyID] : []);
+    if (patch.title !== undefined) dbops.setValue(store, id, P.title, textValue(patch.title));
+    if (patch.rhythm !== undefined) dbops.setValue(store, id, P.rhythm, patch.rhythm && RHYTHMS.some((r) => r.id === patch.rhythm) ? pv("select", patch.rhythm) : null);
+  });
+}
+
+// MARK: viele auf einmal (Import, Testdaten)
+
+interface NewRow { id: string; title: string; values: Record<string, PropertyValue> }
+
+/** Viele Zeilen in einer Transaktion ans Ende; two-way-Relationen werden verlinkt. */
+function insertRows(store: WorkspaceStore, tx: Tx, databaseID: string, rows: readonly NewRow[]) {
+  if (!rows.length) return;
+  const parent = "d:" + databaseID;
+  const kids = store.children(parent);
+  const last = kids.length ? store.blocks.get(kids[kids.length - 1]!)?.sk : undefined;
+  const keys = keysBetween(rows.length, last, undefined);
+  const t = store.now();
+  rows.forEach((r, i) => {
+    tx.put({ kind: "block", data: makeBlock({ id: r.id, type: "page", parent, sk: keys[i]!, text: r.title, values: r.values, createdBy: store.userID ?? undefined }, t) });
+  });
+  for (const r of rows) dbops.linkMirrors(store, r.id, tx);
+}
+
+const IMPORT_MAX = 10_000;
+
+/** Firmen aus einer Tabelle: je Zeile die erste neue Domain; schon bekannte Domains werden übersprungen. */
+export function importCompanies(store: WorkspaceStore, rows: readonly ImportCompany[]): ImportResult {
+  ensureSpace(store);
+  const known = new Set<string>();
+  for (const b of liveRows(store, COMPANIES_DB_ID)) for (const d of parseDomains(textOf(b, P.domain))) known.add(d);
+  const fresh: NewRow[] = [];
+  let skipped = 0;
+  const now = Date.now();
+  for (const r of rows.slice(0, IMPORT_MAX)) {
+    const domains = r.domains.filter((d) => isCompanyDomain(d));
+    if (!domains.length || domains.some((d) => known.has(d))) { skipped += 1; continue; }
+    for (const d of domains) known.add(d);
+    fresh.push({ id: newID(), title: r.name?.trim() || companyNameFromDomain(domains[0]!), values: { [P.domain]: pv("text", domains.join(", ")), [P.last]: dateValue(now) } });
+  }
+  skipped += Math.max(0, rows.length - IMPORT_MAX);
+  store.transact("Import companies", (tx) => insertRows(store, tx, COMPANIES_DB_ID, fresh));
+  return { added: fresh.length, skipped };
+}
+
+/** Personen aus einer Tabelle; Arbeitsadressen verbinden mit der Firma ihrer Domain (und legen sie an). */
+export function importContacts(store: WorkspaceStore, rows: readonly ImportContact[]): ImportResult {
+  ensureSpace(store);
+  const emails = new Set<string>();
+  for (const b of liveRows(store, PEOPLE_DB_ID)) { const e = textOf(b, P.email).toLowerCase(); if (e) emails.add(e); }
+  const byDomain = new Map<string, string>();
+  for (const b of liveRows(store, COMPANIES_DB_ID)) for (const d of parseDomains(textOf(b, P.domain))) if (!byDomain.has(d)) byDomain.set(d, b.id);
+  const companies: NewRow[] = [], people: NewRow[] = [];
+  let skipped = 0;
+  const now = Date.now();
+  for (const r of rows.slice(0, IMPORT_MAX)) {
+    const email = r.email ? normalizeEmail(r.email) : undefined;
+    const name = r.name?.trim() || (email ? personNameFromEmail(email) : "");
+    if (!name || (email && emails.has(email))) { skipped += 1; continue; }
+    const values: Record<string, PropertyValue> = {};
+    if (email) {
+      emails.add(email);
+      values[P.email] = pv("email", email);
+      const domain = domainOfEmail(email);
+      if (domain && isCompanyDomain(domain)) {
+        let companyID = byDomain.get(domain);
+        if (!companyID) {
+          companyID = newID();
+          byDomain.set(domain, companyID);
+          companies.push({ id: companyID, title: companyNameFromDomain(domain), values: { [P.domain]: pv("text", domain), [P.last]: dateValue(now) } });
+        }
+        values[P.company] = pv("relation", [companyID]);
+      }
+    }
+    if (r.phone?.trim()) values[P.phone] = pv("phone", r.phone.trim());
+    people.push({ id: newID(), title: name, values });
+  }
+  skipped += Math.max(0, rows.length - IMPORT_MAX);
+  store.transact("Import contacts", (tx) => {
+    insertRows(store, tx, COMPANIES_DB_ID, companies);
+    insertRows(store, tx, PEOPLE_DB_ID, people);
+  });
+  return { added: people.length, skipped };
+}
+
+// MARK: E-Mail → Customers (für den Bereich Mail; noch ruft es niemand)
+
+export interface Interaction {
+  /** Adresse der anderen Seite. */
+  email: string;
+  /** Anzeigename aus der Mail. */
+  name?: string;
+  atMs: number;
+  /** true: von mir gesendet; false: empfangen. */
+  sent: boolean;
+  /** Eigene Domain: Kollegen werden keine Kunden. */
+  ownDomain?: string;
+}
+
+/**
+ * Eine Mail in Customers vermerken – die Regel wie bei Macro, lokal:
+ * - Gesendete Mail an eine Arbeitsadresse legt Firma (über die Domain) und Person an.
+ * - Empfangene Mail legt nie eine Firma an; gibt es die Firma schon, kommt die Person dazu.
+ * - Adressen bei allgemeinen Anbietern: Person ohne Firma, und nur bei gesendeter Mail neu.
+ * - „Last interaction“ / „Last contacted“ wandern nur vorwärts (Maximum); der zuerst bekannte Name bleibt.
+ * - Automatische Absender (noreply …) und die eigene Domain zählen nicht.
+ */
+export function noteInteraction(store: WorkspaceStore, i: Interaction): { companyID?: string; contactID?: string } {
+  const email = normalizeEmail(i.email);
+  const domain = email ? domainOfEmail(email) : undefined;
+  if (!email || !domain || isRoleAddress(email)) return {};
+  if (i.ownDomain && domain === i.ownDomain.toLowerCase()) return {};
+  const work = isCompanyDomain(domain);
+  if (!work && !isPersonalDomain(domain)) return {};
+  return store.atomic("Email interaction", () => {
+    const out: { companyID?: string; contactID?: string } = {};
+    let company = work ? companyByDomain(store, [domain]) : undefined;
+    const person = personByEmail(store, email);
+    if (work && !company) {
+      if (!i.sent) {
+        // Empfangen von einer unbekannten Firma: nichts anlegen; eine schon bekannte Person rückt trotzdem vor.
+        if (person) { bump(store, person, P.lastContacted, i.atMs); out.contactID = person.id; }
+        return out;
+      }
+      company = store.blocks.get(createCompany(store, { domain, atMs: i.atMs }).id);
+    }
+    if (company) {
+      bump(store, company, P.last, i.atMs);
+      out.companyID = company.id;
+    }
+    if (!person) {
+      if (!work && !i.sent) return out;
+      const made = createContact(store, { email, atMs: i.atMs, linkCompany: false, ...(i.name?.trim() ? { name: i.name.trim() } : {}), ...(company ? { companyID: company.id } : {}) });
+      out.contactID = made.id;
+      return out;
+    }
+    bump(store, person, P.lastContacted, i.atMs);
+    if (!plainText(person.text ?? "").trim() && i.name?.trim()) dbops.setRowTitle(store, person.id, i.name.trim());
+    if (company && related(person, P.company).length === 0) setRelation(store, person.id, P.company, [company.id]);
+    out.contactID = person.id;
+    return out;
+  });
+}
+
+export function bump(store: WorkspaceStore, b: Block, propID: string, atMs: number) {
+  const cur = dateMs(b, propID);
+  if (cur === undefined || atMs > cur) dbops.setValue(store, b.id, propID, dateValue(atMs));
+}
+
+// MARK: Testdaten
+
+const SEED_WORDS = ["Acme", "Globex", "Initech", "Umbrella", "Hooli", "Stark", "Wayne", "Wonka", "Tyrell", "Cyberdyne", "Soylent", "Vandelay", "Massive", "Pied", "Aviato", "Gringotts", "Monarch", "Oscorp", "Nakatomi", "Zorg"];
+const SEED_FIRST = ["Jane", "Omar", "Mei", "Lena", "Tariq", "Sofia", "Noah", "Aiko", "Lukas", "Priya"];
+const SEED_LAST = ["Doe", "Haddad", "Chen", "Bauer", "Okafor", "Rossi", "Klein", "Tanaka", "Novak", "Patel"];
+
+function seed(store: WorkspaceStore, count: number, long: boolean): { companyID?: string; personID?: string; pipelineID?: string } {
+  ensureSpace(store);
+  const now = Date.now();
+  const companies: NewRow[] = [], people: NewRow[] = [];
+  for (let n = 0; n < count; n++) {
+    const word = SEED_WORDS[n % SEED_WORDS.length]!;
+    const suffix = n < SEED_WORDS.length ? "" : " " + (Math.floor(n / SEED_WORDS.length) + 1);
+    const domain = `${word.toLowerCase()}${n < SEED_WORDS.length ? "" : Math.floor(n / SEED_WORDS.length) + 1}.com`;
+    const name = long && n === 0 ? "Acme International Holdings for Sustainable Infrastructure, Logistics and Renewable Energy Partnerships (Europe, Middle East and Africa)" : word + suffix;
+    const id = newID();
+    const values: Record<string, PropertyValue> = { [P.domain]: pv("text", n === 0 ? `${domain}, acme.io` : domain), [P.last]: dateValue(now - n * 5 * 3_600_000) };
+    if (n === 0) values[P.description] = pv("text", "Builds everything a coyote could need.");
+    if (n === 3) values[P.archived] = pv("checkbox", true);
+    companies.push({ id, title: name, values });
+    if (n < 30) {
+      for (let k = 0; k < 2; k++) {
+        const first = SEED_FIRST[(n + k * 3) % SEED_FIRST.length]!, last = SEED_LAST[(n * 2 + k) % SEED_LAST.length]!;
+        const pvals: Record<string, PropertyValue> = {
+          [P.email]: pv("email", `${first}.${last}@${domain}`.toLowerCase()), [P.company]: pv("relation", [id]), [P.lastContacted]: dateValue(now - (n * 7 + k) * 3_600_000),
+        };
+        if (k === 0) pvals[P.phone] = pv("phone", "+43 660 " + String(1000000 + n * 137).slice(0, 7));
+        if (n === 3) pvals[P.archived] = pv("checkbox", true);
+        people.push({ id: newID(), title: long && n === 0 && k === 0 ? "Dr. Jane Alexandra Montgomery-Fitzgerald von Hohenstein-Wolkenburg the Third" : `${first} ${last}`, values: pvals });
+      }
+    }
+  }
+  if (count > 0) people.push({ id: newID(), title: "Sam Private", values: { [P.email]: pv("email", "sam.private@gmail.com") } });
+  store.transact("Seed customers", (tx) => {
+    insertRows(store, tx, COMPANIES_DB_ID, companies);
+    insertRows(store, tx, PEOPLE_DB_ID, people);
+  }, { undoable: false });
+  if (!count) return {};
+  const pipeline = createPipeline(store, "Sales", "company");
+  const db = store.databases.get(pipeline.id)!;
+  const open = db.properties.find((x) => x.id === P.outcome)!.options![0]!.id;
+  const deals: NewRow[] = companies.slice(0, Math.min(12, count)).map((c, n) => ({
+    id: newID(), title: c.title,
+    values: { [P.record]: pv("relation", [c.id]), [P.stage]: pv("select", pipeline.stages[n % 5]!.id), [P.outcome]: pv("select", open), [P.revenue]: pv("number", 4000 + n * 2500) },
+  }));
+  store.transact("Seed deals", (tx) => insertRows(store, tx, pipeline.id, deals), { undoable: false });
+  createPipeline(store, "Hiring", "contact");
+  return { companyID: companies[0]!.id, personID: people[0]!.id, pipelineID: pipeline.id };
+}
+
+// MARK: Anfragen der Oberfläche
+
+export function baseRequest(store: WorkspaceStore, q: BaseQuery): unknown {
+  switch (q.op) {
+    case "overview": return overview(store);
+    case "record": return recordDetail(store, q.id) ?? null;
+    case "createCompany": return createCompany(store, q);
+    case "createContact": return createContact(store, q);
+    case "createPipeline": return createPipeline(store, q.name, q.tracks);
+    case "addEntry": return addEntry(store, q.pipelineID, q.recordID, q.stageID);
+    case "update": updateRecord(store, q.id, q.patch); return true;
+    case "remove": trashPages(store, [q.id]); return true;
+    case "importCompanies": return importCompanies(store, q.rows);
+    case "importContacts": return importContacts(store, q.rows);
+    case "seed": return seed(store, q.companies, q.long === true);
+  }
+}

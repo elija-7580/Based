@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Kontakte und Vertrieb: Beziehungen (ein Record je Beziehung), Verlauf, In Kontakt bleiben, Zusammenführen, Prognose
+// und die Werkzeuge für Agenten – auf einem Store im Speicher.
+import { MemoryPersistence, WorkspaceStore, isTrashed } from "@based/core";
+import { describe, expect, it } from "vitest";
+import {
+  LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, duplicatesOf, ensureSpace, link, merge, overview,
+  reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, timeline, touch, unlink, updateRecord, type SalesOverview,
+} from "../src/crm/index.js";
+import { WorkspaceTools } from "../src/tools.js";
+
+const fresh = (node = "t") => new WorkspaceStore({ node, persistence: new MemoryPersistence() });
+const DAY = 86_400_000;
+
+function people(store: WorkspaceStore) {
+  const jane = createContact(store, { name: "Jane Doe", email: "jane@acme.com" }).id;
+  const omar = createContact(store, { name: "Omar Haddad", email: "omar@acme.com" }).id;
+  const mei = createContact(store, { name: "Mei Chen", email: "mei@globex.com" }).id;
+  return { jane, omar, mei };
+}
+
+describe("Beziehungen", () => {
+  it("ein Record je Beziehung; die andere Person liest ihn andersherum", () => {
+    const store = fresh();
+    const { jane, omar, mei } = people(store);
+    expect(store.databases.has(LINKS_DB_ID), "Lesen und Personen anlegen legt die Datenbank nicht an").toBe(false);
+    expect(relationsOf(store, jane)).toEqual([]);
+    const r = link(store, { fromID: jane, toID: omar, type: "reports to", note: "Since 2025" });
+    expect(r).toMatchObject({ existed: false });
+    link(store, { fromID: jane, toID: mei, type: "Introduced" });
+    expect(store.children("d:" + LINKS_DB_ID).length).toBe(2);
+    expect(relationsOf(store, jane).map((x) => `${x.label} ${x.name}`)).toEqual(["Introduced Mei Chen", "Reports to Omar Haddad"]);
+    expect(relationsOf(store, omar)).toMatchObject([{ label: "Manages", name: "Jane Doe", companyName: "Acme", note: "Since 2025" }]);
+    expect(relationsOf(store, mei)).toMatchObject([{ label: "Introduced by", name: "Jane Doe" }]);
+  });
+
+  it("dieselbe Beziehung gibt es nur einmal – auch aus der Gegenrichtung genannt", () => {
+    const store = fresh();
+    const { jane, omar } = people(store);
+    const a = link(store, { fromID: jane, toID: omar, type: "Reports to" });
+    expect(link(store, { fromID: omar, toID: jane, type: "manages" })).toEqual({ edgeID: (a as { edgeID: string }).edgeID, existed: true });
+    link(store, { fromID: jane, toID: omar });
+    expect(link(store, { fromID: omar, toID: jane, type: "knows" })).toMatchObject({ existed: true });
+    expect(store.children("d:" + LINKS_DB_ID).length).toBe(2);
+    expect(link(store, { fromID: jane, toID: jane })).toEqual({ error: "same" });
+    expect(link(store, { fromID: jane, toID: omar, type: "nemesis" })).toEqual({ error: "type" });
+    expect(link(store, { fromID: jane, toID: "nope" })).toEqual({ error: "missing" });
+    expect(unlink(store, (a as { edgeID: string }).edgeID)).toBe(true);
+    expect(relationsOf(store, omar).map((x) => x.label)).toEqual(["Knows"]);
+  });
+
+  it("zwei Geräte legen „Relationships“ gleichzeitig an: danach eine Datenbank mit beiden Beziehungen", () => {
+    const a = fresh("a");
+    const { jane, omar, mei } = people(a);
+    const b = fresh("b");
+    b.applyRemote([...a.allRecords()]);
+    link(a, { fromID: jane, toID: omar, type: "Reports to" });
+    link(b, { fromID: jane, toID: mei, type: "Friend of" });
+    a.applyRemote([...b.allRecords()]);
+    expect(relationsOf(a, jane).map((x) => x.label).sort()).toEqual(["Friend of", "Reports to"]);
+  });
+});
+
+describe("Rolle, In Kontakt bleiben, Verlauf", () => {
+  it("ältere Bereiche bekommen die Spalten erst beim ersten Schreiben; fällig = letzter Kontakt + Abstand", () => {
+    const store = fresh();
+    ensureSpace(store);
+    // ein Bereich von vor den neuen Spalten
+    store.transact("old", (tx) => {
+      const db = structuredClone(store.databases.get(PEOPLE_DB_ID)!);
+      db.properties = db.properties.filter((p) => p.id !== P.title && p.id !== P.rhythm);
+      tx.put({ kind: "database", data: db });
+    }, { undoable: false });
+    const { jane, omar } = people(store);
+    overview(store);
+    expect(store.databases.get(PEOPLE_DB_ID)!.properties.some((p) => p.id === P.rhythm), "Lesen trägt nichts nach").toBe(false);
+    updateRecord(store, jane, { title: "Head of Sales", rhythm: "crmEveryMonth" });
+    expect(store.databases.get(PEOPLE_DB_ID)!.properties.filter((p) => p.id === P.rhythm || p.id === P.title).length).toBe(2);
+    const d = recordDetail(store, jane);
+    expect(d).toMatchObject({ kind: "person", person: { title: "Head of Sales", rhythm: "crmEveryMonth" } });
+    const now = Date.now();
+    expect(reconnects(store, now + 29 * DAY)).toEqual([]);
+    expect(reconnects(store, now + 31 * DAY)).toMatchObject([{ id: jane, name: "Jane Doe", rhythm: "Every month" }]);
+    expect(touch(store, jane, now + 31 * DAY)).toBe(true);
+    expect(reconnects(store, now + 32 * DAY)).toEqual([]);
+    expect(overview(store).companies.find((c) => c.name === "Acme")!.lastMs).toBe(now + 31 * DAY);
+    updateRecord(store, jane, { rhythm: null });
+    expect(reconnects(store, now + 400 * DAY)).toEqual([]);
+    expect(touch(store, "nope", now)).toBe(false);
+    void omar;
+  });
+
+  it("Verlauf wird aus Deals, Beziehungen und Kontakt zusammengesetzt; die Firma sieht ihre Personen", () => {
+    const store = fresh();
+    const { jane, omar } = people(store);
+    const acme = overview(store).companies.find((c) => c.name === "Acme")!.id;
+    const sales = createPipeline(store, "Sales", "company");
+    addEntry(store, sales.id, acme);
+    link(store, { fromID: jane, toID: omar, type: "Reports to" });
+    touch(store, jane, Date.now() + DAY);
+    const before = [...store.allRecords()].length;
+    const person = timeline(store, jane);
+    expect(person.map((e) => e.kind)).toEqual(["contact", "relation", "added"]);
+    expect(person[1]).toMatchObject({ title: "Reports to Omar Haddad", target: { kind: "customer", id: omar } });
+    const company = timeline(store, acme);
+    expect(company.map((e) => e.kind).sort()).toEqual(["added", "contact", "deal", "relation", "relation"]);
+    expect(company.find((e) => e.kind === "deal")).toMatchObject({ title: "Added to Sales", detail: "Now at Lead" });
+    expect([...store.allRecords()].length, "der Verlauf speichert nichts").toBe(before);
+  });
+});
+
+describe("Dubletten zusammenführen", () => {
+  it("der behaltene Record gewinnt, Leeres wird gefüllt, Deals und Beziehungen ziehen um", () => {
+    const store = fresh();
+    const { jane, omar, mei } = people(store);
+    const twin = createContact(store, { name: "Jane Doe" }).id;
+    updateRecord(store, twin, { phone: "+43 660 1234567", title: "CRO" });
+    updateRecord(store, jane, { title: "Head of Sales" });
+    expect(duplicatesOf(store, jane).map((p) => p.id)).toEqual([twin]);
+    link(store, { fromID: twin, toID: omar, type: "Reports to" });
+    link(store, { fromID: jane, toID: omar, type: "Reports to" });
+    link(store, { fromID: twin, toID: mei, type: "Friend of" });
+    const hiring = createPipeline(store, "Hiring", "contact");
+    addEntry(store, hiring.id, twin);
+    expect(merge(store, jane, twin)).toBe(true);
+    expect(isTrashed(store, twin)).toBe(true);
+    const d = recordDetail(store, jane)!;
+    expect(d).toMatchObject({ kind: "person", person: { title: "Head of Sales", phone: "+43 660 1234567", email: "jane@acme.com" } });
+    expect(d.entries.map((e) => e.pipelineName)).toEqual(["Hiring"]);
+    expect(relationsOf(store, jane).map((x) => `${x.label} ${x.name}`)).toEqual(["Friend of Mei Chen", "Reports to Omar Haddad"]);
+    expect(duplicatesOf(store, jane)).toEqual([]);
+    store.undo();
+    expect(isTrashed(store, twin), "ein Undo-Schritt").toBe(false);
+    expect(merge(store, jane, jane)).toBe(false);
+  });
+
+  it("Firmen: Domains werden vereint, Personen und Deals ziehen um", () => {
+    const store = fresh();
+    const a = createCompany(store, { name: "Acme", domain: "acme.com" }).id;
+    const b = createCompany(store, { name: "Acme", domain: "acme.io" }).id;
+    const p = createContact(store, { name: "Io Person", email: "io@acme.io" }).id;
+    const sales = createPipeline(store, "Sales", "company");
+    addEntry(store, sales.id, b);
+    expect(duplicatesOf(store, a).map((c) => c.id)).toEqual([b]);
+    expect(merge(store, a, b)).toBe(true);
+    const d = recordDetail(store, a)!;
+    expect(d).toMatchObject({ kind: "company", company: { domains: ["acme.com", "acme.io"] } });
+    expect(d.kind === "company" && d.people.map((x) => x.id)).toEqual([p]);
+    expect(d.entries.length).toBe(1);
+    expect(merge(store, a, p), "Firma und Person passen nicht zusammen").toBe(false);
+  });
+});
+
+describe("Vertrieb", () => {
+  it("Wahrscheinlichkeit kommt von der Stage; unbekannte Namen nach ihrer Lage", () => {
+    const stages = [{ name: "Lead" }, { name: "Qualified" }, { name: "Customer" }, { name: "Churned" }];
+    expect(stages.map((_, i) => stageProbability(stages, i))).toEqual([0.1, 0.25, 1, 0]);
+    const own = [{ name: "Erstgespräch" }, { name: "Angebot" }, { name: "Vertrag" }];
+    expect(own.map((_, i) => stageProbability(own, i))).toEqual([0.25, 0.5, 0.75]);
+  });
+
+  it("Prognose = Betrag × Wahrscheinlichkeit; gewonnen und verloren zählen nicht als offen; nächste Schritte", () => {
+    const store = fresh();
+    const acme = createCompany(store, { name: "Acme", domain: "acme.com" }).id;
+    const globex = createCompany(store, { name: "Globex", domain: "globex.com" }).id;
+    const sales = createPipeline(store, "Sales", "company");
+    const now = Date.now();
+    const a = saveDeal(store, { pipelineID: sales.id, recordID: acme }, { amount: 10_000, stage: "Qualified", next: "Send proposal", nextMs: now - DAY }) as { rowID: string };
+    const b = saveDeal(store, { pipelineID: sales.id, recordID: globex }, { amount: 4000, stage: "Negotiation", next: "Call", nextMs: now + 3 * DAY }) as { rowID: string };
+    saveDeal(store, { pipelineID: sales.id, recordID: globex }, { title: "Globex renewal", amount: 2000 });
+    const won = saveDeal(store, { pipelineID: sales.id, recordID: acme }, { amount: 5000, outcome: "Won" }) as { rowID: string };
+    saveDeal(store, { pipelineID: sales.id, recordID: acme }, { amount: 900, outcome: "Lost" });
+    const s = salesSummary(store, now);
+    expect(s.pipelines[0]).toMatchObject({ name: "Sales", open: { count: 3, amount: 16_000, weighted: 2500 + 3200 + 200 }, won: { count: 1, amount: 5000 }, lost: { count: 1 } });
+    expect(s.pipelines[0]!.stages.filter((x) => x.count).map((x) => [x.name, x.count, x.amount])).toEqual([["Lead", 1, 2000], ["Qualified", 1, 10_000], ["Negotiation", 1, 4000]]);
+    expect(s.attention.map((d) => [d.title, d.attention])).toEqual([["Acme", "overdue"], ["Globex renewal", "none"]]);
+    expect(saveDeal(store, { rowID: a.rowID }, { nextMs: now + DAY, stage: "Customer" })).toEqual({ rowID: a.rowID, created: false });
+    expect(deals(store, now).find((d) => d.rowID === a.rowID)).toMatchObject({ state: "won", probability: 1 });
+    expect(saveDeal(store, { rowID: b.rowID }, { stage: "Nope" })).toEqual({ error: "stage" });
+    expect(saveDeal(store, { rowID: won.rowID }, { next: "", closeMs: null })).toMatchObject({ created: false });
+    const o = customersRequest(store, { op: "sales" }) as SalesOverview;
+    expect(o.pipelines[0]!.won.count).toBe(2);
+    expect(o.reconnects).toEqual([]);
+  });
+
+  it("ältere Pipelines bekommen „Next step“ erst, wenn ein nächster Schritt gesetzt wird", () => {
+    const store = fresh();
+    const acme = createCompany(store, { name: "Acme" }).id;
+    const sales = createPipeline(store, "Sales", "company");
+    store.transact("old", (tx) => {
+      const db = structuredClone(store.databases.get(sales.id)!);
+      db.properties = db.properties.filter((p) => p.id !== P.next && p.id !== P.nextDate);
+      tx.put({ kind: "database", data: db });
+    }, { undoable: false });
+    const d = saveDeal(store, { pipelineID: sales.id, recordID: acme }, { amount: 100 }) as { rowID: string };
+    salesSummary(store, Date.now());
+    expect(store.databases.get(sales.id)!.properties.some((p) => p.id === P.next)).toBe(false);
+    saveDeal(store, { rowID: d.rowID }, { next: "Demo" });
+    expect(store.databases.get(sales.id)!.properties.filter((p) => p.id === P.next || p.id === P.nextDate).length).toBe(2);
+    expect(deals(store, Date.now())[0]).toMatchObject({ next: "Demo" });
+  });
+});
+
+describe("Werkzeuge für Agenten", () => {
+  const call = (tools: WorkspaceTools, name: string, args: Record<string, unknown> = {}) => {
+    const r = tools.callSync(name, args as never);
+    return { text: r.text, isError: r.isError === true };
+  };
+  const idIn = (text: string) => { const m = /\(id: ([0-9A-F-]{36})\)/i.exec(text); if (!m) throw new Error(text); return m[1]!; };
+
+  it("anlegen, verknüpfen, Deal, Karte lesen, Überblick, zusammenführen", () => {
+    const store = fresh();
+    const tools = new WorkspaceTools(store);
+    expect(call(tools, "crm_search").text).toBe("Customers is empty.");
+    const jane = idIn(call(tools, "crm_save", { kind: "person", name: "Jane Doe", email: "jane@acme.com", job_title: "Head of Sales", stay_in_touch: "every month" }).text);
+    const omar = idIn(call(tools, "crm_save", { kind: "person", name: "Omar Haddad", email: "omar@acme.com" }).text);
+    expect(call(tools, "crm_save", { kind: "person", email: "jane@acme.com" }).text).toContain("Already in Customers");
+    expect(call(tools, "crm_save", { name: "x" }).isError).toBe(true);
+    expect(call(tools, "crm_link", { from: jane, to: omar, type: "reports to", note: "Since 2025" }).text).toContain("Linked");
+    expect(call(tools, "crm_link", { from: jane, to: omar, type: "nemesis" }).isError).toBe(true);
+    const hits = call(tools, "crm_search", { query: "acme" }).text;
+    expect(hits).toContain("person: Jane Doe");
+    expect(hits).toContain("company: Acme");
+    const acme = idIn(call(tools, "crm_search", { query: "acme", kind: "company" }).text);
+    expect(call(tools, "crm_deal", { pipeline: "Sales", record: acme }).text).toContain("No pipeline");
+    createPipeline(store, "Sales", "company");
+    expect(call(tools, "crm_deal", { pipeline: "Sales", record: jane }).text).toContain("tracks companies");
+    const deal = call(tools, "crm_deal", { pipeline: "sales", record: acme, title: "Acme rollout", stage: "Demo", amount: 12000, next_step: "Send pricing", next_step_date: "2020-01-01" });
+    expect(deal.text).toContain("Acme rollout");
+    expect(deal.text).toContain("40%");
+    const card = call(tools, "crm_get", { id: jane }).text;
+    expect(card).toContain("Head of Sales · at Acme");
+    expect(card).toContain("stay in touch: every month");
+    expect(card).toContain("- Reports to Omar Haddad (Acme)");
+    expect(call(tools, "crm_get", { id: omar }).text).toContain("- Manages Jane Doe");
+    const company = call(tools, "crm_get", { id: acme }).text;
+    expect(company).toContain("Deals:");
+    expect(company).toContain("People:");
+    const sum = call(tools, "crm_summary").text;
+    expect(sum).toContain("Sales: 1 open · 12,000 · forecast 4,800");
+    expect(sum).toContain("OVERDUE");
+    const twin = idIn(call(tools, "crm_save", { kind: "person", name: "Jane Doe" }).text);
+    expect(call(tools, "crm_get", { id: jane }).text).toContain("Possible duplicates");
+    expect(call(tools, "crm_merge", { keep: jane, drop: twin }).text).toContain("Merged");
+    expect(call(tools, "crm_merge", { keep: jane, drop: acme }).isError).toBe(true);
+    expect(call(tools, "crm_search", { kind: "person" }).text.split("\n").length).toBe(2);
+    expect(call(tools, "crm_summary").text.length, "der Überblick bleibt klein").toBeLessThan(1200);
+  });
+});

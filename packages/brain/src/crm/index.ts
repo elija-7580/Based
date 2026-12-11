@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Customers: Datenschicht für Oberfläche (Store-Worker) und Agenten-Werkzeuge (tools/crm-tools.ts).
+// customers.ts: Firmen, Personen, Pipelines. relations.ts: Beziehungen, Verlauf, In Kontakt bleiben, Dubletten.
+// sales.ts: Deals, Prognose, nächste Schritte.
+import type { WorkspaceStore } from "@based/core";
+import { baseRequest, type BaseQuery } from "./customers.js";
+import { duplicatesOf, link, merge, reconnects, relationsOf, timeline, touch, unlink } from "./relations.js";
+import { salesSummary } from "./sales.js";
+
+export * from "./customers.js";
+export * from "./relations.js";
+export * from "./sales.js";
+
+export type CustomersQuery =
+  | BaseQuery
+  /** Beziehungen, Verlauf und mögliche Dubletten einer Person oder Firma (Antwort: RecordExtras). */
+  | { op: "extras"; id: string }
+  | { op: "link"; fromID: string; toID: string; type?: string; note?: string }
+  | { op: "unlink"; edgeID: string }
+  /** „Heute Kontakt gehabt“. */
+  | { op: "touch"; id: string }
+  | { op: "merge"; keepID: string; dropID: string }
+  /** Prognose, nächste Schritte, fällige Kontakte (Antwort: SalesOverview). */
+  | { op: "sales" };
+
+export interface RecordExtras {
+  relations: ReturnType<typeof relationsOf>;
+  timeline: ReturnType<typeof timeline>;
+  duplicates: ReturnType<typeof duplicatesOf>;
+}
+
+export interface SalesOverview extends ReturnType<typeof salesSummary> {
+  reconnects: ReturnType<typeof reconnects>;
+}
+
+export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unknown {
+  switch (q.op) {
+    case "extras": return { relations: relationsOf(store, q.id), timeline: timeline(store, q.id), duplicates: duplicatesOf(store, q.id) } satisfies RecordExtras;
+    case "link": return link(store, q);
+    case "unlink": return unlink(store, q.edgeID);
+    case "touch": return touch(store, q.id, Date.now());
+    case "merge": return merge(store, q.keepID, q.dropID);
+    case "sales": return { ...salesSummary(store, Date.now()), reconnects: reconnects(store, Date.now()) } satisfies SalesOverview;
+    default: return baseRequest(store, q);
+  }
+}

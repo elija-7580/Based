@@ -21,7 +21,7 @@ describe("Customers: Aufbau", () => {
     expect(hasSpace(store)).toBe(true);
     expect(store.blocks.get(CRM_BLOCK_ID)?.type).toBe("crm");
     expect(store.databases.get(COMPANIES_DB_ID)?.properties.map((p) => p.name)).toEqual(["Name", "Domain", "Description", "Last interaction", "Archived", "People"]);
-    expect(store.databases.get(PEOPLE_DB_ID)?.properties.map((p) => p.name)).toEqual(["Name", "Email", "Phone", "LinkedIn", "Company", "Last contacted", "Archived"]);
+    expect(store.databases.get(PEOPLE_DB_ID)?.properties.map((p) => p.name)).toEqual(["Name", "Email", "Phone", "LinkedIn", "Company", "Last contacted", "Archived", "Job title", "Stay in touch"]);
     // kein Undo-Schritt, und nichts davon steht oben im Seitenbaum
     expect(store.canUndo).toBe(false);
     expect(store.children("w").filter((id) => ["page", "databasePage"].includes(store.blocks.get(id)!.type))).toEqual([]);

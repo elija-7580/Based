@@ -16,7 +16,9 @@
     "./meeting": "./src/meeting.ts",
     "./engine": "./src/engine.ts",
     "./localmodels": "./src/localmodels/index.ts",
-    "./tools": "./src/tools.ts"
+    "./tools": "./src/tools.ts",
+    "./crm": "./src/crm/index.ts",
+    "./crm/domains": "./src/crm/domains.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
