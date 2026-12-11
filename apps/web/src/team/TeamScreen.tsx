@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { onAssignRequest, takeAssign } from "./commands.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedNavRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -47,6 +48,12 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
   const root = useRef<HTMLDivElement>(null);
   useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), []) });
   const [editing, setEditing] = useState<Editing>();
+  // „Assign a task to …“ aus ⌘K öffnet hier den Dialog
+  useEffect(() => {
+    const take = () => { const c = takeAssign(); if (c) setEditing({ kind: "assign", to: c.to, name: c.name }); };
+    take();
+    return onAssignRequest(take);
+  }, []);
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
   }, [state.ready, snap, client]);
