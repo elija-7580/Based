@@ -75,8 +75,10 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.tasks", label: "Tasks", keys: "G T", scope: "global", group: GO, ai: true },
   { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
-  { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
+  { id: "go.foryou", label: "For you", keys: "G F", scope: "global", group: GO, ai: true },
+  { id: "go.notifications", label: "Notifications", keys: "G N", scope: "global", group: GO },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
+  { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
   { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
   // MARK: geteilte Ansicht
@@ -198,6 +200,15 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
+  // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
+  { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.all", label: "Show all", keys: "1", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.unread", label: "Show unread", keys: "2", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "foryou.dismiss", label: "Dismiss", keys: "D", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */

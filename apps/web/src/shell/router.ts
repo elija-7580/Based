@@ -18,6 +18,9 @@ export type Route =
   | { name: "calendar" }
   | { name: "connections" }
   | { name: "mail"; thread?: string }
+  /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
+  | { name: "foryou" }
+  | { name: "notifications" }
   /** Coding-Agenten auf dem Server (BSD-223). */
   | { name: "coding" }
   /** Agent-Detail (ein Lauf) und Projekt-Detail der Startseite (BSD-133). */
@@ -40,6 +43,8 @@ export function routeToHash(r: Route): string {
     case "calendar": return "calendar";
     case "connections": return "connections";
     case "mail": return r.thread ? "mail/" + encodeURIComponent(r.thread) : "mail";
+    case "foryou": return "foryou";
+    case "notifications": return "notifications";
     case "coding": return "coding";
     case "agent": return "agent-" + r.id;
     case "project": return "project-" + r.id;
@@ -69,6 +74,8 @@ export function routeFromHash(hash: string): Route {
     case "calendar": return { name: "calendar" };
     case "connections": return { name: "connections" };
     case "mail": return { name: "mail" };
+    case "foryou": return { name: "foryou" };
+    case "notifications": return { name: "notifications" };
     case "coding": return { name: "coding" };
     default: return { name: "home" };
   }

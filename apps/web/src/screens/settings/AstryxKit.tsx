@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 
@@ -128,6 +128,9 @@ export function AstryxKit() {
               <BasedKeys keys="Tab / Shift+Tab" />
               <BasedKeys keys="Arrows" />
             </HStack>
+            {/* Leerzustand: Icon-Kachel, Titel, ein Satz, nächster Schritt mit Tastenkappe */}
+            <BasedEmpty testID="kit-empty" icon={<Icon name="library" />} title="Nothing here yet" description="Pages, databases and rows you create show up here."
+              action={{ label: "New page", keys: "Mod+N", onClick: () => setPicked("New page") }} secondary={{ label: "Import", onClick: () => setPicked("Import") }} />
           </VStack>
         </Card>
 

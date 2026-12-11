@@ -6,7 +6,7 @@
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "mail" | "coding" | "graph" | "library" | "trash" | "settings";
+export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "mail" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications";
 
 export interface NavDef {
   id: NavID;
@@ -35,6 +35,9 @@ export const NAV: readonly NavDef[] = [
   { id: "graph", name: "Graph", home: "none" },
   { id: "trash", name: "Trash", home: "footer", jump: "x" },
   { id: "settings", name: "Settings", home: "footer", jump: "," },
+  // Eingang (11.12.2026, wie Macro): Vorschläge und Benachrichtigungen als eigene Bereiche.
+  { id: "foryou", name: "For you", home: "top", jump: "f" },
+  { id: "notifications", name: "Notifications", home: "top", jump: "n" },
 ];
 
 export interface NavPrefs {
@@ -69,7 +72,7 @@ export function cleanNavPrefs(v: unknown): NavPrefs {
 export interface NavOpts { advanced: boolean; ai?: boolean; /** Build-Kanal (shell/beta.ts); fehlt er, gilt der des Builds. */ channel?: Channel }
 
 /** Einträge, die nur mit eingeschalteter AI erscheinen. */
-export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "tasks", "team", "coding"]);
+export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "tasks", "team", "coding", "foryou"]);
 
 /** Darf der Eintrag überhaupt erscheinen? Coding nur im erweiterten Agenten-Modus; Chat, Tasks, Coding nur mit AI. */
 export const navAvailable = (id: NavID, opts: NavOpts) =>
@@ -170,6 +173,8 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "team", label: "Agents", keywords: ["team", "squads", "assign", "routines", "automations"] },
   { id: "mail", label: "Mail", keywords: ["email", "inbox", "gmail", "icloud"] },
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
+  { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },
+  { id: "notifications", label: "Notifications", keywords: ["inbox", "unread", "alerts", "updates"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "recordings", "transcripts"] },
@@ -187,7 +192,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
 ];
 
 /** Befehle, die nur mit eingeschalteter AI erscheinen (Dashboard = Zeitbogen der Agenten). */
-const AI_COMMANDS = new Set(["chat", "tasks", "team", "coding", "dashboard"]);
+const AI_COMMANDS = new Set(["chat", "tasks", "team", "coding", "dashboard", "foryou"]);
 
 /**
  * Befehle passend zur Eingabe (Wortanfang in Name oder Suchwort); leere Eingabe: keine. Coding gibt es hier immer,

@@ -11,7 +11,6 @@ import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { calendarStore } from "../calendar/store.js";
 import { mailStore } from "../mail/store.js";
-import { inboxTicker } from "../inbox/ticker.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import type { ToolCatalog } from "../worker/chat.js";
 
@@ -112,8 +111,6 @@ export class TasksRuntime {
     if (this.started) return;
     this.started = true;
     void this.client.agentSnapshot().catch(() => undefined);
-    // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist
-    inboxTicker(this.client).start();
     void this.runner.resume();
     void this.agents.tick();
     // abgelaufene Leases (anderer Tab geschlossen) und fällige Zeitpläne
@@ -147,7 +144,6 @@ export class TasksRuntime {
 
   stop() {
     if (this.timer) clearInterval(this.timer);
-    inboxTicker(this.client).stop();
     this.started = false;
   }
 
