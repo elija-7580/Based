@@ -37,3 +37,5 @@
 .routine-text { margin: 0; }
 .routine-error { margin: 0; color: var(--danger); }
 .routine-runs .row { min-width: 0; }
+/* Tastatur (j/k): die gewählte Zeile trägt den einen Fokusrahmen, innen wie im Seitenbaum. */
+[data-testid="team-screen"] .group > .row:focus-visible { outline-offset: calc(var(--marker-width) * -1); border-radius: var(--radius-lg); }

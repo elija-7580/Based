@@ -225,3 +225,58 @@ for (const theme of ["light", "dark"] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+// Elija 11.12.2026: alles tastaturbasiert. Im Bereich Team: 1–4 Reiter, n = Neu, j/k von Zeile zu Zeile, Enter öffnet,
+// r = Run now, p = Pause/Resume. In Textfeldern und bei offenem Dialog tun die Tasten nichts.
+test("Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await page.goto("/#team");
+  await expect(page.getByTestId("team-screen")).toBeVisible();
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  const dialog = page.getByRole("dialog");
+  await page.keyboard.press("3");
+  await expect(page.getByTestId("team-routines")).toBeVisible();
+
+  // n öffnet „New routine“; Tippen im Feld löst nichts aus (der Name enthält n, j, r, p und 1)
+  await expect(page.getByRole("button", { name: "New routine" })).toBeEnabled();
+  await page.keyboard.press("n");
+  await expect(dialog).toContainText("New routine");
+  await page.keyboard.type("jnrp1 pages");
+  await expect(dialog.getByRole("textbox", { name: /^Name/ })).toHaveValue("jnrp1 pages");
+  await dialog.getByRole("textbox", { name: /^What to do/ }).fill("Summarise it.");
+  await dialog.getByRole("button", { name: "Create routine" }).click();
+  await expect(dialog).toHaveCount(0);
+  const row = page.getByRole("list", { name: "Your routines" }).getByRole("listitem", { name: "jnrp1 pages" });
+  await expect(row).toBeVisible();
+
+  // j wählt die erste Zeile (ein Fokusrahmen), k bleibt am Rand stehen, j geht zur nächsten und k zurück
+  await page.keyboard.press("j");
+  await expect(row).toBeFocused();
+  expect(await row.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+  await page.keyboard.press("k");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(page.getByTestId("team-routine-presets").getByRole("listitem").first()).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(row).toBeFocused();
+
+  // p pausiert und setzt fort, r startet sie, Enter öffnet sie, Esc schließt
+  await page.keyboard.press("p");
+  await expect(row.getByRole("button", { name: /^Resume/ })).toBeVisible();
+  await page.keyboard.press("p");
+  await expect(row.getByRole("button", { name: /^Pause/ })).toBeVisible();
+  await page.keyboard.press("r");
+  await expect(row).toContainText("Last run:");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("Edit routine");
+  await page.keyboard.press("j"); // bei offenem Dialog: nichts
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // 1 führt zurück zu den Agenten; Enter auf der Zeile des Hauptagenten öffnet dessen Einstellungen nicht ungefragt per „a“
+  await page.keyboard.press("1");
+  await expect(page.getByTestId("team-agents")).toBeVisible();
+  await page.keyboard.press("j");
+  await page.keyboard.press("a");
+  await expect(dialog).toContainText("Assign a task to");
+});

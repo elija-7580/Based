@@ -7,7 +7,7 @@
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -19,10 +19,12 @@ import { RoutineDialog } from "./RoutineDialog.js";
 import { RoutinesView } from "./RoutinesView.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
+import { useTeamKeys } from "./keys.js";
 import "./team.css";
 
 type Tab = "agents" | "squads" | "routines" | "analytics";
 const TABS: readonly { id: Tab; label: string }[] = [{ id: "agents", label: "Agents" }, { id: "squads", label: "Squads" }, { id: "routines", label: "Routines" }, { id: "analytics", label: "Analytics" }];
+const TAB_IDS: readonly string[] = TABS.map((t) => t.id);
 type Editing =
   | { kind: "agent"; id?: string }
   | { kind: "squad"; id?: string }
@@ -38,6 +40,8 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const [tab, setTab] = useState<Tab>("agents");
+  const root = useRef<HTMLDivElement>(null);
+  useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), []) });
   const [editing, setEditing] = useState<Editing>();
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
@@ -51,7 +55,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
   return (
-    <div className="content" data-testid="team-screen">
+    <div className="content" data-testid="team-screen" ref={root}>
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">
