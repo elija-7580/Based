@@ -81,6 +81,12 @@ export interface ServerAgentConfig {
   coding?: CodingSessions | undefined;
   codingHost?: CodingHost | undefined;
   fetch?: FetchLike;
+  /**
+   * Mail des Servers (docs/mail.md): Läufe über einen API-Anbieter lesen und sortieren Mails. `mail_send` wird hier
+   * immer abgelehnt (der Runner läuft mit `approvals: "deny"`, niemand kann zustimmen). Die Abo-Anbieter (CLIs)
+   * nehmen keine Werkzeuge aus diesem Prozess an und bleiben ohne.
+   */
+  mail?: MailApi | undefined;
 }
 
 const keyOf = (env: ServerAgentConfig["env"], id: string) => (env[`BASED_${id.toUpperCase()}_API_KEY`] ?? "").trim();
@@ -170,7 +176,8 @@ export class ServerAgents {
   /** Engine-Fabrik für den AgentRunner. */
   engine(): AgentRunnerOptions["engine"] {
     // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten).
-    const tools = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host();
+    const workspace = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host();
+    const tools = this.c.mail ? combineToolHosts(workspace, mailToolHost(this.c.mail)) : workspace;
     return async (req) => {
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
       const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
