@@ -152,3 +152,31 @@ function startOfDay(ms: number): number {
 
 /** Anteil als Prozent: 0.25 → „25%“. */
 export const percent = (p: number): string => `${Math.round(p * 100)}%`;
+
+/** Ein Punkt im Netz einer Person: Lage in Prozent der Fläche (Mitte = die Person selbst). */
+export interface NetPoint { id: string; x: number; y: number }
+
+/**
+ * Lage der Personen im Netz: die Person in der Mitte, direkt Verbundene auf einem Ring darum, deren Bekannte außen
+ * in der Richtung ihrer Verbindung. Fest gerechnet (keine Simulation): dieselben Daten ergeben dasselbe Bild.
+ */
+export function networkLayout(nodes: readonly { id: string; ring: 0 | 1 | 2; via?: string }[]): NetPoint[] {
+  const ring1 = nodes.filter((n) => n.ring === 1), ring2 = nodes.filter((n) => n.ring === 2);
+  const out: NetPoint[] = [];
+  const angle = new Map<string, number>();
+  const at = (id: string, a: number, rx: number, ry: number) => out.push({ id, x: Math.round((50 + rx * Math.cos(a)) * 10) / 10, y: Math.round((50 + ry * Math.sin(a)) * 10) / 10 });
+  for (const n of nodes) if (n.ring === 0) out.push({ id: n.id, x: 50, y: 50 });
+  // Zwei direkt Verbundene stehen links und rechts, mehr verteilen sich ab oben im Kreis.
+  const start = ring1.length === 2 ? Math.PI : -Math.PI / 2;
+  ring1.forEach((n, i) => {
+    const a = start + (i * 2 * Math.PI) / Math.max(1, ring1.length);
+    angle.set(n.id, a);
+    at(n.id, a, ring2.length ? 24 : 34, ring2.length ? 24 : 32);
+  });
+  const step = Math.min(Math.PI / 7, (2 * Math.PI) / Math.max(1, ring2.length));
+  for (const parent of ring1) {
+    const kids = ring2.filter((n) => n.via === parent.id);
+    kids.forEach((n, j) => at(n.id, angle.get(parent.id)! + (j - (kids.length - 1) / 2) * step, 41, 41));
+  }
+  return out;
+}

@@ -136,6 +136,59 @@ export function unlink(store: WorkspaceStore, edgeID: string): boolean {
   return true;
 }
 
+// MARK: Netz
+
+export interface NetworkNode {
+  id: string;
+  name: string;
+  /** 0: die Person selbst, 1: direkt verbunden, 2: über eine Person aus Ring 1. */
+  ring: 0 | 1 | 2;
+  /** Ring 1: Beziehung aus Sicht der Person in der Mitte; Ring 2: aus Sicht von `via`. */
+  label?: string;
+  /** Ring 2: über wen (ID aus Ring 1). */
+  via?: string;
+}
+
+export interface Network { nodes: NetworkNode[]; links: [string, string][]; more: number }
+
+export const NETWORK_RING1 = 10;
+export const NETWORK_RING2 = 12;
+
+/** Das Netz um eine Person: wen sie kennt und wen diese kennen (zwei Schritte, gedeckelt). Gerechnet, nicht gespeichert. */
+export function network(store: WorkspaceStore, personID: string): Network {
+  const me = store.blocks.get(personID);
+  if (!isPerson(me)) return { nodes: [], links: [], more: 0 };
+  const p = personItem(store, me);
+  const nodes: NetworkNode[] = [{ id: personID, name: p.name || p.email || "Untitled", ring: 0 }];
+  const links: [string, string][] = [];
+  const seen = new Set([personID]);
+  let more = 0;
+  const first = relationsOf(store, personID).filter((r) => (seen.has(r.personID) ? false : (seen.add(r.personID), true)));
+  more += Math.max(0, first.length - NETWORK_RING1);
+  const ring1 = first.slice(0, NETWORK_RING1);
+  for (const r of ring1) {
+    nodes.push({ id: r.personID, name: r.name, ring: 1, label: r.label });
+    links.push([personID, r.personID]);
+  }
+  let outer = 0;
+  for (const r of ring1) {
+    for (const x of relationsOf(store, r.personID)) {
+      if (x.personID === personID) continue;
+      if (seen.has(x.personID)) {
+        // Zwei Personen aus dem Netz kennen sich auch untereinander: nur die Linie.
+        if (!links.some(([a, b]) => (a === r.personID && b === x.personID) || (a === x.personID && b === r.personID))) links.push([r.personID, x.personID]);
+        continue;
+      }
+      if (outer >= NETWORK_RING2) { more += 1; continue; }
+      seen.add(x.personID);
+      outer += 1;
+      nodes.push({ id: x.personID, name: x.name, ring: 2, label: x.label, via: r.personID });
+      links.push([r.personID, x.personID]);
+    }
+  }
+  return { nodes, links, more };
+}
+
 // MARK: In Kontakt bleiben
 
 export interface Reconnect { id: string; name: string; companyName?: string; rhythm: string; lastMs?: number; dueMs: number }

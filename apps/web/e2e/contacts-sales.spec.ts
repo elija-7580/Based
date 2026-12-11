@@ -139,6 +139,55 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-relations").locator("li")).toHaveCount(1);
   });
 
+  test(`Netz einer Person: Mitte, Ring, außen; Personen sind Links (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page, "customers");
+    const seeded = await customers<{ personID: string }>(page, { op: "seed", companies: 3, long: true });
+    const all = (await customers<{ people: { id: string; name: string }[] }>(page, { op: "overview" })).people;
+    const id = (name: string) => all.find((p) => p.name === name)!.id;
+    const me = seeded.personID;
+    for (const [from, to, type] of [[me, id("Lena Haddad"), "Reports to"], [me, id("Omar Chen"), "Knows"], [me, id("Tariq Bauer"), "Friend of"], [me, id("Mei Okafor"), "Introduced by"],
+      [id("Lena Haddad"), id("Sofia Rossi"), "Manages"], [id("Lena Haddad"), id("Sam Private"), "Knows"], [id("Omar Chen"), id("Tariq Bauer"), "Colleague of"]] as const) {
+      expect(await customers(page, { op: "link", fromID: from, toID: to, type })).toMatchObject({ existed: false });
+    }
+    await open(page, "customer-" + me);
+    const net = page.getByTestId("customer-network");
+    await expect(net.locator(".cust-node")).toHaveCount(7);
+    await expect(net.locator('.cust-node[data-ring="0"]')).toContainText("Dr. Jane");
+    await expect(net.getByRole("link", { name: "Lena Haddad: Reports to" })).toBeVisible();
+    await expect(net.getByRole("link", { name: /^Sofia Rossi: Manages Lena Haddad$/ })).toBeVisible();
+    await expect(net.locator("line")).toHaveCount(7);
+
+    // in allen drei Größen: jede Pille liegt ganz in der Fläche, keine zwei überdecken sich
+    for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(150);
+      const clash = await net.evaluate((el) => {
+        const area = el.getBoundingClientRect();
+        const boxes = [...el.querySelectorAll(".cust-node")].map((n) => n.getBoundingClientRect());
+        const outside = boxes.filter((b) => b.left < area.left - 1 || b.right > area.right + 1 || b.top < area.top - 1 || b.bottom > area.bottom + 1).length;
+        let over = 0;
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i]!, b = boxes[j]!;
+          if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) over += 1;
+        }
+        return { outside, over };
+      });
+      expect(clash, `Netz bei ${size.width}`).toEqual({ outside: 0, over: 0 });
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await fits(page, "customer-screen");
+    await shots(page, "network", theme, browserName);
+
+    // Tastatur: der Link bekommt den Fokus, Enter öffnet die Person; dort ist sie die Mitte
+    await net.getByRole("link", { name: "Lena Haddad: Reports to" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("customer-name")).toHaveText("Lena Haddad");
+    await expect(page.getByTestId("customer-network").locator('.cust-node[data-ring="0"]')).toHaveText("Lena Haddad");
+    await expect(page.getByTestId("customer-network").getByRole("link", { name: /^Dr\. Jane.*: Manages$/ })).toBeVisible();
+  });
+
   test(`Sales: leer, Prognose, nächste Schritte, fällige Kontakte, Tastatur (${theme})`, async ({ page, browserName }) => {
     test.setTimeout(120_000);
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);

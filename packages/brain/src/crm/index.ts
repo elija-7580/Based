@@ -6,7 +6,7 @@
 // sales.ts: Deals, Prognose, nächste Schritte.
 import type { WorkspaceStore } from "@based/core";
 import { baseRequest, type BaseQuery } from "./customers.js";
-import { duplicatesOf, link, merge, reconnects, relationsOf, timeline, touch, unlink } from "./relations.js";
+import { duplicatesOf, link, merge, network, reconnects, relationsOf, timeline, touch, unlink } from "./relations.js";
 import { salesSummary, saveDeal, type DealPatch } from "./sales.js";
 
 export * from "./customers.js";
@@ -31,6 +31,8 @@ export interface RecordExtras {
   relations: ReturnType<typeof relationsOf>;
   timeline: ReturnType<typeof timeline>;
   duplicates: ReturnType<typeof duplicatesOf>;
+  /** Nur bei Personen gefüllt. */
+  network: ReturnType<typeof network>;
 }
 
 export interface SalesOverview extends ReturnType<typeof salesSummary> {
@@ -39,7 +41,7 @@ export interface SalesOverview extends ReturnType<typeof salesSummary> {
 
 export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unknown {
   switch (q.op) {
-    case "extras": return { relations: relationsOf(store, q.id), timeline: timeline(store, q.id), duplicates: duplicatesOf(store, q.id) } satisfies RecordExtras;
+    case "extras": return { relations: relationsOf(store, q.id), timeline: timeline(store, q.id), duplicates: duplicatesOf(store, q.id), network: network(store, q.id) } satisfies RecordExtras;
     case "link": return link(store, q);
     case "unlink": return unlink(store, q.edgeID);
     case "touch": return touch(store, q.id, Date.now());

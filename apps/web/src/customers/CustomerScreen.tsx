@@ -20,7 +20,7 @@ import type { CallListItem } from "../worker/calls.js";
 import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch, TimelineEvent } from "../worker/customers.js";
 import { normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
 import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
-import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
+import { AddRelationDialog, NetworkView, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
 import "./customers.css";
 
 type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
@@ -273,6 +273,8 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                   <h2 className="t-section">Relationships</h2>
                   <BasedButton label="Add relationship" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />
                 </div>
+                {extras && extras.network.nodes.length > 2 ? <NetworkView network={extras.network} onNavigate={onNavigate} /> : null}
+                {extras && extras.network.more > 0 ? <p className="t-desc">{extras.network.more} more people are connected further out. Open a person to see their network.</p> : null}
                 {extras?.relations.length ? (
                   <ul className="group">
                     {extras.relations.map((r) => (

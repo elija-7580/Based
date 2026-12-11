@@ -7,7 +7,7 @@ import { MemoryPersistence, WorkspaceStore, isTrashed } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
   LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, duplicatesOf, ensureSpace, link, merge, overview,
-  reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, timeline, touch, unlink, updateRecord, type SalesOverview,
+  network, reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, timeline, touch, unlink, updateRecord, type SalesOverview,
 } from "../src/crm/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 
@@ -60,6 +60,24 @@ describe("Beziehungen", () => {
     link(b, { fromID: jane, toID: mei, type: "Friend of" });
     a.applyRemote([...b.allRecords()]);
     expect(relationsOf(a, jane).map((x) => x.label).sort()).toEqual(["Friend of", "Reports to"]);
+  });
+});
+
+describe("Netz", () => {
+  it("zwei Schritte um die Person; wer schon im Netz ist, bekommt nur eine Linie", () => {
+    const store = fresh();
+    const { jane, omar, mei } = people(store);
+    const ava = createContact(store, { name: "Ava Stone" }).id;
+    expect(network(store, jane)).toEqual({ nodes: [{ id: jane, name: "Jane Doe", ring: 0 }], links: [], more: 0 });
+    link(store, { fromID: jane, toID: omar, type: "Reports to" });
+    link(store, { fromID: jane, toID: mei });
+    link(store, { fromID: omar, toID: mei, type: "Friend of" });
+    link(store, { fromID: mei, toID: ava, type: "Introduced" });
+    const n = network(store, jane);
+    expect(n.nodes.map((x) => [x.name, x.ring, x.label])).toEqual([["Jane Doe", 0, undefined], ["Mei Chen", 1, "Knows"], ["Omar Haddad", 1, "Reports to"], ["Ava Stone", 2, "Introduced"]]);
+    expect(n.nodes[3]!.via).toBe(mei);
+    expect(n.links).toEqual([[jane, mei], [jane, omar], [mei, ava], [mei, omar]]);
+    expect(network(store, "nope").nodes).toEqual([]);
   });
 });
 

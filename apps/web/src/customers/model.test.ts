@@ -141,3 +141,20 @@ describe("Fälligkeit und Anteil", () => {
     expect(viewFor("sales")).toBe("sales");
   });
 });
+
+describe("Netz einer Person", () => {
+  it("Mitte, Ring, außen in Richtung der Verbindung; alles bleibt in der Fläche", async () => {
+    const { networkLayout } = await import("./model.js");
+    const nodes = [{ id: "me", ring: 0 as const }, ...["a", "b", "c", "d"].map((id) => ({ id, ring: 1 as const })), { id: "a1", ring: 2 as const, via: "a" }, { id: "a2", ring: 2 as const, via: "a" }, { id: "c1", ring: 2 as const, via: "c" }];
+    const at = new Map(networkLayout(nodes).map((p) => [p.id, p]));
+    expect(at.get("me")).toEqual({ id: "me", x: 50, y: 50 });
+    expect(at.get("a")).toEqual({ id: "a", x: 50, y: 26 });
+    expect(at.get("c")).toEqual({ id: "c", x: 50, y: 74 });
+    expect(at.get("a1")!.y).toBeLessThan(at.get("a")!.y);
+    expect(at.get("a1")!.x).toBeLessThan(50);
+    expect(at.get("a2")!.x).toBeGreaterThan(50);
+    expect(at.get("c1")).toEqual({ id: "c1", x: 50, y: 91 });
+    for (const p of at.values()) expect(p.x > 5 && p.x < 95 && p.y > 5 && p.y < 95).toBe(true);
+    expect(networkLayout([{ id: "me", ring: 0 }, { id: "a", ring: 1 }, { id: "b", ring: 1 }]).map((p) => [p.x, p.y])).toEqual([[50, 50], [16, 50], [84, 50]]);
+  });
+});
