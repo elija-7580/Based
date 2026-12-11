@@ -211,6 +211,13 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
+  // MARK: Calls (shell/areaKeys.ts)
+  { id: "calls.move", label: "Next or previous recording", keys: "J / K", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.open", label: "Open the recording", keys: "Enter", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.search", label: "Search names and transcripts", keys: "Mod+F", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.back", label: "Back to all calls", keys: "Escape", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.play", label: "Play or pause", keys: "Space", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.skip", label: "Skip 10 seconds back or forward", keys: "ArrowLeft / ArrowRight", scope: "area", area: "Calls", group: "Calls" },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */

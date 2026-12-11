@@ -20,6 +20,7 @@ import { takeJump } from "./jump.js";
 import { TITLE_SYSTEM, activeIndex, askPrompt, cleanTitle, dateTimeLabel, durationLabel, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
 import { useDetailKeys } from "../shell/areaKeys.js";
+import { CallsSidebar } from "./CallsSidebar.js";
 import "./calls.css";
 
 const SWIFT_EPOCH_MS = 978_307_200_000;
@@ -74,6 +75,7 @@ export function CallScreen({ client, state, callID, onNavigate, onOpenPage }: { 
 
   return (
     <div className="content" data-testid="call-screen" ref={ref}>
+      <CallsSidebar client={client} state={state} currentID={callID} onNavigate={onNavigate} />
       {found === "missing" || (store && block?.type !== "meeting") ? (
         <div className="call">
           <p className="t-desc call-note" data-testid="call-missing">This call no longer exists. It may be in the Trash. <BasedButton label="Back to Calls" variant="ghost" onClick={back} /></p>
