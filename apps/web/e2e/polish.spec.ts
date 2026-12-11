@@ -15,14 +15,15 @@ test("Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz si
   for (const [width, height] of [[1280, 820], [1280, 720], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
     await fresh(page);
-    await expect(page.getByTestId("time-arc")).toBeVisible();
+    await expect(page.getByTestId("home-empty")).toBeVisible();
     await expect.poll(() => page.locator(".panel").evaluate((el) => el.scrollHeight - el.clientHeight), { message: `${width}×${height}` }).toBeLessThanOrEqual(1);
     const dock = (await page.locator(".home-dock").boundingBox())!;
     expect(dock.y + dock.height).toBeLessThanOrEqual(height);
   }
-  // Wird das Fenster wieder größer, nimmt der Bogen die volle Breite zurück.
+  // Wird das Fenster größer, bleibt der Composer unten in der rechten Spalte.
   await page.setViewportSize({ width: 1280, height: 1100 });
-  await expect(page.getByTestId("time-arc")).not.toHaveAttribute("data-fitted", "");
+  const side = (await page.locator(".home-side").boundingBox())!, dock = (await page.locator(".home-dock").boundingBox())!;
+  expect(side.y + side.height - (dock.y + dock.height)).toBeLessThan(32);
 });
 
 test("Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus", async ({ page }) => {
@@ -774,39 +775,30 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
       else await expect(chatDock).not.toHaveAttribute("data-floating");
       const panel = (await home.boundingBox())!;
       // nichts ragt seitlich aus der Spalte (Umschalter, Knöpfe im Kopf, Begrüßung, Composer)
-      for (const sel of [".home-head .based-switcher", ".home-head .btn", ".home-greet", ".home-dock"]) {
+      for (const sel of [".home-notes-row > *", ".home-greet", ".home-side", ".home-dock"]) {
         for (const b of await home.locator(sel).all()) {
-          const r = (await b.boundingBox())!;
+          const r = await b.boundingBox();
+          if (!r) continue; // schmal entfallen „Recent“ und der Hinweis
           expect(r.x + r.width, `${sel} in der Spalte (${w}, ${theme})`).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
         }
       }
       expect(await home.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `kein waagrechtes Rollen (${w})`).toBe(true);
       const greet = await box(".home-greet"), dock = await box(".home-dock");
-      const arc = page.getByTestId("time-arc");
       if (w === 1280) {
-        // in der Startgröße bleibt der Bogen, zwischen Begrüßung und Composer
-        await expect(arc).toBeVisible();
-        const a = (await arc.boundingBox())!;
-        expect(a.y, `Bogen unter der Begrüßung (${theme})`).toBeGreaterThanOrEqual(greet.y + greet.height - 0.5);
-        expect(a.x + a.width, `Bogen in der Spalte (${theme})`).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
         if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `../../docs/design/screens/web-home-chat-open-${theme}.png` });
       } else {
         // BSD-607: in 900 × 600 schwebt das Panel über Home (wie die Seitenleiste unter 860 px), Home behält die
-        // volle Spalte. Elija 22.11.2026 (Notizen zuerst): über dem Bogen stehen jetzt die Notizen; der leere Bogen
-        // bleibt
-        // nur, wenn er in dieser Höhe noch darunter passt (hängt an wenigen Pixeln: Schrift, „Recent“-Zeile) – sonst
-        // entfällt er. In beiden Fällen bleibt der Composer ohne Scrollen im Fenster; dass der Bogen nichts überdeckt,
-        // prüft der Block darunter.
+        // volle Spalte.
         expect(panel.width, `Home-Spalte bei schwebendem Chat (${theme})`).toBeGreaterThanOrEqual(480 - 2 * 12);
-        await expect.poll(async () => { const d = await box(".home-dock .composer"); return d.y + d.height; }, { message: `Composer im Fenster (${theme})` }).toBeLessThanOrEqual(h + 0.5);
       }
-      expect(dock.y, `Composer unter der Begrüßung (${w}, ${theme})`).toBeGreaterThanOrEqual(greet.y + greet.height - 0.5);
-      // der Leertext des Bogens überdeckt nichts mehr
+      // In beiden Größen bleibt der Composer ohne Scrollen im Fenster.
+      await expect.poll(async () => { const d = await box(".home-dock .composer"); return d.y + d.height; }, { message: `Composer im Fenster (${w}, ${theme})` }).toBeLessThanOrEqual(h + 0.5);
+      // der Leertext der Liste steht unter der Begrüßung und überdeckt den Composer nicht
       const empty = page.getByTestId("home-empty");
       if (await empty.isVisible()) {
         const e = (await empty.boundingBox())!;
         expect(e.y, `Leertext unter der Begrüßung (${w})`).toBeGreaterThanOrEqual(greet.y + greet.height - 0.5);
-        expect(e.y + e.height, `Leertext über dem Composer (${w})`).toBeLessThanOrEqual(dock.y + 0.5);
+        expect(e.x + e.width <= dock.x + 0.5 || e.y + e.height <= dock.y + 0.5, `Leertext neben oder über dem Composer (${w})`).toBe(true);
       }
     }
   }

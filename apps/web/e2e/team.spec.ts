@@ -51,7 +51,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // frischer Workspace: nur der Hauptagent, kein Modell → Hinweis; die Seitenleiste führt hierher
     await page.goto("/#home");
-    await page.getByTestId("home").getByRole("button", { name: "Team: agents and squads" }).click();
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Agents", exact: true }).click();
     await expect(page.getByTestId("team-screen")).toBeVisible();
     await expect(page.getByTestId("team-count")).toHaveText("1 agent · 0 squads");
     await expect(page.getByTestId("team-agents").getByRole("listitem")).toHaveCount(1);

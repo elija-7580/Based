@@ -3,10 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// BSD-162/197/133 (Mockup v10): Startseite mit Zeitbogen und Auftragskarte am Composer, mit dem Scripted-Planer
-// (`__basedTasks.useRules()`, ohne Netz): frischer Workspace → Leerzustand; Senden → Karte durchläuft ihre Zustände
-// und landet auf dem Bogen; Rückfrage-Knopf; Undo; reine Frage; Needs-you-Freigabe am Scheitel; Klick auf laufende
-// Karte → Agent-Detail; Projekt-Detail; Neuladen. Screenshots hell/dunkel für Startseite, Kartenzustände und Details.
+// Startseite als eine Liste (Elija 11.12.2026; vorher Zeitbogen, BSD-162/197/133) mit Auftragskarte am Composer, mit dem
+// Scripted-Planer (`__basedTasks.useRules()`, ohne Netz): frischer Workspace → Leerzustand; Senden → Karte durchläuft
+// ihre Zustände und landet in der Liste unter „Finished“; Rückfrage-Knopf; Undo; reine Frage; Freigabe unter „Needs
+// you“ in der Vorschau; Agent- und Projekt-Detail; fällige Zeilen mit j/k, Enter und „e“; Neuladen. Screenshots
+// hell/dunkel für Startseite, Kartenzustände und Details.
 
 const call = (page: Page, fn: "useRules" | "setOnline" | "useAgentScript", ...args: unknown[]) =>
   page.evaluate(([f, a]) => ((globalThis as unknown as { __basedTasks: Record<string, (...x: unknown[]) => void> }).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
@@ -26,6 +27,10 @@ async function send(page: Page, text: string) {
   await field(page).press("Enter");
 }
 
+const row = (page: Page, text: string) => page.getByTestId("home-row").filter({ hasText: text });
+const group = (page: Page, id: string) => page.locator(`[data-testid=home-group][data-group=${id}]`);
+const goHome = (page: Page) => page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
+const seedDue = (page: Page) => page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks" }));
 test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; Rückfrage; Frage; Neuladen", { tag: "@smoke" }, async ({ playwright, browserName, baseURL }) => {
   // eigenes Profil: WebKit hat OPFS nur in einem dauerhaften Kontext
   const dir = mkdtempSync(join(tmpdir(), "based-home-"));
@@ -37,8 +42,8 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     await expect(page.getByTestId("home-empty")).toBeVisible();
     await expect(page.getByTestId("home-sentence")).toContainText("Nothing is running yet");
     // BSD-278: Kosten nur, wenn etwas angefallen ist (oder Agent-Details an)
-    await expect(page.getByTestId("home-cost")).toHaveCount(0);
-    await expect(page.getByTestId("needs-you")).toHaveCount(0);
+    await expect(page.getByTestId("home-summary")).toHaveText("You are all caught up");
+    await expect(page.getByTestId("home-row")).toHaveCount(0);
 
     // ohne Modell: Karte „Received“, wartet
     await send(page, "Write a page about green tea");
@@ -70,13 +75,13 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
     await expect(page.getByTestId("home-task-result")).toContainText("Filed into");
 
-    // nächste Eingabe: die erledigte Karte fliegt auf den Bogen (links), die neue steht am Composer
+    // nächste Eingabe: die erledigte Karte steht in der Liste unter „Finished“, die neue am Composer
     await send(page, "Buy milk tomorrow");
-    await expect(page.getByTestId("arc-done").filter({ hasText: "swipe view for tasks" })).toBeVisible({ timeout: 10_000 });
+    await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "swipe view for tasks" })).toBeVisible({ timeout: 10_000 });
     await expect(card(page)).toContainText("Buy milk tomorrow");
     await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
     // nach der Haltezeit landet sie von selbst
-    await expect(page.getByTestId("arc-done").filter({ hasText: "Buy milk tomorrow" })).toBeVisible({ timeout: 15_000 });
+    await expect(row(page, "Buy milk tomorrow")).toBeVisible({ timeout: 15_000 });
     await expect(card(page)).toHaveCount(0);
     await expect(page.getByTestId("home-empty")).toHaveCount(0);
     await expect(page.getByTestId("home-sentence")).toContainText("Based finished");
@@ -95,10 +100,10 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     await expect(card(page)).toHaveAttribute("data-phase", "fallback", { timeout: 10_000 });
     await expect(card(page).getByRole("button", { name: "Try again" })).toBeVisible();
 
-    // Neuladen: Bogen und Karte sind noch da
+    // Neuladen: Liste und Karte sind noch da
     await page.reload();
     await expect(page.getByTestId("home")).toBeVisible();
-    await expect(page.getByTestId("arc-done").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
+    await expect(row(page, "Buy milk tomorrow")).toBeVisible();
     await expect(card(page)).toHaveAttribute("data-phase", "fallback");
   } finally {
     await ctx.close();
@@ -106,23 +111,27 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
   }
 });
 
-test("Agent im inneren Ring: Needs you am Scheitel → Agent-Detail → Allow; Projekt-Detail", async ({ page }) => {
+test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished", async ({ page }) => {
   await open(page);
   await call(page, "useRules", 0);
   // Unteragent will eine Seite anlegen → „Ask before edits“ fragt
   await call(page, "useAgentScript", [{ wait: 300 }, { tool: "create_page", input: { title: "Sync engines compared", markdown: "Automerge, Yjs, Loro." } }, { text: "Compared three sync engines." }]);
   await send(page, "Research open-source sync engines for Publit project");
-  const ring = page.getByTestId("arc-running").filter({ hasText: "sync engines" });
-  const apex = page.getByTestId("needs-you");
-  await expect(apex).toContainText("wants to use create page", { timeout: 10_000 });
-  // BSD-278: was oben „Needs you“ ist, steht nicht zusätzlich im inneren Ring
-  await expect(ring).toHaveCount(0);
+  const asking = group(page, "needs").getByTestId("home-row").filter({ hasText: "sync engines" });
+  await expect(asking).toContainText("Wants to use create_page", { timeout: 10_000 });
+  await expect(asking).toHaveAttribute("data-kind", "approval");
+  // was auf einen wartet, steht nicht zusätzlich unter „Running“
+  await expect(group(page, "running")).toHaveCount(0);
   await expect(card(page)).toHaveCount(0);
+  await expect(page.getByTestId("home-summary")).toContainText("1 needs you");
   await expect(page.getByTestId("home-sentence")).toContainText(/one thing needs you/i);
-  await expect(page.getByTestId("home-sentence")).not.toContainText("agent is working");
 
-  // „Details“ am Scheitel → Agent-Detail
-  await apex.getByRole("button", { name: /^Details for / }).click();
+  // Auswahl → Vorschau rechts statt Composer; „Details“ → Agent-Detail
+  await asking.click();
+  const preview = page.getByTestId("home-preview");
+  await expect(preview).toHaveAttribute("data-kind", "approval");
+  await expect(field(page)).toHaveCount(0);
+  await preview.getByRole("button", { name: "Details" }).click();
   const detail = page.getByTestId("agent-detail");
   await expect(detail).toBeVisible();
   await expect(detail.getByRole("heading", { level: 1 })).toContainText("sync engines");
@@ -131,13 +140,24 @@ test("Agent im inneren Ring: Needs you am Scheitel → Agent-Detail → Allow; P
   await expect(detail.getByRole("region", { name: "Needs you" })).toBeVisible();
   await detail.getByRole("button", { name: "Home" }).click(); // Breadcrumb
 
-  // Allow am Scheitel → Lauf endet, Karte landet links
-  await apex.getByRole("button", { name: "Allow" }).click();
-  await expect(page.getByTestId("needs-you")).toHaveCount(0);
-  await expect(page.getByTestId("arc-done").filter({ hasText: "sync engines" })).toBeVisible({ timeout: 10_000 });
+  // Allow in der Vorschau → Lauf endet, der Eintrag wandert nach „Finished“, der Composer ist zurück
+  await asking.click();
+  await page.getByTestId("home-approval").getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(group(page, "needs")).toHaveCount(0);
+  const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
+  await expect(finished).toBeVisible({ timeout: 10_000 });
+  await expect(field(page)).toBeVisible();
   await expect(page.getByRole("navigation").getByText("Sync engines compared")).toBeVisible();
-  await page.getByTestId("arc-done").filter({ hasText: "sync engines" }).getByRole("button", { name: "Details" }).click();
+  // Enter öffnet das Ergebnis; „e“ nimmt es danach aus der Liste, Undo holt es zurück
+  await finished.click();
+  await page.keyboard.press("Enter");
   await expect(page.getByTestId("agent-result")).toContainText("Compared three sync engines.");
+  await page.goBack();
+  await finished.click();
+  await page.keyboard.press("e");
+  await expect(finished).toHaveCount(0);
+  await page.getByTestId("home-toast").getByRole("button", { name: "Undo" }).click();
+  await expect(finished).toBeVisible();
 });
 
 test("Projekt-Detail aus echten Records", async ({ page }) => {
@@ -158,49 +178,147 @@ test("Projekt-Detail aus echten Records", async ({ page }) => {
   await expect(d.getByText("Done this week")).toBeVisible();
 });
 
-test("BSD-278: fällige Aufgaben aus Datenbanken rechts auf dem Bogen, erledigte nicht; Klick öffnet die Zeile", async ({ page }) => {
+test("Fällige Zeilen in der Liste: Gruppen nach Zeit, j/k, Vorschau, Enter öffnet, „e“ hakt ab, Undo", async ({ page, browserName }) => {
   await open(page);
-  await expect(page.getByTestId("home-cost")).toHaveCount(0);
-  await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks" }));
-  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
-  const due = page.getByTestId("arc-due");
-  await expect(due.filter({ hasText: "Pay rent" })).toBeVisible({ timeout: 10_000 });
-  await expect(due.filter({ hasText: "Pay rent" })).toContainText("today");
-  await expect(due.filter({ hasText: "Ship the release" })).toBeVisible();
-  await expect(due.filter({ hasText: "Call the dentist" })).toHaveCount(0);
+  await seedDue(page);
+  await goHome(page);
+  await expect(row(page, "Pay rent")).toBeVisible({ timeout: 10_000 });
+  await expect(group(page, "overdue").getByTestId("home-row")).toHaveText(/File the tax return/);
+  await expect(group(page, "today").getByTestId("home-row").filter({ hasText: "Pay rent" })).toContainText("Due tasks");
+  await expect(group(page, "week").getByTestId("home-row")).toHaveText(/Plan the offsite/);
+  // erledigte Zeile („Call the dentist“) steht nirgends
+  await expect(row(page, "Call the dentist")).toHaveCount(0);
+  await expect(page.getByTestId("home-row")).toHaveCount(4);
   await expect(page.getByTestId("home-empty")).toHaveCount(0);
+  await expect(page.getByTestId("home-summary")).toHaveText("1 needs you · 4 in your list");
   await expect(page.getByTestId("home-sentence")).toContainText("Due today: Pay rent");
-  await due.filter({ hasText: "Pay rent" }).click();
+
+  // j/k wandern (auch ohne Fokus in der Liste), an den Enden bleibt die Auswahl stehen; Esc hebt sie auf
+  const list = page.getByTestId("home-list");
+  await list.focus();
+  const selected = page.locator("[data-testid=home-row][aria-selected=true]");
+  await page.keyboard.press("j");
+  await expect(selected).toHaveText(/File the tax return/);
+  await page.keyboard.press("k");
+  await expect(selected).toHaveText(/File the tax return/);
+  await page.keyboard.press("ArrowDown");
+  await expect(selected).toHaveText(/Pay rent/);
+  await expect(list).toHaveAttribute("aria-activedescendant", (await selected.getAttribute("id"))!);
+  // Vorschau rechts: Datenbank, Datum, Inhalt der Zeile; der Composer macht Platz
+  const preview = page.getByTestId("home-preview");
+  await expect(preview.getByRole("heading", { name: "Pay rent" })).toBeVisible();
+  await expect(preview).toContainText("Due tasks · due");
+  await expect(page.getByTestId("home-preview-page")).toBeVisible();
+  await expect(field(page)).toHaveCount(0);
+  // ein Rahmen zur Zeit: die gewählte Zeile trägt ihn, die Liste nicht
+  expect(await list.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+  expect(await selected.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+  await page.keyboard.press("Escape");
+  await expect(selected).toHaveCount(0);
+  await expect(field(page)).toBeVisible();
+
+  // „e“ hakt die Zeile in ihrer Datenbank ab; die Auswahl rückt nach; Undo holt sie zurück
+  await page.keyboard.press("j");
+  await page.keyboard.press("e");
+  await expect(row(page, "File the tax return")).toHaveCount(0);
+  await expect(selected).toHaveText(/Pay rent/);
+  const toast = page.getByTestId("home-toast");
+  await expect(toast).toContainText("Marked done");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, "File the tax return")).toBeVisible();
+  await row(page, "File the tax return").click();
+  await page.getByTestId("home-preview").getByRole("button", { name: "Mark done" }).click();
+  await expect(row(page, "File the tax return")).toHaveCount(0);
+  // der Haken steht in der Datenbank und überlebt ein Neuladen (WebKit behält den Workspace nur in einem dauerhaften Profil)
+  if (browserName !== "webkit") await page.reload();
+  await expect(row(page, "Pay rent")).toBeVisible({ timeout: 10_000 });
+  await expect(row(page, "File the tax return")).toHaveCount(0);
+  await expect(page.getByTestId("home-row")).toHaveCount(3);
+
+  // Tippen im Composer wählt nichts aus; Enter auf der Auswahl öffnet die Zeile
+  // ohne Neuladen (WebKit) steht noch die Auswahl mit ihrer Vorschau: Esc holt den Composer zurück
+  await page.keyboard.press("Escape");
+  await field(page).fill("jke");
+  await expect(selected).toHaveCount(0);
+  await field(page).fill("");
+  await row(page, "Pay rent").click();
+  await page.keyboard.press("Enter");
   await expect(page.getByLabel("Page title")).toHaveValue("Pay rent");
 });
 
-// „Good morning“ (Elija 11.12.2026): Datum unter der Begrüßung, Suche neben „New page“, und die Zeile mit dem, was
-// ansteht – überfällig, heute, nächste Tage als Auswahlen, die die Zeile öffnen, dazu „fällig je Tag“ als Grafik.
-// Fotos: docs/design/screens/web-home-brief-<theme>-<breite>.png.
+// Elija 11.12.2026: alles ohne Maus. „i“ springt in den Composer, Esc zurück in die Liste, Home/End zur ersten und
+// letzten Zeile, „z“ nimmt „e“ zurück, „a“/„d“ beantworten eine Freigabe.
+test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z, Freigabe mit a", async ({ page }) => {
+  await open(page);
+  await seedDue(page);
+  await goHome(page);
+  await expect(row(page, "Pay rent")).toBeVisible({ timeout: 10_000 });
+  const list = page.getByTestId("home-list");
+  const selected = page.locator("[data-testid=home-row][aria-selected=true]");
+  await list.focus();
+  await page.keyboard.press("i");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(selected).toHaveText(/Plan the offsite/);
+  await page.keyboard.press("Home");
+  await expect(selected).toHaveText(/File the tax return/);
+  await page.keyboard.press("e");
+  await expect(row(page, "File the tax return")).toHaveCount(0);
+  await expect(page.getByTestId("home-toast")).toContainText("Marked done");
+  await page.keyboard.press("z");
+  await expect(row(page, "File the tax return")).toBeVisible();
+  await expect(page.getByTestId("home-toast")).toHaveCount(0);
+  // mit Auswahl: „i“ schließt die Vorschau und steht im Composer
+  await page.keyboard.press("j");
+  await expect(page.getByTestId("home-preview")).toBeVisible();
+  await page.keyboard.press("i");
+  await expect(field(page)).toBeFocused();
+  await expect(selected).toHaveCount(0);
+
+  // Freigabe: Auftrag tippen, Esc, zur Zeile, „a“ erlaubt
+  await call(page, "useRules", 0);
+  await call(page, "useAgentScript", [{ wait: 300 }, { tool: "create_page", input: { title: "Sync engines compared", markdown: "Automerge, Yjs, Loro." } }, { text: "Compared three sync engines." }]);
+  await page.keyboard.type("Research open-source sync engines for Publit project");
+  await page.keyboard.press("Enter");
+  const asking = group(page, "needs").getByTestId("home-row").filter({ hasText: "sync engines" });
+  await expect(asking).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Home");
+  await expect(selected).toHaveText(/sync engines/);
+  await expect(page.getByTestId("home-approval")).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(group(page, "needs")).toHaveCount(0, { timeout: 10_000 });
+  await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" })).toBeVisible({ timeout: 10_000 });
+});
+
+// „Good morning“ (Elija 11.12.2026) in der einen Liste: Datum unter der Begrüßung, rechts die Woche als Grafik, Suche
+// neben „New page“ und der Composer. Liste und rechte Spalte in drei Fenstergrößen, hell und dunkel.
+// Fotos: docs/design/screens/web-home-list-<theme>-<breite>.png und web-home-preview-<theme>-<breite>.png.
 for (const theme of ["light", "dark"] as const) {
-  test(`Good morning: Überblick über Fälliges (${theme})`, async ({ page, browserName }) => {
+  test(`Good morning: Liste, Woche und Vorschau in drei Größen (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
-    // frischer Workspace: Datum ja, Überblick nein (der Leerzustand bleibt, wie er war)
+    // frischer Workspace: Datum ja, Überblick nein, Leerzustand mit dem nächsten Schritt
     await expect(page.getByTestId("home-date")).toHaveText(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
     await expect(page.getByTestId("home-brief")).toHaveCount(0);
     await expect(page.getByTestId("home-empty")).toBeVisible();
+    await expect(field(page)).toBeInViewport();
     // Suche auf Home öffnet Quick Find
     await page.getByTestId("home-notes").getByRole("button", { name: "Search" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks" }));
-    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
+    await seedDue(page);
+    await goHome(page);
     const brief = page.getByTestId("home-brief");
     await expect(brief).toBeVisible({ timeout: 10_000 });
-    await expect(brief.getByRole("button", { name: "1 overdue" })).toBeVisible();
     // „Ship the release“ (jetzt + 2 h) liegt kurz vor Mitternacht schon auf morgen
-    await expect(brief.getByRole("button", { name: /^[12] due today$/ })).toBeVisible();
-    await expect(brief.getByRole("button", { name: /^[12] in the next 6 days$/ })).toBeVisible();
-    // erledigte Zeile („Call the dentist“) zählt nirgends: 4 offene Zeilen insgesamt
+    await expect(page.getByTestId("brief-summary")).toHaveText(/^1 overdue · [12] due today · [12] in the next 6 days$/);
+    // erledigte Zeile („Call the dentist“) zählt nirgends
     const chart = brief.getByTestId("brief-week");
     const label = (await chart.getAttribute("aria-label"))!;
     expect(label).toMatch(/^Due per day: today [12], /);
@@ -212,41 +330,55 @@ for (const theme of ["light", "dark"] as const) {
     expect(Math.max(...heights)).toBe(track);
     expect(heights.filter((h) => h === 0).length).toBeGreaterThanOrEqual(4);
 
+    const main = page.locator(".home-main"), side = page.locator(".home-side");
+    const check = async (what: string) => {
+      const m = (await main.boundingBox())!, s = (await side.boundingBox())!;
+      const vp = page.viewportSize()!;
+      // Liste und rechte Spalte überdecken sich nicht (nebeneinander, schmal untereinander) und bleiben im Fenster
+      expect(m.x + m.width <= s.x + 1 || m.y + m.height <= s.y + 1, `${what}: Spalten überdecken sich`).toBe(true);
+      expect(s.y + s.height, `${what}: rechte Spalte im Fenster`).toBeLessThanOrEqual(vp.height + 1);
+      expect(s.x + s.width, `${what}: rechte Spalte im Fenster`).toBeLessThanOrEqual(vp.width + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      // die Fläche rollt nicht als Ganzes: nur die Liste und die rechte Spalte rollen
+      expect(await page.locator(".panel").evaluate((el) => el.scrollHeight <= el.clientHeight + 1), `${what}: Fläche rollt nicht`).toBe(true);
+      // jede Zeile ist Standardhöhe und ihr Titel mindestens 14 px
+      for (const r of await page.getByTestId("home-row").evaluateAll((els) => els.map((el) => ({ h: el.getBoundingClientRect().height, f: parseFloat(getComputedStyle(el.querySelector(".home-row-title")!).fontSize), right: el.getBoundingClientRect().right })))) {
+        expect(r.h).toBeGreaterThanOrEqual(28);
+        expect(r.f).toBeGreaterThanOrEqual(14);
+        expect(r.right).toBeLessThanOrEqual(m.x + m.width + 1);
+      }
+    };
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
-      // Reihenfolge: Notizen, Überblick, Zeitraum-Umschalter; nichts überdeckt sich, kein waagrechter Rollbalken
-      const n = (await page.getByTestId("home-notes").boundingBox())!;
-      const b = (await brief.boundingBox())!;
-      const head = (await page.locator(".home-head").boundingBox())!;
-      expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
-      expect(b.y + b.height).toBeLessThanOrEqual(head.y + 1);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-      // Die Zeile „New page …“ bricht in keiner Größe um (schmal entfällt die Suche: sie steht in der Seitenleiste)
-      expect((await page.locator(".home-notes-row").first().boundingBox())!.height).toBeLessThan(48);
-      // Grafik und Auswahlen bleiben in der Fläche des Überblicks
-      const c = (await chart.boundingBox())!;
-      expect(c.x + c.width).toBeLessThanOrEqual(b.x + b.width + 1);
-      expect(c.y + c.height).toBeLessThanOrEqual(b.y + b.height + 1);
-      // Im Startfenster bleibt der Composer ohne Scrollen sichtbar
-      if (size.height >= 820) await expect(field(page)).toBeInViewport();
+      await check(`Liste ${size.width}`);
+      // Der Composer bleibt in jeder Größe ohne Scrollen sichtbar, die Liste zeigt mindestens zwei Zeilen
+      await expect(field(page)).toBeInViewport();
+      await expect(page.getByTestId("home-row").nth(1)).toBeInViewport();
+      if (size.width >= 1280) {
+        // Grafik bleibt in der Fläche des Überblicks
+        const b = (await brief.boundingBox())!, c = (await chart.boundingBox())!;
+        expect(c.x + c.width).toBeLessThanOrEqual(b.x + b.width + 1);
+        expect(c.y + c.height).toBeLessThanOrEqual(b.y + b.height + 1);
+        expect((await page.locator(".home-notes-row").first().boundingBox())!.height).toBeLessThan(96);
+      }
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-home-brief-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `../../docs/design/screens/web-home-list-${theme}-${size.width}.png` });
       }
+      await row(page, "Pay rent").click();
+      await expect(page.getByTestId("home-preview")).toBeVisible();
+      await check(`Vorschau ${size.width}`);
+      await expect(page.getByTestId("home-preview").getByRole("button", { name: "Mark done" })).toBeInViewport();
+      await expect(row(page, "Pay rent")).toBeInViewport();
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `../../docs/design/screens/web-home-preview-${theme}-${size.width}.png` });
+      }
+      await page.getByTestId("home-preview-close").click();
+      await expect(page.getByTestId("home-preview")).toHaveCount(0);
     }
-
-    // Auswahl „overdue“ listet die Zeile mit Datenbank und Datum; Wahl öffnet sie
-    await page.setViewportSize({ width: 1280, height: 820 });
-    await brief.getByRole("button", { name: "1 overdue" }).click();
-    const item = page.getByRole("menuitem", { name: /File the tax return/ });
-    await expect(item).toContainText("Due tasks");
-    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-home-brief-menu-${theme}.png` });
-    }
-    await item.click();
-    await expect(page.getByLabel("Page title")).toHaveValue("File the tax return");
   });
 }
 
@@ -269,10 +401,10 @@ async function seed(page: Page) {
   if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
   await call(page, "useAgentScript", [{ hold: true }]);
   await send(page, "Research competitors for Publit");
-  await expect(page.getByTestId("arc-running").filter({ hasText: "competitors" })).toHaveAttribute("data-status", "running", { timeout: 10_000 });
+  await expect(group(page, "running").getByTestId("home-row").filter({ hasText: "competitors" })).toBeVisible({ timeout: 10_000 });
   await call(page, "useAgentScript", [{ wait: 200 }, { tool: "create_page", input: { title: "Test net notes", markdown: "x" } }, { hold: true }]);
   await send(page, "Investigate the flaky test net");
-  await expect(page.getByTestId("needs-you")).toBeVisible({ timeout: 10_000 });
+  await expect(group(page, "needs").getByTestId("home-row").first()).toBeVisible({ timeout: 10_000 });
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -297,12 +429,16 @@ for (const theme of ["light", "dark"] as const) {
       await page.mouse.move(0, 0);
       await page.waitForTimeout(250);
       const box = (await page.locator(".home-dock").boundingBox())!;
-      await page.screenshot({ path: `../../docs/design/screens/web-home-card-states-${name}-${theme}.png`, clip: { x: box.x - 24, y: box.y - 320, width: box.width + 48, height: box.height + 340 } });
+      await page.screenshot({ path: `../../docs/design/screens/web-home-card-states-${name}-${theme}.png`, clip: { x: box.x - 24, y: box.y - 24, width: box.width + 48, height: box.height + 48 } });
     };
     await shot("understanding");
 
     // Agent-Detail (vor dem Neuladen: danach gelten unterbrochene Unteragenten als gescheitert)
-    await page.getByTestId("arc-running").filter({ hasText: "competitors" }).click();
+    await row(page, "competitors").click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `../../docs/design/screens/web-home-preview-agent-${theme}.png` });
+    await page.getByTestId("home-preview").getByRole("button", { name: "Details" }).click();
     await expect(page.getByTestId("agent-detail")).toBeVisible();
     await page.mouse.move(0, 0);
     await page.waitForTimeout(250);
@@ -355,10 +491,9 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 // Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): Home zeigt zuerst die Notizen – neu anlegen, importieren,
-// zuletzt geöffnet – und darunter den Bogen der Agenten. Fotos mit BASED_SCREENSHOTS=1 (Chromium):
-// docs/design/screens/web-home-notes-<theme>-<breite>.png.
+// zuletzt geöffnet. Seit dem Umbau zur einen Liste (11.12.2026) stehen sie rechts über dem Composer.
 for (const theme of ["light", "dark"] as const) {
-  test(`Home: Notizen zuerst, Agenten darunter (${theme})`, async ({ page, browserName }) => {
+  test(`Home: Notizen neben der Liste – neu anlegen, zuletzt geöffnet (${theme})`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
@@ -388,25 +523,10 @@ for (const theme of ["light", "dark"] as const) {
     expect(inRecent).toMatch(/^[0-4] rgb\(\d+, \d+, \d+\) 20$/);
     expect(await tintOf(page.getByRole("navigation", { name: "Workspace" }).getByRole("treeitem", { name: "Projects" }))).toBe(inRecent);
 
-    for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
-      // Reihenfolge: Notizen über dem Zeitraum-Umschalter und dem Bogen; nichts überdeckt die Notizen, nichts läuft über
-      const n = (await notes.boundingBox())!;
-      const head = (await page.locator(".home-head").boundingBox())!;
-      const arc = (await page.locator(".home-arc").boundingBox())!;
-      expect(n.y + n.height).toBeLessThanOrEqual(head.y + 1);
-      expect(head.y + head.height).toBeLessThanOrEqual(arc.y + 1);
-      const hint = page.locator(".home-arc").getByText("Nothing on the arc yet");
-      if (await hint.isVisible()) expect((await hint.boundingBox())!.y).toBeGreaterThanOrEqual(head.y + head.height);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-      // „Recent“ bleibt eine Zeile
-      expect((await recent.boundingBox())!.height).toBeLessThan(48);
-      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
-        await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-home-notes-${theme}-${size.width}.png` });
-      }
-    }
+    // Die Notizen stehen über dem Composer und überdecken ihn nicht
+    const n = (await notes.boundingBox())!, dock = (await page.locator(".home-dock").boundingBox())!;
+    expect(n.y + n.height).toBeLessThanOrEqual(dock.y + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 
     // Eine Seite aus „Recent“ öffnet sie
     await recent.getByRole("button", { name: "Open Projects" }).click();
