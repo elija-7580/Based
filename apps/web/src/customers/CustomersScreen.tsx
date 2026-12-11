@@ -17,6 +17,7 @@ import type { CompanyItem, ContactSuggestion, DealItem, ImportResult, PersonItem
 import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
 import { contactsFromVCard } from "./vcard.js";
 import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
+import { CustomersSidebar } from "./CustomersSidebar.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import "./customers.css";
@@ -338,6 +339,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
 
   return (
     <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined} ref={rootRef} data-arrow-nav="off">
+      <CustomersSidebar data={data} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <header className="trash-head">
           <div className="trash-title">

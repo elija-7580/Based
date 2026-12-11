@@ -234,6 +234,21 @@ for (const theme of ["light", "dark"] as const) {
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
+    // Aktivität als Kalender (26 Wochen), der Lauf von heute ist die dunkelste Zelle; Rangliste mit Balken
+    await expect(page.getByTestId("team-heat").locator(".team-heat-week")).toHaveCount(26);
+    await expect(page.getByTestId("team-heat").locator('.team-heat-cell[data-level="4"]')).toHaveCount(1);
+    await expect(page.getByTestId("team-by-agent").locator(".team-rank-bar")).toHaveCount(1);
+    // Tasten: M wechselt die Größe, T den Zeitraum (ab 31 Tagen Wochenbalken)
+    await page.keyboard.press("m");
+    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Cost per day, last 14 days/);
+    await page.keyboard.press("t");
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(30);
+    await page.keyboard.press("t");
+    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Cost per week, last 90 days/);
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(13);
+    await page.getByTestId("team-period").getByRole("radio", { name: "14 days" }).click();
+    await page.getByTestId("team-metric").getByRole("radio", { name: "Runs" }).click();
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(14);
     await shots(page, "analytics", theme, browserName);
   });
 }

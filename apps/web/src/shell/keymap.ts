@@ -202,6 +202,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.period", label: "Analytics: next period", keys: "T", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.metric", label: "Analytics: runs, cost, tokens or run time", keys: "M", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.watch", label: "Open what the agent is working on", keys: "W", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
   // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)

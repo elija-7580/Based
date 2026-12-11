@@ -87,8 +87,8 @@ describe("Verbindungen: Registry der Quellen", () => {
 
 describe("Verbindungen: Tastatur", () => {
   it("j/k und Pfeile wandern, Enter öffnet, p/r/⌫ wirken auf die Zeile, / sucht; mit ⌘ gehört die Taste der App", () => {
-    expect(["j", "ArrowDown", "k", "ArrowUp", "Enter", "p", "r", "Backspace", "Escape", "/", "x"].map((key) => listKey({ key })))
-      .toEqual(["next", "next", "prev", "prev", "open", "pause", "reconnect", "remove", "leave", undefined, undefined]);
+    expect(["j", "ArrowDown", "k", "ArrowUp", "Enter", "p", "r", "Backspace", "Escape", "/", "x", "Home", "End"].map((key) => listKey({ key })))
+      .toEqual(["next", "next", "prev", "prev", "open", "pause", "reconnect", "remove", "leave", undefined, undefined, "first", "last"]);
     expect(listKey({ key: "k", metaKey: true })).toBeUndefined();
     expect(listKey({ key: "r", ctrlKey: true })).toBeUndefined();
   });

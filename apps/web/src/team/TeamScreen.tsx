@@ -6,7 +6,7 @@
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
-import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedNavRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedNavRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
@@ -14,13 +14,14 @@ import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { analytics, chartLabel, compact, euro, type Analytics, type AnalyticsRow } from "./analytics.js";
+import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, metricOf, metricText, METRICS, PERIODS, type Analytics, type AnalyticsRow, type Metric } from "./analytics.js";
 import { agentRows, elapsed, PRESENCE_LABEL, squadRows, teamCount, workingCount, workRows, type AgentRow, type Presence } from "./model.js";
 import { RoutineDialog } from "./RoutineDialog.js";
 import { RoutinesView } from "./RoutinesView.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
 import { useTeamKeys } from "./keys.js";
+import { ownsPlainKeys } from "../shell/goKeys.js";
 import "./team.css";
 
 type Tab = "agents" | "squads" | "routines" | "analytics";
@@ -54,7 +55,22 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
   const work = useMemo(() => (snap ? workRows(snap) : []), [snap]);
   const working = workingCount(agents);
-  const stats = useMemo(() => (snap ? analytics(snap, now) : undefined), [snap, now]);
+  const [period, setPeriod] = useState("14");
+  const [metric, setMetric] = useState<Metric>("runs");
+  const stats = useMemo(() => (snap ? analytics(snap, now, PERIODS.find((p) => p.id === period)?.days) : undefined), [snap, now, period]);
+  const heat = useMemo(() => (snap && tab === "analytics" ? heatmap(snap, now) : undefined), [snap, now, tab]);
+  // Analytics per Tastatur: T wechselt den Zeitraum, M die Größe (Runs, Cost, Tokens, Run time)
+  useEffect(() => {
+    if (tab !== "analytics") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target)) return;
+      const next = <T,>(list: readonly T[], cur: T) => list[(list.indexOf(cur) + 1) % list.length]!;
+      if (e.key === "t") { e.preventDefault(); setPeriod((p) => next(PERIODS.map((x) => x.id), p)); }
+      if (e.key === "m") { e.preventDefault(); setMetric((m) => next(METRICS.map((x) => x.id), m)); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [tab]);
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
   return (
@@ -106,7 +122,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
         ) : tab === "routines" ? (
           <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "analytics" ? (
-          stats ? <AnalyticsView a={stats} /> : null
+          stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
         ) : squads.length === 0 ? (
           <p className="t-desc" data-testid="team-squads-empty">A squad is a group of agents with a lead. Give the squad a task and the lead hands the parts to the members.</p>
         ) : (
@@ -149,7 +165,9 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
             </ul>
           )}
         </section>}
-        {tab === "analytics" ? null : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, { keys: "N", label: "new" }, { keys: "1–4", label: "switch tab" }]} />}
+        {tab === "analytics"
+          ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: "1–4", label: "switch tab" }]} />
+          : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: "1–4", label: "switch tab" }]} />}
       </div>
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
@@ -293,16 +311,22 @@ function AssignDialog({ client, snap, to, name, onClose }: { client: StoreClient
   );
 }
 
-function AnalyticsTable({ title, rows, testID }: { title: string; rows: readonly AnalyticsRow[]; testID: string }) {
+function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
   if (!rows.length) return null;
+  const ranked = [...rows].sort((a, b) => metricOf(b, metric) - metricOf(a, metric) || a.name.localeCompare(b.name));
+  const peak = Math.max(...ranked.map((r) => metricOf(r, metric)), 0) || 1;
   return (
     <section className="team-stats-table" aria-label={title} data-testid={testID}>
       <h2 className="t-section">{title}</h2>
       <table className="team-table">
-        <thead><tr><th scope="col">Name</th><th scope="col">Runs</th><th scope="col">Done</th><th scope="col">Failed</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead>
+        <thead><tr><th scope="col">Name</th><th scope="col" className="team-rank-head">Share of {METRICS.find((m) => m.id === metric)!.label.toLowerCase()}</th><th scope="col">Runs</th><th scope="col">Done</th><th scope="col">Failed</th><th scope="col">Tokens</th><th scope="col">Cost</th></tr></thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}><th scope="row">{r.name}</th><td>{r.runs}</td><td>{r.done}</td><td>{r.failed}</td><td>{compact(r.tokens)}</td><td>{euro(r.costEUR)}</td></tr>
+          {ranked.map((r) => (
+            <tr key={r.key}>
+              <th scope="row">{r.name}</th>
+              <td className="team-rank"><span className="team-rank-track" aria-hidden="true"><span className="team-rank-bar" style={{ width: `${Math.round((metricOf(r, metric) / peak) * 100)}%` }} /></span></td>
+              <td>{r.runs}</td><td>{r.done}</td><td>{r.failed}</td><td>{compact(r.tokens)}</td><td>{euro(r.costEUR)}</td>
+            </tr>
           ))}
         </tbody>
       </table>
@@ -310,34 +334,73 @@ function AnalyticsTable({ title, rows, testID }: { title: string; rows: readonly
   );
 }
 
-function AnalyticsView({ a }: { a: Analytics }) {
+const WEEKDAYS = ["Mon", "", "Wed", "", "Fri", "", ""];
+function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Analytics; heat: ReturnType<typeof heatmap>; period: string; onPeriod: (id: string) => void; metric: Metric; onMetric: (m: Metric) => void }) {
   const tiles = [
     { label: "Runs", value: String(a.runs) },
     { label: "Done", value: a.successRate === undefined ? String(a.done) : `${a.done} · ${Math.round(a.successRate * 100)} %` },
-    { label: "Failed", value: String(a.failed) },
-    { label: "Open now", value: String(a.open) },
+    { label: "Failed", value: a.failureRate === undefined || !a.failed ? String(a.failed) : `${a.failed} · ${Math.round(a.failureRate * 100)} %` },
+    { label: "Run time", value: duration(a.runMs) },
     { label: "Tokens", value: compact(a.tokens) },
     { label: "Cost", value: euro(a.costEUR) },
   ];
+  const bars = buckets(a, metric);
+  const peak = Math.max(...bars.map((b) => b.value), 0) || 1;
+  const mid = Math.floor(bars.length / 2);
+  const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   return (
     <section className="team-stats" aria-label="Analytics" data-testid="team-analytics">
       <p className="t-desc">What your agents did in the last {a.days.length} days: tasks, routines and work the main agent planned. Chats are not counted.</p>
+      <div className="team-controls">
+        <BasedSwitcher label="Period" items={PERIODS.map((p) => ({ id: p.id, label: p.label }))} value={period} onChange={onPeriod} testID="team-period" />
+        <BasedSwitcher label="Chart shows" items={METRICS.map((m) => ({ id: m.id, label: m.label }))} value={metric} onChange={(id) => onMetric(id as Metric)} testID="team-metric" />
+      </div>
       <dl className="team-tiles">
         {tiles.map((t) => (
           <div key={t.label} className="team-tile"><dt className="t-meta">{t.label}</dt><dd className="t-section">{t.value}</dd></div>
         ))}
       </dl>
-      <div className="team-chart" role="img" aria-label={chartLabel(a)} data-testid="team-chart">
-        {a.days.map((d, i) => (
-          <span key={d.startMs} className="team-chart-day" data-today={d.today ? "" : undefined} title={`${d.label}: ${d.count} ${d.count === 1 ? "run" : "runs"}`}>
-            <span className="team-chart-track"><span className="team-chart-bar" style={{ height: `${Math.round((d.count / a.peak) * 100)}%` }} /></span>
-            <span className="t-meta">{i === 0 || d.today || i === Math.floor(a.days.length / 2) ? d.label : ""}</span>
+      <div className="team-chart" role="img" aria-label={bucketsLabel(a, metric, bars)} data-testid="team-chart" data-dense={bars.length > 20 ? "" : undefined}>
+        {bars.map((d, i) => (
+          <span key={d.startMs} className="team-chart-day" data-today={d.today ? "" : undefined} title={`${d.label}: ${metricText(d.value, metric)}${d.failed ? `, ${d.failed} failed` : ""}`}>
+            <span className="team-chart-track">
+              <span className="team-chart-bar" style={{ height: `${Math.round((d.value / peak) * 100)}%` }}>
+                {d.failed ? <span className="team-chart-failed" style={{ height: `${Math.round((d.failed / d.value) * 100)}%` }} /> : null}
+              </span>
+            </span>
+            <span className="t-meta">{i === 0 || d.today || i === mid ? d.label : ""}</span>
           </span>
         ))}
       </div>
       {a.empty ? <p className="t-desc" data-testid="team-analytics-empty">No runs in this period yet. Assign a task or add a routine, and the numbers show up here.</p> : null}
-      <AnalyticsTable title="By agent" rows={a.byAgent} testID="team-by-agent" />
-      <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" />
+      <AnalyticsTable title="By agent" rows={a.byAgent} testID="team-by-agent" metric={metric} />
+      <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" metric={metric} />
+      {a.failures.length ? (
+        <section className="team-failures" aria-label="Failures" data-testid="team-failures">
+          <h2 className="t-section">Why runs failed</h2>
+          <p className="t-desc">{a.failed} of {a.done + a.failed} finished runs failed{a.worst ? `, most of them with ${a.worst.name} (${a.worst.failed})` : ""}.</p>
+          <div className="team-mix" role="img" aria-label={`Failure reasons: ${a.failures.map((f) => `${f.label} ${f.count}`).join(", ")}`}>
+            {a.failures.map((f, i) => <span key={f.key} className="team-mix-part" data-step={i} style={{ flexGrow: f.count }} />)}
+          </div>
+          <ul className="team-mix-legend">
+            {a.failures.map((f, i) => <li key={f.key} className="t-meta"><span className="team-mix-key" data-step={i} aria-hidden="true" />{f.label} · {f.count}</li>)}
+          </ul>
+        </section>
+      ) : null}
+      <section className="team-heat-section" aria-label="Activity">
+        <h2 className="t-section">Activity</h2>
+        <div className="team-heat-wrap">
+          <span className="team-heat-days t-meta" aria-hidden="true">{WEEKDAYS.map((d, i) => <span key={i}>{d}</span>)}</span>
+          <div className="team-heat" role="img" aria-label={heat.label} data-testid="team-heat">
+            {heat.weeks.map((w) => (
+              <span key={w[0]!.startMs} className="team-heat-week">
+                {w.map((c) => <span key={c.startMs} className="team-heat-cell" data-level={c.level} data-future={c.future ? "" : undefined} title={c.future ? undefined : `${day(c.startMs)}: ${c.count} ${c.count === 1 ? "run" : "runs"}`} />)}
+              </span>
+            ))}
+          </div>
+        </div>
+        <p className="t-meta">{heat.total} {heat.total === 1 ? "run" : "runs"} in 26 weeks{heat.busiest ? ` · busiest day ${day(heat.busiest.startMs)} (${heat.busiest.count})` : ""}</p>
+      </section>
     </section>
   );
 }

@@ -20,6 +20,13 @@ Apache-2.0 – dieselbe Bibliothek wie beim PDF auf dem Whiteboard).
 - Öffnen: PDF (alle Seiten, Zoom, „Fit width“, Text markieren), Bilder, Audio/Video, Text und Code, CSV als
   Tabelle. Alles andere bietet den Download an.
 
+## Leiste des Bereichs
+
+Wie bei Macro hat Drive eine eigene Leiste neben der Icon-Leiste (`drive/DriveSidebar.tsx`, Baustein `AreaSidebar`):
+oben die Ansichten My Drive, Recent, Starred und Trash (mit Zähler), darunter die Ordner der obersten Ebene mit
+Zähler und einem Plus für „New folder“. Der Reiter-Umschalter über der Liste ist dafür entfallen; die Überschrift
+nennt die Ansicht. Mit ausgeblendeter Leiste wechseln `1`–`4` die Ansicht.
+
 ## Tastatur
 
 Alles geht ohne Maus (Elija, 11. 12. 2026). Die Tasten gelten im ganzen Bereich, auch ohne Klick in die Liste, aber

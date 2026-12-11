@@ -3,7 +3,7 @@
 // Drive: Zeilen der Liste aus dem Stand – Reiter, Ordner, Suche, Art, Sortierung, Ziele zum Verschieben.
 import type { DriveFile, DriveFolder, DriveSnapshot } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { countLabel, DEFAULT_VIEW, driveKind, driveListing, moveTargets, rangeSelect, uploadSummary } from "./model.js";
+import { countLabel, DEFAULT_VIEW, driveKind, driveListing, driveSidebar, moveTargets, rangeSelect, uploadSummary } from "./model.js";
 
 let t = 100;
 const file = (id: string, name: string, x: Partial<DriveFile> = {}, size = 1000): DriveFile => ({ kind: "file", id, name, asset: { id: id.repeat(64).slice(0, 64), name, size }, starred: false, createdAt: (t += 1), updatedAt: t, ...x });
@@ -70,6 +70,10 @@ describe("Drive-Liste", () => {
   it("Ziele zum Verschieben: kein Ordner in sich selbst oder darunter, nichts aus dem Papierkorb", () => {
     expect(moveTargets(snap(), ["f1"]).map((x) => [x.label, x.path])).toEqual([["My Drive", ""], ["Contracts", ""], ["2026", "Contracts"]]);
     expect(moveTargets(snap(), ["A"]).map((x) => x.label)).toEqual(["My Drive"]);
+  });
+
+  it("Leiste des Bereichs: Zähler für Starred und Trash, Ordner der obersten Ebene mit Inhalt", () => {
+    expect(driveSidebar(snap())).toEqual({ starred: 1, trash: 2, folders: [{ id: "A", name: "Contracts", count: 1 }] });
   });
 
   it("Bereichsauswahl, Anzahl, Meldung nach dem Hochladen", () => {
