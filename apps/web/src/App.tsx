@@ -30,6 +30,7 @@ import { TabBar } from "./components/TabBar.js";
 import { PageView } from "./screens/PageView.js";
 import { HomePlain } from "./screens/HomePlain.js";
 import { loadChatRuntime } from "./chat/load.js";
+import { contextOfRoute, setRouteContext } from "./chat/viewContext.js";
 import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
 import { Icon, type IconName } from "./icons.js";
@@ -108,6 +109,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   }, [appearance]);
 
   useEffect(() => recentPages.subscribe(setRecent), []);
+  // „KI überall“: der Chat weiß, welcher Bereich oder welche Seite offen ist (chat/viewContext.ts).
+  useEffect(() => setRouteContext(contextOfRoute(route, state.titles)), [route, state.titles]);
   // AI-Schalter (shell/ai.ts): ohne AI kein Chat, kein Hauptagent, keine Aufträge, kein Coding; Home ist eine Seite.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // Hauptagent: offene Aufträge fortsetzen, Unteragenten und Zeitpläne (solange die App offen ist und AI an ist)
