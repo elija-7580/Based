@@ -5,7 +5,7 @@
 // die bestehenden Verbindungen in drei Gruppen (Mail & calendar, Agent tools, AI models) mit ihrem Zustand
 // (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
 import { Icon } from "../icons.js";
@@ -146,10 +146,7 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
         </>
       )}
 
-      <p className="t-meta conn-keys" data-testid="connections-keys">
-        <span><BasedKeys keys="J / K" /> move</span><span><BasedKeys keys="Enter" /> open</span><span><BasedKeys keys="P" /> pause or resume</span>
-        <span><BasedKeys keys="R" /> reconnect</span><span><BasedKeys keys="Backspace" /> remove</span>
-      </p>
+      <BasedHints testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
       {visible.length === 0 && !searching ? (
         <p className="t-desc conn-empty" data-testid="connections-empty">
