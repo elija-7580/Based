@@ -50,7 +50,6 @@
 .inbox-empty p { margin: 0; max-width: 28rem; }
 .inbox-empty .tile { background: var(--surface-raised); margin-bottom: var(--space-1); }
 .inbox-empty .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
-.inbox-hints { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-2) !important; }
 
 /* Schmal: Liste und Vorschau wechseln sich ab. */
 @container inbox (max-width: 46rem) {
