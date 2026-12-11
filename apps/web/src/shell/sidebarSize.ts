@@ -48,11 +48,17 @@ export const sidebarSize = {
   },
 };
 
-/** Schreibt Breite und Zustand auf <html> (CSS: .sidebar, .titlebar-drag-sidebar). */
-export function applySidebar(width: number, hidden: boolean, root: HTMLElement | undefined = globalThis.document?.documentElement) {
+/** Breite der Icon-Leiste (tokens: --rail-width = --space-8). */
+export const RAIL_WIDTH = 56;
+
+/**
+ * Schreibt Breite und Zustand auf <html> (CSS: .sidebar, .titlebar-drag-sidebar). `"rail"`: mit ⌘\ ist nur die Leiste
+ * des Bereichs ausgeblendet, die Icon-Leiste bleibt (seit 11.12.2026); `true`: im schmalen Fenster ist alles eingeklappt.
+ */
+export function applySidebar(width: number, hidden: boolean | "rail", root: HTMLElement | undefined = globalThis.document?.documentElement) {
   if (!root) return;
   root.style.setProperty("--sidebar-current", `${width}px`);
-  if (hidden) root.dataset.sidebar = "hidden";
+  if (hidden) root.dataset.sidebar = hidden === "rail" ? "rail" : "hidden";
   else delete root.dataset.sidebar;
 }
 

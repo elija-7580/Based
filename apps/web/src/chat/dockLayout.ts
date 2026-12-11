@@ -5,6 +5,7 @@
 // eingeklappte Seitenleiste unter 860 px (BSD-309, components/Sidebar.tsx) – statt Platz zu nehmen. Die Hauptspalte
 // behält dann ihre Breite. Unter 760 px deckt das Panel ohnehin das ganze Fenster (chat.css), dort gilt das nicht.
 import { useEffect, useState } from "react";
+import { RAIL_WIDTH } from "../shell/sidebarSize.js";
 
 /** Mindestbreite der Hauptspalte neben dem Panel – so breit wie ein Seitenblatt (`BasedSheet`, elements.md) bzw.
  *  die breiteste Seitenleiste (SIDEBAR_MAX). */
@@ -21,6 +22,7 @@ export function chatFloats(windowWidth: number, sidebar: number, chat: number, f
 /** Breite, die die Seitenleiste einnimmt – aus dem, was Sidebar.tsx auf <html> schreibt (applySidebar). */
 export function sidebarSpace(root: HTMLElement): number {
   if (root.dataset.sidebar === "hidden") return 0;
+  if (root.dataset.sidebar === "rail") return RAIL_WIDTH;
   const w = parseFloat(root.style.getPropertyValue("--sidebar-current"));
   return Number.isFinite(w) ? w : 0;
 }

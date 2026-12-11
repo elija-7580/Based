@@ -40,6 +40,13 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
   .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 1fr) calc(var(--space-8) + var(--space-5)); }
   .lib-kind, .lib-location, .lib-date:last-child { display: none; }
 }
+/* Geteilte Ansicht: die halbe Fläche ist so schmal wie ein kleines Fenster, auch wenn das Fenster breit ist. Dann
+   zählt die Breite der Library selbst, und der Name bekommt den Platz von Art, Ort und Angelegt. */
+.lib { container-type: inline-size; }
+@container (max-width: 47rem) {
+  .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 1fr) calc(var(--space-8) + var(--space-5)); }
+  .lib-kind, .lib-location, .lib-date:last-child { display: none; }
+}
 .lib-head h1 { color: var(--ink); }
 .lib-bulk strong { color: var(--ink); }
 /* BSD-281: Reiter Pages/Graph über dem Titel */

@@ -47,12 +47,27 @@ export function ownsPlainKeys(t: EventTarget | null): boolean {
   return !!t.closest("[role=menu], [role=listbox], [role=dialog], [role=grid], [role=application], [data-testid=block-editor], [data-plain-keys=off]");
 }
 
+/** So lange nach der ersten Taste erscheint die Anzeige der Folgetasten: wer die Taste kennt, sieht sie nie. */
+export const CHORD_HINT_MS = 350;
+let hint: string | undefined;
+const hintListeners = new Set<() => void>();
+const setHint = (v: string | undefined) => { if (hint !== v) { hint = v; hintListeners.forEach((f) => f()); } };
+/** Die angefangene Tastenfolge („g“ oder „s“), sobald sie eine Weile steht (components/ShortcutHud.tsx zeigt die Folgetasten). */
+export const chordHint = {
+  get: () => hint,
+  subscribe(f: () => void) { hintListeners.add(f); return () => { hintListeners.delete(f); }; },
+};
+
 export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: (id: NavID) => boolean = () => true): () => void {
   let state: GoState = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let hintTimer: ReturnType<typeof setTimeout> | undefined;
   const show = (prefix: string | undefined) => {
     if (prefix) win.document.documentElement.dataset.chord = prefix;
     else delete win.document.documentElement.dataset.chord;
+    clearTimeout(hintTimer);
+    if (prefix) hintTimer = setTimeout(() => setHint(prefix), CHORD_HINT_MS);
+    else setHint(undefined);
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || ownsPlainKeys(e.target)) { state = {}; show(undefined); return; }

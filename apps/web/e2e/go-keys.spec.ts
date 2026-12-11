@@ -86,3 +86,35 @@ test("Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die 
   await expect(sheet).toBeVisible();
   for (const title of ["Go to", "Split view", "Lists"]) await expect(sheet.getByText(title, { exact: true }).first()).toBeVisible();
 });
+
+test("Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schließt die Anzeige", async ({ page }) => {
+  await ready(page);
+  const hud = page.getByTestId("chord-hud");
+  await page.keyboard.press("g");
+  await expect(hud).toBeVisible();
+  await expect(hud).toContainText("Go to");
+  await expect(hud).toContainText("Calendar");
+  // nur was auf g folgt: Create (C) und Search (/) stehen nicht dabei
+  await expect(hud).not.toContainText("Create");
+  const box = (await hud.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(1280);
+  expect(box.y + box.height).toBeLessThanOrEqual(820);
+  if (process.env.BASED_SCREENSHOTS) {
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.screenshot({ path: `../../docs/design/screens/web-chord-hud-${theme}-1280.png` });
+    }
+    // die Fotos dauern länger als die Folge offen bleibt: neu ansetzen
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("g");
+  }
+  await page.keyboard.press("d");
+  await expect(page).toHaveURL(/#calendar$/);
+  await expect(hud).toHaveCount(0);
+  // wer die Tasten kennt und zügig tippt, sieht die Anzeige nicht
+  await page.keyboard.press("g");
+  await page.keyboard.press("l");
+  await expect(page).toHaveURL(/#library$/);
+  await expect(hud).toHaveCount(0);
+});

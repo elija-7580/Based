@@ -133,6 +133,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const onOpenPage: Props["onOpenPage"] = (...a) => { setPinned(false); return openPage(...a); };
   const onHome: Props["onHome"] = goHome ? () => { setPinned(false); goHome(); } : undefined;
   const folded = hidden || narrow;
+  // Elija 11.12.2026 (Aufbau wie Macro): ⌘\ blendet nur die Leiste des Bereichs aus, die Icon-Leiste bleibt stehen.
+  // Im schmalen Fenster klappt weiter alles ein.
+  const railOnly = hidden && !narrow;
   const floating = folded && (peek || pinned);
   const narrowRef = useRef(narrow);
   narrowRef.current = narrow;
@@ -152,7 +155,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     return () => { document.removeEventListener("pointerdown", onDown, true); document.removeEventListener("keydown", onEsc); };
   }, [pinned]);
   const drag = useRef<{ x: number; w: number } | undefined>(undefined);
-  useEffect(() => applySidebar(width, folded), [width, folded]);
+  useEffect(() => applySidebar(width, narrow ? true : hidden ? "rail" : false), [width, narrow, hidden]);
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!isSidebarToggle(e)) return;
@@ -538,25 +541,33 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   );
   const menuSection = menu ? outline?.nodes[menu.id]?.section : undefined;
 
+  // „Show sidebar“: im schmalen Fenster oben links über der Seite, sonst (⌘\) oben in der Icon-Leiste. Überfahren
+  // zeigt die Leiste schwebend, ein Klick stellt sie wieder hin (schmal: hält sie offen).
+  const showButton = (className: string) => (
+    <button type="button" className={className} aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
+      aria-expanded={narrow ? pinned : undefined}
+      onMouseEnter={peekOpen} onMouseLeave={peekClose} onClick={() => {
+        if (narrow) { setPinned((p) => !p); return; }
+        sidebarSize.setHidden(false);
+        setHidden(false);
+      }}>
+      <Icon name="sidebar" size={18} />
+    </button>
+  );
   return (
     <>
-    {folded ? (
+    {narrow ? (
       <>
         <div className="sidebar-peek-zone" aria-hidden="true" data-testid="sidebar-peek-zone" onMouseEnter={peekOpen} onMouseLeave={peekClose} />
-        <button type="button" className="sidebar-show icon-btn ghost" aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
-          aria-expanded={narrow ? pinned : undefined}
-          onMouseEnter={peekOpen} onMouseLeave={peekClose} onClick={() => {
-            if (narrow) { setPinned((p) => !p); return; }
-            sidebarSize.setHidden(false);
-            setHidden(false);
-          }}>
-          <Icon name="sidebar" size={18} />
-        </button>
+        {showButton("sidebar-show icon-btn ghost")}
       </>
     ) : null}
-    <nav className={"sidebar" + (floating ? " peek" : "")} aria-label="Workspace" hidden={folded && !floating} data-picked={picked.size || undefined}
-      onMouseEnter={folded ? peekOpen : undefined} onMouseLeave={folded ? peekClose : undefined}>
+    <nav className={"sidebar" + (narrow && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={narrow && !floating} data-picked={picked.size || undefined}
+      onMouseEnter={narrow ? peekOpen : undefined} onMouseLeave={narrow ? peekClose : undefined}>
       <div className="rail" data-testid="rail">
+        {railOnly ? (
+          showButton("icon-btn ghost rail-btn rail-show")
+        ) : null}
         <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title={`Create (${keyLabel("n")})`} data-testid="rail-create" onClick={onCreate}>
           <Icon name="plus" />
         </button>
@@ -564,7 +575,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         <span className="rail-gap" aria-hidden="true" />
         <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div>
       </div>
-      <div className="sidebar-view">
+      <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
       <div className="brand">
         <img className="on-light" src={markLight} alt="" />
         <img className="on-dark" src={markDark} alt="" />
