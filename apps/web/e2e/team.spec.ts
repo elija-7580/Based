@@ -237,3 +237,41 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "analytics", theme, browserName);
   });
 }
+
+// Agenten sichtbar bei der Arbeit (Elija 11.12.2026, „visuelles Arbeiten“): Präsenzpunkt an der Kachel, „N working“ im
+// Kopf, was gerade läuft in der Zeile, Taste W öffnet den Lauf, sieben Tage als Balken. Fotos: web-team-working-….
+for (const theme of ["light", "dark"] as const) {
+  test(`Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page);
+    const agents = page.getByTestId("team-agents");
+    const main = agents.getByRole("listitem", { name: "Main agent" });
+    await expect(main).toHaveAttribute("data-presence", "idle");
+    await expect(page.getByTestId("team-working")).toHaveCount(0);
+    await expect(main.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 0 runs");
+
+    await hook(page, "useAgentScript", [{ text: "Found three sources." }], 1500);
+    await main.getByRole("button", { name: "Assign a task to Main agent" }).click();
+    await page.getByRole("dialog").getByLabel("Task").fill("Find sources for the launch post with a very long title that keeps going and going on");
+    await page.getByRole("dialog").getByRole("button", { name: "Assign task" }).click();
+    await expect(main).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
+    await expect(main.getByTestId("team-agent-now")).toContainText(/^Working · <1 min · Find sources/);
+    await expect(page.getByTestId("team-working")).toHaveText("1 working");
+    await fits(page);
+    await shots(page, "working", theme, browserName);
+
+    // W auf der Zeile öffnet den laufenden Lauf
+    await page.keyboard.press("j");
+    await expect(main).toBeFocused();
+    await page.keyboard.press("w");
+    await expect(page).toHaveURL(/#agent-/);
+    await page.goBack();
+
+    // fertig: ruht wieder, der Lauf steht im Balken von heute
+    await expect(main).toHaveAttribute("data-presence", "idle", { timeout: 40_000 });
+    await expect(main.getByRole("button", { name: /^Open what/ })).toHaveCount(0);
+    await expect(main.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 1 run");
+    await expect(main.getByTestId("team-spark").locator(".team-spark-ok")).toHaveCount(1);
+  });
+}

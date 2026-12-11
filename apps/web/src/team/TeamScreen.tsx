@@ -15,7 +15,7 @@ import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { analytics, chartLabel, compact, euro, type Analytics, type AnalyticsRow } from "./analytics.js";
-import { agentRows, squadRows, teamCount, workRows } from "./model.js";
+import { agentRows, elapsed, PRESENCE_LABEL, squadRows, teamCount, workingCount, workRows, type AgentRow, type Presence } from "./model.js";
 import { RoutineDialog } from "./RoutineDialog.js";
 import { RoutinesView } from "./RoutinesView.js";
 import type { RoutinePreset } from "./routines.js";
@@ -49,10 +49,11 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
   }, [state.ready, snap, client]);
 
-  const agents = useMemo(() => (snap ? agentRows(snap) : []), [snap]);
+  const now = useNow(60_000);
+  const agents = useMemo(() => (snap ? agentRows(snap, now) : []), [snap, now]);
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
   const work = useMemo(() => (snap ? workRows(snap) : []), [snap]);
-  const now = useNow(60_000);
+  const working = workingCount(agents);
   const stats = useMemo(() => (snap ? analytics(snap, now) : undefined), [snap, now]);
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
@@ -70,7 +71,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
         <header className="trash-head">
           <div className="trash-title">
             <h1 className="t-heading">Agents</h1>
-            <p className="t-meta" data-head-count="" data-testid="team-count">{teamCount(snap)}</p>
+            <p className="t-meta" data-head-count="" data-testid="team-count">{teamCount(snap)}{working ? <span className="team-working" data-testid="team-working"><PresenceDot presence="working" />{working} working</span> : null}</p>
           </div>
           {tab === "agents" ? <BasedButton label="New agent" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} /> : null}
           {tab === "squads" ? <BasedButton label="New squad" variant="primary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "squad" })} disabled={!snap} /> : null}
@@ -86,13 +87,15 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
         {tab === "agents" ? (
           <ul className="group" aria-label="Agents" data-testid="team-agents">
             {agents.map((a) => (
-              <li key={a.id} className="row" aria-label={a.name}>
-                <span className="tile"><Icon name="agent" /></span>
+              <li key={a.id} className="row" aria-label={a.name} data-presence={a.presence}>
+                <span className="tile team-avatar"><Icon name="agent" /><PresenceDot presence={a.presence} /></span>
                 <span className="grow team-text">
                   <strong>{a.name}</strong>
-                  <span className="t-desc">{a.detail}{a.model ? ` · ${a.model}` : ""}</span>
+                  <span className="t-desc" data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>
                 </span>
+                <Spark a={a} />
                 {open(a.open)}
+                {a.now ? <BasedButton label="Watch" variant="ghost" ariaLabel={`Open what ${a.name} is working on`} onClick={() => onNavigate({ name: "agent", id: a.now!.runID })} /> : null}
                 <BasedButton label="Assign task" ariaLabel={`Assign a task to ${a.name}`} onClick={() => setEditing({ kind: "assign", to: { agentID: a.id }, name: a.name })} />
                 {a.main
                   ? <BasedButton label="Settings" variant="ghost" ariaLabel="Main agent settings" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
@@ -114,6 +117,9 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
                 <span className="grow team-text">
                   <strong>{q.name}</strong>
                   <span className="t-desc">{q.detail}</span>
+                </span>
+                <span className="team-squad-dots" role="img" aria-label={`${q.working} of ${q.members.length} working`} data-testid="team-squad-presence">
+                  {q.members.map((m) => <span key={m.id} title={`${m.name}${m.lead ? " (lead)" : ""}: ${PRESENCE_LABEL[m.presence]}`}><PresenceDot presence={m.presence} /></span>)}
                 </span>
                 {open(q.open)}
                 <BasedButton label="Assign task" ariaLabel={`Assign a task to ${q.name}`} onClick={() => setEditing({ kind: "assign", to: { squadID: q.id }, name: q.name })} />
@@ -152,6 +158,30 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
         <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} />
       ) : null}
     </div>
+  );
+}
+
+const DOT: Record<Presence, string> = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot" };
+function PresenceDot({ presence }: { presence: Presence }) {
+  return <span className={DOT[presence]} data-presence-dot={presence} aria-hidden="true" />;
+}
+
+/** Sieben Tage als Balken: Höhe = Läufe des Tages (am eigenen Höchstwert gemessen), oben der fehlgeschlagene Anteil. */
+function Spark({ a }: { a: AgentRow }) {
+  return (
+    <span className="team-spark" role="img" aria-label={a.sparkLabel} title={a.sparkLabel} data-testid="team-spark">
+      {a.spark.map((d) => {
+        const total = d.done + d.failed + d.other;
+        return (
+          <span key={d.startMs} className="team-spark-day">
+            <span className="team-spark-bar" style={{ height: `${Math.round((total / a.sparkPeak) * 100)}%` }} data-empty={total ? undefined : ""}>
+              {d.failed ? <span className="team-spark-failed" style={{ flexGrow: d.failed }} /> : null}
+              {total - d.failed ? <span className="team-spark-ok" style={{ flexGrow: total - d.failed }} /> : null}
+            </span>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 

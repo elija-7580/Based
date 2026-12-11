@@ -39,3 +39,16 @@
 .routine-runs .row { min-width: 0; }
 /* Tastatur (j/k): die gewählte Zeile trägt den einen Fokusrahmen, innen wie im Seitenbaum. */
 [data-testid="team-screen"] .group > .row:focus-visible { outline-offset: calc(var(--marker-width) * -1); border-radius: var(--radius-lg); }
+/* Agenten sichtbar bei der Arbeit: Präsenzpunkt an der Kachel, „N working“ im Kopf, sieben Tage als Balken. */
+.team-avatar { position: relative; }
+.team-avatar .dot { position: absolute; right: calc(var(--space-half) * -1); bottom: calc(var(--space-half) * -1); box-shadow: 0 0 0 var(--space-half) var(--surface); }
+.team-dot-queued { background: var(--muted); }
+.team-working { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); color: var(--ink); }
+.team-spark { flex: none; display: flex; align-items: flex-end; gap: var(--space-half); height: var(--space-5); user-select: none; }
+.team-spark-day { display: flex; align-items: flex-end; width: calc(var(--space-1) * 1.5); height: 100%; }
+.team-spark-bar { display: flex; flex-direction: column; width: 100%; min-height: var(--space-half); border-radius: var(--radius-xs); overflow: hidden; }
+.team-spark-bar[data-empty] { background: var(--muted); opacity: 0.35; }
+.team-spark-ok { background: var(--muted); }
+.team-spark-failed { background: var(--danger); }
+.team-squad-dots { flex: none; display: flex; align-items: center; gap: var(--space-1); }
+.team-squad-dots > span { display: flex; }
