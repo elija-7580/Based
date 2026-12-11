@@ -212,6 +212,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
     const seeded = await customers<{ companyID: string; personID: string; pipelineID: string }>(page, { op: "seed", companies: 1200, long: true });
+    // Kein Neuladen: WebKit hat im flüchtigen Testprofil kein OPFS, die Daten wären weg. Nur den Bereich neu öffnen.
+    await page.goto("/#home");
     await open(page);
 
     // viele: die ersten 400 stehen sofort da, „Show more“ holt die nächsten; eine archivierte zählt nicht mit

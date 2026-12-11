@@ -223,7 +223,8 @@ test("Calls: 1.000 Aufnahmen – Liste steht, Suche antwortet", async ({ page, b
   await screen.getByRole("searchbox", { name: "Search calls" }).fill("roadmap planning 100");
   await expect(screen.getByTestId("calls-row")).toHaveCount(1);
   expect(Date.now() - t).toBeLessThan(3000);
-  // neu laden: die Liste steht wieder
+  // neu laden: die Liste steht wieder (WebKit hat im flüchtigen Testprofil kein OPFS, dort wären die Daten weg)
+  if (browserName === "webkit") return;
   await page.reload();
   await expect(page.getByTestId("calls-screen").getByTestId("calls-count")).toHaveText("1,000 calls", { timeout: 60_000 });
 });
