@@ -40,6 +40,7 @@
     "html-to-image": "^1.11.13",
     "katex": "^0.18.2",
     "onnxruntime-web": "1.20.1",
+    "pdfjs-dist": "5.4.394",
     "qrcode-generator": "2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

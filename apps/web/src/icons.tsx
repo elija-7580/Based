@@ -74,6 +74,11 @@ const P = {
   // Leiste: „For you“ (Glühbirne) und „Notifications“ (Glocke), 11.12.2026
   bulb: "M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2v1.2h5.2v-1.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3.5z",
   bell: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+  // Drive (11.12.2026): Laufwerk für die Leiste, Ordner, Bild, Laden und „kleiner“ für die PDF-Anzeige
+  drive: "M6.2 5h11.6a1.5 1.5 0 0 1 1.45 1.1L21 13v4.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V13l1.75-6.9A1.5 1.5 0 0 1 6.2 5zM3 13h18",
+  driveLight: "M16.5 16h.01",
+  image: "M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5zM4.5 16.5l4-4 4 4 2.5-2.5 4.5 4.5M15 9.5h.01",
+  minus: "M5 12h14",
   lock: "M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-6A1.5 1.5 0 0 1 5.5 11z",
   // Mail (Elija 11.12.2026): Umschlag, Büroklammer, Fahne, Archivkasten, Antworten/Allen antworten/Weiterleiten, Ordner, Laden
   mail: "M5.5 5.5h13A1.5 1.5 0 0 1 20 7v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17V7a1.5 1.5 0 0 1 1.5-1.5zM4.5 7.5 12 13l7.5-5.5",

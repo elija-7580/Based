@@ -6,7 +6,7 @@
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications";
+export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive";
 
 export interface NavDef {
   id: NavID;
@@ -41,6 +41,8 @@ export const NAV: readonly NavDef[] = [
   // Bereiche nach Vorbild Macro (Elija 11.12.2026): Aufnahmen mit Transkript und Zusammenfassung; Firmen, Personen, Pipelines.
   { id: "calls", name: "Calls", home: "top", jump: "p" },
   { id: "customers", name: "Customers", home: "top", jump: "u" },
+  // Drive (11.12.2026, Vorbild Macro): Dateien und PDFs neben den Notizen.
+  { id: "drive", name: "Drive", home: "top", jump: "v" },
 ];
 
 export interface NavPrefs {
@@ -180,6 +182,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },
   { id: "notifications", label: "Notifications", keywords: ["inbox", "unread", "alerts", "updates"] },
+  { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "recordings", "transcripts"] },

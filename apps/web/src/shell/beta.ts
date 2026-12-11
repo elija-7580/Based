@@ -18,7 +18,7 @@ export type Channel = "dev" | "beta";
 export const CHANNEL: Channel = typeof __BASED_CHANNEL__ === "string" && __BASED_CHANNEL__ === "beta" ? "beta" : "dev";
 
 /** Funktionen, die ein Kanal ausblenden kann. */
-export type GatedFeature = "meetings" | "graph" | "realtimeText" | "coding" | "sharing" | "agentMarks" | "whiteboard" | "fastStart" | "calendar" | "calls" | "customers" | "connections" | "inbox" | "mail";
+export type GatedFeature = "meetings" | "graph" | "realtimeText" | "coding" | "sharing" | "agentMarks" | "whiteboard" | "fastStart" | "calendar" | "calls" | "customers" | "connections" | "inbox" | "mail" | "drive";
 
 /** Auf beta ausgeblendet, mit Grund (für Menschen; wird nicht angezeigt). */
 // Elija 17.11.: Meeting-Notizen sind in der Beta – Aufnahme, Notizen mit Zeit, Transkript auf dem Mac (BSD-453 behoben,
@@ -37,6 +37,7 @@ export const BETA_HIDDEN: Readonly<Partial<Record<GatedFeature, string>>> = {
   calls: "Neuer Bereich (11.12.2026), erst auf main erproben",
   customers: "Neuer Bereich (11.12.2026), erst auf main erproben",
   inbox: "For you und Notifications leben von Agenten und Kalendern, die es auf beta nicht gibt",
+  drive: "Drive (11.12.2026) ist neu und legt zwei neue Record-Arten an; die Beta bleibt bei Notizen, bis es sich bewährt hat",
   sharing: "BSD-460: Teilen ist „after“ (features.csv „Sharing and permissions“), braucht einen Server; docs/beta/README.md",
 };
 
@@ -61,6 +62,7 @@ const COMMAND_FEATURE: Readonly<Record<string, GatedFeature>> = {
   mail: "mail",
   foryou: "inbox",
   notifications: "inbox",
+  drive: "drive",
 };
 
 /** Darf ein ⌘K-Befehl bzw. eine Route mit dieser ID in diesem Kanal erscheinen? */

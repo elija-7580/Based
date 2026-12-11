@@ -86,6 +86,8 @@ export interface ComposeInput {
   bcc?: readonly MailAddress[] | undefined;
   subject: string;
   text: string;
+  /** Dieselbe Nachricht als HTML (schon bereinigt): dann multipart/alternative. */
+  html?: string | undefined;
   messageId: string;
   date: Date;
   inReplyTo?: string | undefined;
@@ -101,7 +103,28 @@ export function newMessageId(email: string): string {
 const composeAddress = (a: MailAddress) => (a.name ? { name: a.name, address: a.address } : a.address);
 
 /** Nachricht als RFC 822. `keepBcc`: für die Kopie in „Gesendet“/„Entwürfe“ (über SMTP geht nie eine Bcc-Zeile). */
+/**
+ * data:-Bilder im (bereinigten) HTML – das Logo einer Signatur – als eingebettete Anhänge mit `cid:`: viele Postfächer
+ * zeigen data:-Adressen nicht. Dasselbe Bild wird nur einmal angehängt.
+ */
+function embedDataImages(html: string, domain: string) {
+  const attachments: { content: Buffer; contentType: string; cid: string; filename: string; contentDisposition: "inline" }[] = [];
+  const known = new Map<string, string>();
+  const out = html.replace(/(<img\b[^>]*?\ssrc=")data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)(")/gi, (_all, before: string, type: string, data: string, after: string) => {
+    let cid = known.get(data);
+    if (!cid) {
+      cid = `${randomUUID()}@${domain}`;
+      known.set(data, cid);
+      const ext = type.toLowerCase().split("/")[1]!.replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "");
+      attachments.push({ content: Buffer.from(data, "base64"), contentType: type.toLowerCase(), cid, filename: `image${attachments.length + 1}.${ext}`, contentDisposition: "inline" });
+    }
+    return `${before}cid:${cid}${after}`;
+  });
+  return { html: out, attachments };
+}
+
 export function composeMail(input: ComposeInput, opts: { keepBcc?: boolean } = {}): Promise<Buffer> {
+  const html = input.html ? embedDataImages(input.html, input.messageId.replace(/^.*@|>$/g, "") || "based.invalid") : undefined;
   const composer = new MailComposer({
     from: composeAddress(input.from),
     to: input.to.map(composeAddress),
@@ -109,6 +132,7 @@ export function composeMail(input: ComposeInput, opts: { keepBcc?: boolean } = {
     ...(input.bcc?.length ? { bcc: input.bcc.map(composeAddress) } : {}),
     subject: input.subject,
     text: input.text,
+    ...(html ? { html: html.html, ...(html.attachments.length ? { attachments: html.attachments } : {}) } : {}),
     messageId: input.messageId,
     date: input.date,
     ...(input.inReplyTo ? { inReplyTo: input.inReplyTo } : {}),

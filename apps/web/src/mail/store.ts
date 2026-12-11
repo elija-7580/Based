@@ -36,6 +36,8 @@ export interface MailDraft {
   replyTo?: string | undefined;
   /** Vorbereiteter Text (Zitat, Weiterleitungsblock): solange `text` so aussieht, ist nichts geschrieben. */
   initial: string;
+  /** Signatur des Absenderkontos anhängen; fehlt die Angabe, gilt „ja“. */
+  signature?: boolean | undefined;
 }
 export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
@@ -75,6 +77,8 @@ export interface MailState {
   /** Laufende, noch nicht bestätigte Änderungen. */
   pending: number;
   accountDialog?: AccountDialog | undefined;
+  /** Konto, dessen Signatur gerade bearbeitet wird. */
+  signatureDialog?: string | undefined;
   moreFolders: boolean;
 }
 
@@ -375,6 +379,7 @@ export class MailStore {
 
   toggleMoreFolders() { this.set({ moreFolders: !this.state.moreFolders }); }
   showAccountDialog(d: AccountDialog | undefined) { this.set({ accountDialog: d }); }
+  showSignatureDialog(accountId: string | undefined) { this.set({ signatureDialog: accountId }); }
 
   // MARK: Unterhaltung
 

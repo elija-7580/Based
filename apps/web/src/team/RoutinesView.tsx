@@ -14,7 +14,7 @@ import type { StoreClient } from "../worker/client.js";
 import { listRoutineDatabases, loadRoutineProperties } from "./databases.js";
 import { openPresets, routineRows, type RoutinePreset, type RoutineProperty, type StartKind } from "./routines.js";
 
-const ICON: Record<StartKind, IconName> = { schedule: "history", "page.created": "page", "row.created": "database", "row.changed": "database", "calendar.event": "calendar", other: "history" };
+const ICON: Record<StartKind, IconName> = { schedule: "history", "page.created": "page", "row.created": "database", "row.changed": "database", "calendar.event": "calendar", "mail.received": "mail", other: "history" };
 const presetIcon = (p: RoutinePreset): IconName => ICON[(p.trigger?.event as StartKind | undefined) ?? "schedule"] ?? "history";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

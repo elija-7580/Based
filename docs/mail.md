@@ -132,6 +132,33 @@ bis der Mensch Bilder erlaubt. HTML über 1 MiB wird nicht gezeigt, nur der Text
 Anhänge liefert `GET /mail/v1/messages/:id/attachments/:att` immer als Datei zum Speichern aus
 (`application/octet-stream`, `nosniff`), mit einem Dateinamen ohne Pfad.
 
+### Signaturen
+
+Jedes Konto kann eine Signatur haben (`MailAccount.signature = { text, html? }`): immer eine Textfassung und, für das
+Branding (Logo, Tabelle, Farben, Links), auf Wunsch eine HTML-Fassung.
+
+- **Wo sie liegt:** beim Konto in `<db>.mail.sqlite` (Spalte `mail_accounts.signature`, JSON). Ältere Dateien bekommen
+  die Spalte beim Öffnen dazu (`MailStore.migrate`, Konten bleiben erhalten). Nie im Workspace, nie im Sync.
+- **Speichern:** `POST /mail/v1/accounts` und `PATCH /mail/v1/accounts/:id` mit `signature`; `null` oder leerer Text
+  und leeres HTML entfernt sie. Der Server (`cleanSignature`) prüft die Größe – Text und HTML zusammen höchstens
+  200 KB, darüber 413 mit klarer Meldung –, bereinigt das HTML mit demselben Filter wie fremde Mails
+  (`sanitizeMailHtml`: Tabellen, Inline-Stile über `scrubCss`, Links, Bilder mit `https:` oder als `data:`; keine
+  Skripte, Ereignis-Attribute, Formulare, `http:`-Bilder) und leitet die Textfassung aus dem HTML ab, wenn nur HTML
+  eingegeben wurde (`signatureTextFromHtml`).
+- **Senden:** der Server hängt selbst nichts an. Wer sendet, baut die Nachricht mit `withSignature` aus
+  `@based/brain/mail`: eigener Text, Leerzeile, `-- `, Signatur, dann das Zitat. Hat die Signatur HTML, entsteht dazu
+  `MailSendInput.html` (Text als Absätze, Signatur, Zitat als `<blockquote>`). Mit `html` bereinigt der Server es noch
+  einmal und verschickt `multipart/alternative` (Text und HTML); `data:`-Bilder gehen als eingebettete Anhänge mit
+  (`cid:`), weil viele Postfächer `data:` nicht zeigen. Ohne `html` bleibt es bei reinem Text.
+- **App:** „Signature…“ im Konto-Menü und in den Konto-Einstellungen öffnet den Dialog (`mail/Signature.tsx`):
+  Umschalter „Plain text | HTML“, bei HTML ein Code-Feld mit Vorschau im selben abgeschotteten Rahmen wie Mail-Inhalte.
+  Gespeichert wird die sichtbare Fassung; ⌘↵ speichert, Esc schließt. Beim Schreiben steht die Signatur des gewählten
+  Absenders als leise Vorschau unter dem Text; das Häkchen „Signature“ gilt je Entwurf (`MailDraft.signature`). Der
+  Text bleibt ein Feld – beim Senden trennt `splitDraftText` den eigenen Teil vom Zitat (dieselben Marken wie
+  `replyDraft`).
+- **Agenten:** `mail_draft` und `mail_send` hängen die Signatur des Kontos genauso an (Text und HTML); die
+  Beschreibung der Werkzeuge sagt dem Modell, dass es keine eigene schreiben soll.
+
 ## Oberfläche
 
 Bereich „Mail“ in der Icon-Leiste (`#mail`, `#mail/<Unterhaltung>`; auf beta ausgeblendet). Eine ruhige Fläche ohne
