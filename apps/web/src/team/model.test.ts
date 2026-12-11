@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { agentRows, elapsed, squadRows, teamCount, workingCount, workRows } from "./model.js";
+import { agentRows, elapsed, squadMap, squadRows, teamCount, workingCount, workRows } from "./model.js";
 
 const run = (id: string, patch: Partial<RunData>): Rec<RunData> => ({ id, name: id, createdAt: 0, updatedAt: 0, data: { v: 1, kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: id, startedAt: 0, usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, costEUR: 0, ...patch } });
 const snap = (p: Partial<AgentSnapshot> = {}): AgentSnapshot => ({ tasks: [], runs: [], projects: [], schedules: [], main: { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" } }, spentEUR: 0, ...p });
@@ -87,5 +87,29 @@ describe("Team: Agenten bei der Arbeit", () => {
     const q = squadRows(s)[0]!;
     expect(q.members.map((m) => [m.name, m.lead, m.presence])).toEqual([["Researcher", true, "working"], ["Writer", false, "needsYou"]]);
     expect(q.working).toBe(1);
+  });
+});
+
+describe("Team: Squad als Bild", () => {
+  const DAY = 86_400_000, now = new Date(2026, 11, 11, 12).getTime(), at = fromMs;
+  const s = snap({
+    agents: [agent("a1", "Lead", "plans"), agent("a2", "Writer", "writes"), agent("a3", "Checker")],
+    squads: [{ id: "q1", name: "Launch", createdAt: 0, updatedAt: 0, data: { v: 1, leaderID: "a1", memberIDs: ["a2", "a3", "gone"], createdAt: 0 } }],
+    runs: [
+      run("lead", { agentID: "a1", squadID: "q1", status: "running", title: "Launch post", startedAt: at(now - 60_000) }),
+      run("h1", { agentID: "a2", squadID: "q1", parentID: "lead", status: "running", title: "Draft", startedAt: at(now - 30_000) }),
+      run("h2", { agentID: "a2", squadID: "q1", parentID: "old", status: "done", startedAt: at(now - DAY) }),
+      run("h3", { agentID: "a3", squadID: "q1", parentID: "old", status: "done", startedAt: at(now - 20 * DAY) }),
+    ],
+  });
+
+  it("Leitung oben, Mitglieder mit Übergaben der letzten sieben Tagen, laufende Übergabe markiert", () => {
+    const m = squadMap(s, "q1", now)!;
+    expect([m.lead.name, m.lead.presence, m.lead.now?.title]).toEqual(["Lead", "working", "Launch post"]);
+    expect(m.members.map((n) => [n.name, n.handoffs, n.live, n.presence, n.lastRunID])).toEqual([
+      ["Writer", 2, true, "working", "h1"], ["Checker", 0, false, "idle", undefined],
+    ]);
+    expect(m.label).toBe("Launch: lead Lead (working), Writer working, 2 handoffs; Checker idle, 0 handoffs. 2 working.");
+    expect(squadMap(s, "nope", now)).toBeUndefined();
   });
 });

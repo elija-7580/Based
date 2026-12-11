@@ -7,6 +7,7 @@
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
+import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
 import { Icon } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
@@ -51,10 +52,14 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
   const available = grouped(searchOffers(offers, query), view);
   const searching = query.trim() !== "";
 
+  // 11.12.2026: Aktionen laufen nacheinander statt verworfen zu werden. Vorher ging ein zweites p (fortsetzen) verloren,
+  // wenn die Zeile schon „Paused“ zeigte, das erste Anhalten aber noch nicht ganz fertig war.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const run = (item: ConnectionItem, action: ConnectionAction) => {
-    if (busy) return;
     setBusy(item.id);
-    Promise.resolve().then(() => action.run()).catch((e: unknown) => setNote(message(e))).finally(() => setBusy(undefined));
+    const next = queue.current.then(() => action.run()).catch((e: unknown) => setNote(message(e)));
+    queue.current = next;
+    void next.finally(() => { if (queue.current === next) setBusy(undefined); });
   };
   const pick = (item: ConnectionItem, action: ConnectionAction) => (action.danger ? setOpen({ kind: "confirm", name: item.name, action }) : run(item, action));
   const menu = (item: ConnectionItem): BasedMenuItem[] => [
@@ -86,7 +91,8 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
       // ⌫ ohne Textfeld hält die App immer an (WebKit ginge sonst zurück): das zählt hier nicht als verbraucht.
       if (!cmd || busy || (e.defaultPrevented && cmd !== "remove")) return;
       const target = e.target as Element | null;
-      if (target?.closest?.("input, textarea, select, [role=menu], [contenteditable=''], [contenteditable='true']")) return;
+      // Textfelder, Menüs, Dialoge und Tabellen behalten ihre Tasten (dieselbe Regel wie in der Hülle).
+      if (ownsPlainKeys(target)) return;
       // Enter auf einem Knopf mit Fokus drückt den Knopf, nicht die gewählte Zeile.
       if (cmd === "open" && target?.closest?.("button, a")) return;
       // Geschlossene Dialoge bleiben im DOM (<dialog> ohne open): nur offene zählen.
@@ -96,6 +102,7 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
       const byID = (id: string) => item?.actions.find((a) => a.id === id);
       const go = () => { e.preventDefault(); };
       if (cmd === "next" || cmd === "prev") { go(); (document.activeElement as HTMLElement | null)?.blur?.(); act.current.select(moveRow(rows.map((r) => r.key), current, cmd === "next" ? 1 : -1)); return; }
+      if (cmd === "first" || cmd === "last") { if (rows.length) { go(); act.current.select(rows[cmd === "first" ? 0 : rows.length - 1]!.key); } return; }
       if (cmd === "leave") { if (current !== undefined) { go(); act.current.select(undefined); } return; }
       if (!row) return;
       if (cmd === "open") {
@@ -224,10 +231,10 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
     </>
   );
 
-  if (embedded) return <div className="conn" data-testid="connections" ref={listRef} data-arrow-nav="off">{body}</div>;
+  if (embedded) return <div className="conn" data-testid="connections" ref={listRef} data-arrow-nav="off" data-list-keys="">{body}</div>;
   return (
     <div className="content" data-testid="connections-screen">
-      <div className="column conn" data-testid="connections" ref={listRef} data-arrow-nav="off">{body}</div>
+      <div className="column conn" data-testid="connections" ref={listRef} data-arrow-nav="off" data-list-keys="">{body}</div>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 // und nur neu, wenn sich die Datenbank (Version), die Ansicht oder die Suche ändert.
 import { memo, useContext, useMemo } from "react";
 import type { DatabaseView, QueryResult } from "@based/core";
+import { scoped } from "./logic/filters.js";
 import { ShellSlots, useDB } from "./context.js";
 import { BoardLayout } from "./layouts/Board.js";
 import { CalendarLayout } from "./layouts/Calendar.js";
@@ -15,9 +16,10 @@ import { TimelineLayout } from "./layouts/Timeline.js";
 
 /** Abfrageergebnis einer Ansicht (memoisiert auf Version/Ansicht/Suche). */
 export function useQuery(view: DatabaseView, search: string): QueryResult {
-  const { engine, version } = useDB();
-  return useMemo(() => engine.run(view, search), [engine, version, view, search]);
+  const { engine, version, scope } = useDB();
+  return useMemo(() => engine.run(scoped(view, scope), search), [engine, version, view, search, scope]);
 }
+
 
 export const ViewBody = memo(function ViewBody({ view, search, compact, requestEdit }: { view: DatabaseView; search: string; compact?: boolean; requestEdit?: { rowID: string } | undefined }) {
   const result = useQuery(view, search);

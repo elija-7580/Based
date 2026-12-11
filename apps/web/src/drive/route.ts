@@ -2,17 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Drive: Adresse des Bereichs. `view` = Reiter, `folder` = offener Ordner, `file` = geöffnete Datei. Als Hash-Namen
-// wie alle Routen (#drive, #drive-recent, #drive-folder-<id>, #drive-file-<id>); shell/router.ts bindet das ein.
+// wie alle Routen (#drive, #drive-recent, #drive-folder-<id>, #drive-file-<id>, #drive-file-<id>@<Seite>); shell/router.ts bindet das ein.
 export type DriveRouteView = "recent" | "starred" | "trash";
 export interface DriveRoute {
   name: "drive";
   view?: DriveRouteView;
   folder?: string;
   file?: string;
+  /** Mit `file`: Seite, bei der ein PDF aufgeht (Treffer der Suche im Inhalt). */
+  page?: number;
 }
 
 export function driveRouteToHash(r: DriveRoute): string {
-  if (r.file) return "drive-file-" + r.file;
+  if (r.file) return "drive-file-" + r.file + (r.page && r.page > 1 ? "@" + r.page : "");
   if (r.folder) return "drive-folder-" + r.folder;
   return r.view ? "drive-" + r.view : "drive";
 }
@@ -21,7 +23,10 @@ export function driveRouteToHash(r: DriveRoute): string {
 export function driveRouteFromHash(h: string): DriveRoute | undefined {
   if (h === "drive") return { name: "drive" };
   if (h === "drive-recent" || h === "drive-starred" || h === "drive-trash") return { name: "drive", view: h.slice(6) as DriveRouteView };
-  if (h.startsWith("drive-file-") && h.length > 11) return { name: "drive", file: decodeURIComponent(h.slice(11)) };
+  if (h.startsWith("drive-file-") && h.length > 11) {
+    const m = /^(.+)@(\d{1,5})$/.exec(h.slice(11));
+    return m ? { name: "drive", file: decodeURIComponent(m[1]!), page: Number(m[2]) } : { name: "drive", file: decodeURIComponent(h.slice(11)) };
+  }
   if (h.startsWith("drive-folder-") && h.length > 13) return { name: "drive", folder: decodeURIComponent(h.slice(13)) };
   return undefined;
 }

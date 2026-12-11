@@ -5,6 +5,7 @@
 // Überfälliges von heute (Uhrzeit vorbei, ganztägig heute) liegt auf „now“, damit es rechts sichtbar bleibt.
 import { isTrashed, plainText, rowsOf, titleOf, type Block, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
 import { SWIFT_EPOCH_MS } from "../agents/records.js";
+import { CRM_BLOCK_ID } from "../crm/customers.js";
 
 export interface DueItem {
   rowID: string;
@@ -32,7 +33,9 @@ interface Rule {
 
 /** Zählt die Datenbank? Dann: welche Datums-Property und wann ist eine Zeile erledigt. */
 export function dueRule(db: Database): Rule | undefined {
-  const date = db.properties.find((p) => p.type === "date");
+  // 11.12.2026: Hat die Datenbank mehrere Datums-Spalten (Tasks: Start und Due), zählt die Fälligkeit, nicht der Beginn.
+  const dates = db.properties.filter((p) => p.type === "date");
+  const date = dates.find((p) => /^(due|due date|deadline|fällig|fällig am|frist)$/i.test(p.name.trim())) ?? dates[0];
   if (!date) return undefined;
   const status = db.properties.find((p) => p.type === "status");
   if (status) {
@@ -49,6 +52,8 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
   const out: DueItem[] = [];
   for (const db of store.databases.values()) {
     if (!store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) continue;
+    // Firmen, Personen und Pipelines (Customers) haben Datumsfelder wie „Last interacted“, aber nichts wird dort fällig.
+    if (store.blocks.get(db.blockID)?.parent === "b:" + CRM_BLOCK_ID) continue;
     const rule = dueRule(db);
     if (!rule) continue;
     const dbTitle = plainText(db.title) || "Untitled";

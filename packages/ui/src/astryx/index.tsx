@@ -11,6 +11,7 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Popover } from "@astryxdesign/core/Popover";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
+import { useEffect, useRef } from "react";
 import { SearchGlyph } from "./mediaIcons.js";
 import { buttonVariant, dialogPurpose, fieldStatus, menuItems, type BasedButtonVariant, type BasedMenuItem } from "./variants.js";
 
@@ -30,6 +31,7 @@ export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProp
 import "./elements.css";
 export { BasedHints, type BasedHint, type BasedHintsProps } from "./hints.js";
 export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty.js";
+export { approvalKey, BasedApproval, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
 export { BasedToken, tokenColor, type BasedTokenColor, type BasedTokenProps } from "./token.js";
 
 export interface BasedButtonProps {
@@ -97,13 +99,27 @@ export interface BasedDialogProps {
   busy?: boolean;
   /** Formular-Dialog: ein Klick daneben schließt nach einer Eingabe nicht mehr. */
   form?: boolean;
+  /** ⌘↩ (Strg+↩) schickt ab, auch aus einem mehrzeiligen Feld, in dem ↩ eine neue Zeile ist (11.12.2026: tastaturbasiert). */
+  onSubmit?: () => void;
   testID?: string;
 }
 
-export function BasedDialog({ open, onClose, title, subtitle, children, actions, width = 440, busy, form, testID }: BasedDialogProps) {
+export function BasedDialog({ open, onClose, title, subtitle, children, actions, width = 440, busy, form, onSubmit, testID }: BasedDialogProps) {
   const change = (isOpen: boolean) => {
     if (!isOpen && !busy) onClose();
   };
+  const submit = useRef(onSubmit);
+  submit.current = onSubmit;
+  useEffect(() => {
+    if (!open || !onSubmit) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+      e.preventDefault();
+      submit.current?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, !onSubmit]);
   return (
     <Dialog isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form })} {...(testID ? { "data-testid": testID } : {})}>
       <DialogHeader title={title} {...(subtitle ? { subtitle } : {})} hasDivider={false} {...(busy ? {} : { onOpenChange: change })} />

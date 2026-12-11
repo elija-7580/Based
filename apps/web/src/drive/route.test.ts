@@ -15,4 +15,11 @@ describe("Drive-Adressen", () => {
     expect(driveRouteFromHash("driveway")).toBeUndefined();
     expect(driveRouteFromHash("home")).toBeUndefined();
   });
+
+  it("Datei mit Seite: #drive-file-<id>@3 und zurück; Seite 1 steht nicht in der Adresse", () => {
+    expect(driveRouteToHash({ name: "drive", file: "abc-1", page: 3 })).toBe("drive-file-abc-1@3");
+    expect(driveRouteFromHash("drive-file-abc-1@3")).toEqual({ name: "drive", file: "abc-1", page: 3 });
+    expect(driveRouteToHash({ name: "drive", file: "abc-1", page: 1 })).toBe("drive-file-abc-1");
+    expect(driveRouteFromHash("drive-file-abc-1")).toEqual({ name: "drive", file: "abc-1" });
+  });
 });

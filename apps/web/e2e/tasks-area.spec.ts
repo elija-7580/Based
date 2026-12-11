@@ -253,6 +253,27 @@ for (const theme of ["light", "dark"] as const) {
     await expect(link).not.toHaveClass(/late/);
     await fits(page);
     await shots(page, "dependency", theme, browserName);
+    // Zweite Abhängigkeit durch Ziehen: vom Punkt unter dem Balkenende von „Build“ auf „Ship“ – Ship wartet auf Build
+    await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
+    await addTask(page, "Ship the page");
+    await page.keyboard.press("Escape");
+    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
+    await expect(tracker.locator(".dbui-tl-side").getByText("Ship the page")).toBeVisible();
+    await place("Ship the page", 400);
+    const from = tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" });
+    await from.hover();
+    const dot = (await from.getByTestId("bar-connect").boundingBox())!;
+    const ship = (await tracker.locator(".dbui-tl-bar").filter({ hasText: "Ship the page" }).boundingBox())!;
+    await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(ship.x + ship.width / 2, ship.y + ship.height / 2, { steps: 8 });
+    await expect(tracker.locator(".dbui-tl-bar.link-target")).toHaveCount(1);
+    await expect(page.getByTestId("timeline-links").locator(".pending")).toHaveCount(1);
+    // Foto mitten im Ziehen (nur 1280, der Zeiger bleibt auf Ship)
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-tasks-dependency-drag-${theme}-1280.png` });
+    await page.mouse.up();
+    await expect(link).toHaveCount(2);
+    await expect(page.getByTestId("row-peek")).toHaveCount(0);
     // Build vor das Ende von Design ziehen: der Pfeil wird rot
     const bar = (await tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" }).boundingBox())!;
     const design = (await tracker.locator(".dbui-tl-bar").filter({ hasText: "Design the page" }).boundingBox())!;
@@ -260,7 +281,51 @@ for (const theme of ["light", "dark"] as const) {
     await page.mouse.down();
     await page.mouse.move(design.x + design.width / 2, bar.y + bar.height / 2, { steps: 10 });
     await page.mouse.up();
-    await expect(link).toHaveClass(/late/);
+    await expect(link.first()).toHaveClass(/late/);
     await shots(page, "dependency-late", theme, browserName);
+  });
+}
+
+// Projekte in der Leiste (wie Macro): ein Klick zeigt in allen Ansichten nur dieses Projekt, neue Aufgaben gehören
+// dazu; nochmal klicken oder „Task list“ zeigt wieder alles.
+for (const theme of ["light", "dark"] as const) {
+  test(`Tasks: Projekt in der Leiste filtert alle Ansichten (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page);
+    const tracker = page.getByTestId("tasks-tracker");
+    const side = page.getByTestId("area-sidebar");
+    await addTask(page, "Write the press release");
+    await addTask(page, "Fix the login bug");
+    // Projekt anlegen: in der Zelle tippen und mit Enter als neue Option übernehmen
+    for (const [title, project] of [["Write the press release", "Launch"], ["Fix the login bug", "App"]] as const) {
+      await (await cell(page, title, "Project")).click();
+      await page.waitForFunction(() => document.activeElement?.tagName === "INPUT");
+      await page.keyboard.type(project);
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Escape");
+      await expect(await cell(page, title, "Project")).toHaveText(project);
+    }
+    const projects = side.getByRole("region", { name: "Projects" });
+    await expect(projects.getByRole("button")).toHaveText(["Launch1", "App1"]);
+    await projects.getByRole("button", { name: /^Launch/ }).click();
+    await expect(page.getByRole("heading", { name: "Launch", level: 1 })).toBeVisible();
+    await expect(tracker.getByRole("row").filter({ hasText: "Write the press release" })).toBeVisible();
+    await expect(tracker.getByRole("row").filter({ hasText: "Fix the login bug" })).toHaveCount(0);
+    // Neue Aufgabe gehört zum gewählten Projekt
+    await addTask(page, "Book the photographer");
+    await expect(await cell(page, "Book the photographer", "Project")).toHaveText("Launch");
+    await expect(projects.getByRole("button", { name: /^Launch/ })).toHaveText("Launch2");
+    await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+    // Auch Board und Gantt sind gefiltert
+    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    await expect(tracker.getByText("Fix the login bug")).toHaveCount(0);
+    await expect(tracker.getByText("Book the photographer")).toBeVisible();
+    await fits(page);
+    await shots(page, "project", theme, browserName);
+    // Nochmal klicken: alles wieder da
+    await projects.getByRole("button", { name: /^Launch/ }).click();
+    await expect(tracker.getByText("Fix the login bug")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
   });
 }

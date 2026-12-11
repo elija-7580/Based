@@ -13,7 +13,9 @@ type Theme = "light" | "dark";
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }] as const;
 const MOD = "ControlOrMeta";
 
-async function start(page: Page, opts: MailFakeOptions | undefined, o: { theme?: Theme; hash?: string } = {}) {
+/** `side: false`: die Seitenleiste ist ausgeblendet (wie nach ⌘\) – Mail zeigt dann Reiter und Konto-Menü statt der eigenen Leiste. */
+async function start(page: Page, opts: MailFakeOptions | undefined, o: { theme?: Theme; hash?: string; side?: false } = {}) {
+  if (o.side === false) await page.addInitScript(() => { try { localStorage.setItem("based.sidebarHidden", "1"); } catch { /* Rahmen */ } });
   // try: das Skript läuft auch im abgeschotteten Rahmen einer HTML-Mail, dort gibt es kein localStorage.
   if (o.theme) await page.addInitScript((t) => { try { localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); } catch { /* Rahmen */ } }, o.theme);
   if (opts) await page.addInitScript(installMailFake, opts);
@@ -40,7 +42,21 @@ const tabNames = (page: Page) => page.getByTestId("mail-views").getByRole("tab")
 const back = async (page: Page) => { await page.getByTestId("mail-back").click(); await expect(pane(page)).toHaveCount(0); };
 /** Konto-Pille im Kopf (nur mit mehreren Konten) und ein Eintrag ihres Menüs. */
 const accountMenu = (page: Page) => page.getByTestId("mail-account-menu").getByRole("button");
-const pickAccount = async (page: Page, item: string | RegExp) => { await accountMenu(page).click(); await page.getByRole("menuitem", { name: item }).click(); };
+/** Leiste des Bereichs in der Seitenleiste der Hülle und eine ihrer Zeilen. */
+const side = (page: Page) => page.getByTestId("area-sidebar");
+const sideRow = (page: Page, id: string) => side(page).getByTestId(id);
+/** Eine Ansicht wählen: Zeile in der Leiste, ohne Leiste der Reiter. */
+const openView = async (page: Page, name: string) => {
+  await expect.poll(async () => (await side(page).isVisible()) || (await page.getByTestId("mail-views").isVisible())).toBe(true);
+  await ((await side(page).isVisible()) ? sideRow(page, `mail-view-${name.toLowerCase()}`) : tab(page, name)).click();
+};
+/** Konto wählen, hinzufügen, einstellen: Zeile in der Leiste, ohne Leiste ein Eintrag im Konto-Menü. */
+const pickAccount = async (page: Page, item: string | RegExp) => {
+  await expect.poll(async () => (await side(page).isVisible()) || (await page.getByTestId("mail-views").isVisible())).toBe(true);
+  if (!(await side(page).isVisible())) { await accountMenu(page).click(); await page.getByRole("menuitem", { name: item }).click(); return; }
+  if (String(item).includes("All accounts")) await sideRow(page, "mail-account-all").click();
+  else await side(page).getByRole("button", { name: item }).first().click();
+};
 const calls = (page: Page, method: string) => control(page, ({ c, arg }) => c.calls.filter((x) => x.method === arg).map((x) => x.args), method);
 
 /** Fehler in der Konsole sammeln; am Ende des Tests muss die Liste leer sein. */
@@ -98,14 +114,13 @@ test("Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen", a
   await expect(first.locator("[data-glyph=attachment]")).toBeVisible();
   await expect(row(page, "Contract draft v3").locator("[data-glyph=flag]")).toBeVisible();
   await expect(page.getByTestId("mail-unread-count")).toHaveText("1 unread");
-  await expect(tab(page, "Inbox")).toHaveAttribute("aria-selected", "true");
+  await expect(sideRow(page, "mail-view-inbox")).toHaveAttribute("aria-current", "page");
   await expect(pane(page)).toHaveCount(0);
-  // ein Konto: keine Konto-Pille; „Add account“ und „Account settings“ stehen unter „More“
-  await expect(page.getByTestId("mail-account-menu")).toHaveCount(0);
-  await page.getByTestId("mail-more").getByRole("button").click();
-  await expect(page.getByRole("menuitem", { name: "Add account" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Account settings" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  // ein Konto: keine Konten in der Leiste; „Add account“, „Account settings“ und „Signature…“ stehen an ihrem Ende
+  await expect(sideRow(page, "mail-account-all")).toHaveCount(0);
+  await expect(side(page).getByRole("button", { name: "Add account" })).toBeVisible();
+  await expect(side(page).getByRole("button", { name: "Account settings" })).toBeVisible();
+  await expect(side(page).getByRole("button", { name: "Signature…" })).toBeVisible();
 
   // Öffnen: die Lesefläche ersetzt die Liste, die Adresse nennt die Unterhaltung; sie gilt damit als gelesen
   await first.click();
@@ -181,6 +196,13 @@ test("Mail mit der Tastatur: j/k, Enter, u, e, ⌘Z, /, Esc – der Fokus bleibt
   await expect(page.getByTestId("mail-reader")).toHaveCount(0);
   // genau ein Fokusrahmen: die Zeile
   expect(await page.evaluate(() => [...document.querySelectorAll(":focus-visible")].length)).toBe(1);
+
+  // End und Home springen ans Ende und an den Anfang der Liste (gemeinsame Listen-Tasten der Hülle)
+  await page.keyboard.press("End");
+  await expect.poll(async () => { const id = await focusedThread(page); return !!id && !ids.includes(id); }).toBe(true);
+  await page.keyboard.press("Home");
+  await expect.poll(() => focusedThread(page)).toBe(ids[0]);
+  await expect(page.getByTestId("mail-reader")).toHaveCount(0);
 
   // u: gelesen / ungelesen, ohne zu öffnen
   await expect(rows(page).first()).toHaveAttribute("data-unread", "");
@@ -263,15 +285,136 @@ test("Mail mit der Tastatur: j/k, Enter, u, e, ⌘Z, /, Esc – der Fokus bleibt
   await expect(page.getByTestId("mail-compose-dialog").getByLabel("To")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("mail-compose-dialog")).toBeHidden();
+  await expect(page.getByTestId("new-palette")).toHaveCount(0);
+
+  // Die Hülle gilt auch in der Liste: g l springt in die Library. Dort heißen c und / wieder Create und Suche.
+  await page.keyboard.press("j");
+  await expect.poll(() => focusedThread(page)).toBeTruthy();
+  await page.keyboard.press("g");
+  await page.keyboard.press("l");
+  await expect(page).toHaveURL(/#library$/);
+  await expect(screen(page)).toHaveCount(0);
+  await page.keyboard.press("c");
+  await expect(page.getByTestId("new-palette")).toBeVisible();
+  await expect(page.getByTestId("mail-compose-dialog")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("new-palette")).toHaveCount(0);
+  await page.keyboard.press("/");
+  await expect(page.getByLabel("Search pages")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("Mail: Reiter der Ansichten, Konto-Menü, Filter, weitere Ordner, neue Mail vom Server, Blättern", async ({ page }) => {
+test("Mail: eigene Leiste in der Seitenleiste – Konten, Ansichten, Zahlen, Konto; ohne Leiste (⌘\\, schmal) Reiter und Konto-Menü", async ({ page }) => {
+  const errors = watchConsole(page);
   await page.setViewportSize({ width: 1280, height: 820 });
-  await start(page, { accounts: 2, extra: 40 });
+  await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();
-  // keine Ordnerspalte mehr: die sechs Ansichten sind Reiter, davor die Konto-Pille
-  await expect(page.getByTestId("mail-sidebar")).toHaveCount(0);
+  // Mail zeigt seine Leiste an der Stelle des Seitenbaums; in der Fläche stehen weder Reiter noch Konto-Pille
+  await expect(side(page)).toBeVisible();
+  await expect(side(page)).toHaveAttribute("aria-label", "Mail");
+  await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+  await expect(page.getByTestId("mail-views")).toHaveCount(0);
+  await expect(page.getByTestId("mail-account-menu")).toHaveCount(0);
+  await expect(page.getByTestId("mail-more")).toHaveCount(0);
+  await expect(page.getByTestId("mail-filter")).toBeVisible();
+  const labels = () => side(page).locator(".nav-row-label").allTextContents();
+  await expect.poll(labels).toEqual(["All inboxes", "Work", "Private", "Inbox", "Flagged", "Drafts", "Sent", "Archive", "Trash", "Add account", "Work settings", "Private settings", "Work signature…", "Private signature…"]);
+  const count = (id: string, text?: string) => (text ? sideRow(page, id).filter({ hasText: text }) : sideRow(page, id)).locator(".nav-row-count");
+  // Zahlen: Ungelesene je Konto und im Posteingang
+  await expect(count("mail-account-all")).toHaveText("1");
+  await expect(count("mail-account", "Work")).toHaveText("1");
+  await expect(count("mail-account", "Private")).toHaveCount(0);
+  await expect(count("mail-view-inbox")).toHaveText("1");
+  await expect(sideRow(page, "mail-account-all")).toHaveAttribute("aria-current", "page");
+  await expect(sideRow(page, "mail-view-inbox")).toHaveAttribute("aria-current", "page");
+
+  // Ansicht wählen
+  await sideRow(page, "mail-view-archive").click();
+  await expect(sideRow(page, "mail-view-archive")).toHaveAttribute("aria-current", "page");
+  await expect(sideRow(page, "mail-view-inbox")).not.toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("mail-list").getByRole("heading", { name: "Archive" })).toBeVisible();
+  await expect(rows(page).first()).toContainText("Old invoice");
+
+  // Konto wählen: nur dessen Mails; unter „More“ stehen seine übrigen Ordner, am Ende nur noch dieses Konto
+  await sideRow(page, "mail-account").filter({ hasText: "Private" }).click();
+  await expect(sideRow(page, "mail-account").filter({ hasText: "Private" })).toHaveAttribute("aria-current", "page");
+  await expect(row(page, "The Weekly Brief")).toBeVisible();
+  await expect(row(page, "Contract draft v3")).toHaveCount(0);
+  await expect(side(page).locator("section[aria-label=More]")).toBeVisible();
+  await expect(side(page).getByRole("button", { name: "Account settings" })).toBeVisible();
+  await sideRow(page, "mail-folder").filter({ hasText: "Newsletters" }).click();
+  await expect(page.getByTestId("mail-list").getByRole("heading", { name: "Newsletters" })).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(sideRow(page, "mail-folder").filter({ hasText: "Newsletters" })).toHaveAttribute("aria-current", "page");
+  await sideRow(page, "mail-account-all").click();
+  await expect(row(page, "Quarterly numbers are in")).toBeVisible();
+  await expect(sideRow(page, "mail-folder")).toHaveCount(0);
+
+  // Neue Mail kommt von selbst: die Zahlen in der Leiste gehen mit
+  await control(page, ({ c }) => c.receive("Just arrived while you watched"), null);
+  await expect(rows(page).first()).toContainText("Just arrived while you watched");
+  await expect(count("mail-account", "Work")).toHaveText("2");
+  await expect(count("mail-account-all")).toHaveText("2");
+  await expect(count("mail-view-inbox")).toHaveText("2");
+
+  // Tastatur: aus der Icon-Leiste nach rechts in die Leiste, Pfeile durch die Zeilen, Enter wählt
+  await page.getByTestId("rail").getByRole("button", { name: "Mail" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(sideRow(page, "mail-account-all")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(sideRow(page, "mail-account").filter({ hasText: "Work" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sideRow(page, "mail-account").filter({ hasText: "Work" })).toHaveAttribute("aria-current", "page");
+  await expect(row(page, "The Weekly Brief")).toHaveCount(0);
+  await sideRow(page, "mail-account-all").click();
+
+  // Konto am Ende der Leiste: hinzufügen, Einstellungen, Signatur
+  await sideRow(page, "mail-add-account").click();
+  const dialog = page.getByTestId("mail-account-dialog");
+  await expect(dialog.getByRole("heading", { name: "Add email account" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await side(page).getByRole("button", { name: "Work settings" }).click();
+  await expect(dialog.getByRole("heading", { name: "Edit Work" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await side(page).getByRole("button", { name: "Private signature…" }).click();
+  await expect(page.getByTestId("mail-signature-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("mail-signature-dialog")).toBeHidden();
+
+  // ⌘\ blendet die Leiste aus: die Ansichten bleiben als Reiter erreichbar, das Konto über die Pille – und zurück
+  await row(page, "Quarterly numbers are in").focus();
+  await page.keyboard.press(`${MOD}+\\`);
+  await expect(side(page)).toBeHidden();
+  await expect(tab(page, "Inbox")).toHaveAttribute("aria-selected", "true");
+  await expect(accountMenu(page)).toHaveText("All accounts");
+  await tab(page, "Archive").click();
+  await expect(rows(page).first()).toContainText("Old invoice");
+  await page.keyboard.press(`${MOD}+\\`);
+  await expect(side(page)).toBeVisible();
+  await expect(page.getByTestId("mail-views")).toHaveCount(0);
+  await expect(sideRow(page, "mail-view-archive")).toHaveAttribute("aria-current", "page");
+  // schmales Fenster: die Seitenleiste klappt ein, die Reiter stehen wieder da
+  await page.setViewportSize({ width: 800, height: 600 });
+  await expect(page.getByTestId("mail-views")).toBeVisible();
+  await expect(page.getByTestId("mail-more").getByRole("button")).toHaveText("Archive"); // eng: Archive steht unter „More“
+  expect(await noSideScroll(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("Mail ohne Leiste (Seitenleiste ausgeblendet): Reiter der Ansichten, Konto-Menü, Filter, weitere Ordner, neue Mail vom Server, Blättern", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2, extra: 40 }, { side: false });
+  await expect(rows(page).first()).toBeVisible();
+  // die Leiste des Bereichs ist nicht zu sehen: die sechs Ansichten sind Reiter, davor die Konto-Pille
+  await expect(side(page)).toBeHidden();
+  // Konto, Reiter und Filter stehen auf einer Linie; Reiter: Schrift 14 px, Klickfläche mindestens 24 px
+  const mid = async (l: ReturnType<Page["locator"]>) => { const b = (await l.boundingBox())!; return b.y + b.height / 2; };
+  expect(Math.round((await accountMenu(page).boundingBox())!.height)).toBe(32);
+  expect(Math.abs((await mid(page.getByTestId("mail-filter"))) - (await mid(accountMenu(page))))).toBeLessThanOrEqual(1);
+  expect(Math.abs((await mid(page.getByTestId("mail-filter"))) - (await mid(page.getByTestId("mail-views"))))).toBeLessThanOrEqual(2);
+  for (const r of await page.locator("[data-testid=mail-views] [role=tab]").evaluateAll((els) => els.map((e) => ({ h: e.getBoundingClientRect().height, size: parseFloat(getComputedStyle(e).fontSize) })))) { expect(r.h).toBeGreaterThanOrEqual(24); expect(r.size).toBeGreaterThanOrEqual(14); }
   expect(await tabNames(page)).toEqual(["Inbox", "Flagged", "Drafts", "Sent", "Archive", "Trash"]);
   await expect(tab(page, "Inbox")).toHaveAttribute("aria-selected", "true");
   await expect(accountMenu(page)).toHaveText("All accounts");
@@ -310,7 +453,7 @@ test("Mail: Reiter der Ansichten, Konto-Menü, Filter, weitere Ordner, neue Mail
   await expect(more).toHaveText("Newsletters");
   await expect(page.getByTestId("mail-views").locator("[role=tab][aria-selected=true]")).toHaveCount(0);
   // Pfeiltasten wandern durch die Reiter
-  await tab(page, "Inbox").click();
+  await openView(page, "Inbox");
   await expect(row(page, "The Weekly Brief")).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(tab(page, "Flagged")).toBeFocused();
@@ -319,11 +462,11 @@ test("Mail: Reiter der Ansichten, Konto-Menü, Filter, weitere Ordner, neue Mail
   await expect(rows(page)).toHaveCount(0);
   await expect(page.getByTestId("mail-list-empty")).toContainText("Nothing in Flagged");
   await pickAccount(page, /^All accounts/);
-  await tab(page, "Flagged").click();
+  await openView(page, "Flagged");
   await expect(rows(page)).toHaveCount(1);
-  await tab(page, "Archive").click();
+  await openView(page, "Archive");
   await expect(rows(page).first()).toContainText("Old invoice");
-  await tab(page, "Inbox").click();
+  await openView(page, "Inbox");
   await expect(row(page, "Quarterly numbers are in")).toBeVisible();
 
   // Neue Mail kommt von selbst (Long-Poll), ohne Neuladen
@@ -460,10 +603,10 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   await expect(page.getByTestId("mail-toast")).toHaveText("Saved to Drafts");
   await expect(dialog).toBeHidden();
   expect(await control(page, ({ c }) => c.drafts, null)).toMatchObject([{ subject: "Room plan" }]);
-  await tab(page, "Drafts").click();
+  await openView(page, "Drafts");
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText("Room plan");
-  await tab(page, "Inbox").click();
+  await openView(page, "Inbox");
 
   // Weiterleiten: Empfänger leer, Betreff mit „Fwd:“, der Block mit der alten Mail im Text
   await row(page, "Contract draft v3").click();
@@ -670,12 +813,12 @@ test("Mail: Server zu alt, Fehler mit „Try again“, offline bleibt die Liste 
 
   // Die Liste lässt sich nicht laden (anderer Ordner): Meldung in der Liste, „Try again“ holt sie
   await control(page, ({ c }) => { c.fail.threads = { message: "The mailbox is locked by another program.", status: 500 }; }, null);
-  await tab(page, "Archive").click();
+  await openView(page, "Archive");
   await expect(page.getByTestId("mail-list-error")).toContainText("The mailbox is locked by another program.");
   await control(page, ({ c }) => { delete c.fail.threads; }, null);
   await page.getByTestId("mail-list-error").getByRole("button", { name: "Try again" }).click();
   await expect(rows(page).first()).toContainText("Old invoice");
-  await tab(page, "Inbox").click();
+  await openView(page, "Inbox");
   await expect(rows(page).nth(3)).toBeVisible();
 
   // Eine Änderung, die der Server ablehnt, wird zurückgenommen und gemeldet
@@ -704,15 +847,12 @@ test("Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuf
   await expect(rows(page).first()).toBeVisible();
   await expect(pane(page)).toHaveCount(0);
   expect(await noSideScroll(page)).toBe(true);
-  // Eng: drei Reiter, die übrigen Ansichten stehen unter „More“; nichts in der Leiste überlappt oder bricht um
-  expect(await tabNames(page)).toEqual(["Inbox", "Flagged", "Drafts"]);
-  const bar = await page.locator(".mail-bar > span").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; }));
-  for (let i = 1; i < bar.length; i++) { expect(bar[i]!.left).toBeGreaterThanOrEqual(bar[i - 1]!.right - 1); expect(Math.abs(bar[i]!.top - bar[0]!.top)).toBeLessThanOrEqual(4); }
-  await page.getByTestId("mail-more").getByRole("button").click();
-  await page.getByRole("menuitem", { name: "Archive" }).click();
+  // Auch hier steht die Leiste des Bereichs neben der Icon-Leiste; die Fläche hat keine Reiter
+  await expect(side(page)).toBeVisible();
+  await expect(page.getByTestId("mail-views")).toHaveCount(0);
+  await openView(page, "Archive");
   await expect(rows(page).first()).toContainText("Old invoice");
-  await expect(page.getByTestId("mail-more").getByRole("button")).toHaveText("Archive");
-  await tab(page, "Inbox").click();
+  await openView(page, "Inbox");
   await expect(row(page, "Offsite planning")).toBeVisible();
   // Öffnen: Liste weg, Lesefläche da, „Back“ und Esc führen zurück auf dieselbe Zeile
   await row(page, "Offsite planning").click();
@@ -734,6 +874,21 @@ test("Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuf
   await page.getByTestId("mail-toast").getByRole("button", { name: "Undo" }).click();
   await back(page);
   await expect(row(page, "Offsite planning")).toBeVisible();
+
+  await page.setViewportSize({ width: 800, height: 600 });
+  await expect(page.getByTestId("mail-views")).toBeVisible();
+  // Noch schmaler (eingeklappte Seitenleiste, z. B. eine Hälfte der geteilten Ansicht): ohne Leiste drei Reiter, die übrigen Ansichten stehen unter „More“; nichts in der Leiste überlappt oder bricht um
+  await expect.poll(() => tabNames(page)).toEqual(["Inbox", "Flagged", "Drafts"]);
+  const bar = await page.locator(".mail-bar > span").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; }));
+  for (let i = 1; i < bar.length; i++) { expect(bar[i]!.left).toBeGreaterThanOrEqual(bar[i - 1]!.right - 1); expect(Math.abs(bar[i]!.top - bar[0]!.top)).toBeLessThanOrEqual(4); }
+  await page.getByTestId("mail-more").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await expect(rows(page).first()).toContainText("Old invoice");
+  await expect(page.getByTestId("mail-more").getByRole("button")).toHaveText("Archive");
+  await openView(page, "Inbox");
+  await expect(row(page, "Offsite planning")).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect(side(page)).toBeVisible();
 
   // Dialoge passen ins Fenster: die Aktionszeile ist ohne Rollen erreichbar, die Felder rollen
   await pickAccount(page, "Add account");
@@ -823,18 +978,18 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();
   const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
-  // Kopf: Suchfeld und „Compose“ gleich hoch (md = 32) auf einer Linie; darunter Konto, Reiter und Filter auf einer Linie
+  // Kopf: Suchfeld und „Compose“ gleich hoch (md = 32) auf einer Linie
   const field = await box(".mail-search .astryx-text-input"), compose = (await page.getByRole("button", { name: "Compose" }).boundingBox())!;
   expect(Math.round(field.height)).toBe(32);
   expect(Math.round(compose.height)).toBe(32);
   expect(Math.abs(field.y - compose.y)).toBeLessThanOrEqual(1);
-  const sw = await box("[data-testid=mail-filter]"), pill = (await accountMenu(page).boundingBox())!, tabs = await box("[data-testid=mail-views]");
+  // Darunter nur der Filter, links auf der Kante des Titels; Ansichten und Konten stehen in der Leiste (Zeilen 32 px)
+  const sw = await box("[data-testid=mail-filter]");
   expect(Math.round(sw.height)).toBe(32);
-  expect(Math.round(pill.height)).toBe(32);
-  expect(Math.abs(sw.y + sw.height / 2 - (pill.y + pill.height / 2))).toBeLessThanOrEqual(1);
-  expect(Math.abs(sw.y + sw.height / 2 - (tabs.y + tabs.height / 2))).toBeLessThanOrEqual(2);
-  // Reiter: Schrift 14 px, Klickfläche mindestens 24 px
-  for (const r of await page.locator("[data-testid=mail-views] [role=tab]").evaluateAll((els) => els.map((e) => ({ h: e.getBoundingClientRect().height, size: parseFloat(getComputedStyle(e).fontSize) })))) { expect(r.h).toBeGreaterThanOrEqual(24); expect(r.size).toBeGreaterThanOrEqual(14); }
+  await expect(page.getByTestId("mail-views")).toHaveCount(0);
+  await expect(page.getByTestId("mail-account-menu")).toHaveCount(0);
+  expect(Math.abs(sw.x - (await box(".mail-head-title h1")).x)).toBeLessThanOrEqual(4);
+  for (const h of await side(page).getByRole("button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBe(32);
   // Eine Kante: Titel, Gruppenüberschrift, Absender und Tastenhinweise beginnen an derselben Stelle
   const edge = (await box(".mail-head-title h1")).x;
   for (const sel of [".mail-group .t-meta", ".mail-row-names", ".mail-hints"]) expect(Math.abs((await box(sel)).x - edge)).toBeLessThanOrEqual(1);
@@ -907,7 +1062,10 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   // Übersicht der Tastenkürzel nennt den Abschnitt „Mail“
   await page.keyboard.press(`${MOD}+Shift+/`);
   const overview = page.getByRole("dialog").filter({ hasText: "Keyboard shortcuts" });
-  await expect(overview.getByText("Next or previous conversation")).toBeVisible();
+  // die gemeinsamen Listen-Tasten stehen unter „Lists“, nicht noch einmal unter „Mail“
+  await expect(overview.getByText("Next or previous conversation")).toHaveCount(0);
+  await expect(overview.getByText("Next or previous row").first()).toBeVisible();
+  await expect(overview.getByText("Reply, reply all, forward")).toBeVisible();
   await expect(overview.getByText("Move to Trash")).toBeVisible();
 });
 
@@ -1154,7 +1312,7 @@ test("Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; 
   await back(page);
 
   // Liste erschöpft: nach dem Archivieren der einzigen Unterhaltung steht wieder die Liste
-  await tab(page, "Flagged").click();
+  await openView(page, "Flagged");
   await expect(rows(page)).toHaveCount(1);
   await rows(page).first().click();
   await expect(position).toHaveText("1 of 1");
@@ -1190,19 +1348,19 @@ test("Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platz
   await expect(empty).toContainText("New mail shows up here by itself.");
   await expect(empty.locator("svg")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Compose" })).toBeVisible();
-  await expect(tab(page, "Inbox")).toHaveAttribute("aria-selected", "true");
+  await expect(sideRow(page, "mail-view-inbox")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("mail-hints")).toHaveCount(0);
   const e = (await empty.locator(".t-label").boundingBox())!, l = (await page.getByTestId("mail-list").boundingBox())!;
   expect(Math.abs(e.x + e.width / 2 - (l.x + l.width / 2))).toBeLessThanOrEqual(16);
   await page.getByTestId("mail-filter").getByText("Unread").click();
   await expect(empty).toContainText("Nothing unread");
   await page.getByTestId("mail-filter").getByText("All", { exact: true }).click();
-  await tab(page, "Drafts").click();
+  await openView(page, "Drafts");
   await expect(empty).toContainText("Nothing in Drafts");
 
   // Laden: Platzhalter in der Form der Zeilen, kein Spinner; die erste Zeile landet dort, wo der erste Platzhalter stand
   await control(page, ({ c }) => { c.delay = 900; }, null);
-  await tab(page, "Archive").click();
+  await openView(page, "Archive");
   const loading = page.getByTestId("mail-list-loading");
   await expect(loading).toBeVisible();
   const skeleton = page.getByTestId("mail-row-skeleton");
@@ -1257,10 +1415,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(row(page, "Contract draft v3").getByTestId("mail-row-actions")).toBeVisible();
     await page.keyboard.press("j");
     found.push(...(await new AxeBuilder({ page }).include("[data-testid=mail-screen]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.flatMap((v) => v.nodes.map((n) => `row tools: ${v.id} – ${n.target.join(" ")}`)));
-    await tab(page, "Trash").click();
+    await openView(page, "Trash");
     await expect(page.getByTestId("mail-list-empty")).toBeVisible();
     found.push(...await scan("empty list"));
-    await tab(page, "Inbox").click();
+    await openView(page, "Inbox");
     await page.getByRole("button", { name: "Compose" }).click();
     await expect(page.getByTestId("mail-compose-dialog")).toBeVisible();
     const compose = await new AxeBuilder({ page }).include("[data-testid=mail-compose-dialog]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -1302,10 +1460,10 @@ const SHOTS: readonly Shot[] = [
   { name: "local-server-off", sizes: [1280], fake: "none", run: async (page) => { await page.evaluate(() => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({ status: "off" })); await page.evaluate(() => { location.hash = "#home"; }); await page.evaluate(() => { location.hash = "#mail"; }); await expect(page.getByRole("heading", { name: "Turn on the local server" })).toBeVisible(); } },
   { name: "loading", sizes: [1280], fake: { accounts: 2, delay: 60_000 }, run: async (page) => { await expect(page.getByTestId("mail-loading")).toBeVisible(); } },
   { name: "list", sizes: [1280, 900, 1728], retina: true, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("j"); } },
-  { name: "one", sizes: [1280], fake: { accounts: 1 }, run: async (page) => { await tab(page, "Archive").click(); await expect(rows(page)).toHaveCount(1); } },
+  { name: "one", sizes: [1280], fake: { accounts: 1 }, run: async (page) => { await openView(page, "Archive"); await expect(rows(page)).toHaveCount(1); } },
   { name: "inbox-zero", sizes: [1280, 900], fake: { accounts: 1, inboxZero: true }, run: async (page) => { await expect(page.getByTestId("mail-list-empty")).toContainText("You're all caught up"); } },
   { name: "no-results", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.getByRole("searchbox", { name: "Search mail" }).fill("no such mail anywhere"); await expect(page.getByTestId("mail-list-empty")).toContainText("No matches"); } },
-  { name: "list-loading", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.delay = 60_000; }, null); await tab(page, "Sent").click(); await expect(page.getByTestId("mail-list-loading")).toBeVisible(); } },
+  { name: "list-loading", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.delay = 60_000; }, null); await openView(page, "Sent"); await expect(page.getByTestId("mail-list-loading")).toBeVisible(); } },
   { name: "hover", sizes: [1280, 900], keepPointer: true, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await row(page, "Offsite planning").hover(); await expect(row(page, "Offsite planning").getByTestId("mail-row-actions")).toBeVisible(); } },
   { name: "thread", sizes: [1280, 900, 1728], retina: true, run: async (page) => { await row(page, "Offsite planning").click(); await expect(page.getByTestId("mail-message")).toHaveCount(6); await page.getByRole("button", { name: "Show quoted text" }).click(); } },
   { name: "attachments", sizes: [1280], run: async (page) => { await row(page, "Quarterly numbers").click(); await expect(page.getByTestId("mail-text")).toBeVisible(); } },
@@ -1322,7 +1480,7 @@ const SHOTS: readonly Shot[] = [
   { name: "compose-signature-plain", sizes: [1280, 900], fake: { accounts: 2, signature: "plain" }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByLabel("To").fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.getByTestId("mail-composer-signature-text")).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
   { name: "compose-signature-html", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByLabel("To").fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
   { name: "compose-signature-reply", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await reply(page); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
-  { name: "error", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.threads = { message: "The Based server could not be reached.", status: 0 }; }, null); await tab(page, "Sent").click(); await expect(page.getByTestId("mail-list-error")).toBeVisible(); } },
+  { name: "error", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.threads = { message: "The Based server could not be reached.", status: 0 }; }, null); await openView(page, "Sent"); await expect(page.getByTestId("mail-list-error")).toBeVisible(); } },
   { name: "offline", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.wait = { message: "The Based server could not be reached.", status: 0 }; c.receive("wake"); }, null); await expect(page.getByTestId("mail-offline")).toBeVisible({ timeout: 15_000 }); } },
   { name: "undo", sizes: [1280], run: async (page) => { await row(page, "Contract draft").click(); await page.getByTestId("mail-archive").click(); await expect(page.getByTestId("mail-toast")).toContainText("Archived"); } },
 ];

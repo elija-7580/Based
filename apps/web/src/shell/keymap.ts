@@ -170,6 +170,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
   { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
   { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "area", area: "Home", group: "Home" },
+  { id: "approval.allow", label: "Allow the oldest request on screen (Shift: always)", keys: "A / Shift+A", scope: "global", group: G, ai: true },
+  { id: "approval.deny", label: "Deny the oldest request on screen", keys: "D", scope: "global", group: G, ai: true },
   { id: "home.ask", label: "Tell Based what to do (Esc: back to the list)", keys: "I", scope: "area", area: "Home", group: "Home" },
 
   // MARK: einfache Tabelle im Text
@@ -178,10 +180,9 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "table.down", label: "Cell below", keys: "Enter", scope: "table", group: "Simple table", hud: true },
   { id: "table.leave", label: "Select the table", keys: "Escape", scope: "table", group: "Simple table", hud: true },
 
-  // MARK: Mail (apps/web/src/mail/MailScreen.tsx)
-  { id: "mail.move", label: "Next or previous conversation", keys: "J / K", scope: "area", area: "Mail", group: "Mail", hud: true },
-  { id: "mail.open", label: "Open the conversation", keys: "Enter / O", scope: "area", area: "Mail", group: "Mail", hud: true },
-  { id: "mail.archive", label: "Archive", keys: "E", scope: "area", area: "Mail", group: "Mail", hud: true },
+  // MARK: Bereich Mail (apps/web/src/mail/MailScreen.tsx) – j/k, Pfeile, Enter, e (archivieren) und Esc stehen unter „Lists“.
+  // In Mail heißen c und / „neue Nachricht“ und „Mail durchsuchen“ (statt Create und Suche der Hülle).
+  { id: "mail.openKey", label: "Open the conversation", keys: "O", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "area", area: "Mail", group: "Mail", hud: true },
   { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "area", area: "Mail", group: "Mail", hud: true },
   { id: "mail.flag", label: "Flag", keys: "L", scope: "area", area: "Mail", group: "Mail" },
@@ -190,7 +191,6 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.search", label: "Search mail", keys: "/", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
-  { id: "mail.back", label: "Back to the list", keys: "Escape", scope: "area", area: "Mail", group: "Mail" },
 
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },

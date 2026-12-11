@@ -152,6 +152,14 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await finished.click();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("agent-result")).toContainText("Compared three sync engines.");
+  // Lauf als Zeitachse (Multica-Abgleich): Bahnen Modell und Werkzeuge, Schritte mit Uhrzeit und Dauer
+  const lanes = page.getByTestId("run-lanes");
+  await expect(lanes.getByTestId("run-lanes-chart")).toBeVisible();
+  await expect(lanes.locator('.run-lane-bar[data-lane="tool"]')).toHaveCount(1);
+  await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toContainText("create page");
+  await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toContainText("Sync engines compared");
+  await expect(lanes.getByTestId("run-steps").locator(".run-step").last()).toContainText("Wrote");
+  if (process.env.BASED_SCREENSHOTS === "1") await lanes.screenshot({ path: "../../docs/design/screens/web-run-lanes-light.png" });
   await page.goBack();
   await finished.click();
   await page.keyboard.press("e");

@@ -20,6 +20,7 @@ import type { CallListItem } from "../worker/calls.js";
 import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch, TimelineEvent } from "../worker/customers.js";
 import { normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
 import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
+import { CustomersSidebar } from "./CustomersSidebar.js";
 import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
 import { NetworkView } from "./Network.js";
 import "./customers.css";
@@ -216,6 +217,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
 
   return (
     <div className="content" data-testid="customer-screen" data-loaded="" data-kind={detail.kind}>
+      <CustomersSidebar data={data} list={company ? "companies" : "people"} onNavigate={onNavigate} />
       <div className="column">
         <div className="cust-top">{back}</div>
         <header className="cust-record-head">

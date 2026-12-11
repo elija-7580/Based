@@ -885,3 +885,80 @@ test("Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K mo
     expect(box.x + box.width, id).toBeLessThanOrEqual(1280);
   }
 });
+
+// Board: der Name einer Spalte ist nie gekürzt, solange Platz ist („Not started“ stand als „Not sta…“ da, weil die
+// unsichtbaren Knöpfe „Hide“ und „New“ Platz belegten). Darunter stehen die Tasten des Bereichs.
+test("Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("tab", { name: /Board/ }).first().click();
+  const heads = tracker.locator(".dbui-board-head > :first-child");
+  await expect(heads.first()).toBeVisible();
+  const cut = await heads.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(cut).toEqual([]);
+  await expect(page.getByTestId("tasks-keys")).toContainText("new task");
+  // Tasks zählt Tasks, nicht Seiten; fünf Spalten passen nicht: der Rand blendet aus, sobald es seitlich weitergeht
+  await expect(tracker.locator(".dbui-rowcount")).toHaveText(/^\d+ tasks?$/);
+  const board = tracker.locator(".dbui-board");
+  if (await board.evaluate((e) => e.scrollWidth > e.clientWidth + 1)) await expect(board).toHaveAttribute("data-more-right", "");
+});
+
+test("Notifications: Einstellungen als benannter Knopf statt Sinnbild", async ({ page }) => {
+  await page.goto("/#notifications");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByRole("button", { name: "Notification settings" })).toHaveText("Settings");
+});
+
+// Datenbank als ganze Seite: Filter, Sortierung, Suche und Anzahl sind immer voll sichtbar (vorher 45 %), die Anzahl
+// nennt ihre Einheit, und die Tasten der Tabelle stehen sichtbar im Fenster.
+test("Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", title: "Projects" }));
+  await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+  const db = page.locator(".shell-database.full");
+  await expect(db.getByLabel("Pages in view")).toHaveText("3");
+  await expect(db.locator(".dbui-rowcount")).toHaveText("3 pages");
+  await page.mouse.move(5, 5);
+  for (const name of ["Filter", "Sort", "Search"]) {
+    expect(await db.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).opacity), name).toBe("1");
+  }
+  const keys = page.getByTestId("database-keys");
+  await expect(keys).toBeInViewport({ ratio: 1 });
+  // ganz in der Fläche, nicht halb unter ihrem Rand (11.12.2026, 1280 × 820)
+  const panel = (await page.locator("main.main").boundingBox())!;
+  expect((await keys.boundingBox())!.y + (await keys.boundingBox())!.height).toBeLessThanOrEqual(panel.y + panel.height);
+  await expect(keys).toContainText("row menu");
+});
+
+// 11.12.2026 (tastaturbasiert): In Dialogen mit mehrzeiligem Feld ist ↩ eine neue Zeile; ⌘↩ schickt ab und steht am Knopf.
+test("Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#team");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("button", { name: "Assign task" }).first().click();
+  const dialog = page.getByTestId("team-assign-dialog");
+  await expect(dialog.getByRole("button", { name: /Assign task/ })).toContainText(/⌘|Ctrl/);
+  await page.keyboard.type("Fasse die Woche zusammen");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Fasse die Woche zusammen").first()).toBeVisible();
+});
+
+// 11.12.2026: Der Composer auf Home bekam seine Regeln erst mit dem Chat (chat.css lädt nach): schmales Feld mit Ziehgriff.
+test("Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const field = page.locator("main .composer-input").first();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveCSS("resize", "none");
+  const own = (await field.boundingBox())!.width;
+  const box = (await page.locator("main .composer-field").first().boundingBox())!.width;
+  expect(own).toBeGreaterThan(box * 0.8);
+});

@@ -89,9 +89,9 @@
 .dbui-chip.primary { background: var(--surface-raised); color: var(--ink); font-weight: var(--type-meta-weight); }
 .dbui-chip.primary:hover { background: var(--selected); }
 .dbui-rowcount { padding: 0 var(--space-2); }
-/* Ganze Seite: Werkzeuge treten zurück (wie inline), „New“ und gesetzte Filter bleiben voll; beim Überfahren oder mit Fokus alles voll. */
-.dbui-root:not(.inline) .dbui-actions > :is(.dbui-chip.ghost, .dbui-icon-btn, .dbui-rowcount) { opacity: 0.45; transition: opacity var(--duration-fast) var(--ease-out); }
-.dbui-root:not(.inline) .dbui-head:is(:hover, :focus-within) .dbui-actions > :is(.dbui-chip.ghost, .dbui-icon-btn, .dbui-rowcount) { opacity: 1; }
+/* 11. 12. 2026 (Elija: „verpackt, nicht funktional“): auf der ganzen Seite sind Filter, Sortierung, Suche und Anzahl
+   immer voll sichtbar – vorher traten sie auf 45 % zurück und waren erst beim Überfahren zu erkennen. */
+.dbui-rowcount { color: var(--muted); white-space: nowrap; }
 .dbui-search { width: calc(var(--space-8) * 3); min-height: var(--space-6); }
 .dbui-icon-btn {
   width: var(--space-6); height: var(--space-6); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--muted);
@@ -230,6 +230,10 @@
 
 /* Board: Spalten als Flächen */
 .dbui-board { flex: 1; min-height: 0; display: flex; gap: var(--space-3); padding: var(--space-3) var(--dbui-inset) var(--space-5); overflow-x: auto; align-items: flex-start; }
+/* Seitlich mehr Spalten: die Kante blendet über `space-7` aus (nur Deckkraft, keine Farbe). */
+.dbui-board[data-more-right] { mask-image: linear-gradient(to right, black calc(100% - var(--space-7)), transparent); }
+.dbui-board[data-more-left] { mask-image: linear-gradient(to left, black calc(100% - var(--space-7)), transparent); }
+.dbui-board[data-more-left][data-more-right] { mask-image: linear-gradient(to right, transparent, black var(--space-7), black calc(100% - var(--space-7)), transparent); }
 .dbui-board-col {
   /* 22. 11. 2026 (wie basednotes.app): die Spalten teilen sich die Breite – um die Grundbreite herum, nie schmaler als eine lesbare Karte, höchstens doppelt so breit. */
   --dbui-board-col: calc(var(--space-8) * 5 - var(--space-2));
@@ -239,13 +243,22 @@
 .dbui-board-col.drop { box-shadow: inset 0 0 0 2px var(--control-border); }
 .dbui-board-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }
 /* Zähler rechts wie auf der Website; „Hide“ und „+“ nehmen ihren Platz schon ein und blenden erst beim Überfahren oder mit Fokus ein. */
-.dbui-board-head .dbui-icon-btn:first-of-type { margin-left: auto; }
+/* 11. 12. 2026: „Hide“ und „New“ liegen rechts über dem Kopf statt daneben – solange sie unsichtbar sind, nehmen sie
+   dem Namen der Spalte keinen Platz weg („Not started“ stand als „Not sta…“ da). Sichtbar decken sie nur das Ende ab. */
+.dbui-board-head { position: relative; }
+.dbui-board-head .dbui-icon-btn { position: absolute; top: 50%; translate: 0 -50%; right: var(--space-1); background: var(--surface-raised); }
+.dbui-board-head .dbui-icon-btn:nth-last-of-type(2) { right: calc(var(--space-1) + var(--space-6)); }
+.dbui-board-head .dbui-icon-btn:hover { background: var(--selected); }
 .dbui-board-head .dbui-icon-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .dbui-board-col:hover .dbui-board-head .dbui-icon-btn, .dbui-board-head .dbui-icon-btn:focus-visible { opacity: 1; }
 @media (hover: none) { .dbui-board-head .dbui-icon-btn { opacity: 1; } }
 /* Lange Gruppennamen (Relationen, Text) bleiben einzeilig in ihrer Spalte statt in die Nachbarspalte zu laufen. */
 .dbui-board-head > .dbui-group-title, .dbui-board-head > :first-child { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dbui-board-head > .dbui-count, .dbui-board-head > .dbui-icon-btn { flex: none; }
+/* 11. 12. 2026: „Not started“ und „In progress“ standen in der Grundbreite gekürzt da, weil die beiden (bis zum Überfahren
+   unsichtbaren) Knöpfe 32 px und ihre Lücke belegten. Hier sind sie 24 px (Größe sm) und stehen ohne Lücke nebeneinander. */
+.dbui-board-head > .dbui-icon-btn { width: var(--space-5); height: var(--space-5); }
+.dbui-board-head > .dbui-icon-btn + .dbui-icon-btn { margin-left: calc(-1 * var(--space-2)); }
 .dbui-board-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .dbui-board-inner { position: relative; width: 100%; }
 .dbui-card-slot { position: absolute; top: 0; left: 0; width: 100%; }
@@ -581,6 +594,13 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-tl-bar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dbui-tl-bar.narrow { padding: 0; }
 .dbui-tl-bar.narrow .dbui-tl-bar-title { position: absolute; left: calc(100% + var(--space-2)); overflow: visible; color: var(--ink-2); }
+/* Punkt unter dem Balkenende: von hier zieht man eine Abhängigkeit auf einen anderen Balken (Fläche 14 px, Punkt 10 px). */
+.dbui-tl-connect { position: absolute; right: 0; top: calc(100% - var(--space-1)); width: calc(var(--space-3) + var(--space-half)); height: calc(var(--space-3) + var(--space-half)); cursor: crosshair; touch-action: none; opacity: 0; z-index: 2; }
+.dbui-tl-connect::after { content: ""; position: absolute; inset: var(--space-half); border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 var(--space-half) var(--bg); }
+.dbui-tl-bar:hover .dbui-tl-connect, .dbui-tl-bar:focus-visible .dbui-tl-connect, .dbui-tl-connect:hover { opacity: 1; }
+.dbui-tl-bar.link-target { box-shadow: 0 0 0 var(--space-half) var(--focus-ring); }
+.dbui-tl-link.pending { opacity: 1; }
+.dbui-tl-link.pending path { stroke-dasharray: 4 3; }
 .dbui-tl-handle { position: absolute; top: 0; bottom: 0; width: var(--space-2); cursor: ew-resize; touch-action: none; border-radius: var(--radius-sm); }
 .dbui-tl-handle.start { left: 0; }
 .dbui-tl-handle.end { right: 0; }
