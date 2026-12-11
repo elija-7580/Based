@@ -148,9 +148,22 @@ export const TOOL_ALIASES: Readonly<Record<string, ReadonlySet<string>>> = {
   bash: SHELL_TOOLS,
 };
 
+/**
+ * Mail (11.12.2026): Werkzeuge, die im Namen des Menschen nach außen handeln und sich nicht zurücknehmen lassen.
+ * Sie fragen in jedem Modus, auch gegen eine allow-Regel (anders als `alwaysAsks`, das eine allow-Regel aufhebt).
+ * Der Name kommt bloß (`mail_send`, engine.ts), als `based.mail_send` (Regeln) oder `mcp__based__mail_send` an.
+ */
+const MUST_ASK: ReadonlyMap<string, string> = new Map([["mail_send", "sends an email"]]);
+
+/** Grund, warum dieses Werkzeug nie ohne Rückfrage läuft – sonst `undefined`. */
+export function mustAsk(tool: string): string | undefined {
+  return MUST_ASK.get(tool.toLowerCase().replace(/^(?:based\.|mcp__based__)/, ""));
+}
+
 /** Art eines Aufrufs: angegeben, sonst aus dem Werkzeugnamen (Shell, Web, MCP = extern) und ob er etwas ändert. */
 export function toolCategoryOf(call: PermissionCall, write = true): ToolCategory {
   if (call.category) return call.category;
+  if (mustAsk(call.tool)) return "external";
   const t = call.tool.toLowerCase();
   if (SHELL_TOOLS.has(t)) return "shell";
   if (WEB_TOOLS.has(t)) return "web";
@@ -170,6 +183,8 @@ const SENDS = ["send", "post", "publish", "email", "mail", "message", "tweet", "
 export function alwaysAsks(call: PermissionCall, write = true): string | undefined {
   const t = call.tool.toLowerCase();
   const cat = toolCategoryOf(call, write);
+  const must = mustAsk(call.tool);
+  if (must) return must;
   if (t.endsWith("resolve_inbox")) return "answers an inbox item";
   if (FOREVER.some((w) => t.includes(w))) return "deletes for good";
   if (cat === "external" && SENDS.some((w) => t.includes(w))) return "sends something out";
@@ -223,6 +238,9 @@ export class Permissions {
       const same = hits.filter((h) => h.effect === e);
       if (same.length === 0) continue;
       const r = same.reduce((a, b) => (specificity(b) > specificity(a) ? b : a));
+      // Eine allow-Regel hebt die Rückfrage vor dem Senden einer Mail nicht auf.
+      const must = e === "allow" ? mustAsk(call.tool) : undefined;
+      if (must) return { effect: "ask", reason: `always asks (${must})` };
       return { effect: e, reason: `rule “${ruleText(r)}”` };
     }
     return undefined;
@@ -232,6 +250,8 @@ export class Permissions {
   decide(call: PermissionCall, write: boolean): PermissionVerdict {
     const r = this.ruleVerdict(call);
     if (r) return r;
+    const must = mustAsk(call.tool);
+    if (must && this.mode !== "plan") return { effect: "ask", reason: `always asks (${must})` };
     if (!write) return { effect: "allow", reason: `${this.mode} mode` };
     if (this.mode === "free") {
       const why = alwaysAsks(call, write);

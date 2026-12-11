@@ -15,6 +15,7 @@ import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory } from "@based/brain";
 import { registerCalendarRoutes } from "./calendar-routes.js";
+import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import type { ServerProviderStatus } from "./agent-engine.js";
 import { TerminalSockets } from "./terminal-ws.js";
@@ -84,6 +85,11 @@ export interface AppOptions extends SyncServiceOptions {
    * Embedder. Ohne Angaben gibt es die Routen, aber kein Modell (recall nutzt Wörter und Nachbarn).
    */
   brain?: Pick<BrainIndexOptions, "modelsDir" | "indexFile" | "embedder" | "runtime" | "fetch" | "threads" | "pauseMs"> | undefined;
+  /**
+   * Mail (docs/mail.md): IMAP/SMTP im Server, Zwischenspeicher `<db>.mail.sqlite`. Tests geben einen Transport (Attrappe)
+   * und kürzere Takte; `false` = keine /mail/v1-Routen, der Dienst verbindet nie.
+   */
+  mail?: MailAppOptions | false | undefined;
 }
 
 export interface App {
@@ -94,6 +100,8 @@ export interface App {
   pages: Pages;
   /** BSD-541: Vektor-Index für `recall` (läuft nur mit geladenem Modell). */
   brain: BrainIndex;
+  /** Mail: Konten, Abgleich, `mail.received` (docs/mail.md); erfüllt `MailApi`. */
+  mail: MailService;
   /** Freigaben, Links, Veröffentlichen (docs/sharing.md). */
   share: ShareService;
   /** BSD-243: fällige Zeitpläne → Run-Records, auch ohne offene App. */
@@ -136,6 +144,8 @@ export function createApp(opts: AppOptions): App {
   if (opts.requestPlace) pages.requestPlace = opts.requestPlace;
   const share = new ShareService(sync.store, sync.persistence, opts.nowMillis);
   share.onScopeChange = () => sync.wake();
+  // Mail (docs/mail.md): vor dem Scheduler, damit Läufe auf dem Server die Mail-Werkzeuge bekommen.
+  const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
   const scheduler = new Scheduler(sync.store, { log, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
@@ -302,6 +312,15 @@ export function createApp(opts: AppOptions): App {
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
+  // MARK: Mail (docs/mail.md)
+  if (opts.mail !== false) {
+    registerMailRoutes(router, mail);
+    // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
+    mail.onEvent((e) => {
+      try { scheduler.mailReceived({ messageId: e.messageId, subject: e.subject, from: { address: e.from.address, ...(e.from.name ? { name: e.from.name } : {}) }, account: e.account, snippet: e.snippet }); } catch (err) { log.warning("mail: routine trigger failed", { error: err instanceof Error ? err.name : "unknown" }); }
+    });
+    mail.start();
+  }
   void brain.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
@@ -434,6 +453,7 @@ export function createApp(opts: AppOptions): App {
     collectAssets,
     pages,
     brain,
+    mail,
     share,
     scheduler,
     collab,
@@ -475,6 +495,7 @@ export function createApp(opts: AppOptions): App {
       unobserveRequests();
       if (requestTimer) clearTimeout(requestTimer);
       brain.close();
+      await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
       pages.dispose();
       await collab.close();
       await new Promise<void>((resolve) => {

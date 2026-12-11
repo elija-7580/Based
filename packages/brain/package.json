@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./home": "./src/home/index.ts",
     "./calendar": "./src/calendar/index.ts",
+    "./mail": "./src/mail/index.ts",
     "./inbox": "./src/inbox/notifications.ts",
     "./mcp": "./src/mcp/index.ts",
     "./acp-node": "./src/acp/stdio.ts",

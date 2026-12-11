@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Mail: die schmale Schnittstelle zwischen dem Dienst (Abgleich, Zwischenspeicher, Ereignisse) und dem Netz. Die
+// echte Umsetzung spricht IMAP und SMTP (`imap-transport.ts`: imapflow, nodemailer); Tests nehmen eine Attrappe.
+// Nichts hier kennt SQLite oder HTTP.
+import type { MailServerSettings } from "@based/brain/mail";
+
+/** Zugangsdaten eines Kontos im Klartext – nur im Speicher, nie im Protokoll. */
+export interface MailCredentials {
+  user: string;
+  password: string;
+  imap: MailServerSettings;
+  smtp: MailServerSettings;
+}
+
+/** Warum eine Verbindung scheiterte; der Dienst macht daraus eine Meldung für den Menschen. */
+export type MailFailure = "auth" | "host" | "refused" | "tls" | "timeout" | "network" | "rejected" | "other";
+
+export class MailTransportError extends Error {
+  constructor(readonly kind: MailFailure, readonly side: "imap" | "smtp", message = `${side} ${kind}`) {
+    super(message);
+    this.name = "MailTransportError";
+  }
+}
+
+export interface RemoteFolder {
+  /** IMAP-Pfad. */
+  path: string;
+  /** Letzter Abschnitt des Pfads. */
+  name: string;
+  /** Special-Use des Servers (`\Sent`, `\Trash`, `\All` …), wenn er eines nennt. */
+  specialUse?: string | undefined;
+  /** LIST-Flags (`\Noselect` …). */
+  flags: string[];
+}
+
+export interface RemoteFolderStatus {
+  /** Ändert sie sich, gelten alle bekannten UIDs des Ordners nicht mehr. */
+  uidValidity: string;
+  uidNext: number;
+  total: number;
+  unread: number;
+}
+
+export interface RemoteAddress { name?: string | undefined; address: string }
+
+/** Kopf einer Nachricht, wie der Abgleich ihn braucht (ohne Inhalt). */
+export interface RemoteEnvelope {
+  uid: number;
+  flags: string[];
+  /** Datum der Mail (ms); fehlt es, das Eingangsdatum des Servers. */
+  date: number;
+  subject: string;
+  from?: RemoteAddress | undefined;
+  to: RemoteAddress[];
+  cc: RemoteAddress[];
+  /** Message-ID mit spitzen Klammern. */
+  messageId?: string | undefined;
+  inReplyTo?: string | undefined;
+  /** References, ältester zuerst. */
+  references: string[];
+  /** Unterhaltung laut Server (Gmail `X-GM-THRID`). */
+  serverThreadId?: string | undefined;
+  hasAttachments: boolean;
+  /** Anfang des Texts für die Vorschauzeile (roh; `html`: muss erst zu Text werden). */
+  preview?: { text: string; html: boolean } | undefined;
+}
+
+/** Eine angemeldete IMAP-Sitzung. Aufrufe laufen nacheinander (der Dienst reiht sie ein). */
+export interface MailSession {
+  listFolders(): Promise<RemoteFolder[]>;
+  status(path: string): Promise<RemoteFolderStatus>;
+  /** `newest`: die neuesten n; `fromUid`: alle ab dieser UID (einschließlich). Aufsteigend nach UID. */
+  fetchEnvelopes(path: string, range: { newest: number } | { fromUid: number }): Promise<RemoteEnvelope[]>;
+  /** UIDs und Flags ab `fromUid` – zum Abgleich von Gelesen/Markiert und Gelöschtem. */
+  fetchFlags(path: string, fromUid: number): Promise<{ uid: number; flags: string[] }[]>;
+  /** Ganze Nachricht (RFC 822); `undefined`, wenn es sie nicht mehr gibt. */
+  fetchSource(path: string, uid: number): Promise<Buffer | undefined>;
+  setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }): Promise<void>;
+  /** Verschieben; gibt alte UID → neue UID zurück, wenn der Server sie nennt (UIDPLUS). */
+  move(path: string, uids: readonly number[], destination: string): Promise<Map<number, number> | undefined>;
+  append(path: string, raw: Buffer, flags: readonly string[]): Promise<{ uid?: number | undefined }>;
+  createFolder(path: string): Promise<void>;
+  /**
+   * Auf Änderungen im Ordner warten (IDLE). `onChange` heißt nur „schau nach“. Gibt eine Funktion zum Beenden zurück.
+   * Kann der Server kein IDLE, tut das hier nichts – der Dienst fragt ohnehin regelmäßig nach.
+   */
+  watch(path: string, onChange: () => void): Promise<() => void>;
+  /** Die Verbindung ist weg (nicht von uns geschlossen). */
+  onClose(listener: () => void): void;
+  close(): Promise<void>;
+}
+
+export interface OutgoingMail {
+  /** Absender für den Umschlag (nur die Adresse). */
+  from: string;
+  /** Alle Empfänger (To, Cc, Bcc) für den Umschlag. */
+  to: string[];
+  /** Fertige Nachricht (RFC 822) ohne Bcc-Zeile. */
+  raw: Buffer;
+}
+
+export interface MailTransport {
+  /** IMAP anmelden. Wirft `MailTransportError`. */
+  connect(creds: MailCredentials): Promise<MailSession>;
+  /** SMTP-Anmeldung prüfen, nichts senden. */
+  verifySmtp(creds: MailCredentials): Promise<void>;
+  sendMail(creds: MailCredentials, mail: OutgoingMail): Promise<void>;
+}

@@ -161,7 +161,8 @@ export class Router {
       return {
         status: 204,
         headers: {
-          "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+          // PATCH: /mail/v1/accounts/:id (docs/mail.md)
+          "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
           "Access-Control-Allow-Headers": "Authorization, Content-Type, Content-Encoding, Range, Mcp-Session-Id, Mcp-Protocol-Version, X-Based-Protocol",
         },
       };

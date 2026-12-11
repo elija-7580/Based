@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Mail (Elija 11.12.2026: ein Mail-Bereich, Agenten und Routinen sortieren und fassen zusammen). Hier steht nur die
+// gemeinsame Form: Konten, Ordner, Unterhaltungen, Nachrichten, das Ereignis „neue Mail“ und die Schnittstelle
+// `MailApi`, über die App, Werkzeuge und Server dasselbe sprechen. IMAP und SMTP laufen im Based-Server
+// (apps/server/src/mail, Routen /mail/v1/…); Konten und Mails liegen dort in `<db>.mail.sqlite`, nie im Workspace
+// und nie im Sync.
+
+/** `reconnect`: Anmeldung abgelehnt oder Server auf Dauer nicht erreichbar – der Mensch muss etwas tun. */
+export type MailAccountState = "connecting" | "connected" | "paused" | "reconnect";
+
+export interface MailServerSettings {
+  host: string;
+  port: number;
+  /** true: TLS von Anfang an (993, 465); false: STARTTLS (143, 587). Unverschlüsselt gibt es nicht. */
+  secure: boolean;
+}
+
+/** Was der Mensch eingibt. Das Passwort (bei Gmail und iCloud ein App-Passwort) geht nur an den eigenen Server. */
+export interface MailAccountInput {
+  /** Anzeigename des Kontos („Work“); Standard: die Adresse. */
+  name?: string | undefined;
+  /** Name des Absenders in gesendeten Mails. */
+  senderName?: string | undefined;
+  email: string;
+  /** Anmeldename; Standard: die Adresse. */
+  user?: string | undefined;
+  password: string;
+  imap: MailServerSettings;
+  smtp: MailServerSettings;
+}
+
+export interface MailAccount {
+  id: string;
+  name: string;
+  senderName?: string | undefined;
+  email: string;
+  user: string;
+  imap: MailServerSettings;
+  smtp: MailServerSettings;
+  state: MailAccountState;
+  /** Kurzer Grund in Menschensprache („The password was rejected.“). */
+  stateText?: string | undefined;
+  /** Zuletzt vollständig abgeglichen (ms). */
+  syncedAt?: number | undefined;
+  /** Ungelesene im Posteingang. */
+  unread: number;
+}
+
+export type MailAccountPatch = Partial<Omit<MailAccountInput, "email">> & { paused?: boolean | undefined };
+
+export interface MailAddress { name?: string | undefined; address: string }
+
+export type MailFolderRole = "inbox" | "sent" | "drafts" | "archive" | "trash" | "junk" | "other";
+/** Rollen, die als Ziel und Filter gelten (statt eines Ordnerpfads). */
+export const MAIL_ROLES: readonly MailFolderRole[] = ["inbox", "sent", "drafts", "archive", "trash", "junk"];
+
+export interface MailFolder {
+  accountId: string;
+  /** IMAP-Pfad („INBOX“, „[Gmail]/Sent Mail“). */
+  path: string;
+  /** Anzeigename (letzter Abschnitt; Rollen heißen einheitlich „Inbox“, „Sent“ …). */
+  name: string;
+  role: MailFolderRole;
+  unread: number;
+  total: number;
+}
+
+/** Kennungen sind Text ohne Bedeutung für den Aufrufer. Nach einem Verschieben bekommt eine Nachricht eine neue. */
+export interface MailMessageSummary {
+  id: string;
+  accountId: string;
+  /** IMAP-Pfad des Ordners. */
+  folder: string;
+  threadId: string;
+  from: MailAddress;
+  to: MailAddress[];
+  cc: MailAddress[];
+  subject: string;
+  /** Anfang des Texts ohne Zitate, höchstens 200 Zeichen. */
+  snippet: string;
+  /** Datum der Mail (ms). */
+  date: number;
+  unread: boolean;
+  flagged: boolean;
+  answered: boolean;
+  hasAttachments: boolean;
+}
+
+export interface MailAttachment {
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  /** Im HTML eingebettet (cid:), nicht als Anhang zeigen. */
+  inline: boolean;
+}
+
+export interface MailMessage extends MailMessageSummary {
+  bcc: MailAddress[];
+  replyTo: MailAddress[];
+  /** Immer vorhanden (aus dem HTML abgeleitet, wenn die Mail keinen Textteil hat). */
+  text: string;
+  /**
+   * HTML der Mail, vom Server bereinigt (keine Skripte, Formulare, Ereignis-Attribute; `cid:`-Bilder als data:).
+   * Die App zeigt es trotzdem nur in einem iframe mit `sandbox` und ohne Netz (CSP), bis der Mensch Bilder erlaubt.
+   */
+  html?: string | undefined;
+  /** Die Mail lädt Bilder aus dem Netz (Tracking möglich). */
+  remoteImages: boolean;
+  attachments: MailAttachment[];
+}
+
+export interface MailThreadSummary {
+  id: string;
+  accountId: string;
+  subject: string;
+  /** Absender der Nachrichten, ältester zuerst, ohne Doppelte. */
+  participants: MailAddress[];
+  /** Aus der neuesten Nachricht. */
+  snippet: string;
+  date: number;
+  count: number;
+  unread: boolean;
+  flagged: boolean;
+  hasAttachments: boolean;
+  /** Nachrichten der Unterhaltung im abgefragten Ordner, älteste zuerst. */
+  messageIds: string[];
+}
+
+export interface MailThread extends MailThreadSummary { messages: MailMessage[] }
+
+export interface MailThreadQuery {
+  /** Ohne: alle Konten. */
+  accountId?: string | undefined;
+  /** Rolle oder IMAP-Pfad (dann mit `accountId`). Standard „inbox“. */
+  folder?: string | undefined;
+  /** Suche in Absender, Betreff und Text. */
+  q?: string | undefined;
+  unread?: boolean | undefined;
+  flagged?: boolean | undefined;
+  /** Nur Unterhaltungen, deren neueste Nachricht älter ist (ms) – zum Weiterblättern. */
+  before?: number | undefined;
+  /** 1…100, Standard 50. */
+  limit?: number | undefined;
+}
+
+export interface MailSendInput {
+  accountId: string;
+  to: MailAddress[];
+  cc?: MailAddress[] | undefined;
+  bcc?: MailAddress[] | undefined;
+  subject: string;
+  text: string;
+  /** Antwort auf diese Nachricht (Kennung): der Server setzt In-Reply-To und References und markiert sie als beantwortet. */
+  replyTo?: string | undefined;
+}
+
+/** Das Ereignis für Routinen und Agenten. Nie für Mails vom ersten Abgleich, nie für selbst gesendete. */
+export interface MailReceivedEvent {
+  type: "mail.received";
+  accountId: string;
+  /** Adresse des Kontos. */
+  account: string;
+  messageId: string;
+  threadId: string;
+  folder: string;
+  from: MailAddress;
+  to: string[];
+  subject: string;
+  snippet: string;
+  receivedAt: number;
+  unread: boolean;
+  hasAttachments: boolean;
+}
+export type MailEvent = MailReceivedEvent;
+
+/** Antwort des Long-Polls: `seq` steigt bei jeder Änderung (Konten, Ordner, Nachrichten); `events` seit `after`. */
+export interface MailChanges { seq: number; events: MailEvent[] }
+
+/** Fehler der Schnittstelle mit einer Meldung, die man dem Menschen zeigen kann. */
+export class MailError extends Error {
+  constructor(message: string, readonly status = 500, readonly field?: "email" | "user" | "password" | "imap" | "smtp" | undefined) {
+    super(message);
+    this.name = "MailError";
+  }
+}
+
+/**
+ * Eine Schnittstelle für alle: der Server erfüllt sie direkt (`MailService`), die App über HTTP (`httpMailApi`),
+ * Tests mit einer Attrappe. Alle Fehler sind `MailError`.
+ *
+ * Routen (alle nur für den Besitzer, JSON; Fehler `{error, field?}`):
+ *   GET    /mail/v1/accounts                         → {accounts}
+ *   POST   /mail/v1/accounts            MailAccountInput → 201 {account}   (prüft IMAP- und SMTP-Anmeldung; 422 bei Ablehnung)
+ *   POST   /mail/v1/accounts/test       MailAccountInput → {ok: true}       (nur prüfen, nichts speichern)
+ *   PATCH  /mail/v1/accounts/:id        MailAccountPatch → {account}
+ *   DELETE /mail/v1/accounts/:id                     → {ok: true}           (Konto und alle zwischengespeicherten Mails)
+ *   POST   /mail/v1/accounts/:id/sync                → {ok: true}
+ *   GET    /mail/v1/folders?account=                 → {folders}
+ *   GET    /mail/v1/threads?account=&folder=&q=&unread=1&flagged=1&before=&limit= → {threads, more}
+ *   GET    /mail/v1/threads/:id                      → {thread}             (mit Nachrichten und Inhalt)
+ *   GET    /mail/v1/messages/:id                     → {message}
+ *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
+ *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?} → {ok: true}
+ *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
+ *   POST   /mail/v1/send                MailSendInput → {ok: true}
+ *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
+ *   GET    /mail/v1/wait?after=&timeout= → MailChanges                       (Long-Poll, 1…55 s, Standard 25)
+ */
+export interface MailApi {
+  accounts(): Promise<MailAccount[]>;
+  addAccount(input: MailAccountInput): Promise<MailAccount>;
+  testAccount(input: MailAccountInput): Promise<void>;
+  updateAccount(id: string, patch: MailAccountPatch): Promise<MailAccount>;
+  removeAccount(id: string): Promise<void>;
+  syncAccount(id: string): Promise<void>;
+  folders(accountId?: string): Promise<MailFolder[]>;
+  threads(query?: MailThreadQuery): Promise<{ threads: MailThreadSummary[]; more: boolean }>;
+  thread(id: string): Promise<MailThread>;
+  message(id: string): Promise<MailMessage>;
+  setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined }): Promise<void>;
+  /** `to`: Rolle („archive“, „trash“, „inbox“ …) oder IMAP-Pfad. */
+  move(ids: readonly string[], to: string): Promise<void>;
+  send(input: MailSendInput): Promise<void>;
+  saveDraft(input: MailSendInput): Promise<void>;
+  wait(after: number, opts?: { timeoutSeconds?: number | undefined; signal?: AbortSignal | undefined }): Promise<MailChanges>;
+}

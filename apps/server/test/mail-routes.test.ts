@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Routen /mail/v1: nur der Besitzer, geprüfte Eingaben, Fehler als {error, field?} – und der HTTP-Client aus
+// @based/brain/mail (`httpMailApi`) gegen den echten Server, damit beide Seiten denselben Vertrag sprechen.
+import { httpMailApi, mailAttachmentPath, MailError, type MailApi } from "@based/brain/mail";
+import { afterEach, describe, expect, it } from "vitest";
+import { FakeMailTransport } from "../src/mail/fake-transport.js";
+import { auth, get, post, startApp, TOKEN } from "./helpers.js";
+import { accountInput, ME, until } from "./mail-helpers.js";
+
+let apps: { close: () => Promise<void> }[] = [];
+afterEach(async () => {
+  for (const a of apps) await a.close();
+  apps = [];
+});
+
+async function setup() {
+  const transport = new FakeMailTransport();
+  const box = transport.mailbox(ME);
+  const app = await startApp({ mail: { transport, pollMs: 20, retryMs: 10 } });
+  apps.push(app);
+  const api: MailApi = httpMailApi({ url: app.url, token: TOKEN });
+  return { app, transport, box, api };
+}
+const send = (url: string, method: string, body?: unknown, headers: Record<string, string> = auth) =>
+  fetch(url, { method, headers: { ...headers, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) });
+const day = (n: number) => Date.UTC(2026, 11, n, 9, 0, 0);
+
+describe("/mail/v1: Zugriff", () => {
+  it("ohne Token 401, mit Gast-Token 403, auf jeder Route", async () => {
+    const { app } = await setup();
+    const page = app.pages.create({ title: "Shared", markdown: "x" });
+    const invite = app.share.createLink("invite", page, "full", { kind: "owner" });
+    const guest = { Authorization: `Bearer ${app.share.acceptInvite(invite.secret!, "Guest").token}` };
+    const routes = app.router.routes.filter((r) => r.path.startsWith("/mail/v1"));
+    expect(routes.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
+      "DELETE /mail/v1/accounts/:id", "GET /mail/v1/accounts", "GET /mail/v1/folders", "GET /mail/v1/messages/:id", "GET /mail/v1/messages/:id/attachments/:att",
+      "GET /mail/v1/threads", "GET /mail/v1/threads/:id", "GET /mail/v1/wait", "PATCH /mail/v1/accounts/:id", "POST /mail/v1/accounts", "POST /mail/v1/accounts/:id/sync",
+      "POST /mail/v1/accounts/test", "POST /mail/v1/drafts", "POST /mail/v1/messages/flags", "POST /mail/v1/messages/move", "POST /mail/v1/send",
+    ]);
+    for (const r of routes) {
+      expect(r.access, r.path).toBe("owner");
+      const url = app.url + r.path.replace(":id", "x").replace(":att", "1");
+      const body = r.method === "GET" || r.method === "DELETE" ? undefined : {};
+      expect((await send(url, r.method, body, {})).status, `${r.method} ${r.path} without token`).toBe(401);
+      expect((await send(url, r.method, body, { Authorization: "Bearer wrong" })).status, `${r.method} ${r.path} wrong token`).toBe(401);
+      expect((await send(url, r.method, body, guest)).status, `${r.method} ${r.path} guest`).toBe(403);
+    }
+    // Ein Token in der Adresse zählt nie.
+    expect((await fetch(`${app.url}/mail/v1/accounts?token=${TOKEN}`)).status).toBe(401);
+  });
+
+  it("mail: false – keine Routen, der Dienst verbindet nie", async () => {
+    const app = await startApp({ mail: false });
+    apps.push(app);
+    expect((await get(`${app.url}/mail/v1/accounts`)).status).toBe(404);
+    expect(await app.mail.accounts()).toEqual([]);
+  });
+});
+
+describe("/mail/v1: Eingaben", () => {
+  it("kaputte und unvollständige Eingaben → 400 mit Feld; zu große Körper → 413", async () => {
+    const { app, api } = await setup();
+    const u = app.url + "/mail/v1";
+    expect((await post(`${u}/accounts`, "{nope")).body).toEqual({ error: "body is not JSON" });
+    const cases: [unknown, string | undefined][] = [
+      [{ ...accountInput(), email: "not-an-address" }, "email"],
+      [{ ...accountInput(), password: "" }, "password"],
+      [{ ...accountInput(), imap: { host: "imap.example.org", port: 99999, secure: true } }, "imap"],
+      [{ ...accountInput(), imap: { host: "imap.example.org/evil path", port: 993, secure: true } }, "imap"],
+      [{ ...accountInput(), smtp: { host: "smtp.example.org", port: 465 } }, "smtp"],
+      [{ ...accountInput(), smtp: undefined }, "smtp"],
+      [[], undefined],
+    ];
+    for (const [body, field] of cases) {
+      for (const path of ["/accounts", "/accounts/test"]) {
+        const r = await post(u + path, body);
+        expect([r.status, r.body?.field], JSON.stringify(body)).toEqual([400, field]);
+        expect(typeof r.body?.error).toBe("string");
+      }
+    }
+    expect(await api.accounts()).toEqual([]);
+    expect((await send(`${u}/accounts/x`, "PATCH", { email: "new@example.org", paused: "yes" })).status).toBe(400);
+    expect((await send(`${u}/accounts/x`, "PATCH", { paused: true })).status).toBe(404);
+    expect((await post(`${u}/messages/flags`, { ids: [], unread: true })).status).toBe(400);
+    expect((await post(`${u}/messages/flags`, { ids: ["a"] })).status).toBe(400);
+    expect((await post(`${u}/messages/flags`, { ids: ["a"], unread: "yes" })).status).toBe(400);
+    expect((await post(`${u}/messages/flags`, { ids: Array.from({ length: 501 }, (_, i) => `m${i}`), unread: true })).status).toBe(400);
+    expect((await post(`${u}/messages/move`, { ids: ["a"] })).status).toBe(400);
+    expect((await post(`${u}/messages/move`, { ids: ["a"], to: "trash" })).status).toBe(404);
+    expect((await post(`${u}/send`, { accountId: "a", to: [{ address: "nope" }], subject: "s", text: "t" })).status).toBe(400);
+    expect((await post(`${u}/send`, { accountId: "a", to: [{ address: "a@example.org" }], subject: "s\r\nBcc: x@example.org", text: "t" })).status).toBe(400);
+    expect((await post(`${u}/send`, { accountId: "a", to: [{ address: "a@example.org" }], subject: "s" })).status).toBe(400);
+    expect((await post(`${u}/drafts`, { accountId: "a", to: [], subject: "s", text: "t" })).status).toBe(404);
+    for (const q of ["limit=0", "limit=101", "limit=abc", "before=-1", "before=x"]) expect((await get(`${u}/threads?${q}`)).status, q).toBe(400);
+    expect((await get(`${u}/threads?limit=100&unread=1&flagged=1&q=x`)).body).toEqual({ threads: [], more: false });
+    expect((await get(`${u}/threads?folder=Some/Path`)).status).toBe(400);
+    expect((await get(`${u}/folders?account=nope`)).status).toBe(404);
+    expect((await get(`${u}/wait?after=x`)).status).toBe(400);
+    expect((await get(`${u}/wait?timeout=soon`)).status).toBe(400);
+    expect((await get(`${u}/threads/nope`)).status).toBe(404);
+    expect((await get(`${u}/messages/nope`)).status).toBe(404);
+    expect((await get(`${u}/messages/nope/attachments/1`)).status).toBe(404);
+    // Grenzen: 1 MiB überall, 8 MiB beim Senden und bei Entwürfen
+    const big = (n: number) => JSON.stringify({ accountId: "a", to: [{ address: "a@example.org" }], subject: "s", text: "x".repeat(n) });
+    expect((await post(`${u}/messages/flags`, JSON.stringify({ ids: ["a"], unread: true, pad: "x".repeat(1 << 20) }))).status).toBe(413);
+    expect((await post(`${u}/send`, big(2 << 20))).status).toBe(404);
+    expect((await post(`${u}/send`, big(5 << 20))).status).toBe(400);
+    expect((await post(`${u}/drafts`, big(9 << 20))).status).toBe(413);
+  });
+});
+
+describe("/mail/v1 über httpMailApi", () => {
+  it("Konto prüfen und anlegen, lesen, Anhang laden, markieren, verschieben, senden, Entwurf, Long-Poll, entfernen", async () => {
+    const { app, box, api } = await setup();
+    await box.deliver({ from: { name: "Ann", address: "ann@example.org" }, subject: "Hello", text: "Hi there", messageId: "<h1@x>", date: day(1) });
+    await box.appendRaw("INBOX", Buffer.from([
+      "From: bob@example.org", `To: ${ME}`, "Subject: File", "Message-ID: <f1@x>", "Date: Wed, 02 Dec 2026 09:00:00 +0000", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="b"', "",
+      "--b", "Content-Type: text/plain", "", "See attachment.", "--b", "Content-Type: text/html; name=\"Übersicht.html\"", "Content-Disposition: attachment; filename*=UTF-8''%C3%9Cbersicht.html", "", "<script>alert(1)</script>", "--b--", "",
+    ].join("\r\n")));
+
+    const wrong = await api.testAccount(accountInput(ME, "nope")).catch((e: unknown) => e);
+    expect(wrong).toBeInstanceOf(MailError);
+    expect([(wrong as MailError).status, (wrong as MailError).field]).toEqual([422, "password"]);
+    await api.testAccount(accountInput());
+    const created = await post(`${app.url}/mail/v1/accounts`, accountInput());
+    expect(created.status).toBe(201);
+    expect(JSON.stringify(created.body)).not.toContain("secret");
+    const account = (await api.accounts())[0]!;
+    expect(account.email).toBe(ME);
+    await until(async () => (await api.accounts())[0]?.state === "connected");
+    await api.syncAccount(account.id);
+
+    expect((await api.folders(account.id)).map((f) => f.role)).toEqual(["inbox", "sent", "drafts", "trash", "junk"]);
+    const list = await api.threads({ accountId: account.id, folder: "inbox", limit: 10 });
+    expect(list.threads.map((t) => t.subject)).toEqual(["File", "Hello"]);
+    expect((await api.threads({ q: "ann@", unread: true })).threads.map((t) => t.subject)).toEqual(["Hello"]);
+    const thread = await api.thread(list.threads[0]!.id);
+    const file = thread.messages[0]!;
+    expect([file.text.trim(), file.attachments.map((a) => a.filename)]).toEqual(["See attachment.", ["Übersicht.html"]]);
+    expect((await api.message(file.id)).id).toBe(file.id);
+
+    // Anhang: als Datei zum Speichern, nie als HTML
+    const res = await fetch(app.url + mailAttachmentPath(file.id, file.attachments[0]!.id), { headers: auth });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/octet-stream");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="_bersicht.html"; filename*=UTF-8''%C3%9Cbersicht.html`);
+    expect(await res.text()).toBe("<script>alert(1)</script>");
+
+    const hello = list.threads[1]!.messageIds[0]!;
+    await api.setFlags([hello], { unread: false, flagged: true });
+    expect([...box.folder("INBOX").messages[0]!.flags].sort()).toEqual(["\\Flagged", "\\Seen"]);
+    expect((await api.accounts())[0]!.unread).toBe(1);
+
+    // Long-Poll: wartet, antwortet mit dem Ereignis; ein abgebrochener Aufruf hinterlässt nichts
+    const seq = (await api.wait(0, { timeoutSeconds: 1 })).seq;
+    const waiting = api.wait(seq, { timeoutSeconds: 20 });
+    await box.deliver({ from: "carl@example.org", subject: "Fresh", text: "new", date: day(5) });
+    const changes = await waiting;
+    expect(changes.seq).toBeGreaterThan(seq);
+    await until(async () => (await api.wait(seq, { timeoutSeconds: 1 })).events.some((e) => e.type === "mail.received" && e.subject === "Fresh"));
+    const ctl = new AbortController();
+    const aborted = api.wait((await api.wait(0, { timeoutSeconds: 1 })).seq, { timeoutSeconds: 50, signal: ctl.signal }).catch((e: unknown) => e);
+    await new Promise((r) => setTimeout(r, 30));
+    ctl.abort();
+    expect((await aborted as Error).name).toBe("AbortError");
+
+    await api.send({ accountId: account.id, to: [{ address: "ann@example.org" }], subject: "Re: Hello", text: "Hi Ann", replyTo: hello });
+    expect(box.sent[0]!.raw.toString()).toMatch(/^In-Reply-To: <h1@x>$/m);
+    await api.saveDraft({ accountId: account.id, to: [], subject: "Later", text: "…" });
+    expect(box.folder("Drafts").messages).toHaveLength(1);
+
+    await api.move([hello], "archive");
+    expect((await api.threads({ folder: "archive" })).threads.map((t) => t.subject)).toEqual(["Hello"]);
+
+    const paused = await api.updateAccount(account.id, { paused: true, name: "Work" });
+    expect([paused.state, paused.name]).toEqual(["paused", "Work"]);
+    await api.removeAccount(account.id);
+    expect(await api.accounts()).toEqual([]);
+    expect((await api.threads()).threads).toEqual([]);
+  });
+
+  it("Schließen der App beendet offene Long-Polls", async () => {
+    const { app, api } = await setup();
+    const seq = (await api.wait(0, { timeoutSeconds: 1 })).seq;
+    const pending = api.wait(seq, { timeoutSeconds: 50 }).catch((e: unknown) => e);
+    await new Promise((r) => setTimeout(r, 30));
+    const started = Date.now();
+    apps = [];
+    await app.close();
+    await pending;
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+});
+
+describe("/mail/v1: aus dem Browser", () => {
+  it("der Preflight erlaubt PATCH (Konto ändern) für den eingetragenen Origin", async () => {
+    const app = await startApp({ allowedOrigin: "https://app.example.org", mail: { transport: new FakeMailTransport() } });
+    apps.push(app);
+    const r = await fetch(`${app.url}/mail/v1/accounts/x`, { method: "OPTIONS", headers: { Origin: "https://app.example.org", "Access-Control-Request-Method": "PATCH" } });
+    expect(r.status).toBe(204);
+    expect(r.headers.get("access-control-allow-origin")).toBe("https://app.example.org");
+    expect(r.headers.get("access-control-allow-methods")).toMatch(/\bPATCH\b/);
+  });
+});

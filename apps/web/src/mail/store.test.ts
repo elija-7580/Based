@@ -1,0 +1,381 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { MailError, type MailAccount, type MailApi, type MailChanges, type MailEvent, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
+import { describe, expect, it } from "vitest";
+import { draftHasText, MailStore, NEW_DRAFT, PAGE_SIZE, queryFor } from "./store.js";
+
+const account: MailAccount = { id: "a", name: "Work", email: "ann@work.example", user: "ann@work.example", imap: { host: "imap", port: 993, secure: true }, smtp: { host: "smtp", port: 465, secure: true }, state: "connected", unread: 0 };
+
+function message(i: number, patch: Partial<MailMessage> = {}): MailMessage {
+  return {
+    id: `m${i}`, accountId: "a", folder: "INBOX", threadId: `t${i}`, from: { name: `Person ${i}`, address: `p${i}@x.example` }, to: [{ address: account.email }], cc: [], bcc: [], replyTo: [],
+    subject: `Subject ${i}`, snippet: `Text ${i}`, date: 1_000_000 - i * 1000, unread: false, flagged: false, answered: false, hasAttachments: false, text: `Text ${i}`, remoteImages: false, attachments: [], ...patch,
+  };
+}
+
+interface Deferred { resolve(): void; reject(e: Error): void }
+
+/** Attrappe mit Nachrichten im Speicher; `hold(method)` lässt den nächsten Aufruf warten, bis der Test ihn freigibt. */
+function fake(count = 5) {
+  let messages = Array.from({ length: count }, (_, i) => message(i + 1, i === 0 ? { unread: true } : {}));
+  let moved = 0;
+  const calls: string[] = [];
+  const held = new Map<string, Deferred[]>();
+  const failing = new Map<string, Error>();
+  const waits: { after: number; resolve(c: MailChanges): void; reject(e: Error): void; signal?: AbortSignal | undefined }[] = [];
+  const gate = async (method: string) => {
+    calls.push(method);
+    const queue = held.get(method);
+    if (queue) await new Promise<void>((resolve, reject) => queue.push({ resolve, reject }));
+    const f = failing.get(method);
+    if (f) throw f;
+  };
+  const summaries = (folder: string): MailThreadSummary[] => {
+    const by = new Map<string, MailMessage[]>();
+    for (const m of messages) if (m.folder === folder) by.set(m.threadId, [...(by.get(m.threadId) ?? []), m]);
+    return [...by.values()].map((ms) => {
+      const last = ms[ms.length - 1]!;
+      return { id: last.threadId, accountId: "a", subject: ms[0]!.subject, participants: ms.map((m) => m.from), snippet: last.snippet, date: last.date, count: ms.length, unread: ms.some((m) => m.unread), flagged: ms.some((m) => m.flagged), hasAttachments: false, messageIds: ms.map((m) => m.id) };
+    }).sort((a, b) => b.date - a.date);
+  };
+  const PATH: Record<string, string> = { inbox: "INBOX", archive: "Archive", trash: "Trash" };
+  const api: MailApi = {
+    accounts: async () => { await gate("accounts"); return [{ ...account, unread: summaries("INBOX").filter((t) => t.unread).length }]; },
+    addAccount: async () => account,
+    testAccount: async () => undefined,
+    updateAccount: async () => account,
+    removeAccount: async () => undefined,
+    syncAccount: async () => undefined,
+    folders: async () => { await gate("folders"); return (["INBOX", "Archive", "Trash"] as const).map((path) => ({ accountId: "a", path, name: path, role: path === "INBOX" ? "inbox" as const : path === "Archive" ? "archive" as const : "trash" as const, unread: summaries(path).filter((t) => t.unread).length, total: summaries(path).length })); },
+    threads: async (q = {}) => {
+      await gate("threads");
+      let list = summaries(PATH[q.folder ?? "inbox"] ?? q.folder ?? "INBOX");
+      if (q.unread) list = list.filter((t) => t.unread);
+      if (q.before !== undefined) list = list.filter((t) => t.date < q.before!);
+      const limit = q.limit ?? 50;
+      return { threads: list.slice(0, limit), more: list.length > limit };
+    },
+    thread: async (id) => {
+      await gate("thread");
+      const ms = messages.filter((m) => m.threadId === id);
+      const s = summaries(ms[0]!.folder).find((t) => t.id === id)!;
+      return { ...s, messages: ms.map((m) => ({ ...m })) };
+    },
+    message: async (id) => messages.find((m) => m.id === id)!,
+    setFlags: async (ids, flags) => {
+      await gate("setFlags");
+      messages = messages.map((m) => (ids.includes(m.id) ? { ...m, ...(flags.unread !== undefined ? { unread: flags.unread } : {}), ...(flags.flagged !== undefined ? { flagged: flags.flagged } : {}) } : m));
+    },
+    // Wie der echte Server: eine verschobene Nachricht bekommt eine neue Kennung.
+    move: async (ids, to) => {
+      await gate("move");
+      if (!ids.every((id) => messages.some((m) => m.id === id))) throw new MailError("Unknown message.", 404);
+      messages = messages.map((m) => (ids.includes(m.id) ? { ...m, folder: PATH[to] ?? to, id: `moved${++moved}` } : m));
+    },
+    send: async () => { await gate("send"); },
+    saveDraft: async () => { await gate("saveDraft"); },
+    wait: (after, o = {}) => new Promise<MailChanges>((resolve, reject) => {
+      calls.push("wait");
+      const f = failing.get("wait");
+      if (f) { reject(f); return; }
+      const w = { after, resolve, reject, signal: o.signal };
+      waits.push(w);
+      o.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+    }),
+  };
+  return {
+    api, calls, waits, failing,
+    hold: (method: string) => { held.set(method, []); },
+    release: (method: string) => { const q = held.get(method) ?? []; held.delete(method); for (const d of q) d.resolve(); },
+    folderOf: (threadId: string) => messages.find((m) => m.threadId === threadId)?.folder,
+    unread: (threadId: string) => messages.some((m) => m.threadId === threadId && m.unread),
+    add: (i: number, patch: Partial<MailMessage> = {}) => { messages = [message(i, patch), ...messages]; },
+  };
+}
+
+const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+async function ready(f: ReturnType<typeof fake>, opts: ConstructorParameters<typeof MailStore>[0] = {}) {
+  const store = new MailStore({ api: f.api, hidden: () => false, onVisibility: () => () => undefined, sleep: async () => undefined, ...opts });
+  await store.init();
+  return store;
+}
+
+describe("MailStore", () => {
+  it("lädt Konten, Ordner und die Liste des Posteingangs", async () => {
+    const f = fake();
+    const store = await ready(f);
+    const s = store.getState();
+    expect(s.availability).toBe("ready");
+    expect(s.accounts.map((a) => [a.name, a.unread])).toEqual([["Work", 1]]);
+    expect(s.threads.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+    expect(s.folders.find((x) => x.role === "inbox")?.unread).toBe(1);
+    expect(s.listLoading).toBe(false);
+  });
+
+  it("ohne Server: „no-server“; ein Server ohne Mail-Routen: „server-too-old“; nicht erreichbar: Fehler mit Meldung", async () => {
+    const none = new MailStore();
+    await none.init();
+    expect(none.getState().availability).toBe("no-server");
+    expect(await none.mailApi()).toBeUndefined();
+
+    const old = fake();
+    old.failing.set("accounts", new MailError("Your Based server is too old for mail. Update it and try again.", 404));
+    expect((await ready(old)).getState().availability).toBe("server-too-old");
+
+    const down = fake();
+    down.failing.set("accounts", new MailError("The Based server could not be reached.", 0));
+    const store = await ready(down);
+    expect(store.getState()).toMatchObject({ availability: "ready", error: "The Based server could not be reached.", accounts: [] });
+    // „Try again“ fängt neu an.
+    down.failing.clear();
+    await store.init(true);
+    expect(store.getState().error).toBeUndefined();
+    expect(store.getState().threads).toHaveLength(5);
+  });
+
+  it("markiert sofort als gelesen, zählt mit, und nimmt es zurück, wenn der Server ablehnt", async () => {
+    const f = fake();
+    const store = await ready(f);
+    f.hold("setFlags");
+    const done = store.setUnread("t1", false);
+    // sofort, noch bevor der Server geantwortet hat
+    expect(store.getState().threads[0]!.unread).toBe(false);
+    expect(store.getState().accounts[0]!.unread).toBe(0);
+    expect(store.getState().folders.find((x) => x.role === "inbox")?.unread).toBe(0);
+    expect(store.getState().pending).toBe(1);
+    f.release("setFlags");
+    expect(await done).toBe(true);
+    expect(store.getState().pending).toBe(0);
+    expect(f.unread("t1")).toBe(false);
+
+    f.failing.set("setFlags", new MailError("The mail server is busy.", 503));
+    expect(await store.setUnread("t1", true)).toBe(false);
+    expect(store.getState().threads[0]!.unread).toBe(false);
+    expect(store.getState().accounts[0]!.unread).toBe(0);
+    expect(store.getState().toast).toMatchObject({ kind: "error", text: "Could not mark as unread. The mail server is busy." });
+  });
+
+  it("eine laufende Änderung übersteht das Auffrischen der Liste", async () => {
+    const f = fake();
+    const store = await ready(f);
+    f.hold("setFlags");
+    const done = store.toggleFlag("t2");
+    await store.refresh(); // der Server kennt die Markierung noch nicht
+    expect(store.getState().threads.find((t) => t.id === "t2")!.flagged).toBe(true);
+    f.release("setFlags");
+    await done;
+    await store.refresh();
+    expect(store.getState().threads.find((t) => t.id === "t2")!.flagged).toBe(true);
+  });
+
+  it("öffnet eine Unterhaltung und markiert sie als gelesen", async () => {
+    const f = fake();
+    const store = await ready(f);
+    await store.open("t1");
+    await tick();
+    const s = store.getState();
+    expect(s.openId).toBe("t1");
+    expect(s.cursor).toBe("t1");
+    expect(s.open?.messages.map((m) => [m.id, m.unread])).toEqual([["m1", false]]);
+    expect(s.threads[0]!.unread).toBe(false);
+    expect(f.unread("t1")).toBe(false);
+  });
+
+  it("archiviert sofort, rückt den Zeiger weiter und legt mit „Undo“ zurück – mit den neuen Kennungen", async () => {
+    const f = fake();
+    const store = await ready(f);
+    await store.open("t2");
+    f.hold("move");
+    const done = store.archive("t2");
+    expect(store.getState().threads.map((t) => t.id)).toEqual(["t1", "t3", "t4", "t5"]);
+    expect(store.getState()).toMatchObject({ openId: undefined, cursor: "t3" });
+    f.release("move");
+    expect(await done).toBe(true);
+    expect(f.folderOf("t2")).toBe("Archive");
+    expect(store.getState().toast).toMatchObject({ text: "Archived", undo: true });
+
+    await store.undo();
+    expect(f.folderOf("t2")).toBe("INBOX");
+    expect(store.getState().threads.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+    expect(store.getState().toast).toMatchObject({ text: "Moved back" });
+  });
+
+  it("lehnt der Server das Verschieben ab, steht die Unterhaltung wieder in der Liste", async () => {
+    const f = fake();
+    const store = await ready(f);
+    f.failing.set("move", new MailError("The folder is read-only.", 403));
+    expect(await store.trash("t1")).toBe(false);
+    expect(store.getState().threads.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+    expect(store.getState().accounts[0]!.unread).toBe(1);
+    expect(store.getState().toast).toMatchObject({ kind: "error", text: "Could not move the conversation. The folder is read-only." });
+    expect(f.folderOf("t1")).toBe("INBOX");
+  });
+
+  it("blättert weiter, ohne Doppelte, und hört am Ende auf", async () => {
+    const f = fake(PAGE_SIZE * 2 + 10);
+    const store = await ready(f);
+    expect(store.getState().threads).toHaveLength(PAGE_SIZE);
+    expect(store.getState().more).toBe(true);
+    await store.loadMore();
+    expect(store.getState().threads).toHaveLength(PAGE_SIZE * 2);
+    await store.loadMore();
+    const ids = store.getState().threads.map((t) => t.id);
+    expect(ids).toHaveLength(PAGE_SIZE * 2 + 10);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(store.getState().more).toBe(false);
+    const before = f.calls.filter((c) => c === "threads").length;
+    await store.loadMore();
+    expect(f.calls.filter((c) => c === "threads").length).toBe(before);
+    // Auffrischen im Hintergrund behält, was weiter unten schon geladen ist.
+    await store.refresh();
+    expect(store.getState().threads).toHaveLength(PAGE_SIZE * 2 + 10);
+  });
+
+  it("Auswahl: Filter und Suche fragen neu, ein anderer Ordner schließt die offene Unterhaltung", async () => {
+    const f = fake();
+    const store = await ready(f);
+    expect(queryFor({ view: "flagged", unreadOnly: true, q: " ann " })).toEqual({ folder: "inbox", flagged: true, unread: true, q: "ann" });
+    expect(queryFor({ accountId: "a", view: "Newsletters", unreadOnly: false, q: "" })).toEqual({ accountId: "a", folder: "Newsletters" });
+    await store.open("t3");
+    store.select({ unreadOnly: true });
+    await tick();
+    expect(store.getState().threads.map((t) => t.id)).toEqual(["t1"]);
+    expect(store.getState().openId).toBe("t3");
+    store.select({ view: "archive" });
+    await tick();
+    expect(store.getState()).toMatchObject({ openId: undefined, threads: [] });
+    expect(store.getState().selection).toMatchObject({ view: "archive", unreadOnly: true, q: "" });
+  });
+
+  it("Long-Poll: der erste Stand ist der Ausgangspunkt, danach kommen Ereignisse an und die Liste frischt sich auf", async () => {
+    const f = fake();
+    const store = await ready(f);
+    const got: MailEvent[] = [];
+    const off = store.onEvent((e) => got.push(e));
+    const disconnect = store.connect();
+    await tick();
+    expect(f.waits).toHaveLength(1);
+    expect(f.waits[0]!.after).toBe(0);
+    const old: MailEvent = { type: "mail.received", accountId: "a", account: account.email, messageId: "m0", threadId: "t0", folder: "INBOX", from: { address: "x@y.example" }, to: [account.email], subject: "Old", snippet: "", receivedAt: 1, unread: true, hasAttachments: false };
+    f.waits[0]!.resolve({ seq: 7, events: [old] });
+    await tick();
+    expect(got).toEqual([]); // was vor dem Start geschah, ist nicht neu
+    expect(f.waits[1]!.after).toBe(7);
+
+    f.add(99, { unread: true, date: 2_000_000 });
+    f.waits[1]!.resolve({ seq: 8, events: [{ ...old, messageId: "m99", threadId: "t99", subject: "Subject 99" }] });
+    await tick(12);
+    expect(got.map((e) => e.threadId)).toEqual(["t99"]);
+    expect(store.getState().threads[0]!.id).toBe("t99");
+    expect(store.getState().accounts[0]!.unread).toBe(2);
+    expect(f.waits[2]!.after).toBe(8);
+
+    // Trennen bricht die laufende Anfrage ab; danach fragt niemand mehr.
+    off();
+    disconnect();
+    expect(f.waits[2]!.signal?.aborted).toBe(true);
+    await tick();
+    expect(f.waits).toHaveLength(3);
+  });
+
+  it("Long-Poll: wartet nach Fehlern länger, meldet „offline“ und erholt sich", async () => {
+    const f = fake();
+    const slept: number[] = [];
+    let wake: (() => void) | undefined;
+    const store = await ready(f, { sleep: (ms) => new Promise<void>((resolve) => { slept.push(ms); wake = resolve; }) });
+    f.failing.set("wait", new MailError("The Based server could not be reached.", 0));
+    const disconnect = store.connect();
+    await tick();
+    expect(slept).toEqual([1000]);
+    expect(store.getState().offline).toBe(false);
+    wake!();
+    await tick();
+    expect(slept).toEqual([1000, 2000]);
+    expect(store.getState().offline).toBe(true);
+    wake!();
+    await tick();
+    expect(slept).toEqual([1000, 2000, 5000]);
+    // Server wieder da
+    f.failing.clear();
+    wake!();
+    await tick();
+    f.waits[0]!.resolve({ seq: 3, events: [] });
+    await tick(12);
+    expect(store.getState().offline).toBe(false);
+    disconnect();
+  });
+
+  it("Long-Poll: ein verdeckter Tab fragt nicht, bis er wieder sichtbar ist", async () => {
+    const f = fake();
+    let hidden = true;
+    const watchers = new Set<() => void>();
+    const store = await ready(f, { hidden: () => hidden, onVisibility: (fn) => { watchers.add(fn); return () => watchers.delete(fn); } });
+    const disconnect = store.connect();
+    await tick();
+    expect(f.waits).toHaveLength(0);
+    hidden = false;
+    for (const w of [...watchers]) w();
+    await tick();
+    expect(f.waits).toHaveLength(1);
+    // wieder verdeckt: die laufende Anfrage endet
+    hidden = true;
+    for (const w of [...watchers]) w();
+    expect(f.waits[0]!.signal?.aborted).toBe(true);
+    await tick();
+    expect(f.waits).toHaveLength(1);
+    disconnect();
+  });
+
+  it("Entwürfe überstehen das Schließen des Schreibfelds; gesendet oder verworfen sind sie weg", async () => {
+    const f = fake();
+    const store = await ready(f);
+    await store.open("t2");
+    store.compose("reply");
+    let d = store.getState().drafts.t2!;
+    expect(d).toMatchObject({ mode: "reply", accountId: "a", to: "Person 2 <p2@x.example>", subject: "Re: Subject 2", replyTo: "m2" });
+    expect(d.text).toContain("> Text 2");
+    expect(draftHasText(d)).toBe(false);
+    // unverändert geschlossen: nichts aufzuheben
+    store.closeComposer();
+    expect(store.getState().drafts.t2).toBeUndefined();
+
+    store.compose("reply");
+    store.updateDraft("t2", { text: `Thanks!${store.getState().drafts.t2!.text}` });
+    store.closeComposer();
+    expect(store.getState().composing).toBeUndefined();
+    expect(draftHasText(store.getState().drafts.t2)).toBe(true);
+    // wieder geöffnet (auch nach einem Blick in eine andere Unterhaltung): der Text steht noch da
+    await store.open("t3");
+    await store.open("t2");
+    expect(store.getState().composing).toBe("t2");
+    d = store.getState().drafts.t2!;
+    expect(d.text.startsWith("Thanks!")).toBe(true);
+
+    f.failing.set("send", new MailError("The recipient was rejected.", 422));
+    expect(await store.send("t2", { accountId: "a", to: [{ address: "p2@x.example" }], subject: d.subject, text: d.text })).toBe(false);
+    expect(store.getState()).toMatchObject({ sendError: "The recipient was rejected.", composing: "t2", sending: false });
+    expect(store.getState().drafts.t2).toBeDefined();
+    f.failing.clear();
+    expect(await store.send("t2", { accountId: "a", to: [{ address: "p2@x.example" }], subject: d.subject, text: d.text })).toBe(true);
+    expect(store.getState().drafts.t2).toBeUndefined();
+    expect(store.getState().toast).toMatchObject({ text: "Sent" });
+
+    store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "x@y.example" });
+    expect(draftHasText(store.getState().drafts[NEW_DRAFT])).toBe(true);
+    store.closeComposer(true);
+    expect(store.getState().drafts[NEW_DRAFT]).toBeUndefined();
+  });
+
+  it("der Zeiger wandert durch die Liste und bleibt an den Enden stehen", async () => {
+    const f = fake(3);
+    const store = await ready(f);
+    expect(store.moveCursor(1)).toBe("t1");
+    expect(store.moveCursor(1)).toBe("t2");
+    expect(store.moveCursor(1)).toBe("t3");
+    expect(store.moveCursor(1)).toBe("t3");
+    expect(store.moveCursor(-1)).toBe("t2");
+    expect(store.getState().cursor).toBe("t2");
+  });
+});

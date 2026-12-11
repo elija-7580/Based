@@ -15,3 +15,5 @@ export { createLogger, silentLogger, type Logger } from "./log.js";
 export { ShareService } from "./share.js";
 export { SandboxManager, DockerSandboxProvider, LocalSandboxProvider, SandboxEnvironmentPolicy } from "./sandbox.js";
 export { localPaths, newLocalToken, removeLocalDiscovery, writeLocalDiscovery, type LocalDiscovery } from "./local.js";
+// Mail (docs/mail.md): IMAP/SMTP im Server, Routen /mail/v1, `app.mail` erfüllt `MailApi` aus @based/brain/mail.
+export { MailService, createMailService, registerMailRoutes, createImapSmtpTransport, FakeMailTransport, FakeMailbox, MailTransportError, type MailAppOptions, type MailServiceOptions, type MailTransport, type MailSession, type MailCredentials, type OutgoingMail, type RemoteEnvelope, type RemoteFolder, type RemoteFolderStatus } from "./mail/index.js";
