@@ -5,6 +5,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import type { TaskCardView } from "@based/brain/home";
 import { Icon } from "../icons.js";
+import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
 
 export interface TaskCardHandlers {
   onAnswer: (option: string) => void;
@@ -59,6 +60,8 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
             ))}
           </ul>
         ) : null}
+        {/* Agenten-Graph: Schritte des vorgeschlagenen Plans nach Wellen */}
+        {p === "proposal" || p === "question" ? card.plan.map((a) => (a.graph ? <PlanGraphSteps key={"g" + a.id} waves={a.graph} /> : null)) : null}
 
         {p === "question" && card.question ? (
           <>

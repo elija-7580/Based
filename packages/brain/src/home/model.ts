@@ -5,7 +5,7 @@
 //   • Kopf (Kosten im Zeitrahmen) und Begrüßungssatz aus echten Ereignissen
 //   • Agent-Detail und Projekt-Detail (Kennzahlen, Timeline je Beteiligtem, Protokoll)
 import { projectSpentThisMonth } from "../agents/budget.js";
-import { actionLabel, type PlannedAction } from "../agents/plan.js";
+import { actionLabel, graphWaves, type GraphStepView, type PlannedAction } from "../agents/plan.js";
 import { isRunFinished, toMs, type AgentData, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { isFinished, needsUser, type TaskData } from "../agents/task.js";
@@ -51,8 +51,8 @@ export interface TaskCardView {
   input: string;
   /** Kopfzeile („Main agent · is reading this …“). */
   head: string;
-  /** Plan als Aktions-Kacheln (ohne ask/answer). */
-  plan: { id: string; label: string; applied: boolean; needsOK: boolean; blocked: boolean }[];
+  /** Plan als Aktions-Kacheln (ohne ask/answer). `graph`: Schritte eines plan_graph nach Wellen. */
+  plan: { id: string; label: string; applied: boolean; needsOK: boolean; blocked: boolean; graph?: { wave: number; steps: GraphStepView[] }[] }[];
   question?: { text: string; options: string[] };
   /** Gründe des Vorschlags (Budget, Regel …). */
   reasons: string[];
@@ -97,6 +97,7 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
   const plan = actions.filter((a) => a.type !== "ask" && a.type !== "answer").map((a) => ({
     id: a.id, label: actionLabel(a, projectName), applied: d.applied?.includes(a.id) ?? false,
     needsOK: d.decisions?.[a.id] === "propose", blocked: d.decisions?.[a.id] === "deny",
+    ...(a.type === "plan_graph" ? { graph: graphWaves(a) } : {}),
   }));
   const reasons = d.proposal ?? [];
   const head = {
