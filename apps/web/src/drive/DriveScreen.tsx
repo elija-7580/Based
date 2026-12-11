@@ -9,7 +9,9 @@
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent } from "react";
+import { mcpRuntime } from "../chat/mcp.js";
+import { aiSetting } from "../shell/ai.js";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -32,7 +34,7 @@ const hasItems = (e: DragEvent) => [...e.dataTransfer.types].includes(DRAG_TYPE)
 type Editing = { kind: "folder" } | { kind: "rename"; item: DriveItem };
 interface Toast { id: number; text: string; undo?: () => void }
 
-export function DriveScreen({ client, state, route, onNavigate }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void }) {
+export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined }) {
   const snap = state.drive;
   useEffect(() => {
     if (state.ready && !snap) void client.driveSnapshot().catch(() => undefined);
@@ -45,10 +47,20 @@ export function DriveScreen({ client, state, route, onNavigate }: { client: Stor
       </Suspense>
     );
   }
-  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} />;
+  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} onConnectGoogle={onConnectGoogle} />;
 }
 
-function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void }) {
+/** Google Drive aus dem Marktplatz: verbunden? (nur mit AI, die Dateien dort bearbeitet die KI über Googles MCP-Server) */
+function useGoogleDrive(client: StoreClient, onOpen: (() => void) | undefined): { connected: boolean; onOpen: () => void } | undefined {
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const rt = mcpRuntime(client);
+  const mcp = useSyncExternalStore(rt.subscribe, rt.getState);
+  if (!ai || !onOpen) return undefined;
+  return { connected: mcp.connections.some((c) => c.data.catalogID === "google-drive"), onOpen };
+}
+
+function DriveList({ client, snap, route, onNavigate, onConnectGoogle }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined }) {
+  const google = useGoogleDrive(client, onConnectGoogle);
   const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"all" | DriveKind>("all");
@@ -314,7 +326,7 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
 
   return (
     <div ref={root} className="content drive" data-testid="drive-screen" data-dropping={dropping ? "" : undefined} {...screenDrop}>
-      <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
+      <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
         <header className="trash-head">
           <div className="trash-title">

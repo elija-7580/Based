@@ -15,6 +15,7 @@ import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { registerCalendarRoutes } from "./calendar-routes.js";
+import { registerOAuthRoutes } from "./oauth-routes.js";
 import type { MailApi } from "@based/brain/mail";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
@@ -320,6 +321,7 @@ export function createApp(opts: AppOptions): App {
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
+  registerOAuthRoutes(router);
   // MARK: Kalender mit Schreibrecht (CalDAV)
   if (opts.caldav !== false) registerCalDavRoutes(router, caldav);
 

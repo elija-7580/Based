@@ -212,6 +212,8 @@ describe("Connections als Records", () => {
     for (const e of MCP_CATALOG) if (e.url) expect(e.url).toMatch(/^https:\/\//);
     expect(catalogUsable(catalogEntry("github")!, { stdio: false })).toBe(true);
     expect(catalogUsable(catalogEntry("notion")!, { stdio: false })).toBe(false);
+    expect(catalogUsable(catalogEntry("notion")!, { stdio: false, oauth: true })).toBe(true);
+    expect(catalogEntry("google-docs")).toMatchObject({ auth: "oauth", oauthClient: "google", access: "write" });
     expect(catalogUsable(catalogEntry("filesystem")!, { stdio: false })).toBe(false);
     expect(catalogUsable(catalogEntry("filesystem")!, { stdio: true })).toBe(true);
   });
