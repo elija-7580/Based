@@ -246,6 +246,10 @@
 /* Lange Gruppennamen (Relationen, Text) bleiben einzeilig in ihrer Spalte statt in die Nachbarspalte zu laufen. */
 .dbui-board-head > .dbui-group-title, .dbui-board-head > :first-child { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dbui-board-head > .dbui-count, .dbui-board-head > .dbui-icon-btn { flex: none; }
+/* 11. 12. 2026: „Not started“ und „In progress“ standen in der Grundbreite gekürzt da, weil die beiden (bis zum Überfahren
+   unsichtbaren) Knöpfe 32 px und ihre Lücke belegten. Hier sind sie 24 px (Größe sm) und stehen ohne Lücke nebeneinander. */
+.dbui-board-head > .dbui-icon-btn { width: var(--space-5); height: var(--space-5); }
+.dbui-board-head > .dbui-icon-btn + .dbui-icon-btn { margin-left: calc(-1 * var(--space-2)); }
 .dbui-board-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .dbui-board-inner { position: relative; width: 100%; }
 .dbui-card-slot { position: absolute; top: 0; left: 0; width: 100%; }
