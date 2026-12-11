@@ -75,6 +75,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.tasks", label: "Tasks", keys: "G T", scope: "global", group: GO, ai: true },
   { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
+  { id: "go.foryou", label: "For you", keys: "G F", scope: "global", group: GO, ai: true },
+  { id: "go.notifications", label: "Notifications", keys: "G N", scope: "global", group: GO },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
   { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
@@ -93,6 +95,14 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
   { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
   { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
+  // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
+  { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.done", label: "Mark as completed", keys: "E", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "area", area: "Tasks", group: "Tasks", ai: true },
 
   // MARK: Bereich Connections (apps/web/src/connections) – j/k, Enter und Esc stehen unter „Lists“
   { id: "connections.pause", label: "Pause or resume the selected connection", keys: "P", scope: "area", area: "Connections", group: "Connections" },
@@ -154,6 +164,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
+  // MARK: Home (die gemeinsamen Listentasten stehen unter „Lists“)
+  { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
+  { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
+  { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "area", area: "Home", group: "Home" },
+  { id: "home.ask", label: "Tell Based what to do (Esc: back to the list)", keys: "I", scope: "area", area: "Home", group: "Home" },
+
   // MARK: einfache Tabelle im Text
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
   { id: "table.rows", label: "Row above or below", keys: "ArrowUp / ArrowDown", scope: "table", group: "Simple table", hud: true },
@@ -165,6 +181,21 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.sub", label: "Open or leave a submenu", keys: "ArrowRight / ArrowLeft", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
+  // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
+  { id: "team.new", label: "New agent, squad or routine", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
+  // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
+  { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.all", label: "Show all", keys: "1", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.unread", label: "Show unread", keys: "2", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "foryou.dismiss", label: "Dismiss", keys: "D", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
+  { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
@@ -192,13 +223,13 @@ export interface ScopeTarget { closest(selector: string): unknown }
 /** An welcher Stelle steht der Fokus? Bestimmt, welche Tasten die Kurzanzeige beim Halten von ⌘ nennt. */
 export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (!el) return "global";
+  if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell")) return "table";
   if (el.closest("[role=grid]")) return "database";
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
-  if (el.closest("[data-list-keys]")) return "list";
   return "global";
 }
 

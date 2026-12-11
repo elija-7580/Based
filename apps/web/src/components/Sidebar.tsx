@@ -3,6 +3,7 @@
 // weiße Pille. Seiten: auf-/zuklappen, neue Seite, umbenennen, Favorit, Papierkorb, Ziehen zum Umsortieren.
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
+import { unreadCount, unreadLabel } from "@based/brain/inbox";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import "./teamspaces.css";
 import markLight from "../../../../docs/design/logo/based-mark-small.svg?url";
@@ -18,6 +19,7 @@ import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, row
 import { isGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
 import { cleanNavPrefs, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { areaSlot, useAreaSidebarFilled } from "../shell/areaSidebar.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -32,7 +34,7 @@ import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
-const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search"]);
+const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell"]);
 const PRIVATE = "private";
 const DRAG_TYPE = "application/x-based-page";
 const NAV_DRAG_TYPE = "application/x-based-nav";
@@ -103,6 +105,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const activeID = route.name === "page" ? route.id : undefined;
 
   // Breite ziehen (gemerkt), ⌘\ blendet die Seitenleiste aus und wieder ein.
+  const areaFilled = useAreaSidebarFilled();
   const [width, setWidth] = useState(sidebarSize.width);
   const [hidden, setHidden] = useState(sidebarSize.hidden);
   // BSD-203: eingeklappt → Zeiger an den linken Rand (oder über „Show sidebar“) zeigt sie schwebend (Hover-Peek).
@@ -428,7 +431,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     sidebarNavPrefs.set(next);
     return next;
   });
-  type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; go: () => void };
+  type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; /** Was die Zahl zählt, für Screenreader („3 unread“); Standard: Seiten. */ badgeLabel?: string; go: () => void };
+  // Ungelesene Zeilen im Eingang: die Zahl an „Notifications“ (Stand kommt mit dem agents-Ereignis).
+  const unread = useMemo(() => unreadCount(state.agents?.notifications ?? []), [state.agents?.notifications]);
   const entries: Record<NavID, NavEntry> = {
     search: { id: "search", name: "Search", icon: "search", active: false, key: keyLabel("k"), go: onQuickFind },
     home: { id: "home", name: "Home", icon: "home", cut: "homeDoor", active: route.name === "home" || (homePage !== undefined && route.name === "page" && route.id === homePage), go: onHome ?? (() => onNavigate({ name: "home" })) },
@@ -444,6 +449,8 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
     trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
+    foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
+    notifications: { id: "notifications", name: "Notifications", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const layout = navLayout(navPrefs, { advanced, ai });
   const onNavMenu = (id: NavID) => (e: React.MouseEvent) => {
@@ -505,7 +512,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const dropClass = (id: NavID) => (navDrop?.id === id ? ` nav-drop-${navDrop.side}` : "");
   // Ein Knopf der Icon-Leiste: nur das Icon, der Name steht im Tooltip und für Screenreader im Label.
   const railButton = (n: NavEntry, list: "top" | "footer") => (
-    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badge} pages` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}>
       <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} />
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
@@ -582,7 +589,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         </button>
       </div>
       <RecordingPill onOpenPage={onOpenPage} />
-      <VirtualList
+      {/* Leiste des Bereichs (shell/areaSidebar.tsx); ohne eigene Leiste steht hier der Seitenbaum. */}
+      <div className="area-slot" ref={areaSlot.set} hidden={!areaFilled} />
+      {areaFilled ? null : <VirtualList
         className="tree"
         role="tree"
         aria-label="Pages"
@@ -591,7 +600,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         rowKey={(i) => rows[i]!.key}
         renderRow={renderRow}
         revealIndex={reveal}
-      />
+      />}
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}
       <div className="synced-row">{syncStatus}{syncCard}</div>
       </div>

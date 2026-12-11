@@ -1,12 +1,15 @@
 // BSD-223 Teil 2: Coding-Agent-Sitzungen über den Server (nur Owner). Die Logik liegt in `@based/brain`
 // (`CodingSessions`); hier nur HTTP. Ereignisse und Freigabe-Inbox per Long-Poll (wie /sync/pull), damit jedes Gerät
 // mitlesen und Freigaben beantworten kann. Aus, solange der Server ohne `--coding-root` startet.
-import { agentStatus, chatgptStatus, claudePlanStatus, CodingError, isComputeLevel, rankFiles, toolCatalog, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
-import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, toolVersion, readCliTranscript, scanCliSessions, testAgent, which } from "@based/brain/acp-node";
+import { agentStatus, CodingError, isComputeLevel, rankFiles, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
+import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliTranscript, scanCliSessions, testAgent, which } from "@based/brain/acp-node";
 import { stat } from "node:fs/promises";
 import type { CliSession } from "@based/brain";
 import type { Logger } from "./log.js";
+import { approvedValues, chatgptStatusOf, claudeStatusOf, type CodingHost } from "./plan-backend.js";
 import { error, json, type RouteResult, type Router } from "./router.js";
+
+export type { CodingHost };
 
 export const CODING_LONG_POLL_MS = 25_000;
 
@@ -50,20 +53,6 @@ async function waitForGrowth(path: string, since: number, ms: number, signal: Ab
 function waitParam(url: URL, max: number): number {
   const raw = Number(url.searchParams.get("wait") ?? 0);
   return Number.isFinite(raw) && raw > 0 ? Math.min(raw, max) : 0;
-}
-
-/** Rechner, auf dem die Agenten laufen: Home (CLI-Verlauf, Logins), Umgebung, freigegebene Variablen je Agent. */
-export interface CodingHost {
-  home: string;
-  env: Readonly<Record<string, string | undefined>>;
-  approvedEnv: Readonly<Record<string, readonly string[]>>;
-}
-
-/** Nur freigegebene Variablen eines Agenten (für die Login-Prüfung). */
-function approvedValues(host: CodingHost, agentId: string): Record<string, string | undefined> {
-  const out: Record<string, string | undefined> = {};
-  for (const k of host.approvedEnv[agentId] ?? []) out[k] = host.env[k];
-  return out;
 }
 
 export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost) {
@@ -198,19 +187,9 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   });
 
   // MARK: BSD-257 „Mit ChatGPT anmelden“: Codex-Login für Chat und Agenten (Based liest keine Token)
-  router.add("GET", "/coding/chatgpt", async () => {
-    const path = await which("codex", host.env);
-    const [version, login] = path ? await Promise.all([toolVersion(path, host.env), codexLoginState(path, host.env)]) : [undefined, "none" as CodexLogin];
-    const install = toolCatalog(process.platform).find((t) => t.id === "codex")?.install ?? "npm install -g @openai/codex";
-    return json(chatgptStatus({ agentEnabled: coding.agents().some((a) => a.id === "codex"), path, version, login, cwd: coding.roots[0], install }));
-  });
+  router.add("GET", "/coding/chatgpt", async () => json(await chatgptStatusOf(coding, host)));
   // MARK: Claude-Abo über Claude Code: gleicher Weg wie ChatGPT über Codex (Based liest keine Token)
-  router.add("GET", "/coding/claude", async () => {
-    const [path, npx] = await Promise.all([which("claude", host.env), which("npx", host.env)]);
-    const [version, loggedIn] = path ? await Promise.all([toolVersion(path, host.env), claudeLoggedIn(host.home, approvedValues(host, "claude"))]) : [undefined, false];
-    const install = toolCatalog(process.platform).find((t) => t.id === "claude")?.install ?? "npm install -g @anthropic-ai/claude-code";
-    return json(claudePlanStatus({ agentEnabled: coding.agents().some((a) => a.id === "claude"), path, version, loggedIn, npx: npx !== undefined, cwd: coding.roots[0], install }));
-  });
+  router.add("GET", "/coding/claude", async () => json(await claudeStatusOf(coding, host)));
   router.add("POST", "/coding/doctor/:agent/test", async ({ params }) => {
     const agent = coding.agents().find((a) => a.id === params.agent);
     if (!agent) return error("unknown or disabled agent", 404);

@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Startseite: die Vorschau rechts neben der Liste (Elija 11.12.2026). Zeigt den gewählten Eintrag mit dem, was man
+// an Ort und Stelle tun kann: eine fällige Zeile lesen und abhaken, einem Agenten antworten oder etwas erlauben,
+// einen Lauf anhalten, ein Ergebnis öffnen. Ohne Auswahl steht hier der Composer (Home.tsx).
+import type { HomeItem, NeedsYou } from "@based/brain/home";
+import { BasedButton, BasedIconButton, BasedKeys } from "@based/ui/astryx";
+import { useEffect, useState } from "react";
+import { BlockView } from "../components/BlockView.js";
+import { Icon } from "../icons.js";
+import { slots } from "../slots.js";
+import type { PageReplica, StoreClient } from "../worker/client.js";
+import { clock } from "./hooks.js";
+import { KIND_LABEL } from "./HomeList.js";
+import { TaskCard, type TaskCardHandlers } from "./TaskCard.js";
+
+const dayLabel = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+/** „Friday 11 December · 14:00–15:00“ bzw. „… · all day“. */
+function eventTime(it: HomeItem): string {
+  if (it.allDay) return `${dayLabel(it.atMs)} · all day`;
+  const end = it.endMs !== undefined && it.endMs > it.atMs ? `–${clock(it.endMs)}` : "";
+  return `${dayLabel(it.atMs)} · ${clock(it.atMs)}${end}`;
+}
+
+/** Inhalt einer Seite, nur zum Lesen: geschrieben wird auf der Seite selbst („Open“). */
+function PagePreview({ client, pageID, onOpenPage }: { client: StoreClient; pageID: string; onOpenPage: (id: string) => void }) {
+  const [replica, setReplica] = useState<PageReplica>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let opened: PageReplica | undefined;
+    setReplica(undefined);
+    setFailed(false);
+    client.openPage(pageID).then((r) => {
+      if (alive) { opened = r; setReplica(r); } else r.close();
+    }, () => alive && setFailed(true));
+    return () => { alive = false; opened?.close(); };
+  }, [client, pageID]);
+  if (failed) return <p className="t-desc" role="status">This page could not be opened.</p>;
+  if (!replica) return <p className="t-desc" aria-busy="true">Opening…</p>;
+  if (replica.store.children("b:" + pageID).length === 0) return <p className="t-desc home-preview-sub" data-testid="home-preview-page">Nothing written on this page yet.</p>;
+  const Editor = slots.PageEditor;
+  return (
+    <div className="home-preview-page" data-testid="home-preview-page">
+      {Editor
+        ? <Editor key={pageID} store={replica.store} pageID={pageID} readOnly onOpenPage={onOpenPage} />
+        : <BlockView key={pageID} store={replica.store} pageID={pageID} readOnly onOpenPage={onOpenPage} />}
+    </div>
+  );
+}
+
+export interface PreviewHandlers {
+  onClose: () => void;
+  onOpen: (item: HomeItem) => void;
+  onDone: (item: HomeItem) => void;
+  onApprove: (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") => void;
+  onStopRun: (runID: string) => void;
+  onUndoTask: (taskID: string) => void;
+  /** Handler der Auftragskarte für eine Rückfrage aus der Liste. */
+  taskHandlers: (taskID: string) => TaskCardHandlers;
+  projectName: (id: string) => string | undefined;
+}
+
+export function HomePreview({ item, client, ...h }: { item: HomeItem; client: StoreClient } & PreviewHandlers) {
+  const openable = item.pageID !== undefined || item.runID !== undefined;
+  const n = item.needs;
+  const subtitle = item.kind === "event" ? [eventTime(item), item.context].filter(Boolean).join(" · ")
+    : item.kind === "due" ? `${item.context ?? ""} · due ${dayLabel(item.atMs)}${item.allDay ? "" : ` ${clock(item.atMs)}`}`
+    : item.kind === "question" ? undefined : item.context;
+  return (
+    <section className="home-preview" data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
+      <header className="home-preview-head">
+        <span className="home-preview-kind t-meta">{KIND_LABEL[item.kind]}</span>
+        <span className="home-preview-tools">
+          {item.canDone ? (
+            <span className="home-preview-done">
+              <BasedButton label={item.kind === "due" ? "Mark done" : "Done"} icon={<Icon name="check" size={16} />} onClick={() => h.onDone(item)} />
+              <BasedKeys keys="E" />
+            </span>
+          ) : null}
+          {openable ? <BasedButton label={item.pageID ? "Open" : "Details"} variant="ghost" onClick={() => h.onOpen(item)} /> : null}
+          <BasedIconButton label="Close preview" tooltip="Close preview (Esc)" icon={<Icon name="close" size={20} />} onClick={h.onClose} testID="home-preview-close" />
+        </span>
+      </header>
+      <h2 className="t-section home-preview-title">{item.title}</h2>
+      {subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
+
+      {n?.kind === "approval" ? (
+        <div className="home-preview-actions" data-testid="home-approval">
+          <BasedButton label="Allow" variant="primary" onClick={() => h.onApprove(n, "allow")} /><BasedKeys keys="A" />
+          <BasedButton label="Always allow" onClick={() => h.onApprove(n, "always")} />
+          <BasedButton label="Deny" variant="ghost" onClick={() => h.onApprove(n, "no")} /><BasedKeys keys="D" />
+        </div>
+      ) : null}
+      {n?.kind === "task" ? <TaskCard card={n.card} projectName={h.projectName} {...h.taskHandlers(n.taskID)} /> : null}
+      {n?.kind === "stale" ? (
+        <>
+          <p className="t-desc home-preview-sub">This run was waiting for an answer when Based was closed. Stop it, or open it to see how far it got.</p>
+          <div className="home-preview-actions"><BasedButton label="Stop run" onClick={() => h.onStopRun(n.runID)} /></div>
+        </>
+      ) : null}
+      {item.kind === "running" && item.runID ? (
+        <div className="home-preview-actions"><BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /></div>
+      ) : null}
+      {item.kind === "finished" && item.card?.canUndo && item.taskID ? (
+        <div className="home-preview-actions"><BasedButton label="Undo" icon={<Icon name="restore" size={16} />} onClick={() => h.onUndoTask(item.taskID!)} /></div>
+      ) : null}
+      {item.pageID ? <PagePreview client={client} pageID={item.pageID} onOpenPage={(id) => h.onOpen({ ...item, pageID: id })} /> : null}
+    </section>
+  );
+}

@@ -22,6 +22,7 @@ import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
 import { Sidebar } from "./components/Sidebar.js";
+import { ActivePane } from "./shell/areaSidebar.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
@@ -30,6 +31,7 @@ import { TabBar } from "./components/TabBar.js";
 import { PageView } from "./screens/PageView.js";
 import { HomePlain } from "./screens/HomePlain.js";
 import { loadChatRuntime } from "./chat/load.js";
+import { contextOfRoute, setRouteContext } from "./chat/viewContext.js";
 import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
 import { Icon, type IconName } from "./icons.js";
@@ -42,6 +44,7 @@ import type { History, PaneHistory, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
+import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
 import { fallbackHomePage, homeStaysEmpty, homeTarget, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
@@ -66,6 +69,8 @@ const CustomersScreen = lazy(() => import("./customers/CustomersScreen.js").then
 const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
 const ConnectionsScreen = lazy(() => import("./connections/ConnectionsScreen.js").then((m) => ({ default: m.ConnectionsScreen })));
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
+const NotificationsScreen = lazy(() => import("./inbox/NotificationsScreen.js").then((m) => ({ default: m.NotificationsScreen })));
+const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({ default: m.ForYouScreen })));
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
@@ -85,7 +90,7 @@ function isTextTarget(t: EventTarget | null): boolean {
   return false;
 }
 
-const isAiRoute = (route: Route) => route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project";
+const isAiRoute = (route: Route) => route.name === "chat" || route.name === "tasks" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project" || route.name === "foryou";
 
 export function App({ client, history }: { client: StoreClient; history: History }) {
   const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
@@ -112,6 +117,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   }, [appearance]);
 
   useEffect(() => recentPages.subscribe(setRecent), []);
+  // „KI überall“: der Chat weiß, welcher Bereich oder welche Seite offen ist (chat/viewContext.ts).
+  useEffect(() => setRouteContext(contextOfRoute(route, state.titles)), [route, state.titles]);
   // AI-Schalter (shell/ai.ts): ohne AI kein Chat, kein Hauptagent, keine Aufträge, kein Coding; Home ist eine Seite.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // Hauptagent: offene Aufträge fortsetzen, Unteragenten und Zeitpläne (solange die App offen ist und AI an ist)
@@ -128,6 +135,29 @@ export function App({ client, history }: { client: StoreClient; history: History
     });
     return () => { gone = true; stop?.(); };
   }, [state.ready, client, ai]);
+  // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist – auch ohne AI
+  // (fällige Zeilen, Termine). Neues meldet sich als Desktop-Hinweis, wenn eingeschaltet und Based im Hintergrund ist.
+  const inboxOn = commandVisible("notifications");
+  useEffect(() => {
+    if (!state.ready || !inboxOn) return;
+    let stop: (() => void) | undefined, gone = false;
+    void client.agentSnapshot().catch(() => undefined);
+    void import("./inbox/ticker.js").then(({ inboxTicker }) => {
+      if (gone) return;
+      const t = inboxTicker(client);
+      t.start();
+      stop = () => t.stop();
+    });
+    return () => { gone = true; stop?.(); };
+  }, [state.ready, client, inboxOn]);
+  const knownNotifications = useRef<Set<string> | undefined>(undefined);
+  useEffect(() => {
+    const list = state.agents?.notifications;
+    if (!list) return;
+    const { known, fresh } = newUnseen(knownNotifications.current, list);
+    knownNotifications.current = known;
+    if (fresh.length) showDesktopAlerts(fresh, () => navigate({ name: "notifications" }));
+  }, [state.agents?.notifications]);
   useEffect(() => {
     if (route.name === "page") recentPages.touch(route.id);
     welcomeTour.close();
@@ -455,6 +485,10 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "connections") {
     screen = <ConnectionsScreen client={client} />;
+  } else if (route.name === "notifications") {
+    screen = <NotificationsScreen client={client} state={state} onNavigate={navigate} />;
+  } else if (route.name === "foryou") {
+    screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -474,7 +508,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else {
     screen = <Home client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} />;
   }
-    return screen;
+    return <ActivePane.Provider value={main}>{screen}</ActivePane.Provider>;
   };
 
   return (
@@ -524,7 +558,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "calls" || id === "customers" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "calls" || id === "customers" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

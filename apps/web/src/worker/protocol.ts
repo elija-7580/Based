@@ -76,7 +76,9 @@ export type AssetGetResult =
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
-  | { op: "createDatabase"; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt und vier Ansichten. */ template?: "tasks" }
+  | { op: "createDatabase"; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt, Zuständigen und fünf Ansichten. */ template?: "tasks" }
+  /** Bereich „Tasks“ (11.12.2026): den Aufgaben-Tracker des Workspaces anlegen, falls es ihn noch nicht gibt; Antwort `{ blockID, trashed }`. */
+  | { op: "ensureTasks" }
   /** BSD-256: neue Seite „Meeting …“ mit einem Meeting-Block darin (⌘N → Meeting notes). */
   | { op: "createMeetingPage" }
   /**
@@ -284,6 +286,8 @@ export type Request =
   | { type: "unlinkedMentions"; pageID: string }
   /** BSD-278: fällige, offene Datenbank-Zeilen im Fenster (Antwort: DueItem[] aus @based/brain/home). */
   | { type: "dueItems"; fromMs: number; toMs: number }
+  /** Startseite, „e“: eine fällige Zeile abhaken (Status in die Erledigt-Gruppe bzw. Checkbox an). Antwort: boolean. */
+  | { type: "completeDue"; rowID: string }
   /** Chats, Transkripte und Agent-Werkzeuge (BSD-159, worker/chat.ts). */
   | { type: "chat"; action: ChatAction }
   /** Aufträge, Runs, Projekte, Zeitpläne des Hauptagenten (BSD-195/196/160, worker/agents.ts). */

@@ -4,14 +4,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, ComputeLevel, PermissionMode } from "@based/brain";
+import { BasedChip } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
 import { Composer, type ComposerOption } from "../components/Composer.js";
+import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { relative } from "../shell/format.js";
 import { AiSettingsSection, PERMISSIONS } from "./AiSettingsSection.js";
@@ -20,10 +21,30 @@ import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, Tu
 import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
 import { transcriptOf, type ChatController } from "./controller.js";
+import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import "./chat.css";
 
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
 const fromSwift = (t: number) => (t + 978_307_200) * 1000;
+
+/**
+ * „KI überall“: was der Chat von der offenen Ansicht mitbekommt – als Pille über dem Composer. Gedrückt heißt: geht
+ * mit der nächsten Nachricht mit; abwählen gilt, bis etwas anderes offen ist.
+ */
+function ViewContextBar() {
+  const s = useSyncExternalStore(subscribeViewContext, viewContextState);
+  if (!s.context) return null;
+  return (
+    <div className="chat-context" role="group" aria-label="What Based sees" data-testid="chat-context">
+      <span className="t-meta">Looking at</span>
+      <BasedChip
+        label={s.context.label} pressed={!s.dismissed} testID="chat-context-chip"
+        tooltip={s.dismissed ? "Not sent with your message. Press to include it again." : "Based knows what you have open. Press to leave it out."}
+        onChange={(on) => (on ? restoreViewContext() : dismissViewContext())}
+      />
+    </div>
+  );
+}
 
 export type ChatPane = "chat" | "history" | "settings";
 
@@ -118,13 +139,13 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
   const empty = s.ready ? (
-    <EmptyState title="Ask Based" description="Ask about your notes, or tell Based what to write. It can search, read and change pages and databases." isCompact />
+    <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your notes, or tell Based what to write. It can search, read and change pages and databases." />
   ) : (
-    <EmptyState
+    <BasedEmpty
+      icon={<Icon name="chat" />}
       title="No model set up"
       description="Add an API key or a local model to start chatting. Nothing is sent anywhere until you do."
-      isCompact
-      actions={<Button variant="primary" label="Set up a model" onClick={() => setPane("settings")} />}
+      action={{ label: "Set up a model", variant: "primary", onClick: () => setPane("settings") }}
     />
   );
 
@@ -198,6 +219,7 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
                   }
                 />
               ) : null}
+              {mode === "panel" ? <ViewContextBar /> : null}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
               <div className="chat-composer">
                 <Composer

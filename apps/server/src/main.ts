@@ -6,14 +6,14 @@
 // der Based Beta, BSD-455). Ohne Token startet der HTTP-Server nicht (Exit-Code 2).
 import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
-import { CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type AgentDefinition } from "@based/brain";
-import { spawnAgent } from "@based/brain/acp-node";
+import { CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type AgentDefinition } from "@based/brain";
+import { spawnAgent, which } from "@based/brain/acp-node";
 import { homedir } from "node:os";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { createApp } from "./app.js";
-import { anthropicAgentEngine } from "./agent-engine.js";
+import { ServerAgents } from "./agent-engine.js";
 import type { WorkspaceStore } from "@based/core";
 import { desktopChannel } from "@based/core";
 import { DockerSandboxProvider, LocalSandboxProvider, SandboxManager } from "./sandbox.js";
@@ -191,9 +191,18 @@ export function mergeAgents(defaults: readonly AgentDefinition[], extra: unknown
 
 /** Coding-Agenten (Standard plus `--coding-agents`); Prozesse über `@based/brain/acp-node`. */
 function codingSessions(opts: Options, log: Logger, self: () => AcpMcpServer[] = () => []): CodingSessions {
-  const agents = opts.codingAgents ? mergeAgents(DEFAULT_AGENTS, JSON.parse(readFileSync(opts.codingAgents, "utf8")) as unknown) : [...DEFAULT_AGENTS];
+  // Weitere CLIs (Copilot, Cursor, Goose …) stehen nur in der Liste, solange ihr Befehl im PATH liegt.
+  const extra = new Set(CLI_AGENTS.map((a) => a.id));
+  const base = [...DEFAULT_AGENTS.filter((a) => !extra.has(a.id)), ...CLI_AGENTS.map(({ signIn: _s, ...a }) => a)];
+  const agents = opts.codingAgents ? mergeAgents(base, JSON.parse(readFileSync(opts.codingAgents, "utf8")) as unknown) : base;
+  const present = new Set<string>();
+  const probe = async () => {
+    for (const a of agents) if (extra.has(a.id)) { if (await which(a.command, process.env)) present.add(a.id); else present.delete(a.id); }
+  };
+  void probe();
+  setInterval(() => void probe(), 60_000).unref();
   return new CodingSessions({
-    agents: () => agents,
+    agents: () => agents.filter((a) => !extra.has(a.id) || present.has(a.id)),
     roots: opts.codingRoots,
     // BSD-257: Chat-Sitzungen (ChatGPT über Codex) bekommen die Werkzeuge des Workspaces über das eigene /mcp.
     chatMcpServers: self,
@@ -310,11 +319,16 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   const bound: { port?: number } = {};
   const token = opts.token;
   const selfMcp = (): AcpMcpServer[] => (bound.port ? [{ name: "based", url: `http://${selfHost(opts.host)}:${bound.port}/mcp`, headers: { Authorization: `Bearer ${token}` } }] : []);
+  const coding = opts.codingRoots.length > 0 ? codingSessions(opts, log, selfMcp) : undefined;
+  const codingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
+  const serverAgents = (store: WorkspaceStore) => new ServerAgents(store, { env: process.env, coding, codingHost });
+  const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
   const app = createApp({ token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS),
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
-    // BSD-243 Teil 2: mit Modellzugang führt der Server Zeitplan-Läufe selbst aus (sonst wartet die App).
-    ...(process.env.BASED_ANTHROPIC_API_KEY ? { agentEngine: (store: WorkspaceStore) => anthropicAgentEngine(store, { apiKey: process.env.BASED_ANTHROPIC_API_KEY ?? "", model: process.env.BASED_AGENT_MODEL || undefined, lowModel: process.env.BASED_AGENT_LOW_MODEL || undefined }) } : {}),
+    // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
+    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore) => serverAgents(store).engine() } : {}),
+    agentProviders: (store: WorkspaceStore) => { const a = serverAgents(store); return () => a.status(); },
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),
     brain: { modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db), ...(process.env.BASED_EMBED_THREADS ? { threads: Number(process.env.BASED_EMBED_THREADS) || 1 } : {}) },
     ...(opts.assetsDir ? { assetsDir: opts.assetsDir } : {}),
@@ -323,7 +337,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     ...(opts.folderSync ? { folderSync: { dir: opts.folderSync, device: opts.folderDevice ?? (opts.node.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64) || "server") } } : {}),
     ...(opts.maxAssetMB !== undefined ? { maxAssetBytes: Math.floor(opts.maxAssetMB * (1 << 20)) } : {}),
     ...(opts.sandbox ? { sandbox: sandboxManager(opts) } : {}),
-    ...(opts.codingRoots.length > 0 ? { coding: codingSessions(opts, log, selfMcp), codingHost: { home: homedir(), env: process.env, approvedEnv: opts.codingEnv } } : {}),
+    ...(coding ? { coding, codingHost } : {}),
   });
   // BSD-424: belegter Port (z. B. ein nach einem Absturz übrig gebliebener lokaler Server) war ein Absturz mit
   // Stacktrace – die App zeigte nur „exit 1 … Node.js v26“. Jetzt: eigenen alten Server ablösen, sonst klare Meldung.

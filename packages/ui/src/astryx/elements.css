@@ -21,3 +21,7 @@
 }
 @starting-style { .based-toast { opacity: 0; translate: -50% var(--space-2); } }
 @media (prefers-reduced-motion: reduce) { .based-toast { transition: none; } }
+
+/* Leerzustand (BasedEmpty): Icon-Kachel über dem Titel; Abstand nach oben, damit er nicht am Kopf klebt. */
+.based-empty { display: flex; justify-content: center; padding: var(--space-7) var(--space-3); user-select: none; }
+.based-empty-icon { width: var(--control-lg); height: var(--control-lg); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-2); }

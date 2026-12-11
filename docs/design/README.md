@@ -96,10 +96,16 @@ Web-Ansicht — offene Architekturfrage.
 
 ## Muster
 
-- **Home (Mockup v10):** Kopf (Today/Week/Month, Kosten in Mono, Server-Status), Begrüßung mit einem Satz aus
-  echten Ereignissen, Zeitbogen (links erledigt grau, Scheitel „Needs you“ mit dunklem Rahmen, rechts geplant
-  gestrichelt, innerer Ring = laufende Agenten mit Marker), Auftragskarte direkt über dem Composer, die nach dem
-  Plan ins Ziel fliegt. Agent-Details (Modell, Laufzeit) nur mit „Show agent details“. Agent- und Projekt-Detail
+- **Home (eine Liste, seit 11. 12. 2026; löst den Zeitbogen aus Mockup v10 ab):** zwei Spalten. Links die Begrüßung
+  mit Datum und Zählung, darunter **eine Liste** mit allem, was Aufmerksamkeit braucht, in Gruppen nach Zeit: „Needs
+  you“, „Running“, „Overdue“, „Today“, „Tomorrow“, „Next 7 days“, „Finished“. Zeilen in Standardhöhe (Icon, Titel,
+  Herkunft in `muted`, Zeit rechts); Arbeit eines Agenten trägt den Marker-Strich. j/k oder ↑/↓ wandern, „e“ erledigt
+  (fällige Zeile wird in ihrer Datenbank abgehakt, Hinweis mit „Undo“), Enter öffnet, Esc hebt die Auswahl auf. Ganz ohne Maus: „z“ nimmt „e“ zurück, Home/End springen ans Ende,
+  „a“/⇧„a“/„d“ beantworten eine Freigabe, „i“ springt in den Composer, Esc dort zurück in die Liste (Register:
+  `shell/keymap.ts`, Abschnitt „Home“). Rechts
+  auf `surface-soft` die Vorschau des gewählten Eintrags mit seinen Aktionen; ohne Auswahl steht dort „Good morning“:
+  ein Satz aus echten Ereignissen, die Woche als Balken je Tag, „New page“/Suche/Recent und unten der Composer mit der
+  Auftragskarte. Schmal (unter 46 rem) stehen Liste und rechte Spalte untereinander. Agent- und Projekt-Detail
   als eigene Seiten (`#agent-<id>`, `#project-<id>`).
 - **Seite:** Breadcrumb, Titel, Metazeile, Randspalte für Agent-Notizen, Text max. 720 px.
 - **Datenbank (14. 11. 2026, Notion-Aufbau; Aussehen seit 22. 11. 2026 wie auf basednotes.app):** Ansichten als Pillen
@@ -123,6 +129,23 @@ Web-Ansicht — offene Architekturfrage.
   Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
   Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`
   dazu, nicht als Zeile im Seitenbaum.
+- **Leiste je Bereich (11. 12. 2026):** ein Bereich zeigt seine eigene Leiste, indem sein Screen `<AreaSidebar>` rendert
+  (`shell/areaSidebar.tsx`): Abschnitte (`AreaSection`) mit Zeilen (`BasedNavRow`) – Ordner, Kalender, Ansichten,
+  Filter. Sie steht an der Stelle des Seitenbaums; Bereiche ohne eigene Leiste zeigen den Baum. In der geteilten
+  Ansicht gilt die Leiste der aktiven Hälfte. → aus der Icon-Leiste führt auf die gewählte Zeile, ← zurück, ↑/↓ durch
+  die Zeilen. Calendar ist das Muster (`calendar/CalendarScreen.tsx`).
+  Icon-Knopf (40 px, `control-lg`) je Bereich – Search, Home, Chat, Library, Tasks, Calendar, Agents, For you, Notifications –, unten Trash und
+  Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
+  Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`
+  dazu, nicht als Zeile im Seitenbaum.
+- **Eingang (11. 12. 2026, Aufbau wie Macro):** zwei Bereiche in der Icon-Leiste. „Notifications“ zeigt, was passiert
+  ist: links die Liste (eine Zeile je Sache, mehrere Meldungen zur selben Sache als Stapel mit „n more“, Trenner nach
+  Zeit, ungelesen = Punkt in Tinte links und fetter Titel), rechts die Vorschau als ruhige Fläche (`surface`); ist der
+  Bereich schmaler als 46 rem, steht nur eine der beiden, die Vorschau mit „Back“. „Mark done“ erscheint in der Zeile an der Stelle der Zeit.
+  Tasten J/K, ↵, E, U; die Leiste zeigt die Zahl der ungelesenen. „For you“ schlägt vor, was als Nächstes zu tun ist:
+  in der Leiste des Bereichs die Listen (Today, To do, Suggestions, Done) und Themen, im Panel eine Spalte (max. 720 px) mit Gruppen wie in
+  den Einstellungen; ein Klick öffnet den Vorschlag als Dialog, erst dort wird gestartet. Erledigtes und Verworfenes
+  bleibt bis zum Verlassen gedimmt stehen, mit „Undo“. Kein Zähler an „For you“. Stile: `apps/web/src/inbox/inbox.css`.
 - **Geteilte Ansicht (11. 12. 2026, wie Macro):** ⌥-Klick auf eine Seite oder einen Bereich, oder „Open in split
   view“ im Rechtsklick-Menü, öffnet das Ziel neben der offenen Ansicht. Zwei Panels nebeneinander (Abstand `space-2`),
   je ein Tab mit eigenem Verlauf; die aktive Hälfte ist das Panel wie immer (`bg`, `shadow-panel`), die andere liegt

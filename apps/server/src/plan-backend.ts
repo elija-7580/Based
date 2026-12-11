@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// Abo-Anmeldungen auf dem Server (Claude über Claude Code, ChatGPT über Codex): Zustand und ein Backend, mit dem
+// der Scheduler Läufe direkt über die Coding-Sitzungen dieses Prozesses ausführt (ohne Umweg über HTTP).
+// Based liest und speichert dabei keine Token: es fragt nur die offizielle CLI, ob sie angemeldet ist, und startet sie.
+// Aufbau nach dem Vorbild von Orca (stablyai/orca, MIT): jeder Agent ist die unveränderte CLI des Anbieters mit
+// der Anmeldung ihres Besitzers. Kein Code von dort übernommen.
+import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
+import { claudeLoggedIn, codexLoginState, toolVersion, which } from "@based/brain/acp-node";
+
+/** Rechner, auf dem die Agenten laufen: Home (CLI-Verlauf, Logins), Umgebung, freigegebene Variablen je Agent. */
+export interface CodingHost {
+  home: string;
+  env: Readonly<Record<string, string | undefined>>;
+  approvedEnv: Readonly<Record<string, readonly string[]>>;
+}
+
+/** Nur freigegebene Variablen eines Agenten (für die Login-Prüfung). */
+export function approvedValues(host: CodingHost, agentId: string): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  for (const k of host.approvedEnv[agentId] ?? []) out[k] = host.env[k];
+  return out;
+}
+
+/** Zustand „ChatGPT über Codex“ (`GET /coding/chatgpt`). */
+export async function chatgptStatusOf(coding: CodingSessions, host: CodingHost): Promise<ChatGPTStatus> {
+  const path = await which("codex", host.env);
+  const [version, login] = path ? await Promise.all([toolVersion(path, host.env), codexLoginState(path, host.env)]) : [undefined, "none" as CodexLogin];
+  const install = toolCatalog(process.platform).find((t) => t.id === "codex")?.install ?? "npm install -g @openai/codex";
+  return chatgptStatus({ agentEnabled: coding.agents().some((a) => a.id === "codex"), path, version, login, cwd: coding.roots[0], install });
+}
+
+/** Zustand „Claude-Abo über Claude Code“ (`GET /coding/claude`). */
+export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): Promise<ClaudePlanStatus> {
+  const [path, npx] = await Promise.all([which("claude", host.env), which("npx", host.env)]);
+  const [version, loggedIn] = path ? await Promise.all([toolVersion(path, host.env), claudeLoggedIn(host.home, approvedValues(host, "claude"))]) : [undefined, false];
+  const install = toolCatalog(process.platform).find((t) => t.id === "claude")?.install ?? "npm install -g @anthropic-ai/claude-code";
+  // Der Adapter kann fest installiert sein (Docker-Image): dann braucht es kein npx.
+  const agent = coding.agents().find((a) => a.id === "claude");
+  const needsNpx = agent === undefined || agent.command === "npx";
+  return claudePlanStatus({ agentEnabled: agent !== undefined, path, version, loggedIn, npx: !needsNpx || npx !== undefined, cwd: coding.roots[0], install });
+}
+
+/** `CodexChatBackend` direkt über die Sitzungen dieses Prozesses (was die App über /coding per HTTP tut). */
+export function localPlanBackend(coding: CodingSessions, host: CodingHost): CodexChatBackend & { claude(): Promise<ClaudePlanStatus> } {
+  const need = (id: string) => {
+    const v = coding.get(id);
+    if (!v) throw new CodingError("session not found", 404);
+    return v;
+  };
+  return {
+    chatgpt: () => chatgptStatusOf(coding, host),
+    claude: () => claudeStatusOf(coding, host),
+    create: (i) => coding.create({ agentId: i.agent, cwd: i.cwd, mode: i.mode, effort: i.effort, purpose: i.purpose }),
+    session: async (id) => need(id),
+    prompt: async (id, prompt) => coding.prompt(id, prompt),
+    events: (id, since, waitMs, signal) => coding.events(id, since, waitMs, signal),
+    inbox: (since, waitMs, signal) => coding.pendingPermissions(since, waitMs, signal),
+    answer: async (itemId, optionId) => { coding.answer(itemId, optionId); },
+    cancel: async (id) => coding.cancel(id),
+    close: async (id) => coding.close(id),
+  };
+}

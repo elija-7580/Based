@@ -5,7 +5,7 @@
 import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, AGENT_RECORD_TYPES, AgentStore, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  addConnection, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -83,6 +83,8 @@ const INBOX_SYNC_DELAY_MS = 400;
 
 export class AgentHost {
   readonly agents: AgentStore;
+  /** Aufgaben-Tracker: Agent oder Squad als Zuständiger wird ein Lauf, das Ergebnis kommt in die Aufgabe (11.12.2026). */
+  private readonly taskRows: TaskRowAgents;
   readonly inbox: InboxStore;
   private dirty = false;
   /** Routinen mit Auslösern: hört auf Änderungen, die in diesem Worker entstehen. */
@@ -94,6 +96,7 @@ export class AgentHost {
     this.agents = new AgentStore(store);
     this.routines = new RoutineWatcher(store, () => this.agents.schedules());
     this.inbox = new InboxStore(store, this.agents);
+    this.taskRows = new TaskRowAgents(store, this.agents, { onError: (e) => console.warn("task assignee:", e) });
   }
 
   private snapshot(): AgentSnapshot {
@@ -213,6 +216,7 @@ export class AgentHost {
 
   /** Hat sich ein Agenten-Record geändert (lokal, anderer Tab oder Sync)? Gelöschte erkennt man am fehlenden Block. */
   noteChange(change: StoreChange) {
+    this.taskRows.noteChange(change);
     this.routines.note(change);
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
@@ -229,6 +233,11 @@ export class AgentHost {
         return;
       }
     }
+  }
+
+  /** Der Mensch hat diese Blöcke in einer Ansicht geändert (Replik): Aufgaben mit einem Agenten als Zuständigem werden Läufe. */
+  noteEdited(blockIDs: Iterable<string>) {
+    this.taskRows.noteEdited(blockIDs);
   }
 
   /** Neuer Stand, falls sich seit dem letzten Aufruf etwas geändert hat. */
