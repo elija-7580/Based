@@ -38,8 +38,8 @@
 .gx-side > .t-desc { color: var(--muted); }
 
 /* Library und Graph füllen das Panel und rollen in sich (virtualisierte Liste, Canvas). */
-.main:has(> .panel > .gx), .main:has(> .panel > .lib) { height: 100vh; height: 100dvh; }
-.main:has(> .panel > .gx) > .panel, .main:has(> .panel > .lib) > .panel { min-height: 0; }
+.main:has(.panel > .gx), .main:has(.panel > .lib) { height: 100vh; height: 100dvh; }
+.main:has(.panel > .gx) .panel, .main:has(.panel > .lib) .panel { min-height: 0; }
 
 @media (max-width: 900px) {
   .gx { flex-direction: column; }
