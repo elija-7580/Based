@@ -134,10 +134,27 @@ for (const theme of ["light", "dark"] as const) {
     await page.goBack();
     await expect(col("done").locator(".runs-card")).not.toHaveAttribute("data-unread", "");
 
+    // Mehrfachauswahl: X nimmt Karten dazu, die Leiste wirkt auf alle; Esc hebt sie auf
+    await col("needsYou").locator(".runs-card").focus();
+    await page.keyboard.press("x");
+    await page.keyboard.press("l");
+    await page.keyboard.press("x");
+    await expect(page.getByTestId("team-runs-bulk")).toContainText("2 selected");
+    await expect(page.getByTestId("team-runs-bulk").getByRole("button", { name: /Stop 2/ })).toBeVisible();
+    await shots(page, "bulk", theme, browserName);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("team-runs-bulk")).toHaveCount(0);
+    await page.keyboard.press("x");
+    await col("done").locator(".runs-card").click({ modifiers: ["ControlOrMeta"] });
+    await expect(page.getByTestId("team-runs-bulk")).toContainText("2 selected");
+    await page.keyboard.press("Shift+Backspace");
+    await expect(page.getByTestId("team-runs-bulk")).toHaveCount(0);
+    await expect(col("failed").locator(".runs-card")).toHaveCount(2);
+
     // Enter öffnet den Lauf
     await page.getByTestId("team-runs-agent").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Researcher" }).click();
-    await col("working").locator(".runs-card").first().focus();
+    await col("failed").locator(".runs-card").first().focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#agent-/);
 

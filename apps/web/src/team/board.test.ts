@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { BOARD_LIMIT, boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn } from "./board.js";
+import { BOARD_LIMIT, boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn, bulkOf } from "./board.js";
 
 const NOW = 1_800_000_000_000;
 const min = (n: number) => fromMs(NOW - n * 60_000);
@@ -97,5 +97,13 @@ describe("Agents → Runs: Board", () => {
     expect(canRetry({ status: "done", kind: "subagent" })).toBe(false);
     expect(canStop({ status: "needsYou" })).toBe(true);
     expect(canStop({ status: "done" })).toBe(false);
+  });
+
+  it("Sammelaktionen: was sich neu starten, anhalten, als gelesen markieren lässt", () => {
+    const cards = boardColumns(s, NOW).flatMap((c) => c.cards);
+    const b = bulkOf(cards);
+    expect(b.retry.map((c) => c.runID)).toEqual(["failed"]);
+    expect(b.stop.map((c) => c.runID).sort()).toEqual(["queued", "run-new", "run-old", "wait"]);
+    expect(b.unread).toEqual([]);
   });
 });

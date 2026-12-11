@@ -163,3 +163,8 @@ export function boardStart(sizes: readonly number[]): BoardCursor | undefined {
 /** Noch einmal geht nur bei Läufen, die der Runner selbst startet (Unteragent, Routine) – nicht bei Home-Aufträgen. */
 export const canRetry = (c: Pick<BoardCard, "status" | "kind">) => (c.status === "failed" || c.status === "cancelled") && (c.kind === "subagent" || c.kind === "schedule");
 export const canStop = (c: Pick<BoardCard, "status">) => c.status === "running" || c.status === "queued" || c.status === "needsYou";
+
+/** Sammelaktionen für mehrere gewählte Karten (Vorbild Orca: ⌘ halten, mehrere Zeilen wählen, eine Aktion für alle). */
+export function bulkOf(cards: readonly BoardCard[]): { retry: BoardCard[]; stop: BoardCard[]; unread: string[] } {
+  return { retry: cards.filter(canRetry), stop: cards.filter(canStop), unread: cards.flatMap((c) => c.unread) };
+}

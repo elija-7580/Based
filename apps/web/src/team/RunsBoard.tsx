@@ -14,7 +14,7 @@ import { ownsPlainKeys } from "../shell/goKeys.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
-import { boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn, type BoardCard, type BoardCursor } from "./board.js";
+import { boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn, bulkOf, type BoardCard, type BoardCursor } from "./board.js";
 import { agentRows } from "./model.js";
 
 const ALL = "all";
@@ -41,6 +41,8 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
   const [cursor, setCursor] = useState<BoardCursor>();
   const [error, setError] = useState<string>();
   const [inBoard, setInBoard] = useState(false);
+  /** Mehrfachauswahl (Vorbild Orca): X oder ⌘-Klick nimmt eine Karte dazu; die Leiste darunter wirkt auf alle. */
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const board = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const cols = useMemo(() => (snap ? boardColumns(snap, now, { query, ...(agentID === ALL ? {} : { agentID }) }) : []), [snap, now, query, agentID]);
@@ -51,6 +53,10 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
   const chosen = useRef<string | undefined>(undefined);
   const at = cursor && cols[cursor.col]?.cards[cursor.row] ? cursor : boardStart(sizes);
   const selected = at ? cols[at.col]?.cards[at.row] : undefined;
+  const allCards = cols.flatMap((c) => c.cards);
+  const pickedCards = allCards.filter((c) => picked.has(c.runID));
+  const bulk = bulkOf(pickedCards);
+  const togglePick = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const focusCard = useCallback((c: BoardCursor) => {
     setCursor(c);
@@ -87,6 +93,12 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
     await client.agents({ op: "updateRun", id: c.runID, patch: { status: "cancelled", lease: null } });
   });
   // Öffnen liest die Benachrichtigungen zum Lauf (Vorbild Orca: angesehen = gelesen)
+  const retryAll = (list: readonly BoardCard[]) => act(async () => { for (const c of list) await client.agents({ op: "retryRun", id: c.runID }); setPicked(new Set()); });
+  const stopAll = (list: readonly BoardCard[]) => act(async () => {
+    for (const c of list) { tasksRuntime(client).agents.cancel(c.runID); await client.agents({ op: "updateRun", id: c.runID, patch: { status: "cancelled", lease: null } }); }
+    setPicked(new Set());
+  });
+  const readAll = (ids: readonly string[]) => act(async () => { await client.agents({ op: "inboxSeen", ids: [...ids] }); setPicked(new Set()); });
   const open = (c: BoardCard) => {
     if (c.unread.length) void client.agents({ op: "inboxSeen", ids: c.unread }).catch(() => undefined);
     onNavigate({ name: "agent", id: c.runID });
@@ -97,7 +109,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
   const toggleMute = () => { if (agentID !== ALL) act(() => client.agents({ op: "inboxMuteAgent", agentID, muted: !muted })); };
 
   // ⌘F sucht (wie Orcas Feed-Filter); im Suchfeld führen Esc und ↓ zurück aufs Board
-  const keyState = { selected, retry, stop, toggleMute, filtered: agentID !== ALL };
+  const keyState = { selected, retry, stop, toggleMute, filtered: agentID !== ALL, bulk, picking: picked.size > 0, retryAll, stopAll, togglePick, clearPicks: () => setPicked(new Set()) };
   const ref = useRef(keyState);
   ref.current = keyState;
   useEffect(() => {
@@ -105,8 +117,15 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
       if (e.defaultPrevented || e.altKey) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); search.current?.focus(); search.current?.select(); return; }
       if (e.metaKey || e.ctrlKey || ownsPlainKeys(e.target)) return;
-      if (!e.shiftKey && e.key === "m" && ref.current.filtered) { e.preventDefault(); ref.current.toggleMute(); return; }
-      const c = ref.current.selected;
+      const o = ref.current;
+      if (!e.shiftKey && e.key === "m" && o.filtered) { e.preventDefault(); o.toggleMute(); return; }
+      // Mehrfachauswahl: R und ⇧⌫ wirken auf alle gewählten, Esc hebt die Auswahl auf
+      if (o.picking) {
+        if (e.key === "Escape") { e.preventDefault(); o.clearPicks(); return; }
+        if (!e.shiftKey && e.key === "r" && o.bulk.retry.length) { e.preventDefault(); o.retryAll(o.bulk.retry); return; }
+        if (e.shiftKey && e.key === "Backspace" && o.bulk.stop.length) { e.preventDefault(); o.stopAll(o.bulk.stop); return; }
+      }
+      const c = o.selected;
       if (!c) return;
       if (!e.shiftKey && e.key === "r" && canRetry(c)) { e.preventDefault(); ref.current.retry(c); }
       else if (e.shiftKey && e.key === "Backspace" && canStop(c)) { e.preventDefault(); ref.current.stop(c); }
@@ -118,6 +137,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
   const onBoardKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !at) return;
     if (e.key === "Enter" && selected && (e.target as HTMLElement).dataset.run) { e.preventDefault(); open(selected); return; }
+    if (e.key === "x" && selected) { e.preventDefault(); e.stopPropagation(); togglePick(selected.runID); return; }
     const next = moveOnBoard(sizes, at, e.key);
     if (!next) return;
     e.preventDefault();
@@ -131,7 +151,10 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
     }
   };
   const click = (c: BoardCard) => (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; // ⌘-Klick: neuer Tab des Browsers
+    if (e.button !== 0) return;
+    // ⌘-Klick nimmt die Karte zur Auswahl dazu (Vorbild Orca), statt sie zu öffnen
+    if (e.metaKey || e.ctrlKey) { e.preventDefault(); togglePick(c.runID); return; }
+    if (e.shiftKey || e.altKey) return;
     e.preventDefault();
     open(c);
   };
@@ -170,7 +193,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
             {col.cards.map((c, ri) => {
               const isAt = at?.col === ci && at.row === ri;
               return (
-                <a key={c.runID} className="runs-card" data-run={c.runID} data-status={c.status} data-unread={c.unread.length ? "" : undefined} href={"#" + routeToHash({ name: "agent", id: c.runID })} onClick={click(c)}
+                <a key={c.runID} className="runs-card" data-run={c.runID} data-status={c.status} data-unread={c.unread.length ? "" : undefined} data-picked={picked.has(c.runID) ? "" : undefined} aria-selected={picked.has(c.runID)} href={"#" + routeToHash({ name: "agent", id: c.runID })} onClick={click(c)}
                   tabIndex={isAt ? 0 : -1} onFocus={() => { chosen.current = c.runID; setCursor({ col: ci, row: ri }); }} aria-current={isAt && inBoard ? "true" : undefined}
                   aria-label={`${c.unread.length ? "New: " : ""}${c.title}, ${c.agent}, ${c.state}${c.preview ? `. ${c.preview}` : ""}`} title={`${c.title} · ${c.agent} (Enter opens the run)`}>
                   <span className="runs-card-who t-desc"><span className={DOT[c.status]} aria-hidden="true" /><span className="runs-card-agent">{c.agent}</span>{c.unread.length ? <span className="runs-card-new" title="New" aria-hidden="true" /> : null}</span>
@@ -186,7 +209,15 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
           </section>
         ))}
       </div>
-      {selected && (canRetry(selected) || canStop(selected)) ? (
+      {picked.size ? (
+        <p className="runs-selected" data-testid="team-runs-bulk">
+          <span className="t-desc runs-selected-text">{picked.size} selected</span>
+          {bulk.unread.length ? <BasedButton label="Mark read" variant="ghost" onClick={() => readAll(bulk.unread)} /> : null}
+          {bulk.retry.length ? <BasedButton label={`Retry ${bulk.retry.length}`} keys="R" onClick={() => retryAll(bulk.retry)} /> : null}
+          {bulk.stop.length ? <BasedButton label={`Stop ${bulk.stop.length}`} variant="danger" keys="Shift+Backspace" onClick={() => stopAll(bulk.stop)} /> : null}
+          <BasedButton label="Clear" variant="ghost" keys="Esc" onClick={() => setPicked(new Set())} />
+        </p>
+      ) : selected && (canRetry(selected) || canStop(selected)) ? (
         <p className="runs-selected" data-testid="team-runs-selected">
           <span className="t-desc runs-selected-text">{selected.title}</span>
           {canRetry(selected) ? <BasedButton label="Retry" keys="R" ariaLabel={`Retry ${selected.title}`} onClick={() => retry(selected)} /> : null}
@@ -195,8 +226,8 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
       ) : null}
       {/* Höchstens sechs Tasten: bewegen, Spalte, öffnen, die eine Aktion der Karte, Suche, Reiter */}
       <BasedHints testID="team-keys" hints={[
-        { keys: "J / K", label: "move" }, { keys: "H / L", label: "column" }, { keys: "Enter", label: "open" },
-        ...(selected && canRetry(selected) ? [{ keys: "R", label: "retry" }] : selected && canStop(selected) ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
+        { keys: "H / J / K / L", label: "move" }, { keys: "Enter", label: "open" }, { keys: "X", label: "select" },
+        ...(picked.size ? [] : selected && canRetry(selected) ? [{ keys: "R", label: "retry" }] : selected && canStop(selected) ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
         { keys: "Mod+F", label: "search" }, { keys: tabKeys, label: "switch tab" },
       ].slice(0, 6)} />
     </section>

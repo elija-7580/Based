@@ -200,3 +200,5 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .runs-card-new { flex: none; margin-left: auto; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--ink); }
 .runs-card[data-unread] .runs-card-title { font-weight: 600; }
 .runs-col-new { color: var(--ink); }
+/* Mehrfachauswahl (Vorbild Orca): gewählte Karten `selected`, die Leiste darunter wirkt auf alle. */
+.runs-card[data-picked] { background: var(--selected); box-shadow: none; }
