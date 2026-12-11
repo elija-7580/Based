@@ -106,6 +106,8 @@ for (const theme of ["light", "dark"] as const) {
       await ready(page);
       await page.setViewportSize({ width, height });
       const rail = page.getByTestId("rail");
+      // Nach dem Größenwechsel faltet die Leiste neu (ein Zeichnen später): erst warten, bis nichts mehr hinausragt.
+      await expect.poll(() => rail.getByRole("button").evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().bottom))), `${width}`).toBeLessThanOrEqual(height);
       const boxes = await rail.getByRole("button").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute("aria-label"), x: r.x, y: r.y, w: r.width, h: r.height }; }));
       expect(boxes.length, `${width}`).toBeGreaterThanOrEqual(10);
       for (const [i, b] of boxes.entries()) {
