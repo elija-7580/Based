@@ -18,6 +18,8 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { clock, useNow } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
 import { RunLanesView } from "./RunLanes.js";
+import { ResultReview } from "./ResultReview.js";
+import { composeFollowUp, type ResultNote } from "./resultNotes.js";
 import "./home.css";
 
 interface Props {
@@ -38,6 +40,9 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
   /** Nachfrage an den beendeten Lauf (Vorbild Orca): Text und ob sie gerade abgeschickt wird. */
   const [ask, setAsk] = useState("");
   const [asking, setAsking] = useState(false);
+  /** Notizen an Stellen des Ergebnisses (Vorbild Orca „Review AI output“), gehen mit der Nachfrage hinaus. */
+  const [notes, setNotes] = useState<ResultNote[]>([]);
+  useEffect(() => { setNotes([]); setAsk(""); }, [runID]);
 
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
@@ -86,10 +91,11 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
   // Noch einmal geht bei jedem gescheiterten Lauf, den der Runner selbst startet (Unteragent, Routine, Plan-Schritt)
   const retryable = (r.status === "failed" || r.status === "cancelled") && (r.kind === "subagent" || r.kind === "schedule" || !!r.planID);
   const followUp = () => {
-    if (!ask.trim() || asking) return;
+    const text = composeFollowUp(ask, notes);
+    if (!text || asking) return;
     setAsking(true);
     setError(undefined);
-    client.agents({ op: "followUp", id: runID, text: ask }).then((n) => { setAsk(""); onNavigate({ name: "agent", id: (n as { id: string }).id }); })
+    client.agents({ op: "followUp", id: runID, text }).then((n) => { setAsk(""); setNotes([]); onNavigate({ name: "agent", id: (n as { id: string }).id }); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
   };
   const canFollowUp = finished && (r.kind === "subagent" || r.kind === "schedule");
@@ -143,7 +149,9 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
                   <li key={i}><span className="home-mono">{clock(l.atMs)}</span><span className="grow"><span className="live-verb">{l.verb}</span>{l.text ? ` ${l.text}` : ""}</span></li>
                 ))}
               </ol>
-              {r.result && finished ? <p className="t-desc" style={{ margin: 0 }} data-testid="agent-result">{r.result}</p> : null}
+              {r.result && finished
+                ? canFollowUp ? <ResultReview result={r.result} notes={notes} onChange={setNotes} /> : <p className="t-desc" style={{ margin: 0 }} data-testid="agent-result">{r.result}</p>
+                : null}
             </section>
           </div>
 
@@ -189,8 +197,9 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); followUp(); } }}>
                 <strong>Follow up</strong>
                 <span className="t-desc">{r.status === "done" ? "Give the agent a next step. It gets this task and its result as context." : "Tell the agent what to do differently. It gets this task and what went wrong."}</span>
+                {notes.length ? <span className="t-meta" data-testid="agent-follow-up-notes">{notes.length === 1 ? "1 note on the result goes along" : `${notes.length} notes on the result go along`}</span> : null}
                 <BasedTextArea label="Next step" value={ask} onChange={setAsk} rows={3} placeholder={r.status === "done" ? "Now turn this into a short summary for the team" : "Try again with only the first part"} />
-                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim()} onClick={followUp} /></span>
+                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim() && !notes.length} onClick={followUp} /></span>
               </form>
             ) : null}
             {d.task ? (
