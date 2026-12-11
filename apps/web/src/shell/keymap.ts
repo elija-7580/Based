@@ -77,6 +77,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
   { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
+  { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
   // MARK: geteilte Ansicht
   { id: "split.open", label: "Open the focused item beside", keys: "Alt+Enter", scope: "global", group: SPLIT },
@@ -91,6 +92,11 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
   { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
   { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
+
+  // MARK: Bereich Connections (apps/web/src/connections) – j/k, Enter und Esc stehen unter „Lists“
+  { id: "connections.pause", label: "Pause or resume the selected connection", keys: "P", scope: "area", area: "Connections", group: "Connections" },
+  { id: "connections.reconnect", label: "Reconnect or update the selected connection", keys: "R", scope: "area", area: "Connections", group: "Connections" },
+  { id: "connections.remove", label: "Remove the selected connection", keys: "Backspace", scope: "area", area: "Connections", group: "Connections" },
 
   // MARK: Seitenleiste
   { id: "sidebar.move", label: "Up and down through everything", keys: "ArrowUp / ArrowDown", scope: "sidebar", group: "Sidebar", hud: true },

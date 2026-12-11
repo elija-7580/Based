@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS_PAGE, listedSettingsPages, resolveSettingsPage, search
 describe("Einstellungen: Modell", () => {
   it("drei Gruppen: App, Workspace, System; IDs eindeutig, jede Seite in einer Gruppe", () => {
     expect(SETTINGS_GROUPS.map((g) => g.title)).toEqual(["App", "Workspace", "System"]);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Pages", "Meeting notes", "Language & region", "Notifications", "Connected accounts"]);
+    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Pages", "Meeting notes", "Language & region", "Notifications"]);
     expect(SETTINGS_PAGES.filter((p) => p.group === "workspace")).toHaveLength(9);
     expect(SETTINGS_PAGES.filter((p) => p.group === "system").map((p) => p.title)).toEqual(["This device", "Connect AI apps", "Updates", "Diagnostics", "About"]);
     expect(new Set(SETTINGS_PAGES.map((p) => p.id)).size).toBe(SETTINGS_PAGES.length);
@@ -100,7 +100,8 @@ describe("Sync-Formular", () => {
 
 describe("Einstellungen: AI-Schalter", () => {
   it("ohne AI fehlen reine AI-Seiten und AI-Abschnitte; „Not available yet“ der AI-Seiten fällt weg", () => {
-    expect(visibleSettingsPages(SETTINGS_PAGES, { ai: false }).map((p) => p.id)).not.toContain("connections");
+    // „Connections“ gibt es seit 11.12.2026 auch ohne AI (Kalender); die Gruppen für Werkzeuge und Modelle blendet die Seite selbst aus.
+    expect(visibleSettingsPages(SETTINGS_PAGES, { ai: false }).map((p) => p.id)).toContain("connections");
     expect(visibleSettingsPages(SETTINGS_PAGES).map((p) => p.id)).toContain("connections");
     const r = new SettingsRegistry<string>();
     r.register({ id: "switch", page: "agents", title: "AI", component: "s" });

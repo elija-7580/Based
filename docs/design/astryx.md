@@ -42,7 +42,7 @@ Abbildung in Kürze:
 Der **Marker ist nicht abgebildet** – er ist nie Akzent-, Button- oder Statusfarbe (ein Test prüft das).
 
 **Aufbau der Einstellungen (18. 11. 2026):** drei Gruppen – *App* (Appearance, Pages, Meeting notes, Language & region,
-Notifications, Connected accounts), *Workspace* (General … Billing), *System* (This device, Updates, Diagnostics,
+Notifications), *Workspace* (General … Billing), *System* (This device, Updates, Diagnostics,
 About). Über der Seitenliste steht ein Suchfeld; es findet Seiten, Abschnitte und einzelne Einstellungen über die
 `keywords` der Abschnitte (`registerSettingsSection`), verzeiht einen Tippfehler und zeigt nur, was Kanal und
 AI-Schalter gerade zeigen. Wer eine Einstellung baut, trägt ihren Namen in `keywords` ein. ⌘K findet bewusst keine

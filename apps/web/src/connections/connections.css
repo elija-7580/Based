@@ -1,0 +1,38 @@
+/* Verbindungen-Seite: Listen wie überall (.group/.row/.tile aus styles.css), dazu Suche, Zustand und Formular. Nur Tokens. */
+.conn { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.conn-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.conn-search { flex: 1 1 calc(var(--space-8) * 5); min-width: 0; }
+.conn-count { flex: none; user-select: none; font-variant-numeric: tabular-nums; }
+.conn-group { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+/* In den Einstellungen sind h2/h3 Abschnittstitel; hier bleibt die Gruppenüberschrift klein (meta). */
+.conn .conn-title { margin: 0; padding-inline: var(--space-3); user-select: none; font-family: inherit; font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); line-height: var(--type-meta-leading); letter-spacing: var(--type-meta-tracking); }
+.conn .conn-add-title { margin: var(--space-3) 0 0; font-size: var(--type-section-size); font-weight: var(--type-section-weight); line-height: var(--type-section-leading); letter-spacing: var(--type-section-tracking); user-select: none; }
+.conn .group { list-style: none; margin: 0; }
+.conn-row { flex-wrap: wrap; row-gap: var(--space-2); }
+.conn-row > :not(.conn-text) { flex: none; }
+.conn-group .conn-group + .conn-group { margin-top: var(--space-3); }
+.conn-row .conn-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 calc(var(--space-8) * 3); }
+.conn-text strong, .conn-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-text strong { user-select: none; }
+.conn-empty { margin: 0; padding-inline: var(--space-3); }
+/* Zustand: Punkt und Wort. Farbe trägt nie allein – das Wort steht immer daneben. */
+.conn-state { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--type-description-size); font-weight: var(--type-description-weight); line-height: var(--type-description-leading); color: var(--muted); white-space: nowrap; user-select: none; }
+.conn-state::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--muted); }
+.conn-state[data-state="connected"] { color: var(--ink-2); }
+.conn-state[data-state="connected"]::before { background: var(--synced); }
+.conn-state[data-state="reconnect"] { color: var(--danger); }
+.conn-state[data-state="reconnect"]::before { background: var(--danger); }
+.conn-state[data-state="connecting"]::before { animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
+.conn-row[data-state="paused"] strong { color: var(--muted); }
+.conn-menu { flex: none; display: inline-flex; }
+/* Zustand und Bedienung bleiben zusammen und rechts, auch wenn sie im schmalen Fenster unter den Namen rutschen. */
+.conn-side { display: inline-flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+.conn-form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.conn-form p { margin: 0; }
+.conn-form-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+@media (prefers-reduced-motion: reduce) { .conn-state[data-state="connecting"]::before { animation: none; } }
+/* Tastatur: die gewählte Zeile ist eine Fläche (selected), kein Rahmen – der Fokusrahmen bleibt dem Element mit Fokus. */
+.conn-row[aria-current="true"] { background: var(--selected); }
+.conn-keys { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding-inline: var(--space-3); user-select: none; }
+.conn-keys span { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+@media (pointer: coarse) { .conn-keys { display: none; } }
