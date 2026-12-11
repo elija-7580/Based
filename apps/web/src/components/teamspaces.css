@@ -14,10 +14,10 @@
 /* BSD-308: Im ruhigen Zustand (On this device, Synced) steht in der Icon-Zeile nur der Punkt; der Text bleibt für
    Screenreader und im Tooltip. Text erscheint, sobald etwas Aufmerksamkeit braucht (Not saved, Offline, Sync error,
    Read-only, Syncing…, Opening…) oder Dateien hochgeladen werden. */
-.sidebar-footer.icons .synced:is([data-state="local"], [data-state="synced"]):not([data-assets]) .synced-text {
+.synced-row .synced:is([data-state="local"], [data-state="synced"]):not([data-assets]) .synced-text {
   position: absolute; width: 1px; height: 1px; flex: none; clip: rect(0 0 0 0);
 }
-.sidebar-footer.icons .synced { min-height: var(--space-5); }
+.synced-row .synced { min-height: var(--space-5); }
 .brand .ws-icon + .sidebar-hide { margin-left: var(--space-1); }
 .nav-icons { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; }
 .nav-icon { position: relative; color: var(--ink-2); }
@@ -57,5 +57,6 @@
    (oben waagrecht zwischen den Zeilen, in der Icon-Zeile senkrecht zwischen den Icons). */
 .nav-item.nav-drop-before { box-shadow: inset 0 var(--marker-width) 0 var(--marker-strong); }
 .nav-item.nav-drop-after { box-shadow: inset 0 calc(-1 * var(--marker-width)) 0 var(--marker-strong); }
-.nav-icon.nav-drop-before { box-shadow: inset var(--marker-width) 0 0 var(--marker-strong); }
-.nav-icon.nav-drop-after { box-shadow: inset calc(-1 * var(--marker-width)) 0 0 var(--marker-strong); }
+/* Icon-Leiste: die Einträge stehen untereinander, der Strich liegt waagrecht dazwischen. */
+.nav-icon.nav-drop-before { box-shadow: inset 0 var(--marker-width) 0 var(--marker-strong); }
+.nav-icon.nav-drop-after { box-shadow: inset 0 calc(-1 * var(--marker-width)) 0 var(--marker-strong); }

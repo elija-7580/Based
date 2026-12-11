@@ -1,7 +1,7 @@
 // Tastatur überall: Pfeiltasten bewegen den Fokus zwischen Bedienelementen (Knöpfe, Reiter, Listen, Einstellungen,
-// Dialoge) – zum nächstgelegenen in Pfeilrichtung (packages/ui/src/spatial.ts). Die Seitenleiste ist eine einzige
-// Liste von oben nach unten (Search, Home … Seitenbaum … Fußzeile); im Baum klappen ←/→ auf und zu bzw. springen zur
-// Eltern-/ersten Unterseite. ⇧F10 öffnet das Kontextmenü des fokussierten Elements (WebKit kennt die Taste nicht).
+// Dialoge) – zum nächstgelegenen in Pfeilrichtung (packages/ui/src/spatial.ts). Die Seitenleiste hat zwei Spalten: die Icon-Leiste (↑/↓ durch
+// Create, Search, Home … Settings, → in die Leiste des Bereichs) und der Seitenbaum darunter bis zum Sync-Status; im
+// Baum klappen ←/→ auf und zu bzw. springen zur Eltern-/ersten Unterseite, ganz außen führt ← in die Icon-Leiste. ⇧F10 öffnet das Kontextmenü des fokussierten Elements (WebKit kennt die Taste nicht).
 //
 // Greift nur, wenn sonst niemand die Taste genommen hat: Textfelder, der Editor, Tabellen (role=grid), Menüs und
 // Karten behalten ihre eigenen Pfeiltasten. Abschalten für einen Bereich: `data-arrow-nav="off"`.
@@ -103,8 +103,12 @@ function treeKey(e: KeyboardEvent, active: HTMLElement, tree: HTMLElement, befor
     case "ArrowLeft": {
       if (before.expanded === "true") { if (!isPage) (row.querySelector<HTMLElement>(".tree-header-label") ?? row).click(); return true; }
       for (let i = rows.indexOf(row) - 1; i >= 0; i--) {
-        if (levelOf(rows[i]!) < levelOf(row)) { const t = rowTarget(rows[i]!); if (t) focusTo(t); break; }
+        if (levelOf(rows[i]!) < levelOf(row)) { const t = rowTarget(rows[i]!); if (t) focusTo(t); return true; }
       }
+      // Ganz außen (zugeklappter Abschnitt): ← geht in die Icon-Leiste, zum offenen Bereich.
+      const rail = tree.closest("nav.sidebar")?.querySelector<HTMLElement>(".rail");
+      const t = rail?.querySelector<HTMLElement>("button[aria-current=page]") ?? rail?.querySelector<HTMLElement>("button");
+      if (t) focusTo(t);
       return true;
     }
     case "Enter": case " ":

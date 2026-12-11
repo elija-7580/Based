@@ -1,12 +1,12 @@
-// BSD-281 (entschieden von Elija am 11.11.): Einträge der Seitenleiste. Oben fest Search, Home, Chat; unten Library,
-// Trash, Settings als Icon-Zeile neben dem Sync-Status; Tasks, Graph und Coding stehen nicht mehr in der Leiste
-// (Tasks über „All tasks“ auf der Startseite, Graph als Reiter in der Library, Coding nur im erweiterten
-// Agenten-Modus = „Show agent details“). Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per
-// Ziehen umsortieren oder zwischen oben und Fuß verschieben (moveNav); das gilt pro Gerät (localStorage). Alles bleibt über ⌘K erreichbar (NAV_COMMANDS). Rein, ohne DOM.
+// BSD-281 (entschieden von Elija am 11.11.), Aufbau seit 11.12.2026: Einträge der Icon-Leiste ganz links. Oben ein
+// Knopf je Bereich (Search, Home, Chat, Library, Tasks, Calendar, Agents), unten Trash und Settings; Graph und Coding
+// stehen nicht in der Leiste (Graph als Reiter in der Library, Coding nur im erweiterten Agenten-Modus = „Show agent
+// details“). Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
+// zwischen oben und Fuß verschieben (moveNav); das gilt pro Gerät (localStorage). Alles bleibt über ⌘K erreichbar (NAV_COMMANDS). Rein, ohne DOM.
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "team" | "coding" | "graph" | "library" | "trash" | "settings";
+export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "coding" | "graph" | "library" | "trash" | "settings";
 
 export interface NavDef {
   id: NavID;
@@ -15,25 +15,23 @@ export interface NavDef {
   home: "top" | "footer" | "none";
 }
 
+// Elija 11.12.2026 („vom Aufbau her wie Macro, auch die Seitenleiste; es soll nicht mehr Notion sein“): Die Einträge
+// stehen als Icon-Leiste ganz links, ein Eintrag je Bereich der App – Home, Chat, Notizen (Library), Tasks, Kalender,
+// Agenten. Der Seitenbaum daneben ist die Leiste des Notiz-Bereichs. Unten bleiben Trash und Settings. Anpinnen,
+// Ausblenden und Ziehen gelten weiter pro Gerät.
 export const NAV: readonly NavDef[] = [
   { id: "search", name: "Search", home: "top" },
   { id: "home", name: "Home", home: "top" },
   { id: "chat", name: "Chat", home: "top" },
-  { id: "tasks", name: "Tasks", home: "none" },
-  // Elija 11.12.2026: Agenten und Squads. Einstieg über „Team“ auf der Startseite und ⌘K; in der Leiste zum Anpinnen.
-  { id: "team", name: "Team", home: "none" },
+  { id: "library", name: "Library", home: "top" },
+  { id: "tasks", name: "Tasks", home: "top" },
+  { id: "calendar", name: "Calendar", home: "top" },
+  { id: "team", name: "Agents", home: "top" },
   { id: "coding", name: "Coding", home: "none" },
   { id: "graph", name: "Graph", home: "none" },
-  { id: "library", name: "Library", home: "footer" },
   { id: "trash", name: "Trash", home: "footer" },
   { id: "settings", name: "Settings", home: "footer" },
 ];
-
-/**
- * Fuß als Icon-Zeile („probieren wir es mal“, Elija). Zurück auf die alte Liste: hier "list" setzen – Sidebar.tsx
- * zeichnet dann Library, Trash, Settings wieder als Zeilen mit Text über dem Sync-Status.
- */
-export const FOOTER_STYLE: "icons" | "list" = "icons";
 
 export interface NavPrefs {
   /** Oben angepinnt (in dieser Reihenfolge, hinter den festen Einträgen). */
@@ -122,7 +120,7 @@ export function hideNav(prefs: NavPrefs, id: NavID): NavPrefs {
   return { pinned: without(prefs.pinned, id), hidden: [...without(prefs.hidden, id), id], ...keep(prefs, without(prefs.lowered, id)) };
 }
 
-/** Wieder zeigen: an seinem Stammplatz, bzw. oben angepinnt, wenn er keinen hat (Tasks, Graph, Coding). */
+/** Wieder zeigen: an seinem Stammplatz, bzw. oben angepinnt, wenn er keinen hat (Graph, Coding). */
 export function showNav(prefs: NavPrefs, id: NavID): NavPrefs {
   const next: NavPrefs = { pinned: prefs.pinned, hidden: without(prefs.hidden, id), ...keep(prefs, prefs.lowered ?? []) };
   return NAV.find((n) => n.id === id)?.home === "none" ? pinNav(next, id) : next;
@@ -164,7 +162,8 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "dashboard", label: "Dashboard", keywords: ["arc", "agents", "overview", "home dashboard"] },
   { id: "chat", label: "Chat", keywords: ["ask", "ai"] },
   { id: "tasks", label: "All tasks", keywords: ["tasks", "agents", "inbox"] },
-  { id: "team", label: "Team", keywords: ["agents", "squads", "assign"] },
+  { id: "calendar", label: "Calendar", keywords: ["events", "agenda", "schedule"] },
+  { id: "team", label: "Agents", keywords: ["team", "squads", "assign", "routines", "automations"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "recordings", "transcripts"] },
