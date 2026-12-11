@@ -100,7 +100,7 @@ const DOCS = [
     description: "What the Based server does, what is tested and what is still missing, before you install it." },
   { name: "install", path: "/docs/install", nav: "Install",
     title: "Install the Based server · Based Notes docs",
-    description: "Install the Based server with Docker on a small VPS, or run it with Node. Step by step, with HTTPS." },
+    description: "Install the Based server with Docker and reach it over Tailscale or your own domain. Step by step, with HTTPS." },
   { name: "connect", path: "/docs/connect", nav: "Connect",
     title: "Connect your devices to a Based server · Based Notes docs",
     description: "Connect the Mac app, a second device, Claude Code and other MCP clients to your own Based server." },

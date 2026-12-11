@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install the Based server · Based Notes docs</title>
-<meta name="description" content="Install the Based server with Docker on a small VPS, or run it with Node. Step by step, with HTTPS.">
+<meta name="description" content="Install the Based server with Docker and reach it over Tailscale or your own domain. Step by step, with HTTPS.">
 <meta property="og:title" content="Install the Based server · Based Notes docs">
-<meta property="og:description" content="Install the Based server with Docker on a small VPS, or run it with Node. Step by step, with HTTPS.">
+<meta property="og:description" content="Install the Based server with Docker and reach it over Tailscale or your own domain. Step by step, with HTTPS.">
 <script src="/assets/analytics.84790f3b95.js" defer></script>
 <link rel="canonical" href="https://basednotes.app/docs/install/">
 <meta name="color-scheme" content="light">
@@ -43,26 +43,44 @@
 <main class="legal docs wrap">
 <nav class="docs-nav" aria-label="Docs"><a href="/docs/">Overview</a><a href="/docs/install/" aria-current="page">Install</a><a href="/docs/connect/">Connect</a><a href="/docs/agents/">Agents</a><a href="/docs/backups/">Backups and updates</a></nav>
 <h1>Install the server</h1>
-<p class="note">You need a Linux machine with Docker, a domain that points at it, and ports 80 and 443 open. The smallest VPS is enough: the server used about 100 MB of memory in my test. The image is 1.2 GB on disk.</p>
+<p class="note">You need a Linux machine with Docker. A small VPS or a box at home is enough: the server used about 100 MB of memory in my test, and the image is 1.2 GB on disk. Then pick how your devices reach it: over Tailscale, or over your own domain.</p>
 
-<h2>With Docker</h2>
-<p>Point a DNS A record for your domain at the machine first. Caddy fetches the certificate on the first start and needs the domain to resolve.</p>
+<h2>Which way</h2>
+<p><strong>Tailscale</strong> is the easier start. You need no domain, no DNS, no certificate setup and no open ports, and the server is not reachable from the public internet at all. The price: every device that syncs needs Tailscale installed and signed in to your account.</p>
+<p><strong>Your own domain</strong> is for when someone without Tailscale has to reach the server, for example for public links to pages. You need a domain that points at the machine and ports 80 and 443 open.</p>
+<p>You can start with Tailscale and add the domain later. The data is the same.</p>
+
+<h2>Start: both ways</h2>
 <pre><code>git clone https://github.com/elija-7580/Based
 cd Based/deploy
 cp .env.example .env
 openssl rand -hex 32        # this is your token</code></pre>
+
+<h2>With Tailscale</h2>
+<p>Install <a href="https://tailscale.com/download">Tailscale</a> on the server and on your devices, and turn on HTTPS certificates in the Tailscale admin console under DNS. The server gets a name like <code>myserver.tail1234.ts.net</code>. <code>tailscale status</code> shows it.</p>
+<p>Open <code>.env</code> and fill in two lines:</p>
+<pre><code>BASED_DOMAIN=myserver.tail1234.ts.net
+BASED_TOKEN=the long random string from above</code></pre>
+<p>Start the server and the backup, without Caddy, and let Tailscale put HTTPS in front:</p>
+<pre><code>docker compose up -d --build based backup
+sudo tailscale serve --bg 8787
+curl https://myserver.tail1234.ts.net/health</code></pre>
+<p>The build takes a few minutes. The last command should answer with <code>{"ok":true,"name":"based-server", …}</code> from any device in your tailnet. If it does, <a href="/docs/connect/">connect your devices</a> with that address.</p>
+
+<h2>With your own domain</h2>
+<p>Point a DNS A record for your domain at the machine first. Caddy fetches the certificate on the first start and needs the domain to resolve.</p>
 <p>Open <code>.env</code> and fill in two lines:</p>
 <pre><code>BASED_DOMAIN=based.example.com
 BASED_TOKEN=the long random string from above</code></pre>
 <p>Then start it:</p>
 <pre><code>docker compose up -d --build
 curl https://based.example.com/health</code></pre>
-<p>The build takes a few minutes. The last command should answer with <code>{"ok":true,"name":"based-server", …}</code>. If it does, <a href="/docs/connect/">connect your devices</a>.</p>
+<p>Same answer as above, then <a href="/docs/connect/">connect your devices</a>.</p>
 
 <h2>What is running now</h2>
 <ul>
 <li><code>based</code>: the server. It runs as a normal user, with a read-only file system apart from its data folder.</li>
-<li><code>caddy</code>: HTTPS in front of it. Certificates renew on their own.</li>
+<li><code>caddy</code>: HTTPS in front of it, if you use your own domain. Certificates renew on their own. With Tailscale, <code>tailscale serve</code> does this job.</li>
 <li><code>backup</code>: a copy of your data once a day. See <a href="/docs/backups/">Backups and updates</a>.</li>
 </ul>
 <p>Your workspace is in the Docker volume <code>deploy_based-data</code>.</p>

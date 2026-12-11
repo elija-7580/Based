@@ -535,6 +535,11 @@ test("docs (11.12.2026): server wiki with links between its pages, the commands 
   }
   assert.match(install, /cp \.env\.example \.env/);
   assert.match(install, /docker compose up -d --build/);
+  // Two ways to reach the server: Tailscale without Caddy (the services exist under these names), or the own domain.
+  assert.match(install, /docker compose up -d --build based backup/);
+  assert.match(compose, /^  based:/m); assert.match(compose, /^  backup:/m); assert.match(compose, /^  caddy:/m);
+  assert.match(compose, /"127\.0\.0\.1:8787:8787"/);
+  assert.match(install, /tailscale serve --bg 8787/);
   const backups = readFileSync(join(out, "docs", "backups", "index.html"), "utf8");
   const script = readFileSync(join(ROOT, "..", "..", "deploy", "backup.sh"), "utf8");
   assert.ok(script.includes("/backup/based-$day.sqlite") && backups.includes("based-2026-12-11.sqlite"));
