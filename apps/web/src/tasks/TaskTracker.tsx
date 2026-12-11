@@ -7,7 +7,7 @@
 // er beim ersten Öffnen des Bereichs; er steht auch als Seite „Tasks“ im Seitenbaum. Trägt man in „Assignee“ einen
 // Agenten oder Squad ein, übernimmt der die Aufgabe (packages/brain agents/taskRows.ts).
 import { isTaskTracker, pv, setValue, valueCase, type WorkspaceStore } from "@based/core";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedHints } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
@@ -227,6 +227,8 @@ export function TaskTracker({ client, state, onCount, onNav }: { client: StoreCl
   return (
     <div className="page-body" data-testid="tasks-tracker" ref={body}>
       <View store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage />
+      {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
+      <BasedHints testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "E", label: "complete" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
     </div>
   );
 }

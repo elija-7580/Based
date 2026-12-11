@@ -885,3 +885,18 @@ test("Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K mo
     expect(box.x + box.width, id).toBeLessThanOrEqual(1280);
   }
 });
+
+// Board: der Name einer Spalte ist nie gekürzt, solange Platz ist („Not started“ stand als „Not sta…“ da, weil die
+// unsichtbaren Knöpfe „Hide“ und „New“ Platz belegten). Darunter stehen die Tasten des Bereichs.
+test("Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("tab", { name: /Board/ }).first().click();
+  const heads = tracker.locator(".dbui-board-head > :first-child");
+  await expect(heads.first()).toBeVisible();
+  const cut = await heads.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(cut).toEqual([]);
+  await expect(page.getByTestId("tasks-keys")).toContainText("new task");
+});
