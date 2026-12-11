@@ -868,3 +868,20 @@ test("Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agent
   const values = Object.values(tops);
   expect(Math.max(...values) - Math.min(...values), JSON.stringify(tops)).toBeLessThanOrEqual(2);
 });
+
+// Tastenleiste (docs/design/elements.md „Tastenleiste“): dieselbe Leiste in jedem Bereich mit Liste, immer sichtbar,
+// und sie beginnt überall mit „J K move“ und „Enter open“.
+test("Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  for (const [hash, id] of [["team", "team-keys"], ["connections", "connections-keys"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const bar = page.getByTestId(id);
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveClass(/based-hints/);
+    expect(await bar.locator(":scope > span").evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent)), id).toEqual(["JKmove", "Enteropen"]);
+    const box = (await bar.boundingBox())!;
+    expect(box.x + box.width, id).toBeLessThanOrEqual(1280);
+  }
+});
