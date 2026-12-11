@@ -14,13 +14,16 @@ describe("Tastatur-Register", () => {
   it("hat eindeutige Kennungen und nur bekannte Abschnitte", () => {
     const ids = KEYMAP.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const e of KEYMAP) expect(KEY_GROUPS).toContain(e.group);
+    // Tasten eines Bereichs (scope „area“) stehen unter dem Namen des Bereichs
+    for (const e of KEYMAP) expect(e.scope === "area" ? [e.area] : KEY_GROUPS).toContain(e.group);
   });
 
   it("an einer Stelle liegt keine Taste doppelt", () => {
-    for (const scope of new Set(KEYMAP.map((e) => e.scope))) {
+    // Bereiche (scope „area“) dürfen dieselbe Taste je für sich belegen
+    const place = (e: (typeof KEYMAP)[number]) => (e.scope === "area" ? `area:${e.area}` : e.scope);
+    for (const scope of new Set(KEYMAP.map(place))) {
       const seen = new Map<string, string>();
-      for (const e of KEYMAP.filter((x) => x.scope === scope)) for (const k of e.keys.split(" / ")) {
+      for (const e of KEYMAP.filter((x) => place(x) === scope)) for (const k of e.keys.split(" / ")) {
         expect(seen.get(k), `${scope}: ${k} bei ${e.id} und ${seen.get(k)}`).toBeUndefined();
         seen.set(k, e.id);
       }
@@ -49,7 +52,9 @@ describe("Tastatur-Register", () => {
     expect(all.some((e) => e.id === "chat")).toBe(false);
     expect(searchKeymap(all, "tab close").map((e) => e.id)).toEqual(["closeTab"]);
     expect(searchKeymap(all, "database copy").map((e) => e.id)).toEqual(["db.copy"]);
-    expect(groupKeymap(all).map((g) => g.group)).toEqual([...KEY_GROUPS]);
+    // feste Abschnitte zuerst, danach die Bereiche mit eigenen Tasten (scope "area")
+    expect(groupKeymap(all).map((g) => g.group).slice(0, KEY_GROUPS.length)).toEqual([...KEY_GROUPS]);
+    expect(groupKeymap(all).map((g) => g.group)).toContain("Connections");
   });
 
   it("erkennt die Stelle am Fokus", () => {

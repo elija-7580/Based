@@ -1,21 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Bereich „Team“ → Routines (Elija 11.12.2026: Agenten arbeiten von selbst im Hintergrund): Zeitpläne des
-// Hauptagenten als Liste, dazu fertige Vorlagen. Rein, ohne DOM. Ein Zeitplan ist der vorhandene Record
-// `agentSchedule`; hier entsteht keine neue Form.
-import { formatFire, parseSchedule, toMs, type AgentSnapshot } from "@based/brain";
+// Bereich „Team“ → Routines (Elija 11.12.2026: Agenten arbeiten von selbst im Hintergrund): Routinen als Liste, dazu
+// fertige Vorlagen, das Formular (Eingabe ↔ Record) und der Verlauf einer Routine. Rein, ohne DOM. Eine Routine ist der
+// vorhandene Record `agentSchedule`; sie startet nach der Uhr (`when`) oder bei einem Ereignis (`trigger`, siehe
+// packages/brain/src/agents/routines.ts). Hier entsteht keine neue Form.
+import {
+  agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, ROUTINE_CONDITION_MAX, toMs, triggerOf,
+  type AgentSnapshot, type Rec, type RoutineEvent, type RoutineTrigger, type RunData, type RunStatus, type ScheduleData,
+} from "@based/brain";
+import { relative } from "../shell/format.js";
+import { statusLabel } from "./model.js";
 
 export interface RoutineRow {
   id: string;
   name: string;
-  /** „daily 07:00 · next Mon 07:00“. */
+  /** Was sie startet: „daily 07:00 · next Mon 07:00“ oder „When a page is created“; danach der Agent, wenn es nicht der Hauptagent ist. */
   detail: string;
   enabled: boolean;
   prompt: string;
+  /** Womit sie startet (Icon der Zeile). */
+  start: StartKind;
+  /** Letzter Lauf: „Last run: done, 5 min ago“. */
+  last?: { status: RunStatus; text: string };
 }
 
-export interface RoutinePreset { id: string; name: string; when: string; prompt: string; description: string }
+export interface RoutinePreset { id: string; name: string; when: string; prompt: string; description: string; trigger?: RoutineTrigger }
 
 /** Vorlagen: ein Klick legt den Zeitplan an, alles bleibt danach änderbar. */
 export const ROUTINE_PRESETS: readonly RoutinePreset[] = [
@@ -31,22 +41,212 @@ export const ROUTINE_PRESETS: readonly RoutinePreset[] = [
     id: "meetings", name: "Meeting prep", when: "weekdays 08:00", description: "Weekdays at 08:00: for each meeting today, the notes that belong to it.",
     prompt: "Prepare today's meetings. Read today's events with calendar_events. For each meeting with a clear topic, search my pages for related notes and list the two or three most useful ones with one line each. Create one page titled “Meeting prep” with today's date. If there are no meetings today, do nothing and say so.",
   },
+  {
+    id: "file-notes", name: "File new notes", when: "", trigger: { kind: "event", event: "page.created" }, description: "When you create a page: a one-line summary at the top and a suggestion where it belongs.",
+    prompt: "Read the new page. Add one line at the very top that sums it up in plain words, starting with “Summary:”. Below it add one line starting with “Belongs to:” that names the existing page or project it fits best, or “nothing yet”. Do not move, rename or delete the page, do not change the rest of its text, and do not change any other page.",
+  },
+  {
+    id: "done-tasks", name: "Follow up on done tasks", when: "", trigger: { kind: "event", event: "row.changed" }, description: "When a row changes: for a finished task, note what comes next.",
+    prompt: "Read the row that changed. If it is a finished task, add a short comment-style paragraph at the end of the row's page: what was finished, and the one next step that follows from it, if there is one. Do not change the row's properties, do not create new rows, and do not change any other page.",
+  },
+  {
+    id: "before-meetings", name: "Prepare before meetings", when: "", trigger: { kind: "event", event: "calendar.event", leadMinutes: DEFAULT_LEAD_MINUTES }, description: "15 minutes before a calendar event: the notes that belong to it, on one page.",
+    prompt: "Prepare me for the calendar event that starts soon. Search my pages for notes about its topic and the people in its title. Create one page titled “Prep:” plus the event title, with the two or three most useful notes (one line each) and the open questions. If you find nothing related, do nothing and say so. Do not change any existing page.",
+  },
 ];
 
-export function routineRows(snap: AgentSnapshot, nowMs: number): RoutineRow[] {
+/** Namen zu den Kennungen eines Auslösers (Datenbank, Property). `undefined` an einer Stelle heißt: gibt es nicht mehr. */
+export type TriggerNames = (t: RoutineTrigger) => { database?: string | undefined; property?: string | undefined };
+
+/** „just now“, „5 min ago“, „3 h ago“, „Yesterday“, sonst ein Datum. */
+export function ago(ms: number, nowMs: number): string {
+  const r = relative(new Date(ms), new Date(nowMs));
+  return /^\d+ (min|h)$/.test(r) ? `${r} ago` : r;
+}
+
+const sortedRuns = (snap: AgentSnapshot, id: string) => snap.runs.filter((r) => r.data.scheduleID === id).sort((a, b) => b.data.startedAt - a.data.startedAt);
+/** Vermerke („Skipped: …“) sind keine gestoppten Läufe. */
+const runLabel = (r: Rec<RunData>) => (r.data.loopGuard === true || (r.data.status === "cancelled" && r.data.result?.startsWith("Skipped")) ? "Skipped" : statusLabel(r.data.status));
+
+export interface RoutineRowOptions {
+  names?: TriggerNames;
+  /** Auf diesem Gerät ist ein Kalender verbunden (`false`: Routinen „vor einem Termin“ sagen, dass sie hier nicht starten). */
+  calendar?: boolean;
+}
+
+export function routineRows(snap: AgentSnapshot, nowMs: number, o: RoutineRowOptions = {}): RoutineRow[] {
+  const agents = snap.agents ?? [];
   return [...snap.schedules].sort((a, b) => a.name.localeCompare(b.name)).map((s) => {
+    const t = triggerOf(s.data);
     const next = s.data.enabled && s.data.nextAt !== undefined ? `next ${formatFire(toMs(s.data.nextAt), nowMs)}` : s.data.enabled ? "no further run" : "off";
-    return { id: s.id, name: s.name || "Routine", detail: `${s.data.when} · ${next}`, enabled: s.data.enabled, prompt: s.data.prompt };
+    const parts = t
+      ? [describeTrigger(t, o.names?.(t) ?? {}), ...(s.data.enabled ? (t.event === "calendar.event" && o.calendar === false ? ["no calendar connected here"] : []) : ["off"])]
+      : [s.data.when, next];
+    if (s.data.agentID && s.data.agentID !== MAIN_AGENT_ID) parts.push(agentName(s.data.agentID, agents));
+    const last = sortedRuns(snap, s.id)[0];
+    return {
+      id: s.id, name: s.name || "Routine", detail: parts.join(" · "), enabled: s.data.enabled, prompt: s.data.prompt, start: t ? (isKnownEvent(t.event) ? t.event : "other") : "schedule",
+      ...(last ? { last: { status: last.data.status, text: `Last run: ${runLabel(last).toLowerCase()}, ${ago(toMs(last.data.startedAt), nowMs)}` } } : {}),
+    };
   });
 }
 
-/** Grund, warum die Eingabe nicht als Zeitplan taugt, oder nichts. */
-export function routineProblem(name: string, when: string, prompt: string): { field: "name" | "when" | "prompt"; message: string } | undefined {
-  if (!name.trim()) return { field: "name", message: "Give the routine a name." };
-  if (!parseSchedule(when)) return { field: "when", message: "Use for example “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2h” or “monthly 1 08:00”." };
-  if (!prompt.trim()) return { field: "prompt", message: "Say what the agent should do." };
+// MARK: Verlauf
+
+export interface HistoryRow {
+  runID: string;
+  status: RunStatus;
+  /** „Done“, „Failed“, „Skipped“ … */
+  label: string;
+  /** Warum sie lief: „Schedule“, „Run now“, „New page “X”“. */
+  why: string;
+  when: string;
+  result?: string;
+}
+
+/** Anlass eines Laufs in Worten. Läufe ohne Angabe stammen aus der Zeit, als es nur die Uhr gab. */
+export function causeText(r: Pick<RunData, "trigger">): string {
+  const c = causeOf(r);
+  if (!c || c.kind === "schedule") return "Schedule";
+  if (c.kind === "manual") return "Run now";
+  const x = `“${c.subjectTitle?.trim() || "Untitled"}”`;
+  switch (c.event) {
+    case "page.created": return `New page ${x}`;
+    case "row.created": return `New row ${x}`;
+    case "row.changed": return `Row ${x} changed`;
+    case "calendar.event": return `Event ${x}`;
+    default: return c.subjectTitle ? `Event ${x}` : "Event";
+  }
+}
+
+/** Die letzten Läufe einer Routine, neueste zuerst. */
+export function routineHistory(snap: AgentSnapshot, id: string, nowMs: number, limit = 8): HistoryRow[] {
+  return sortedRuns(snap, id).slice(0, limit).map((r) => ({
+    runID: r.id, status: r.data.status, label: runLabel(r), why: causeText(r.data), when: ago(toMs(r.data.startedAt), nowMs),
+    ...(r.data.result?.trim() ? { result: r.data.result.trim() } : {}),
+  }));
+}
+
+// MARK: Formular
+
+/** Womit eine Routine startet. `other`: ein Ereignis, das diese Version nicht kennt – es bleibt beim Speichern stehen. */
+export type StartKind = "schedule" | RoutineEvent | "other";
+export const START_OPTIONS: readonly { id: StartKind; label: string }[] = [
+  { id: "schedule", label: "On a schedule" },
+  { id: "page.created", label: "When a page is created" },
+  { id: "row.created", label: "When a row is added" },
+  { id: "row.changed", label: "When a row changes" },
+  { id: "calendar.event", label: "Before a calendar event" },
+];
+export const OTHER_START = { id: "other", label: "An event this version does not know" } as const;
+
+/** Leerer Wert der Auswahlen „Any database“, „Any property“, „Any value“. */
+export const ANY = "";
+
+export interface RoutineForm {
+  name: string;
+  start: StartKind;
+  when: string;
+  databaseID: string;
+  propertyID: string;
+  equals: string;
+  titleContains: string;
+  /** Auch Änderungen von Agenten zählen (`by: "anyone"`). */
+  anyone: boolean;
+  leadMinutes: string;
+  agentID: string;
+  condition: string;
+  prompt: string;
+}
+
+export type RoutineField = "name" | "when" | "leadMinutes" | "condition" | "prompt";
+
+export function routineForm(cur?: Rec<ScheduleData>, preset?: RoutinePreset): RoutineForm {
+  const t = cur ? triggerOf(cur.data) : preset?.trigger;
+  return {
+    name: cur?.name ?? preset?.name ?? "",
+    start: t ? (isKnownEvent(t.event) ? t.event : "other") : "schedule",
+    when: (t ? "" : cur?.data.when ?? preset?.when) || "daily 07:00",
+    databaseID: t?.databaseID ?? ANY,
+    propertyID: t?.propertyID ?? ANY,
+    equals: t?.equals ?? "",
+    titleContains: t?.titleContains ?? "",
+    anyone: t?.by === "anyone",
+    leadMinutes: String(typeof t?.leadMinutes === "number" ? t.leadMinutes : DEFAULT_LEAD_MINUTES),
+    agentID: cur?.data.agentID || MAIN_AGENT_ID,
+    condition: cur?.data.condition ?? "",
+    prompt: cur?.data.prompt ?? preset?.prompt ?? "",
+  };
+}
+
+const isRowEvent = (s: StartKind) => s === "row.created" || s === "row.changed";
+const leadOf = (text: string): number | undefined => (/^\d{1,4}$/.test(text.trim()) && Number(text) <= MAX_LEAD_MINUTES ? Number(text) : undefined);
+
+/** Auslöser aus dem Formular; nichts für „nach der Uhr“ und für ein unbekanntes Ereignis. Nur Felder, die zur Art gehören. */
+export function formTrigger(f: RoutineForm): RoutineTrigger | undefined {
+  if (f.start === "schedule" || f.start === "other") return undefined;
+  const t: RoutineTrigger = { kind: "event", event: f.start };
+  if (isRowEvent(f.start) && f.databaseID) t.databaseID = f.databaseID;
+  if (f.start === "row.changed" && t.databaseID && f.propertyID) {
+    t.propertyID = f.propertyID;
+    if (f.equals.trim()) t.equals = f.equals.trim();
+  }
+  if (f.titleContains.trim()) t.titleContains = f.titleContains.trim();
+  if (f.start !== "calendar.event" && f.anyone) t.by = "anyone";
+  if (f.start === "calendar.event") t.leadMinutes = leadOf(f.leadMinutes) ?? DEFAULT_LEAD_MINUTES;
+  return t;
+}
+
+/** Grund, warum die Eingabe nicht als Routine taugt (am ersten betroffenen Feld), oder nichts. */
+export function routineProblem(f: RoutineForm): { field: RoutineField; message: string } | undefined {
+  if (!f.name.trim()) return { field: "name", message: "Give the routine a name." };
+  if (f.start === "schedule" && !parseSchedule(f.when)) return { field: "when", message: "Use for example “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2h” or “monthly 1 08:00”." };
+  if (f.start === "calendar.event" && leadOf(f.leadMinutes) === undefined) return { field: "leadMinutes", message: `Use a whole number of minutes between 0 and ${MAX_LEAD_MINUTES}.` };
+  if (f.condition.trim().length > ROUTINE_CONDITION_MAX) return { field: "condition", message: `Keep the condition under ${ROUTINE_CONDITION_MAX} characters.` };
+  if (!f.prompt.trim()) return { field: "prompt", message: "Say what the agent should do." };
   return undefined;
 }
 
-/** Vorlagen, die es noch nicht als Zeitplan gibt (nach Namen). */
+export type SchedulePatch = { name: string; prompt: string; condition: string; when?: string; trigger?: RoutineTrigger | null; agentID?: string };
+
+/** Änderung an einer bestehenden Routine. `withAgent`: die Auswahl „Run by“ war zu sehen. */
+export function routinePatch(f: RoutineForm, cur: Rec<ScheduleData>, withAgent: boolean): SchedulePatch {
+  const patch: SchedulePatch = { name: f.name.trim(), prompt: f.prompt.trim(), condition: f.condition.trim() };
+  const trigger = formTrigger(f);
+  if (trigger) patch.trigger = trigger;
+  else if (f.start === "schedule") {
+    patch.when = f.when.trim();
+    if (triggerOf(cur.data)) patch.trigger = null;
+  }
+  if (withAgent) patch.agentID = f.agentID;
+  return patch;
+}
+
+/** Felder für `createSchedule`. */
+export function routineCreate(f: RoutineForm, withAgent: boolean): { name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string } {
+  const trigger = formTrigger(f);
+  return {
+    name: f.name.trim(), when: trigger ? "" : f.when.trim(), prompt: f.prompt.trim(),
+    ...(trigger ? { trigger } : {}), ...(withAgent && f.agentID !== MAIN_AGENT_ID ? { agentID: f.agentID } : {}), ...(f.condition.trim() ? { condition: f.condition.trim() } : {}),
+  };
+}
+
+// MARK: Properties einer Datenbank für „When a row changes“
+
+export interface RoutineProperty { id: string; name: string; type: string; options: readonly string[] }
+
+/** Berechnete und feste Properties ändern sich nicht durch eine Eingabe; der Titel ist keine Property der Zeile. */
+const NOT_WATCHABLE = new Set(["button", "createdBy", "createdTime", "formula", "lastEditedBy", "lastEditedTime", "rollup", "title", "uniqueID"]);
+export const watchable = (p: { type: string }) => !NOT_WATCHABLE.has(p.type);
+
+/** Wie „Becomes“ gefragt wird: Auswahl der Optionen, freier Text oder gar nicht (Werte ohne lesbaren Text). */
+export function becomesInput(p: RoutineProperty | undefined): { kind: "options"; options: readonly string[] } | { kind: "text" } | { kind: "none" } {
+  if (!p) return { kind: "none" };
+  if (p.type === "checkbox") return { kind: "options", options: ["checked", "unchecked"] };
+  if ((p.type === "select" || p.type === "status") && p.options.length) return { kind: "options", options: p.options };
+  if (["relation", "person", "files", "verification"].includes(p.type)) return { kind: "none" };
+  return { kind: "text" };
+}
+
+/** Vorlagen, die es noch nicht als Routine gibt (nach Namen). */
 export const openPresets = (snap: AgentSnapshot): RoutinePreset[] => ROUTINE_PRESETS.filter((p) => !snap.schedules.some((s) => s.name === p.name));

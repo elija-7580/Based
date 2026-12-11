@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Elija 11.12.2026 („all das soll tastaturbasiert sein“): die Hülle ohne Maus. g + Buchstabe springt in einen
+// Bereich, c öffnet Create, / die Suche, ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst die Teilung auf.
+// In Textfeldern gehören die Buchstaben dem Text.
+
+type Client = { command: (c: Record<string, unknown>) => Promise<unknown> };
+const command = (page: Page, c: Record<string, unknown>) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c);
+const rail = (page: Page) => page.getByTestId("rail");
+
+async function ready(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.locator("body").click({ position: { x: 5, y: 400 } });
+}
+
+test("g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche", { tag: "@smoke" }, async ({ page }) => {
+  await ready(page);
+  for (const [key, name, hash] of [["t", "Tasks", /#tasks$/], ["d", "Calendar", /#calendar$/], ["a", "Agents", /#team$/], ["l", "Library", /#library$/], ["x", "Trash", /#trash$/], ["c", "Chat", /#chat$/]] as const) {
+    await page.keyboard.press("g");
+    await page.keyboard.press(key);
+    await expect(page, name).toHaveURL(hash);
+    await expect(rail(page).getByRole("button", { name }), name).toHaveAttribute("aria-current", "page");
+    // im Chat hat das Eingabefeld den Fokus: dort heraus, bevor die nächste Taste kommt
+    if (name === "Chat") await page.keyboard.press("Escape");
+  }
+  await page.goto("/#library");
+  await page.locator("body").click({ position: { x: 5, y: 400 } });
+  await page.keyboard.press("c");
+  await expect(page.getByTestId("new-palette")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("new-palette")).toHaveCount(0);
+  await page.keyboard.press("/");
+  await expect(page.getByLabel("Search pages")).toBeVisible();
+  // im Suchfeld sind g, c und / Text
+  await page.keyboard.type("g/c");
+  await expect(page.getByLabel("Search pages")).toHaveValue("g/c");
+  await expect(page).toHaveURL(/#library$/);
+});
+
+test("in Titel und Text einer Seite bleiben die Buchstaben Text", async ({ page }) => {
+  await ready(page);
+  const id = await command(page, { op: "createPage", title: "Keys" });
+  await page.goto(`/#page-${id}`);
+  await page.getByLabel("Page title").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" gtcs/");
+  await expect(page.getByLabel("Page title")).toHaveValue("Keys gtcs/");
+  await expect(page).toHaveURL(new RegExp(`#page-${id}$`));
+  await expect(page.getByTestId("new-palette")).toHaveCount(0);
+});
+
+test("geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf", async ({ page }) => {
+  await ready(page);
+  await command(page, { op: "createPage", title: "Alpha" });
+  await command(page, { op: "createPage", title: "Beta" });
+  await page.getByRole("treeitem", { name: "Alpha" }).click();
+  await expect(page.getByLabel("Page title")).toHaveValue("Alpha");
+  await page.getByRole("treeitem", { name: "Beta" }).focus();
+  await page.keyboard.press("Alt+Enter");
+  await expect(page.getByTestId("split")).toBeVisible();
+  await expect(page.locator(".panel[data-pane=right]").getByLabel("Page title")).toHaveValue("Beta");
+  await expect(page.locator(".panel[data-pane=left]")).toHaveAttribute("data-active", "");
+  await page.keyboard.press("s");
+  await page.keyboard.press("s");
+  await expect(page.locator(".panel[data-pane=right]")).toHaveAttribute("data-active", "");
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("data-pane"))).toBe("right");
+  // die aktive Hälfte bekommt den Sprung
+  await page.keyboard.press("g");
+  await page.keyboard.press("d");
+  await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
+  await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
+  await page.keyboard.press("s");
+  await page.keyboard.press("c");
+  await expect(page.getByTestId("split")).toHaveCount(0);
+  await expect(page.getByTestId("calendar-screen")).toBeVisible();
+});
+
+test("Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten", async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press("ControlOrMeta+Shift+/");
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  for (const title of ["Go to", "Split view", "Lists"]) await expect(sheet.getByText(title, { exact: true }).first()).toBeVisible();
+});

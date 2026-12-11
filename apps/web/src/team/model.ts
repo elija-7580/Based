@@ -58,7 +58,7 @@ export function squadRows(snap: AgentSnapshot): SquadRow[] {
 /** Die letzten Aufgaben an Agenten und Squads, neueste zuerst. */
 export function workRows(snap: AgentSnapshot, limit = 12): WorkRow[] {
   const agents = snap.agents ?? [], squads = snap.squads ?? [];
-  return snap.runs.filter(isWork).sort((a, b) => b.data.startedAt - a.data.startedAt).slice(0, limit).map((r) => {
+  return snap.runs.filter((r) => isWork(r) && r.data.loopGuard !== true).sort((a, b) => b.data.startedAt - a.data.startedAt).slice(0, limit).map((r) => {
     const squad = typeof r.data.squadID === "string" ? squads.find((q) => q.id === r.data.squadID)?.name : undefined;
     return {
       runID: r.id, title: r.data.title || r.name || "Task", who: [agentName(r.data.agentID ?? MAIN_AGENT_ID, agents), squad].filter(Boolean).join(" · "),
