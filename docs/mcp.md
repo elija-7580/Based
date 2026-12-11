@@ -194,6 +194,8 @@ Not ported from the Swift server: the resources `brain://about` and
 | `list_team` | Agents (name, role) and squads (lead, members) |
 | `assign_task` | Give a task to an agent or a squad; it becomes a queued run that Based works on. A squad's lead hands out the parts |
 | `delegate_task` | For a squad's lead during its run: hand one part to a member (`parent_run` links it to the lead's run) |
+| `notify_user` | Send the user a notification (Notifications and Home in the app): one or two sentences, optionally about a page. At most 60 an hour |
+| `list_suggestions` / `add_suggestion` | The user's “For you” list: read the open suggestions; add one (`entity` = they do it, `prompt` = an agent can do it on one click, `routine` = a repeating job to turn on) |
 
 The app's own chat gets the groups pages, blocks, boards, files, databases and team from the same layer; memories, skills,
 runs and approvals it handles through its own hosts (`WorkspaceToolsOptions.groups`).

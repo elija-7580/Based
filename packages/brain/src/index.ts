@@ -19,6 +19,7 @@ export { AnthropicProvider, AnthropicStream, ANTHROPIC_FALLBACK_MODELS, type Ant
 export { OpenAIProvider, OpenAIStream, OLLAMA_BASE_URL, type OpenAIOptions, type TokenField } from "./providers/openai.js";
 export * from "./meeting.js";
 export * from "./agents/index.js";
+export * from "./inbox/index.js";
 export * from "./agentbrain/index.js";
 export * from "./recall/index.js";
 // BSD-222: Connections (Records, Katalog) ohne SDK; Client und ToolHost über `@based/brain/mcp`.
