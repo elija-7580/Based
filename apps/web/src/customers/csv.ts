@@ -62,7 +62,7 @@ export function companiesFromCSV(text: string): Parsed<ImportCompany> {
 
 const PHONE_COLUMNS = ["phone", "phone number", "mobile", "mobile phone", "work phone", "telephone"];
 
-/** Personen: „name“ (oder „first name“ + „last name“), „email“, Telefon aus den üblichen Spaltennamen. */
+/** Personen: „name“ (oder „first name“ + „last name“), „email“, Telefon aus den üblichen Spaltennamen; dazu „job title“ und „company“. */
 export function contactsFromCSV(text: string): Parsed<ImportContact> {
   const [header, ...body] = parseCSV(text);
   if (!header) return { error: "This file is empty." };
@@ -71,6 +71,8 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
   const last = columns(header, ["last name", "lastname", "surname", "family name"]);
   const email = columns(header, ["email", "email address", "e-mail"]);
   const phone = columns(header, PHONE_COLUMNS);
+  const title = columns(header, ["job title", "title", "role", "position"]);
+  const org = columns(header, ["company", "company name", "organization", "organisation"]);
   if (!name.length && !first.length && !email.length) return { error: "Add a Name or an Email column." };
   const rows: ImportContact[] = [];
   let skipped = 0;
@@ -80,7 +82,8 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
     if (!n && !e) { skipped += 1; continue; }
     // Mehrere Nummern in einer Zelle: mit Strichpunkt getrennt, die erste zählt.
     const p = firstFilled(r, phone)?.split(";")[0]?.trim();
-    rows.push({ ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}) });
+    const t = firstFilled(r, title), o = firstFilled(r, org);
+    rows.push({ ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}), ...(t ? { title: t } : {}), ...(o ? { company: o } : {}) });
   }
   if (!rows.length) return { error: "No row has a name or an email address." };
   return { rows, skipped };

@@ -158,3 +158,25 @@ describe("Netz einer Person", () => {
     expect(networkLayout([{ id: "me", ring: 0 }, { id: "a", ring: 1 }, { id: "b", ring: 1 }]).map((p) => [p.x, p.y])).toEqual([[50, 50], [16, 50], [84, 50]]);
   });
 });
+
+describe("vCard", () => {
+  it("liest Name, erste Adresse, Nummer, Firma, Rolle, LinkedIn – aus iCloud- und Google-Exporten", async () => {
+    const { contactsFromVCard } = await import("./vcard.js");
+    const text = [
+      "BEGIN:VCARD", "VERSION:3.0", "N:Doe;Jane;;Dr.;", "FN:Dr. Jane Doe", "ORG:Acme\\, Inc.;Sales", "TITLE:Head of Sales",
+      "item1.EMAIL;type=INTERNET;type=pref:jane@acme.com", "EMAIL;type=HOME:jane@gmail.com", "TEL;type=CELL:+43 660 1234567", "item2.URL;type=pref:https://www.linkedin.com/in/jane", "END:VCARD",
+      "BEGIN:VCARD", "VERSION:2.1", "N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=C3=B6rg", "TEL;CELL:+49 170 0000000", "END:VCARD",
+      "BEGIN:VCARD", "VERSION:4.0", "FN:Folded Na", " me", "EMAIL:folded@example.org", "END:VCARD",
+      "BEGIN:VCARD", "VERSION:3.0", "ORG:Only Org", "END:VCARD",
+    ].join("\r\n");
+    expect(contactsFromVCard(text)).toEqual({
+      rows: [
+        { name: "Dr. Jane Doe", company: "Acme, Inc.", title: "Head of Sales", email: "jane@acme.com", phone: "+43 660 1234567", linkedin: "https://www.linkedin.com/in/jane" },
+        { name: "Jörg Müller", phone: "+49 170 0000000" },
+        { name: "Folded Name", email: "folded@example.org" },
+      ],
+      skipped: 1,
+    });
+    expect(contactsFromVCard("Name,Email")).toEqual({ error: "This file has no contacts. Export a vCard (.vcf) from your address book." });
+  });
+});

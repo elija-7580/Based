@@ -139,6 +139,23 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-relations").locator("li")).toHaveCount(1);
   });
 
+  test(`Adressbuch: vCard aus iCloud oder Google importieren (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page, "customers");
+    const vcf = ["BEGIN:VCARD", "VERSION:3.0", "N:Doe;Jane;;;", "FN:Jane Doe", "ORG:Acme;", "TITLE:Head of Sales", "item1.EMAIL;type=INTERNET:jane@acme.com", "TEL;type=CELL:+43 660 1234567", "END:VCARD",
+      "BEGIN:VCARD", "VERSION:3.0", "FN:Omar Haddad", "ORG:Initech", "END:VCARD", "BEGIN:VCARD", "VERSION:3.0", "NOTE:empty", "END:VCARD"].join("\r\n");
+    await list(page).getByRole("button", { name: "Import and export" }).click();
+    await expect(page.getByRole("menuitem", { name: /^Import contacts/ })).toContainText("vCard from iCloud or Google Contacts");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("menuitem", { name: /^Import contacts/ }).click();
+    await (await chooser).setFiles({ name: "contacts.vcf", mimeType: "text/vcard", buffer: Buffer.from(vcf) });
+    await expect(page.getByTestId("customers-notice")).toContainText("2 contacts added, 1 skipped");
+    await expect(page.getByTestId("customers-people").locator("li")).toHaveCount(2);
+    const after = await customers<{ people: { name: string; title?: string; companyName?: string }[] }>(page, { op: "overview" });
+    expect(after.people.map((p) => [p.name, p.title, p.companyName]).sort()).toEqual([["Jane Doe", "Head of Sales", "Acme"], ["Omar Haddad", undefined, "Initech"]]);
+  });
+
   test(`Netz einer Person: Mitte, Ring, außen; Personen sind Links (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });

@@ -15,6 +15,7 @@ import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { CompanyItem, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
+import { contactsFromVCard } from "./vcard.js";
 import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
@@ -223,7 +224,8 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
     try {
       const text = await file.text();
       const kind = importing.current;
-      const parsed = kind === "companies" ? companiesFromCSV(text) : contactsFromCSV(text);
+      // Adressbuch-Export (vCard) erkennt man am Inhalt, nicht an der Endung.
+      const parsed = kind === "companies" ? companiesFromCSV(text) : /^\s*BEGIN:VCARD/i.test(text) ? contactsFromVCard(text) : contactsFromCSV(text);
       if ("error" in parsed) return setNotice(parsed.error);
       const r = await client.customers<ImportResult>(kind === "companies" ? { op: "importCompanies", rows: parsed.rows as never } : { op: "importContacts", rows: parsed.rows as never });
       const skipped = r.skipped + parsed.skipped;
@@ -310,7 +312,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
           <span className="cust-actions">
             <BasedMenu label="Import and export" variant="ghost" align="end" items={[
               { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
-              { label: "Import contacts…", description: "CSV with Name and Email columns", onSelect: () => pickFile("contacts") },
+              { label: "Import contacts…", description: "vCard from iCloud or Google Contacts, or CSV", onSelect: () => pickFile("contacts") },
               {},
               { label: "Export companies", description: "All companies as CSV", onSelect: () => saveFile("companies.csv", companiesCSV(data?.companies ?? [])), disabled: !data?.companies.length },
               { label: "Export people", description: "All people as CSV", onSelect: () => saveFile("people.csv", peopleCSV(data?.people ?? [])), disabled: !data?.people.length },
@@ -375,7 +377,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
         )}
       </div>
 
-      <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" hidden aria-hidden="true" tabIndex={-1} data-testid="customers-file"
+      <input ref={fileRef} type="file" accept=".csv,.vcf,text/csv,text/vcard,text/plain" hidden aria-hidden="true" tabIndex={-1} data-testid="customers-file"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void onFile(f); }} />
 
       {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}

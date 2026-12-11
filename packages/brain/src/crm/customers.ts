@@ -142,7 +142,16 @@ export interface RecordPatch {
 }
 
 export interface ImportCompany { name?: string; domains: string[] }
-export interface ImportContact { name?: string; email?: string; phone?: string }
+export interface ImportContact {
+  name?: string;
+  email?: string;
+  phone?: string;
+  /** Rolle in der Firma (vCard TITLE, CSV „Job title“). */
+  title?: string;
+  /** Name der Firma (vCard ORG, CSV „Company“): zählt, wenn die Adresse keine Firma ergibt. */
+  company?: string;
+  linkedin?: string;
+}
 
 export type BaseQuery =
   | { op: "overview" }
@@ -548,8 +557,13 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
   ensureSpace(store);
   const emails = new Set<string>();
   for (const b of liveRows(store, PEOPLE_DB_ID)) { const e = textOf(b, P.email).toLowerCase(); if (e) emails.add(e); }
-  const byDomain = new Map<string, string>();
-  for (const b of liveRows(store, COMPANIES_DB_ID)) for (const d of parseDomains(textOf(b, P.domain))) if (!byDomain.has(d)) byDomain.set(d, b.id);
+  const byDomain = new Map<string, string>(), byName = new Map<string, string>();
+  for (const b of liveRows(store, COMPANIES_DB_ID)) {
+    for (const d of parseDomains(textOf(b, P.domain))) if (!byDomain.has(d)) byDomain.set(d, b.id);
+    const n = plainText(b.text ?? "").trim().toLowerCase();
+    if (n && !byName.has(n)) byName.set(n, b.id);
+  }
+  if (rows.some((r) => r.title?.trim())) ensurePeopleColumns(store);
   const companies: NewRow[] = [], people: NewRow[] = [];
   let skipped = 0;
   const now = Date.now();
@@ -567,11 +581,26 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
         if (!companyID) {
           companyID = newID();
           byDomain.set(domain, companyID);
-          companies.push({ id: companyID, title: companyNameFromDomain(domain), values: { [P.domain]: pv("text", domain), [P.last]: dateValue(now) } });
+          const title = r.company?.trim() || companyNameFromDomain(domain);
+          companies.push({ id: companyID, title, values: { [P.domain]: pv("text", domain), [P.last]: dateValue(now) } });
+          if (!byName.has(title.toLowerCase())) byName.set(title.toLowerCase(), companyID);
         }
         values[P.company] = pv("relation", [companyID]);
       }
     }
+    // Firma nur dem Namen nach (private Adresse oder keine): bekannte nehmen, sonst ohne Domain anlegen.
+    const org = r.company?.trim();
+    if (org && !values[P.company]) {
+      let companyID = byName.get(org.toLowerCase());
+      if (!companyID) {
+        companyID = newID();
+        byName.set(org.toLowerCase(), companyID);
+        companies.push({ id: companyID, title: org, values: { [P.last]: dateValue(now) } });
+      }
+      values[P.company] = pv("relation", [companyID]);
+    }
+    if (r.title?.trim()) values[P.title] = pv("text", r.title.trim());
+    if (r.linkedin?.trim()) values[P.linkedin] = pv("url", r.linkedin.trim());
     if (r.phone?.trim()) values[P.phone] = pv("phone", r.phone.trim());
     people.push({ id: newID(), title: name, values });
   }

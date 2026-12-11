@@ -6,7 +6,7 @@
 import { MemoryPersistence, WorkspaceStore, isTrashed } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, duplicatesOf, ensureSpace, link, merge, overview,
+  LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, importContacts, duplicatesOf, ensureSpace, link, merge, overview,
   network, reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, timeline, touch, unlink, updateRecord, type SalesOverview,
 } from "../src/crm/index.js";
 import { WorkspaceTools } from "../src/tools.js";
@@ -126,6 +126,24 @@ describe("Rolle, In Kontakt bleiben, Verlauf", () => {
     expect(company.map((e) => e.kind).sort()).toEqual(["added", "contact", "deal", "relation", "relation"]);
     expect(company.find((e) => e.kind === "deal")).toMatchObject({ title: "Added to Sales", detail: "Now at Lead" });
     expect([...store.allRecords()].length, "der Verlauf speichert nichts").toBe(before);
+  });
+});
+
+describe("Adressbuch importieren", () => {
+  it("Rolle, LinkedIn und Firma dem Namen nach; eine bekannte Firma wird genommen, keine zweite angelegt", () => {
+    const store = fresh();
+    createCompany(store, { name: "Globex" });
+    const r = importContacts(store, [
+      { name: "Jane Doe", email: "jane@acme.com", company: "Acme, Inc.", title: "Head of Sales", linkedin: "https://www.linkedin.com/in/jane" },
+      { name: "Omar Haddad", email: "omar@gmail.com", company: "globex" },
+      { name: "Mei Chen", company: "Initech", phone: "+1 555 0100" },
+      { name: "Ava Stone", company: "Initech" },
+      { name: "Twice", email: "jane@acme.com" },
+    ]);
+    expect(r).toEqual({ added: 4, skipped: 1 });
+    const o = overview(store);
+    expect(o.companies.map((c) => [c.name, c.domains, c.people]).sort()).toEqual([["Acme, Inc.", ["acme.com"], 1], ["Globex", [], 1], ["Initech", [], 2]]);
+    expect(o.people.find((p) => p.name === "Jane Doe")).toMatchObject({ title: "Head of Sales", companyName: "Acme, Inc.", linkedin: "https://www.linkedin.com/in/jane" });
   });
 });
 
