@@ -209,52 +209,103 @@ export const TASK_PRIORITIES: readonly { name: string; color: string }[] = [
 
 export interface CreatedTaskTracker extends CreatedDatabase {
   /** Property-IDs, damit Aufrufer Zeilen füllen können. */
-  properties: { status: string; priority: string; due: string; project: string; assignee: string };
-  /** Alle Ansichten in ihrer Reihenfolge: Board, All tasks, By project, Calendar. */
+  properties: { status: string; priority: string; start: string; due: string; project: string; assignee: string };
+  /** Alle Ansichten in ihrer Reihenfolge: All tasks, Board, Gantt, By project, Calendar. */
   viewIDs: string[];
 }
 
+/** Status einer Aufgabe (Elija 11.12.2026, Vorbild Macro), in der Reihenfolge der Board-Spalten; `group` = Statusgruppe. */
+export const TASK_STATUSES: readonly { name: string; color: string; group: 0 | 1 | 2 }[] = [
+  { name: "Not started", color: "default", group: 0 }, { name: "In progress", color: "blue", group: 1 }, { name: "In review", color: "purple", group: 1 },
+  { name: "Completed", color: "green", group: 2 }, { name: "Canceled", color: "gray", group: 2 },
+];
+const TASK_STATUS_GROUPS: readonly { name: string; color: string }[] = [{ name: "To-do", color: "gray" }, { name: "In progress", color: "blue" }, { name: "Complete", color: "green" }];
+
+/** Kennzeichen am Block eines Aufgaben-Trackers (`props.tracker`): seine Zeilen sind Aufgaben, die Agenten übernehmen können. */
+export const TASK_TRACKER_KIND = "tasks";
+
+/** Feste Kennungen des einen Trackers je Workspace (Bereich „Tasks“): zwei Geräte legen dieselben Records an, Sync führt sie zusammen. */
+const wsTaskID = (n: number) => "00000000-0000-4000-8000-00007A5C" + n.toString(16).toUpperCase().padStart(4, "0");
+export const WORKSPACE_TASKS_BLOCK_ID = wsTaskID(1);
+export const WORKSPACE_TASKS_DATABASE_ID = wsTaskID(2);
+
+/** Ist das der Block eines Aufgaben-Trackers? */
+export const isTaskTracker = (b: Block | undefined): boolean => b?.props?.tracker === TASK_TRACKER_KIND;
+
 /**
- * Aufgaben-Tracker (Elija 11.12.2026: Tasks mit Prioritäten, nach Projekten unterteilt): eine gewöhnliche Datenbank
- * mit Status, Priority, Due, Project und Assignee und vier Ansichten – Board nach Status, Tabelle nach Priorität,
- * Board nach Projekt, Kalender nach Fälligkeit. Nur vorhandene Record-Formen; alles lässt sich danach frei ändern.
+ * Aufgaben-Tracker (Elija 11.12.2026: Tasks mit Prioritäten, nach Projekten unterteilt; Stand wie Macro): eine gewöhnliche
+ * Datenbank „Tasks“ mit Status (fünf Stufen), Priorität, Beginn, Fälligkeit, Projekt und Zuständigen (Personen: „me“,
+ * `agent:<id>`, `squad:<id>`), dazu Liste, Board nach Status, Gantt (Beginn bis Fälligkeit), Board nach Projekt und
+ * Kalender. Nur vorhandene Record-Formen, eine Transaktion. `workspace`: der eine Tracker des Bereichs „Tasks“ mit
+ * festen Kennungen.
  */
-export function createTaskTracker(store: WorkspaceStore, opts: { parent: string; title?: RichText; position?: InsertPosition; undoable?: boolean }): CreatedTaskTracker {
+export function createTaskTracker(store: WorkspaceStore, opts: { parent: string; title?: RichText; position?: InsertPosition; undoable?: boolean; workspace?: boolean }): CreatedTaskTracker {
   return store.transact("New task tracker", (tx) => {
     const t = store.now();
-    const blockID = newID();
-    const status = makeProperty("Status", "status");
-    const priority = makeProperty("Priority", "select");
-    priority.options = TASK_PRIORITIES.map((o) => ({ id: newID(), name: o.name, color: o.color }));
-    const due = newProperty("Due", "date");
-    const project = makeProperty("Project", "select");
-    const assignee = newProperty("Assignee", "text");
+    let n = 2;
+    const id = opts.workspace ? () => wsTaskID(++n) : newID;
+    const blockID = opts.workspace ? WORKSPACE_TASKS_BLOCK_ID : newID();
+    const status: PropertySchema = { id: id(), name: "Status", type: "status" };
+    status.options = TASK_STATUSES.map((o) => ({ id: id(), name: o.name, color: o.color }));
+    status.statusGroups = TASK_STATUS_GROUPS.map((g, i) => ({ id: id(), name: g.name, color: g.color, optionIDs: status.options!.filter((_, k) => TASK_STATUSES[k]!.group === i).map((o) => o.id) }));
+    const priority: PropertySchema = { id: id(), name: "Priority", type: "select" };
+    priority.options = TASK_PRIORITIES.map((o) => ({ id: id(), name: o.name, color: o.color }));
+    const start: PropertySchema = { id: id(), name: "Start", type: "date" };
+    const due: PropertySchema = { id: id(), name: "Due", type: "date" };
+    const project: PropertySchema = { id: id(), name: "Project", type: "select", options: [] };
+    const assignee: PropertySchema = { id: id(), name: "Assignee", type: "person" };
     const db: Database = {
-      id: newID(), blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
-      properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, priority, due, project, assignee],
+      id: opts.workspace ? WORKSPACE_TASKS_DATABASE_ID : newID(), blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
+      properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, priority, due, project, assignee, start],
     };
     tx.put({ kind: "database", data: db });
-    const keys = keysBetween(4, undefined, undefined);
+    const keys = keysBetween(5, undefined, undefined);
     const byPriority = [{ propertyID: priority.id, ascending: true }, { propertyID: due.id, ascending: true }];
-    const board = newView(store, db.id, blockID, "Board", "board", keys[0]!);
+    const view = (name: string, type: string, i: number) => {
+      const v = newView(store, db.id, blockID, name, type, keys[i]!);
+      if (opts.workspace) v.id = id();
+      return v;
+    };
+    const all = view("All tasks", "table", 0);
+    all.sorts = byPriority;
+    const show = (...ids: string[]) => db.properties.map((p) => ({ id: p.id, visible: ids.includes(p.id) }));
+    // Breiten so, dass alle sechs Spalten bei 1280 px ohne Schieben zu sehen sind.
+    const widths: Record<string, number> = { [TITLE_PROPERTY_ID]: 260, [status.id]: 120, [priority.id]: 110, [due.id]: 120, [project.id]: 130, [assignee.id]: 160 };
+    all.properties = show(TITLE_PROPERTY_ID, status.id, priority.id, due.id, project.id, assignee.id).map((p) => (widths[p.id] ? { ...p, width: widths[p.id]! } : p));
+    const board = view("Board", "board", 1);
     // Jede Aufgabe hat einen Status: die leere Spalte bleibt zu (wie in der Startvorlage „Tasks“).
     board.groupBy = { propertyID: status.id, hiddenGroups: [""] };
     board.sorts = byPriority;
-    const all = newView(store, db.id, blockID, "All tasks", "table", keys[1]!);
-    all.sorts = byPriority;
-    const projects = newView(store, db.id, blockID, "By project", "board", keys[2]!);
+    board.properties = show(TITLE_PROPERTY_ID, priority.id, due.id, assignee.id);
+    const gantt = view("Gantt", "timeline", 2);
+    gantt.datePropertyID = start.id;
+    gantt.endDatePropertyID = due.id;
+    const projects = view("By project", "board", 3);
     projects.groupBy = { propertyID: project.id };
     projects.sorts = byPriority;
-    const calendar = newView(store, db.id, blockID, "Calendar", "calendar", keys[3]!);
+    projects.properties = show(TITLE_PROPERTY_ID, status.id, priority.id, assignee.id);
+    const calendar = view("Calendar", "calendar", 4);
     calendar.datePropertyID = due.id;
-    const views = [board, all, projects, calendar];
+    const views = [all, board, gantt, projects, calendar];
     for (const v of views) tx.put({ kind: "view", data: v });
     const block = newBlock(store, { type: "databasePage", parent: opts.parent, sk: sortKeyIn(store, opts.parent, opts.position) });
     block.id = blockID;
-    block.props = { databaseID: db.id, viewIDs: views.map((v) => v.id) };
+    block.props = { databaseID: db.id, viewIDs: views.map((v) => v.id), tracker: TASK_TRACKER_KIND };
     tx.put({ kind: "block", data: block });
-    return { blockID, databaseID: db.id, viewID: board.id, viewIDs: views.map((v) => v.id), properties: { status: status.id, priority: priority.id, due: due.id, project: project.id, assignee: assignee.id } };
+    return { blockID, databaseID: db.id, viewID: all.id, viewIDs: views.map((v) => v.id), properties: { status: status.id, priority: priority.id, start: start.id, due: due.id, project: project.id, assignee: assignee.id } };
   }, { undoable: opts.undoable ?? true });
+}
+
+/**
+ * Der Tracker des Bereichs „Tasks“: gibt es ihn (auch im Papierkorb), bleibt er, wie er ist; sonst wird er oben im
+ * Workspace angelegt (nicht rückgängig zu machen, wie der Eingang). `undefined`: die Kennung ist anders belegt.
+ */
+export function ensureWorkspaceTasks(store: WorkspaceStore): { blockID: string; databaseID: string; created: boolean } | undefined {
+  const b = store.blocks.get(WORKSPACE_TASKS_BLOCK_ID);
+  if (b) return b.props?.databaseID === WORKSPACE_TASKS_DATABASE_ID && store.databases.has(WORKSPACE_TASKS_DATABASE_ID) ? { blockID: b.id, databaseID: WORKSPACE_TASKS_DATABASE_ID, created: false } : undefined;
+  if (store.databases.has(WORKSPACE_TASKS_DATABASE_ID)) return undefined;
+  const c = createTaskTracker(store, { parent: "w", workspace: true, undoable: false });
+  return { blockID: c.blockID, databaseID: c.databaseID, created: true };
 }
 
 /** „Linked view of database“: ein Block, der eine bestehende Datenbank mit eigenen Ansichten zeigt. */
@@ -495,6 +546,13 @@ export function addRow(store: WorkspaceStore, databaseID: string, opts: AddRowOp
       const b = newBlock(store, { type: "page", parent, sk });
       if (opts.title !== undefined && richPlain(opts.title) !== "") b.text = opts.title;
       if (opts.values && Object.keys(opts.values).length) b.values = structuredClone(opts.values);
+      // Aufgaben-Tracker: eine neue Aufgabe ist „Not started“ (erste Stufe), solange nichts anderes vorgegeben ist.
+      if (isTaskTracker(store.blocks.get(db.blockID))) {
+        for (const p of db.properties) {
+          const first = p.type === "status" ? p.options?.[0]?.id : undefined;
+          if (first && b.values?.[p.id] === undefined) b.values = { ...(b.values ?? {}), [p.id]: pv("status", first) };
+        }
+      }
       tx.put({ kind: "block", data: b });
       id = b.id;
     }

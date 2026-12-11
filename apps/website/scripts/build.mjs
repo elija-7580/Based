@@ -92,6 +92,26 @@ const INFO = [
     description: "Download Based Notes Beta for macOS, install it and send feedback." }
 ];
 
+// Docs ("wiki"): how to run your own server. Plain pages like the FAQ, with a row of links to the other docs pages.
+// Only what was tried on a real machine goes in; each page says what is untested (docs/server.md is the reference).
+const DOCS = [
+  { name: "index", path: "/docs", nav: "Overview",
+    title: "Run your own Based server · Based Notes docs",
+    description: "What the Based server does, what is tested and what is still missing, before you install it." },
+  { name: "install", path: "/docs/install", nav: "Install",
+    title: "Install the Based server · Based Notes docs",
+    description: "Install the Based server with Docker on a small VPS, or run it with Node. Step by step, with HTTPS." },
+  { name: "connect", path: "/docs/connect", nav: "Connect",
+    title: "Connect your devices to a Based server · Based Notes docs",
+    description: "Connect the Mac app, a second device, Claude Code and other MCP clients to your own Based server." },
+  { name: "agents", path: "/docs/agents", nav: "Agents",
+    title: "Agents on the Based server · Based Notes docs",
+    description: "Scheduled agent runs with an API key, Claude and ChatGPT subscriptions through their CLIs, and the limits." },
+  { name: "backups", path: "/docs/backups", nav: "Backups and updates",
+    title: "Backups and updates for the Based server · Based Notes docs",
+    description: "What the daily backup of a Based server contains, how to restore it, how to update and which settings exist." }
+];
+
 // Imprint and privacy policy: their search descriptions (the pages themselves are in src/legal).
 const LEGAL = [
   { name: "imprint", path: "/imprint",
@@ -153,7 +173,7 @@ function patchNav(s) {
     .join("Your data. Based. Notes and databases on your own Mac. Built in Vienna.");
   // Donations in focus (Elija 17.11.): "Sponsor" in the header menus and in the footer's "Open" column.
   s = s.replace(/(<footer[\s\S]*?<a href="https:\/\/github\.com\/elija-7580\/Based" class="navlink">GitHub<\/a>\n)/,
-    `$1<a href="${SPONSORS}" class="navlink">Sponsor Based</a>\n`);
+    `$1<a href="${SPONSORS}" class="navlink">Sponsor Based</a>\n<a href="/docs/" class="navlink">Run your own server</a>\n`);
   return s.replace(/<header[\s\S]*?<\/header>/, (h) => h
     .replace(/<a href="\/agents" class="navlink[^"]*">Agents<\/a>\n?/, "")
     .replace(/<a href="\/agents">Agents<\/a>\n?/, "")
@@ -477,7 +497,31 @@ function main() {
     console.log("built", info.path);
   }
 
-  const urls = PAGES.map((p) => p.path).concat(INFO.filter((i) => i.index).map((i) => i.path), ["/imprint", "/privacy"]);
+  for (const doc of DOCS) {
+    const nav = `<nav class="docs-nav" aria-label="Docs">${DOCS.map((d) =>
+      `<a href="${d.path}/"${d === doc ? ' aria-current="page"' : ""}>${d.nav}</a>`).join("")}</nav>`;
+    const head = [
+      `<meta name="description" content="${doc.description}">`,
+      `<meta property="og:title" content="${doc.title}">`,
+      `<meta property="og:description" content="${doc.description}">`
+    ].join("\n");
+    const html = shell
+      .replace("%LANG%", "en")
+      .replace("%HEAD%", head + "\n" + analyticsTag)
+      .replace(/%TITLE%/g, doc.title)
+      .replace("%CANONICAL%", pageUrl(doc.path))
+      .replace("%CSS%", cssHref)
+      .replace("%HEADER%", header)
+      .replace('<main class="legal wrap">', '<main class="legal docs wrap">')
+      .replace("%MAIN%", nav + "\n" + read(join(SRC, "docs", doc.name + ".html")))
+      .replace("%FOOTER%", footer);
+    const dir = doc.name === "index" ? join(OUT, "docs") : join(OUT, "docs", doc.name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "index.html"), html);
+    console.log("built", doc.path);
+  }
+
+  const urls = PAGES.map((p) => p.path).concat(INFO.filter((i) => i.index).map((i) => i.path), DOCS.map((d) => d.path), ["/imprint", "/privacy"]);
   writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${pageUrl(u)}</loc></url>`).join("\n")}

@@ -20,7 +20,8 @@ pnpm --filter @based/server start -- --stdio --db ./based.sqlite     # MCP für 
 | `--port` | `BASED_PORT` | `8787` | |
 | `--host` | `BASED_HOST` | `0.0.0.0` | |
 | `--node` | `BASED_NODE` | `server` | HLC-Kennung der Server-Stempel; zwei Server am selben Workspace brauchen verschiedene |
-| `--public-url` | `BASED_PUBLIC_URL` | – | einziger Origin mit CORS-Headern |
+| `--public-url` | `BASED_PUBLIC_URL` | – | eigene Adresse; ihr Origin bekommt CORS-Header |
+| | `BASED_ALLOWED_ORIGINS` | – | weitere http(s)-Origins mit CORS-Headern, mit Komma getrennt. Die Based-Apps (`tauri://localhost`, `http(s)://tauri.localhost`) sind bei einem Server im Netz immer erlaubt, sonst käme die Mac- und iPhone-App nicht durch (11.12.2026); der Token bleibt Pflicht. Der lokale Server (`--local`) lässt weiter nur `BASED_APP_ORIGIN` zu |
 | `--stdio` | | aus | MCP über stdin/stdout statt HTTP |
 | `--sandbox` | `BASED_SANDBOX` | aus | `docker` oder `local`: Sandbox pro Lauf, Routen `/sandbox/*` |
 | `--sandbox-dir` | `BASED_SANDBOX_DIR` | `<db>.sandbox` | Snapshot-Archive |
@@ -227,7 +228,9 @@ nicht umgesetzt.
 - Logs: JSONL auf stderr, nur Methode, Pfad ohne Query, Status, Dauer, Zähler – keine Titel, Texte, Tokens, Bodies.
 - Docker: `deploy/Dockerfile` + `deploy/docker-compose.yml` – läuft als Nutzer `node`, Dateisystem
   schreibgeschützt bis auf `/data` und `/tmp`, `cap_drop: ALL`, `no-new-privileges`, `HEALTHCHECK` auf `/health`,
-  Backup-Dienst (`deploy/backup.sh`: täglich `sqlite3 .backup`, 7 Tage).
+  Backup-Dienst (`deploy/backup.sh`: täglich `sqlite3 .backup` von Workspace und Echtzeit-Text, 7 Tage; Dateien aus
+  `based.assets` werden dazukopiert und bleiben). Anleitung für Nutzer: basednotes.app/docs (`apps/website/src/docs`);
+  dort steht auch, was am 11.12.2026 wirklich ausprobiert wurde und was nicht.
 
 ## Coding-Agenten (BSD-223)
 

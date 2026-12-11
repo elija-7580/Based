@@ -119,6 +119,15 @@ Web-Ansicht — offene Architekturfrage.
 - **Seitenkopf (22. 11. 2026, wie auf basednotes.app):** oben rechts nur Stand („Edited …“), Favorit, Share, Chat und
   „•••“. Export und Papierkorb stehen im •••-Menü. Unter dem Titel steht „Created …“, „Edited …“ nicht noch einmal.
 - **Hülle (11. 12. 2026, Aufbau wie Macro):** ganz links die Icon-Leiste (56 px, `canvas`): oben „Create“, dann ein
+  Icon-Knopf (40 px, `control-lg`) je Bereich – Search, Home, Chat, Library, Tasks, Calendar, Agents, Connections –, unten Trash und
+  Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
+  Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`
+  dazu, nicht als Zeile im Seitenbaum.
+- **Leiste je Bereich (11. 12. 2026):** ein Bereich zeigt seine eigene Leiste, indem sein Screen `<AreaSidebar>` rendert
+  (`shell/areaSidebar.tsx`): Abschnitte (`AreaSection`) mit Zeilen (`BasedNavRow`) – Ordner, Kalender, Ansichten,
+  Filter. Sie steht an der Stelle des Seitenbaums; Bereiche ohne eigene Leiste zeigen den Baum. In der geteilten
+  Ansicht gilt die Leiste der aktiven Hälfte. → aus der Icon-Leiste führt auf die gewählte Zeile, ← zurück, ↑/↓ durch
+  die Zeilen. Calendar ist das Muster (`calendar/CalendarScreen.tsx`).
   Icon-Knopf (40 px, `control-lg`) je Bereich – Search, Home, Chat, Library, Tasks, Calendar, Agents, For you, Notifications –, unten Trash und
   Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
   Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`

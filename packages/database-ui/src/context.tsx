@@ -48,7 +48,9 @@ export interface FileHost {
   open: (assetID: string) => Promise<string>;
 }
 
-export const ShellSlots = createContext<{ renderForm?: ((p: FormRenderProps) => ReactNode) | undefined; files?: FileHost | undefined; ai?: AutofillWriter | undefined; databases?: DatabaseSource | undefined; people?: (() => Promise<string[]>) | undefined; relations?: RelationSource | undefined }>({});
+/** Agent oder Squad, dem man eine Zeile geben kann: `value` ist der Personen-Wert (`agent:<id>`, `squad:<id>`). */
+export interface Assignable { value: string; name: string; kind: "agent" | "squad" }
+export const ShellSlots = createContext<{ renderForm?: ((p: FormRenderProps) => ReactNode) | undefined; files?: FileHost | undefined; ai?: AutofillWriter | undefined; databases?: DatabaseSource | undefined; people?: (() => Promise<string[]>) | undefined; assignees?: (() => readonly Assignable[]) | undefined; relations?: RelationSource | undefined }>({});
 
 /** BSD-216: andere Datenbanken des Workspaces (Dashboard-Quelle); `include` holt sie in den Store dieser Seite. */
 export interface DatabaseSource {

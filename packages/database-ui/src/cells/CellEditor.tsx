@@ -5,7 +5,7 @@ import { DateField, TimeField } from "@based/ui/native";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   addOption, pv, rowsOf, setRelation, setValue, titleOf, valueCase,
-  type Block, type DateValue, type PropertySchema,
+  personLabel, type Block, type DateValue, type PropertySchema,
 } from "@based/core";
 import { ShellSlots, useDB } from "../context.js";
 import {
@@ -226,7 +226,9 @@ function ListEditor({ row, prop, anchor, onClose, kind }: CellEditorProps & { ki
   const ids = storedIDs(row, prop, kind);
   const [text, setText] = useState("");
   // BSD-216: Auswahl aus bekannten Personen statt frei getippter Kennung (Eingabe bleibt für neue Namen)
-  const { people } = useContext(ShellSlots);
+  const { people, assignees } = useContext(ShellSlots);
+  const q = text.trim().toLowerCase();
+  const agents = (assignees?.() ?? []).filter((a) => !ids.includes(a.value) && (!q || a.name.toLowerCase().includes(q)));
   const [known, setKnown] = useState<string[]>([]);
   useEffect(() => {
     if (!people) return;
@@ -240,12 +242,14 @@ function ListEditor({ row, prop, anchor, onClose, kind }: CellEditorProps & { ki
   return (
     <Popover anchor={anchor} onClose={onClose} matchWidth label={`Edit ${prop.name}`}>
       <div className="dbui-option-field">
-        {ids.map((id) => <OptionPill key={id} name={id === "me" ? "Me" : id} color="gray" onRemove={() => save(ids.filter((x) => x !== id))} />)}
+        {ids.map((id) => <OptionPill key={id} name={personLabel(id)} color="gray" onRemove={() => save(ids.filter((x) => x !== id))} />)}
         <input className="dbui-input bare" value={text} placeholder="Add a person" aria-label="Add a person" onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); } }} />
       </div>
       {!ids.includes("me") && <button type="button" className="dbui-menu-item" onClick={() => add("me")}><Icon name="person" />Me</button>}
-      {suggestions.map((n) => <button key={n} type="button" className="dbui-menu-item" data-testid="person-suggestion" onClick={() => add(n)}><Icon name="person" />{n}</button>)}
+      {[...agents.map((a) => ({ value: a.value, label: a.name, testID: "person-agent" })), ...suggestions.map((n) => ({ value: n, label: n, testID: "person-suggestion" }))].map((o) => (
+        <button key={o.value} type="button" className="dbui-menu-item" data-testid={o.testID} onClick={() => add(o.value)}><Icon name="person" />{o.label}</button>
+      ))}
       {text.trim() && !suggestions.some((n) => n.toLowerCase() === text.trim().toLowerCase()) ? (
         <button type="button" className="dbui-menu-item" onClick={() => add(text)}><Icon name="plus" />{`Add “${text.trim()}”`}</button>
       ) : null}

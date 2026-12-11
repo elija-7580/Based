@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Verbindungen (Elija 11.12.2026): eine Seite für alles, was Based mit der Außenwelt verbindet. Oben die Suche, dann
+// die bestehenden Verbindungen in drei Gruppen (Mail & calendar, Agent tools, AI models) mit ihrem Zustand
+// (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
+// kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { openOverlay } from "@based/ui/native";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
+import { Icon } from "../icons.js";
+import { aiSetting } from "../shell/ai.js";
+import type { StoreClient } from "../worker/client.js";
+import { registerBuiltinConnections } from "./builtin.js";
+import { grouped, listKey, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
+import "./connections.css";
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+type Open =
+  | { kind: "add"; offer: ConnectionOffer }
+  | { kind: "edit"; name: string; Edit: NonNullable<ConnectionItem["Edit"]> }
+  | { kind: "confirm"; name: string; action: ConnectionAction };
+
+export interface ConnectionsScreenProps {
+  client: StoreClient;
+  /** In den Einstellungen: die Seite dort hat schon Titel und Rand. */
+  embedded?: boolean;
+}
+
+export function ConnectionsScreen({ client, embedded = false }: ConnectionsScreenProps) {
+  registerBuiltinConnections(client);
+  const version = useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<Open>();
+  const [busy, setBusy] = useState<string>();
+  const [note, setNote] = useState<string>();
+  const hideNote = useCallback(() => setNote(undefined), []);
+  useEffect(() => { connectionSources.refresh(); }, []);
+
+  // `version` ist der Stand der Quellen: ändert er sich, wird neu gelesen.
+  const all = useMemo(() => sortConnections(connectionSources.items()), [version]);
+  const offers = useMemo(() => connectionSources.offers(), [version]);
+  const view = { ai };
+  const visible = grouped(all, view).flatMap((g) => g.items);
+  const groups = grouped(searchConnections(all, query), view);
+  const available = grouped(searchOffers(offers, query), view);
+  const searching = query.trim() !== "";
+
+  const run = (item: ConnectionItem, action: ConnectionAction) => {
+    if (busy) return;
+    setBusy(item.id);
+    Promise.resolve().then(() => action.run()).catch((e: unknown) => setNote(message(e))).finally(() => setBusy(undefined));
+  };
+  const pick = (item: ConnectionItem, action: ConnectionAction) => (action.danger ? setOpen({ kind: "confirm", name: item.name, action }) : run(item, action));
+  const menu = (item: ConnectionItem): BasedMenuItem[] => [
+    ...(item.Edit ? [{ label: "Edit…", onSelect: () => setOpen({ kind: "edit", name: item.name, Edit: item.Edit! }) }] : []),
+    ...item.actions.filter((a) => !a.danger).map((a) => ({ label: a.label, onSelect: () => pick(item, a) })),
+    {},
+    ...item.actions.filter((a) => a.danger).map((a) => ({ label: a.label, danger: true, onSelect: () => pick(item, a) })),
+  ];
+  const done = (text?: string) => { setOpen(undefined); if (text) setNote(text); };
+
+  // Tastatur (wie Home und Notifications): j/k oder Pfeile wandern durch Verbundenes und Verbindbares, Enter öffnet,
+  // p hält an oder setzt fort, r verbindet neu, ⌫ entfernt (mit Rückfrage), Esc löst die Auswahl. „/“, „c“, „g“ und „s“ gehören der Hülle.
+  const [current, setCurrent] = useState<string>();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const rows = [...groups.flatMap((g) => g.items.map((i) => ({ key: i.id, item: i }))), ...available.flatMap((g) => g.items.map((o) => ({ key: "add:" + o.id, offer: o })))];
+  const live = useRef({ rows, current, busy: open !== undefined });
+  live.current = { rows, current, busy: open !== undefined };
+  const select = (key: string | undefined) => {
+    setCurrent(key);
+    if (key) queueMicrotask(() => listRef.current?.querySelector(`[data-row="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }));
+  };
+  const act = useRef({ run, pick, select, setOpen });
+  act.current = { run, pick, select, setOpen };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const cmd = listKey(e);
+      const { rows, current, busy } = live.current;
+      // ⌫ ohne Textfeld hält die App immer an (WebKit ginge sonst zurück): das zählt hier nicht als verbraucht.
+      if (!cmd || busy || (e.defaultPrevented && cmd !== "remove")) return;
+      const target = e.target as Element | null;
+      if (target?.closest?.("input, textarea, select, [role=menu], [contenteditable=''], [contenteditable='true']")) return;
+      // Enter auf einem Knopf mit Fokus drückt den Knopf, nicht die gewählte Zeile.
+      if (cmd === "open" && target?.closest?.("button, a")) return;
+      // Geschlossene Dialoge bleiben im DOM (<dialog> ohne open): nur offene zählen.
+      if (openOverlay(document, "[role=menu], [role=listbox]", "dialog[open]")) return;
+      const row = rows.find((r) => r.key === current);
+      const item = row && "item" in row ? row.item : undefined;
+      const byID = (id: string) => item?.actions.find((a) => a.id === id);
+      const go = () => { e.preventDefault(); };
+      if (cmd === "next" || cmd === "prev") { go(); (document.activeElement as HTMLElement | null)?.blur?.(); act.current.select(moveRow(rows.map((r) => r.key), current, cmd === "next" ? 1 : -1)); return; }
+      if (cmd === "leave") { if (current !== undefined) { go(); act.current.select(undefined); } return; }
+      if (!row) return;
+      if (cmd === "open") {
+        go();
+        if ("offer" in row) return act.current.setOpen({ kind: "add", offer: row.offer });
+        const first = primaryAction(row.item);
+        if (first?.kind === "edit") act.current.setOpen({ kind: "edit", name: row.item.name, Edit: row.item.Edit! });
+        else if (first) act.current.run(row.item, byID(first.id)!);
+        return;
+      }
+      const action = cmd === "pause" ? byID("pause") ?? byID("resume") : cmd === "reconnect" ? byID("reconnect") : byID("remove");
+      if (item && action) { go(); act.current.pick(item, action); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // Aus der Suche: ↓ oder Enter geht in die Liste, Esc leert erst das Feld und gibt es dann frei.
+  const onSearchKey = (e: FieldKey<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "Enter") {
+      e.preventDefault();
+      e.currentTarget.blur();
+      select(rows[0]?.key);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (query) { setQuery(""); setCurrent(undefined); }
+      else e.currentTarget.blur();
+    }
+  };
+
+  const search = (
+    <span className="conn-search" data-testid="connections-search">
+      <BasedField label="Search connections" labelHidden type="search" placeholder="Search connections" value={query} onChange={(v) => { setQuery(v); setCurrent(undefined); }} inputRef={searchRef} onKeyDown={onSearchKey} />
+    </span>
+  );
+
+  const body = (
+    <>
+      {embedded ? <div className="conn-bar">{search}<span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span></div> : (
+        <>
+          <header className="trash-head">
+            <div className="trash-title">
+              <h1 className="t-heading">Connections</h1>
+              <p className="t-meta" data-head-count="" data-testid="connections-count">{summary(visible)}</p>
+            </div>
+          </header>
+          <div className="conn-bar">{search}</div>
+        </>
+      )}
+
+      <p className="t-meta conn-keys" data-testid="connections-keys">
+        <span><BasedKeys keys="J / K" /> move</span><span><BasedKeys keys="Enter" /> open</span><span><BasedKeys keys="P" /> pause or resume</span>
+        <span><BasedKeys keys="R" /> reconnect</span><span><BasedKeys keys="Backspace" /> remove</span>
+      </p>
+
+      {visible.length === 0 && !searching ? (
+        <p className="t-desc conn-empty" data-testid="connections-empty">
+          Nothing is connected yet. Connect a calendar to see your day on Home{ai ? ", tools your agents may use, or the AI model Based works with" : ""}.
+        </p>
+      ) : null}
+
+      {groups.map((g) => (
+        <section key={g.id} className="conn-group" aria-label={g.title} data-testid={`connections-${g.id}`}>
+          <h2 className="t-meta conn-title">{g.title}</h2>
+          <ul className="group">
+            {g.items.map((item) => {
+              const fix = item.state === "reconnect" ? item.actions.find((a) => a.id === "reconnect") : undefined;
+              const second = [item.detail, item.stateText].filter(Boolean).join(" · ");
+              return (
+                <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy === item.id || undefined} data-row={item.id} aria-current={current === item.id || undefined}>
+                  <span className="tile"><Icon name={item.icon} /></span>
+                  <span className="grow conn-text">
+                    <strong title={item.name}>{item.name}</strong>
+                    {second ? <span className="t-desc" title={second} data-testid="connection-detail">{second}</span> : null}
+                  </span>
+                  <span className="conn-side">
+                    <span className="conn-state" data-state={item.state} data-testid="connection-state">{STATE_LABEL[item.state]}</span>
+                    {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy === item.id} /> : null}
+                    <span className="conn-menu" data-testid="connection-menu"><BasedMenu label="Manage" variant="ghost" align="end" items={menu(item)} /></span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+
+      {available.length ? (
+        <section className="conn-group" aria-label="Add a connection" data-testid="connections-available">
+          <h2 className="t-heading conn-add-title">Add a connection</h2>
+          {available.map((g) => (
+            <div key={g.id} className="conn-group">
+              <h3 className="t-meta conn-title">{g.title}</h3>
+              <ul className="group" aria-label={`Add to ${g.title}`}>
+                {g.items.map((o) => (
+                  <li key={o.id} className="row conn-row" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined}>
+                    <span className="tile"><Icon name={o.icon} /></span>
+                    <span className="grow conn-text">
+                      <strong title={o.name}>{o.name}</strong>
+                      <span className="t-desc" title={o.purpose}>{o.purpose}</span>
+                    </span>
+                    <BasedButton label="Connect" ariaLabel={`Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      {searching && groups.length === 0 && available.length === 0 ? (
+        <p className="t-desc conn-empty" data-testid="connections-no-results">Nothing matches “{query.trim()}”.{ai ? " You can connect any other tool as a custom MCP server." : ""}</p>
+      ) : null}
+
+      {open?.kind === "add" ? (
+        <BasedDialog open onClose={() => setOpen(undefined)} title={`Connect ${open.offer.name}`} form width={480} testID="connection-dialog">
+          <open.offer.Form onDone={done} onCancel={() => setOpen(undefined)} />
+        </BasedDialog>
+      ) : null}
+      {open?.kind === "edit" ? (
+        <BasedDialog open onClose={() => setOpen(undefined)} title={`Edit ${open.name}`} form width={480} testID="connection-dialog">
+          <open.Edit onDone={done} />
+        </BasedDialog>
+      ) : null}
+      <BasedConfirm open={open?.kind === "confirm"} onClose={() => setOpen(undefined)} title={open?.kind === "confirm" ? `${open.action.label} ${open.name}?` : ""}
+        description={open?.kind === "confirm" ? open.action.confirm ?? "This cannot be undone." : ""} actionLabel={open?.kind === "confirm" ? open.action.label : "Remove"}
+        onConfirm={async () => { if (open?.kind === "confirm") await Promise.resolve(open.action.run()).catch((e: unknown) => setNote(message(e))); }} />
+      <BasedToast open={note !== undefined} onClose={hideNote} testID="connections-message">{note}</BasedToast>
+    </>
+  );
+
+  if (embedded) return <div className="conn" data-testid="connections" ref={listRef} data-arrow-nav="off">{body}</div>;
+  return (
+    <div className="content" data-testid="connections-screen">
+      <div className="column conn" data-testid="connections" ref={listRef} data-arrow-nav="off">{body}</div>
+    </div>
+  );
+}

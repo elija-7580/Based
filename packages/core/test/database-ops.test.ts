@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MemoryPersistence, QueryEngine, WorkspaceStore, addDashboardWidget, addOption, addProperty, addRow, addView, calculationOptions,
-  calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert,
+  calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert, ensureWorkspaceTasks, isTaskTracker, setDatabaseTitle, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
   dashboardMove, dashboardRemove, dashboardSetWidth, databaseDependencies, deleteOption, deleteProperty, deleteView, duplicateProperty,
   duplicateRow, duplicateView, evenWidths, filledCellCount, formatNumber, makeRelationTwoWay, movePropertyInView, moveRowToGroup, moveView,
   pv, removeDashboardWidget, renameProperty, renamingFormulaReferences, renamingRelatedReferences, setCalculation, setColumnWidth, setColumnWidths,
@@ -62,28 +62,57 @@ describe("Datenbank anlegen", () => {
     expect(s.databases.has(c.databaseID)).toBe(false);
   });
 
-  it("createTaskTracker: Status, Priorität, Fälligkeit, Projekt; vier Ansichten; ein Undo-Schritt", () => {
+  it("createTaskTracker: fünf Status, Priorität, Beginn, Fälligkeit, Projekt, Zuständige; fünf Ansichten; ein Undo-Schritt", () => {
     const s = fixture();
     const c = createTaskTracker(s, { parent: "w" });
     const db = s.databases.get(c.databaseID)!;
     expect(db.title).toBe("Tasks");
-    expect(db.properties.map((p) => [p.name, p.type])).toEqual([["Name", "title"], ["Status", "status"], ["Priority", "select"], ["Due", "date"], ["Project", "select"], ["Assignee", "text"]]);
+    expect(db.properties.map((p) => [p.name, p.type])).toEqual([["Name", "title"], ["Status", "status"], ["Priority", "select"], ["Due", "date"], ["Project", "select"], ["Assignee", "person"], ["Start", "date"]]);
+    const status = db.properties[1]!;
+    expect(status.options!.map((o) => o.name)).toEqual(["Not started", "In progress", "In review", "Completed", "Canceled"]);
+    expect(status.statusGroups!.map((g) => [g.name, g.optionIDs.map((id) => status.options!.find((o) => o.id === id)!.name)])).toEqual([["To-do", ["Not started"]], ["In progress", ["In progress", "In review"]], ["Complete", ["Completed", "Canceled"]]]);
     expect(db.properties[2]!.options!.map((o) => o.name)).toEqual(["Urgent", "High", "Medium", "Low"]);
+    expect(isTaskTracker(s.blocks.get(c.blockID))).toBe(true);
     const views = c.viewIDs.map((id) => s.views.get(id)!);
-    expect(views.map((v) => [v.name, v.type])).toEqual([["Board", "board"], ["All tasks", "table"], ["By project", "board"], ["Calendar", "calendar"]]);
+    expect(views.map((v) => [v.name, v.type])).toEqual([["All tasks", "table"], ["Board", "board"], ["Gantt", "timeline"], ["By project", "board"], ["Calendar", "calendar"]]);
     expect(viewsForBlock(s, c.blockID).map((v) => v.id)).toEqual(c.viewIDs);
-    expect(views[0]!.groupBy!.propertyID).toBe(c.properties.status);
-    expect(views[1]!.sorts).toEqual([{ propertyID: c.properties.priority, ascending: true }, { propertyID: c.properties.due, ascending: true }]);
-    expect(views[2]!.groupBy!.propertyID).toBe(c.properties.project);
-    expect(views[3]!.datePropertyID).toBe(c.properties.due);
+    expect(views[0]!.sorts).toEqual([{ propertyID: c.properties.priority, ascending: true }, { propertyID: c.properties.due, ascending: true }]);
+    expect(visiblePropertyIDs(views[0]!, db)).not.toContain(c.properties.start);
+    expect(views[1]!.groupBy!.propertyID).toBe(c.properties.status);
+    expect([views[2]!.datePropertyID, views[2]!.endDatePropertyID]).toEqual([c.properties.start, c.properties.due]);
+    expect(views[3]!.groupBy!.propertyID).toBe(c.properties.project);
+    expect(views[4]!.datePropertyID).toBe(c.properties.due);
     // Zeilen sortieren nach Priorität in der Reihenfolge der Optionen (Urgent zuerst), nicht nach dem Alphabet
     const [urgent, , , low] = db.properties[2]!.options!;
     const a = addRow(s, c.databaseID)!, b = addRow(s, c.databaseID)!;
     setValue(s, a, c.properties.priority, pv("select", low!.id));
     setValue(s, b, c.properties.priority, pv("select", urgent!.id));
-    expect(new QueryEngine(s).run(views[1]!).rows.map((r) => r.id)).toEqual([b, a]);
-    for (let i = 0; i < 5; i++) s.undo();
+    expect(new QueryEngine(s).run(views[0]!).rows.map((r) => r.id)).toEqual([b, a]);
+    // eine neue Aufgabe ist „Not started“; eine vorgegebene Stufe (Board-Spalte) bleibt
+    expect(val(s, a, status.id)).toEqual(["status", status.options![0]!.id]);
+    const c2 = addRow(s, c.databaseID, { values: { [status.id]: pv("status", status.options![2]!.id) } })!;
+    expect(val(s, c2, status.id)).toEqual(["status", status.options![2]!.id]);
+    for (let i = 0; i < 6; i++) s.undo();
     expect(s.databases.has(c.databaseID)).toBe(false);
+  });
+
+  it("ensureWorkspaceTasks: feste Kennungen (zwei Geräte legen dieselben Records an), bleibt beim zweiten Aufruf, wie er ist", () => {
+    const a = fixture(), b = fixture();
+    const ca = ensureWorkspaceTasks(a)!, cb = ensureWorkspaceTasks(b)!;
+    expect(ca).toEqual({ blockID: WORKSPACE_TASKS_BLOCK_ID, databaseID: WORKSPACE_TASKS_DATABASE_ID, created: true });
+    expect(cb).toEqual(ca);
+    const shape = (s: WorkspaceStore) => JSON.stringify([s.databases.get(ca.databaseID)!.properties, viewsForBlock(s, ca.blockID).map((v) => [v.id, v.name, v.type, v.groupBy, v.datePropertyID, v.endDatePropertyID]), s.blocks.get(ca.blockID)!.props]);
+    expect(shape(a)).toBe(shape(b));
+    const ids = [...a.databases.get(ca.databaseID)!.properties.flatMap((p) => [p.id, ...(p.options ?? []).map((o) => o.id), ...(p.statusGroups ?? []).map((g) => g.id)]), ...viewsForBlock(a, ca.blockID).map((v) => v.id)].filter((id) => id !== "title");
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(/^00000000-0000-4000-8000-00007A5C[0-9A-F]{4}$/);
+    // Der Nutzer benennt um: ein zweiter Aufruf fasst nichts an
+    setDatabaseTitle(a, ca.databaseID, "My work");
+    expect(ensureWorkspaceTasks(a)).toEqual({ ...ca, created: false });
+    expect(a.databases.get(ca.databaseID)!.title).toBe("My work");
+    a.undo();
+    a.undo();
+    expect(a.blocks.has(ca.blockID)).toBe(true);
   });
 });
 

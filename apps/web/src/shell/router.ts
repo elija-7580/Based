@@ -16,6 +16,7 @@ export type Route =
   | { name: "team" }
   /** Termine aller verbundenen Kalender als eigener Bereich. */
   | { name: "calendar" }
+  | { name: "connections" }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
   | { name: "foryou" }
   | { name: "notifications" }
@@ -39,6 +40,7 @@ export function routeToHash(r: Route): string {
     case "tasks": return "tasks";
     case "team": return "team";
     case "calendar": return "calendar";
+    case "connections": return "connections";
     case "foryou": return "foryou";
     case "notifications": return "notifications";
     case "coding": return "coding";
@@ -67,6 +69,7 @@ export function routeFromHash(hash: string): Route {
     case "tasks": return { name: "tasks" };
     case "team": return { name: "team" };
     case "calendar": return { name: "calendar" };
+    case "connections": return { name: "connections" };
     case "foryou": return { name: "foryou" };
     case "notifications": return { name: "notifications" };
     case "coding": return { name: "coding" };
