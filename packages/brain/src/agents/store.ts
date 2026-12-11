@@ -1,7 +1,7 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
-import { insertPage, makeRecordID, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
+import { derivedID, insertPage, makeRecordID, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
@@ -16,6 +16,7 @@ import {
 import { cleanTrigger, causeOf, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
 import { nextFire, parseSchedule } from "./schedule.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
+import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
 
 export interface TaskView {
@@ -35,6 +36,8 @@ export interface AgentSnapshot {
   /** Squads (11.12.2026): eigene Agenten (ohne den Hauptagenten) und Squads, nach Name. Fehlt bei älteren Ständen. */
   agents?: Rec<AgentData>[];
   squads?: Rec<SquadData>[];
+  /** Agenten-Graph (11.12.2026): Pläne (Entwürfe und gestartete). Fehlt bei älteren Ständen. */
+  plans?: Rec<AgentPlanData>[];
   /** Eingang (11.12.2026, inbox/store.ts): offene und zuletzt erledigte Benachrichtigungen, Vorschläge für „For you“, Einstellungen. Setzt der Host dazu. */
   notifications?: Rec<NotificationData>[];
   suggestions?: Rec<SuggestionData>[];
@@ -54,6 +57,64 @@ export interface SquadInput {
   leaderID: string;
   memberIDs: string[];
   instructions?: string;
+}
+
+export interface AssignOptions {
+  projectID?: string;
+  parentID?: string;
+  squadID?: string;
+  /** Aufgabe (Zeile eines Trackers), für die der Lauf arbeitet, und der Personen-Wert, über den er vergeben wurde. */
+  taskRowID?: string;
+  assignee?: string;
+  /** Agenten-Graph (graph.ts): feste Lauf-ID, Titel, Abhängigkeiten (Lauf-IDs), Welle, Rolle, Plan und Knoten. */
+  id?: string;
+  title?: string;
+  dependsOn?: string[];
+  wave?: number;
+  role?: string;
+  planID?: string;
+  planNodeID?: string;
+}
+
+/** Felder des Agenten-Graphen für einen neuen Lauf (nur gesetzte). */
+function graphFields(o: AssignOptions): Partial<RunData> {
+  const deps = [...new Set((o.dependsOn ?? []).map((d) => d.trim()).filter(Boolean))];
+  return {
+    ...(deps.length ? { dependsOn: deps } : {}),
+    ...(o.wave !== undefined && Number.isInteger(o.wave) && o.wave >= 1 ? { wave: o.wave } : {}),
+    ...(o.role?.trim() ? { role: o.role.trim().toLowerCase() } : {}),
+    ...(o.planID ? { planID: o.planID } : {}), ...(o.planNodeID ? { planNodeID: o.planNodeID } : {}),
+  };
+}
+
+export interface PlanInput {
+  name: string;
+  goal?: string;
+  projectID?: string;
+  nodes: PlanNode[];
+  budgetEUR?: number;
+  taskID?: string;
+  runID?: string;
+}
+
+const PLAN_TEXT_MAX = 8000;
+
+/** Knoten säubern: Texte kürzen, leere Listen weglassen, unbekannte Felder behalten (ADR 0002). */
+function cleanNodes(nodes: readonly PlanNode[]): PlanNode[] {
+  const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()))] : []);
+  return nodes.slice(0, PLAN_NODES_MAX + 1).map((n) => {
+    const out: PlanNode = { ...n, id: String(n.id ?? "").trim(), title: String(n.title ?? "").trim().slice(0, 200) };
+    if (typeof n.instructions === "string" && n.instructions.trim()) out.instructions = n.instructions.trim().slice(0, PLAN_TEXT_MAX); else delete out.instructions;
+    if (typeof n.role === "string" && n.role.trim()) out.role = n.role.trim().toLowerCase(); else delete out.role;
+    if (typeof n.agentID !== "string" || !n.agentID) delete out.agentID;
+    if (!(Number.isInteger(n.wave) && n.wave! >= 1)) delete out.wave;
+    for (const k of ["dependsOn", "packages", "files", "acceptance", "contextPack"] as const) {
+      const l = list(n[k]);
+      if (l.length) out[k] = l; else delete out[k];
+    }
+    delete out.runID;
+    return out;
+  });
 }
 
 /** Wem eine Aufgabe gegeben wird. */
@@ -364,12 +425,13 @@ export class AgentStore {
    * übernimmt. Agent: Lauf mit dessen Rolle und Modell. Squad: Lauf der Leitung mit der Liste der Mitglieder; sie
    * verteilt mit `delegate_task`. `parentID`/`squadID`: Weitergabe aus einem Squad-Lauf.
    */
-  assign(to: Assignee, task: string, opts: { projectID?: string; parentID?: string; squadID?: string; /** Aufgabe (Zeile eines Trackers), für die der Lauf arbeitet, und der Personen-Wert, über den er vergeben wurde. */ taskRowID?: string; assignee?: string } = {}): Rec<RunData> {
+  assign(to: Assignee, task: string, opts: AssignOptions = {}): Rec<RunData> {
     const text = task.trim();
     if (!text) throw new Error("Say what should be done.");
     if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
     const agents = this.agents();
-    const base = { kind: "subagent" as const, status: "queued" as const, title: assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}) };
+    const graph = graphFields(opts);
+    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...graph };
     const profile = (id: string) => {
       if (id === MAIN_AGENT_ID) return { name: "Main agent", data: undefined as AgentData | undefined };
       const a = agents.find((x) => x.id === id);
@@ -379,13 +441,13 @@ export class AgentStore {
     if ("agentID" in to) {
       const a = profile(to.agentID);
       const system = agentSystem(a.name, a.data);
-      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...(a.data?.model ? { model: a.data.model } : {}), ...(opts.squadID ? { squadID: opts.squadID } : {}) });
+      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...(a.data?.model ? { model: a.data.model } : {}), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
     if (!squad) throw new Error("This squad no longer exists.");
     const leaderID = squad.data.leaderID === MAIN_AGENT_ID || agents.some((a) => a.id === squad.data.leaderID) ? squad.data.leaderID : MAIN_AGENT_ID;
     const lead = profile(leaderID);
-    const id = makeRecordID();
+    const id = opts.id ?? makeRecordID();
     const system = squadLeadSystem({ squad: squad.name, instructions: squad.data.instructions, lead: agentSystem(lead.name, lead.data), members: squadMembers({ ...squad.data, leaderID }, agents), runID: id });
     return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...(lead.data?.model ? { model: lead.data.model } : {}) }, id);
   }
@@ -457,6 +519,107 @@ export class AgentStore {
     if (leased || (r.data.status !== "queued" && r.data.status !== "running")) return false;
     this.updateRun(id, { status: "running", lease: { owner, until: now + ttlSeconds } });
     return true;
+  }
+
+  /** Agenten-Graph: einen fehlgeschlagenen oder abgebrochenen Lauf noch einmal einreihen (abhängige Läufe warten wieder). */
+  retryRun(id: string): Rec<RunData> | undefined {
+    const r = this.run(id);
+    if (!r || (r.data.status !== "failed" && r.data.status !== "cancelled")) return r;
+    return this.updateRun(id, { status: "queued", result: "", lease: null, approval: null });
+  }
+
+  // MARK: Pläne (Agenten-Graph, graph.ts)
+
+  plans(): Rec<AgentPlanData>[] {
+    return listRecords<AgentPlanData>(this.store, PLAN_TYPE);
+  }
+
+  plan(id: string): Rec<AgentPlanData> | undefined {
+    return getRecord<AgentPlanData>(this.store, PLAN_TYPE, id);
+  }
+
+  /** Plan als Entwurf anlegen (noch keine Läufe). Wirft mit den Fehlern aus `validatePlan`. */
+  createPlan(input: PlanInput, id = makeRecordID()): Rec<AgentPlanData> {
+    const nodes = cleanNodes(input.nodes);
+    const errors = validatePlan(nodes);
+    if (errors.length) throw new Error(errors.join(" "));
+    if (input.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, input.projectID)) throw new Error("This project no longer exists.");
+    const data: AgentPlanData = {
+      v: 1, status: "draft", nodes, createdAt: this.store.now(),
+      ...(input.goal?.trim() ? { goal: input.goal.trim() } : {}), ...(input.projectID ? { projectID: input.projectID } : {}),
+      ...(input.budgetEUR !== undefined && input.budgetEUR > 0 ? { budgetEUR: input.budgetEUR } : {}),
+      ...(input.taskID ? { taskID: input.taskID } : {}), ...(input.runID ? { runID: input.runID } : {}),
+    };
+    this.store.transact("Plan", (tx) => putRecord(this.store, tx, PLAN_TYPE, id, input.name.trim() || "Untitled plan", data), { undoable: false });
+    return this.plan(id)!;
+  }
+
+  /** Entwurf ändern (Name, Ziel, Knoten, Budget). Ein gestarteter Plan ändert nur Name und Budget. */
+  updatePlan(id: string, patch: Partial<PlanInput>): Rec<AgentPlanData> {
+    const p = this.plan(id);
+    if (!p) throw new Error("This plan no longer exists.");
+    const nodes = patch.nodes ? cleanNodes(patch.nodes) : undefined;
+    if (nodes && p.data.status !== "draft") throw new Error("The plan already started; its steps can no longer change.");
+    if (nodes) {
+      const errors = validatePlan(nodes);
+      if (errors.length) throw new Error(errors.join(" "));
+    }
+    this.store.transact("Plan", (tx) => updateRecord<AgentPlanData>(tx, PLAN_TYPE, id, (d) => {
+      if (nodes) d.nodes = nodes;
+      if (patch.goal !== undefined) { if (patch.goal.trim()) d.goal = patch.goal.trim(); else delete d.goal; }
+      if (patch.budgetEUR !== undefined) { if (patch.budgetEUR > 0) d.budgetEUR = patch.budgetEUR; else delete d.budgetEUR; }
+    }, patch.name?.trim() || undefined), { undoable: false });
+    return this.plan(id)!;
+  }
+
+  deletePlan(id: string) {
+    const p = this.plan(id);
+    if (p && p.data.status === "started") this.cancelPlan(id);
+    this.store.transact("Remove plan", (tx) => removeRecord(tx, id), { undoable: false });
+  }
+
+  /**
+   * „Los“: je Knoten ein wartender Lauf mit abgeleiteter ID (zwei Geräte legen denselben an), Abhängigkeiten als
+   * Lauf-IDs, Welle und Rolle. Der Runner startet jeden Lauf erst, wenn seine Abhängigkeiten fertig sind.
+   */
+  startPlan(id: string): Rec<AgentPlanData> {
+    const p = this.plan(id);
+    if (!p) throw new Error("This plan no longer exists.");
+    if (p.data.status === "cancelled") throw new Error("This plan was cancelled.");
+    if (p.data.status === "started") return p;
+    const errors = validatePlan(p.data.nodes);
+    if (errors.length) throw new Error(errors.join(" "));
+    const waves = computeWaves(p.data.nodes);
+    const runOf = (nodeID: string) => derivedID(PLAN_TYPE, id, nodeID);
+    const agentIDs = new Set([MAIN_AGENT_ID, ...this.agents().map((a) => a.id)]);
+    for (const n of p.data.nodes) {
+      const runID = runOf(n.id);
+      if (this.run(runID)) continue;
+      const agentID = n.agentID && agentIDs.has(n.agentID) ? n.agentID : MAIN_AGENT_ID;
+      this.assign({ agentID }, n.instructions?.trim() || n.title, {
+        id: runID, title: n.title, planID: id, planNodeID: n.id, wave: waves.get(n.id) ?? 1,
+        dependsOn: (n.dependsOn ?? []).map(runOf), ...(n.role ? { role: n.role } : {}),
+        ...(p.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, p.data.projectID) ? { projectID: p.data.projectID } : {}),
+        ...(p.data.runID ? { parentID: p.data.runID } : {}),
+      });
+    }
+    this.store.transact("Start plan", (tx) => updateRecord<AgentPlanData>(tx, PLAN_TYPE, id, (d) => {
+      d.status = "started";
+      d.startedAt = this.store.now();
+      d.nodes = d.nodes.map((n) => ({ ...n, runID: runOf(n.id) }));
+    }), { undoable: false });
+    return this.plan(id)!;
+  }
+
+  /** Plan abbrechen: wartende und laufende Läufe werden abgebrochen, fertige bleiben. */
+  cancelPlan(id: string) {
+    const p = this.plan(id);
+    if (!p) return;
+    for (const n of p.data.nodes) {
+      const r = n.runID ? this.run(n.runID) : undefined;
+      if (r && (r.data.status === "queued" || r.data.status === "running" || r.data.status === "needsYou")) this.updateRun(r.id, { status: "cancelled", lease: null, approval: null });
+    }
+    this.store.transact("Cancel plan", (tx) => updateRecord<AgentPlanData>(tx, PLAN_TYPE, id, (d) => { d.status = "cancelled"; }), { undoable: false });
   }
 
   // MARK: Projekte
@@ -617,7 +780,7 @@ export class AgentStore {
 
   snapshot(): AgentSnapshot {
     const runs = this.runs();
-    return { tasks: this.tasks(), runs: runs.slice(0, 200), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads() };
+    return { tasks: this.tasks(), runs: runs.slice(0, 200), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans() };
   }
 }
 

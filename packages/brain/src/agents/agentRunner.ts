@@ -10,6 +10,7 @@ import { runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
+import { dependencyContext, runsByID, startableRuns } from "./graph.js";
 import { routineInstructions } from "./routines.js";
 import { budgetForceLow, mayContinue, scheduleBudgetStop, spentThisMonth } from "./budget.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
@@ -169,7 +170,8 @@ export class AgentRunner {
     }
     this.syncStored(runs);
     // Rückfragen von Werkzeugen sind keine Läufe mit Engine: die führt der Host aus, der das Werkzeug hat.
-    const queued = runs.filter((r) => r.data.status === "queued" && (r.data.kind as string) !== "request").sort((a, b) => a.data.startedAt - b.data.startedAt);
+    // Agenten-Graph: ein Lauf mit `dependsOn` startet erst, wenn alle Abhängigkeiten fertig sind (graph.ts).
+    const queued = startableRuns(runs);
     const free = (this.o.concurrency ?? 2) - this.running.size;
     for (const r of queued.slice(0, Math.max(0, free))) void this.start(r.id);
   }
@@ -273,7 +275,8 @@ export class AgentRunner {
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now() });
       let cost = run.data.costEUR, stopReason: string | undefined, final = "", failed: string | undefined;
-      const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : ""].filter(Boolean).join("\n");
+      const graph = dependencyContext(run.data, runsByID(await b.runs()));
+      const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
       const history = prior.length ? historyFromEvents(prior) : undefined;
       for await (const e of runTurn(engine, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
         events.push(e);
