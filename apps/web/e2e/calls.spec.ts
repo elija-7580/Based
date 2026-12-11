@@ -121,6 +121,11 @@ for (const theme of ["light", "dark"] as const) {
     const call = page.getByTestId("call-screen");
     await expect(call.getByTestId("call-title")).toHaveText("Weekly sync with Northwind");
     await expect(call.locator(".call-line[data-active]")).toContainText("warehouse");
+    // eigene Leiste des Bereichs: auf der Seite einer Aufnahme markiert sie die offene, „Voice notes“ führt zurück in die Liste
+    const area = page.getByTestId("area-sidebar");
+    await expect(area).toHaveAttribute("aria-label", "Calls");
+    await expect(area.getByRole("button", { name: "Weekly sync with Northwind" }).first()).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
     // Tastatur: Esc führt zurück zur Liste, ⌘F ins Suchfeld, Esc wieder heraus
     await page.keyboard.press("Escape");
     await expect(screen).toBeVisible();
