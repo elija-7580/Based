@@ -1,16 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-// Bereich Calls: Anfragen der Oberfläche an den Store (Liste aller Aufnahmen, eine Aufnahme, Umbenennen …).
-import type { WorkspaceStore } from "@based/core";
+// Bereich Calls: Anfragen der Oberfläche an den Store (Liste aller Aufnahmen, Suche in Titeln und Transkripten,
+// Umbenennen, Löschen). Eine Aufnahme ist ein Meeting-Block (packages/core/src/model/meeting.ts) – kein neues
+// Datenformat. Sprachnotizen (Apple Watch, „Record a voice note“) sind Meeting-Blöcke mit dem Titel „Voice note — …“.
+import {
+  appendTranscript, applyMeetingSummary, createMeeting, createPage, isTrashed, meetingSummaryTexts, plainText, renamePage, setMeetingTitle,
+  titleOf, trashPages, type Block, type TranscriptSegment, type WorkspaceStore,
+} from "@based/core";
 
-export type CallsQuery = { op: "list" };
-
-export function callsRequest(_store: WorkspaceStore, q: CallsQuery): unknown {
-  switch (q.op) {
-    case "list": return [];
-  }
-}
+export type CallsQuery =
+  | { op: "list" }
+  /** Treffer in Titeln und Transkripten (Antwort: CallSearchHit[], in der Reihenfolge der Liste). */
+  | { op: "search"; query: string }
+  /** Seite, auf der die Aufnahme steht (Antwort: { pageID } oder undefined, wenn es sie nicht mehr gibt). */
+  | { op: "get"; id: string }
+  | { op: "rename"; id: string; title: string }
+  /** Antwort: "page" (Seite im Papierkorb), "block" (nur der Block entfernt) oder undefined. Ein Undo-Schritt. */
+  | { op: "delete"; id: string }
+  /** Neue Seite mit Meeting-Block (Antwort: { id, pageID }); `voiceNote`: Titel „Voice note — …“. */
+  | { op: "create"; voiceNote?: boolean }
+  /** Testdaten: `count` Aufnahmen über die letzten Wochen, die ersten mit Transkript und Zusammenfassung. */
+  | { op: "seed"; count: number; longTitle?: boolean };
 
 /** Eine Aufnahme in der Liste (auch für den Reiter „Calls“ einer Firma oder Person im Bereich Customers). */
 export interface CallListItem {
@@ -27,4 +38,186 @@ export interface CallListItem {
   attendees: string[];
   /** Anfang der Zusammenfassung als Klartext, falls vorhanden. */
   summary?: string;
+}
+
+/** Treffer der Suche: ohne `snippet` passt der Titel, sonst die Stelle im Transkript. */
+export interface CallSearchHit {
+  id: string;
+  snippet?: string;
+  speaker?: string;
+  seconds?: number;
+}
+
+const SWIFT_EPOCH_MS = 978_307_200_000;
+const SUMMARY_CHARS = 220;
+const SNIPPET_BEFORE = 18;
+const SNIPPET_AFTER = 80;
+const VOICE_NOTE = /^voice note\b/i;
+
+function meetingBlocks(store: WorkspaceStore): Block[] {
+  const found: Block[] = [];
+  // Mit Laden nach Bedarf aus der Datei suchen (nach dem Typ), geprüft wird hier.
+  store.scanBlocks(['"meeting"'], (b) => { if (b.type === "meeting") found.push(b); });
+  return found.filter((b) => !isTrashed(store, b.id));
+}
+
+export function listCalls(store: WorkspaceStore): CallListItem[] {
+  const out: CallListItem[] = [];
+  for (const b of meetingBlocks(store)) {
+    const pageID = store.containingPage(b.id);
+    if (!pageID) continue;
+    const info = b.props?.meeting;
+    const pageTitle = titleOf(store, pageID);
+    const title = plainText(b.text) || pageTitle || "Call";
+    const item: CallListItem = {
+      id: b.id, pageID, title, kind: VOICE_NOTE.test(title) || VOICE_NOTE.test(pageTitle) ? "voiceNote" : "meeting",
+      status: info?.status ?? "ready", atMs: (info?.startedAt ?? b.createdAt) * 1000 + SWIFT_EPOCH_MS,
+      speakers: (info?.speakers ?? []).map((s) => s.name), attendees: [...(info?.attendees ?? [])],
+    };
+    if (info?.duration !== undefined) item.durationS = info.duration;
+    const summary = meetingSummaryTexts(store, b.id).join(" ");
+    if (summary) item.summary = summary.length > SUMMARY_CHARS ? summary.slice(0, SUMMARY_CHARS).trimEnd() + "…" : summary;
+    out.push(item);
+  }
+  return out.sort((a, b) => b.atMs - a.atMs);
+}
+
+/** Ausschnitt um die Fundstelle, an Wortgrenzen gekürzt; davor wenig, damit der Treffer auch in schmalen Zeilen sichtbar bleibt. */
+export function snippetAround(text: string, at: number, length: number, before = SNIPPET_BEFORE, after = SNIPPET_AFTER): string {
+  let from = Math.max(0, at - before);
+  let to = Math.min(text.length, at + length + after);
+  if (from > 0) { const sp = text.indexOf(" ", from); if (sp >= 0 && sp < at) from = sp + 1; }
+  if (to < text.length) { const sp = text.lastIndexOf(" ", to); if (sp > at + length) to = sp; }
+  return (from > 0 ? "…" : "") + text.slice(from, to).trim() + (to < text.length ? "…" : "");
+}
+
+function searchCalls(store: WorkspaceStore, query: string): CallSearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const meetings = new Map(meetingBlocks(store).map((b) => [b.id, b] as const));
+  const hits = new Map<string, CallSearchHit>();
+  // Je Aufnahme die früheste Stelle im Transkript.
+  store.scanBlocks(['"transcript"'], (b) => {
+    if (b.type !== "transcript" || !b.parent.startsWith("b:")) return;
+    const meeting = meetings.get(b.parent.slice(2));
+    if (!meeting) return;
+    for (const s of (b.props?.segments ?? []) as TranscriptSegment[]) {
+      const at = s.t.toLowerCase().indexOf(q);
+      if (at < 0) continue;
+      const known = hits.get(meeting.id);
+      if (known?.seconds !== undefined && known.seconds <= s.s) continue;
+      const hit: CallSearchHit = { id: meeting.id, snippet: snippetAround(s.t, at, q.length), seconds: s.s };
+      const name = meeting.props?.meeting?.speakers?.find((x) => x.id === s.sp)?.name;
+      if (name) hit.speaker = name;
+      hits.set(meeting.id, hit);
+    }
+  }, { ignoreCase: true });
+  for (const b of meetings.values()) {
+    if (hits.has(b.id)) continue;
+    const page = store.containingPage(b.id);
+    const title = (plainText(b.text) + "\n" + (page ? titleOf(store, page) : "")).toLowerCase();
+    if (title.includes(q)) hits.set(b.id, { id: b.id });
+  }
+  return [...hits.values()];
+}
+
+/** Steht auf der Seite nichts außer dieser Aufnahme (leere Absätze zählen nicht)? */
+function pageHoldsOnly(store: WorkspaceStore, pageID: string, meetingID: string): boolean {
+  return store.children("b:" + pageID).every((id) => {
+    if (id === meetingID) return true;
+    const b = store.blocks.get(id);
+    return !b || (b.type === "text" && plainText(b.text).trim() === "" && store.children("b:" + id).length === 0);
+  });
+}
+
+function deleteCall(store: WorkspaceStore, id: string): "page" | "block" | undefined {
+  const b = store.blocks.get(id);
+  if (!b || b.type !== "meeting") return undefined;
+  const page = store.containingPage(id);
+  if (page && pageHoldsOnly(store, page, id)) {
+    trashPages(store, [page]);
+    return "page";
+  }
+  store.deleteBlocks([id]);
+  return "block";
+}
+
+function renameCall(store: WorkspaceStore, id: string, title: string): boolean {
+  const b = store.blocks.get(id);
+  const name = title.trim();
+  if (!b || b.type !== "meeting" || !name) return false;
+  const page = store.containingPage(id);
+  // Die Seite heißt mit, solange sie nur diese Aufnahme trägt und noch so heißt wie sie.
+  const old = plainText(b.text);
+  setMeetingTitle(store, id, name);
+  if (page && titleOf(store, page) === old && pageHoldsOnly(store, page, id)) renamePage(store, page, name);
+  return true;
+}
+
+const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+function createCall(store: WorkspaceStore, voiceNote: boolean): { id: string; pageID: string } | undefined {
+  const title = (voiceNote ? "Voice note — " : "Meeting notes — ") + day(new Date());
+  const pageID = createPage(store, { title });
+  const id = createMeeting(store, { parent: "b:" + pageID, title });
+  return store.blocks.has(id) ? { id, pageID } : undefined;
+}
+
+const SEED_TOPICS = [
+  "Weekly sync with Northwind", "Pricing review", "Onboarding call with Acme", "Roadmap planning", "Interview debrief",
+  "Design critique", "Quarterly numbers", "Support escalation", "Partner intro", "Idea for the capture flow",
+];
+const SEED_LINES: [string, string][] = [
+  ["me", "Thanks for joining. I want to settle the rollout plan and the open pricing question today."],
+  ["s1", "Sounds good. On our side the pilot team is ready, we only need the export to work with our warehouse."],
+  ["me", "The export ships next week. Can you send two sample files so we can test against real data?"],
+  ["s1", "Yes, I will send them by Thursday. For pricing we would prefer annual billing with a pilot discount."],
+  ["me", "Annual billing works. I will draft the offer and include the pilot discount for the first twenty seats."],
+  ["s1", "Great. Then let us meet again in two weeks to review the pilot results."],
+];
+
+function seedCalls(store: WorkspaceStore, count: number, longTitle: boolean): string[] {
+  const ids: string[] = [];
+  const now = Date.now();
+  for (let i = 0; i < count; i++) {
+    const startMs = now - 20 * 60_000 - i * 7 * 3_600_000;
+    const voice = i % 4 === 3;
+    const topic = SEED_TOPICS[i % SEED_TOPICS.length]!;
+    const title = i === 1 && longTitle
+      ? "Kickoff for the migration of every customer workspace to the new storage format including the rollout plan, the fallback plan and the communication plan for all teams"
+      : voice ? "Voice note — " + day(new Date(startMs)) : i >= SEED_TOPICS.length ? `${topic} ${Math.floor(i / SEED_TOPICS.length) + 1}` : topic;
+    const duration = voice ? 42 + (i % 5) * 31 : 600 + (i % 7) * 545;
+    const pageID = createPage(store, { title });
+    const id = createMeeting(store, {
+      parent: "b:" + pageID, title, undoable: false,
+      info: {
+        status: i === 2 ? "processing" : "done", startedAt: (startMs - SWIFT_EPOCH_MS) / 1000, endedAt: (startMs - SWIFT_EPOCH_MS) / 1000 + duration, duration,
+        speakers: voice ? [{ id: "me", name: "Me", isMe: true }] : [{ id: "me", name: "Me", isMe: true }, { id: "s1", name: "Dana Okafor" }],
+        attendees: voice ? [] : ["dana@northwind.example"],
+      },
+    });
+    ids.push(id);
+    if (i < 6 && i !== 2) {
+      const lines = voice ? SEED_LINES.slice(0, 1) : SEED_LINES;
+      appendTranscript(store, id, lines.map(([sp, t], n) => ({ id: `${id}-${n}`, s: n * 14, e: n * 14 + 12, sp, t })));
+      if (i < 3) applyMeetingSummary(store, id, "The export ships next week and Northwind sends two sample files by Thursday.\n\n- Annual billing with a pilot discount for the first twenty seats\n- Dana sends sample files by Thursday [0:42]\n- Review the pilot in two weeks");
+    }
+  }
+  return ids;
+}
+
+export function callsRequest(store: WorkspaceStore, q: CallsQuery): unknown {
+  switch (q.op) {
+    case "list": return listCalls(store);
+    case "search": return searchCalls(store, q.query);
+    case "get": {
+      const b = store.blocks.get(q.id);
+      const pageID = b?.type === "meeting" && !isTrashed(store, q.id) ? store.containingPage(q.id) : undefined;
+      return pageID ? { pageID } : undefined;
+    }
+    case "rename": return renameCall(store, q.id, q.title);
+    case "delete": return deleteCall(store, q.id);
+    case "create": return createCall(store, q.voiceNote === true);
+    case "seed": return seedCalls(store, q.count, q.longTitle === true);
+  }
 }
