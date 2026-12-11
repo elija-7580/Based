@@ -421,6 +421,10 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await expect(activity.getByTestId("task-run")).toHaveAttribute("data-status", "done");
   await expect(activity.getByTestId("task-comment").nth(1)).toHaveAttribute("data-author", "agent");
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
+  // Schnellaktion: ein Klick fragt den Hauptagenten, ohne das Feld zu leeren
+  await activity.getByTestId("task-quick").getByRole("button", { name: "Next steps" }).click();
+  await expect(activity.getByTestId("task-comment").nth(2)).toContainText("@Main agent suggest the next three concrete steps");
+  await expect(activity.getByTestId("task-run")).toHaveCount(2);
   // die Aufgabe bleibt, wie sie war: kein Ergebnis im Text, nicht „In review“
   await expect(page.getByTestId("row-peek")).not.toContainText("Result from");
 });

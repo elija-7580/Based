@@ -19,6 +19,12 @@ export function connectTaskActivity(c: StoreClient) { client = c; }
 
 const noSub = () => () => undefined;
 const STATUS: Record<string, string> = { queued: "is queued", running: "is working", needsYou: "needs you", done: "finished", failed: "could not finish", cancelled: "was stopped" };
+/** Schnellaktionen (Multica-Abgleich): ein Klick schreibt einen Kommentar an den Hauptagenten, die Antwort kommt als Kommentar. */
+const QUICK = [
+  { label: "Summarize", prompt: "summarize this task and what has happened so far in three sentences." },
+  { label: "Next steps", prompt: "suggest the next three concrete steps for this task." },
+  { label: "Find risks", prompt: "list what could block or delay this task, most likely first." },
+] as const;
 const ago = (now: number, at: number) => { const t = elapsed(now - at); return t === "<1 min" ? "just now" : `${t} ago`; };
 
 export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
@@ -37,12 +43,13 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
   useEffect(load, [load, agents]);
 
   if (!c || items === null || items === undefined) return null;
-  const send = () => {
-    if (!draft.trim() || busy) return;
+  const post = (body: string, clear: boolean) => {
+    if (!body.trim() || busy) return;
     setBusy(true);
     setError(undefined);
-    c.agents({ op: "taskComment", rowID, body: draft }).then(() => { setDraft(""); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear) setDraft(""); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
+  const send = () => post(draft, true);
   return (
     <section className="task-activity" aria-label="Activity" data-testid="task-activity">
       <h3 className="t-label">Activity</h3>
@@ -70,6 +77,9 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
       {readOnly ? null : (
         <form className="task-activity-compose" onSubmit={(e) => { e.preventDefault(); send(); }}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); send(); } }}>
+          <span className="task-activity-quick" role="group" aria-label="Ask the main agent" data-testid="task-quick">
+            {QUICK.map((q) => <BasedButton key={q.label} label={q.label} variant="ghost" disabled={busy} onClick={() => post(`@Main agent ${q.prompt}`, false)} />)}
+          </span>
           <BasedTextArea label="Comment" value={draft} onChange={setDraft} rows={2} placeholder="Write a comment… @Main agent to ask an agent" {...(error ? { error } : {})} />
           <BasedButton label="Comment" variant="primary" keys="Mod+Enter" busy={busy} disabled={!draft.trim()} onClick={send} />
         </form>
