@@ -174,6 +174,82 @@ test("BSD-278: fällige Aufgaben aus Datenbanken rechts auf dem Bogen, erledigte
   await expect(page.getByLabel("Page title")).toHaveValue("Pay rent");
 });
 
+// „Good morning“ (Elija 11.12.2026): Datum unter der Begrüßung, Suche neben „New page“, und die Zeile mit dem, was
+// ansteht – überfällig, heute, nächste Tage als Auswahlen, die die Zeile öffnen, dazu „fällig je Tag“ als Grafik.
+// Fotos: docs/design/screens/web-home-brief-<theme>-<breite>.png.
+for (const theme of ["light", "dark"] as const) {
+  test(`Good morning: Überblick über Fälliges (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page);
+    // frischer Workspace: Datum ja, Überblick nein (der Leerzustand bleibt, wie er war)
+    await expect(page.getByTestId("home-date")).toHaveText(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
+    await expect(page.getByTestId("home-brief")).toHaveCount(0);
+    await expect(page.getByTestId("home-empty")).toBeVisible();
+    // Suche auf Home öffnet Quick Find
+    await page.getByTestId("home-notes").getByRole("button", { name: "Search" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks" }));
+    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
+    const brief = page.getByTestId("home-brief");
+    await expect(brief).toBeVisible({ timeout: 10_000 });
+    await expect(brief.getByRole("button", { name: "1 overdue" })).toBeVisible();
+    // „Ship the release“ (jetzt + 2 h) liegt kurz vor Mitternacht schon auf morgen
+    await expect(brief.getByRole("button", { name: /^[12] due today$/ })).toBeVisible();
+    await expect(brief.getByRole("button", { name: /^[12] in the next 6 days$/ })).toBeVisible();
+    // erledigte Zeile („Call the dentist“) zählt nirgends: 4 offene Zeilen insgesamt
+    const chart = brief.getByTestId("brief-week");
+    const label = (await chart.getAttribute("aria-label"))!;
+    expect(label).toMatch(/^Due per day: today [12], /);
+    expect([...label.matchAll(/ (\d+)(,|$)/g)].reduce((n, m) => n + Number(m[1]), 0)).toBe(3);
+    await expect(chart.locator(".home-brief-day")).toHaveCount(7);
+    // der höchste Balken füllt die Spur, leere Tage haben keinen
+    const heights = await chart.locator(".home-brief-bar").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+    const track = await chart.locator(".home-brief-track").first().evaluate((el) => Math.round(el.getBoundingClientRect().height));
+    expect(Math.max(...heights)).toBe(track);
+    expect(heights.filter((h) => h === 0).length).toBeGreaterThanOrEqual(4);
+
+    for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      // Reihenfolge: Notizen, Überblick, Zeitraum-Umschalter; nichts überdeckt sich, kein waagrechter Rollbalken
+      const n = (await page.getByTestId("home-notes").boundingBox())!;
+      const b = (await brief.boundingBox())!;
+      const head = (await page.locator(".home-head").boundingBox())!;
+      expect(n.y + n.height).toBeLessThanOrEqual(b.y + 1);
+      expect(b.y + b.height).toBeLessThanOrEqual(head.y + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      // Die Zeile „New page …“ bricht in keiner Größe um (schmal entfällt die Suche: sie steht in der Seitenleiste)
+      expect((await page.locator(".home-notes-row").first().boundingBox())!.height).toBeLessThan(48);
+      // Grafik und Auswahlen bleiben in der Fläche des Überblicks
+      const c = (await chart.boundingBox())!;
+      expect(c.x + c.width).toBeLessThanOrEqual(b.x + b.width + 1);
+      expect(c.y + c.height).toBeLessThanOrEqual(b.y + b.height + 1);
+      // Im Startfenster bleibt der Composer ohne Scrollen sichtbar
+      if (size.height >= 820) await expect(field(page)).toBeInViewport();
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+        await page.mouse.move(0, 0);
+        await page.screenshot({ path: `../../docs/design/screens/web-home-brief-${theme}-${size.width}.png` });
+      }
+    }
+
+    // Auswahl „overdue“ listet die Zeile mit Datenbank und Datum; Wahl öffnet sie
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await brief.getByRole("button", { name: "1 overdue" }).click();
+    const item = page.getByRole("menuitem", { name: /File the tax return/ });
+    await expect(item).toContainText("Due tasks");
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `../../docs/design/screens/web-home-brief-menu-${theme}.png` });
+    }
+    await item.click();
+    await expect(page.getByLabel("Page title")).toHaveValue("File the tax return");
+  });
+}
+
 // MARK: Screenshots
 
 async function seed(page: Page) {

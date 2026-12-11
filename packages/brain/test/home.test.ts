@@ -7,7 +7,7 @@ import { AgentStore, fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type R
 import { createDatabase, keysBetween } from "@based/core";
 import {
   agentDetail, dueItems, groupByProject, showCost, arcGeometry, arcStageHeight, fitArcWidth, arcPath, arcPoint, arcTicks, composerTask, costLine, frameStart, greetingSentence, homeModel, overlaps, placeSide,
-  projectDetail, ringLayout, taskCard, timeToT, visibleTicks, type HomeModel,
+  projectDetail, ringLayout, taskCard, timeToT, visibleTicks, type HomeModel, BRIEF_DAYS, briefChartLabel, briefLabel, briefWindow, dayStart, morningBrief,
 } from "../src/home/index.js";
 
 const NOW = new Date(2026, 10, 10, 18, 0).getTime();
@@ -422,5 +422,48 @@ describe("fitArcWidth", () => {
 
   it("die Bühnenhöhe wächst mit der Breite (Voraussetzung für die Suche)", () => {
     for (let w = 320; w < 1200; w += 40) expect(h(w + 40)).toBeGreaterThan(h(w));
+  });
+});
+
+describe("Good morning: Überblick über Fälliges (brief.ts)", () => {
+  const at = new Date(2026, 11, 11, 8, 30).getTime(); // Freitag
+  const due = (rowID: string, dueMs: number, allDay = false) => ({ rowID, title: rowID, databaseID: "db", databaseTitle: "Tasks", dueMs, allDay });
+  const d = (day: number, h = 0) => new Date(2026, 11, day, h).getTime();
+
+  it("teilt in überfällig, heute, kommende Tage und zählt je Tag", () => {
+    const b = morningBrief([due("late", d(9, 12)), due("gone", d(11, 7)), due("allday", d(11), true), due("sat", d(12, 9)), due("thu", d(17, 23)), due("far", d(18))], at);
+    expect(b.overdue.map((x) => x.rowID)).toEqual(["late"]);
+    expect(b.today.map((x) => x.rowID)).toEqual(["allday", "gone"]); // Uhrzeit vorbei, aber heute: nicht überfällig
+    expect(b.upcoming.map((x) => x.rowID)).toEqual(["sat", "thu"]); // Tag 8 liegt außerhalb
+    expect(b.days.map((x) => x.count)).toEqual([2, 1, 0, 0, 0, 0, 1]);
+    expect(b.days.map((x) => x.label)).toEqual(["Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"]);
+    expect(b.days[0]!.today).toBe(true);
+    expect(b.peak).toBe(2);
+    expect(b.empty).toBe(false);
+    expect(b.date).toBe("Friday 11 December");
+    expect(briefChartLabel(b)).toBe("Due per day: today 2, Sat 1, Sun 0, Mon 0, Tue 0, Wed 0, Thu 1");
+  });
+
+  it("ohne Fälliges: leer, Balkenhöhe teilt nie durch null", () => {
+    const b = morningBrief([], at);
+    expect(b.empty).toBe(true);
+    expect(b.peak).toBe(1);
+    expect(b.days).toHaveLength(BRIEF_DAYS);
+  });
+
+  it("Fenster und Tage folgen dem Kalender, auch über die Zeitumstellung", () => {
+    const w = briefWindow(at);
+    expect(w.todayMs).toBe(d(11));
+    expect(w.toMs).toBe(d(18) - 1);
+    expect(new Date(w.fromMs).getHours()).toBe(0);
+    const spring = new Date(2026, 2, 28, 12).getTime(); // 29.3.2026: Sommerzeit in Europa
+    for (let i = 0; i < 3; i++) expect(new Date(dayStart(spring, i)).getHours()).toBe(0);
+  });
+
+  it("Beschriftungen", () => {
+    expect(briefLabel("overdue", 3)).toBe("3 overdue");
+    expect(briefLabel("overdue", 50, true)).toBe("50+ overdue");
+    expect(briefLabel("today", 1)).toBe("1 due today");
+    expect(briefLabel("upcoming", 5)).toBe("5 in the next 6 days");
   });
 });
