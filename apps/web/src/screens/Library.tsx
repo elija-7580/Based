@@ -40,9 +40,9 @@ const SORTS: { id: LibrarySort; label: string }[] = [
 const defaultAscending = (s: LibrarySort) => s === "title";
 
 function rowHeight(): number {
-  if (typeof document === "undefined") return 40;
-  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-7"));
-  return Number.isFinite(v) && v > 0 ? v : 40;
+  if (typeof document === "undefined") return 32;
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-md"));
+  return Number.isFinite(v) && v > 0 ? v : 32;
 }
 
 const check = <Icon name="check" size={16} />;
