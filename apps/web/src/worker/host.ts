@@ -48,7 +48,7 @@ import {
   titleOf,
   trashPages,
   trashedPages,
-  createDatabase, createTaskTracker,
+  createDatabase, createTaskTracker, ensureWorkspaceTasks,
   createMeeting,
   meetingTitleFor,
   voiceNoteTitleFor,
@@ -492,6 +492,11 @@ export class StoreHost {
         const created = c.template === "tasks" ? createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}) });
         return store.blocks.has(created.blockID) ? created.blockID : undefined;
       }
+      case "ensureTasks": {
+        // Bereich „Tasks“: der eine Aufgaben-Tracker des Workspaces (feste Kennung); liegt er im Papierkorb, bleibt er dort.
+        const t = ensureWorkspaceTasks(store);
+        return t ? { blockID: t.blockID, trashed: store.blocks.get(t.blockID)?.trashedAt !== undefined } : undefined;
+      }
       case "rename": return renamePage(store, c.id, c.title);
       case "trash": return trashPages(store, this.guardDelete(c.ids, false));
       case "restore": return restorePages(store, c.ids);
@@ -715,7 +720,8 @@ export class StoreHost {
       }
     }
     this.chatHost?.noteChange(change);
-    this.agentHost?.noteChange(change);
+    // Immer (nicht nur, wenn die Agenten-Ansicht offen war): eine Aufgabe mit einem Agenten als Zuständigem wird ein Lauf.
+    this.agents.noteChange(change);
     this.brain.noteChange(change);
     this.scheduleFlush();
   }
@@ -1259,6 +1265,8 @@ export class StoreHost {
       for (const k of deletions) tx.remove(k);
     }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
     if (store.isReadOnly) throw new Error("read-only: " + (store.writeFailure?.message ?? ""));
+    // Aufgaben-Tracker: hat der Mensch einer Aufgabe einen Agenten gegeben, wird daraus ein Lauf (agents/taskRows.ts).
+    if (!derived) this.agents.noteEdited(upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])));
   }
 
   // MARK: Lokale Modelle (BSD-231 Teil 2c)

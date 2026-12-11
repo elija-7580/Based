@@ -3,7 +3,7 @@
   "totals": {
     "px": 136,
     "button": 259,
-    "astryx": 175
+    "astryx": 171
   },
   "files": {
     "apps/web/src/assets.css": {
@@ -27,9 +27,6 @@
     },
     "apps/web/src/chat/ChatView.tsx": {
       "astryx": 6
-    },
-    "apps/web/src/chat/ConnectionsSection.tsx": {
-      "astryx": 4
     },
     "apps/web/src/chat/chat.css": {
       "px": 1

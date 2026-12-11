@@ -22,6 +22,7 @@ import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
 import { Sidebar } from "./components/Sidebar.js";
+import { ActivePane } from "./shell/areaSidebar.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
@@ -30,6 +31,7 @@ import { TabBar } from "./components/TabBar.js";
 import { PageView } from "./screens/PageView.js";
 import { HomePlain } from "./screens/HomePlain.js";
 import { loadChatRuntime } from "./chat/load.js";
+import { contextOfRoute, setRouteContext } from "./chat/viewContext.js";
 import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
 import { Icon, type IconName } from "./icons.js";
@@ -64,6 +66,7 @@ const CallsScreen = lazy(() => import("./calls/CallsScreen.js").then((m) => ({ d
 const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ default: m.CallScreen })));
 const CustomersScreen = lazy(() => import("./customers/CustomersScreen.js").then((m) => ({ default: m.CustomersScreen })));
 const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
+const ConnectionsScreen = lazy(() => import("./connections/ConnectionsScreen.js").then((m) => ({ default: m.ConnectionsScreen })));
 const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
 const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
@@ -111,6 +114,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   }, [appearance]);
 
   useEffect(() => recentPages.subscribe(setRecent), []);
+  // „KI überall“: der Chat weiß, welcher Bereich oder welche Seite offen ist (chat/viewContext.ts).
+  useEffect(() => setRouteContext(contextOfRoute(route, state.titles)), [route, state.titles]);
   // AI-Schalter (shell/ai.ts): ohne AI kein Chat, kein Hauptagent, keine Aufträge, kein Coding; Home ist eine Seite.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // Hauptagent: offene Aufträge fortsetzen, Unteragenten und Zeitpläne (solange die App offen ist und AI an ist)
@@ -452,6 +457,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <CustomersScreen client={client} state={state} view={route.view} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "customer") {
     screen = <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
+  } else if (route.name === "connections") {
+    screen = <ConnectionsScreen client={client} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -471,7 +478,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else {
     screen = <Home client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} />;
   }
-    return screen;
+    return <ActivePane.Provider value={main}>{screen}</ActivePane.Provider>;
   };
 
   return (
@@ -521,7 +528,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "report") void startReport();
           else if (id === "shortcuts") setSheet(true);
           else if (id === "welcomeTour") welcomeTour.show();
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "calls" || id === "customers" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "calls" || id === "customers" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} /> : null}
     </div>
   );

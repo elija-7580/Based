@@ -1,4 +1,6 @@
-// BSD-195/196/160: schlichte Auftragsliste (#tasks) zum Testen des Agenten-Kerns – Eingabe wird sofort eine Karte
+// Bereich „Tasks“ (Elija 11.12.2026, Stand wie Macro): oben der Aufgaben-Tracker des Workspaces (./TaskTracker.tsx –
+// Status, Priorität, Projekte, Zuständige inklusive Agenten; Liste, Board, Gantt, Kalender), daneben „Requests“:
+// BSD-195/196/160: schlichte Auftragsliste zum Testen des Agenten-Kerns – Eingabe wird sofort eine Karte
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
 import { Badge } from "@astryxdesign/core/Badge";
@@ -13,8 +15,44 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { actionLabel, budgetLevel, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { BasedSwitcher } from "@based/ui/astryx";
+import { needsUser } from "@based/brain";
 import { tasksRuntime } from "./runtime.js";
+import { TaskTracker } from "./TaskTracker.js";
 import "./tasks.css";
+
+type Tab = "tasks" | "requests";
+const TAB_KEY = "based.tasks.tab";
+const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
+
+export function TasksScreen({ client, state }: { client: StoreClient; state: ShellState }) {
+  const [tab, setTab] = useState<Tab>(savedTab);
+  const [count, setCount] = useState<string>();
+  const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state)).length;
+  const pick = (id: string) => {
+    const next: Tab = id === "requests" ? "requests" : "tasks";
+    setTab(next);
+    try { sessionStorage.setItem(TAB_KEY, next); } catch { /* nur für diese Sitzung */ }
+  };
+  return (
+    <div className="tasks-screen" data-testid="tasks-screen" data-tab={tab}>
+      <article className="page page-database">
+        <div className="page-grid">
+          <header className="trash-head tasks-head">
+            <div className="trash-title">
+              <h1 className="t-heading">Tasks</h1>
+              {tab === "tasks" && count ? <p className="t-meta" data-head-count="" data-testid="tasks-count">{count}</p> : null}
+            </div>
+            <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />
+          </header>
+          {tab === "tasks"
+            ? <TaskTracker client={client} state={state} onCount={setCount} />
+            : <div className="tasks-requests"><Requests client={client} state={state} /></div>}
+        </div>
+      </article>
+    </div>
+  );
+}
 
 const STATE_LABEL: Record<TaskState, string> = {
   received: "Received", understanding: "Understanding", question: "Needs you", proposal: "Proposal", executing: "Running",
@@ -27,7 +65,7 @@ const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutr
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
 
-export function TasksScreen({ client, state }: { client: StoreClient; state: ShellState }) {
+function Requests({ client, state }: { client: StoreClient; state: ShellState }) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const [text, setText] = useState("");
@@ -59,11 +97,8 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
   const level = snap ? budgetLevel(snap.spentEUR, snap.main.monthlyBudgetEUR) : "ok";
 
   return (
-    <div className="content tasks-screen" data-testid="tasks-screen">
-      <div className="column">
         <VStack gap={5}>
           <VStack gap={1}>
-            <h1 className="t-title">Tasks</h1>
             <Text type="supporting" color="secondary">
               Everything you send becomes a card. It stays here until Based knows where it belongs.
             </Text>
@@ -119,8 +154,6 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
             </VStack>
           )}
         </VStack>
-      </div>
-    </div>
   );
 }
 

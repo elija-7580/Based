@@ -1,0 +1,44 @@
+<h1>Install the server</h1>
+<p class="note">You need a Linux machine with Docker, a domain that points at it, and ports 80 and 443 open. The smallest VPS is enough: the server used about 100 MB of memory in my test. The image is 1.2 GB on disk.</p>
+
+<h2>With Docker</h2>
+<p>Point a DNS A record for your domain at the machine first. Caddy fetches the certificate on the first start and needs the domain to resolve.</p>
+<pre><code>git clone https://github.com/elija-7580/Based
+cd Based/deploy
+cp .env.example .env
+openssl rand -hex 32        # this is your token</code></pre>
+<p>Open <code>.env</code> and fill in two lines:</p>
+<pre><code>BASED_DOMAIN=based.example.com
+BASED_TOKEN=the long random string from above</code></pre>
+<p>Then start it:</p>
+<pre><code>docker compose up -d --build
+curl https://based.example.com/health</code></pre>
+<p>The build takes a few minutes. The last command should answer with <code>{"ok":true,"name":"based-server", …}</code>. If it does, <a href="/docs/connect/">connect your devices</a>.</p>
+
+<h2>What is running now</h2>
+<ul>
+<li><code>based</code>: the server. It runs as a normal user, with a read-only file system apart from its data folder.</li>
+<li><code>caddy</code>: HTTPS in front of it. Certificates renew on their own.</li>
+<li><code>backup</code>: a copy of your data once a day. See <a href="/docs/backups/">Backups and updates</a>.</li>
+</ul>
+<p>Your workspace is in the Docker volume <code>deploy_based-data</code>.</p>
+
+<h2>The token</h2>
+<p>The token is the only key to your workspace. Anyone who has it can read and change everything, so treat it like a password. The server refuses to start without one. To change it, edit <code>.env</code>, run <code>docker compose up -d</code> and enter the new token on every device.</p>
+
+<h2>Without Docker</h2>
+<p>You need Node 22 and git. This starts the server on port 8787 without HTTPS, so put your own reverse proxy in front of it.</p>
+<pre><code>git clone https://github.com/elija-7580/Based &amp;&amp; cd Based
+corepack enable
+pnpm install --frozen-lockfile --filter @based/server...
+BASED_TOKEN=your-token BASED_DB=/var/lib/based/based.sqlite \
+  pnpm --filter @based/server start -- --port 8787 --public-url https://based.example.com</code></pre>
+<p>The proxy has to pass WebSockets through and allow requests that stay open for a minute, because devices wait on the server for changes. There is no systemd unit in the repository yet. Without Docker you also have to set up backups yourself: the folder that holds <code>based.sqlite</code> is everything.</p>
+
+<h2>When it doesn't start</h2>
+<ul>
+<li><code>docker compose logs based</code> shows the server log. It contains no page text and no tokens.</li>
+<li>"set a long random token": <code>BASED_TOKEN</code> is empty in <code>.env</code>.</li>
+<li>"address already in use": something else on the machine uses port 8787, 80 or 443.</li>
+<li>No certificate: the domain does not point at the machine yet, or port 80 is closed. <code>docker compose logs caddy</code> says which.</li>
+</ul>

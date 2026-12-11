@@ -17,6 +17,7 @@ import { buttonVariant, dialogPurpose, fieldStatus, menuItems, type BasedButtonV
 export { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from "./variants.js";
 export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./variants.js";
 export { BasedChip, type BasedChipProps } from "./chip.js";
+export { BasedNavRow, type BasedNavRowProps } from "./navrow.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedKeys, kbdKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";

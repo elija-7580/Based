@@ -1,6 +1,7 @@
 // Abfragen auf Datenbanken: Werte (inkl. Formeln, Relationen, Rollups), Filter, Sortierung, Gruppen,
 // Spalten-Berechnungen. Portiert aus BasedCore Query/QueryEngine.swift. Verifiziert über
 // fixtures/queries/queries.utc.json und values.utc.json (BSD-173).
+import { personLabel } from "../model/people.js";
 import { resolveDate } from "../model/calendar-day.js";
 import type { Block, Database, DatabaseView, PropertySchema, PropertyValue, RichText } from "../model/records.js";
 import type { WorkspaceStore } from "../store/store.js";
@@ -150,7 +151,7 @@ export function placeDisplay(raw: string): string {
 export function cellText(store: WorkspaceStore, v: Value): string {
   switch (v.t) {
     case "page": return titleOf(store, v.v);
-    case "person": return v.v === "me" ? "Me" : v.v;
+    case "person": return personLabel(v.v);
     case "list": return v.v.map((x) => cellText(store, x)).filter((s) => s.length > 0).join(", ");
     case "number": return plainNumber(v.v);
     default: return describe(v);
@@ -358,7 +359,7 @@ export class QueryEngine {
         return this.value(r, q, d);
       },
       pageTitle: (id) => (this.readable(id) ? titleOf(this.store, id) : ""),
-      personName: (id) => (id === "me" ? "Me" : id),
+      personName: personLabel,
       personEmail: () => "",
       currentPage: row.id,
       now: this.now,
@@ -679,7 +680,7 @@ export class QueryEngine {
           const people = asList(this.value(r, p, db)).flatMap((v) => (v.t === "person" ? [v.v] : []));
           if (people.length === 0) add("", r);
           for (const x of people) {
-            if (!seen.has(x)) { seen.add(x); order.push([x, x === "me" ? "Me" : x, null]); }
+            if (!seen.has(x)) { seen.add(x); order.push([x, personLabel(x), null]); }
             add(x, r);
           }
         }

@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereich „Tasks“ (Elija 11.12.2026, Stand wie Macro: eine Aufgabe ist ein Dokument mit Eigenschaften): der eine
+// Aufgaben-Tracker des Workspaces – eine gewöhnliche Datenbank (createTaskTracker in @based/core) mit festen Kennungen,
+// gezeigt mit denselben Ansichten wie jede Datenbankseite (Liste, Board, Gantt, nach Projekt, Kalender). Angelegt wird
+// er beim ersten Öffnen des Bereichs; er steht auch als Seite „Tasks“ im Seitenbaum. Trägt man in „Assignee“ einen
+// Agenten oder Squad ein, übernimmt der die Aufgabe (packages/brain agents/taskRows.ts).
+import { isTaskTracker, pv, setValue, valueCase, type WorkspaceStore } from "@based/core";
+import { BasedButton } from "@based/ui/astryx";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { slots } from "../slots.js";
+import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
+
+const noop = () => () => undefined;
+
+/** „4 open · 1 in review“ für den Kopf; leer ohne Aufgaben. */
+export function taskCount(store: WorkspaceStore, databaseID: string): string {
+  const db = store.databases.get(databaseID);
+  const status = db?.properties.find((p) => p.type === "status");
+  if (!db) return "";
+  const last = (status?.statusGroups?.length ?? 0) - 1;
+  const review = status?.options?.find((o) => o.name.toLowerCase() === "in review")?.id;
+  let open = 0, inReview = 0;
+  for (const id of store.children("d:" + databaseID)) {
+    const row = store.blocks.get(id);
+    if (!row || row.trashedAt !== undefined || row.props?.isTemplate === true) continue;
+    const v = status ? valueCase(row.values?.[status.id])?.[1] : undefined;
+    if (status && typeof v === "string" && last >= 0 && status.statusGroups![last]!.optionIDs.includes(v)) continue;
+    open += 1;
+    if (review && v === review) inReview += 1;
+  }
+  return open === 0 ? "" : `${open} open${inReview ? ` · ${inReview} in review` : ""}`;
+}
+
+/** Woran der Fokus in einer Ansicht hängt: das Raster der Tabelle oder eine Karte, Listenzeile, ein Kalendereintrag, Balken. */
+const FOCUS_ITEMS = "[role=grid], .dbui-card-open, .dbui-list-title, .dbui-cal-entry, .dbui-tl-bar";
+/** Hier gehören Buchstaben dem Feld, nicht dem Bereich. */
+const TYPING = "input, textarea, select, [contenteditable=''], [contenteditable=true], [role=menu], [role=listbox], [role=dialog], .dbui-popover, [data-testid=row-peek]";
+
+/** Aufgabe, auf der der Fokus steht (aktive Zelle der Tabelle, sonst die Karte oder Zeile mit dem Fokus). */
+function focusedRow(root: HTMLElement): string | undefined {
+  const a = document.activeElement as HTMLElement | null;
+  if (!a || !root.contains(a)) return undefined;
+  const cell = a.matches("[role=grid]") ? document.getElementById(a.getAttribute("aria-activedescendant") ?? "") : a;
+  return cell?.closest<HTMLElement>("[data-row-id]")?.dataset.rowId;
+}
+
+/** Erste Stufe der letzten Statusgruppe („Completed“). */
+export function completedOption(store: WorkspaceStore, databaseID: string): { propertyID: string; optionID: string } | undefined {
+  const status = store.databases.get(databaseID)?.properties.find((p) => p.type === "status");
+  const optionID = status?.statusGroups?.at(-1)?.optionIDs[0];
+  return status && optionID ? { propertyID: status.id, optionID } : undefined;
+}
+
+/**
+ * Tasten des Bereichs (Elija 11.12.2026: alles tastaturbasiert), nach der Regel für Listen in der ganzen App: j/k
+ * bewegen, Enter öffnet, e = erledigt, Esc schließt. Sie gelten, solange man nicht tippt – mit dem Fokus in der Ansicht
+ * oder nirgends. j/k gehen als Pfeiltasten an die Ansicht (Tabelle, Karten, Balken haben ihre Pfeil-Navigation schon),
+ * Enter auf dem Namen öffnet die Aufgabe (auf den anderen Zellen ändert es wie in jeder Tabelle den Wert), n legt eine
+ * Aufgabe an, 1–9 wechseln die Ansicht. c, / und g/s + Taste gehören der Hülle. Im Register: shell/keymap.ts.
+ */
+function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore, databaseID: string, readOnly: boolean) {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+  const target = e.target as HTMLElement;
+  if (target !== document.body && !root.contains(target)) return;
+  // Öffnet die Tabelle gerade ein Feld, gehören die Zeichen schon dem Feld (auch wenn sie noch am Raster ankommen).
+  if (target.closest(TYPING) || root.querySelector("[role=grid][data-editing]")) return;
+  const done = () => { e.preventDefault(); e.stopPropagation(); };
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const a = document.activeElement as HTMLElement | null;
+  const inView = !!a && root.contains(a) && a.matches(FOCUS_ITEMS);
+  if (key === "j" || key === "k") {
+    done();
+    if (inView) a.dispatchEvent(new KeyboardEvent("keydown", { key: key === "j" ? "ArrowDown" : "ArrowUp", bubbles: true, cancelable: true }));
+    else focusView(root);
+  } else if (key === "Enter" && !e.shiftKey && inView && a.matches("[role=grid]")) {
+    // Tabelle: Enter auf dem Namen öffnet die Aufgabe (Leertaste der Tabelle); der Name selbst ändert sich durch Tippen.
+    if (!document.getElementById(a.getAttribute("aria-activedescendant") ?? "")?.classList.contains("title")) return;
+    done();
+    a.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+  } else if (key === "n" && !readOnly) {
+    done();
+    // Tabelle: „New“ unter den Zeilen (legt an und öffnet den Titel zum Tippen); sonst „New“ in der Leiste der Ansicht.
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent?.trim() === "New");
+    (root.querySelector("[role=grid]") ? buttons.at(-1) : buttons[0])?.click();
+  } else if (key === "e" && !readOnly) {
+    const row = focusedRow(root), to = completedOption(store, databaseID);
+    if (!row || !to) return;
+    done();
+    setValue(store, row, to.propertyID, pv("status", to.optionID));
+  } else if (/^[1-9]$/.test(key)) {
+    const tab = root.querySelectorAll<HTMLElement>("[role=tab]")[Number(key) - 1];
+    if (!tab) return;
+    done();
+    if (tab.getAttribute("aria-selected") !== "true") tab.click();
+    // Die neue Ansicht bekommt den Fokus, sobald sie gezeichnet ist: j/k gehen sofort weiter.
+    requestAnimationFrame(() => requestAnimationFrame(() => focusView(root)));
+  }
+}
+
+/** Fokus in die Ansicht: das Raster der Tabelle (die erste Zelle wird aktiv) oder der erste Eintrag. */
+function focusView(root: HTMLElement): boolean {
+  const first = root.querySelector<HTMLElement>(FOCUS_ITEMS);
+  first?.focus({ preventScroll: true });
+  return !!first;
+}
+
+export function TaskTracker({ client, state, onCount }: { client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void }) {
+  const [tracker, setTracker] = useState<{ blockID: string; trashed: boolean } | null>();
+  const [replica, setReplica] = useState<PageReplica>();
+  const [failed, setFailed] = useState<string>();
+  const trashedNow = tracker ? state.outline?.trash.some((x) => x.id === tracker.blockID) ?? tracker.trashed : false;
+
+  useEffect(() => {
+    if (!state.ready) return;
+    let alive = true;
+    client.command<{ blockID: string; trashed: boolean } | undefined>({ op: "ensureTasks" }).then((t) => { if (alive) setTracker(t ?? null); }, (e: unknown) => { if (alive) setFailed(e instanceof Error ? e.message : String(e)); });
+    return () => { alive = false; };
+  }, [client, state.ready]);
+
+  const blockID = tracker && !trashedNow ? tracker.blockID : undefined;
+  useEffect(() => {
+    if (!blockID) return;
+    let alive = true;
+    let opened: PageReplica | undefined;
+    client.openPage(blockID).then((r) => {
+      if (alive) { opened = r; setReplica(r); } else r.close();
+    }, (e: Error) => { if (alive) setFailed(e.message); });
+    return () => { alive = false; opened?.close(); setReplica(undefined); };
+  }, [client, blockID]);
+
+  const store = replica?.store;
+  const revision = useSyncExternalStore(store ? (fn) => store.observe(() => fn()) : noop, () => store?.revision ?? -1);
+  const block = store && blockID ? store.blocks.get(blockID) : undefined;
+  const databaseID = isTaskTracker(block) && typeof block?.props?.databaseID === "string" ? block.props.databaseID : undefined;
+  const count = useMemo(() => (store && databaseID ? taskCount(store, databaseID) : ""), [store, databaseID, revision]);
+  useEffect(() => { onCount(count || undefined); return () => onCount(undefined); }, [count, onCount]);
+
+  // Beim Öffnen des Bereichs steht der Fokus in der Ansicht (wenn er sonst nirgends ist): j/k und die Pfeile gelten sofort.
+  const body = useRef<HTMLDivElement>(null);
+  const shown = !!store && !!databaseID;
+  useEffect(() => {
+    if (!shown) return;
+    const t = setTimeout(() => {
+      const a = document.activeElement;
+      if (body.current && (!a || a === document.body)) focusView(body.current);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [shown]);
+
+  const readOnly = state.status.state === "readonly";
+  useEffect(() => {
+    if (!store || !databaseID) return;
+    const on = (e: KeyboardEvent) => { if (body.current) trackerKeys(e, body.current, store, databaseID, readOnly); };
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, [store, databaseID, readOnly]);
+
+  if (failed) return <p className="t-desc" role="alert">Couldn't open your tasks: {failed}</p>;
+  if (tracker === null) return <p className="t-desc">Tasks can't be set up in this workspace.</p>;
+  if (tracker && trashedNow) {
+    return (
+      <div className="tasks-trashed" data-testid="tasks-trashed">
+        <p className="t-desc">Your task list is in the Trash.</p>
+        <BasedButton variant="secondary" label="Restore" onClick={() => { void client.command({ op: "restore", ids: [tracker.blockID] }).then(() => setTracker({ ...tracker, trashed: false })); }} />
+      </div>
+    );
+  }
+  const View = slots.DatabaseView;
+  if (!store || !blockID || !databaseID || !View) return <div className="screen-loading" role="status" aria-label="Loading tasks" />;
+  return (
+    <div className="page-body" data-testid="tasks-tracker" ref={body}>
+      <View store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage />
+    </div>
+  );
+}

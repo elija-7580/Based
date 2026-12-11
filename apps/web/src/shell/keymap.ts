@@ -76,6 +76,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
+  { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
   { id: "go.calls", label: "Calls", keys: "G P", scope: "global", group: GO },
   { id: "go.customers", label: "Customers", keys: "G U", scope: "global", group: GO },
@@ -92,6 +93,19 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
   { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
   { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
+  // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
+  { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.done", label: "Mark as completed", keys: "E", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+
+  // MARK: Bereich Connections (apps/web/src/connections) – j/k, Enter und Esc stehen unter „Lists“
+  { id: "connections.pause", label: "Pause or resume the selected connection", keys: "P", scope: "area", area: "Connections", group: "Connections" },
+  { id: "connections.reconnect", label: "Reconnect or update the selected connection", keys: "R", scope: "area", area: "Connections", group: "Connections" },
+  { id: "connections.remove", label: "Remove the selected connection", keys: "Backspace", scope: "area", area: "Connections", group: "Connections" },
 
   // MARK: Seitenleiste
   { id: "sidebar.move", label: "Up and down through everything", keys: "ArrowUp / ArrowDown", scope: "sidebar", group: "Sidebar", hud: true },
@@ -159,6 +173,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.sub", label: "Open or leave a submenu", keys: "ArrowRight / ArrowLeft", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
+  // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
+  { id: "team.new", label: "New agent, squad or routine", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */

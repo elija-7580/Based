@@ -25,7 +25,7 @@ test("ohne AI: kein Chat, keine Agenten, Home ist eine Seite", { tag: "@smoke" }
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
   await expect(page.getByRole("treeitem", { name: "Home", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("topbar-ai")).toHaveCount(0);
-  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Calendar", "Calls", "Customers"]);
+  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Calendar", "Connections", "Calls", "Customers"]);
 
   // Neuladen: dieselbe Seite, keine neue
   const url = page.url();
@@ -55,10 +55,17 @@ test("ohne AI: kein Chat, keine Agenten, Home ist eine Seite", { tag: "@smoke" }
   await expect(page.getByTestId("settings-section-start-page")).not.toContainText("A new page called Home");
 });
 
-test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories, keine Connections", async ({ page }) => {
-  await ready(page, "#prefs-agents");
+test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories, Connections nur mit Kalendern", async ({ page }) => {
+  // Seit 11.12.2026 ist „Connections“ eine Seite für alle Verbindungen: ohne AI zeigt sie nur Kalender, keine
+  // Werkzeuge für Agenten und keine Modelle.
+  await ready(page, "#prefs-connections");
+  const offers = page.getByTestId("connections-available");
+  await expect(offers.getByRole("button", { name: "Connect Google Calendar" })).toBeVisible();
+  await expect(offers.getByText("Agent tools")).toHaveCount(0);
+  await expect(offers.getByText("AI models")).toHaveCount(0);
+  await expect(page.getByTestId("settings-missing")).toHaveCount(0);
+  await page.goto("/#prefs-agents");
   const settingsNav = page.getByRole("navigation", { name: "Settings pages" });
-  await expect(settingsNav.getByRole("button", { name: "Connections", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("settings-section-ai-switch")).toBeVisible();
   await expect(page.getByTestId("settings-section-brain-skills")).toBeVisible();
   await expect(page.getByTestId("settings-section-brain-memories")).toBeVisible();
@@ -69,15 +76,17 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   // Einschalten: Modelle, Connections und Chat erscheinen; bleibt nach Neuladen
   await page.getByTestId("settings-section-ai-switch").getByRole("switch").click();
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
-  await expect(settingsNav.getByRole("button", { name: "Connections", exact: true })).toBeVisible();
-  expect(await topNames(page)).toEqual(["Search", "Home", "Chat", "Library", "Tasks", "Calendar", "Agents", "Calls", "Customers"]);
+  await settingsNav.getByRole("button", { name: "Connections", exact: true }).click();
+  await expect(page.getByTestId("connections-available").getByRole("button", { name: "Connect Custom MCP server" })).toBeVisible();
+  await settingsNav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  expect(await topNames(page)).toEqual(["Search", "Home", "Chat", "Library", "Tasks", "Calendar", "Agents", "Connections", "Calls", "Customers"]);
   await page.reload();
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
 
   // Wieder aus
   await page.getByTestId("settings-section-ai-switch").getByRole("switch").click();
   await expect(page.getByTestId("settings-section-ai-providers")).toHaveCount(0);
-  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Calendar", "Calls", "Customers"]);
+  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Calendar", "Connections", "Calls", "Customers"]);
 });
 
 // Checkliste (docs/quality/checklist.md): Home als Seite und Einstellungen → Agents & AI ohne AI, drei Größen, hell/dunkel

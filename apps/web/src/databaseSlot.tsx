@@ -6,7 +6,7 @@ import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useSyncExternal
 import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
 import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
-import { plainText } from "@based/core";
+import { isTaskTracker, plainText } from "@based/core";
 import { DatabaseView, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
 import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
@@ -20,6 +20,7 @@ import { BrainClient } from "./brain/client.js";
 import { editorClient } from "./editorSlot.js";
 import { ASSET_URL_PREFIX } from "@based/editor";
 import type { DatabaseViewProps } from "./slots.js";
+import { useAssignees } from "./tasks/assignees.js";
 
 /** Offener Peek je Datenbank-Block, pro Browser-Tab (überlebt Neuladen). */
 function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
@@ -81,11 +82,14 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
     const client = editorClient();
     return client ? () => new BrainClient(client).personNames() : undefined;
   }, []);
+  // Aufgaben-Tracker (11.12.2026): Agenten und Squads als Zuständige in Personen-Feldern
+  const tracker = isTaskTracker(store.blocks.get(store.databases.get(databaseID)?.blockID ?? blockID));
+  const { assignees, version } = useAssignees(editorClient(), tracker);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
   return (
     <div ref={wrap} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} relations={relations} />
+      <DatabaseView key={tracker ? version : ""} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} />
     </div>
   );
 }

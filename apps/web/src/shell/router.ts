@@ -22,6 +22,7 @@ export type Route =
   /** Firmen, Personen, Pipelines; `view` = people | pipeline-<id>; `customer` = eine Firma oder Person. */
   | { name: "customers"; view?: string }
   | { name: "customer"; id: string }
+  | { name: "connections" }
   /** Coding-Agenten auf dem Server (BSD-223). */
   | { name: "coding" }
   /** Agent-Detail (ein Lauf) und Projekt-Detail der Startseite (BSD-133). */
@@ -46,6 +47,7 @@ export function routeToHash(r: Route): string {
     case "call": return "call-" + r.id;
     case "customers": return r.view ? "customers-" + r.view : "customers";
     case "customer": return "customer-" + r.id;
+    case "connections": return "connections";
     case "coding": return "coding";
     case "agent": return "agent-" + r.id;
     case "project": return "project-" + r.id;
@@ -77,6 +79,7 @@ export function routeFromHash(hash: string): Route {
     case "calendar": return { name: "calendar" };
     case "calls": return { name: "calls" };
     case "customers": return { name: "customers" };
+    case "connections": return { name: "connections" };
     case "coding": return { name: "coding" };
     default: return { name: "home" };
   }

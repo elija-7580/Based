@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 // BSD-222: MCP-Connections – eigenen Server in den Einstellungen einrichten (Token verschlüsselt), Zustand
 // „Connected · 2 tools“, dann ruft der Chat ein Werkzeug des Servers auf: schreibend → Freigabe-Karte → Allow.
+// Seit 11.12.2026 auf der Seite „Connections“ (eine Liste für alle Verbindungen).
 // Der Server ist ein Fake über page.route (Streamable HTTP mit JSON-Antworten, verlangt `Bearer good`).
 
 const URL = "https://mcp.test/mcp";
@@ -45,16 +46,29 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   await page.evaluate(() => localStorage.clear());
   await page.goto("/#prefs-connections");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const section = page.getByTestId("settings-section-mcp-connections");
-  await expect(section.getByText("No connections yet")).toBeVisible();
+  const section = page.getByTestId("connections");
+  await expect(section.getByTestId("connections-empty")).toBeVisible();
 
-  await section.getByLabel("Name").fill("Tracker");
-  await section.getByLabel("URL").fill(URL);
-  await section.getByLabel("Token").fill("good");
-  await section.getByRole("button", { name: "Add server" }).click();
-  const row = section.getByTestId("mcp-connection");
-  await expect(row).toHaveAttribute("data-name", "Tracker");
-  await expect(row.getByTestId("mcp-status")).toHaveText("Connected · 2 tools");
+  // Erst mit falschem Token: die Zeile sagt „Not connected“ und bietet „Reconnect“ an; Edit setzt das richtige.
+  await section.getByRole("button", { name: "Connect Custom MCP server" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Tracker");
+  await dialog.getByLabel("Server address").fill(URL);
+  await dialog.getByLabel("Token").fill("bad");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  const row = section.getByTestId("connections-tools").getByRole("listitem", { name: "Tracker" });
+  const manage = async (item: string) => {
+    await row.getByRole("button", { name: "Manage" }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  await expect(row.getByTestId("connection-state")).toHaveText("Not connected");
+  await expect(row.getByRole("button", { name: "Reconnect Tracker" })).toBeVisible();
+  await expect(page.getByTestId("connections-count")).toHaveText("1 connection · 1 needs attention");
+  await manage("Edit…");
+  await dialog.getByLabel("Token").fill("good");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByTestId("connection-state")).toHaveText("Connected");
+  await expect(row.getByTestId("connection-detail")).toHaveText("mcp.test · 2 tools");
 
   // Chat: das Skript ruft das schreibende Werkzeug; „Ask before edits“ fragt.
   await page.waitForFunction(() => "__basedChat" in globalThis);
@@ -76,8 +90,10 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   await expect(panel.getByTestId("assistant-message").last()).toHaveAttribute("data-done", "");
 
   // Ausschalten trennt; Entfernen löscht die Zeile.
-  await row.getByRole("switch", { name: "On" }).click();
-  await expect(row.getByTestId("mcp-status")).toHaveText("Off");
-  await row.getByRole("button", { name: "Remove" }).click();
-  await expect(section.getByText("No connections yet")).toBeVisible();
+  await page.keyboard.press(`${mod}+j`);
+  await manage("Pause");
+  await expect(row.getByTestId("connection-state")).toHaveText("Paused");
+  await manage("Remove");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(section.getByTestId("connections-empty")).toBeVisible();
 });
