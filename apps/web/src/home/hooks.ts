@@ -72,3 +72,37 @@ export function when(ms: number, nowMs: number): string {
   const sameDay = d.toDateString() === n.toDateString();
   return sameDay ? clock(ms) : `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${clock(ms)}`;
 }
+
+// Startseite als Liste: Einträge, die mit „e“ aus der Liste genommen wurden (Termine, Ergebnisse von Agenten). Fällige
+// Zeilen werden stattdessen in ihrer Datenbank abgehakt. Nur dieses Gerät; die letzten 300 Schlüssel.
+const DONE_KEY = "based.home.done";
+const doneListeners = new Set<() => void>();
+let done: ReadonlySet<string> = (() => {
+  try {
+    const raw = globalThis.localStorage?.getItem(DONE_KEY);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set<string>();
+  }
+})();
+const setDone = (next: string[]) => {
+  done = new Set(next.slice(-300));
+  try {
+    globalThis.localStorage?.setItem(DONE_KEY, JSON.stringify([...done]));
+  } catch {
+    // nur für diese Sitzung
+  }
+  for (const fn of doneListeners) fn();
+};
+
+export const doneItems = {
+  get: (): ReadonlySet<string> => done,
+  subscribe: (fn: () => void) => {
+    doneListeners.add(fn);
+    return () => void doneListeners.delete(fn);
+  },
+  add: (key: string) => setDone([...done, key]),
+  remove: (key: string) => setDone([...done].filter((k) => k !== key)),
+};
+
+export const useDoneItems = () => useSyncExternalStore(doneItems.subscribe, doneItems.get);

@@ -1,22 +1,22 @@
-// BSD-162/197 (Mockup v10, HomeV10): die Startseite. Kopf (Zeitrahmen, Kosten in Mono, Server-Status), Begrüßung mit
-// einem Satz aus echten Ereignissen, Zeitbogen (erledigt · Needs you · geplant · innerer Ring = läuft) und die
-// Auftragskarte direkt über dem Composer. Alles kommt aus den Agenten-Records (ShellState.agents) und der Laufzeit
-// des Hauptagenten (tasks/runtime.ts); Lage und Zustände rechnen die reinen Funktionen in @based/brain/home.
-// Ablauf beim Senden: Eingabe wird zur Karte → „versteht“ (Skelett) → Plan → die Karte fliegt in den inneren Ring
-// bzw. ins Ziel auf dem Bogen (FLIP, nur Position und Deckkraft, 180 ms; bei „reduzierter Bewegung“ ohne Flug).
+// Startseite als eine Liste (Elija 11.12.2026, Umbau der App zur Management-Plattform; löst den Zeitbogen aus
+// BSD-162/197 ab). Links steht alles, was Aufmerksamkeit braucht, nach Zeit gruppiert: was auf einen wartet, was
+// Agenten gerade tun, fällige Zeilen aus den Datenbanken, Termine, zuletzt Fertiges. j/k (oder ↑/↓) wandert, „e“
+// erledigt, Enter öffnet, Esc hebt die Auswahl auf. Rechts die Vorschau des gewählten Eintrags; ohne Auswahl steht
+// dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
+// der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
 import {
-  arcStageHeight, briefWindow, composerTask, costLine, FRAME_SPAN_MS, frameStart, greetingSentence, greetingWord, homeModel, morningBrief, showCost, taskCard, type DueItem, type Frame, type NeedsYou,
+  briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
+  type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { calendarStore } from "../calendar/store.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { Composer } from "../components/Composer.js";
-import { SYNC_LABEL } from "../components/Sidebar.js";
-import { dismissedCards, reducedMotion, useDismissed, useNow } from "../home/hooks.js";
-import { MOTION } from "../shell/motion.js";
+import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
+import { HomeList } from "../home/HomeList.js";
+import { HomePreview } from "../home/HomePreview.js";
 import { MorningBrief } from "../home/MorningBrief.js";
-import { Agenda } from "../calendar/Agenda.js";
-import { TaskCard } from "../home/TaskCard.js";
-import { ARC_EMPTY_MIN_WIDTH, SIZES, TimeArc } from "../home/TimeArc.js";
+import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
@@ -24,7 +24,8 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedKeys, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedKeys, BasedToast } from "@based/ui/astryx";
+import { openOverlay } from "@based/ui/native";
 import { recentPages } from "../shell/storage.js";
 
 interface Props {
@@ -39,25 +40,21 @@ interface Props {
   onQuickFind?: () => void;
 }
 
-/** Wie viele zuletzt geöffnete Seiten Home zeigt (eine bis zwei Zeilen Pillen). */
-const RECENT_SHOWN = 6;
-/** Darunter passt der leere Bogen nicht mehr (sein Hinweistext liefe über die Zeilen darüber): im kleinen Fenster
- *  entfällt er dann, damit der Composer ohne Scrollen sichtbar bleibt (BSD-301). Mit Karten bleibt er und Home rollt. */
-const ARC_MIN_HEIGHT = arcStageHeight(ARC_EMPTY_MIN_WIDTH, SIZES.done, SIZES.apex, SIZES.ring);
+/** Wie viele zuletzt geöffnete Seiten Home zeigt. */
+const RECENT_SHOWN = 4;
 const shortTitle = (t: string) => (t.length > 28 ? t.slice(0, 27).trimEnd() + "…" : t);
+/** Jede Abfrage der fälligen Zeilen liefert höchstens so viele. */
+const DUE_LIMIT = 50;
 
-const FRAME_KEY = "based.home.frame";
-const readFrame = (): Frame => {
-  try {
-    const v = globalThis.localStorage?.getItem(FRAME_KEY);
-    return v === "week" || v === "month" ? v : "today";
-  } catch {
-    return "today";
-  }
-};
+/** Tasten der Liste gelten nicht, während man schreibt oder ein Menü/Dialog offen ist. */
+function keysBlocked(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return true;
+  const t = e.target instanceof Element ? e.target : null;
+  if (t?.closest("input, textarea, select, [contenteditable=true], [role=menu], [role=dialog], dialog")) return true;
+  return !!openOverlay(document, "[role=menu], [role=dialog]", "dialog[open]");
+}
 
 export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
-  // Elija 22.11.2026: Home zeigt zuerst die eigenen Notizen (neu anlegen, zuletzt geöffnet), der Agenten-Bogen steht darunter.
   const [recentList, setRecentList] = useState(recentPages.get);
   useEffect(() => recentPages.subscribe(setRecentList), []);
   const recent = useMemo(() => {
@@ -70,9 +67,9 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const snap = state.agents;
-  const [frame, setFrame] = useState<Frame>(readFrame);
   const [error, setError] = useState<string>();
   const dismissed = useDismissed();
+  const hidden = useDoneItems();
 
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
@@ -83,21 +80,11 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
   const titleOf = (id: string) => state.titles.get(id);
 
-  // BSD-278: fällige Aufgaben aus den Datenbanken (rechter Bogen); neu bei Zeitrahmen, Minute und Änderungen an Titeln/Outline
-  const [due, setDue] = useState<readonly DueItem[]>([]);
-  const minute = Math.floor(now / 60_000);
-  useEffect(() => {
-    if (!state.ready) return;
-    let live = true;
-    const at = minute * 60_000;
-    client.dueItems(frameStart("today", at), at + 60_000 + FRAME_SPAN_MS[frame]).then((d) => { if (live) setDue(d); }, () => undefined);
-    return () => { live = false; };
-  }, [state.ready, client, frame, minute, state.titles, state.outline]);
-
-  // „Good morning“ (Elija 11.12.2026): Überblick über Fälliges – überfällig (90 Tage zurück), heute, sieben Tage voraus.
-  // Zwei Abfragen, weil jede höchstens 50 Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen.
-  const DUE_LIMIT = 50;
+  // Fällige Zeilen: überfällig (90 Tage zurück), heute, sieben Tage voraus. Zwei Abfragen, weil jede höchstens 50
+  // Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen. `dueRev`: nach „e“ und Undo neu holen.
   const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; capped: boolean }>({ items: [], capped: false });
+  const [dueRev, setDueRev] = useState(0);
+  const minute = Math.floor(now / 60_000);
   const hour = Math.floor(now / 3_600_000);
   useEffect(() => {
     if (!state.ready) return;
@@ -107,14 +94,25 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
       if (live) setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
     }, () => undefined);
     return () => { live = false; };
-  }, [state.ready, client, hour, state.titles, state.outline]);
+  }, [state.ready, client, hour, state.titles, state.outline, dueRev]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
+
+  // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
+  const calendar = calendarStore();
+  const cal = useSyncExternalStore(calendar.subscribe, calendar.getState);
+  useEffect(() => { void calendar.refresh(); }, [calendar, minute]);
 
   const composer = useMemo(() => (snap ? composerTask(snap.tasks, snap.runs, now, dismissed) : {}), [snap, now, dismissed]);
   const composerView = composer.id && snap ? taskCard(snap.tasks.find((t) => t.id === composer.id)!, snap.runs, projectName) : undefined;
+  // `due` nur für den Satz der Begrüßung („Due today: …“); in der Liste stehen die Zeilen aus `briefDue` selbst
+  const dueToday = useMemo(() => briefDue.items.filter((d) => d.dueMs >= dayStart(Date.now()) && d.dueMs < dayStart(Date.now(), 1)), [briefDue, hour]);
   const model = useMemo(
-    () => (snap ? homeModel({ snapshot: snap, approvals: ui.approvals, active: ui.active, nowMs: now, frame, due, ...(composer.id ? { composerID: composer.id } : {}) }) : undefined),
-    [snap, ui, now, frame, composer.id, due],
+    () => (snap ? homeModel({ snapshot: snap, approvals: ui.approvals, active: ui.active, nowMs: now, frame: "week", due: dueToday, ...(composer.id ? { composerID: composer.id } : {}) }) : undefined),
+    [snap, ui, now, composer.id, dueToday],
+  );
+  const list = useMemo(
+    () => homeList({ nowMs: now, model, due: briefDue.items, events: cal.loaded ? cal.events : [], hidden }),
+    [now, model, briefDue, cal.loaded, cal.events, hidden],
   );
 
   // Erledigte Karte nach der Haltezeit pünktlich wegschicken
@@ -125,54 +123,12 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
     return () => clearTimeout(t);
   }, [composer.until]);
 
-  // MARK: Flug ins Ziel (FLIP)
-  const cardRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const homeRef = useRef<HTMLDivElement>(null);
-  // Der Bogen darf nur so hoch sein, dass der Composer ohne Scrollen sichtbar bleibt (Fenster 1280 × 820 und kleiner).
-  // Platz = heutige Bühnenhöhe + was unter dem Dock noch frei ist (negativ, wenn das Dock unten herausragt).
-  const [arcMax, setArcMax] = useState<number | undefined>();
-  useLayoutEffect(() => {
-    const home = homeRef.current;
-    const stage = stageRef.current;
-    const inner = home?.firstElementChild as HTMLElement | null;
-    const last = inner?.lastElementChild as HTMLElement | null;
-    const scroller = (home?.closest(".panel") as HTMLElement | null) ?? home?.parentElement ?? null;
-    if (!home || !stage || !last || !scroller) return;
-    const measure = () => {
-      const free = scroller.getBoundingClientRect().bottom + scroller.scrollTop - parseFloat(getComputedStyle(home).paddingBottom || "0") - last.getBoundingClientRect().bottom;
-      const next = Math.round(stage.offsetHeight + free);
-      setArcMax((prev) => (prev !== undefined && Math.abs(prev - next) <= 1 ? prev : next));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    for (const el of [scroller, stage, last]) ro.observe(el);
-    for (const el of Array.from(inner?.children ?? [])) ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const last = useRef<{ id: string; rect: DOMRect; flight: string; runID?: string } | undefined>(undefined);
-  useLayoutEffect(() => {
-    const prev = last.current;
-    const el = cardRef.current?.firstElementChild as HTMLElement | null;
-    if (composerView && el) {
-      last.current = { id: composerView.id, rect: el.getBoundingClientRect(), flight: composerView.flight, ...(composerView.runID ? { runID: composerView.runID } : {}) };
-    } else last.current = undefined;
-    if (!prev || prev.id === composerView?.id || prev.flight === "none" || reducedMotion()) return;
-    const sel = prev.flight === "ring" && prev.runID ? `[data-run-id="${prev.runID}"]` : `[data-task-id="${prev.id}"]`;
-    const target = stageRef.current?.querySelector<HTMLElement>(sel);
-    if (!target || typeof target.animate !== "function") return;
-    const to = target.getBoundingClientRect();
-    const dx = prev.rect.left + prev.rect.width / 2 - (to.left + to.width / 2);
-    const dy = prev.rect.top + prev.rect.height / 2 - (to.top + to.height / 2);
-    target.animate([{ transform: `translate(${dx}px, ${dy}px)`, opacity: 0.2 }, { transform: "translate(0, 0)", opacity: 1 }], { duration: MOTION.base, easing: MOTION.ease });
-  });
-
-  const act = (f: () => Promise<unknown> | unknown) => {
+  const act = useCallback((f: () => Promise<unknown> | unknown) => {
     setError(undefined);
     Promise.resolve()
       .then(f)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-  };
+  }, []);
 
   const submit = (text: string) => {
     if (!state.ready) return false;
@@ -195,117 +151,197 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
       await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } });
     });
 
-  const saveAsPage = () =>
+  const saveAsPage = (card: { id: string; input: string; answer?: string | undefined }) =>
     act(async () => {
-      if (!composerView?.answer) return;
-      const res = await client.chatTool("create_page", { title: composerView.input.slice(0, 120), markdown: composerView.answer });
+      if (!card.answer) return;
+      const res = await client.chatTool("create_page", { title: card.input.slice(0, 120), markdown: card.answer });
       const id = /\(id: ([^)]+)\)/.exec(res.text)?.[1];
       if (res.isError || !id) throw new Error(res.text);
-      dismissedCards.add(composerView.id);
+      dismissedCards.add(card.id);
       onOpenPage(id);
     });
 
-  const continueInChat = () =>
+  const continueInChat = (card: { id: string; input: string; answer?: string | undefined }) =>
     act(async () => {
-      if (!composerView) return;
-      const chat = await client.chatCreate(composerView.input.slice(0, 80));
+      const chat = await client.chatCreate(card.input.slice(0, 80));
       const at = Date.now();
       await client.chatSave(chat.id, 0, [
-        { type: "userMessage", text: composerView.input, at },
-        ...(composerView.answer !== undefined ? [{ type: "text" as const, text: composerView.answer }, { type: "result" as const, text: composerView.answer, isError: false }] : []),
+        { type: "userMessage", text: card.input, at },
+        ...(card.answer !== undefined ? [{ type: "text" as const, text: card.answer }, { type: "result" as const, text: card.answer, isError: false }] : []),
       ]);
-      dismissedCards.add(composerView.id);
+      dismissedCards.add(card.id);
       await chatController(client).open(chat.id);
       openChatPanel();
     });
 
+  /** Handler einer Auftragskarte – am Composer und in der Vorschau einer Rückfrage dieselben. */
+  const taskHandlers = (taskID: string): TaskCardHandlers => {
+    const t = snap?.tasks.find((x) => x.id === taskID);
+    const card = t && snap ? taskCard(t, snap.runs, projectName) : undefined;
+    return {
+      onAnswer: (o) => act(() => rt.runner.answer(taskID, o)), onConfirm: () => act(() => rt.runner.confirm(taskID)),
+      onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
+      onRetry: () => act(() => rt.runner.retry(taskID)), onClose: () => dismissedCards.add(taskID),
+      onOpenPage, onSaveAsPage: () => card && saveAsPage(card), onContinueInChat: () => card && continueInChat(card),
+      onRaiseBudget: () => onNavigate({ name: "settings", page: "agents" }), onSetUpModel: () => onNavigate({ name: "settings", page: "agents" }),
+      onOpenRun: (id) => onNavigate({ name: "agent", id }), onOpenProject: (id) => onNavigate({ name: "project", id }),
+    };
+  };
+
+  // MARK: Auswahl, Öffnen, Erledigen
+  const [selectedKey, setSelectedKey] = useState<string>();
+  const selected = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
+  const [toast, setToast] = useState<{ text: string; undo: () => void }>();
+  const closeToast = useCallback(() => setToast(undefined), []);
+
+  const open = (it: HomeItem) => {
+    if (it.pageID) onOpenPage(it.pageID);
+    else if (it.runID) onNavigate({ name: "agent", id: it.runID });
+  };
+
+  const done = (it: HomeItem) => {
+    if (!it.canDone) return;
+    setSelectedKey((cur) => (cur === it.key ? selectionAfterDone(list.items, it.key) : cur));
+    const hide = () => {
+      doneItems.add(it.key);
+      setToast({ text: "Done", undo: () => doneItems.remove(it.key) });
+    };
+    if (it.kind !== "due" || !it.pageID) return hide();
+    const row = it.pageID;
+    // sofort aus der Liste (lokal zuerst), dann in der Datenbank abhaken; kennt sie keinen Erledigt-Wert, bleibt es dabei
+    doneItems.add(it.key);
+    act(async () => {
+      const marked = await client.completeDue(row);
+      setDueRev((n) => n + 1);
+      setToast({
+        text: marked ? "Marked done" : "Done",
+        undo: () => act(async () => {
+          if (marked) await client.command({ op: "undo" });
+          doneItems.remove(it.key);
+          setDueRev((n) => n + 1);
+        }),
+      });
+    });
+  };
+
+  const keys = useRef({ list, selectedKey, selected, open, done });
+  keys.current = { list, selectedKey, selected, open, done };
+  const homeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (keysBlocked(e)) return;
+      const k = keys.current;
+      const t = e.target instanceof Element ? e.target : null;
+      // Pfeile und Enter gehören einem fokussierten Knopf; in der Liste oder ohne Fokus steuern sie die Auswahl
+      const free = !t || t === document.body || !!t.closest("[role=listbox]");
+      const move = e.key === "j" || (free && e.key === "ArrowDown") ? 1 : e.key === "k" || (free && e.key === "ArrowUp") ? -1 : 0;
+      if (move) {
+        const next = moveSelection(k.list.items, k.selectedKey, move);
+        if (next === undefined) return;
+        e.preventDefault();
+        setSelectedKey(next);
+      } else if (e.key === "e" && k.selected?.canDone) {
+        e.preventDefault();
+        k.done(k.selected);
+      } else if (e.key === "Enter" && free && k.selected) {
+        e.preventDefault();
+        k.open(k.selected);
+      } else if (e.key === "Escape" && k.selectedKey !== undefined) {
+        e.preventDefault();
+        setSelectedKey(undefined);
+        homeRef.current?.querySelector<HTMLElement>("[role=listbox]")?.focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const segments = model ? greetingSentence(model, now, titleOf) : [];
-  const synced = state.status.state === "synced" || state.status.state === "syncing";
+  const empty = list.items.length === 0;
 
   return (
-    <div className="home" data-testid="home" ref={homeRef}>
-      <div className="home-inner">
-        <section className="home-greet" aria-label="Greeting">
+    <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
+     <div className="home-inner">
+      <div className="home-main">
+        <header className="home-greet" aria-label="Greeting">
           <h1 className="t-greeting">{greetingWord(now)}.</h1>
-          <span className="t-meta home-date" data-testid="home-date">{brief.date}</span>
-        </section>
-        <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
-          <div className="home-notes-row">
-            <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />
-            {onNewDatabase ? <BasedButton label="New database" icon={<Icon name="database" size={16} />} onClick={onNewDatabase} /> : null}
-            {onImport ? <BasedButton label="Import from Notion" variant="ghost" icon={<Icon name="library" size={16} />} onClick={onImport} /> : null}
-            {onQuickFind ? (
-              <span className="home-search">
-                <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
-                <BasedKeys keys="Mod+K" />
-              </span>
-            ) : null}
-          </div>
-          {recent.length ? (
-            <div className="home-notes-row home-recent" data-testid="home-recent">
-              <span className="t-meta home-notes-label">Recent</span>
-              {recent.map((r) => (
-                <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
-                  icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
-              ))}
-            </div>
-          ) : null}
-        </section>
-
-        <MorningBrief brief={brief} capped={briefDue.capped} onOpenPage={onOpenPage} />
-        <Agenda />
-
-        <header className="home-head">
-          <BasedSwitcher label="Time frame" value={frame} onChange={(v) => {
-            const f: Frame = v === "week" || v === "month" ? v : "today";
-            setFrame(f);
-            try { localStorage.setItem(FRAME_KEY, f); } catch { /* nur diese Sitzung */ }
-          }} items={[{ id: "today", label: "Today" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }]} />
-          {model && showCost(model, showDetails) ? <span className="home-mono" data-testid="home-cost">{costLine(model, frame)}</span> : null}
-          <span className="grow" />
-          <span className="home-status t-meta" data-testid="home-server" title={synced ? "Server connected" : SYNC_LABEL[state.status.state]}>
-            <span className={`dot ${synced ? "synced-dot" : state.status.state === "error" ? "error-dot" : ""}`} aria-hidden="true" />
-            <span className="home-status-label">{synced ? "Server connected" : SYNC_LABEL[state.status.state]}</span>
-          </span>
-          <BasedButton label="Team" variant="ghost" ariaLabel="Team: agents and squads" icon={<Icon name="teamspace" size={16} />} onClick={() => onNavigate({ name: "team" })} />
-          <button type="button" className="btn ghost" onClick={() => onNavigate({ name: "tasks" })} data-testid="home-all-tasks" aria-label="All tasks" title="All tasks"><Icon name="agent" size={16} /><span className="home-btn-label">All tasks</span></button>
+          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span> · <span data-testid="home-summary">{homeListSummary(list)}</span></span>
         </header>
-
-        <section className="home-greet" aria-label="What Based is doing">
-          <p data-testid="home-sentence">
-            {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
-            {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
-          </p>
-        </section>
-
-        <div ref={stageRef} className="home-arc">
-          {model && model.empty && arcMax !== undefined && arcMax < ARC_MIN_HEIGHT ? null : model ? (
-            <TimeArc model={model} frame={frame} nowMs={now} showDetails={showDetails} titleOf={titleOf} maxHeight={arcMax}
-              onOpenRun={(id) => onNavigate({ name: "agent", id })} onOpenPage={onOpenPage} onOpenProject={(id) => onNavigate({ name: "project", id })}
-              onUndo={(id) => act(() => rt.runner.undo(id))} onApprove={approve} onAnswer={(id, o) => act(() => rt.runner.answer(id, o))}
-              onConfirm={(id) => act(() => rt.runner.confirm(id))} onFile={(id) => act(() => rt.runner.dismiss(id))} onStopRun={stopRun} />
-          ) : <div className="arc-stage" style={{ height: "var(--space-8)" }} />}
-        </div>
-
-        <div className="home-dock">
-          <div className="home-cardslot" ref={cardRef}>
-            {composerView ? (
-              <TaskCard card={composerView} projectName={projectName}
-                onAnswer={(o) => act(() => rt.runner.answer(composerView.id, o))} onConfirm={() => act(() => rt.runner.confirm(composerView.id))}
-                onFile={() => act(() => rt.runner.dismiss(composerView.id))} onUndo={() => act(() => rt.runner.undo(composerView.id))}
-                onRetry={() => act(() => rt.runner.retry(composerView.id))} onClose={() => dismissedCards.add(composerView.id)}
-                onOpenPage={onOpenPage} onSaveAsPage={saveAsPage} onContinueInChat={continueInChat}
-                onRaiseBudget={() => onNavigate({ name: "settings", page: "agents" })} onSetUpModel={() => onNavigate({ name: "settings", page: "agents" })}
-                onOpenRun={(id) => onNavigate({ name: "agent", id })} onOpenProject={(id) => onNavigate({ name: "project", id })} />
-            ) : null}
-          </div>
-          {error ? <p className="t-desc" role="alert" style={{ color: "var(--danger)", margin: 0 }}>{error}</p> : null}
-          <Composer showDetails={showDetails} onSubmit={submit} disabled={!state.ready} label="Tell Based" inputID="home-ask"
-            placeholder="Tell Based what to do — it becomes a card"
-            details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "no model set up"}`} />
-          <p className="t-meta home-dock-hint">Everything you send becomes a card. It stays here until Based knows where it belongs.</p>
-        </div>
+        {empty ? (
+          <section className="home-empty" data-testid="home-empty" aria-label="Nothing here yet">
+            <strong className="t-section">Nothing needs you right now</strong>
+            <p className="t-desc">Rows with a date from your databases, events from your calendars and everything your agents ask, run and finish show up here as one list.</p>
+            <p className="t-desc">Try: “Buy milk tomorrow” · “Research note-taking apps” · “Remind me daily at 7:30 to stretch”</p>
+          </section>
+        ) : (
+          <>
+            <HomeList list={list} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
+            <p className="t-meta home-keys" aria-label="Keyboard: J and K move, E marks done, Enter opens">
+              <BasedKeys keys="J" /><BasedKeys keys="K" /><span>move</span><BasedKeys keys="E" /><span>done</span><BasedKeys keys="Enter" /><span>open</span>
+            </p>
+          </>
+        )}
       </div>
+
+      <aside className="home-side" aria-label={selected ? "Preview" : "Ask Based"}>
+        {selected ? (
+          <HomePreview item={selected} client={client} onClose={() => setSelectedKey(undefined)} onOpen={open} onDone={done} onApprove={approve}
+            onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
+        ) : (
+          <>
+            <section className="home-idle" aria-label="What Based is doing">
+              <p data-testid="home-sentence" className="home-sentence">
+                {segments.map((s, i) => (s.pageID ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
+                {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
+              </p>
+              <MorningBrief brief={brief} capped={briefDue.capped} />
+              <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
+                <div className="home-notes-row">
+                  <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />
+                  {onNewDatabase ? <BasedButton label="New database" icon={<Icon name="database" size={16} />} onClick={onNewDatabase} /> : null}
+                  {onImport ? <BasedButton label="Import from Notion" variant="ghost" icon={<Icon name="library" size={16} />} onClick={onImport} /> : null}
+                  {onQuickFind ? (
+                    <span className="home-search">
+                      <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
+                      <BasedKeys keys="Mod+K" />
+                    </span>
+                  ) : null}
+                </div>
+                <div className="home-notes-row home-go">
+                  <span className="t-meta home-notes-label">Agents</span>
+                  <span data-testid="home-all-tasks"><BasedButton label="All tasks" variant="ghost" icon={<Icon name="agent" size={16} />} onClick={() => onNavigate({ name: "tasks" })} /></span>
+                  <BasedButton label="Team" variant="ghost" ariaLabel="Team: agents and squads" icon={<Icon name="teamspace" size={16} />} onClick={() => onNavigate({ name: "team" })} />
+                </div>
+                {recent.length ? (
+                  <div className="home-notes-row home-recent" data-testid="home-recent">
+                    <span className="t-meta home-notes-label">Recent</span>
+                    {recent.map((r) => (
+                      <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
+                        icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            </section>
+            <div className="home-dock">
+              <div className="home-cardslot">
+                {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
+              </div>
+              <Composer showDetails={showDetails} onSubmit={submit} disabled={!state.ready} label="Tell Based" inputID="home-ask"
+                placeholder="Tell Based what to do — it becomes a card"
+                details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "no model set up"}`} />
+              <p className="t-meta home-dock-hint">Everything you send becomes a card. It stays here until Based knows where it belongs.</p>
+            </div>
+          </>
+        )}
+        {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
+      </aside>
+     </div>
+
+      <BasedToast open={!!toast} onClose={closeToast} testID="home-toast"
+        action={toast ? <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo(); setToast(undefined); }} /> : undefined}>
+        {toast?.text}
+      </BasedToast>
     </div>
   );
 }

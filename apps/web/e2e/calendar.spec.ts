@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Kalender (Elija 11.12.2026: Google und iCloud zuerst): unter Einstellungen → Connected accounts einen Kalender über
-// seine iCalendar-Adresse verbinden, die Termine stehen auf der Startseite unter dem Überblick. Ohne Netz: der
+// seine iCalendar-Adresse verbinden, die Termine stehen auf der Startseite in der Liste. Ohne Netz: der
 // Test-Haken `__based.calendarICS` liefert den Kalender. Fotos (BASED_SCREENSHOTS=1):
 // docs/design/screens/web-home-agenda-<theme>-<breite>.png und web-settings-calendars-<theme>-<breite>.png.
 
@@ -86,34 +86,35 @@ for (const theme of ["light", "dark"] as const) {
     }
     await page.setViewportSize({ width: 1280, height: 820 });
 
-    // Startseite: Termine je Tag unter „New page …“, vor dem Zeitraum-Umschalter
+    // Startseite: die Termine stehen in der einen Liste, nach Tag gruppiert (seit 11.12.2026; vorher eigener Abschnitt)
     await page.goto("/#home");
-    const agenda = page.getByTestId("home-agenda");
-    await expect(agenda).toBeVisible();
-    const days = agenda.getByTestId("agenda-day");
-    await expect(days.first()).toContainText("Today");
-    await expect(days.first()).toContainText("Standup");
-    await expect(days.first()).toContainText("00:05 – 00:10");
-    await expect(days.first()).toContainText("Room 4 · Work");
-    await expect(days.nth(1)).toContainText("Tomorrow");
-    await expect(days.nth(1)).toContainText("All day");
-    await expect(days.nth(1)).toContainText("Offsite");
-    await expect(agenda.getByTestId("agenda-summary")).toHaveText(/left today|Nothing else today/);
-    // höchstens sechs Zeilen, der Rest als Zahl
-    await expect(agenda.locator(".home-agenda-row")).toHaveCount(6);
-    await expect(agenda.getByTestId("agenda-more")).toHaveText(/^\+ \d+ more this week$/);
+    const events = page.locator("[data-testid=home-row][data-kind=event]");
+    const inGroup = (id: string, text: string) => page.locator(`[data-testid=home-group][data-group=${id}] [data-testid=home-row][data-kind=event]`).filter({ hasText: text });
+    const review = inGroup("today", "Design review");
+    await expect(review).toBeVisible();
+    await expect(review).toContainText("Room 4 · Work");
+    await expect(review).toContainText("23:50");
+    // vorbei ist vorbei: der Termin von 00:05 braucht keine Aufmerksamkeit mehr
+    if (new Date().getHours() >= 1) await expect(events.filter({ hasText: "Standup" })).toHaveCount(0);
+    // ganztägig steht vor der Uhrzeit
+    const tomorrow = page.locator("[data-testid=home-group][data-group=tomorrow] [data-testid=home-row][data-kind=event]");
+    await expect(tomorrow.first()).toContainText("Offsite");
+    await expect(inGroup("tomorrow", "Dinner")).toContainText("19:00");
+    await expect(inGroup("week", "Dentist")).toBeVisible();
+    // Vorschau: Tag, Zeitraum, Ort und Kalender
+    await review.click();
+    const preview = page.getByTestId("home-preview");
+    await expect(preview).toHaveAttribute("data-kind", "event");
+    await expect(preview).toContainText("23:50–23:55");
+    await expect(preview).toContainText("Room 4 · Work");
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
       expect(await noSideScroll(page)).toBe(true);
-      const a = (await agenda.boundingBox())!;
-      const notes = (await page.getByTestId("home-notes").boundingBox())!;
-      const head = (await page.locator(".home-head").boundingBox())!;
-      expect(notes.y + notes.height).toBeLessThanOrEqual(a.y + 1);
-      expect(a.y + a.height).toBeLessThanOrEqual(head.y + 1);
-      // lange Titel werden gekürzt, keine Zeile ragt aus der Fläche
-      for (const box of await agenda.locator(".home-agenda-row").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { right: r.right, height: r.height }; }))) {
-        expect(box.right).toBeLessThanOrEqual(a.x + a.width + 1);
+      // lange Titel werden gekürzt, keine Zeile ragt aus der Liste
+      const list = (await page.getByTestId("home-list").boundingBox())!;
+      for (const box of await events.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { right: r.right, height: r.height }; }))) {
+        expect(box.right).toBeLessThanOrEqual(list.x + list.width + 1);
         expect(box.height).toBeLessThan(40);
       }
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
@@ -122,6 +123,11 @@ for (const theme of ["light", "dark"] as const) {
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
+    // „e“ nimmt den Termin aus der Liste, Undo holt ihn zurück
+    await page.keyboard.press("e");
+    await expect(review).toHaveCount(0);
+    await page.getByTestId("home-toast").getByRole("button", { name: "Undo" }).click();
+    await expect(review).toBeVisible();
 
     // Neuladen: die Kalender sind noch verbunden (verschlüsselt in diesem Browser); entfernen nimmt die Termine weg
     await openSettings(page);
@@ -139,6 +145,6 @@ for (const theme of ["light", "dark"] as const) {
     await expect(section.getByText("No calendars yet")).toBeVisible();
     await page.goto("/#home");
     await expect(page.getByTestId("home")).toBeVisible();
-    await expect(page.getByTestId("home-agenda")).toHaveCount(0);
+    await expect(page.locator("[data-testid=home-row][data-kind=event]")).toHaveCount(0);
   });
 }

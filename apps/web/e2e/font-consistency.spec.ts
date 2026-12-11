@@ -81,7 +81,7 @@ test("Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (k
 test("Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift", async ({ page }) => {
   await page.goto("/");
   await ready(page);
-  const ticks = page.locator(".arc-tick");
+  const ticks = page.locator(".home-row-time, .home-date");
   if (await ticks.count()) expect(await ticks.first().evaluate((el) => getComputedStyle(el).fontFamily)).not.toContain("monospace");
 });
 

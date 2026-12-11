@@ -96,10 +96,14 @@ Web-Ansicht — offene Architekturfrage.
 
 ## Muster
 
-- **Home (Mockup v10):** Kopf (Today/Week/Month, Kosten in Mono, Server-Status), Begrüßung mit einem Satz aus
-  echten Ereignissen, Zeitbogen (links erledigt grau, Scheitel „Needs you“ mit dunklem Rahmen, rechts geplant
-  gestrichelt, innerer Ring = laufende Agenten mit Marker), Auftragskarte direkt über dem Composer, die nach dem
-  Plan ins Ziel fliegt. Agent-Details (Modell, Laufzeit) nur mit „Show agent details“. Agent- und Projekt-Detail
+- **Home (eine Liste, seit 11. 12. 2026; löst den Zeitbogen aus Mockup v10 ab):** zwei Spalten. Links die Begrüßung
+  mit Datum und Zählung, darunter **eine Liste** mit allem, was Aufmerksamkeit braucht, in Gruppen nach Zeit: „Needs
+  you“, „Running“, „Overdue“, „Today“, „Tomorrow“, „Next 7 days“, „Finished“. Zeilen in Standardhöhe (Icon, Titel,
+  Herkunft in `muted`, Zeit rechts); Arbeit eines Agenten trägt den Marker-Strich. j/k oder ↑/↓ wandern, „e“ erledigt
+  (fällige Zeile wird in ihrer Datenbank abgehakt, Hinweis mit „Undo“), Enter öffnet, Esc hebt die Auswahl auf. Rechts
+  auf `surface-soft` die Vorschau des gewählten Eintrags mit seinen Aktionen; ohne Auswahl steht dort „Good morning“:
+  ein Satz aus echten Ereignissen, die Woche als Balken je Tag, „New page“/Suche/Recent und unten der Composer mit der
+  Auftragskarte. Schmal (unter 46 rem) stehen Liste und rechte Spalte untereinander. Agent- und Projekt-Detail
   als eigene Seiten (`#agent-<id>`, `#project-<id>`).
 - **Seite:** Breadcrumb, Titel, Metazeile, Randspalte für Agent-Notizen, Text max. 720 px.
 - **Datenbank (14. 11. 2026, Notion-Aufbau; Aussehen seit 22. 11. 2026 wie auf basednotes.app):** Ansichten als Pillen
