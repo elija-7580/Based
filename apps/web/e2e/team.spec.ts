@@ -324,3 +324,15 @@ test("Team: Agent mit festen Skills und Verbindungen", async ({ page }) => {
   await dialog.getByRole("button", { name: "Create agent" }).click();
   await expect(page.getByTestId("team-agents").getByRole("listitem", { name: "Writer" })).toBeVisible();
 });
+
+test("Team: Runtimes zeigt, wo Agenten laufen können", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await page.keyboard.press("6");
+  await expect(page.getByTestId("team-tab-runtimes")).toHaveAttribute("aria-current", /page|true/);
+  const list = page.getByTestId("team-runtimes");
+  await expect(list.or(page.getByTestId("team-runtimes-empty"))).toBeVisible();
+  if (await list.count()) await expect(list.getByRole("listitem", { name: "Claude plan" })).toContainText("Your server");
+  await expect(page.getByTestId("team-keys")).toContainText("switch tab");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-team-runtimes-light-1280.png" });
+});
