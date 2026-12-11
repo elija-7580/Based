@@ -90,9 +90,9 @@ input::placeholder { color: var(--muted); }
 .rail { flex: none; width: var(--rail-width); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .rail-gap { flex: 1 1 0; }
 .rail-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
-.rail .rail-btn { position: relative; width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
-.rail .rail-btn[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); }
-.rail .rail-create { width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink); background: var(--surface-raised); margin-bottom: var(--space-2); }
+.rail .icon-btn.rail-btn { position: relative; width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
+.rail .icon-btn.rail-btn[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); }
+.rail .icon-btn.rail-create { color: var(--ink); background: var(--surface-raised); margin-bottom: var(--space-2); }
 .key-badge.beside { position: absolute; left: 100%; top: 50%; transform: translate(calc(-1 * var(--space-2)), -50%); z-index: 3; }
 .sidebar-view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-1); }
 .sidebar[hidden] { display: none; }
