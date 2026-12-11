@@ -1,0 +1,22 @@
+<h1>Connect your devices</h1>
+
+<h2>The Mac app</h2>
+<p>Open <strong>Settings</strong>, then <strong>Sync &amp; server</strong>. Enter the address of your server in <strong>Server URL</strong> (<code>https://based.example.com</code>) and the token from your <code>.env</code> in <strong>Token</strong>. Press <strong>Connect</strong>. The status line changes to "Synced" and your pages go up to the server.</p>
+<p>Do the same on the second device. It pulls the workspace down and from then on both stay in step. Each device keeps working offline and catches up when it is back online.</p>
+<p>Two things to know. Start with the device that has your real workspace, so the server gets that one first. And an empty second device brings its own "Welcome to Based" page, which you can delete.</p>
+
+<h2>iPhone</h2>
+<p>The iPhone app has the same settings page and connects the same way. It is not on TestFlight yet, so today this only helps if you build the app yourself.</p>
+
+<h2>Real-time text</h2>
+<p>By default the last change to a paragraph wins. <strong>Real-time text (beta)</strong> on the same settings page merges edits to the same paragraph from two devices. It is off by default and still a beta.</p>
+
+<h2>Claude Code and other MCP clients</h2>
+<p>The server speaks MCP at <code>/mcp</code> (Streamable HTTP) with the same token. In Claude Code:</p>
+<pre><code>claude mcp add --transport http based https://based.example.com/mcp \
+  --header "Authorization: Bearer YOUR_TOKEN"</code></pre>
+<p>Any client that can send a bearer header to an HTTP MCP server works the same way. The tools cover pages (search, read, create, append, move, trash and restore) and databases (schema, query, add and update rows). Changes made through MCP reach your devices through sync.</p>
+<p>The token gives full access. A read-only token for AI clients does not exist yet.</p>
+
+<h2>Without a server</h2>
+<p>If you only want AI clients on your own Mac to reach your workspace, you don't need any of this. In the Mac app, <strong>Settings → Sync &amp; server → Local server</strong> starts one inside the app, and <strong>Connect AI apps</strong> shows the address and token. It runs while the app is open.</p>

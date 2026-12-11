@@ -16,10 +16,13 @@ services:
       BASED_TOKEN: ${BASED_TOKEN:?set a long random token}
       BASED_PUBLIC_URL: https://${BASED_DOMAIN}
       BASED_LOG_LEVEL: info
+      # Weitere Web-Adressen, die den Server aus dem Browser ansprechen dürfen (mit Komma getrennt). Die Based-Apps
+      # für Mac und iPhone brauchen keinen Eintrag.
+      BASED_ALLOWED_ORIGINS: ${BASED_ALLOWED_ORIGINS:-}
       # BSD-243: geplante Agenten-Läufe auf dem Server (leer = sie laufen, solange die App offen ist)
       BASED_ANTHROPIC_API_KEY: ${BASED_ANTHROPIC_API_KEY:-}
       BASED_AGENT_MODEL: ${BASED_AGENT_MODEL:-}
-      TZ: Europe/Vienna
+      TZ: ${TZ:-Europe/Vienna}
     volumes:
       - based-data:/data
     ports:
