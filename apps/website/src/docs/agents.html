@@ -1,31 +1,35 @@
 <h1>Agents on the server</h1>
 <p class="note">This part is younger than sync. Read what works before you plan around it.</p>
 
-<h2>Scheduled runs while the app is closed</h2>
-<p>Agents with a schedule normally run while Based is open on your Mac. Give the server an Anthropic API key and it runs them itself. Add this to <code>deploy/.env</code> and run <code>docker compose up -d</code>:</p>
-<pre><code>BASED_ANTHROPIC_API_KEY=sk-ant-…
-BASED_AGENT_MODEL=claude-sonnet-5-5     # optional, this is the default</code></pre>
-<p>The app then shows that runs happen on the server. Results, cost and the transcript land on the run like they do in the app.</p>
-<p>Limits:</p>
-<ul>
-<li>Anthropic keys only. Other providers work in the app, not on the server.</li>
-<li>The agent gets the workspace tools: pages, databases, files, search. MCP connections you set up for an agent are not available on the server.</li>
-<li>Nobody is there to approve things. A step that would ask you first is declined, so give scheduled agents a mode that fits.</li>
-<li>The monthly budget of the agent still applies.</li>
-</ul>
-<p>I have not run this against the real API on a server myself. It is covered by tests with a fake model.</p>
+<h2>Runs while the app is closed</h2>
+<p>Agents with a schedule or a trigger normally run while Based is open on your Mac. The server runs them itself once it has a model. There are two ways to give it one: sign in with a plan you already pay for, or set an API key.</p>
 
-<h2>Your Claude or ChatGPT subscription</h2>
-<p>Based can chat through the Claude Code CLI or the Codex CLI on the machine where you are logged in to them. Based never reads the login. It starts the CLI and talks to it.</p>
-<p>The easy way is your Mac: the app's local server finds the CLIs and <strong>Settings → Agents &amp; AI</strong> offers "Claude plan" and "ChatGPT".</p>
-<p>On a remote server this needs the setup without Docker, because the Docker image contains neither CLI:</p>
-<pre><code>npm install -g @anthropic-ai/claude-code
-claude                      # log in once, as the user that runs the server
-mkdir -p /srv/based-work
-# start the server as on the install page, plus:
-  --coding-root /srv/based-work</code></pre>
-<p>The server reports whether it found the CLI and the login at <code>/coding/claude</code>, and the app shows the same under Agents &amp; AI. I checked that report on a Linux machine. I did not run a whole conversation through a remote server.</p>
-<p>What does not exist yet: scheduled runs on a subscription. The scheduler on the server only knows the API key. Check the terms of your subscription before you leave a CLI login on a server.</p>
+<h2>With your Claude or ChatGPT plan</h2>
+<p>The Docker image contains Claude Code and Codex. Sign in once on the server. The login is stored in the data volume, so it survives restarts and updates.</p>
+<pre><code>docker compose exec based claude                      # type /login, open the link, paste the code
+docker compose exec based codex login --device-auth   # ChatGPT</code></pre>
+<p>For Claude you can also create a token on your own computer with <code>claude setup-token</code> and put it into <code>deploy/.env</code> as <code>CLAUDE_CODE_OAUTH_TOKEN</code>.</p>
+<p>Based starts the provider's own CLI and talks to it. It never reads or stores the login.</p>
+<p>The image also contains Gemini CLI, OpenCode and GitHub Copilot CLI. The server offers every agent CLI it finds on its path, so Cursor, Goose, Qwen Code and others work once you install them. For these, Based can't see whether you are signed in.</p>
+<p>Without Docker: install the CLIs, sign in as the user that runs the server, and start it with <code>--coding-root /srv/based-work</code>.</p>
+
+<h2>With an API key</h2>
+<p>Add a key to <code>deploy/.env</code> and run <code>docker compose up -d</code>:</p>
+<pre><code>BASED_ANTHROPIC_API_KEY=sk-ant-…
+BASED_AGENT_MODEL=anthropic/claude-sonnet-5-5     # optional, this is the default</code></pre>
+<p>The same works for OpenAI, Google Gemini, Mistral, xAI, DeepSeek, Groq and OpenRouter (<code>BASED_OPENAI_API_KEY</code> and so on), and for your own model server with <code>BASED_OLLAMA_URL</code> or <code>BASED_COMPATIBLE_URL</code>. For anything but Anthropic, set <code>BASED_AGENT_MODEL</code> to <code>provider/model</code>.</p>
+
+<h2>Which one runs</h2>
+<p>An agent's own model decides: <code>claude/auto</code>, <code>chatgpt/auto</code>, <code>gemini/auto</code>, <code>openai/…</code>. Agents without one use <code>BASED_AGENT_MODEL</code>, then the Anthropic key, then whichever plan is signed in. In the app, Settings → Connections shows what the server found.</p>
+
+<h2>Limits</h2>
+<ul>
+<li>A plan is meant for one person. Runs count against your plan's limits, and a server that works all day can hit them. Anthropic and OpenAI don't allow sending other people's requests through a personal plan. For a server you share, use API keys.</li>
+<li>Runs on a plan report no cost, so an agent's budget in euros does not stop them.</li>
+<li>The agent gets the workspace tools: pages, databases, files, search. MCP connections you set up for an agent are not available on the server.</li>
+<li>Nobody is there to approve things. A step that would ask you first is declined, so give these agents a mode that fits.</li>
+</ul>
+<p>What I checked: the image builds, and Claude Code, Codex, Gemini CLI, OpenCode and Copilot start inside it and answer. The run itself is covered by tests with stand-in CLIs. I have not yet done a run with a real plan login or a real key on a server.</p>
 
 <h2>Coding agents</h2>
 <p><code>--coding-root</code> also turns on the Coding area for that folder (Claude Code, Codex, Gemini CLI, OpenCode). Agents can only read and write inside it. <code>--sandbox docker</code> is meant to give each run its own container, but I have never run it against a real Docker, so don't rely on it.</p>
