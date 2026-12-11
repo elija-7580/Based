@@ -1,9 +1,283 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-
+//
+// Bereich „Customers“ (Elija 11.12.2026, Aufbau nach Vorbild Macro): Firmen, Personen und Pipelines. Die Daten sind
+// gewöhnliche Datenbanken (worker/customers.ts); hier stehen die Listen mit Suche, Filter und Sortierung, und je
+// Pipeline das Board der Datenbank-Ansicht.
+import type { WorkspaceStore } from "@based/core";
+import { BasedButton, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useNow } from "../home/hooks.js";
+import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
-import type { ShellState, StoreClient } from "../worker/client.js";
+import { slots } from "../slots.js";
+import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
+import type { CompanyItem, ImportResult, PersonItem, PipelineInfo } from "../worker/customers.js";
+import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
+import { DEFAULT_SORT, countLabel, filterCompanies, filterPeople, fullDate, parseView, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
+import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
+import "./customers.css";
 
-export function CustomersScreen(_props: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
-  return <div className="content" data-testid="customers-screen" />;
+const LISTS: readonly { id: ListName; label: string }[] = [{ id: "companies", label: "Companies" }, { id: "people", label: "People" }, { id: "pipelines", label: "Pipelines" }];
+const VISIBILITY = [{ id: "visible", label: "Visible" }, { id: "archived", label: "Archived" }] as const;
+/** So viele Zeilen stehen sofort da; „Show more“ holt die nächsten (1 000+ Firmen bleiben flüssig). */
+const PAGE = 400;
+
+// Die Reihenfolge bleibt beim Wechsel zwischen Companies und People und beim Zurückkommen stehen (pro Sitzung).
+let keptSort: Sort = DEFAULT_SORT;
+
+type Editing = { kind: "company" } | { kind: "contact" } | { kind: "pipeline" } | { kind: "entry"; pipeline: PipelineInfo } | undefined;
+
+function saveFile(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.hidden = true;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function useReplica(client: StoreClient, pageID: string | undefined): { store?: WorkspaceStore; failed?: boolean } {
+  const [state, setState] = useState<{ id?: string; store?: WorkspaceStore; failed?: boolean }>({});
+  useEffect(() => {
+    if (!pageID) return;
+    let alive = true;
+    let opened: PageReplica | undefined;
+    client.openPage(pageID).then((r) => {
+      if (alive) { opened = r; setState({ id: pageID, store: r.store }); } else r.close();
+    }, () => { if (alive) setState({ id: pageID, failed: true }); });
+    return () => { alive = false; opened?.close(); };
+  }, [client, pageID]);
+  const store = state.id === pageID ? state.store : undefined;
+  useSyncExternalStore(store ? (fn) => store.observe(() => fn()) : () => () => undefined, () => store?.revision ?? -1);
+  return state.id === pageID ? state : {};
+}
+
+function PipelineBoard({ client, pipeline, onOpenPage }: { client: StoreClient; pipeline: PipelineInfo; onOpenPage: (id: string) => void }) {
+  const { store, failed } = useReplica(client, pipeline.blockID);
+  const View = slots.DatabaseView;
+  if (failed) return <p className="t-desc">This pipeline can't be shown.</p>;
+  if (!store || !View) return <p className="t-desc" aria-busy="true">Loading…</p>;
+  return <View store={store} blockID={pipeline.blockID} databaseID={pipeline.id} readOnly={store.isReadOnly} onOpenPage={onOpenPage} />;
+}
+
+function SortHead({ label, column, sort, onSort }: { label: string; column: Sort["key"]; sort: Sort; onSort: (s: Sort) => void }) {
+  const active = sort.key === column;
+  const order = !active ? "" : column === "name" ? (sort.reversed ? ", Z to A" : ", A to Z") : sort.reversed ? ", oldest first" : ", newest first";
+  return (
+    <BasedButton label={label} variant="ghost" ariaLabel={`Sort by ${label.toLowerCase()}${order}`}
+      {...(active ? { icon: <Icon name={sort.reversed ? "up" : "down"} size={16} /> } : {})} onClick={() => onSort(toggleSort(sort, column))} />
+  );
+}
+
+export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+  const { data, reload } = useOverview(client, state);
+  const at = parseView(view);
+  const [query, setQuery] = useState("");
+  const [archived, setArchived] = useState(false);
+  const [sort, setSortState] = useState<Sort>(keptSort);
+  const [shown, setShown] = useState(PAGE);
+  const [editing, setEditing] = useState<Editing>();
+  const [notice, setNotice] = useState<string>();
+  const now = useNow(60_000);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const importing = useRef<"companies" | "contacts">("companies");
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const setSort = (s: Sort) => { keptSort = s; setSortState(s); };
+  const go = (list: ListName, pipelineID?: string) => onNavigate({ name: "customers", ...(viewFor(list, pipelineID) ? { view: viewFor(list, pipelineID)! } : {}) });
+  useEffect(() => { setShown(PAGE); }, [at.list, query, archived, sort]);
+
+  // ⌘F / Strg-F: ins Suchfeld der Liste.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && searchRef.current) {
+        e.preventDefault();
+        searchRef.current.focus();
+        searchRef.current.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const companies = useMemo(() => (data ? sortCompanies(filterCompanies(data.companies, { query, archived }), sort) : []), [data, query, archived, sort]);
+  const people = useMemo(() => (data ? sortPeople(filterPeople(data.people, { query, archived }), sort) : []), [data, query, archived, sort]);
+  const pipelines = data?.pipelines ?? [];
+  const pipeline = pipelines.find((p) => p.id === at.pipelineID) ?? pipelines[0];
+  const total = !data ? "" : at.list === "companies" ? countLabel(data.companies.filter((c) => !c.archived).length, "company", "companies")
+    : at.list === "people" ? countLabel(data.people.filter((p) => !p.archived).length, "person", "people") : countLabel(pipelines.length, "pipeline", "pipelines");
+
+  const pickFile = (kind: "companies" | "contacts") => {
+    importing.current = kind;
+    fileRef.current?.click();
+  };
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const kind = importing.current;
+      const parsed = kind === "companies" ? companiesFromCSV(text) : contactsFromCSV(text);
+      if ("error" in parsed) return setNotice(parsed.error);
+      const r = await client.customers<ImportResult>(kind === "companies" ? { op: "importCompanies", rows: parsed.rows as never } : { op: "importContacts", rows: parsed.rows as never });
+      const skipped = r.skipped + parsed.skipped;
+      setNotice(`${countLabel(r.added, kind === "companies" ? "company" : "contact", kind === "companies" ? "companies" : "contacts")} added${skipped ? `, ${skipped} skipped` : ""}`);
+      reload();
+      go(kind === "companies" ? "companies" : "people");
+    } catch (e) {
+      setNotice(message(e));
+    }
+  };
+
+  const clear = () => { setQuery(""); setArchived(false); };
+  const filtered = query.trim() !== "";
+  const noun = at.list === "people" ? "people" : "companies";
+
+  const emptyList = (count: number) => {
+    if (!data || count > 0) return null;
+    if (filtered) return (
+      <div className="cust-empty" data-testid="customers-empty">
+        <p className="t-desc">No {archived ? "archived " : ""}{noun} match “{query.trim()}”. Try a different name{at.list === "people" ? " or email address" : " or domain"}.</p>
+        <BasedButton label="Clear search" onClick={clear} />
+      </div>
+    );
+    if (archived) return (
+      <div className="cust-empty" data-testid="customers-empty">
+        <p className="t-desc">No archived {noun}. Archive a {at.list === "people" ? "person" : "company"} from its page to keep it out of the list without deleting it.</p>
+        <BasedButton label={`Show visible ${noun}`} onClick={() => setArchived(false)} />
+      </div>
+    );
+    return at.list === "people" ? (
+      <div className="cust-empty" data-testid="customers-empty">
+        <p className="t-desc">No people yet. Add a contact; a work address links them to their company.</p>
+        <BasedButton label="Add contact" onClick={() => setEditing({ kind: "contact" })} />
+      </div>
+    ) : (
+      <div className="cust-empty" data-testid="customers-empty">
+        <p className="t-desc">No customers yet. Add a company, or import a list of companies from a CSV file.</p>
+        <span className="cust-actions">
+          <BasedButton label="Add company" onClick={() => setEditing({ kind: "company" })} />
+          <BasedButton label="Import CSV" variant="ghost" onClick={() => pickFile("companies")} />
+        </span>
+      </div>
+    );
+  };
+
+  const time = (ms: number | undefined) => (ms === undefined ? null : <time className="t-meta cust-col-time" dateTime={new Date(ms).toISOString()} title={fullDate(ms)}>{relativeTime(ms, now)}</time>);
+
+  const companyRow = (c: CompanyItem) => (
+    <li key={c.id}>
+      <RowLink to={{ name: "customer", id: c.id }} onNavigate={onNavigate} label={companyLabel(c)}>
+        <Tile name={c.name} fallback={c.domains[0] ?? ""} />
+        <span className="grow cust-text">
+          <span className="cust-name"><strong>{companyLabel(c)}</strong>{c.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
+          {c.domains[0] && c.name ? <span className="t-desc">{c.domains[0]}{c.domains.length > 1 ? ` +${c.domains.length - 1}` : ""}</span> : null}
+        </span>
+        {time(c.lastMs)}
+      </RowLink>
+    </li>
+  );
+  const personRow = (p: PersonItem) => (
+    <li key={p.id}>
+      <RowLink to={{ name: "customer", id: p.id }} onNavigate={onNavigate} label={personLabel(p)}>
+        <Tile name={p.name} fallback={p.email ?? ""} />
+        <span className="grow cust-text">
+          <span className="cust-name"><strong>{personLabel(p)}</strong>{p.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
+          {p.email && p.name ? <span className="t-desc">{p.email}</span> : null}
+        </span>
+        <span className="t-desc cust-col-side">{p.companyName ?? ""}</span>
+        {time(p.lastMs)}
+      </RowLink>
+    </li>
+  );
+
+  const rows = at.list === "people" ? people : companies;
+
+  return (
+    <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined}>
+      <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
+        <header className="trash-head">
+          <div className="trash-title">
+            <h1 className="t-heading">Customers</h1>
+            <p className="t-meta" data-head-count="" data-testid="customers-count">{total}</p>
+          </div>
+          <span className="cust-actions">
+            <BasedMenu label="Import and export" variant="ghost" align="end" items={[
+              { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
+              { label: "Import contacts…", description: "CSV with Name and Email columns", onSelect: () => pickFile("contacts") },
+              {},
+              { label: "Export companies", description: "All companies as CSV", onSelect: () => saveFile("companies.csv", companiesCSV(data?.companies ?? [])), disabled: !data?.companies.length },
+              { label: "Export people", description: "All people as CSV", onSelect: () => saveFile("people.csv", peopleCSV(data?.people ?? [])), disabled: !data?.people.length },
+            ]} />
+            <BasedMenu label="New" variant="primary" align="end" items={[
+              { label: "Company", description: "An organization, its people and your deals with it", onSelect: () => setEditing({ kind: "company" }) },
+              { label: "Contact", description: "A person, linked to their company", onSelect: () => setEditing({ kind: "contact" }) },
+              { label: "Pipeline", description: "Stages for deals or another repeatable process", onSelect: () => setEditing({ kind: "pipeline" }) },
+            ]} />
+          </span>
+        </header>
+        <div className="cust-bar">
+          <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />
+          {at.list === "pipelines" ? (
+            pipeline ? (
+              <>
+                {pipelines.length > 1 ? <BasedPicker label="Pipeline" options={pipelines.map((p) => ({ id: p.id, label: p.name }))} value={pipeline.id} onChange={(id) => go("pipelines", id)} testID="customers-pipeline-picker" /> : null}
+                <BasedButton label={pipeline.tracks === "company" ? "Add deal" : "Add contact"} icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "entry", pipeline })} />
+                <BasedButton label="New pipeline" variant="ghost" onClick={() => setEditing({ kind: "pipeline" })} />
+              </>
+            ) : null
+          ) : (
+            <>
+              <BasedPicker label="Show" options={[...VISIBILITY]} value={archived ? "archived" : "visible"} defaultValue="visible" onChange={(v) => setArchived(v === "archived")} testID="customers-visibility" />
+              <span className="cust-search">
+                <BasedField label={at.list === "people" ? "Search people" : "Search companies"} labelHidden type="search" value={query} onChange={setQuery}
+                  placeholder={at.list === "people" ? "Search people" : "Search companies"} inputRef={searchRef} />
+              </span>
+            </>
+          )}
+        </div>
+
+        {!data ? <p className="t-desc" aria-busy="true">Loading…</p> : at.list === "pipelines" ? (
+          pipeline ? (
+            <section className="cust-pipeline" aria-label={pipeline.name} data-testid="customers-pipeline">
+              <PipelineBoard key={pipeline.id} client={client} pipeline={pipeline} onOpenPage={onOpenPage} />
+            </section>
+          ) : (
+            <div className="cust-empty" data-testid="customers-empty">
+              <p className="t-desc">No pipelines yet. A pipeline is a board that moves companies or contacts through stages, from a first conversation to a customer.</p>
+              <BasedButton label="New pipeline" onClick={() => setEditing({ kind: "pipeline" })} />
+            </div>
+          )
+        ) : rows.length === 0 ? emptyList(rows.length) : (
+          <section className="cust-list" aria-label={at.list === "people" ? "People" : "Companies"}>
+            <div className="cust-head">
+              <span className="cust-col-main"><SortHead label={at.list === "people" ? "Person" : "Customer"} column="name" sort={sort} onSort={setSort} /></span>
+              {at.list === "people" ? <span className="t-meta cust-col-side">Company</span> : null}
+              <span className="cust-col-time"><SortHead label={at.list === "people" ? "Last contacted" : "Last interaction"} column="last" sort={sort} onSort={setSort} /></span>
+            </div>
+            <ul className="group" data-testid={at.list === "people" ? "customers-people" : "customers-companies"}>
+              {at.list === "people" ? people.slice(0, shown).map(personRow) : companies.slice(0, shown).map(companyRow)}
+            </ul>
+            {rows.length > shown ? (
+              <div className="cust-more">
+                <BasedButton label={`Show ${Math.min(PAGE, rows.length - shown).toLocaleString("en-US")} more`} variant="ghost" onClick={() => setShown((n) => n + PAGE)} />
+              </div>
+            ) : null}
+          </section>
+        )}
+      </div>
+
+      <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" hidden aria-hidden="true" tabIndex={-1} data-testid="customers-file"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void onFile(f); }} />
+
+      {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
+      {editing?.kind === "contact" ? <NewContactDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
+      {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
+      {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}
+      <BasedToast open={notice !== undefined} onClose={() => setNotice(undefined)} testID="customers-notice">{notice}</BasedToast>
+    </div>
+  );
 }

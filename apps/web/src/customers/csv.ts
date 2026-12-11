@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereich Customers: CSV lesen und schreiben – rein, ohne DOM. Firmen brauchen eine Spalte mit der Domain, Personen
+// einen Namen oder eine Adresse. Spaltenköpfe ohne Rücksicht auf Groß- und Kleinschreibung.
+import type { CompanyItem, ImportCompany, ImportContact, PersonItem } from "../worker/customers.js";
+import { parseDomains } from "./domains.js";
+
+/** CSV in Zeilen und Zellen; Trennzeichen Komma, Strichpunkt oder Tab (aus der Kopfzeile erkannt), Anführungszeichen nach RFC 4180. */
+export function parseCSV(text: string): string[][] {
+  const src = text.replace(/^\uFEFF/, "");
+  const head = src.split(/\r?\n/, 1)[0] ?? "";
+  const count = (ch: string) => head.split(ch).length - 1;
+  const sep = count("\t") > count(",") && count("\t") >= count(";") ? "\t" : count(";") > count(",") ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]!;
+    if (quoted) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+      } else cell += ch;
+    } else if (ch === '"' && cell === "") quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && src[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      rows.push(row); row = [];
+    } else cell += ch;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim() !== ""));
+}
+
+function columns(header: readonly string[], names: readonly string[]): number[] {
+  const out: number[] = [];
+  header.forEach((h, i) => { if (names.includes(h.trim().toLowerCase())) out.push(i); });
+  return out;
+}
+const firstFilled = (row: readonly string[], cols: readonly number[]) => cols.map((i) => (row[i] ?? "").trim()).find((s) => s !== "");
+
+export type Parsed<T> = { rows: T[]; skipped: number } | { error: string };
+
+/** Firmen: Name aus „name“, „company“ oder „company name“; Domain aus „domain“, „domains“ oder „website“ (Pflicht). */
+export function companiesFromCSV(text: string): Parsed<ImportCompany> {
+  const [header, ...body] = parseCSV(text);
+  if (!header) return { error: "This file is empty." };
+  const name = columns(header, ["name", "company", "company name"]);
+  const domain = columns(header, ["domain", "domains", "website"]);
+  if (!domain.length) return { error: "Add a Domain column with values like acme.com." };
+  const rows: ImportCompany[] = [];
+  let skipped = 0;
+  for (const r of body) {
+    const domains = parseDomains(domain.map((i) => r[i] ?? "").join(" "));
+    if (!domains.length) { skipped += 1; continue; }
+    const n = firstFilled(r, name);
+    rows.push({ domains, ...(n ? { name: n } : {}) });
+  }
+  if (!rows.length) return { error: "No row has a domain like acme.com." };
+  return { rows, skipped };
+}
+
+const PHONE_COLUMNS = ["phone", "phone number", "mobile", "mobile phone", "work phone", "telephone"];
+
+/** Personen: „name“ (oder „first name“ + „last name“), „email“, Telefon aus den üblichen Spaltennamen. */
+export function contactsFromCSV(text: string): Parsed<ImportContact> {
+  const [header, ...body] = parseCSV(text);
+  if (!header) return { error: "This file is empty." };
+  const name = columns(header, ["name", "contact", "contact name", "full name"]);
+  const first = columns(header, ["first name", "firstname", "given name"]);
+  const last = columns(header, ["last name", "lastname", "surname", "family name"]);
+  const email = columns(header, ["email", "email address", "e-mail"]);
+  const phone = columns(header, PHONE_COLUMNS);
+  if (!name.length && !first.length && !email.length) return { error: "Add a Name or an Email column." };
+  const rows: ImportContact[] = [];
+  let skipped = 0;
+  for (const r of body) {
+    const n = firstFilled(r, name) ?? [firstFilled(r, first), firstFilled(r, last)].filter(Boolean).join(" ");
+    const e = firstFilled(r, email);
+    if (!n && !e) { skipped += 1; continue; }
+    // Mehrere Nummern in einer Zelle: mit Strichpunkt getrennt, die erste zählt.
+    const p = firstFilled(r, phone)?.split(";")[0]?.trim();
+    rows.push({ ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}) });
+  }
+  if (!rows.length) return { error: "No row has a name or an email address." };
+  return { rows, skipped };
+}
+
+const cellOut = (s: string) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+
+export function toCSV(header: readonly string[], rows: readonly (readonly string[])[]): string {
+  return [header, ...rows].map((r) => r.map(cellOut).join(",")).join("\r\n") + "\r\n";
+}
+
+const iso = (ms: number | undefined) => (ms === undefined ? "" : new Date(ms).toISOString());
+
+export const companiesCSV = (items: readonly CompanyItem[]): string =>
+  toCSV(["Company", "Domains", "Last interaction", "Description", "Archived"], items.map((c) => [c.name, c.domains.join("; "), iso(c.lastMs), c.description ?? "", c.archived ? "yes" : ""]));
+
+export const peopleCSV = (items: readonly PersonItem[]): string =>
+  toCSV(["Name", "Email", "Phone", "Company", "LinkedIn", "Last contacted", "Archived"], items.map((p) => [p.name, p.email ?? "", p.phone ?? "", p.companyName ?? "", p.linkedin ?? "", iso(p.lastMs), p.archived ? "yes" : ""]));
