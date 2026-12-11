@@ -10,6 +10,8 @@ export type DriveAction =
   | { op: "snapshot" }
   /** Eine mit `assetPut` gespeicherte Datei ins Drive legen. */
   | { op: "addFile"; asset: AssetRef; folderID?: string }
+  /** Neuen Inhalt (mit `assetPut` gespeichert) für eine Datei eintragen; Name und Ordner bleiben. */
+  | { op: "replaceContent"; id: string; asset: AssetRef }
   | { op: "createFolder"; name: string; parentID?: string }
   | { op: "rename"; id: string; name: string }
   /** `folderID` fehlt = oberste Ebene. */
@@ -35,6 +37,7 @@ export class DriveHost {
     switch (a.op) {
       case "snapshot": return this.snapshot();
       case "addFile": return this.checked(() => d.addFile(a.asset, a.folderID ? { folderID: a.folderID } : {}));
+      case "replaceContent": return this.checked(() => d.replaceContent(a.id, a.asset));
       case "createFolder": return this.checked(() => d.createFolder(a.name, a.parentID ? { parentID: a.parentID } : {}));
       case "rename": return this.checked(() => d.rename(a.id, a.name));
       case "move": return this.checked(() => d.move(a.ids, a.folderID));
