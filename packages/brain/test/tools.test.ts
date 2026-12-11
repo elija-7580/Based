@@ -457,6 +457,10 @@ describe("Meetings, Verlauf, Projekte, Zeitpläne, Fälliges", () => {
     appendTranscript(store, m, [{ id: "s1", s: 0, e: 2, t: "Hello there.", sp: "me" }, { id: "s2", s: 3, e: 5, t: "Hi, ready?", sp: "others" }]);
     expect(ok("list_meetings")).toContain(`- Sync with Ada (id: ${m}) — `);
     expect(ok("list_meetings")).toContain("on “Weekly”");
+    // nach Inhalt finden: Titel oder Transkript, mit der Stelle
+    expect(ok("list_meetings", { query: "ready" })).toMatch(/Sync with Ada[^\n]*\n {2}0:03 Hi, ready\?/);
+    expect(ok("list_meetings", { query: "ada sync" })).toContain("Sync with Ada");
+    expect(ok("list_meetings", { query: "budget" })).toBe("No meeting mentions “budget”.");
     ok("update_meeting", { id: m, title: "Sync", summary: "## Decisions\n- Ship on Friday", speakers: { others: "Ada" }, add_context: [ctxPage] });
     const text = ok("read_meeting", { id: m });
     expect(text).toContain("# Sync (id: ");
