@@ -70,6 +70,10 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "foryou": return { key: "foryou", label: "For you", prompt: "The user is looking at “For you”, the list of suggestions. list_suggestions shows them; add_suggestion adds one." };
     case "notifications": return { key: "notifications", label: "Notifications", prompt: "The user is looking at their notifications. The tool overview lists the unread ones." };
     case "connections": return { key: "connections", label: "Connections", prompt: "The user is looking at their connections: calendars, mail accounts, agent tools and AI providers." };
+    case "drive":
+      if (route.file) return { key: `drive:file:${route.file}`, label: "Drive file", prompt: `The user has a Drive file open (file id: ${route.file}). Read its content with drive_read.` };
+      if (route.folder) return { key: `drive:folder:${route.folder}`, label: "Drive folder", prompt: `The user has a Drive folder open (folder id: ${route.folder}). List it with drive_list; drive_read reads a file.` };
+      return { key: "drive", label: "Drive", prompt: "The user is looking at their Drive, the files and folders. drive_list shows them (with query it searches names); drive_read reads text files and PDFs." };
     case "chat": case "settings": case "coding": return undefined;
   }
 }

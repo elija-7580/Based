@@ -2,7 +2,7 @@
 // Gerät, Säubern gespeicherter Werte, ⌘K-Befehle. Seit 11.12.2026 (Icon-Leiste wie Macro): oben Search, Home, Chat,
 // Library, Tasks, Calendar, Agents; unten Trash, Settings; Coding und Graph ohne Stammplatz.
 import { describe, expect, it } from "vitest";
-import { cleanNavPrefs, EMPTY_NAV_PREFS, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav } from "./sidebarNav.js";
+import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
 const TOP = ["search", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"];
@@ -143,5 +143,23 @@ describe("BSD-551: ⌘K-Befehl „Show the tour“", () => {
     expect(matchCommands("tour").map((c) => c.id)).toContain("welcomeTour");
     expect(matchCommands("onboarding").map((c) => c.id)).toContain("welcomeTour");
     expect(matchCommands("welcome").map((c) => c.id)).not.toContain("welcomeTour");
+  });
+});
+
+describe("foldRail: was oben nicht passt, steht hinter „More“", () => {
+  const top: NavID[] = ["search", "home", "chat", "library", "tasks", "calendar", "team"];
+  it("alles passt: nichts hinter More", () => {
+    expect(foldRail(top, 7)).toEqual({ shown: top, more: [] });
+    expect(foldRail(top, Infinity).more).toEqual([]);
+  });
+  it("zu wenig Platz: More zählt als ein Knopf", () => {
+    expect(foldRail(top, 5)).toEqual({ shown: ["search", "home", "chat", "library"], more: ["tasks", "calendar", "team"] });
+  });
+  it("der offene Bereich bleibt sichtbar und tauscht mit dem letzten gezeigten", () => {
+    expect(foldRail(top, 5, "calendar")).toEqual({ shown: ["search", "home", "chat", "calendar"], more: ["library", "tasks", "team"] });
+    expect(foldRail(top, 5, "home").shown).toEqual(["search", "home", "chat", "library"]);
+  });
+  it("auch im kleinsten Fenster bleibt ein Bereich neben More", () => {
+    expect(foldRail(top, 0).shown).toEqual(["search"]);
   });
 });
