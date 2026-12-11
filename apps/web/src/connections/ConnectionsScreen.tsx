@@ -100,16 +100,17 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
       const { rows, current, busy } = live.current;
       // ⌫ ohne Textfeld hält die App immer an (WebKit ginge sonst zurück): das zählt hier nicht als verbraucht.
       if (!cmd || busy || (e.defaultPrevented && cmd !== "remove")) return;
-      // Ein eben geschlossener Dialog (<dialog> ohne open) hält in WebKit noch kurz den Fokus: der zählt nicht mehr als Ziel,
-      // sonst ginge die erste Taste danach (Esc, End …) verloren.
+      // Ein eben geschlossener Dialog ist schon unsichtbar (display: none), trägt aber bis zum nächsten Effekt noch `open`
+      // und den Fokus. In WebKit kam die erste Taste danach (Esc, End …) oft genau dann: sie zählt jetzt für die Liste.
       const raw = e.target as Element | null;
-      const target = raw?.closest?.("dialog:not([open])") ? null : raw;
+      const holder = raw?.closest?.("dialog");
+      const target = holder && !shown(holder) ? null : raw;
       // Textfelder, Menüs, Dialoge und Tabellen behalten ihre Tasten (dieselbe Regel wie in der Hülle).
       if (ownsPlainKeys(target)) return;
       // Enter auf einem Knopf mit Fokus drückt den Knopf, nicht die gewählte Zeile.
       if (cmd === "open" && target?.closest?.("button, a")) return;
       // Geschlossene Dialoge bleiben im DOM (<dialog> ohne open): nur offene zählen.
-      if (openOverlay(document, "[role=menu], [role=listbox]", "dialog[open]")) return;
+      if (openOverlay(document, "[role=menu], [role=listbox]") || Array.from(document.querySelectorAll("dialog[open]")).some(shown)) return;
       const row = rows.find((r) => r.key === current);
       const item = row && "item" in row ? row.item : undefined;
       const byID = (id: string) => item?.actions.find((a) => a.id === id);
@@ -261,4 +262,9 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
       <div className="column conn" data-testid="connections" ref={listRef} data-arrow-nav="off" data-list-keys="">{body}</div>
     </div>
   );
+}
+
+/** Sichtbar, nicht nur offen: Astryx blendet einen geschlossenen Dialog sofort aus und ruft `close()` erst im Effekt danach. */
+function shown(el: Element): boolean {
+  return typeof (el as HTMLElement).checkVisibility === "function" ? (el as HTMLElement).checkVisibility() : getComputedStyle(el).display !== "none";
 }
