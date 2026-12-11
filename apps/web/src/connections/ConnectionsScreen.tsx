@@ -100,7 +100,10 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
       const { rows, current, busy } = live.current;
       // ⌫ ohne Textfeld hält die App immer an (WebKit ginge sonst zurück): das zählt hier nicht als verbraucht.
       if (!cmd || busy || (e.defaultPrevented && cmd !== "remove")) return;
-      const target = e.target as Element | null;
+      // Ein eben geschlossener Dialog (<dialog> ohne open) hält in WebKit noch kurz den Fokus: der zählt nicht mehr als Ziel,
+      // sonst ginge die erste Taste danach (Esc, End …) verloren.
+      const raw = e.target as Element | null;
+      const target = raw?.closest?.("dialog:not([open])") ? null : raw;
       // Textfelder, Menüs, Dialoge und Tabellen behalten ihre Tasten (dieselbe Regel wie in der Hülle).
       if (ownsPlainKeys(target)) return;
       // Enter auf einem Knopf mit Fokus drückt den Knopf, nicht die gewählte Zeile.
