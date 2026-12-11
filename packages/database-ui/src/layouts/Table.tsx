@@ -3,14 +3,15 @@
 // Entf), Agent-Strich für von Agenten geänderte Zeilen.
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, plainText,
+import { dbops, deleteRows, personLabel, plainText,
   CALCULATION_LABELS, calculationOptions, calculationText, propertyOf, pv, setCalculation, setColumnWidth, setColumnWidths, setValue, valueCase,
   setValues, visiblePropertyIDs, type Block, type DatabaseView, type PropertySchema, type QueryResult,
 } from "@based/core";
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
-import { InlineView, useDB } from "../context.js";
+import { InlineView, ShellSlots, useDB } from "../context.js";
+import { BasedButton, BasedKeys, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { Icon, MenuItem, Popover, type Anchor } from "../ui.js";
@@ -85,18 +86,52 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
   );
 });
 
-/** BSD-213: Leiste über der Tabelle, solange Zeilen ausgewählt sind. Duplizieren/Löschen je ein Undo-Schritt. */
-function SelectionBar({ ids, onClear }: { ids: string[]; onClear: () => void }) {
-  const { store, locked, rowActions } = useDB();
+/** BSD-213: Leiste über der Tabelle, solange Zeilen ausgewählt sind. Duplizieren/Löschen je ein Undo-Schritt.
+ * Sammelaktionen (Elija 11.12.2026, Tasks wie bei Macro): Status, Auswahl- und Personen-Felder für alle gewählten Zeilen
+ * auf einmal setzen (ein Undo-Schritt); nach dem Löschen bleibt „Undo“ stehen, bis die nächste Auswahl beginnt. */
+function SelectionBar({ ids, onClear, onDeleted }: { ids: string[]; onClear: () => void; onDeleted: (n: number) => void }) {
+  const { store, db, locked, rowActions } = useDB();
+  const { people, assignees } = useContext(ShellSlots);
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => {
+    if (!people) return;
+    let live = true;
+    people().then((n) => { if (live) setKnown(n); }, () => undefined);
+    return () => { live = false; };
+  }, [people]);
   const n = ids.length;
+  const setAll = (propertyID: string, value: ReturnType<typeof pv> | null, name: string) =>
+    setValues(store, ids.map((rowID) => ({ rowID, propertyID, value })), name);
+  const bulk = locked ? [] : db.properties.filter((p) => p.type === "status" || p.type === "select" || p.type === "person");
+  const itemsFor = (p: PropertySchema): BasedMenuItem[] => {
+    if (p.type === "person") {
+      const opts = [...(assignees?.() ?? []).map((a) => ({ value: a.value, name: a.name })), ...known.filter((k) => k).map((k) => ({ value: k, name: personLabel(k) }))];
+      return [...opts.map((o) => ({ label: o.name, onSelect: () => setAll(p.id, pv("person", [o.value]), `Set ${p.name}`) })), {}, { label: "Clear", onSelect: () => setAll(p.id, null, `Clear ${p.name}`) }];
+    }
+    const kind = p.type === "status" ? "status" : "select";
+    return [...(p.options ?? []).map((o) => ({ label: o.name, onSelect: () => setAll(p.id, pv(kind, o.id), `Set ${p.name}`) })), {}, { label: "Clear", onSelect: () => setAll(p.id, null, `Clear ${p.name}`) }];
+  };
   return (
     <div className="dbui-selection-bar" role="toolbar" aria-label="Selected pages" data-testid="selection-bar">
       <span className="dbui-data">{n} selected</span>
+      {bulk.map((p) => <BasedMenu key={p.id} label={p.name} size="sm" variant="ghost" items={itemsFor(p)} />)}
       {rowActions?.openInTabs && <button type="button" className="dbui-chip" onClick={() => rowActions.openInTabs!(ids)}>Open in new tabs</button>}
       {rowActions?.copyLinks && <button type="button" className="dbui-chip" onClick={() => rowActions.copyLinks!(ids)}>Copy links</button>}
       {!locked && <button type="button" className="dbui-chip" onClick={() => { dbops.duplicateRows(store, ids); onClear(); }}>Duplicate</button>}
-      {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); onClear(); }}>Delete</button>}
+      {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); onClear(); onDeleted(n); }}>Delete</button>}
+      <BasedKeys keys="Esc" />
       <button type="button" className="dbui-icon-btn" aria-label="Clear selection" onClick={onClear}><Icon name="close" size={14} /></button>
+    </div>
+  );
+}
+
+/** Nach dem Löschen: Hinweis mit „Undo“ (⌘Z wirkt ohnehin). */
+function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
+  const { store } = useDB();
+  return (
+    <div className="dbui-selection-bar" role="status" data-testid="deleted-bar">
+      <span className="dbui-data">Deleted {n} {n === 1 ? "page" : "pages"}</span>
+      <BasedButton label="Undo" size="sm" variant="ghost" keys="Mod+Z" onClick={() => { store.undo(); onDone(); }} />
     </div>
   );
 }
@@ -165,6 +200,8 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
   const [pendingEdit, setPendingEdit] = useState<string | null>(null);
   // BSD-213: Zeilen-Mehrfachauswahl (Kästchen, ⇧-Klick = Bereich, alle wählen) mit Sammelaktionen.
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [deleted, setDeleted] = useState(0);
+  useEffect(() => { if (selected.size) setDeleted(0); }, [selected]);
   const selectAnchor = useRef<string | null>(null);
   const addRow = useAddRow(view);
   const wrap = view.wrapCells === true;
@@ -603,7 +640,7 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
 
   return (
     <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
-      {selected.size > 0 && <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} />}
+      {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
       <div className="dbui-table" role="grid" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined}

@@ -473,3 +473,26 @@ test("Tasks: Workflow – Agent je Status übernimmt und schiebt weiter", async 
   await page.keyboard.press("Escape");
   await expect(await cell(page, "Check the invoice", "Status")).toHaveText("Completed", { timeout: 20_000 });
 });
+
+test("Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  for (const t of ["Alpha task", "Beta task", "Gamma task"]) await addTask(page, t);
+  const tracker = page.getByTestId("tasks-tracker");
+  await (await cell(page, "Alpha task", "Name")).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("x");
+  await page.keyboard.press("j");
+  await page.keyboard.press("x");
+  const bar = tracker.getByTestId("selection-bar");
+  await expect(bar).toContainText("2 selected");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-bulk-light-1280.png" });
+  await bar.getByRole("button", { name: "Status" }).click();
+  await page.getByRole("menuitem", { name: "In progress" }).click();
+  await expect(tracker.getByRole("grid").getByText("In progress", { exact: true })).toHaveCount(2);
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect(tracker.getByText("Alpha task")).toHaveCount(0);
+  await tracker.getByTestId("deleted-bar").getByRole("button", { name: /Undo/ }).click();
+  await expect(tracker.getByText("Alpha task")).toHaveCount(1);
+  await expect(tracker.getByText("Beta task")).toHaveCount(1);
+});

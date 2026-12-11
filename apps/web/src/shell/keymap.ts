@@ -108,6 +108,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.done", label: "Mark as completed", keys: "E", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.select", label: "Select the task (Shift: up to the last selected)", keys: "X", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.workflow", label: "Workflow: who works on a task in which status", keys: "W", scope: "area", area: "Tasks", group: "Tasks", ai: true },
