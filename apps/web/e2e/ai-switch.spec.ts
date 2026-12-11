@@ -25,7 +25,7 @@ test("ohne AI: kein Chat, keine Agenten, Home ist eine Seite", { tag: "@smoke" }
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
   await expect(page.getByRole("treeitem", { name: "Home", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("topbar-ai")).toHaveCount(0);
-  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Calendar", "Connections"]);
+  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Calendar", "Connections", "Notifications"]);
 
   // Neuladen: dieselbe Seite, keine neue
   const url = page.url();
@@ -79,14 +79,14 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   await settingsNav.getByRole("button", { name: "Connections", exact: true }).click();
   await expect(page.getByTestId("connections-available").getByRole("button", { name: "Connect Custom MCP server" })).toBeVisible();
   await settingsNav.getByRole("button", { name: "Agents & AI", exact: true }).click();
-  expect(await topNames(page)).toEqual(["Search", "Home", "Chat", "Library", "Tasks", "Calendar", "Agents", "Connections"]);
+  expect(await topNames(page)).toEqual(["Search", "Home", "Chat", "Library", "Tasks", "Calendar", "Agents", "Connections", "For you", "Notifications"]);
   await page.reload();
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
 
   // Wieder aus
   await page.getByTestId("settings-section-ai-switch").getByRole("switch").click();
   await expect(page.getByTestId("settings-section-ai-providers")).toHaveCount(0);
-  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Calendar", "Connections"]);
+  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Calendar", "Connections", "Notifications"]);
 });
 
 // Checkliste (docs/quality/checklist.md): Home als Seite und Einstellungen → Agents & AI ohne AI, drei Größen, hell/dunkel

@@ -1,0 +1,102 @@
+/* Bereiche „Notifications“ und „For you“ (Elija 11.12.2026, Aufbau wie Macro). Nur Tokens. Muster: docs/design/README.md „Eingang“. */
+.inbox { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6) var(--space-6) var(--space-4); container: inbox / inline-size; outline: none; }
+[data-density="compact"] .inbox { padding: var(--space-4) var(--space-4) var(--space-3); }
+.inbox-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.inbox .trash-head .actions { align-items: center; }
+.inbox-panes { flex: 1; min-height: 0; display: flex; gap: var(--space-4); }
+
+/* Liste: eine Zeile je Sache. Der Behälter zeichnet keinen Rahmen – die gewählte Zeile zeigt die Position. */
+.inbox-list { flex: 0 0 23rem; min-width: 0; margin: 0; padding: 0 var(--space-1) var(--space-2) 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-half); }
+.inbox-list:focus-visible, .inbox:focus { outline: none; }
+.inbox-divider { padding: var(--space-3) var(--space-3) var(--space-1); user-select: none; }
+.inbox-divider:first-child { padding-top: 0; }
+.inbox-row { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-1); border-radius: var(--radius-lg); cursor: default; user-select: none; }
+.inbox-row:hover { background: var(--surface-raised); }
+.inbox-row[aria-selected="true"] { background: var(--selected); }
+.inbox-list:focus-visible .inbox-row[aria-selected="true"] { box-shadow: inset 0 0 0 var(--space-half) var(--focus-ring); }
+.inbox-dot { flex: none; width: var(--space-2); height: var(--space-2); margin-top: calc(var(--space-3) + var(--space-half)); border-radius: var(--radius-pill); background: transparent; }
+.inbox-row[data-unread] .inbox-dot { background: var(--ink); }
+.inbox-row .tile { background: var(--surface-raised); }
+.inbox-row:hover .tile, .inbox-row[aria-selected="true"] .tile { background: var(--bg); }
+.inbox-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-half); }
+.inbox-line1 { display: flex; align-items: center; gap: var(--space-2); position: relative; }
+.inbox-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.inbox-row[data-unread] .inbox-title { color: var(--ink); font-weight: var(--weight-heading); }
+.inbox-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inbox-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.inbox-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* „Mark done“ nimmt den Platz der Zeit ein, ohne die Zeile zu verbreitern (elements.md, Abschnitt 5). */
+.inbox-row-actions { position: absolute; right: calc(-1 * var(--space-1)); top: 50%; translate: 0 -50%; display: flex; opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
+.inbox-row:hover .inbox-row-actions, .inbox-row[aria-selected="true"] .inbox-row-actions, .inbox-row-actions:focus-within { opacity: 1; pointer-events: auto; }
+.inbox-row:hover .inbox-time, .inbox-row[aria-selected="true"] .inbox-line1 > .inbox-time { visibility: hidden; }
+.inbox-stack { display: flex; margin-left: calc(-1 * var(--space-3)); }
+.inbox-earlier { display: flex; flex-direction: column; padding-left: var(--space-3); border-left: 1px solid var(--line); margin-top: var(--space-1); }
+.inbox-earlier .inbox-time { visibility: visible !important; }
+
+/* Vorschau */
+.inbox-preview { flex: 1; min-width: 0; overflow-y: auto; background: var(--surface-soft); border-radius: var(--radius-xl); padding: var(--space-6); display: flex; flex-direction: column; }
+.inbox-detail { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--page-measure); }
+.inbox-back { display: none; margin-left: calc(-1 * var(--space-3)); }
+.inbox-detail-head { display: flex; flex-direction: column; gap: var(--space-2); }
+.inbox-detail-head h2, .inbox-detail-head p, .inbox-detail-body, .inbox-detail-earlier h3 { margin: 0; }
+.inbox-detail-meta { display: flex; align-items: center; gap: var(--space-2); user-select: none; }
+.inbox-detail-who { color: var(--muted); }
+.inbox-detail-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inbox-detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.inbox-detail-earlier { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.inbox-detail-earlier .group { background: var(--bg); }
+.inbox-detail-earlier .row { align-items: flex-start; }
+.inbox-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); text-align: center; padding: var(--space-6); user-select: none; }
+.inbox-empty p { margin: 0; max-width: 28rem; }
+.inbox-empty .tile { background: var(--surface-raised); margin-bottom: var(--space-1); }
+.inbox-empty .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+.inbox-hints { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-2) !important; }
+
+/* Schmal: Liste und Vorschau wechseln sich ab. */
+@container inbox (max-width: 46rem) {
+  .inbox-list { flex: 1; padding-right: 0; }
+  .inbox:not([data-open]) .inbox-preview { display: none; }
+  .inbox[data-open] .inbox-list { display: none; }
+  .inbox[data-open] .inbox-back { display: flex; }
+  .inbox-preview { padding: var(--space-4); }
+}
+
+/* For you: links die Listen, rechts die Vorschläge. */
+.foryou-nav { flex: 0 0 13.5rem; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); user-select: none; }
+.foryou-nav ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-half); }
+.foryou-nav h2 { margin: 0 0 var(--space-1); padding: 0 var(--space-3); }
+.foryou-nav-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); color: var(--ink-2); cursor: default; }
+.foryou-nav-row:hover { background: var(--surface-raised); }
+.foryou-nav-row[aria-current="true"] { background: var(--selected); color: var(--ink); }
+.foryou-nav-row:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.foryou-nav-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foryou-nav-row .t-meta { font-variant-numeric: tabular-nums; }
+.foryou-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.foryou-column { width: 100%; max-width: 45rem; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-6); flex: 1; }
+.foryou-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.foryou-head h1, .foryou-head p, .foryou-section h2 { margin: 0; }
+.foryou-head > div { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.foryou-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.foryou-section h2 { padding: 0 var(--space-3); }
+.foryou-list { margin: 0; list-style: none; }
+.foryou-row { cursor: default; user-select: none; min-height: calc(var(--space-7) + 2 * var(--space-3)); }
+.foryou-row:hover { background: var(--selected); }
+.foryou-row:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.foryou-row[data-settled] strong { color: var(--muted); font-weight: inherit; }
+.foryou-row[data-running] .tile { animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
+.foryou-row .inbox-text strong, .foryou-row .inbox-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foryou-side { flex: none; display: flex; align-items: center; gap: var(--space-1); }
+.foryou-dialog { display: flex; flex-direction: column; gap: var(--space-3); }
+.foryou-dialog p, .foryou-dialog h3 { margin: 0; }
+.foryou-dialog section { display: flex; flex-direction: column; gap: var(--space-1); }
+.foryou-dialog .group { background: var(--surface-raised); }
+.foryou-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow-y: auto; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
+.foryou-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+@container inbox (max-width: 46rem) {
+  .foryou-panes { flex-direction: column; }
+  .foryou-nav { flex: none; flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: var(--space-2); }
+  .foryou-nav section:not(:first-child) { display: none; }
+  .foryou-nav h2 { display: none; }
+  .foryou-nav ul { flex-direction: row; }
+}
+@media (prefers-reduced-motion: reduce) { .foryou-row[data-running] .tile { animation: none; } .inbox-row-actions { transition: none; } }
