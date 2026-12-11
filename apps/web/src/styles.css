@@ -205,6 +205,15 @@ input::placeholder { color: var(--muted); }
    erzeugen – so hat die Fläche nichts, wohin sie seitlich rollen könnte. Nur die Seite: andere Bildschirme (Library)
    haben eigene Leisten, die nicht abgeschnitten werden dürfen. */
 .panel > .page { overflow-x: clip; }
+/* Geteilte Ansicht (Aufbau wie Macro, 11.12.2026): zwei Flächen nebeneinander, je ein Tab mit eigenem Verlauf. Ohne
+   Teilung zählt die Hülle nicht (display: contents), die eine Fläche liegt wie bisher direkt in .main. Die aktive
+   Hälfte trägt den Schatten des Panels, die andere nur eine Linie. Wird es zu eng, bleibt nur die aktive Hälfte. */
+.panes { display: contents; }
+.panes.split { display: flex; flex: 1; min-width: 0; min-height: 0; gap: var(--space-2); container-type: inline-size; }
+.panes.split > .panel { flex: 1 1 0; }
+.panes.split > .panel:not([data-active]) { --bg: var(--surface-soft); box-shadow: 0 0 0 1px var(--line); background: var(--bg); }
+@container (max-width: 45rem) { .panes.split > .panel:not([data-active]) { display: none; } }
+
 .content { padding: var(--space-8) var(--space-7); }
 [data-density="compact"] .content { padding: var(--space-6) var(--space-6); }
 .column { max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
