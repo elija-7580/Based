@@ -772,6 +772,34 @@ export function moveRowToGroup(store: WorkspaceStore, rowID: string, propertyID:
   return true;
 }
 
+/**
+ * Karte im Board mit Swimlanes in eine andere Zelle: Spalte und Bahn zugleich, ein Undo-Schritt. `lane` wie die
+ * Spalte: Property, Gruppe vorher und nachher (Gruppenkennungen wie im Abfrageergebnis).
+ */
+export function moveRowToCell(store: WorkspaceStore, rowID: string, column: { propertyID: string; from: string | undefined; to: string }, lane: { propertyID: string; from: string | undefined; to: string }, position?: InsertPosition): boolean {
+  const row = store.blocks.get(rowID);
+  const db = databaseOfRow(store, rowID);
+  if (!row || !db) return false;
+  const writes: [string, PropertyValue | null][] = [];
+  for (const m of [column, lane]) {
+    const p = propertyOf(db, m.propertyID);
+    if (!p || m.from === m.to) continue;
+    const value = valueForGroup(row, p, m.from, m.to);
+    if (value === undefined || p.type === "title") return false;
+    writes.push([p.id, value]);
+  }
+  if (!writes.length && !position) return false;
+  store.transact("Move card", (tx) => {
+    for (const [id, value] of writes) tx.update(rowID, (b) => setRowValue(b, id, value));
+    if (position) applyMove(store, tx, store.blocks.get(rowID)!, position);
+  });
+  return true;
+}
+
+export function setSwimlanes(store: WorkspaceStore, viewID: string, propertyID: string | undefined) {
+  updateView(store, viewID, (v) => { if (propertyID) v.swimlanePropertyID = propertyID; else delete v.swimlanePropertyID; }, "Swimlanes");
+}
+
 // MARK: Properties
 
 /** Neue Property; in `showIn` sichtbar direkt nach `after` (oder am Ende). Gibt die ID zurück. */

@@ -330,6 +330,53 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+// Swimlanes im Board (wie Macro): Bahnen je Projekt übereinander, Spalten je Status; eine Karte in eine andere Bahn
+// ziehen ändert Projekt und Status zugleich.
+for (const theme of ["light", "dark"] as const) {
+  test(`Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page);
+    const tracker = page.getByTestId("tasks-tracker");
+    for (const [title, project] of [["Write the press release", "Launch"], ["Book the photographer", "Launch"], ["Fix the login bug", "App"]] as const) {
+      await addTask(page, title);
+      await (await cell(page, title, "Project")).click();
+      await page.waitForFunction(() => document.activeElement?.tagName === "INPUT");
+      await page.keyboard.type(project);
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Escape");
+      await expect(await cell(page, title, "Project")).toHaveText(project);
+    }
+    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    await tracker.getByRole("button", { name: "View settings" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByRole("menuitem", { name: "Group" }).click();
+    await dlg.getByLabel("Swimlanes").selectOption({ label: "Project" });
+    await page.keyboard.press("Escape");
+    await expect(dlg).toHaveCount(0);
+    const board = tracker.getByTestId("board");
+    await expect(board.locator(".dbui-lane")).toHaveCount(2);
+    const launch = board.getByRole("region", { name: "Project: Launch" });
+    const app = board.getByRole("region", { name: "Project: App" });
+    await expect(launch.locator(".dbui-card")).toHaveCount(2);
+    await expect(app.locator(".dbui-card")).toHaveCount(1);
+    await fits(page);
+    await shots(page, "swimlanes", theme, browserName);
+    // „Book the photographer“ nach App / In progress ziehen
+    const card = launch.locator(".dbui-card").filter({ hasText: "Book the photographer" });
+    await card.dragTo(app.getByRole("region", { name: "In progress" }));
+    await expect(app.locator(".dbui-card")).toHaveCount(2);
+    await expect(app.getByRole("region", { name: "In progress" }).locator(".dbui-card")).toHaveText(/Book the photographer/);
+    await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
+    await expect(await cell(page, "Book the photographer", "Project")).toHaveText("App");
+    await expect(await cell(page, "Book the photographer", "Status")).toHaveText("In progress");
+    // Ein Schritt zurück: beides wieder wie vorher
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(await cell(page, "Book the photographer", "Project")).toHaveText("Launch");
+    await expect(await cell(page, "Book the photographer", "Status")).toHaveText("Not started");
+  });
+}
+
 test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await open(page);
