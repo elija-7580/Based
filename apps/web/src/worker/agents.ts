@@ -5,8 +5,8 @@
 import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type AgentData, type AgentInput, type Assignee, type SquadInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type TaskEvent } from "@based/brain";
+  addConnection, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -58,23 +58,64 @@ export type AgentAction =
   | { op: "connections" }
   | { op: "addConnection"; input: NewConnection; id?: string }
   | { op: "updateConnection"; id: string; patch: ConnectionPatch }
-  | { op: "removeConnection"; id: string };
+  | { op: "removeConnection"; id: string }
+  /**
+   * Eingang (11.12.2026): Benachrichtigungen und Vorschläge („For you“). `inboxSync` gleicht mit dem Workspace ab –
+   * die App ruft es beim Start, alle paar Minuten und mit ihren Terminen; der Worker selbst nach jeder Änderung an
+   * Läufen und Aufträgen.
+   */
+  | { op: "inboxSync"; extra?: InboxSyncExtra }
+  | { op: "inboxSeen" | "inboxDone" | "inboxUndo"; ids: string[] }
+  | { op: "inboxClear"; scope?: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: InboxCategory[] } }
+  | { op: "inboxMute"; categories: InboxCategory[] }
+  | { op: "suggestionRun" | "suggestionStop" | "suggestionTurnOn" | "suggestionOpened" | "suggestionUndo"; id: string }
+  | { op: "suggestionSettle"; id: string; as: "done" | "dismissed" }
+  | { op: "suggestionsRefresh" };
+
+/** So lange nach einer Änderung an Läufen oder Aufträgen wartet der Worker, bevor er den Eingang abgleicht. */
+const INBOX_SYNC_DELAY_MS = 400;
 
 export class AgentHost {
   readonly agents: AgentStore;
   /** Aufgaben-Tracker: Agent oder Squad als Zuständiger wird ein Lauf, das Ergebnis kommt in die Aufgabe (11.12.2026). */
   private readonly taskRows: TaskRowAgents;
+  readonly inbox: InboxStore;
   private dirty = false;
+  private syncTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] }))) {
+  /** `autoSync`: der Eingang gleicht sich nach Änderungen an Läufen und Aufträgen von selbst ab (im Store-Worker an). */
+  constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean } = {}) {
     this.agents = new AgentStore(store);
+    this.inbox = new InboxStore(store, this.agents);
     this.taskRows = new TaskRowAgents(store, this.agents, { onError: (e) => console.warn("task assignee:", e) });
+  }
+
+  private snapshot(): AgentSnapshot {
+    return { ...this.agents.snapshot(), ...this.inbox.snapshot() };
+  }
+
+  private scheduleInboxSync() {
+    if (!this.opts.autoSync || this.syncTimer !== undefined) return;
+    this.syncTimer = setTimeout(() => {
+      this.syncTimer = undefined;
+      try {
+        if (!this.store.isReadOnly) this.inbox.sync();
+      } catch {
+        // der nächste Abgleich holt es nach
+      }
+    }, INBOX_SYNC_DELAY_MS);
+  }
+
+  /** Wartenden Abgleich verwerfen (Host wird geschlossen). */
+  dispose() {
+    if (this.syncTimer !== undefined) clearTimeout(this.syncTimer);
+    this.syncTimer = undefined;
   }
 
   handle(a: AgentAction): unknown {
     const s = this.agents;
     switch (a.op) {
-      case "snapshot": return s.snapshot();
+      case "snapshot": return this.snapshot();
       case "createTask": return this.checked(() => s.createTask(a.input, { ...(a.id ? { id: a.id } : {}), ...(a.source ? { source: a.source } : {}) }));
       case "tasks": return s.tasks();
       case "task": return s.task(a.id);
@@ -123,6 +164,19 @@ export class AgentHost {
       case "addConnection": return this.checked(() => addConnection(this.store, a.input, a.id));
       case "updateConnection": return this.checked(() => updateConnection(this.store, a.id, a.patch));
       case "removeConnection": return this.checked(() => removeConnection(this.store, a.id));
+      case "inboxSync": return this.store.isReadOnly ? { created: [] } : this.inbox.sync(a.extra ?? {});
+      case "inboxSeen": return this.checked(() => this.inbox.seen(a.ids));
+      case "inboxDone": return this.checked(() => this.inbox.done(a.ids));
+      case "inboxUndo": return this.checked(() => this.inbox.undo(a.ids));
+      case "inboxClear": return this.checked(() => this.inbox.clear(a.scope ?? {}));
+      case "inboxMute": return this.checked(() => this.inbox.setMuted(a.categories));
+      case "suggestionRun": return this.checked(() => this.inbox.runSuggestion(a.id));
+      case "suggestionStop": return this.checked(() => this.inbox.stopSuggestion(a.id));
+      case "suggestionTurnOn": return this.checked(() => this.inbox.turnOn(a.id));
+      case "suggestionOpened": return this.checked(() => this.inbox.openedSuggestion(a.id));
+      case "suggestionUndo": return this.checked(() => this.inbox.undoSuggestion(a.id));
+      case "suggestionSettle": return this.checked(() => this.inbox.settleSuggestion(a.id, a.as));
+      case "suggestionsRefresh": return this.checked(() => this.inbox.requestRefresh());
     }
   }
 
@@ -140,8 +194,14 @@ export class AgentHost {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
       const b = this.store.blocks.get(id);
+      if (b && INBOX_RECORD_TYPES.has(b.type)) {
+        this.dirty = true;
+        continue;
+      }
       if (!b || AGENT_RECORD_TYPES.has(b.type) || b.type === CONNECTION_TYPE) {
         this.dirty = true;
+        // Ein Lauf, Auftrag oder Zeitplan hat sich geändert: der Eingang zieht nach.
+        if (b && b.type !== CONNECTION_TYPE) this.scheduleInboxSync();
         return;
       }
     }
@@ -156,6 +216,6 @@ export class AgentHost {
   takeSnapshot(): AgentSnapshot | undefined {
     if (!this.dirty) return undefined;
     this.dirty = false;
-    return this.agents.snapshot();
+    return this.snapshot();
   }
 }

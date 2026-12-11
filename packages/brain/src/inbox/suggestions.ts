@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// „For you“ (Elija 11.12.2026: Aufbau wie Macro): Vorschläge, was als Nächstes zu tun ist – nicht dasselbe wie
+// Benachrichtigungen. Ein Vorschlag ist ein Record `suggestion`. Drei Formen: `entity` (etwas, das der Mensch selbst
+// tut: ansehen, beantworten, nachfassen), `prompt` (etwas, das ein Agent im Hintergrund erledigen kann) und `routine`
+// (eine Routine, die sich einschalten lässt). Vorschläge kommen aus festen Regeln (hier, ohne Modell) und von Agenten
+// (Werkzeug `add_suggestion`). Rein, ohne DOM und ohne Uhr; geschrieben wird in ./store.ts.
+import { derivedID } from "@based/core";
+import type { CalendarEvent } from "../calendar/ics.js";
+import { dayStart } from "../home/brief.js";
+import type { DueItem } from "../home/due.js";
+import { toMs, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
+import { needsUser } from "../agents/task.js";
+import type { TaskSource } from "./notifications.js";
+
+export const SUGGESTION_TYPE = "suggestion";
+
+export type SuggestionKind = "entity" | "prompt" | "routine";
+/**
+ * open – wartet; running – ein Lauf arbeitet daran; failed – der Lauf ist gescheitert; done – erledigt;
+ * dismissed – vom Menschen verworfen; resolved – der Anlass ist von selbst weggefallen (steht in keiner Liste).
+ */
+export type SuggestionStatus = "open" | "running" | "failed" | "done" | "dismissed" | "resolved";
+export type SuggestionAction = "reply" | "review" | "follow_up";
+
+export interface SuggestionAbout {
+  /** Offene Aufzählung: page, row, task, run, event, routine. */
+  type: string;
+  id: string;
+  title?: string;
+  databaseID?: string;
+}
+
+export interface SuggestionData {
+  v: 1;
+  kind: SuggestionKind | (string & {});
+  status: SuggestionStatus | (string & {});
+  /** Woher: feste Regel oder Agent. */
+  source: "rules" | "agent" | (string & {});
+  title: string;
+  summary?: string;
+  /** 0–100, höher steht weiter oben. */
+  importance: number;
+  action?: SuggestionAction | (string & {});
+  about?: SuggestionAbout[];
+  /** Thema für die Gruppierung („area:launch“ + Name). */
+  topic?: { key: string; name: string };
+  /** `prompt`: der Auftrag an den Agenten. */
+  prompt?: string;
+  /** `prompt`: ein Satz dazu, was der Lauf anlegt oder ändert – steht vor dem Start sichtbar da. */
+  sends?: string;
+  /** `routine`: der Zeitplan, der beim Einschalten entsteht. */
+  routine?: { name: string; when: string; prompt: string };
+  /** Lauf, der daran arbeitet oder gearbeitet hat. */
+  runID?: string;
+  /** Was der Lauf hinterlassen hat, eine Zeile. */
+  report?: string;
+  /** Zeitplan, der aus einer Routine entstanden ist. */
+  scheduleID?: string;
+  createdAt: number;
+  stateChangedAt: number;
+  /** Stand vor erledigt/verworfen, für Undo. */
+  prev?: string;
+  [key: string]: unknown;
+}
+
+export interface SuggestionDraft {
+  id: string;
+  data: Pick<SuggestionData, "kind" | "source" | "title" | "importance"> & Partial<Pick<SuggestionData, "summary" | "action" | "about" | "topic" | "prompt" | "sends" | "routine">>;
+}
+
+export const SUGGESTION_TITLE_MAX = 80;
+export const SUGGESTION_SUMMARY_MAX = 400;
+/** So viele offene Vorschläge höchstens; Agenten dürfen je Stunde so viele neue anlegen. */
+export const SUGGESTIONS_OPEN_MAX = 30;
+export const SUGGESTIONS_NEW_PER_HOUR = 12;
+/** „Done“ zeigt, was in den letzten 24 Stunden fertig wurde. */
+export const DONE_WITHIN_MS = 24 * 3_600_000;
+/** Selbst erledigt oder verworfen: so lange lässt es sich zurücknehmen. */
+export const UNDO_WITHIN_MS = 5 * 60_000;
+/** Vorschläge neu erzeugen lassen: höchstens einmal je Stunde. */
+export const REFRESH_EVERY_MS = 3_600_000;
+
+type Loose<T> = { [K in keyof T]: T[K] | undefined };
+const sug = (parts: string[], data: Loose<SuggestionDraft["data"]>): SuggestionDraft => {
+  for (const k of Object.keys(data)) if ((data as Record<string, unknown>)[k] === undefined) delete (data as Record<string, unknown>)[k];
+  return { id: derivedID("suggestion", ...parts), data: data as SuggestionDraft["data"] };
+};
+
+const days = (n: number) => (n === 1 ? "1 day" : `${n} days`);
+const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const short = (s: string, max = 60) => (s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s);
+
+export interface RuleInput {
+  due: readonly DueItem[];
+  runs: readonly Rec<RunData>[];
+  tasks: readonly TaskSource[];
+  schedules: readonly Rec<ScheduleData>[];
+  agentName: (id: string) => string;
+  /** Termine von heute; fehlt die Liste, entstehen keine Termin-Vorschläge (und bestehende bleiben). */
+  events?: readonly CalendarEvent[];
+  /** Vorlagen für Routinen, die es noch nicht gibt. */
+  routineIdeas?: readonly { id: string; name: string; when: string; prompt: string; description: string }[];
+}
+
+/**
+ * Vorschläge aus festen Regeln, ohne Modell:
+ * – Ein Agent wartet auf eine Antwort oder Freigabe → „reply“.
+ * – Eine Zeile ist überfällig oder heute fällig → „review“.
+ * – Ein Lauf ist gescheitert → noch einmal laufen lassen (`prompt`).
+ * – Ein Termin heute mit Titel → vorbereiten lassen (`prompt`).
+ * – Eine Routinen-Vorlage, die es noch nicht gibt → einschalten (`routine`).
+ * Derselbe Anlass ergibt dieselbe ID: Verworfenes kommt nicht wieder, und zwei Geräte legen nichts doppelt an.
+ */
+export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraft[] {
+  const out: SuggestionDraft[] = [];
+  const today = dayStart(nowMs);
+  for (const t of input.tasks) {
+    if (!needsUser(t.data.state)) continue;
+    const question = t.data.state === "question";
+    out.push(sug(["task", t.id, t.data.state, String(t.data.updatedAt)], {
+      kind: "entity", source: "rules", action: "reply", importance: 95,
+      title: short(question ? `Answer the main agent: ${t.title}` : `Review the plan: ${t.title}`, SUGGESTION_TITLE_MAX),
+      summary: question ? t.data.question?.text : t.data.proposal?.join(" · "),
+      about: [{ type: "task", id: t.id, title: t.title }],
+    }));
+  }
+  for (const r of input.runs) {
+    const d = r.data;
+    if (d.parentID || typeof d.purpose === "string" || d.kind === "chat") continue;
+    const who = input.agentName(d.agentID);
+    const title = d.title || r.name || "Task";
+    if (d.status === "needsYou") {
+      out.push(sug(["run-needs", r.id, d.approval?.callID ?? ""], {
+        kind: "entity", source: "rules", action: "reply", importance: 90,
+        title: short(`${who} is waiting for your approval`, SUGGESTION_TITLE_MAX), summary: d.approval?.name ? `${title} · wants to use ${d.approval.name}` : title,
+        about: [d.taskID ? { type: "task", id: d.taskID, title } : { type: "run", id: r.id, title }],
+      }));
+    } else if (d.status === "failed" && d.kind === "subagent" && d.instructions && toMs(d.endedAt ?? r.updatedAt) > nowMs - 48 * 3_600_000) {
+      out.push(sug(["run-failed", r.id], {
+        kind: "prompt", source: "rules", importance: 65,
+        title: short(`Try again: ${title}`, SUGGESTION_TITLE_MAX), summary: d.result ? `${who} could not finish: ${short(d.result, 200)}` : `${who} could not finish this task.`,
+        prompt: d.instructions, sends: "Runs the same task again. Changes to your pages still ask first.",
+        about: [{ type: "run", id: r.id, title }],
+      }));
+    }
+  }
+  for (const it of input.due) {
+    if (it.dueMs >= dayStart(nowMs, 1)) continue;
+    const late = Math.round((today - dayStart(it.dueMs)) / 86_400_000);
+    out.push(sug(["due", it.rowID, String(dayStart(it.dueMs))], {
+      kind: "entity", source: "rules", action: late > 0 ? "follow_up" : "review", importance: late > 0 ? Math.min(85, 70 + late) : 60,
+      title: short(late > 0 ? `Overdue for ${days(late)}: ${it.title}` : `Due today: ${it.title}`, SUGGESTION_TITLE_MAX),
+      summary: it.databaseTitle, about: [{ type: "row", id: it.rowID, title: it.title, databaseID: it.databaseID }],
+    }));
+  }
+  for (const e of input.events ?? []) {
+    if (e.allDay || e.startMs <= nowMs || e.startMs >= dayStart(nowMs, 1) || !e.title.trim()) continue;
+    out.push(sug(["event-prep", e.id, String(e.startMs)], {
+      kind: "prompt", source: "rules", importance: 50,
+      title: short(`Prepare for ${e.title}`, SUGGESTION_TITLE_MAX), summary: `Today at ${clock(e.startMs)}. An agent collects the notes that belong to this meeting.`,
+      prompt: `Prepare me for the meeting “${e.title}” today at ${clock(e.startMs)}. Search my pages for notes related to it and create one page titled “Prep: ${e.title}” with the three most useful notes (one line each, with links) and open questions. Keep it under 150 words. Do not change any other page.`,
+      sends: `Creates one page “Prep: ${short(e.title, 40)}”. Nothing else changes.`,
+      about: [{ type: "event", id: e.id, title: e.title }],
+    }));
+  }
+  for (const p of input.routineIdeas ?? []) {
+    if (input.schedules.some((s) => s.name === p.name)) continue;
+    out.push(sug(["routine", p.id], {
+      kind: "routine", source: "rules", importance: 30, title: p.name, summary: p.description,
+      routine: { name: p.name, when: p.when, prompt: p.prompt }, topic: { key: "area:routines", name: "Routines" },
+    }));
+  }
+  return out;
+}
+
+/** Regel-Vorschläge, deren Anlass von selbst vergeht (alle außer Routinen-Ideen bleiben nur, solange die Regel greift). */
+export const isStandingRule = (d: SuggestionData): boolean => d.source === "rules" && d.kind !== "routine";
+
+// MARK: Anzeige (Listen, Themen)
+
+export type SuggestionList = "today" | "toDo" | "suggestions" | "done";
+export const SUGGESTION_LISTS: readonly { id: SuggestionList; label: string }[] = [
+  { id: "today", label: "Today" },
+  { id: "toDo", label: "To do" },
+  { id: "suggestions", label: "Suggestions" },
+  { id: "done", label: "Done" },
+];
+
+/** Wartet oder läuft (zählt in den Listen). */
+export const isWaiting = (d: SuggestionData): boolean => d.status === "open" || d.status === "running" || d.status === "failed";
+
+export interface SuggestionView {
+  id: string;
+  data: SuggestionData;
+  /** Diese Sitzung erledigt oder verworfen: bleibt an ihrem Platz stehen, bis man die Seite verlässt. */
+  held?: boolean;
+}
+
+/**
+ * Vorschläge einer Liste in Anzeige-Reihenfolge. Wartende nach Wichtigkeit, dann jüngste Änderung; „Done“ nach
+ * Erledigt-Zeit. `held`: IDs, die in diesem Besuch erledigt oder verworfen wurden – sie bleiben stehen (mit Undo).
+ */
+export function suggestionList(all: readonly Rec<SuggestionData>[], list: SuggestionList, nowMs: number, opts: { held?: ReadonlySet<string>; topic?: string } = {}): SuggestionView[] {
+  const held = opts.held ?? new Set<string>();
+  const out: SuggestionView[] = [];
+  for (const s of all) {
+    const d = s.data;
+    if (opts.topic && d.topic?.key !== opts.topic) continue;
+    const isHeld = held.has(s.id) && (d.status === "done" || d.status === "dismissed");
+    if (list === "done") {
+      if (d.status === "done" && toMs(d.stateChangedAt) > nowMs - DONE_WITHIN_MS) out.push({ id: s.id, data: d });
+      continue;
+    }
+    if (!isWaiting(d) && !isHeld) continue;
+    if (list === "toDo" && d.kind !== "entity") continue;
+    if (list === "suggestions" && d.kind === "entity") continue;
+    out.push({ id: s.id, data: d, ...(isHeld ? { held: true } : {}) });
+  }
+  if (list === "done") return out.sort((a, b) => b.data.stateChangedAt - a.data.stateChangedAt || (a.id < b.id ? -1 : 1));
+  return out.sort((a, b) => b.data.importance - a.data.importance || b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1));
+}
+
+/** Zahlen an den Listen: nur was wartet oder läuft; „Done“ zählt die letzten 24 Stunden. */
+export function suggestionCounts(all: readonly Rec<SuggestionData>[], nowMs: number): Record<SuggestionList, number> {
+  const c: Record<SuggestionList, number> = { today: 0, toDo: 0, suggestions: 0, done: 0 };
+  for (const s of all) {
+    if (isWaiting(s.data)) {
+      c.today++;
+      if (s.data.kind === "entity") c.toDo++;
+      else c.suggestions++;
+    } else if (s.data.status === "done" && toMs(s.data.stateChangedAt) > nowMs - DONE_WITHIN_MS) c.done++;
+  }
+  return c;
+}
+
+export interface SuggestionTopic { key: string; name: string; count: number }
+
+/** Themen mit wartenden Vorschlägen, nach Name. */
+export function suggestionTopics(all: readonly Rec<SuggestionData>[]): SuggestionTopic[] {
+  const map = new Map<string, SuggestionTopic>();
+  for (const s of all) {
+    const t = s.data.topic;
+    if (!t?.key || !isWaiting(s.data)) continue;
+    const cur = map.get(t.key);
+    if (cur) cur.count++;
+    else map.set(t.key, { key: t.key, name: t.name || t.key.replace(/^area:/, ""), count: 1 });
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export interface SuggestionSection { topic?: { key: string; name: string }; rows: SuggestionView[] }
+
+/** „Today“ in Abschnitten: zuerst alles ohne Thema (ohne Überschrift), dann je Thema einer, in Reihenfolge der ersten Zeile. */
+export function suggestionSections(rows: readonly SuggestionView[]): SuggestionSection[] {
+  const loose: SuggestionView[] = [];
+  const byTopic = new Map<string, SuggestionSection>();
+  for (const r of rows) {
+    const t = r.data.topic;
+    if (!t?.key) { loose.push(r); continue; }
+    const sec = byTopic.get(t.key);
+    if (sec) sec.rows.push(r);
+    else byTopic.set(t.key, { topic: { key: t.key, name: t.name || t.key.replace(/^area:/, "") }, rows: [r] });
+  }
+  return [...(loose.length ? [{ rows: loose }] : []), ...byTopic.values()];
+}
+
+/** Beschriftung des Hauptknopfs. */
+export function primaryAction(d: SuggestionData): string {
+  if (d.kind === "routine") return "Turn on";
+  if (d.kind === "prompt") return d.status === "failed" ? "Retry" : "Run";
+  return "Open";
+}
+
+/** Zweite Zeile der Zeile, je nach Stand. */
+export function suggestionLine(d: SuggestionData): string {
+  if (d.status === "running") return "Running…";
+  if (d.status === "failed") return "The run didn't finish. Nothing more happens unless you retry it.";
+  if (d.status === "dismissed") return "Dismissed";
+  if (d.status === "done") return d.report || d.summary || "Done";
+  if (d.kind === "routine" && d.routine) return [d.routine.when, d.summary].filter(Boolean).join(" · ");
+  if (d.kind === "prompt") return d.sends || d.summary || "";
+  return d.summary || d.about?.[0]?.title || "";
+}
+
+/** „3 hours“, „2 days“ – wie lange ein Vorschlag schon wartet. */
+export function waitingAge(createdAtMs: number, nowMs: number): string {
+  const diff = Math.max(0, nowMs - createdAtMs);
+  if (diff < 3_600_000) return `${Math.max(1, Math.floor(diff / 60_000))} min`;
+  if (diff < 86_400_000) { const h = Math.floor(diff / 3_600_000); return h === 1 ? "1 hour" : `${h} hours`; }
+  return days(Math.floor(diff / 86_400_000));
+}
+
+/** Auftrag an den Hauptagenten für „Refresh“: Vorschläge aus dem Workspace ableiten und mit `add_suggestion` ablegen. */
+export const SUGGESTION_BRIEF = [
+  "Look through my workspace and suggest what I should do next. Use list_suggestions first so you do not repeat what is already there.",
+  "Look for: promises or follow-ups in recent pages and meeting notes that have no task yet; database rows that are stuck or due soon; pages that contradict each other or are out of date; work an agent could take off my hands; a routine that would save me repeated work.",
+  "For each finding call add_suggestion (at most 8). Use kind “entity” when I have to do it myself (pass the page or row it is about), “prompt” when an agent can do it (write the full instructions in prompt and one sentence in sends about what it will create or change), and “routine” for a repeating job (with when, like “weekdays 08:00”).",
+  "Titles are 6 to 12 words and say what to do. Summaries say why, in under 40 words, and only state what you actually read. Give importance from 0 to 100. Do not change any page.",
+].join("\n");

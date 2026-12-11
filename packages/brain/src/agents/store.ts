@@ -3,6 +3,9 @@
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
 import { insertPage, makeRecordID, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
+import type { NotificationData } from "../inbox/notifications.js";
+import type { InboxPrefs } from "../inbox/store.js";
+import type { SuggestionData } from "../inbox/suggestions.js";
 import { spentThisMonth, usdToEUR } from "./budget.js";
 import { assignTargets, executePlan, fileAsNote, undoChanges } from "./executor.js";
 import type { PlannerExample } from "./planner.js";
@@ -31,6 +34,10 @@ export interface AgentSnapshot {
   /** Squads (11.12.2026): eigene Agenten (ohne den Hauptagenten) und Squads, nach Name. Fehlt bei älteren Ständen. */
   agents?: Rec<AgentData>[];
   squads?: Rec<SquadData>[];
+  /** Eingang (11.12.2026, inbox/store.ts): offene und zuletzt erledigte Benachrichtigungen, Vorschläge für „For you“, Einstellungen. Setzt der Host dazu. */
+  notifications?: Rec<NotificationData>[];
+  suggestions?: Rec<SuggestionData>[];
+  inboxPrefs?: InboxPrefs;
 }
 
 export interface AgentInput {
