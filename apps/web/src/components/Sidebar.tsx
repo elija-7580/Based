@@ -17,7 +17,7 @@ import { download } from "./ImportExport.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { isGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
-import { cleanNavPrefs, FOOTER_STYLE, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { cleanNavPrefs, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -66,6 +66,8 @@ interface Props {
   onOpenPage: (id: string) => void;
   onNewPage: (opts?: { parent?: string; section?: string }) => Promise<string | undefined>;
   onQuickFind: () => void;
+  /** „Create“ oben in der Leiste: öffnet die Liste „New…“ (⌘N). */
+  onCreate: () => void;
   /** BSD-317: Stand des Notion-Imports angeklickt. */
   onImportStatus?: (() => void) | undefined;
   /** BSD-281: erweiterter Agenten-Modus („Show agent details“) – nur dann steht Coding in der Leiste. */
@@ -80,7 +82,7 @@ interface Menu {
   y: number;
 }
 
-export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onImportStatus, advanced = false, ai = true }: Props) {
+export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
   const { outline, titles, status } = state;
   const [expanded, setExpanded] = useState<Set<string>>(expandedPages.get);
   const [collapsed, setCollapsed] = useState<Set<string>>(collapsedSections.get);
@@ -428,8 +430,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     search: { id: "search", name: "Search", icon: "search", active: false, key: keyLabel("k"), go: onQuickFind },
     home: { id: "home", name: "Home", icon: "home", cut: "homeDoor", active: route.name === "home" || (homePage !== undefined && route.name === "page" && route.id === homePage), go: onHome ?? (() => onNavigate({ name: "home" })) },
     chat: { id: "chat", name: "Chat", icon: "chat", active: route.name === "chat", key: keyLabel("j"), go: () => onNavigate({ name: "chat" }) },
-    tasks: { id: "tasks", name: "Tasks", icon: "agent", active: route.name === "tasks", go: () => onNavigate({ name: "tasks" }) },
-    team: { id: "team", name: "Team", icon: "teamspace", active: route.name === "team", go: () => onNavigate({ name: "team" }) },
+    tasks: { id: "tasks", name: "Tasks", icon: "tasks", active: route.name === "tasks", go: () => onNavigate({ name: "tasks" }) },
+    calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
+    team: { id: "team", name: "Agents", icon: "agent", active: route.name === "team" || route.name === "agent", go: () => onNavigate({ name: "team" }) },
     coding: { id: "coding", name: "Coding", icon: "terminal", active: route.name === "coding", go: () => onNavigate({ name: "coding" }) },
     graph: { id: "graph", name: "Graph", icon: "graph", active: route.name === "graph", go: () => onNavigate({ name: "graph" }) },
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
@@ -448,8 +451,8 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     // oben stehen die Einträge untereinander, im Fuß (Icon-Zeile) nebeneinander
     const navSide = (e: DragEvent<HTMLElement>): "before" | "after" => {
       const r = e.currentTarget.getBoundingClientRect();
-      const first = list === "top" || FOOTER_STYLE !== "icons" ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2;
-      return first ? "before" : "after";
+      // Leiste: oben wie unten stehen die Einträge untereinander
+      return e.clientY < r.top + r.height / 2 ? "before" : "after";
     };
     return {
       draggable: true,
@@ -494,19 +497,13 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     };
   };
   const dropClass = (id: NavID) => (navDrop?.id === id ? ` nav-drop-${navDrop.side}` : "");
-  const navButton = (n: NavEntry) => (
-    <button key={n.id} type="button" className={"nav-item" + dropClass(n.id)} aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, "top", n.go)}>
+  // Ein Knopf der Icon-Leiste: nur das Icon, der Name steht im Tooltip und für Screenreader im Label.
+  const railButton = (n: NavEntry, list: "top" | "footer") => (
+    <button key={n.id} type="button" className={"icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badge} pages` : n.name} title={n.key ? `${n.name} (${n.key})` : n.name}
+      aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}>
       <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} />
-      {n.name}
-      {n.badge ? <span className="badge" aria-label={`${n.badge} in Trash`}>{n.badge}</span> : n.key ? <span className="key keycap">{n.key}</span> : null}
-    </button>
-  );
-  const iconButton = (n: NavEntry) => (
-    <button key={n.id} type="button" className={"icon-btn ghost nav-icon" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badge} pages` : n.name} title={n.key ? `${n.name} (${n.key})` : n.name}
-      aria-current={n.active ? "page" : undefined} onClick={n.go} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, "footer", n.go)}>
-      <Icon name={n.icon} size={18} filled={n.active && FILLABLE.has(n.icon)} />
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
-      {n.key ? <span className="key-badge above" aria-hidden="true">{n.key}</span> : null}
+      {n.key ? <span className="key-badge beside" aria-hidden="true">{n.key}</span> : null}
     </button>
   );
   // BSD-422: Überfahren oder Tastaturfokus zeigt, was genau los ist (Speicherort, Zustand, Dateien, Uhr, Warnungen);
@@ -553,6 +550,15 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     ) : null}
     <nav className={"sidebar" + (floating ? " peek" : "")} aria-label="Workspace" hidden={folded && !floating} data-picked={picked.size || undefined}
       onMouseEnter={folded ? peekOpen : undefined} onMouseLeave={folded ? peekClose : undefined}>
+      <div className="rail" data-testid="rail">
+        <button type="button" className="icon-btn ghost nav-icon rail-btn rail-create" aria-label="Create" title={`Create (${keyLabel("n")})`} data-testid="rail-create" onClick={onCreate}>
+          <Icon name="plus" />
+        </button>
+        {layout.top.map((id) => railButton(entries[id], "top"))}
+        <span className="rail-gap" aria-hidden="true" />
+        <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div>
+      </div>
+      <div className="sidebar-view">
       <div className="brand">
         <img className="on-light" src={markLight} alt="" />
         <img className="on-dark" src={markDark} alt="" />
@@ -570,7 +576,6 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         </button>
       </div>
       <RecordingPill onOpenPage={onOpenPage} />
-      {layout.top.map((id) => navButton(entries[id]))}
       <VirtualList
         className="tree"
         role="tree"
@@ -582,18 +587,8 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         revealIndex={reveal}
       />
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}
-      {FOOTER_STYLE === "icons" ? (
-        <div className="sidebar-footer icons" role="group" aria-label="Workspace tools">
-          {syncStatus}
-          {syncCard}
-          <span className="nav-icons">{layout.footer.map((id) => iconButton(entries[id]))}</span>
-        </div>
-      ) : (
-        <>
-          <div className="sidebar-footer" role="group" aria-label="Workspace tools">{layout.footer.map((id) => navButton(entries[id]))}</div>
-          <div className="synced-row">{syncStatus}{syncCard}</div>
-        </>
-      )}
+      <div className="synced-row">{syncStatus}{syncCard}</div>
+      </div>
       {navMenu ? (
         <NavMenu menu={navMenu} place={navPlace(navMenu.id, navPrefs, { advanced, ai })} advanced={advanced} ai={ai} prefs={navPrefs} onClose={() => setNavMenu(undefined)}
           onPin={() => changeNav((p) => pinNav(p, navMenu.id))} onUnpin={() => changeNav((p) => unpinNav(p, navMenu.id))} onHide={() => changeNav((p) => hideNav(p, navMenu.id))}

@@ -12,19 +12,19 @@ import { calendarStore } from "./store.js";
 /** So viele Zeilen zeigt die Startseite (der Rest steht als „+ n more“ darunter). */
 const HOME_ROWS = 6;
 
-export function Agenda() {
+export function Agenda({ rows = HOME_ROWS, testID = "home-agenda" }: { rows?: number; testID?: string } = {}) {
   const store = calendarStore();
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const now = useNow(60_000);
   // Beim Öffnen der Startseite und danach mit der Uhr: der Speicher holt höchstens alle zehn Minuten neu.
   useEffect(() => { void store.refresh(); }, [store, now]);
-  const a = useMemo(() => agenda(s.events, now, { maxRows: HOME_ROWS }), [s.events, now]);
+  const a = useMemo(() => agenda(s.events, now, { maxRows: rows }), [s.events, now, rows]);
   if (!s.loaded || s.calendars.length === 0) return null;
   const failed = s.calendars.filter((c) => c.error && c.fetchedAt === undefined);
   const waiting = s.loading && s.calendars.every((c) => c.fetchedAt === undefined);
   const several = s.calendars.length > 1;
   return (
-    <section className="home-agenda" aria-label="Calendar" data-testid="home-agenda">
+    <section className="home-agenda" aria-label="Calendar" data-testid={testID}>
       <div className="home-agenda-head">
         <span className="t-label">Calendar</span>
         <span className="t-meta" data-testid="agenda-summary">

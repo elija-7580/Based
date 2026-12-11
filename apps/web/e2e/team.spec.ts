@@ -132,7 +132,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Agent entfernen: fällt aus dem Squad, seine Aufgaben bleiben
     await agents.or(page.getByTestId("team-squads")).first().waitFor();
-    await page.getByRole("radio", { name: "Agents" }).or(page.getByRole("tab", { name: "Agents" })).or(page.getByRole("button", { name: "Agents", exact: true })).first().click();
+    await page.getByTestId("team-screen").getByRole("radio", { name: "Agents" }).or(page.getByTestId("team-screen").getByRole("tab", { name: "Agents" })).or(page.getByTestId("team-screen").getByRole("button", { name: "Agents", exact: true })).first().click();
     await agents.getByRole("button", { name: "Edit Writer" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove agent" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove agent" }).click();
@@ -149,7 +149,10 @@ for (const theme of ["light", "dark"] as const) {
 
 // Routines und Analytics (Elija 11.12.2026): Zeitpläne des Hauptagenten als Liste mit Vorlagen (Morgen-Briefing),
 // und was die Agenten in 14 Tagen getan haben. Fotos: web-team-routines-… und web-team-analytics-….
-const tab = (page: Page, name: string) => page.getByRole("radio", { name }).or(page.getByRole("tab", { name })).or(page.getByRole("button", { name, exact: true })).first();
+const tab = (page: Page, name: string) => {
+  const screen = page.getByTestId("team-screen"); // „Agents“ heißt auch der Knopf in der Icon-Leiste
+  return screen.getByRole("radio", { name }).or(screen.getByRole("tab", { name })).or(screen.getByRole("button", { name, exact: true })).first();
+};
 
 for (const theme of ["light", "dark"] as const) {
   test(`Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (${theme})`, async ({ page, browserName }) => {

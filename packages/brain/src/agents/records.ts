@@ -164,7 +164,8 @@ export interface Rec<T> {
 /** BSD-222: MCP-Connection (Konfiguration, ohne Geheimnis), siehe mcp/connections.ts. */
 export const CONNECTION_TYPE = "mcpConnection";
 
-const FIELD: Record<string, string> = { [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection" };
+// Eingang (11.12.2026, inbox/): Benachrichtigungen, Vorschläge („For you“) und deren Einstellungen.
+const FIELD: Record<string, string> = { [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs" };
 
 /** Daten aus einem Block lesen (Feld je Typ). */
 export function dataOf<T>(b: Block | undefined, type: string): T | undefined {

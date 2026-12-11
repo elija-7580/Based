@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// Eingang (Elija 11.12.2026): Benachrichtigungen aus Läufen, Aufträgen, fälligen Zeilen und Terminen; Zeilen je
+// Entität; gelesen/erledigt/Undo; Vorschläge („For you“) aus Regeln und von Agenten.
+import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { describe, expect, it } from "vitest";
+import {
+  AgentStore, dateBucket, dueNotifications, eventNotifications, fromMs, InboxStore, inboxRows, MAIN_AGENT_ID, NOTIFICATION_TYPE, ruleSuggestions, shortAge, SUGGESTION_TYPE, suggestionCounts,
+  suggestionList, suggestionSections, toMs, unreadCount,
+} from "../src/index.js";
+import type { CalendarEvent } from "../src/calendar/index.js";
+import type { DueItem } from "../src/home/index.js";
+import { WorkspaceTools } from "../src/tools.js";
+
+const T0 = Date.UTC(2026, 11, 11, 9);
+
+function setup() {
+  let now = T0;
+  let t = fromMs(T0);
+  const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => (t += 0.001) });
+  const agents = new AgentStore(store, () => now);
+  const inbox = new InboxStore(store, agents, () => now);
+  return { store, agents, inbox, clock: { get now() { return now; }, advance(ms: number) { now += ms; t = Math.max(t, fromMs(now)); } } };
+}
+
+const finish = (agents: AgentStore, task: string, status: "done" | "failed" = "done", result = "All done.") => {
+  const run = agents.assign({ agentID: MAIN_AGENT_ID }, task);
+  agents.updateRun(run.id, { status, result });
+  return run;
+};
+
+describe("Benachrichtigungen aus Läufen", () => {
+  it("ein beendeter Lauf meldet sich genau einmal, auch nach mehrfachem Abgleich", () => {
+    const { agents, inbox } = setup();
+    const run = finish(agents, "Draft the launch plan");
+    expect(inbox.sync().created.map((n) => n.data.title)).toEqual(["Main agent finished"]);
+    expect(inbox.sync().created).toEqual([]);
+    const [n] = inbox.notifications();
+    expect(n!.data).toMatchObject({ v: 1, kind: "runFinished", state: "unseen", key: `run:${run.id}`, subject: "Draft the launch plan", body: "All done.", target: { type: "run", id: run.id }, actor: { kind: "agent", id: MAIN_AGENT_ID, name: "Main agent" } });
+  });
+
+  it("zwei Geräte legen dieselbe Benachrichtigung an (feste ID)", () => {
+    const a = setup(), b = setup();
+    const run = finish(a.agents, "Same task");
+    b.agents.createRun({ ...run.data, status: "done" }, run.id);
+    a.inbox.sync();
+    b.inbox.sync();
+    expect(a.inbox.notifications()[0]!.id).toBe(b.inbox.notifications()[0]!.id);
+  });
+
+  it("gescheitert, Routine, Freigabe; Weitergaben, Chats und Läufe im eigenen Auftrag bleiben still", () => {
+    const { agents, inbox } = setup();
+    finish(agents, "Research competitors", "failed", "No model is set up.");
+    const routine = agents.createSchedule("Morning briefing", "daily 07:00", "Prepare my briefing");
+    agents.createRun({ kind: "schedule", status: "done", agentID: MAIN_AGENT_ID, title: "Morning briefing", scheduleID: routine.id, result: "Briefing is on the page." });
+    const waiting = agents.assign({ agentID: MAIN_AGENT_ID }, "Clean up the wiki");
+    agents.updateRun(waiting.id, { status: "needsYou", approval: { callID: "c1", name: "trash_page", arguments: {} } });
+    const lead = agents.assign({ agentID: MAIN_AGENT_ID }, "Lead work");
+    const child = agents.assign({ agentID: MAIN_AGENT_ID }, "Part", { parentID: lead.id });
+    agents.updateRun(child.id, { status: "done" });
+    agents.createRun({ kind: "chat", status: "done", agentID: MAIN_AGENT_ID, title: "Chat" });
+    agents.createRun({ kind: "subagent", status: "done", agentID: MAIN_AGENT_ID, title: "Refresh suggestions", purpose: "suggestions" });
+    inbox.sync();
+    expect(inbox.notifications().map((n) => [n.data.kind, n.data.title]).sort()).toEqual([
+      ["needsYou", "Main agent needs your approval"],
+      ["routineFinished", "Morning briefing finished"],
+      ["runFailed", "Main agent could not finish"],
+    ]);
+    expect(inbox.notifications().find((n) => n.data.kind === "routineFinished")!.data.key).toBe(`routine:${routine.id}`);
+    // Freigabe erteilt: die Benachrichtigung räumt sich von selbst
+    agents.updateRun(waiting.id, { status: "running", approval: null });
+    inbox.sync();
+    expect(inbox.notifications().find((n) => n.data.kind === "needsYou")!.data).toMatchObject({ state: "done", resolved: true });
+  });
+
+  it("was älter als zwei Tage ist, meldet sich nicht mehr", () => {
+    const { agents, inbox, clock } = setup();
+    finish(agents, "Old task");
+    clock.advance(49 * 3_600_000);
+    expect(inbox.sync().created).toEqual([]);
+  });
+
+  it("stumm geschaltete Gruppen legen nichts an", () => {
+    const { agents, inbox } = setup();
+    inbox.setMuted(["agents"]);
+    finish(agents, "Quiet");
+    expect(inbox.sync().created).toEqual([]);
+    expect(inbox.snapshot().inboxPrefs.muted).toEqual(["agents"]);
+  });
+});
+
+describe("gelesen, erledigt, Undo, Clear", () => {
+  it("Zeilen je Entität, ungelesen zählt je Zeile", () => {
+    const { agents, inbox } = setup();
+    const routine = agents.createSchedule("Weekly review", "weekly fri 16:00", "Review");
+    for (const r of ["First", "Second"]) agents.createRun({ kind: "schedule", status: "done", agentID: MAIN_AGENT_ID, title: "Weekly review", scheduleID: routine.id, result: r });
+    finish(agents, "Other");
+    inbox.sync();
+    const all = inbox.notifications();
+    const rows = inboxRows(all);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.key === `routine:${routine.id}`)!.items).toHaveLength(2);
+    expect(unreadCount(all)).toBe(2);
+    expect(inboxRows(all, { categories: ["routines"] }).map((r) => r.category)).toEqual(["routines"]);
+    const row = rows.find((r) => r.key.startsWith("routine:"))!;
+    expect(inbox.seen(row.ids)).toHaveLength(2);
+    expect(unreadCount(inbox.notifications())).toBe(1);
+    expect(inboxRows(inbox.notifications(), { status: "unread" })).toHaveLength(1);
+  });
+
+  it("erledigt nimmt die Zeile heraus, Undo stellt den Stand davor her", () => {
+    const { agents, inbox } = setup();
+    finish(agents, "One");
+    inbox.sync();
+    const id = inbox.notifications()[0]!.id;
+    expect(inbox.done([id])).toEqual([id]);
+    expect(inboxRows(inbox.notifications())).toEqual([]);
+    expect(inbox.done([id])).toEqual([]);
+    expect(inbox.sync().created, "ein erledigter Anlass kommt nicht wieder").toEqual([]);
+    expect(inbox.undo([id])).toEqual([id]);
+    expect(inbox.notifications()[0]!.data).toMatchObject({ state: "unseen" });
+    expect(inbox.notifications()[0]!.data.doneAt).toBeUndefined();
+  });
+
+  it("Clear räumt alles Offene, wahlweise nur Ungelesenes oder eine Gruppe; nach 30 Tagen verschwindet Erledigtes", () => {
+    const { agents, inbox, clock } = setup();
+    finish(agents, "A");
+    finish(agents, "B", "failed");
+    inbox.sync();
+    const [first] = inbox.notifications();
+    inbox.seen([first!.id]);
+    expect(inbox.clear({ unreadOnly: true })).toHaveLength(1);
+    expect(inbox.clear({ categories: ["calendar"] })).toEqual([]);
+    expect(inbox.clear()).toEqual([first!.id]);
+    expect(inbox.snapshot().notifications).toHaveLength(2);
+    clock.advance(31 * 86_400_000);
+    inbox.sync();
+    expect(inbox.notifications()).toEqual([]);
+  });
+
+  it("unbekannte Felder bleiben beim Ändern erhalten (ADR 0002)", () => {
+    const { store, agents, inbox } = setup();
+    finish(agents, "Keep");
+    inbox.sync();
+    const id = inbox.notifications()[0]!.id;
+    store.transact("fremd", (tx) => tx.update(id, (b) => { (b.props as Record<string, Record<string, unknown>>).notification!.future = { x: 1 }; }), { undoable: false });
+    inbox.seen([id]);
+    inbox.done([id]);
+    expect((store.blocks.get(id)!.props as Record<string, Record<string, unknown>>).notification!.future).toEqual({ x: 1 });
+    expect(store.blocks.get(id)!.type).toBe(NOTIFICATION_TYPE);
+  });
+});
+
+describe("fällige Zeilen und Termine (rein)", () => {
+  const due = (rowID: string, dueMs: number, allDay = true): DueItem => ({ rowID, title: "Row " + rowID, databaseID: "db", databaseTitle: "Tasks", dueMs, allDay });
+  const day = (offset: number) => { const d = new Date(T0); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset).getTime(); };
+
+  it("heute fällig und überfällig melden sich, Künftiges und sehr Altes nicht", () => {
+    const out = dueNotifications([due("a", day(0)), due("b", day(-2)), due("c", day(1)), due("d", day(-30)), due("e", T0 + 3_600_000, false), due("f", T0 - 60_000, false)], T0);
+    expect(out.map((d) => [d.data.target!.id, d.data.title])).toEqual([["a", "Due today"], ["b", "Overdue"], ["f", "Due today"]]);
+    expect(dueNotifications([due("a", day(0))], T0)[0]!.id, "derselbe Tag, dieselbe ID").toBe(out[0]!.id);
+    expect(dueNotifications([due("a", day(1))], T0 + 86_400_000)[0]!.id, "verschoben: ein neuer Anlass").not.toBe(out[0]!.id);
+  });
+
+  it("ein Termin meldet sich eine Viertelstunde vorher und räumt sich nach dem Ende", () => {
+    const { inbox, clock } = setup();
+    const ev = (id: string, startMs: number, mins = 30): CalendarEvent => ({ id, title: "Standup " + id, startMs, endMs: startMs + mins * 60_000, allDay: false });
+    const events = [ev("soon", T0 + 10 * 60_000), ev("later", T0 + 2 * 3_600_000), ev("over", T0 - 3_600_000), { ...ev("allday", T0), allDay: true }];
+    expect(eventNotifications(events, T0).map((d) => [d.data.subject, d.data.title])).toEqual([["Standup soon", "Starts at " + new Date(T0 + 10 * 60_000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })]]);
+    inbox.sync({ events });
+    expect(inboxRows(inbox.notifications()).map((r) => r.head.kind)).toEqual(["event"]);
+    clock.advance(50 * 60_000);
+    inbox.sync();
+    expect(inboxRows(inbox.notifications())).toEqual([]);
+  });
+
+  it("Datums-Gruppen und kurze Zeit", () => {
+    expect(dateBucket(T0 - 60_000, T0)).toBe("Last hour");
+    expect(dateBucket(T0 - 3 * 3_600_000, T0)).toBe("Earlier today");
+    expect(dateBucket(T0 - 26 * 3_600_000, T0)).toBe("Yesterday");
+    expect(dateBucket(T0 - 4 * 86_400_000, T0)).toBe("Last 7 days");
+    expect(dateBucket(T0 - 40 * 86_400_000, T0)).toBe("Older");
+    expect(shortAge(T0 - 20_000, T0)).toBe("now");
+    expect(shortAge(T0 - 12 * 60_000, T0)).toBe("12 min");
+    expect(shortAge(T0 - 3 * 3_600_000, T0)).toBe("3 h");
+    expect(shortAge(T0 - 26 * 3_600_000, T0)).toBe("Yesterday");
+  });
+});
+
+describe("Pings von Agenten (Werkzeug notify_user)", () => {
+  it("legt eine Benachrichtigung an; derselbe Text binnen zehn Minuten zählt einmal; höchstens 60 je Stunde", () => {
+    const { store, inbox } = setup();
+    const tools = new WorkspaceTools(store, { groups: ["team"] });
+    const call = (name: string, args: Record<string, unknown>) => tools.callSync(name, args as never);
+    expect(call("notify_user", { body: "The report is ready." })).toMatchObject({ isError: false, text: "The user has been notified." });
+    call("notify_user", { body: "The report is ready." });
+    expect(inbox.notifications().map((n) => [n.data.kind, n.data.body])).toEqual([["ping", "The report is ready."]]);
+    expect(call("notify_user", { body: "x", page_id: "nope" })).toMatchObject({ isError: true });
+    for (let i = 0; i < 59; i++) inbox.ping({ body: "n" + i });
+    expect(() => inbox.ping({ body: "one too many" })).toThrow("Too many notifications");
+  });
+});
+
+describe("Vorschläge („For you“)", () => {
+  const ideas = [{ id: "morning", name: "Morning briefing", when: "daily 07:00", prompt: "Prepare my briefing", description: "Every day at 07:00." }];
+
+  it("Regeln: wartende Freigabe, gescheiterter Lauf, Routinen-Idee; nach Wichtigkeit", () => {
+    const { agents, inbox, clock } = setup();
+    const waiting = agents.assign({ agentID: MAIN_AGENT_ID }, "Clean up the wiki");
+    agents.updateRun(waiting.id, { status: "needsYou", approval: { callID: "c1", name: "trash_page", arguments: {} } });
+    finish(agents, "Research competitors", "failed", "Timeout");
+    inbox.sync({ routineIdeas: ideas });
+    const today = suggestionList(inbox.suggestions(), "today", clock.now);
+    expect(today.map((s) => [s.data.kind, s.data.title])).toEqual([
+      ["entity", "Main agent is waiting for your approval"],
+      ["prompt", "Try again: Research competitors"],
+      ["routine", "Morning briefing"],
+    ]);
+    expect(suggestionCounts(inbox.suggestions(), clock.now)).toEqual({ today: 3, toDo: 1, suggestions: 2, done: 0 });
+    expect(suggestionSections(today).map((s) => [s.topic?.name, s.rows.length])).toEqual([[undefined, 2], ["Routines", 1]]);
+    // Freigabe erteilt: der Vorschlag fällt weg, ohne in „Done“ zu stehen
+    agents.updateRun(waiting.id, { status: "running", approval: null });
+    inbox.sync({ routineIdeas: ideas });
+    expect(suggestionList(inbox.suggestions(), "toDo", clock.now)).toEqual([]);
+    expect(suggestionList(inbox.suggestions(), "done", clock.now)).toEqual([]);
+  });
+
+  it("Run startet einen Lauf; sein Ende setzt den Vorschlag auf erledigt mit Bericht", () => {
+    const { agents, inbox, clock } = setup();
+    finish(agents, "Research competitors", "failed");
+    inbox.sync();
+    const s = suggestionList(inbox.suggestions(), "suggestions", clock.now)[0]!;
+    const running = inbox.runSuggestion(s.id);
+    expect(running.data).toMatchObject({ status: "running" });
+    const run = agents.run(running.data.runID!)!;
+    expect(run.data).toMatchObject({ status: "queued", instructions: "Research competitors" });
+    agents.updateRun(run.id, { status: "done", result: "Three competitors on one page." });
+    inbox.sync();
+    expect(inbox.suggestions().find((x) => x.id === s.id)!.data).toMatchObject({ status: "done", report: "Three competitors on one page." });
+    expect(suggestionList(inbox.suggestions(), "done", clock.now).map((x) => x.id)).toContain(s.id);
+  });
+
+  it("Stop bricht den Lauf ab; verworfen kommt nicht wieder; Undo nur fünf Minuten", () => {
+    const { agents, inbox, clock } = setup();
+    finish(agents, "Research competitors", "failed");
+    inbox.sync();
+    const id = inbox.suggestions()[0]!.id;
+    const runID = inbox.runSuggestion(id).data.runID!;
+    expect(inbox.stopSuggestion(id).data.status).toBe("open");
+    expect(agents.run(runID)!.data.status).toBe("cancelled");
+    expect(inbox.settleSuggestion(id, "dismissed").data).toMatchObject({ status: "dismissed", prev: "open" });
+    inbox.sync();
+    expect(inbox.suggestions().filter((s) => s.data.status === "open")).toEqual([]);
+    expect(suggestionList(inbox.suggestions(), "today", clock.now, { held: new Set([id]) }).map((s) => s.held)).toEqual([true]);
+    expect(inbox.undoSuggestion(id).data.status).toBe("open");
+    inbox.settleSuggestion(id, "done");
+    clock.advance(6 * 60_000);
+    expect(() => inbox.undoSuggestion(id)).toThrow("no longer be undone");
+  });
+
+  it("Turn on legt die Routine als Zeitplan an, Undo nimmt sie zurück", () => {
+    const { agents, inbox } = setup();
+    inbox.sync({ routineIdeas: ideas });
+    const id = inbox.suggestions()[0]!.id;
+    const on = inbox.turnOn(id);
+    expect(on.data).toMatchObject({ status: "done", report: "Routine turned on · daily 07:00" });
+    expect(agents.schedules().map((s) => [s.name, s.data.when, s.data.enabled])).toEqual([["Morning briefing", "daily 07:00", true]]);
+    inbox.undoSuggestion(id);
+    expect(agents.schedules()).toEqual([]);
+    expect(inbox.suggestions()[0]!.data.status).toBe("open");
+    // Routine von Hand angelegt: die Idee fällt weg
+    agents.createSchedule("Morning briefing", "daily 08:00", "x");
+    inbox.sync({ routineIdeas: ideas });
+    expect(inbox.suggestions()[0]!.data.status).toBe("resolved");
+  });
+
+  it("Agenten legen Vorschläge mit add_suggestion ab; doppelte Titel und Unvollständiges werden abgewiesen", () => {
+    const { store, inbox } = setup();
+    const tools = new WorkspaceTools(store, { groups: ["team"] });
+    const call = (name: string, args: Record<string, unknown> = {}) => tools.callSync(name, args as never);
+    expect(call("list_suggestions").text).toBe("No open suggestions.");
+    expect(call("add_suggestion", { kind: "prompt", title: "Summarise last week's meeting notes", prompt: "Summarise them on one page.", sends: "Creates one page.", importance: 70, topic: "Meetings" }).isError).toBe(false);
+    call("add_suggestion", { kind: "prompt", title: "Summarise last week's meeting notes", prompt: "again" });
+    expect(call("add_suggestion", { kind: "prompt", title: "No prompt" })).toMatchObject({ isError: true });
+    expect(call("add_suggestion", { kind: "routine", title: "Inbox zero", prompt: "x" })).toMatchObject({ isError: true });
+    const all = inbox.suggestions();
+    expect(all).toHaveLength(1);
+    expect(all[0]!.data).toMatchObject({ kind: "prompt", source: "agent", status: "open", importance: 70, topic: { key: "area:meetings", name: "Meetings" }, sends: "Creates one page." });
+    expect(store.blocks.get(all[0]!.id)!.type).toBe(SUGGESTION_TYPE);
+    expect(call("list_suggestions").text).toContain("Summarise last week's meeting notes (prompt, importance 70");
+  });
+
+  it("Refresh legt einen stillen Lauf an, höchstens einmal je Stunde", () => {
+    const { agents, inbox, clock } = setup();
+    const run = inbox.requestRefresh();
+    expect(run.data).toMatchObject({ kind: "subagent", status: "queued", purpose: "suggestions" });
+    expect(() => inbox.requestRefresh()).toThrow("once an hour");
+    agents.updateRun(run.id, { status: "done" });
+    expect(inbox.sync().created, "meldet sich nicht selbst").toEqual([]);
+    clock.advance(61 * 60_000);
+    expect(inbox.refreshWaitMs()).toBe(0);
+    expect(toMs(inbox.prefs().refreshedAt!)).toBeLessThan(clock.now);
+  });
+
+  it("Regeln rein: heute fällig, überfällig und ein Termin heute", () => {
+    const d = new Date(T0);
+    const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const out = ruleSuggestions({
+      due: [{ rowID: "r1", title: "Send invoice", databaseID: "db", databaseTitle: "Tasks", dueMs: today - 3 * 86_400_000, allDay: true }, { rowID: "r2", title: "Call Sam", databaseID: "db", databaseTitle: "Tasks", dueMs: today, allDay: true }],
+      runs: [], tasks: [], schedules: [], agentName: () => "Main agent",
+      events: [{ id: "e1", title: "Board meeting", startMs: T0 + 2 * 3_600_000, endMs: T0 + 3 * 3_600_000, allDay: false }],
+    }, T0);
+    expect(out.map((s) => [s.data.kind, s.data.title, s.data.importance])).toEqual([
+      ["entity", "Overdue for 3 days: Send invoice", 73],
+      ["entity", "Due today: Call Sam", 60],
+      ["prompt", "Prepare for Board meeting", 50],
+    ]);
+  });
+});

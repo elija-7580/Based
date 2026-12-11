@@ -55,7 +55,7 @@ export function TeamScreen({ client, state, onNavigate }: { client: StoreClient;
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">
-            <h1 className="t-heading">Team</h1>
+            <h1 className="t-heading">Agents</h1>
             <p className="t-meta" data-head-count="" data-testid="team-count">{teamCount(snap)}</p>
           </div>
           {tab === "agents" ? <BasedButton label="New agent" variant="primary" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "agent" })} disabled={!snap} /> : null}

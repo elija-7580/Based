@@ -62,7 +62,7 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("treeitem", { name: "Alpha child" })).toHaveCount(0);
 
-  // ↑ läuft durch alle Zeilen (auch die, die Tab überspringt) bis zu Search; ↓ wieder zurück
+  // ↑ läuft durch alle Zeilen (auch die, die Tab überspringt) bis zum Kopf der Leiste
   const seen: string[] = [];
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press("ArrowUp");
@@ -71,12 +71,27 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
     seen.push(now);
   }
   expect(seen).toContain("Private");
-  expect(seen.some((x) => x.startsWith("Search"))).toBe(true);
-  expect(seen.some((x) => x.startsWith("Home"))).toBe(true);
 
-  // unten: Fußzeile mit ←/→, von dort ↑ auf die letzte Seite
-  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
-  expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-footer"))).toBe(true);
+  // ← führt in die Icon-Leiste (Aufbau wie Macro, 11.12.2026); dort ↑/↓ durch alle Bereiche bis Settings
+  await page.keyboard.press("ArrowLeft");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".rail"))).toBe(true);
+  const rail: string[] = [await focused(page)];
+  for (let i = 0; i < 14; i++) { await page.keyboard.press("ArrowUp"); }
+  rail.push(await focused(page));
+  for (let i = 0; i < 14; i++) {
+    await page.keyboard.press("ArrowDown");
+    rail.push(await focused(page));
+  }
+  expect(rail).toContain("Create");
+  expect(rail).toContain("Search");
+  expect(rail).toContain("Home");
+  expect(rail.at(-1)).toBe("Settings");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".rail-tools"))).toBe(true);
+
+  // → zurück in die Leiste des Bereichs; vom Sync-Status ↑ auf die letzte Seite
+  await page.keyboard.press("ArrowRight");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-view"))).toBe(true);
+  await page.getByTestId("sync-status").focus();
   await page.keyboard.press("ArrowUp");
   expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("treeitem");
 

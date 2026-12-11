@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Benachrichtigungen (Elija 11.12.2026: Aufbau wie Macro – ein eigener Eingang für alles, was ihn betrifft). Eine
+// Benachrichtigung ist ein Record `notification` im Workspace (synct wie jeder Record; ADR 0002: unbekannte Felder
+// und Arten bleiben). Hier steht das Format und alles Reine: woraus Benachrichtigungen entstehen (Läufe, Aufträge,
+// fällige Zeilen, Termine), wie sie zu Zeilen je Entität werden, Filter und Datums-Gruppen. Geschrieben wird in
+// ./store.ts. Zeiten im Record in Swift-Sekunden wie überall im Store; die reinen Funktionen rechnen in ms.
+import { derivedID } from "@based/core";
+import type { CalendarEvent } from "../calendar/ics.js";
+import { dayStart } from "../home/brief.js";
+import type { DueItem } from "../home/due.js";
+import { fromMs, toMs, type Rec, type RunData } from "../agents/records.js";
+import { needsUser, type TaskData } from "../agents/task.js";
+
+export const NOTIFICATION_TYPE = "notification";
+
+/**
+ * Offene Aufzählung (neue Arten kommen dazu, ältere Apps zeigen sie als „Update“):
+ * runFinished/runFailed – ein Agent hat eine Aufgabe beendet; needsYou – ein Lauf wartet auf eine Freigabe;
+ * taskQuestion – der Hauptagent fragt nach oder schlägt einen Plan vor; routineFinished/routineFailed – Lauf einer
+ * Routine; due – eine Zeile ist heute fällig oder überfällig; event – ein Termin beginnt gleich; ping – ein Agent
+ * meldet sich von selbst (Werkzeug `notify_user`).
+ */
+export type NotificationKind = "runFinished" | "runFailed" | "needsYou" | "taskQuestion" | "routineFinished" | "routineFailed" | "due" | "event" | "ping";
+/** unseen → seen → done; „done“ räumt die Benachrichtigung aus dem Eingang (Undo stellt den Stand davor her). */
+export type NotificationState = "unseen" | "seen" | "done";
+
+export interface NotificationTarget {
+  /** Offene Aufzählung: run, task, row, page, event, routine. */
+  type: string;
+  id: string;
+  /** Bei `row`: die Datenbank der Zeile. */
+  databaseID?: string;
+}
+
+export interface NotificationData {
+  v: 1;
+  kind: NotificationKind | (string & {});
+  state: NotificationState;
+  /** Wann es passiert ist (Swift-Sekunden). */
+  at: number;
+  /** Gruppe: Benachrichtigungen mit demselben Schlüssel stehen in einer Zeile (die Entität, um die es geht). */
+  key: string;
+  /** Wer und was, eine Zeile: „Researcher finished“. */
+  title: string;
+  /** Worum es geht: Name der Aufgabe, der Zeile, des Termins. */
+  subject?: string;
+  /** Was gesagt wurde (Ergebnis, Frage), gekürzt. */
+  body?: string;
+  actor?: { kind: "agent" | "system"; id?: string; name: string };
+  target?: NotificationTarget;
+  /** Ab wann sie von selbst erledigt ist (Termin vorbei), Swift-Sekunden. */
+  until?: number;
+  doneAt?: number;
+  /** Stand vor „done“, für Undo. */
+  prev?: "unseen" | "seen";
+  /** Von selbst erledigt, weil der Anlass weg ist (Zeile abgehakt, Freigabe erteilt). */
+  resolved?: boolean;
+  [key: string]: unknown;
+}
+
+/** Was der Eingang anlegen soll (ID und Inhalt stehen fest; derselbe Anlass ergibt auf jedem Gerät dieselbe ID). */
+export interface NotificationDraft {
+  id: string;
+  data: NotificationData;
+}
+
+export const NOTIFICATION_BODY_MAX = 280;
+/** Läufe, die älter sind, melden sich nicht mehr (erster Start mit langem Verlauf). */
+export const RUN_NOTIFY_WINDOW_MS = 48 * 3_600_000;
+/** Überfälliges meldet sich so viele Tage lang. */
+export const DUE_NOTIFY_DAYS = 7;
+export const DUE_NOTIFY_MAX = 20;
+/** Ein Termin meldet sich so lange vorher. */
+export const EVENT_LEAD_MS = 15 * 60_000;
+/** Erledigte Benachrichtigungen bleiben so lange im Workspace. */
+export const NOTIFICATION_RETENTION_MS = 30 * 86_400_000;
+
+const clip = (s: string | undefined, max = NOTIFICATION_BODY_MAX): string | undefined => {
+  const t = (s ?? "").replace(/\s+/g, " ").trim();
+  return t ? (t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t) : undefined;
+};
+
+const draft = (parts: string[], d: Omit<NotificationData, "v" | "state">): NotificationDraft => {
+  const data: NotificationData = { v: 1, state: "unseen", ...d } as NotificationData;
+  for (const k of Object.keys(data)) if (data[k] === undefined) delete data[k];
+  return { id: derivedID("notification", ...parts), data };
+};
+
+/** Arten, die von selbst erledigt sind, sobald ihr Anlass nicht mehr besteht. */
+export const STANDING_KINDS: ReadonlySet<string> = new Set(["needsYou", "taskQuestion", "due"]);
+
+export interface RunSource {
+  runs: readonly Rec<RunData>[];
+  agentName: (id: string) => string;
+  routineName?: (scheduleID: string) => string | undefined;
+}
+
+/**
+ * Benachrichtigungen aus Läufen: beendet, fehlgeschlagen, wartet auf Freigabe. Nicht gemeldet werden Chats (der
+ * Mensch sitzt davor), Weitergaben innerhalb eines Squads (nur die Leitung meldet sich), abgebrochene Läufe, Läufe im
+ * eigenen Auftrag von Based (`purpose`, z. B. Vorschläge) und alles, was länger als zwei Tage her ist.
+ */
+export function runNotifications(src: RunSource, nowMs: number): NotificationDraft[] {
+  const out: NotificationDraft[] = [];
+  for (const r of src.runs) {
+    const d = r.data;
+    if (d.kind === "chat" || d.parentID || typeof d.purpose === "string") continue;
+    const who = src.agentName(d.agentID);
+    const actor = { kind: "agent" as const, id: d.agentID, name: who };
+    const target: NotificationTarget = d.taskID ? { type: "task", id: d.taskID } : { type: "run", id: r.id };
+    const subject = clip(d.title || r.name, 120);
+    if (d.status === "needsYou") {
+      const call = d.approval?.callID ?? "";
+      out.push(draft(["needsYou", r.id, call], { kind: "needsYou", at: r.updatedAt, key: `${target.type}:${target.id}`, title: d.kind === "request" ? "A tool asks for your approval" : `${who} needs your approval`, subject, body: clip(d.approval?.name ? `Wants to use ${d.approval.name}` : undefined), actor, target }));
+      continue;
+    }
+    if (d.status !== "done" && d.status !== "failed") continue;
+    if (d.kind === "request") continue;
+    const at = d.endedAt ?? r.updatedAt;
+    if (toMs(at) < nowMs - RUN_NOTIFY_WINDOW_MS) continue;
+    const failed = d.status === "failed";
+    if (d.kind === "schedule") {
+      const routine = (d.scheduleID ? src.routineName?.(d.scheduleID) : undefined) ?? subject ?? "Routine";
+      out.push(draft([failed ? "routineFailed" : "routineFinished", r.id], { kind: failed ? "routineFailed" : "routineFinished", at, key: d.scheduleID ? `routine:${d.scheduleID}` : `run:${r.id}`, title: failed ? `${routine} failed` : `${routine} finished`, subject: routine === subject ? undefined : subject, body: clip(d.result), actor, target: { type: "run", id: r.id } }));
+      continue;
+    }
+    out.push(draft([failed ? "runFailed" : "runFinished", r.id], { kind: failed ? "runFailed" : "runFinished", at, key: `${target.type}:${target.id}`, title: failed ? `${who} could not finish` : `${who} finished`, subject, body: clip(d.result), actor, target }));
+  }
+  return out;
+}
+
+export interface TaskSource {
+  id: string;
+  title: string;
+  data: TaskData;
+}
+
+/** Der Hauptagent wartet auf den Menschen: Rückfrage oder Vorschlag. Je Frage eine Benachrichtigung (Stand `updatedAt`). */
+export function taskNotifications(tasks: readonly TaskSource[]): NotificationDraft[] {
+  const out: NotificationDraft[] = [];
+  for (const t of tasks) {
+    if (!needsUser(t.data.state)) continue;
+    const question = t.data.state === "question";
+    out.push(draft(["taskQuestion", t.id, t.data.state, String(t.data.updatedAt)], {
+      kind: "taskQuestion", at: t.data.updatedAt, key: `task:${t.id}`,
+      title: question ? "Main agent needs your answer" : "Main agent proposes a plan",
+      subject: clip(t.title, 120), body: clip(question ? t.data.question?.text : t.data.proposal?.join(" · ")),
+      actor: { kind: "agent", name: "Main agent" }, target: { type: "task", id: t.id },
+    }));
+  }
+  return out;
+}
+
+const dayKey = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** Fenster für die Abfrage der fälligen Zeilen: sieben Tage zurück bis Ende heute. */
+export const dueNotifyWindow = (nowMs: number) => ({ fromMs: dayStart(nowMs, -DUE_NOTIFY_DAYS), toMs: dayStart(nowMs, 1) - 1 });
+
+/**
+ * Fällige Zeilen: eine Benachrichtigung je Zeile und Fälligkeitstag, sobald der Tag begonnen hat (mit Uhrzeit: ab
+ * dieser). Wird das Datum verschoben, ist es ein neuer Anlass; wird die Zeile erledigt, räumt der Eingang auf.
+ */
+export function dueNotifications(items: readonly DueItem[], nowMs: number): NotificationDraft[] {
+  const today = dayStart(nowMs);
+  const out: NotificationDraft[] = [];
+  for (const it of items) {
+    if (it.dueMs > nowMs && !(it.allDay && it.dueMs <= today)) continue;
+    if (it.dueMs < dayStart(nowMs, -DUE_NOTIFY_DAYS)) continue;
+    const overdue = it.dueMs < today;
+    out.push(draft(["due", it.rowID, dayKey(it.dueMs)], {
+      kind: "due", at: fromMs(Math.max(it.dueMs, overdue ? it.dueMs : today)), key: `row:${it.rowID}`,
+      title: overdue ? "Overdue" : "Due today", subject: clip(it.title, 120), body: clip(it.databaseTitle),
+      actor: { kind: "system", name: "Based" }, target: { type: "row", id: it.rowID, databaseID: it.databaseID },
+    }));
+    if (out.length >= DUE_NOTIFY_MAX) break;
+  }
+  return out;
+}
+
+const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** Termine, die in der nächsten Viertelstunde beginnen oder gerade laufen (ganztägige nicht). */
+export function eventNotifications(events: readonly CalendarEvent[], nowMs: number): NotificationDraft[] {
+  const out: NotificationDraft[] = [];
+  for (const e of events) {
+    if (e.allDay || e.startMs - nowMs > EVENT_LEAD_MS || e.endMs <= nowMs || (e.endMs === e.startMs && e.startMs < nowMs - EVENT_LEAD_MS)) continue;
+    const mins = Math.round((e.startMs - nowMs) / 60_000);
+    out.push(draft(["event", e.id, String(e.startMs)], {
+      kind: "event", at: fromMs(Math.min(nowMs, e.startMs)), key: `event:${e.id}`,
+      title: mins > 0 ? `Starts at ${clock(e.startMs)}` : `Started at ${clock(e.startMs)}`,
+      subject: clip(e.title || "Event", 120), body: clip([e.endMs > e.startMs ? `${clock(e.startMs)} – ${clock(e.endMs)}` : undefined, e.location, e.calendar].filter(Boolean).join(" · ")),
+      actor: { kind: "system", name: "Calendar" }, target: { type: "event", id: e.id }, until: fromMs(Math.max(e.endMs, e.startMs + EVENT_LEAD_MS)),
+    }));
+  }
+  return out;
+}
+
+// MARK: Anzeige (Zeilen, Filter, Gruppen)
+
+/** Filter im Eingang, in dieser Reihenfolge. Jede Art gehört zu genau einer Gruppe; unbekannte zu „agents“. */
+export type InboxCategory = "agents" | "approvals" | "routines" | "tasks" | "calendar";
+export const INBOX_CATEGORIES: readonly { id: InboxCategory; label: string }[] = [
+  { id: "approvals", label: "Needs you" },
+  { id: "agents", label: "Agents" },
+  { id: "routines", label: "Routines" },
+  { id: "tasks", label: "Due tasks" },
+  { id: "calendar", label: "Calendar" },
+];
+
+export function inboxCategory(kind: string): InboxCategory {
+  switch (kind) {
+    case "needsYou": case "taskQuestion": return "approvals";
+    case "routineFinished": case "routineFailed": return "routines";
+    case "due": return "tasks";
+    case "event": return "calendar";
+    default: return "agents";
+  }
+}
+
+/** Kurzes Wort zur Art, steht als Marke an der Zeile. */
+export function kindLabel(kind: string): string {
+  switch (kind) {
+    case "runFinished": return "Agent";
+    case "runFailed": return "Failed";
+    case "needsYou": return "Approval";
+    case "taskQuestion": return "Question";
+    case "routineFinished": return "Routine";
+    case "routineFailed": return "Failed";
+    case "due": return "Task";
+    case "event": return "Event";
+    case "ping": return "Ping";
+    default: return "Update";
+  }
+}
+
+export interface InboxFilter {
+  status?: "all" | "unread";
+  /** `"all"` schließt künftige Gruppen ein. */
+  categories?: "all" | readonly InboxCategory[];
+}
+
+export interface InboxEntry {
+  id: string;
+  kind: string;
+  category: InboxCategory;
+  unseen: boolean;
+  atMs: number;
+  title: string;
+  subject?: string;
+  body?: string;
+  actor?: NotificationData["actor"];
+  target?: NotificationTarget;
+}
+
+/** Eine Zeile des Eingangs: alle offenen Benachrichtigungen zu einer Entität, die neueste vorn. */
+export interface InboxRow {
+  /** Gruppenschlüssel (stabil, solange die Zeile besteht). */
+  key: string;
+  /** Die neueste Benachrichtigung bestimmt Text, Art und Ziel. */
+  head: InboxEntry;
+  /** Alle der Zeile, neueste zuerst (`items[0] === head`). */
+  items: InboxEntry[];
+  /** IDs aller Benachrichtigungen der Zeile (für gelesen/erledigt). */
+  ids: string[];
+  unseen: boolean;
+  atMs: number;
+  category: InboxCategory;
+}
+
+const toItem = (n: Rec<NotificationData>): InboxEntry => ({
+  id: n.id, kind: n.data.kind, category: inboxCategory(n.data.kind), unseen: n.data.state === "unseen", atMs: toMs(n.data.at), title: n.data.title,
+  ...(n.data.subject ? { subject: n.data.subject } : {}), ...(n.data.body ? { body: n.data.body } : {}), ...(n.data.actor ? { actor: n.data.actor } : {}), ...(n.data.target ? { target: n.data.target } : {}),
+});
+
+/** Offene Benachrichtigungen als Zeilen je Entität, neueste Zeile zuerst. Filter gelten für die ganze Zeile. */
+export function inboxRows(notifications: readonly Rec<NotificationData>[], filter: InboxFilter = {}): InboxRow[] {
+  const groups = new Map<string, InboxEntry[]>();
+  for (const n of notifications) {
+    if (n.data.state === "done") continue;
+    const key = n.data.key || n.id;
+    const list = groups.get(key);
+    if (list) list.push(toItem(n));
+    else groups.set(key, [toItem(n)]);
+  }
+  const cats = filter.categories ?? "all";
+  const rows: InboxRow[] = [];
+  for (const [key, items] of groups) {
+    items.sort((a, b) => b.atMs - a.atMs || (a.id < b.id ? -1 : 1));
+    const head = items[0]!;
+    const unseen = items.some((i) => i.unseen);
+    if (filter.status === "unread" && !unseen) continue;
+    if (cats !== "all" && !items.some((i) => cats.includes(i.category))) continue;
+    rows.push({ key, head, items, ids: items.map((i) => i.id), unseen, atMs: head.atMs, category: head.category });
+  }
+  return rows.sort((a, b) => b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
+}
+
+/** Ungelesene Zeilen (nicht einzelne Benachrichtigungen) – die Zahl am Leisten-Eintrag. */
+export const unreadCount = (notifications: readonly Rec<NotificationData>[]): number => inboxRows(notifications, { status: "unread" }).length;
+
+/** „99+“ ab hundert. */
+export const unreadLabel = (n: number): string => (n > 99 ? "99+" : String(n));
+
+/** Überschrift der Datums-Gruppe einer Zeile: Last hour, Earlier today, Yesterday, Last 7 days, Older. */
+export function dateBucket(ms: number, nowMs: number): string {
+  if (ms > nowMs - 3_600_000) return "Last hour";
+  const today = dayStart(nowMs);
+  if (ms >= today) return "Earlier today";
+  if (ms >= dayStart(nowMs, -1)) return "Yesterday";
+  if (ms >= dayStart(nowMs, -7)) return "Last 7 days";
+  return "Older";
+}
+
+/** „now“, „12 min“, „3 h“, „Yesterday“, „Mon“, „3 Dec“ – die Zeit am Ende der ersten Zeile. */
+export function shortAge(ms: number, nowMs: number): string {
+  const diff = nowMs - ms;
+  if (diff < 60_000) return "now";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} min`;
+  if (ms >= dayStart(nowMs)) return `${Math.floor(diff / 3_600_000)} h`;
+  if (ms >= dayStart(nowMs, -1)) return "Yesterday";
+  const d = new Date(ms);
+  if (ms >= dayStart(nowMs, -6)) return d.toLocaleDateString("en-GB", { weekday: "short" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** „Researcher finished · Draft the launch plan“ – Text für Screenreader und Desktop-Hinweis. */
+export const rowSummary = (row: InboxRow): string => [row.head.title, row.head.subject].filter(Boolean).join(" · ") + (row.items.length > 1 ? ` (${row.items.length})` : "");

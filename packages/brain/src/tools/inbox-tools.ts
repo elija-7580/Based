@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Eingang (Elija 11.12.2026: Benachrichtigungen und „For you“ wie bei Macro): Werkzeuge, mit denen sich ein Agent von
+// selbst meldet (`notify_user`) und Vorschläge für „For you“ ablegt (`add_suggestion`, `list_suggestions`). Beide
+// ändern keinen Inhalt des Menschen, deshalb ohne Rückfrage; Mengen sind im InboxStore begrenzt.
+import { AgentStore } from "../agents/store.js";
+import { InboxStore } from "../inbox/store.js";
+import { isWaiting } from "../inbox/suggestions.js";
+import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
+import type { ToolCtx } from "./context.js";
+
+export function inboxTools(ctx: ToolCtx): ToolDef[] {
+  const { store } = ctx;
+  const inbox = () => new InboxStore(store, new AgentStore(store));
+  const guard = <T>(f: () => T): T => {
+    try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(e instanceof Error ? e.message : String(e)); }
+  };
+  return [
+    {
+      group: "team", write: false,
+      spec: {
+        name: "notify_user",
+        description: "Send the user a notification in Based (it shows under Notifications and on Home). Use it when something needs their attention and they are not watching: a result is ready, you are blocked, something looks wrong. One or two sentences; not for progress chatter.",
+        inputSchema: obj({ body: { type: "string", minLength: 1, maxLength: 280, description: "What they should know, in one or two sentences" }, title: { type: "string", maxLength: 120, description: "Optional first line instead of “<agent> pinged you”" }, page_id: str("Page or row the notification is about; clicking it opens that page") }, ["body"]),
+      },
+      run: (a, run) => guard(() => {
+        const title = optStr(a, "title"), pageID = optStr(a, "page_id");
+        inbox().ping({ body: needStr(a, "body"), agent: run.actor.name, ...(title ? { title } : {}), ...(pageID ? { pageID } : {}) });
+        return "The user has been notified.";
+      }),
+    },
+    {
+      group: "team", write: false,
+      spec: {
+        name: "list_suggestions",
+        description: "The open suggestions on the user's “For you” list (title, kind, importance). Read it before add_suggestion so nothing is suggested twice.",
+        inputSchema: obj({}),
+      },
+      run: () => {
+        const open = inbox().suggestions().filter((s) => isWaiting(s.data));
+        if (!open.length) return "No open suggestions.";
+        return open.map((s) => `- ${s.data.title} (${s.data.kind}, importance ${s.data.importance}, id: ${s.id})`).join("\n");
+      },
+    },
+    {
+      group: "team", write: false,
+      spec: {
+        name: "add_suggestion",
+        description: "Put a suggestion on the user's “For you” list. kind “entity”: something they do themselves (pass page_id of the page or row it is about). kind “prompt”: something an agent can do for them; they start it with one click (pass prompt with the full instructions and sends with one sentence on what it will create or change). kind “routine”: a repeating job they can turn on (pass when, e.g. “weekdays 08:00”, and prompt).",
+        inputSchema: obj({
+          kind: { type: "string", enum: ["entity", "prompt", "routine"] },
+          title: { type: "string", minLength: 1, maxLength: 80, description: "What to do, 6 to 12 words" },
+          summary: { type: "string", maxLength: 400, description: "Why, in under 40 words; only what you actually read" },
+          importance: { type: "integer", minimum: 0, maximum: 100, description: "0–100 (default 50); higher sorts first" },
+          action: { type: "string", enum: ["reply", "review", "follow_up"], description: "For kind entity (default review)" },
+          page_id: str("For kind entity: the page or row it is about"),
+          topic: { type: "string", maxLength: 40, description: "Optional area to group by, e.g. “Launch”" },
+          prompt: { type: "string", maxLength: 8000, description: "For prompt and routine: the full instructions for the agent" },
+          sends: { type: "string", maxLength: 200, description: "For prompt: one sentence on what the run creates or changes" },
+          when: str("For routine: “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2h”, “monthly 1 08:00”"),
+        }, ["kind", "title"]),
+      },
+      run: (a) => guard(() => {
+        const kind = needStr(a, "kind") as "entity" | "prompt" | "routine";
+        const pageID = optStr(a, "page_id");
+        const opt = (k: string, as = k) => { const v = optStr(a, k); return v ? { [as]: v } : {}; };
+        const s = inbox().addSuggestion({
+          kind, title: needStr(a, "title"), ...(typeof a.importance === "number" ? { importance: a.importance } : {}),
+          ...opt("summary"), ...opt("action"), ...opt("topic"), ...opt("prompt"), ...opt("sends"), ...opt("when"),
+          ...(pageID ? { about: [{ type: store.blocks.get(pageID)?.parent.startsWith("d:") ? "row" : "page", id: pageID }] } : {}),
+        });
+        return `Added to For you: “${s.data.title}” (id: ${s.id}).`;
+      }),
+    },
+  ];
+}
