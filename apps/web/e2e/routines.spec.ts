@@ -59,7 +59,7 @@ async function dialogFits(page: Page) {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
-    const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)$/ });
+    const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)\b/ });
     await save.scrollIntoViewIfNeeded();
     await expect(save).toBeInViewport();
     const inside = await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
