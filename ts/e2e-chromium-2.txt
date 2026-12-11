@@ -1,15 +1,15 @@
-failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
-  -  264 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
-  ✓  260 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (8.6s)
-  ✓  266 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (1.3s)
-  ✓  267 [chromium] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (1.4s)
-  ✓  265 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (4.4s)
-  ✓  269 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.2s)
-  ✓  270 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (1.9s)
-  ✓  268 [chromium] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (4.9s)
-  ✓  271 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.6s)
-  ✓  273 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.3s)
-  ✓  272 [chromium] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (3.2s)
+failure cbb2569fc39cfaa7c2cbf45232fb6f3a1041c64f
+  ✓  262 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (2.7s)
+  ✓  264 [chromium] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (1.6s)
+  ✓  265 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (3.7s)
+  -  267 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  266 [chromium] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (5.1s)
+  ✓  268 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (4.0s)
+  ✓  269 [chromium] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (3.5s)
+  ✓  270 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.6s)
+  ✓  271 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.4s)
+  ✓  272 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.6s)
+  ✓  273 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.2s)
 
 
   1) [chromium] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
@@ -55,7 +55,7 @@ failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
   1 failed
     [chromium] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
   5 skipped
-  266 passed (8.5m)
+  266 passed (9.0m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf

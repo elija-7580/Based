@@ -1,4 +1,6 @@
-failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
+failure cbb2569fc39cfaa7c2cbf45232fb6f3a1041c64f
+    Expected pattern: /Link copied|link/i
+    Received string:  "EnterinviteEscclose"
     Timeout: 5000ms
 
     Call log:
@@ -50,12 +52,10 @@ failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
 
     Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium-retry1/error-context.md
 
-  3 failed
-    [chromium] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) 
-    [chromium] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) 
+  1 failed
     [chromium] › e2e/sharing.spec.ts:77:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 
   11 skipped
-  254 passed (5.9m)
+  256 passed (5.4m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=3/3 --grep-invert @perf

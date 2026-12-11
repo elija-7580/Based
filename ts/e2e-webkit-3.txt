@@ -1,61 +1,61 @@
-failure fcb87caa273f0b66b6da1de8ffa622b3204d4700
+success cbb2569fc39cfaa7c2cbf45232fb6f3a1041c64f
+  ✓  212 [webkit] › e2e/tasks-area.spec.ts:142:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (4.5s)
+  ✓  213 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.1s)
+  -  215 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
+  -  216 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
+  ✓  214 [webkit] › e2e/tasks-area.spec.ts:185:3 › Tasks: eigene Leiste mit Ansichten und Projekten (light) (5.4s)
+  ✓  218 [webkit] › e2e/tasks-area.spec.ts:185:3 › Tasks: eigene Leiste mit Ansichten und Projekten (dark) (3.2s)
+  ✓  217 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (15.8s)
+  ✓  219 [webkit] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (9.4s)
+  ✓  221 [webkit] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (5.4s)
+  ✓  220 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (8.7s)
+  ✓  222 [webkit] › e2e/tasks-area.spec.ts:292:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (7.0s)
+  ✓  224 [webkit] › e2e/tasks-area.spec.ts:292:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.2s)
+  ✓  223 [webkit] › e2e/team.spec.ts:163:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (15.4s)
+  ✓  225 [webkit] › e2e/tasks-area.spec.ts:336:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (9.1s)
+  ✓  227 [webkit] › e2e/tasks-area.spec.ts:336:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (5.0s)
+  ✓  226 [webkit] › e2e/team.spec.ts:163:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (9.4s)
+  ✓  228 [webkit] › e2e/tasks-area.spec.ts:380:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (7.5s)
+  ✓  230 [webkit] › e2e/tasks-area.spec.ts:405:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (2.3s)
+  ✓  229 [webkit] › e2e/team.spec.ts:266:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.7s)
+  ✓  231 [webkit] › e2e/tasks-area.spec.ts:432:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (3.4s)
+  ✓  233 [webkit] › e2e/tasks-area.spec.ts:452:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.9s)
+  ✓  232 [webkit] › e2e/team.spec.ts:266:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.4s)
+  ✓  235 [webkit] › e2e/team.spec.ts:301:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (3.1s)
+  ✓  236 [webkit] › e2e/team.spec.ts:315:1 › Team: Agent mit festen Skills und Verbindungen (2.8s)
+  ✓  234 [webkit] › e2e/tasks-area.spec.ts:477:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (6.7s)
+  ✓  237 [webkit] › e2e/team.spec.ts:328:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.4s)
+  ✓  238 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (4.7s)
+  ✓  239 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (6.2s)
+  ✓  240 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (3.5s)
+  ✓  241 [webkit] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (3.8s)
+  ✓  242 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (3.9s)
+  ✓  244 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme dark bei System light (2.0s)
+  ✓  245 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme light bei System dark (2.0s)
+  ✓  246 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (3.3s)
+  ✓  243 [webkit] › e2e/welcome.spec.ts:35:1 › Frischer Speicher → Einstieg in Schritten → Turn on agents → Start empty → Anleitungsseiten, danach Home @smoke (9.3s)
+  ✓  247 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (3.1s)
+  ✓  248 [webkit] › e2e/welcome.spec.ts:98:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (4.6s)
+  ✓  249 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (3.1s)
+  ✓  250 [webkit] › e2e/welcome.spec.ts:123:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.3s)
+  ✓  251 [webkit] › e2e/theme.spec.ts:191:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (2.9s)
+  ✓  252 [webkit] › e2e/welcome.spec.ts:135:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Turn on agents“ ohne Scrollen sichtbar, nichts gekürzt (2.9s)
+  -  254 [webkit] › e2e/welcome.spec.ts:164:1 › Willkommen: Bildschirmfotos
+  ✓  253 [webkit] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.2s)
+  ✓  256 [webkit] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.2s)
+  ✓  257 [webkit] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.7s)
+  ✓  258 [webkit] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.4s)
+  ✓  255 [webkit] › e2e/welcome.spec.ts:207:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (8.4s)
+  ✓  259 [webkit] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.6s)
+  ✓  260 [webkit] › e2e/welcome.spec.ts:242:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.4s)
+  ✓  261 [webkit] › e2e/welcome.spec.ts:281:1 › Vorlagen auch später über ⌘N: Journal (1.3s)
+  ✓  262 [webkit] › e2e/welcome.spec.ts:296:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (6.4s)
+  ✓  263 [webkit] › e2e/welcome.spec.ts:324:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (6.1s)
+  ✓  264 [webkit] › e2e/welcome.spec.ts:353:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.0s)
+  ✓  265 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.6s)
+  ✓  266 [webkit] › e2e/welcome.spec.ts:421:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.2s)
+  -  267 [webkit] › e2e/welcome.spec.ts:443:1 › Einstieg: Bildschirmfotos
+  ✓  268 [webkit] › e2e/welcome.spec.ts:494:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (4.0s)
 
-
-      61 |     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
-      62 |     const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)$/ });
-    > 63 |     await save.scrollIntoViewIfNeeded();
-         |                ^
-      64 |     await expect(save).toBeInViewport();
-      65 |     const inside = await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
-      66 |     expect(inside, `${size.width} px`).toBe(true);
-        at dialogFits (/home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:63:16)
-        at /home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:110:5
-
-    Error Context: test-results/routines-Routinen-mit-Ausl-3c05b-ndert-sich-entfernen-light--webkit-retry1/error-context.md
-
-  2) [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) 
-
-    TimeoutError: locator.scrollIntoViewIfNeeded: Timeout 10000ms exceeded.
-    Call log:
-      - waiting for getByRole('dialog').getByRole('button', { name: /^(Save|Create routine)$/ })
-
-
-      61 |     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
-      62 |     const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)$/ });
-    > 63 |     await save.scrollIntoViewIfNeeded();
-         |                ^
-      64 |     await expect(save).toBeInViewport();
-      65 |     const inside = await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
-      66 |     expect(inside, `${size.width} px`).toBe(true);
-        at dialogFits (/home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:63:16)
-        at /home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:110:5
-
-    Error Context: test-results/routines-Routinen-mit-Ausl-5650c-ändert-sich-entfernen-dark--webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    TimeoutError: locator.scrollIntoViewIfNeeded: Timeout 10000ms exceeded.
-    Call log:
-      - waiting for getByRole('dialog').getByRole('button', { name: /^(Save|Create routine)$/ })
-
-
-      61 |     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 1);
-      62 |     const save = page.getByRole("dialog").getByRole("button", { name: /^(Save|Create routine)$/ });
-    > 63 |     await save.scrollIntoViewIfNeeded();
-         |                ^
-      64 |     await expect(save).toBeInViewport();
-      65 |     const inside = await page.getByRole("dialog").evaluate((d) => [...d.querySelectorAll("button, input, textarea")].every((el) => { const b = el.getBoundingClientRect(), o = d.getBoundingClientRect(); return b.left >= o.left - 1 && b.right <= o.right + 1; }));
-      66 |     expect(inside, `${size.width} px`).toBe(true);
-        at dialogFits (/home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:63:16)
-        at /home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:110:5
-
-    Error Context: test-results/routines-Routinen-mit-Ausl-5650c-ändert-sich-entfernen-dark--webkit-retry1/error-context.md
-
-  2 failed
-    [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) 
-    [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) 
   36 skipped
-  230 passed (10.6m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf
+  232 passed (11.1m)
