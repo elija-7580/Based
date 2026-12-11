@@ -1,27 +1,60 @@
 <h1>Install the server</h1>
-<p class="note">You need a Linux machine with Docker, a domain that points at it, and ports 80 and 443 open. The smallest VPS is enough: the server used about 100 MB of memory in my test. The image is 1.2 GB on disk.</p>
+<p class="note">You need a Linux machine with Docker. A small VPS or a box at home is enough: the server used about 100 MB of memory in my test. Plan for disk space: with the agent CLIs the image is around 7 GB, without them 1.2 GB (see below). Then pick how your devices reach it: over Tailscale, or over your own domain.</p>
 
-<h2>With Docker</h2>
-<p>Point a DNS A record for your domain at the machine first. Caddy fetches the certificate on the first start and needs the domain to resolve.</p>
+<h2>Which way</h2>
+<p><strong>Tailscale</strong> is the easier start. You need no domain, no DNS, no certificate setup and no open ports, and the server is not reachable from the public internet at all. The price: every device that syncs needs Tailscale installed and signed in to your account.</p>
+<p><strong>Your own domain</strong> is for when someone without Tailscale has to reach the server, for example for public links to pages. You need a domain that points at the machine and ports 80 and 443 open.</p>
+<p>You can start with Tailscale and add the domain later. The data is the same.</p>
+
+<h2>Start: both ways</h2>
 <pre><code>git clone https://github.com/elija-7580/Based
 cd Based/deploy
 cp .env.example .env
 openssl rand -hex 32        # this is your token</code></pre>
+
+<h2>With Tailscale</h2>
+<p>Install <a href="https://tailscale.com/download">Tailscale</a> on the server and on your devices, all in the same tailnet. According to Tailscale you need MagicDNS and HTTPS Certificates turned on in the admin console under DNS. On my tailnet both were already on, so I did not go through that step myself. The server gets a name like <code>myserver.tail1234.ts.net</code>. <code>tailscale status</code> shows it.</p>
+<p>Open <code>.env</code> and fill in two lines:</p>
+<pre><code>BASED_DOMAIN=myserver.tail1234.ts.net
+BASED_TOKEN=the long random string from above</code></pre>
+<p>Start the server and the backup, without Caddy, and let Tailscale put HTTPS in front:</p>
+<pre><code>docker compose up -d --build based backup
+sudo tailscale serve --bg --https=443 http://127.0.0.1:8787
+tailscale serve status        # should say "tailnet only"
+curl https://myserver.tail1234.ts.net/health</code></pre>
+<p>The build takes a few minutes. The first request waits a few seconds for the certificate. Then the last command should answer with <code>{"ok":true,"name":"based-server", …}</code>. If it does, <a href="/docs/connect/">connect your devices</a> with that address.</p>
+<p>Things I ran into:</p>
+<ul>
+<li>If port 443 is already taken by another <code>tailscale serve</code>, pick another one, for example <code>--https=8447</code>, and put the port into the address everywhere: <code>BASED_DOMAIN=myserver.tail1234.ts.net:8447</code>. That is how my own server runs.</li>
+<li>If something else on the machine uses port 8787, change the left side of <code>127.0.0.1:8787:8787</code> in <code>docker-compose.yml</code> and use that port in the <code>tailscale serve</code> line.</li>
+<li>A device with Tailscale switched off can't even resolve the name. Check that first when a device does not connect.</li>
+<li>Don't use <code>tailscale funnel</code>. That puts the server on the public internet.</li>
+<li>To take it down again: <code>sudo tailscale serve --https=443 off</code>.</li>
+</ul>
+
+<h2>With your own domain</h2>
+<p>Point a DNS A record for your domain at the machine first. Caddy fetches the certificate on the first start and needs the domain to resolve.</p>
 <p>Open <code>.env</code> and fill in two lines:</p>
 <pre><code>BASED_DOMAIN=based.example.com
 BASED_TOKEN=the long random string from above</code></pre>
 <p>Then start it:</p>
 <pre><code>docker compose up -d --build
 curl https://based.example.com/health</code></pre>
-<p>The build takes a few minutes. The last command should answer with <code>{"ok":true,"name":"based-server", …}</code>. If it does, <a href="/docs/connect/">connect your devices</a>.</p>
+<p>Same answer as above, then <a href="/docs/connect/">connect your devices</a>.</p>
 
 <h2>What is running now</h2>
 <ul>
 <li><code>based</code>: the server. It runs as a normal user, with a read-only file system apart from its data folder.</li>
-<li><code>caddy</code>: HTTPS in front of it. Certificates renew on their own.</li>
+<li><code>caddy</code>: HTTPS in front of it, if you use your own domain. Certificates renew on their own. With Tailscale, <code>tailscale serve</code> does this job.</li>
 <li><code>backup</code>: a copy of your data once a day. See <a href="/docs/backups/">Backups and updates</a>.</li>
 </ul>
 <p>Your workspace is in the Docker volume <code>deploy_based-data</code>.</p>
+
+<h2>Disk space</h2>
+<p>By default the image includes the Claude Code and Codex CLIs and a few more, so that <a href="/docs/agents/">agents can run on the server</a>. That makes it around 7 GB. If you only want sync, build without them and it stays at 1.2 GB:</p>
+<pre><code>docker compose build --build-arg BASED_AGENT_CLIS=0 --build-arg BASED_EXTRA_CLIS= based
+docker compose up -d based backup</code></pre>
+<p>Right after the very first start the backup log says "backup failed, trying again in 10 min" once, because the database is not there yet. The next try says "backup ok".</p>
 
 <h2>The token</h2>
 <p>The token is the only key to your workspace. Anyone who has it can read and change everything, so treat it like a password. The server refuses to start without one. To change it, edit <code>.env</code>, run <code>docker compose up -d</code> and enter the new token on every device.</p>

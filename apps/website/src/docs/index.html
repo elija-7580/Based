@@ -12,10 +12,11 @@
 
 <h2>What I tested, and what I didn't</h2>
 <p>I ran the steps in these pages on a clean Linux machine on 11 December 2026: built the Docker image, started it behind Caddy with HTTPS, connected two devices, made a page on one and watched it show up on the other, restarted the server, took a backup and restored it. That all works.</p>
+<p>My own server now runs the Tailscale way from the install page, and my Mac app syncs with it over Tailscale, files included. Before that it was reachable on a public domain for a short while, and Caddy got the Let's Encrypt certificate.</p>
 <p>Not tested on a real machine yet:</p>
 <ul>
-<li>The Let's Encrypt certificate on a public domain. My test used Caddy's local certificate.</li>
-<li>The Mac and iPhone apps against a server on the internet. The test devices were browsers running the same app code. Until 11 December the server turned the apps away, so you need a server built after that date.</li>
+<li>The iPhone app against a server. Apps only get through to servers built on or after 11 December 2026.</li>
+<li>The Mac app against a server on a public domain. I only tried it over Tailscale.</li>
 <li>Agent runs on the server with a real plan login or a real API key.</li>
 </ul>
 <p>If one of these breaks for you, write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a> or open an issue on <a href="https://github.com/elija-7580/Based/issues">GitHub</a>.</p>
@@ -30,7 +31,7 @@
 
 <h2>Pages</h2>
 <ul>
-<li><a href="/docs/install/">Install</a>: Docker on a small VPS, or straight with Node</li>
+<li><a href="/docs/install/">Install</a>: Docker, reached over Tailscale or your own domain, or straight with Node</li>
 <li><a href="/docs/connect/">Connect</a>: the apps, Claude Code and other MCP clients</li>
 <li><a href="/docs/agents/">Agents on the server</a>: runs with your plan or an API key</li>
 <li><a href="/docs/backups/">Backups and updates</a>: what is saved, how to restore, how to update</li>
