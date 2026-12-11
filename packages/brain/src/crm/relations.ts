@@ -17,7 +17,7 @@ import {
   COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
   personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
 } from "./customers.js";
-import { parseDomains } from "./domains.js";
+import { companyNameFromDomain, domainOfEmail, isCompanyDomain, isRoleAddress, normalizeEmail, parseDomains, personNameFromEmail } from "./domains.js";
 import { RELATION_CHOICES, RELATION_TYPES } from "./types.js";
 
 export const LINKS_BLOCK_ID = "00000000-0000-4000-8000-000000C12021";
@@ -225,6 +225,60 @@ export function touch(store: WorkspaceStore, id: string, atMs: number): boolean 
     if (company) bump(store, company, P.last, atMs);
   });
   return true;
+}
+
+// MARK: Vorschläge aus Kalender und Mail
+
+/** Jemand, mit dem man zu tun hatte oder haben wird: Teilnehmer eines Termins, Absender einer Mail. */
+export interface Encounter { email: string; name?: string; title: string; atMs: number }
+
+export interface ContactSuggestion {
+  email: string;
+  name: string;
+  /** Firma, zu der die Adresse gehört (bekannt oder aus der Domain benannt). */
+  companyName?: string;
+  /** Der nächste bzw. letzte Anlass und wie viele es insgesamt sind. */
+  title: string;
+  atMs: number;
+  count: number;
+}
+
+export const SUGGESTIONS_MAX = 8;
+const SYSTEM_DOMAIN = /(^|\.)(calendar\.google\.com|resource\.calendar\.google\.com|calendar\.apple\.com|icloud\.com\.invalid)$/;
+
+/**
+ * Wer noch nicht in Customers steht, aber in Terminen (oder Mails) vorkommt. Nichts wird angelegt oder gespeichert –
+ * die Oberfläche zeigt die Liste, der Mensch übernimmt mit einem Klick. Nicht vorgeschlagen werden automatische
+ * Absender, Räume und Kalender-Adressen und die eigene Adresse (wer in den meisten Anlässen steht, ist man selbst).
+ */
+export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[], limit = SUGGESTIONS_MAX): ContactSuggestion[] {
+  const known = new Set<string>();
+  const companies = new Map<string, string>();
+  if (hasSpace(store)) {
+    for (const b of liveRows(store, PEOPLE_DB_ID)) { const e = textOf(b, P.email).toLowerCase(); if (e) known.add(e); }
+    for (const b of liveRows(store, COMPANIES_DB_ID)) for (const d of parseDomains(textOf(b, P.domain))) if (!companies.has(d)) companies.set(d, plainText(b.text ?? "").trim() || companyNameFromDomain(d));
+  }
+  const byEmail = new Map<string, ContactSuggestion>();
+  const occasions = new Set<string>();
+  for (const s of seen) {
+    const email = normalizeEmail(s.email), domain = email ? domainOfEmail(email) : undefined;
+    occasions.add(`${s.title}|${s.atMs}`);
+    if (!email || !domain || isRoleAddress(email) || SYSTEM_DOMAIN.test(domain)) continue;
+    const cur = byEmail.get(email);
+    if (cur) {
+      cur.count += 1;
+      if (!s.name?.trim()) continue;
+      if (cur.name === personNameFromEmail(email)) cur.name = s.name.trim();
+      continue;
+    }
+    const item: ContactSuggestion = { email, name: s.name?.trim() || personNameFromEmail(email), title: s.title, atMs: s.atMs, count: 1 };
+    if (isCompanyDomain(domain)) item.companyName = companies.get(domain) ?? companyNameFromDomain(domain);
+    byEmail.set(email, item);
+  }
+  // Die eigene Adresse: steht in mehr als der Hälfte der Anlässe (ab drei Anlässen) und häufiger als jede andere.
+  const ranked = [...byEmail.values()].sort((a, b) => b.count - a.count);
+  const own = occasions.size >= 3 && ranked[0] && ranked[0].count * 2 > occasions.size && ranked[0].count > (ranked[1]?.count ?? 0) ? ranked[0].email : undefined;
+  return ranked.filter((x) => x.email !== own && !known.has(x.email)).sort((a, b) => b.count - a.count || a.atMs - b.atMs || a.email.localeCompare(b.email)).slice(0, limit);
 }
 
 // MARK: Verlauf (beim Lesen zusammengesetzt, nichts wird gespeichert)

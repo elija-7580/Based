@@ -7,7 +7,7 @@ import { MemoryPersistence, WorkspaceStore, isTrashed } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
   LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, importContacts, duplicatesOf, ensureSpace, link, merge, overview,
-  network, reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, timeline, touch, unlink, updateRecord, type SalesOverview,
+  network, reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, suggestContacts, timeline, touch, unlink, updateRecord, type SalesOverview,
 } from "../src/crm/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 
@@ -144,6 +144,27 @@ describe("Adressbuch importieren", () => {
     const o = overview(store);
     expect(o.companies.map((c) => [c.name, c.domains, c.people]).sort()).toEqual([["Acme, Inc.", ["acme.com"], 1], ["Globex", [], 1], ["Initech", [], 2]]);
     expect(o.people.find((p) => p.name === "Jane Doe")).toMatchObject({ title: "Head of Sales", companyName: "Acme, Inc.", linkedin: "https://www.linkedin.com/in/jane" });
+  });
+});
+
+describe("Vorschläge aus dem Kalender", () => {
+  it("wer in Terminen steht und fehlt; nicht man selbst, keine Räume, keine automatischen Absender; legt nichts an", () => {
+    const store = fresh();
+    createContact(store, { name: "Jane Doe", email: "jane@acme.com" });
+    const at = Date.now();
+    const seen = [
+      { email: "me@mycompany.com", title: "Kickoff", atMs: at }, { email: "jane@acme.com", name: "Jane Doe", title: "Kickoff", atMs: at }, { email: "Omar@Acme.com", name: "Omar Haddad", title: "Kickoff", atMs: at },
+      { email: "me@mycompany.com", title: "Review", atMs: at + 1 }, { email: "omar@acme.com", title: "Review", atMs: at + 1 }, { email: "noreply@zoom.us", title: "Review", atMs: at + 1 },
+      { email: "me@mycompany.com", title: "Lunch", atMs: at + 2 }, { email: "mei.chen@gmail.com", title: "Lunch", atMs: at + 2 }, { email: "abc123@group.calendar.google.com", title: "Lunch", atMs: at + 2 }, { email: "not an address", title: "Lunch", atMs: at + 2 },
+    ];
+    const before = [...store.allRecords()].length;
+    expect(suggestContacts(store, seen)).toEqual([
+      { email: "omar@acme.com", name: "Omar Haddad", companyName: "Acme", title: "Kickoff", atMs: at, count: 2 },
+      { email: "mei.chen@gmail.com", name: "Mei Chen", title: "Lunch", atMs: at + 2, count: 1 },
+    ]);
+    expect([...store.allRecords()].length).toBe(before);
+    expect(suggestContacts(fresh(), seen.slice(0, 3)).map((x) => x.email)).toEqual(["jane@acme.com", "me@mycompany.com", "omar@acme.com"]);
+    expect(suggestContacts(store, [])).toEqual([]);
   });
 });
 

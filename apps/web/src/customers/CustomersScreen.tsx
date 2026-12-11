@@ -13,11 +13,11 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
-import type { CompanyItem, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
+import type { CompanyItem, ContactSuggestion, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
 import { contactsFromVCard } from "./vcard.js";
 import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
-import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
+import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import "./customers.css";
 
@@ -71,8 +71,23 @@ const dealNeeds = (d: DealItem, now: number): string =>
   d.attention === "overdue" && d.nextMs !== undefined ? dueLabel(d.nextMs, now).replace(/^due today$/, "Due today").replace(/^(\d+ days? overdue)$/, "$1") : d.attention === "close" ? "Close date passed" : "No next step";
 
 /** „Sales“: Zahlen je Pipeline, dann was als Nächstes dran ist. */
-function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount }: { client: StoreClient; state: ShellState; now: number; onNavigate: (r: Route) => void; onNewPipeline: () => void; onCount: (n: number | undefined) => void }) {
+function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, onNotice }: { client: StoreClient; state: ShellState; now: number; onNavigate: (r: Route) => void; onNewPipeline: () => void; onCount: (n: number | undefined) => void; onNotice: (text: string) => void }) {
   const [data, setData] = useState<SalesOverview>();
+  const [suggested, setSuggested] = useState<ContactSuggestion[]>([]);
+  const [tick, setTick] = useState(0);
+  const seen = useEncounters();
+  useEffect(() => {
+    if (!state.ready) return;
+    if (!seen.length) return setSuggested([]);
+    let live = true;
+    client.customers<ContactSuggestion[]>({ op: "suggest", seen }).then((list) => { if (live) setSuggested(list); }, () => undefined);
+    return () => { live = false; };
+  }, [client, state.ready, state.titles, seen, tick]);
+  const addSuggested = async (c: ContactSuggestion) => {
+    await client.customers({ op: "createContact", email: c.email, name: c.name });
+    setTick((n) => n + 1);
+    onNotice(`${c.name} added to People`);
+  };
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
@@ -81,7 +96,7 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount }: {
   }, [client, state.ready, state.titles, onCount]);
   useEffect(() => () => onCount(undefined), [onCount]);
   if (!data) return <p className="t-desc" aria-busy="true">Loading…</p>;
-  if (!data.pipelines.length && !data.reconnects.length) return (
+  if (!data.pipelines.length && !data.reconnects.length && !suggested.length) return (
     <div className="cust-empty" data-testid="customers-empty">
       <p className="t-desc">Nothing to follow up yet. Sales adds up your pipelines (open value and forecast by stage), lists deals whose next step is due, and people you want to stay in touch with.</p>
       <BasedButton label="New pipeline" onClick={onNewPipeline} />
@@ -138,6 +153,26 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount }: {
             ))}
           </ul>
           {data.attentionTotal > data.attention.length ? <p className="t-desc">{data.attentionTotal - data.attention.length} more open deals have no next step. Open the pipeline to see them all.</p> : null}
+        </section>
+      ) : null}
+      {suggested.length ? (
+        <section className="cust-section cust-list" aria-label="From your calendar" data-testid="sales-suggested">
+          <h2 className="t-section">From your calendar</h2>
+          <ul className="group">
+            {suggested.map((c) => (
+              <li key={c.email} className="cust-pair">
+                <span className="row cust-static">
+                  <Tile name={c.name} fallback={c.email} />
+                  <span className="grow cust-text">
+                    <strong>{c.name}</strong>
+                    <span className="t-desc">{[c.email, c.companyName, c.count > 1 ? `${c.title} and ${c.count - 1} more` : c.title].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </span>
+                <BasedButton label="Add" ariaLabel={`Add ${c.name} to People`} onClick={() => void addSuggested(c)} />
+              </li>
+            ))}
+          </ul>
+          <p className="t-desc">People in your upcoming events who aren't in Customers yet. Nothing is added until you choose Add.</p>
         </section>
       ) : null}
       {data.reconnects.length ? (
@@ -357,7 +392,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
             </div>
           )
         ) : at.list === "sales" ? (
-          <SalesView client={client} state={state} now={now} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} onCount={setFollowUps} />
+          <SalesView client={client} state={state} now={now} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} onCount={setFollowUps} onNotice={setNotice} />
         ) : rows.length === 0 ? emptyList(rows.length) : (
           <section className="cust-list" aria-label={at.list === "people" ? "People" : "Companies"}>
             <div className="cust-head">

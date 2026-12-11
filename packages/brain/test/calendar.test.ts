@@ -164,3 +164,19 @@ describe("Werkzeug calendar_events", () => {
     expect((await host().call("other", {})).isError).toBe(true);
   });
 });
+
+describe("Teilnehmer eines Termins", () => {
+  it("ORGANIZER und ATTENDEE mit Adresse und Namen; Räume zählen nicht, jede Adresse einmal", () => {
+    const ics = [
+      "BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:a", "DTSTART:20261212T100000Z", "DTEND:20261212T110000Z", "SUMMARY:Kickoff",
+      "ORGANIZER;CN=Me Myself:mailto:me@mycompany.com", 'ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;CN="Doe, Jane":mailto:Jane@Acme.com',
+      "ATTENDEE;CN=omar@acme.com:MAILTO:omar@acme.com", "ATTENDEE;CUTYPE=ROOM;CN=Big Room:mailto:room@resource.calendar.google.com", "ATTENDEE;CN=Me Myself:mailto:me@mycompany.com", "ATTENDEE:urn:uuid:1234",
+      "END:VEVENT", "BEGIN:VEVENT", "UID:b", "DTSTART:20261212T120000Z", "SUMMARY:Alone", "END:VEVENT", "END:VCALENDAR",
+    ].join("\r\n");
+    const events = eventsInWindow(ics, { fromMs: Date.UTC(2026, 11, 12), toMs: Date.UTC(2026, 11, 13), zone: "UTC" });
+    expect(events.map((e) => [e.title, e.people])).toEqual([
+      ["Kickoff", [{ email: "me@mycompany.com", name: "Me Myself", organizer: true }, { email: "jane@acme.com", name: "Doe, Jane" }, { email: "omar@acme.com" }]],
+      ["Alone", undefined],
+    ]);
+  });
+});

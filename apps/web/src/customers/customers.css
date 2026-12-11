@@ -41,7 +41,7 @@
 .cust-notes { min-width: 0; }
 /* Zeile mit einer Aktion daneben (Beziehung entfernen, Dublette zusammenführen): der Link füllt, der Knopf steht rechts. */
 .cust-list li.cust-pair { display: flex; align-items: center; gap: var(--space-2); }
-.cust-pair > a.row { flex: 1; min-width: 0; }
+.cust-pair > .row { flex: 1; min-width: 0; }
 .cust-static { cursor: default; }
 /* Sales: Zahlen einer Pipeline je Stage – Spalten rechtsbündig, Ziffern gleich breit. */
 .cust-num { flex: none; width: calc(var(--space-8) * 2); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

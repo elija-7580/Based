@@ -20,7 +20,8 @@ import type { CallListItem } from "../worker/calls.js";
 import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch, TimelineEvent } from "../worker/customers.js";
 import { normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
 import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
-import { AddRelationDialog, NetworkView, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useOverview } from "./parts.js";
+import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
+import { NetworkView } from "./Network.js";
 import "./customers.css";
 
 type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
@@ -56,6 +57,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
   const [mergeFrom, setMergeFrom] = useState<PersonItem | CompanyItem>();
   const [calls, setCalls] = useState<CallListItem[]>();
   const now = useNow(60_000);
+  const events = useCalendarEvents();
   // Der zuletzt geladene Stand, um eigene Eingaben von Änderungen von außen zu unterscheiden.
   const prevRef = useRef<RecordDetail | undefined>(undefined);
 
@@ -190,6 +192,9 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
   const rhythm = company ? undefined : RHYTHMS.find((r) => r.id === detail.person.rhythm);
   const since = item.lastMs ?? extras?.timeline.at(-1)?.atMs;
   const due = rhythm && since !== undefined ? since + rhythm.days * DAY_MS : undefined;
+  // Nächster Termin mit dieser Person bzw. jemandem aus der Firma (aus den verbundenen Kalendern, über die Adresse).
+  const addresses = new Set(emails.map((e) => e.toLowerCase()));
+  const next = addresses.size ? events.find((e) => e.endMs >= now && e.people?.some((p) => addresses.has(p.email))) : undefined;
   const logContact = async () => {
     await client.customers({ op: "touch", id: recordID });
     setNotice("Contact logged for today");
@@ -221,6 +226,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
             <p className="t-meta">
               {item.archived ? "Archived · " : ""}
               {item.lastMs !== undefined ? <span title={fullDate(item.lastMs)}>{company ? "Last interacted" : "Last contacted"} {relativeTime(item.lastMs, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}</span> : company ? "No interaction yet" : "Not contacted yet"}
+              {next ? <span data-testid="customer-next-event" title={fullDate(next.startMs)}> · Next: {next.title}, {dateLabel(next.startMs, now)}</span> : null}
               {due !== undefined ? <span data-testid="customer-due" title={fullDate(due)}> · Stay in touch: {dueLabel(due, now)}</span> : null}
             </p>
           </div>

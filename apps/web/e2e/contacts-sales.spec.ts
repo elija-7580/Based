@@ -156,6 +156,51 @@ for (const theme of ["light", "dark"] as const) {
     expect(after.people.map((p) => [p.name, p.title, p.companyName]).sort()).toEqual([["Jane Doe", "Head of Sales", "Acme"], ["Omar Haddad", undefined, "Initech"]]);
   });
 
+  test(`Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto("/#prefs-my-connections");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.evaluate(() => {
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const day = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`; };
+      const me = "ORGANIZER;CN=Me:mailto:me@mycompany.com";
+      const ev = (uid: string, title: string, offset: number, lines: string[]) => ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${title}`, `DTSTART:${day(offset)}T100000`, `DTEND:${day(offset)}T110000`, me, ...lines, "END:VEVENT"].join("\r\n");
+      const work = ["BEGIN:VCALENDAR", "X-WR-CALNAME:Work",
+        ev("1", "Kickoff with Acme", 1, ["ATTENDEE;CN=Jane Doe:mailto:jane@acme.com", "ATTENDEE;CN=Omar Haddad:mailto:omar@acme.com", "ATTENDEE;CUTYPE=ROOM;CN=Room 4:mailto:room4@resource.calendar.google.com"]),
+        ev("2", "Pricing review", 2, ["ATTENDEE;CN=Omar Haddad:mailto:omar@acme.com"]),
+        ev("3", "Lunch", 3, ["ATTENDEE:mailto:mei.chen@gmail.com"]),
+        "END:VCALENDAR"].join("\r\n");
+      (globalThis as unknown as { __based: { calendarICS?: (u: string) => Promise<string> } }).__based.calendarICS = async () => work;
+    });
+    const settings = page.getByTestId("settings-page");
+    await settings.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
+    await settings.getByRole("button", { name: "Connect calendar" }).click();
+    await expect(settings.getByText("Work").first()).toBeVisible();
+    await customers(page, { op: "createContact", name: "Jane Doe", email: "jane@acme.com" });
+    await page.evaluate(() => { location.hash = "customers-sales"; });
+    await expect(list(page)).toHaveAttribute("data-loaded", "");
+
+    // wer schon da ist (Jane), man selbst und der Raum fehlen; wer öfter vorkommt, steht oben
+    const suggested = page.getByTestId("sales-suggested");
+    await expect(suggested.locator("li")).toHaveCount(2);
+    await expect(suggested.locator("li").first()).toContainText("Omar Haddad");
+    await expect(suggested.locator("li").first()).toContainText("omar@acme.com · Acme · Kickoff with Acme and 1 more");
+    await expect(suggested.locator("li").nth(1)).toContainText("Mei Chen");
+    await fits(page, "customers-screen");
+    await shots(page, "suggested", theme, browserName);
+    await suggested.getByRole("button", { name: "Add Omar Haddad to People" }).click();
+    await expect(page.getByTestId("customers-notice")).toContainText("Omar Haddad added to People");
+    await expect(suggested.locator("li")).toHaveCount(1);
+
+    // an der Person steht der nächste Termin
+    const people = (await customers<{ people: { id: string; name: string; companyName?: string }[] }>(page, { op: "overview" })).people;
+    const omar = people.find((p) => p.name === "Omar Haddad")!;
+    expect(omar.companyName).toBe("Acme");
+    await page.evaluate((id) => { location.hash = "customer-" + id; }, omar.id);
+    await expect(page.getByTestId("customer-next-event")).toContainText("Next: Kickoff with Acme");
+  });
+
   test(`Netz einer Person: Mitte, Ring, außen; Personen sind Links (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
