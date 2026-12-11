@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Kommentare und Verlauf an Aufgaben (Elija 11.12.2026, Multica-Abgleich Schritt 5). Ein Kommentar ist ein eigener
+// Record (Art `taskComment`) mit der Kennung der Zeile; die Zeile selbst bleibt unverändert. Nennt ein Kommentar einen
+// Agenten oder Squad mit @Name, bekommt der einen Lauf für die Aufgabe (`taskRowID`, Zuständiger `comment:<wert>`);
+// ist der fertig, antwortet er als Kommentar (Kennung aus der des Laufs abgeleitet, also auch mit zwei Geräten einmal).
+// Der Verlauf mischt Kommentare und Läufe der Aufgabe nach Zeit.
+import { makeRecordID, type WorkspaceStore } from "@based/core";
+import { getRecord, isRunFinished, listRecords, MAIN_AGENT_ID, putRecord, toMs, updateRecord, type Rec, type RunData, type RunStatus } from "./records.js";
+import type { AgentStore, Assignee } from "./store.js";
+import { taskRowBrief, taskRowDatabase } from "./taskRows.js";
+
+export const COMMENT_TYPE = "taskComment";
+export const COMMENT_MAX = 8000;
+/** Zuständiger-Wert der Läufe, die ein Kommentar ausgelöst hat. */
+export const COMMENT_ASSIGNEE = "comment:";
+
+export interface CommentData {
+  v: 1;
+  rowID: string;
+  /** „me“ (Mensch an diesem Workspace) oder `agent:<id>` / `squad:<id>`. Offen für mehr. */
+  author: string;
+  body: string;
+  /** Läufe, die der Kommentar über @Erwähnung gestartet hat. */
+  runIDs?: string[];
+  /** Antwort eines Agenten: der Lauf, dessen Ergebnis sie ist. */
+  runID?: string;
+}
+
+/** Kennung der Antwort eines Laufs (aus seiner Kennung abgeleitet). */
+export const replyCommentID = (runID: string) => runID.slice(0, -4) + "C0DE";
+
+export function taskComments(store: WorkspaceStore, rowID: string): Rec<CommentData>[] {
+  return listRecords<CommentData>(store, COMMENT_TYPE).filter((c) => c.data.rowID === rowID).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+}
+
+export interface Mention { value: string; to: Assignee; name: string }
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Wer mit @Name gemeint ist: eigene Agenten, Squads, der Hauptagent („@Main agent“ oder „@main“). Längere Namen zuerst. */
+export function mentions(body: string, agents: AgentStore): Mention[] {
+  const cands: Mention[] = [
+    ...agents.agents().map((a) => ({ value: `agent:${a.id}`, to: { agentID: a.id }, name: a.name })),
+    ...agents.squads().map((q) => ({ value: `squad:${q.id}`, to: { squadID: q.id }, name: q.name })),
+    { value: `agent:${MAIN_AGENT_ID}`, to: { agentID: MAIN_AGENT_ID }, name: "Main agent" },
+  ].filter((c) => c.name.trim()).sort((a, b) => b.name.length - a.name.length);
+  const out: Mention[] = [];
+  let rest = body;
+  for (const c of cands) {
+    const names = c.value === `agent:${MAIN_AGENT_ID}` ? [c.name, "main"] : [c.name];
+    for (const n of names) {
+      const re = new RegExp(`(^|[^\\w@])@${esc(n)}(?![\\w])`, "i");
+      if (!re.test(rest)) continue;
+      rest = rest.replace(re, "$1");
+      if (!out.some((o) => o.value === c.value)) out.push(c);
+    }
+  }
+  return out;
+}
+
+/** Kommentar anlegen; jede @Erwähnung startet einen Lauf für die Aufgabe. */
+export function addTaskComment(agents: AgentStore, rowID: string, body: string, id = makeRecordID()): { comment: Rec<CommentData>; runs: Rec<RunData>[] } {
+  const store = agents.store;
+  const text = body.trim().slice(0, COMMENT_MAX);
+  if (!text) throw new Error("Write a comment first.");
+  const row = store.blocks.get(rowID);
+  const db = taskRowDatabase(store, row);
+  if (!row || !db) throw new Error("This task no longer exists.");
+  const data: CommentData = { v: 1, rowID, author: "me", body: text };
+  store.transact("Comment", (tx) => putRecord(store, tx, COMMENT_TYPE, id, "", data), { undoable: false });
+  const runs: Rec<RunData>[] = [];
+  const who = mentions(text, agents);
+  if (who.length) {
+    const brief = `${taskRowBrief(store, row, db)}\n\nA comment on this task mentions you:\n\n${text}\n\nAnswer the comment. Your reply is posted as a comment on the task.`;
+    for (const m of who) runs.push(agents.assign(m.to, brief, { taskRowID: rowID, assignee: COMMENT_ASSIGNEE + m.value }));
+    store.transact("Comment", (tx) => updateRecord<CommentData>(tx, COMMENT_TYPE, id, (d) => { d.runIDs = runs.map((r) => r.id); }), { undoable: false });
+  }
+  return { comment: getRecord<CommentData>(store, COMMENT_TYPE, id)!, runs };
+}
+
+/** Ein fertiger Lauf aus einer Erwähnung antwortet als Kommentar (einmal). */
+export function replyFromRun(agents: AgentStore, run: Rec<RunData>): boolean {
+  const store = agents.store;
+  const a = run.data.assignee;
+  if (store.isReadOnly || typeof a !== "string" || !a.startsWith(COMMENT_ASSIGNEE) || typeof run.data.taskRowID !== "string") return false;
+  if (!isRunFinished(run.data.status) || run.data.status === "cancelled") return false;
+  const id = replyCommentID(run.id);
+  if (store.blocks.has(id)) return false;
+  const result = (run.data.result ?? "").trim().slice(0, COMMENT_MAX);
+  const body = run.data.status === "done" ? result || "Done." : `I could not finish: ${result || "the run failed."}`;
+  const data: CommentData = { v: 1, rowID: run.data.taskRowID, author: a.slice(COMMENT_ASSIGNEE.length), body, runID: run.id };
+  store.transact("Comment", (tx) => putRecord(store, tx, COMMENT_TYPE, id, "", data), { undoable: false });
+  return true;
+}
+
+export type ActivityItem =
+  | { kind: "comment"; id: string; atMs: number; author: string; who: string; body: string; runID?: string }
+  | { kind: "run"; id: string; atMs: number; who: string; title: string; status: RunStatus; endMs?: number; viaComment: boolean };
+
+/** Kommentare und Läufe der Aufgabe, älteste zuerst; `undefined`, wenn die Zeile keine Aufgabe eines Trackers ist. */
+export function taskActivity(agents: AgentStore, rowID: string): ActivityItem[] | undefined {
+  const store = agents.store;
+  if (!taskRowDatabase(store, store.blocks.get(rowID))) return undefined;
+  const name = (author: string) => {
+    if (author === "me") return "You";
+    if (author.startsWith("squad:")) return agents.squads().find((q) => q.id === author.slice(6))?.name ?? "Removed squad";
+    return agents.agentName(author.startsWith("agent:") ? author.slice(6) : author);
+  };
+  const out: ActivityItem[] = taskComments(store, rowID).map((c) => ({
+    kind: "comment", id: c.id, atMs: toMs(c.createdAt), author: c.data.author, who: name(c.data.author), body: c.data.body, ...(c.data.runID ? { runID: c.data.runID } : {}),
+  }));
+  for (const r of agents.runs()) {
+    if (r.data.taskRowID !== rowID) continue;
+    const a = typeof r.data.assignee === "string" ? r.data.assignee : "";
+    const via = a.startsWith(COMMENT_ASSIGNEE);
+    const who = name(via ? a.slice(COMMENT_ASSIGNEE.length) : a || `agent:${r.data.agentID}`);
+    out.push({ kind: "run", id: r.id, atMs: toMs(r.data.startedAt), who, title: r.data.title || r.name, status: r.data.status, ...(r.data.endedAt ? { endMs: toMs(r.data.endedAt) } : {}), viaComment: via });
+  }
+  return out.sort((a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : 1));
+}

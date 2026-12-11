@@ -401,3 +401,26 @@ test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({
   // fertig: kein Abzeichen mehr, die Aufgabe steht in „In review“
   await expect(tracker.getByTestId("task-agent-badge")).toHaveCount(0, { timeout: 40_000 });
 });
+
+test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await addTask(page, "Plan the offsite");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await hook(page, "useAgentScript", [{ text: "Book the cabin for Friday." }]);
+  const tracker = page.getByTestId("tasks-tracker");
+  await (await cell(page, "Plan the offsite", "Name")).hover();
+  await tracker.getByRole("button", { name: "Open Plan the offsite" }).click();
+  const activity = page.getByTestId("row-peek").getByTestId("task-activity");
+  await expect(activity).toContainText("No comments yet");
+  await activity.getByRole("textbox", { name: /^Comment/ }).fill("@Main agent what should we book first?");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(activity.getByTestId("task-comment").first()).toContainText("what should we book first?");
+  await expect(activity.getByTestId("task-run")).toHaveCount(1);
+  await expect(activity.getByTestId("task-comment").nth(1)).toContainText("Book the cabin for Friday.", { timeout: 20_000 });
+  await expect(activity.getByTestId("task-run")).toHaveAttribute("data-status", "done");
+  await expect(activity.getByTestId("task-comment").nth(1)).toHaveAttribute("data-author", "agent");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
+  // die Aufgabe bleibt, wie sie war: kein Ergebnis im Text, nicht „In review“
+  await expect(page.getByTestId("row-peek")).not.toContainText("Result from");
+});
