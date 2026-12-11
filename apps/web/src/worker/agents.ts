@@ -5,7 +5,7 @@
 import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, addTaskComment, taskActivity, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  addConnection, addTaskComment, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -67,6 +67,9 @@ export type AgentAction =
   /** Kommentare und Verlauf einer Aufgabe (11.12.2026, brain agents/taskComments.ts): @Agent im Kommentar startet einen Lauf. */
   | { op: "taskComment"; rowID: string; body: string }
   | { op: "taskActivity"; rowID: string }
+  /** Workflow eines Aufgaben-Trackers (brain agents/taskWorkflow.ts): Status mit zuständigem Agenten. */
+  | { op: "workflow"; databaseID: string }
+  | { op: "saveWorkflow"; databaseID: string; steps: WorkflowStep[] }
   | { op: "taskSubtasks"; rowID: string }
   | { op: "addSubtask"; rowID: string; title: string }
   | { op: "fireRoutine"; id: string; cause: RunCause }
@@ -207,6 +210,12 @@ export class AgentHost {
       case "updateSchedule": return this.primed(this.checked(() => s.updateSchedule(a.id, a.patch)));
       case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));
       case "taskActivity": return taskActivity(s, a.rowID);
+      case "workflow": {
+        const db = this.store.databases.get(a.databaseID);
+        const status = db?.properties.find((p) => p.type === "status");
+        return { statuses: (status?.options ?? []).map((o) => ({ id: o.id, name: o.name })), steps: db ? readWorkflow(this.store, db)?.steps ?? [] : [] };
+      }
+      case "saveWorkflow": return this.checked(() => saveWorkflow(this.store, a.databaseID, a.steps));
       case "taskSubtasks": return taskSubtasks(this.store, a.rowID);
       case "addSubtask": return addSubtask(this.store, a.rowID, a.title);
       case "runSchedule": return this.checked(() => s.fireRoutine(a.id, { kind: "manual" }));

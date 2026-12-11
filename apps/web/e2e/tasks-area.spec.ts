@@ -449,6 +449,31 @@ test("Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen", async ({ page })
   await expect(page.locator("main")).toContainText("Write the post");
 });
 
+test("Tasks: Workflow – Agent je Status übernimmt und schiebt weiter", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await addTask(page, "Check the invoice");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await hook(page, "useAgentScript", [{ text: "Invoice checked, all fine." }]);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("w");
+  const dialog = page.getByTestId("tasks-workflow-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByTestId("workflow-handler-In review").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Main agent" }).click();
+  await dialog.getByRole("textbox", { name: /^Instructions/ }).fill("Check the numbers.");
+  await dialog.getByTestId("workflow-next-In review").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Completed" }).click();
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-workflow-light-1280.png" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  const status = await cell(page, "Check the invoice", "Status");
+  await status.click();
+  await page.getByRole("option", { name: "In review" }).click();
+  await page.keyboard.press("Escape");
+  await expect(await cell(page, "Check the invoice", "Status")).toHaveText("Completed", { timeout: 20_000 });
+});
+
 test("Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await open(page);

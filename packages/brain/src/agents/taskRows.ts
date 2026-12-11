@@ -17,6 +17,7 @@ import {
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import { COMMENT_ASSIGNEE, replyFromRun } from "./taskComments.js";
+import { handlerAssignee, parseWorkflowAssignee, readWorkflow, workflowAssignee, WORKFLOW_ASSIGNEE } from "./taskWorkflow.js";
 import { isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 
@@ -99,6 +100,8 @@ export function taskRowBrief(store: WorkspaceStore, row: Block, db: Database): s
 
 export class TaskRowAgents {
   private rows = new Set<string>();
+  /** Zuletzt gesehener Status je Zeile (Workflows greifen beim Wechsel in einen Status). */
+  private seen = new Map<string, string | undefined>();
   private runs = new Set<string>();
   private queued = false;
 
@@ -166,8 +169,9 @@ export class TaskRowAgents {
     const row = store.blocks.get(rowID);
     const db = taskRowDatabase(store, row);
     if (!row || !db || !plainText(row.text).trim()) return [];
+    const flow = this.workflowRun(row, db);
     const wanted = rowAgents(row, db);
-    if (wanted.length === 0) return [];
+    if (wanted.length === 0) return flow;
     const status = statusProperty(db);
     const group = status ? statusGroup(row, status) : undefined;
     if (status && group !== undefined && group === (status.statusGroups?.length ?? 0) - 1) return [];
@@ -182,11 +186,33 @@ export class TaskRowAgents {
       // Gelöschter Agent: die Zeile behält den Wert, es entsteht kein Lauf.
       try { out.push(this.agents.assign(to, brief, { taskRowID: rowID, assignee: value })); } catch (e) { this.opts.onError?.(e); }
     }
-    if (out.length && status && (group === undefined || group === 0)) {
+    out.push(...flow);
+    if (out.length > flow.length && status && (group === undefined || group === 0)) {
       const next = optionNamed(status, "In progress") ?? status.statusGroups?.[1]?.optionIDs[0];
       if (next) setValue(store, rowID, status.id, pv("status", next));
     }
     return out;
+  }
+
+  /** Workflow (taskWorkflow.ts): Wechselt die Zeile in einen Status mit Zuständigem, bekommt der einen Lauf. */
+  private workflowRun(row: Block, db: Database): Rec<RunData>[] {
+    const status = statusProperty(db);
+    const cur = status ? valueCase(row.values?.[status.id])?.[1] : undefined;
+    const now = typeof cur === "string" ? cur : undefined;
+    const had = this.seen.has(row.id), before = this.seen.get(row.id);
+    this.seen.set(row.id, now);
+    if (!now || (had && before === now)) return [];
+    const step = readWorkflow(this.store, db)?.steps.find((x) => x.statusID === now);
+    const to = step && handlerAssignee(step.handler);
+    if (!step || !to) return [];
+    const value = workflowAssignee(step.statusID, step.handler);
+    const runs = this.agents.runs().filter((r) => r.data.taskRowID === row.id && r.data.assignee === value);
+    // schon in Arbeit, oder (erstmals gesehen) schon einmal für diesen Status gelaufen: nichts Neues
+    if (runs.some((r) => !isRunFinished(r.data.status)) || (!had && runs.length)) return [];
+    const name = status?.options?.find((o) => o.id === step.statusID)?.name ?? "this step";
+    const next = step.nextStatusID ? status?.options?.find((o) => o.id === step.nextStatusID)?.name : undefined;
+    const brief = [taskRowBrief(this.store, row, db), `Workflow step "${name}":`, step.instructions ?? "Do what this step needs.", next ? `When you are done, Based moves the task to "${next}".` : ""].filter(Boolean).join("\n\n");
+    try { return [this.agents.assign(to, brief, { taskRowID: row.id, assignee: value })]; } catch (e) { this.opts.onError?.(e); return []; }
   }
 
   /** Ergebnis eines fertigen Laufs in die Aufgabe schreiben (einmal) und sie auf „In review“ stellen. */
@@ -211,8 +237,12 @@ export class TaskRowAgents {
     const status = statusProperty(db);
     if (done && status && statusGroup(store.blocks.get(row.id)!, status) !== (status.statusGroups?.length ?? 0) - 1) {
       // Arbeiten noch andere an der Aufgabe, bleibt sie in Arbeit.
-      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status) && !r.data.assignee?.startsWith(COMMENT_ASSIGNEE));
-      const next = optionNamed(status, "In review");
+      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status) && !r.data.assignee?.startsWith(COMMENT_ASSIGNEE) && !r.data.assignee?.startsWith(WORKFLOW_ASSIGNEE));
+      const flow = parseWorkflowAssignee(run.data.assignee);
+      const step = flow ? readWorkflow(store, db)?.steps.find((x) => x.statusID === flow.statusID) : undefined;
+      const cur = valueCase(store.blocks.get(row.id)!.values?.[status.id])?.[1];
+      // Workflow-Lauf: weiter in den nächsten Status, aber nur, wenn die Aufgabe noch im Status des Schritts steht.
+      const next = flow ? (cur === flow.statusID ? step?.nextStatusID ?? optionNamed(status, "In review") : undefined) : optionNamed(status, "In review");
       if (!others && next) setValue(store, row.id, status.id, pv("status", next));
     }
     return true;

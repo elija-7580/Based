@@ -51,3 +51,9 @@
 .task-subtasks-list li{display:flex;align-items:center;gap:var(--space-2);min-width:0}
 .task-subtasks-list li[data-done] .button{text-decoration:line-through;color:var(--ink-soft)}
 .task-activity-quick{display:flex;flex-wrap:wrap;gap:var(--space-1);align-self:stretch}
+
+/* Workflow-Dialog: ein Abschnitt je Status */
+.tasks-workflow-step{border:0;margin:0;padding:0 0 var(--space-3);display:flex;flex-direction:column;gap:var(--space-2);min-width:0;border-bottom:1px solid var(--line)}
+.tasks-workflow-step:last-of-type{border-bottom:0}
+.tasks-workflow-step > legend{padding:0;margin-bottom:var(--space-2)}
+.tasks-head-actions{display:flex;align-items:center;gap:var(--space-2);margin-left:auto}
