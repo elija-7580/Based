@@ -61,12 +61,14 @@ describe("Tastatur-Register", () => {
     expect(scopeOf(el("[role=grid]", "[data-testid=block-editor]"))).toBe("database");
     expect(scopeOf(el(".bx2-cell", "[data-testid=block-editor]"))).toBe("table");
     expect(scopeOf(el("[role=menu]", "[role=grid]"))).toBe("menu");
+    // Bereich „Tasks“: auch im Raster des Trackers gelten die Tasten des Bereichs
+    expect(scopeOf(el("[data-testid=tasks-tracker]", "[role=grid]"))).toBe("tasks");
   });
 
   it("Kurzanzeige: erst die Stelle, dann das Wichtigste von überall; kurz genug für eine Leiste", () => {
     const hud = hudFor("database", { ai: true });
     expect(hud.map((g) => g.title)).toEqual(["In a database table", "Everywhere"]);
-    for (const scope of ["global", "sidebar", "editor", "blocks", "database", "table", "menu"] as const) {
+    for (const scope of ["global", "sidebar", "editor", "blocks", "database", "table", "menu", "tasks"] as const) {
       const groups = hudFor(scope, { ai: true });
       expect(groups[0]!.entries.length, scope).toBeGreaterThan(0);
       expect(groups.reduce((n, g) => n + g.entries.length, 0), scope).toBeLessThanOrEqual(14);

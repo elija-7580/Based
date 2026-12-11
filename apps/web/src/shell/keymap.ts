@@ -7,7 +7,7 @@
 // Die Tasten selbst verarbeiten weiterhin die Stellen, an denen sie gelten (shortcuts.ts für die App, der
 // Block-Editor, die Datenbank-Tabelle, die Seitenleiste). Wer dort eine Taste ändert, ändert sie auch hier.
 
-export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu";
+export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "tasks";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -118,6 +118,15 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
+  // MARK: Bereich „Tasks“ (tasks/TaskTracker.tsx)
+  { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "tasks", group: "Tasks", hud: true },
+  { id: "tasks.new", label: "New task", keys: "N", scope: "tasks", group: "Tasks", hud: true },
+  { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "tasks", group: "Tasks", hud: true },
+  { id: "tasks.done", label: "Mark as completed", keys: "E", scope: "tasks", group: "Tasks", hud: true },
+  { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "tasks", group: "Tasks", hud: true },
+  { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "tasks", group: "Tasks", hud: true },
+  { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "tasks", group: "Tasks" },
+
   // MARK: einfache Tabelle im Text
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
   { id: "table.rows", label: "Row above or below", keys: "ArrowUp / ArrowDown", scope: "table", group: "Simple table", hud: true },
@@ -132,7 +141,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Tasks", "Simple table", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
@@ -156,6 +165,7 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (!el) return "global";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell")) return "table";
+  if (el.closest("[data-testid=tasks-tracker]")) return "tasks";
   if (el.closest("[role=grid]")) return "database";
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
@@ -165,7 +175,7 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
   global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
-  database: "In a database table", table: "In a table", menu: "In menus and dialogs",
+  database: "In a database table", table: "In a table", menu: "In menus and dialogs", tasks: "In Tasks",
 };
 
 /** Kurzanzeige: die wichtigsten Tasten der Stelle, dazu (außer in Menüs) die wichtigsten von überall. */

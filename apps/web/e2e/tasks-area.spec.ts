@@ -135,3 +135,46 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("treeitem", { name: "Tasks", exact: true })).toBeVisible();
   });
 }
+
+// Elija 11.12.2026: alles tastaturbasiert. Im Bereich „Tasks“ ohne Maus: n legt an, j/k wandern, e schließt ab,
+// Ziffern wechseln die Ansicht, Enter öffnet, Esc schließt.
+test("Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await open(page);
+  const tracker = page.getByTestId("tasks-tracker");
+  const typing = () => page.waitForFunction(() => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
+  // Der Fokus steht beim Öffnen in der Ansicht
+  await expect(tracker.getByRole("grid")).toBeFocused();
+  for (const title of ["First task", "Second task with j, k, e and n in it"]) {
+    await page.keyboard.press("n");
+    await typing();
+    await page.keyboard.type(title);
+    await page.keyboard.press("Enter");
+    await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
+  }
+  await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+  const active = () => tracker.getByRole("grid").evaluate((g) => document.getElementById(g.getAttribute("aria-activedescendant") ?? "")?.closest("[role=row]")?.textContent ?? "");
+  await expect(tracker.getByRole("grid")).toBeFocused();
+  await expect.poll(active).toContain("Second task");
+  await page.keyboard.press("k");
+  await expect.poll(active).toContain("First task");
+  await page.keyboard.press("j");
+  await expect.poll(active).toContain("Second task");
+  await page.keyboard.press("k");
+  await page.keyboard.press("e");
+  await expect(await cell(page, "First task", "Status")).toHaveText("Completed");
+  await expect(page.getByTestId("tasks-count")).toHaveText("1 open");
+  // Enter auf dem Namen öffnet die Aufgabe, Esc schließt sie
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("row-peek")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("row-peek")).toHaveCount(0);
+  // 2 = Board, j setzt den Fokus auf eine Karte, e schließt sie ab; 1 = zurück zur Liste
+  await page.keyboard.press("2");
+  await expect(tracker.getByRole("tab", { name: "Board", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-row-id]") !== null)).toBe(true);
+  await page.keyboard.press("e");
+  await page.keyboard.press("1");
+  await expect(tracker.getByRole("tab", { name: "All tasks", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("tasks-count")).toHaveCount(0);
+});
