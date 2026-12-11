@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { describe, expect, it } from "vitest";
+import type { PageAccess, ShareLinkInfo } from "@based/sync";
+import { generalAccess, inviteMailto, isLocalURL, isTailnetURL, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { isShareShortcut } from "./Share.js";
+
+const link = (id: string, kind: ShareLinkInfo["kind"], extra: Partial<ShareLinkInfo> = {}): ShareLinkInfo => ({ id, kind, role: "view", pageID: "p", label: null, active: true, ...extra });
+const access = (...links: ShareLinkInfo[]): PageAccess => ({ pageID: "p", people: [], links });
+
+describe("Teilen wie in Notion", () => {
+  it("General access: eigener Link vor geerbtem, widerrufene zählen nicht", () => {
+    expect(generalAccess(undefined)).toEqual({ mode: "restricted" });
+    expect(generalAccess(access(link("a", "access", { active: false }), link("i", "invite")))).toEqual({ mode: "restricted" });
+    const up = link("u", "access", { inherited: true, role: "edit" });
+    expect(generalAccess(access(up))).toMatchObject({ mode: "link", own: false, role: "edit" });
+    expect(generalAccess(access(up, link("o", "access", { role: "comment" })))).toMatchObject({ mode: "link", own: true, role: "comment", link: { id: "o" } });
+    expect(ownAccessLinks(access(up, link("o", "access"))).map((l) => l.id)).toEqual(["o"]);
+    expect(pendingInvites(access(link("i", "invite", { label: "ana@x.de" }), link("j", "invite", { active: false }))).map((l) => l.id)).toEqual(["i"]);
+  });
+
+  it("E-Mail erkennen und Einladungsmail bauen", () => {
+    expect(looksLikeEmail(" ana@example.com ")).toBe(true);
+    expect(looksLikeEmail("Ana Müller")).toBe(false);
+    const m = inviteMailto("ana@example.com", "Launch Plan", "https://s.example/s/bdl_x");
+    expect(m.startsWith("mailto:ana%40example.com?subject=")).toBe(true);
+    expect(decodeURIComponent(m)).toContain("https://s.example/s/bdl_x");
+    expect(decodeURIComponent(m)).toContain("“Launch Plan”");
+  });
+
+  it("erkennt Server, die nur im Tailnet oder lokal erreichbar sind", () => {
+    expect(isTailnetURL("https://openclaw-vps.tail1234.ts.net:8447")).toBe(true);
+    expect(isTailnetURL("http://100.101.2.3:8447")).toBe(true);
+    expect(isTailnetURL("http://100.12.2.3")).toBe(false);
+    expect(isTailnetURL("https://sync.basednotes.app")).toBe(false);
+    expect(isLocalURL("http://127.0.0.1:8080")).toBe(true);
+    expect(isLocalURL("https://sync.basednotes.app")).toBe(false);
+  });
+
+  it("⌥⌘S öffnet das Panel, nach physischer Taste", () => {
+    expect(isShareShortcut({ metaKey: true, ctrlKey: false, altKey: true, shiftKey: false, code: "KeyS" })).toBe(true);
+    expect(isShareShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: "KeyS" })).toBe(false);
+    expect(isShareShortcut({ metaKey: true, ctrlKey: false, altKey: true, shiftKey: true, code: "KeyS" })).toBe(false);
+  });
+});
