@@ -92,6 +92,8 @@ input::placeholder { color: var(--muted); }
 .rail-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .rail .icon-btn.rail-btn { position: relative; width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail .icon-btn.rail-btn[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); }
+/* Das Icon nimmt den Zeiger nicht: WebKit zieht sonst das Bild statt des Knopfs, und der Klick mit Zittern geht verloren. */
+.rail .rail-btn > * { pointer-events: none; }
 .rail .icon-btn.rail-create { color: var(--ink); background: var(--surface-raised); margin-bottom: var(--space-2); }
 .key-badge.beside { position: absolute; left: 100%; top: 50%; transform: translate(calc(-1 * var(--space-2)), -50%); z-index: 3; }
 .sidebar-view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-1); }
@@ -603,7 +605,9 @@ button.row:hover, a.row:hover { background: var(--bg); }
   display: inline-flex; align-items: center; gap: var(--space-2);
 }
 .choice[aria-checked="true"] { background: var(--selected); border-color: var(--ink); font-weight: var(--weight-heading); }
-.settings-choice { flex: none; max-width: 100%; }
+/* Schmale Spalte (Chat-Panel offen, kleines Fenster): die Auswahl rollt waagrecht, statt dass die letzte Wahl
+   (Marker „Rose“) unter dem Kartenrand verschwindet. */
+.settings-choice { flex: none; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .settings-choice .astryx-segmented-control-item { flex-shrink: 0; }
 .swatch { width: var(--space-3); height: var(--space-3); border-radius: var(--radius-xs); border: 1px solid var(--line); }
 .swatch.light { background: var(--bg); }
@@ -801,7 +805,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
    und die Backlinks darunter: auf einer Seite gehört nur ihr Inhalt dir. Inhalte bleiben markierbar – Seiten, Datenbankzellen, Chat,
    Fehlermeldungen, Code – ebenso alles, worin man tippt. Bewusst als Ausschlussliste der Bedienelemente statt als
    „alles aus, Inhalte an“: so kann kein Inhalt versehentlich unkopierbar werden. */
-:is(.sidebar, .tabbar, .settings-nav, .qf, .sidebar-footer, .key-badge, .topbar, .meta-line, .page-locked, .backlinks, nav, button, summary, label,
+:is(.sidebar, .rail, .synced-row, .tabbar, .settings-nav, .qf, .sidebar-footer, .key-badge, .topbar, .meta-line, .page-locked, .backlinks, nav, button, summary, label,
   [role="navigation"], [role="button"], [role="tab"], [role="tablist"], [role="toolbar"], [role="menu"], [role="menubar"],
   [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="listbox"], [role="option"],
   [role="radiogroup"], [role="radio"], [role="switch"], [role="tree"], [role="treeitem"], [role="tooltip"]) {
