@@ -513,7 +513,8 @@ export class AgentStore {
   /** Einen wartenden Lauf übernehmen (`queued` → `running`, mit Lease). `false`: läuft schon woanders oder ist weg. */
   claimRun(id: string, owner: string, ttlSeconds = 300): boolean {
     const r = this.run(id);
-    if (!r) return false;
+    // Externe Läufe (`external`) führt der Agent außerhalb von Based aus; kein Runner übernimmt sie.
+    if (!r || r.data.external === true) return false;
     const now = this.store.now();
     const leased = r.data.lease && r.data.lease.owner !== owner && r.data.lease.until > now;
     if (leased || (r.data.status !== "queued" && r.data.status !== "running")) return false;

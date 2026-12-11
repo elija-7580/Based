@@ -153,11 +153,11 @@ export function blockingRuns(run: RunData, byID: ReadonlyMap<string, Rec<RunData
 
 export const runsByID = (runs: readonly Rec<RunData>[]) => new Map(runs.map((r) => [r.id, r]));
 
-/** Wartende Läufe, die jetzt starten dürfen, ältester zuerst (ohne Rückfragen von Werkzeugen). */
+/** Wartende Läufe, die jetzt starten dürfen, ältester zuerst (ohne Rückfragen von Werkzeugen und externe Läufe). */
 export function startableRuns(runs: readonly Rec<RunData>[]): Rec<RunData>[] {
   const byID = runsByID(runs);
   return runs
-    .filter((r) => r.data.status === "queued" && (r.data.kind as string) !== "request" && dependencyState(r.data, byID) === "ready")
+    .filter((r) => r.data.status === "queued" && (r.data.kind as string) !== "request" && r.data.external !== true && dependencyState(r.data, byID) === "ready")
     .sort((a, b) => a.data.startedAt - b.data.startedAt);
 }
 
