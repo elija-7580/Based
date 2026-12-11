@@ -60,6 +60,10 @@ export interface RunData {
   system?: string;
   /** Squad, in dessen Auftrag der Lauf arbeitet (Lauf der Leitung und die weitergegebenen Läufe). */
   squadID?: string;
+  /** Aufgabe (Zeile eines Aufgaben-Trackers), für die der Lauf arbeitet (11.12.2026, agents/taskRows.ts). */
+  taskRowID?: string;
+  /** Personen-Wert, über den die Aufgabe vergeben wurde (`agent:<id>` oder `squad:<id>`). */
+  assignee?: string;
   lease?: { owner: string; until: number };
   /** BSD-168: Aufruf, auf dessen Freigabe der Lauf wartet („Needs you“) – übersteht Neuladen und gilt auf jedem Tab. */
   approval?: RunApproval;

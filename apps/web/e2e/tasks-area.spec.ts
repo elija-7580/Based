@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Bereich „Tasks“ (Elija 11.12.2026, Stand wie Macro): der Aufgaben-Tracker des Workspaces mit Liste, Board, Gantt,
+// Projekten und Kalender; ein Agent als Zuständiger übernimmt die Aufgabe (Scripted-Engine, ohne Netz), das Ergebnis
+// steht danach in der Aufgabe und sie ist „In review“. Daneben „Requests“, die Auftragsliste an den Hauptagenten.
+// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-tasks-<zustand>-<theme>-<breite>.png.
+
+const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
+
+async function shots(page: Page, name: string, theme: string, browserName: string) {
+  if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(300);
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: `../../docs/design/screens/web-tasks-${name}-${theme}-${size.width}.png` });
+  }
+  await page.setViewportSize(SIZES[0]!);
+}
+
+async function fits(page: Page) {
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  }
+  await page.setViewportSize(SIZES[0]!);
+}
+
+async function open(page: Page) {
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("tasks-tracker")).toBeVisible();
+}
+
+const hook = (page: Page, fn: string, ...args: unknown[]) =>
+  page.evaluate(([f, a]) => ((globalThis as unknown as { __basedTasks: Record<string, (...x: unknown[]) => void> }).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
+
+/** Neue Aufgabe über „New“ unter der Tabelle; der Titel wird direkt getippt. */
+async function addTask(page: Page, title: string) {
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+  await page.waitForFunction(() => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
+  await page.keyboard.type(title);
+  await page.keyboard.press("Enter");
+  await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
+}
+
+/** Zelle einer Aufgabe in der Spalte mit diesem Namen (Tabelle „All tasks“). */
+async function cell(page: Page, title: string, column: string) {
+  const tracker = page.getByTestId("tasks-tracker");
+  const names = await tracker.getByRole("columnheader").allInnerTexts();
+  const i = names.findIndex((n) => n.trim() === column);
+  expect(i).toBeGreaterThanOrEqual(0);
+  return tracker.getByRole("row").filter({ hasText: title }).getByRole("gridcell").nth(i);
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (${theme})`, async ({ page, browserName }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page);
+    const screen = page.getByTestId("tasks-screen");
+    const tracker = page.getByTestId("tasks-tracker");
+    await expect(screen.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
+    for (const name of ["All tasks", "Board", "Gantt", "By project", "Calendar"]) await expect(tracker.getByRole("tab", { name, exact: true })).toBeVisible();
+    for (const column of ["Name", "Status", "Priority", "Due", "Project", "Assignee"]) await expect(tracker.getByRole("columnheader").getByRole("button", { name: column, exact: true })).toBeVisible();
+    await expect(page.getByTestId("tasks-count")).toHaveCount(0);
+    await shots(page, "empty", theme, browserName);
+
+    // zwei Aufgaben: neu = „Not started“; Priorität setzen
+    await addTask(page, "Compare three calendar APIs");
+    await addTask(page, "Write the launch post for Based with a very long title that has to be cut off somewhere in the row");
+    await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+    await expect(await cell(page, "Compare three", "Status")).toHaveText("Not started");
+    await (await cell(page, "Compare three", "Priority")).click();
+    await page.getByRole("option", { name: "High" }).click();
+    await page.keyboard.press("Escape");
+    await expect(await cell(page, "Compare three", "Priority")).toHaveText("High");
+
+    // Agent als Zuständiger: der Hauptagent übernimmt (Skript statt Modell), Ergebnis in der Aufgabe, „In review“
+    await page.waitForFunction(() => "__basedTasks" in globalThis);
+    await hook(page, "useAgentScript", [{ text: "Google Calendar, CalDAV and Microsoft Graph compared: CalDAV covers iCloud." }]);
+    const assignee = await cell(page, "Compare three", "Assignee");
+    await assignee.scrollIntoViewIfNeeded();
+    await assignee.click();
+    await page.getByTestId("person-agent").filter({ hasText: "Main agent" }).click();
+    await page.keyboard.press("Escape");
+    await expect(assignee).toHaveText(/Main agent/);
+    await expect(await cell(page, "Compare three", "Status")).toHaveText("In review", { timeout: 15_000 });
+    await expect(page.getByTestId("tasks-count")).toHaveText("2 open · 1 in review");
+    await shots(page, "list", theme, browserName);
+    await fits(page);
+
+    // die Aufgabe ist ein Dokument: geöffnet zeigt sie das Ergebnis des Agenten
+    await (await cell(page, "Compare three", "Name")).hover();
+    await tracker.getByRole("button", { name: "Open Compare three calendar APIs" }).click();
+    const peek = page.getByTestId("row-peek");
+    await expect(peek).toContainText("Result from Main agent");
+    await expect(peek).toContainText("CalDAV covers iCloud.");
+    await shots(page, "task", theme, browserName);
+    await page.keyboard.press("Escape");
+    await expect(peek).toHaveCount(0);
+
+    // Board: fünf Stufen wie bei Macro, die Aufgabe steht unter „In review“
+    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    for (const column of ["Not started", "In progress", "In review", "Completed", "Canceled"]) await expect(tracker.getByRole("region", { name: column, exact: true }).or(tracker.getByRole("group", { name: column, exact: true })).or(tracker.getByText(column, { exact: true })).first()).toBeVisible();
+    await shots(page, "board", theme, browserName);
+    await fits(page);
+
+    // Gantt: Zeitachse von Start bis Due; Aufgaben ohne Datum warten in der Seitenleiste
+    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
+    await expect(tracker.getByText("Compare three calendar APIs").first()).toBeVisible();
+    await shots(page, "gantt", theme, browserName);
+    await fits(page);
+
+    await tracker.getByRole("tab", { name: "By project", exact: true }).click();
+    await shots(page, "projects", theme, browserName);
+    await fits(page);
+    await tracker.getByRole("tab", { name: "Calendar", exact: true }).click();
+    await fits(page);
+
+    // „Requests“: die Auftragsliste an den Hauptagenten; die Wahl bleibt beim Neuladen
+    await screen.getByRole("radio", { name: "Requests" }).click();
+    await expect(screen.getByLabel("Tell the main agent")).toBeVisible();
+    await expect(page.getByTestId("tasks-tracker")).toHaveCount(0);
+    await shots(page, "requests", theme, browserName);
+    await fits(page);
+    await screen.getByRole("radio", { name: "Tasks", exact: true }).click();
+    await expect(tracker.getByRole("tab", { name: "Calendar", exact: true })).toBeVisible();
+    // Der Tracker ist auch eine gewöhnliche Seite im Seitenbaum
+    await expect(page.getByRole("treeitem", { name: "Tasks", exact: true })).toBeVisible();
+  });
+}
