@@ -1,7 +1,7 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
-import { derivedID, insertPage, makeRecordID, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
+import { derivedID, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
@@ -101,6 +101,10 @@ export interface PlanInput {
 }
 
 const PLAN_TEXT_MAX = 8000;
+/** Kontext-Paket: höchstens so viele Seiten je Projekt und so viele Zeichen je Seite bzw. insgesamt. */
+export const CONTEXT_PAGES_MAX = 12;
+const CONTEXT_PAGE_CHARS = 4000;
+const CONTEXT_PACK_CHARS = 12000;
 
 /** Knoten säubern: Texte kürzen, leere Listen weglassen, unbekannte Felder behalten (ADR 0002). */
 function cleanNodes(nodes: readonly PlanNode[]): PlanNode[] {
@@ -641,15 +645,48 @@ export class AgentStore {
     return getRecord<ProjectData>(this.store, PROJECT_TYPE, id)!;
   }
 
-  updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null }) {
+  updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {
+      if (patch.contextPages === null) delete d.contextPages;
+      else if (patch.contextPages !== undefined) {
+        const ids = [...new Set(patch.contextPages.filter((x) => typeof x === "string" && x.trim()))].slice(0, CONTEXT_PAGES_MAX);
+        if (ids.length) d.contextPages = ids; else delete d.contextPages;
+      }
       if (patch.status) d.status = patch.status;
       if (patch.goal !== undefined) d.goal = patch.goal;
       if (patch.permissions !== undefined) d.permissions = patch.permissions;
       if (patch.budgetEUR === null) delete d.budgetEUR;
       else if (patch.budgetEUR !== undefined) d.budgetEUR = patch.budgetEUR;
     }, patch.name), { undoable: false });
+  }
+
+  /**
+   * Kontext-Paket eines Laufs (Agenten-Graph): die Seiten des Projekts (`contextPages`) und die des Plan-Knotens
+   * (`contextPack`, nur Seiten-IDs, die es gibt) als Markdown, gekürzt. Leer, wenn nichts festgelegt ist.
+   */
+  contextPack(runID: string): string {
+    const run = this.run(runID);
+    if (!run) return "";
+    const project = run.data.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, run.data.projectID) : undefined;
+    const plan = run.data.planID ? this.plan(run.data.planID) : undefined;
+    const node = plan?.data.nodes.find((n) => n.id === run.data.planNodeID);
+    const ids = [...new Set([...(project?.data.contextPages ?? []), ...(node?.contextPack ?? [])])]
+      .filter((id) => { const b = this.store.blocks.get(id); return !!b && b.trashedAt === undefined; });
+    if (!ids.length) return "";
+    const exporter = new MarkdownExporter(this.store);
+    let left = CONTEXT_PACK_CHARS;
+    const parts: string[] = [];
+    for (const id of ids) {
+      if (left <= 0) break;
+      let md = "";
+      try { md = exporter.export(id).trim(); } catch { continue; }
+      if (!md) continue;
+      const cut = md.length > Math.min(CONTEXT_PAGE_CHARS, left) ? md.slice(0, Math.min(CONTEXT_PAGE_CHARS, left)) + "\n…(cut)" : md;
+      left -= cut.length;
+      parts.push(`<page id="${id}">\n${cut}\n</page>`);
+    }
+    return parts.length ? "Context for this run (pages chosen for the project; read them before you start):\n" + parts.join("\n") : "";
   }
 
   /** Update des Hauptagenten auf die Projektseite (Seite wird bei Bedarf angelegt). Kein Undo-Schritt. */

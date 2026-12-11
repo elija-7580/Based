@@ -111,6 +111,8 @@ export interface ProjectData {
   createdAt: number;
   /** BSD-222: erlaubte MCP-Connections im Projekt (IDs); `undefined` = keine Einschränkung. */
   connections?: string[];
+  /** Agenten-Graph, Kontext-Paket (11.12.2026): Seiten, die jeder Lauf im Projekt als Kontext bekommt (IDs, Reihenfolge zählt). */
+  contextPages?: string[];
   [key: string]: unknown;
 }
 

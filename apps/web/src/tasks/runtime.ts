@@ -48,6 +48,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     chatSave: (id, base, events) => client.chatSave(id, base, events),
     chatLoad: (id) => client.chatLoad(id).then((r) => r.events),
     projectUpdate: (id, markdown) => q({ op: "projectUpdate", id, markdown }),
+    contextPack: (id) => q({ op: "contextPack", id }),
   };
 }
 

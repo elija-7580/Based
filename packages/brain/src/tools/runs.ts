@@ -117,6 +117,8 @@ export function getProjectText(store: WorkspaceStore, id: string): string {
   if (p.data.goal) out.push(`Goal: ${p.data.goal}`);
   if (p.data.budgetEUR !== undefined) out.push(`Budget per task: ${eur(p.data.budgetEUR)}`);
   if (p.data.pageID && store.blocks.has(p.data.pageID)) out.push(`Page: ${titleOf(store, p.data.pageID)} (id: ${p.data.pageID})`);
+  const ctx = (p.data.contextPages ?? []).filter((x) => store.blocks.has(x));
+  if (ctx.length) out.push(`Context pack (every run reads these first): ${ctx.map((x) => `${titleOf(store, x)} (id: ${x})`).join(", ")}`);
   const runs = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.projectID === p.id).sort((a, b) => b.data.startedAt - a.data.startedAt);
   if (runs.length > 0) out.push("", "Recent runs:", ...runs.slice(0, 10).map(line));
   return out.join("\n");

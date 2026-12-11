@@ -10,7 +10,7 @@ import { runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
-import { dependencyContext, runsByID, startableRuns } from "./graph.js";
+import { dependencyContext, isReadOnlyRole, runsByID, startableRuns } from "./graph.js";
 import { routineInstructions } from "./routines.js";
 import { budgetForceLow, mayContinue, scheduleBudgetStop, spentThisMonth } from "./budget.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
@@ -36,6 +36,8 @@ export interface AgentRunBackend {
   chatSave(id: string, base: number, events: StoredChatEvent[]): Promise<unknown>;
   /** BSD-168: Transkript eines Laufs lesen, um nach einer Freigabe über einen Neustart hinweg fortzusetzen. */
   chatLoad?(id: string): Promise<StoredChatEvent[]>;
+  /** Agenten-Graph: Kontext-Paket des Laufs (Seiten des Projekts bzw. Plan-Knotens als Text), siehe AgentStore.contextPack. */
+  contextPack?(runID: string): Promise<string>;
   /** Update auf die Projektseite (Hauptagent schreibt Ergebnisse ins Projekt). */
   projectUpdate?(projectID: string, markdown: string): Promise<void>;
 }
@@ -237,7 +239,8 @@ export class AgentRunner {
       const events: StoredChatEvent[] = [];
       const transcript = () => [...prior, ...events];
       const policy: ToolPolicy = {
-        mode: perms.mode,
+        // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
+        mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
@@ -280,7 +283,8 @@ export class AgentRunner {
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now() });
       let cost = run.data.costEUR, stopReason: string | undefined, final = "", failed: string | undefined;
-      const graph = dependencyContext(run.data, runsByID(await b.runs()));
+      const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
+      const graph = [dependencyContext(run.data, runsByID(await b.runs())), pack].filter(Boolean).join("\n");
       const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
       const history = prior.length ? historyFromEvents(prior) : undefined;
       // Zeitachse des Laufs (Multica-Abgleich): fertige Ereignisse tragen ihre Uhrzeit (`at`, ms seit 1970; zusätzliches
