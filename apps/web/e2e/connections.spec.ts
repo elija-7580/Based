@@ -143,3 +143,40 @@ test("Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Mau
   // höchstens ein Fokusrahmen
   expect(await page.evaluate(() => document.querySelectorAll(":focus-visible").length)).toBeLessThanOrEqual(1);
 });
+
+// Neue Hülle (11.12.2026): „Connections“ ist ein eigener Bereich in der Icon-Leiste – dieselbe Liste mit eigenem Kopf.
+for (const theme of ["light", "dark"] as const) {
+  test(`Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await page.goto("/");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.getByTestId("rail").getByRole("button", { name: "Connections", exact: true }).click();
+    await expect(page).toHaveURL(/#connections$/);
+    const screen = page.getByTestId("connections-screen");
+    await expect(screen.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+    await expect(screen.getByTestId("connections-count")).toHaveText("No connections yet");
+    await open(page, "#connections");
+    await addCalendar(page, "Google Calendar", "https://calendar.test/work.ics");
+    await addCalendar(page, "Other calendar", "https://calendar.test/long.ics");
+    await expect(screen.getByTestId("connections-count")).toHaveText("2 connections");
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await screen.getByRole("heading", { level: 1, name: "Connections" }).scrollIntoViewIfNeeded();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      // Kopf, Suche und die erste Verbindung stehen ohne Rollen im Fenster; nichts ragt aus der Liste
+      await expect(screen.getByRole("searchbox", { name: "Search connections" })).toBeInViewport({ ratio: 1 });
+      const first = screen.getByTestId("connection").first();
+      await expect(first).toBeInViewport({ ratio: 1 });
+      const row = (await first.boundingBox())!;
+      const manage = (await first.getByRole("button", { name: "Manage" }).boundingBox())!;
+      expect(manage.x + manage.width).toBeLessThanOrEqual(row.x + row.width + 1);
+      expect(manage.width).toBeGreaterThan(80);
+      await shoot(page, browserName, `area-${theme}-${size.width}`);
+    }
+    // Der Tab trägt Namen und Icon des Bereichs; Neuladen bleibt hier
+    await page.reload();
+    await expect(page.getByTestId("connections-screen")).toBeVisible();
+  });
+}
