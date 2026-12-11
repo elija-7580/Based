@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { InboxRow } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { forYouDateLine, inboxCountLabel, inboxKey, inboxLines, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
+import { forYouDateLine, forYouKey, inboxCountLabel, inboxKey, inboxLines, moveSelection, refreshWaitLabel, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 
 const NOW = new Date(2026, 11, 11, 15, 0).getTime();
 const row = (key: string, agoMs: number): InboxRow => {
@@ -56,5 +56,17 @@ describe("Liste der Benachrichtigungen", () => {
     expect(forYouDateLine(NOW, 2)).toBe("Friday 11 December");
     expect(forYouDateLine(NOW, 0)).toBe("Friday 11 December · Nothing needs you right now");
     expect(refreshWaitLabel(41.2 * 60_000)).toBe("Suggestions can be refreshed once an hour. Next in 42 min.");
+  });
+
+  it("For you: dieselben Tasten wie Notifications, dazu D, R und 1–4", () => {
+    expect(forYouKey({ key: "j" })).toEqual({ do: "move", by: 1 });
+    expect(forYouKey({ key: "k" })).toEqual({ do: "move", by: -1 });
+    expect(forYouKey({ key: "e" })).toEqual({ do: "done" });
+    expect(forYouKey({ key: "d" })).toEqual({ do: "dismiss" });
+    expect(forYouKey({ key: "u" })).toEqual({ do: "undo" });
+    expect(forYouKey({ key: "z", metaKey: true })).toEqual({ do: "undo" });
+    expect(forYouKey({ key: "3" })).toEqual({ do: "list", list: "suggestions" });
+    expect(forYouKey({ key: "j", altKey: true })).toBeUndefined();
+    expect(forYouKey({ key: "Enter" })).toBeUndefined();
   });
 });

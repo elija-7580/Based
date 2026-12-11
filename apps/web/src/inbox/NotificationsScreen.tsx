@@ -36,6 +36,15 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
   const [toast, setToast] = useState<{ ids: string[]; text: string }>();
   const [settings, setSettings] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const hasRows = (snap?.notifications?.length ?? 0) > 0;
+
+  // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || (document.activeElement && root.contains(document.activeElement) && document.activeElement !== root)) return;
+    (listRef.current ?? root).focus({ preventScroll: true });
+  }, [hasRows]);
 
   useEffect(() => {
     if (!state.ready) return;
@@ -118,7 +127,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
       : { title: "No notifications match these filters", text: "Change the filter to see the rest." };
 
   return (
-    <div className="inbox" data-testid="notifications-screen" data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
+    <div className="inbox" data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
       <header className="trash-head">
         <div className="trash-title">
           <h1 className="t-heading">Notifications</h1>

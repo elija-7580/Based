@@ -11,13 +11,13 @@ import {
   type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
 } from "@based/brain";
 import { BasedButton, BasedDialog, BasedIconButton, BasedToast } from "@based/ui/astryx";
-import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { clock, useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { forYouDateLine, refreshWaitLabel, suggestionIcon, targetLabel, targetRoute } from "./model.js";
+import { forYouDateLine, forYouKey, refreshWaitLabel, suggestionIcon, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
 import "./inbox.css";
 
@@ -42,6 +42,12 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
   const [openID, setOpenID] = useState<string>();
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } }>();
   const [refreshing, setRefreshing] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** Zuletzt erledigt oder verworfen: das holt U zurück. */
+  const lastSettled = useRef<string | undefined>(undefined);
+
+  // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten.
+  useEffect(() => { rootRef.current?.focus({ preventScroll: true }); }, []);
 
   useEffect(() => {
     if (!state.ready) return;
@@ -63,6 +69,7 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
   const undo = (id: string) => act(() => client.agents({ op: "suggestionUndo", id }), () => setToast(undefined));
   const settle = (s: Rec<SuggestionData> | SuggestionView, as: "done" | "dismissed") => {
     hold(s.id);
+    lastSettled.current = s.id;
     setOpenID(undefined);
     act(() => client.agents({ op: "suggestionSettle", id: s.id, as }), () => setToast({ text: as === "done" ? "Marked done" : "Dismissed", action: { label: "Undo", run: () => undo(s.id) } }));
   };
@@ -96,6 +103,34 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
     })();
   };
 
+  // Tasten wie in Notifications: J/K wandern (der Fokus ist die Auswahl), ↵ öffnet, E erledigt, D verwirft, U holt zurück.
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const el = e.target as HTMLElement;
+    if (el.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
+    const k = forYouKey(e);
+    if (!k) return;
+    const rowEls = [...(rootRef.current?.querySelectorAll<HTMLElement>(".foryou-row") ?? [])];
+    const at = rowEls.findIndex((r) => r === el || r.contains(el));
+    const focused = at >= 0 ? all.find((s) => s.id === rowEls[at]!.dataset.id) : undefined;
+    const waiting = focused && (focused.data.status === "open" || focused.data.status === "failed");
+    switch (k.do) {
+      case "move": {
+        const next = at < 0 ? (k.by > 0 ? rowEls[0] : rowEls[rowEls.length - 1]) : rowEls[Math.min(rowEls.length - 1, Math.max(0, at + k.by))];
+        if (!next) return;
+        next.focus();
+        next.scrollIntoView({ block: "nearest" });
+        break;
+      }
+      case "done": if (waiting && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
+      case "dismiss": if (waiting) settle(focused, "dismissed"); else return; break;
+      case "undo": if (lastSettled.current) { undo(lastSettled.current); lastSettled.current = undefined; } else return; break;
+      case "list": setTopic(undefined); setList(k.list); break;
+      case "refresh": if (snap && !refreshing) refresh(); else return; break;
+      case "leave": if (at >= 0) rootRef.current?.focus({ preventScroll: true }); else return; break;
+    }
+    e.preventDefault();
+  };
+
   const navRow = (key: string, label: string, icon: ReactNode, count: number | undefined, current: boolean, go: () => void) => (
     <li key={key}>
       <div className="foryou-nav-row" role="button" tabIndex={0} aria-current={current ? "true" : undefined} aria-label={count ? `${label}, ${count}` : label} onClick={go} onKeyDown={press(go)}>
@@ -107,7 +142,7 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
   );
 
   return (
-    <div className="inbox" data-testid="foryou-screen">
+    <div className="inbox" data-testid="foryou-screen" tabIndex={-1} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="inbox-panes foryou-panes">
         <nav className="foryou-nav" aria-label="For you lists">
           <section>
@@ -126,7 +161,7 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
             <ul>{navRow("routines", "Your routines", <Icon name="history" />, snap?.schedules.length, false, () => onNavigate({ name: "team" }))}</ul>
           </section>
         </nav>
-        <div className="foryou-main">
+        <div className="foryou-main" data-arrow-nav="off">
           <div className="foryou-column">
             <header className="foryou-head">
               <div>
@@ -157,7 +192,7 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
                     const d = s.data;
                     const settled = d.status === "done" || d.status === "dismissed";
                     return (
-                      <li key={s.id} className="row foryou-row" role="button" tabIndex={0} aria-label={d.title} data-status={d.status} data-settled={settled ? "" : undefined} data-running={d.status === "running" ? "" : undefined}
+                      <li key={s.id} className="row foryou-row" data-id={s.id} role="button" tabIndex={0} aria-label={d.title} data-status={d.status} data-settled={settled ? "" : undefined} data-running={d.status === "running" ? "" : undefined}
                         onClick={() => setOpenID(s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget) press(() => setOpenID(s.id))(e); }}>
                         <span className="tile"><Icon name={suggestionIcon(d)} /></span>
                         <span className="grow inbox-text">
@@ -167,7 +202,7 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
                         <span className="foryou-side" onClick={(e) => e.stopPropagation()}>
                           {s.held ? <BasedButton label="Undo" variant="ghost" ariaLabel={`Undo: ${d.title}`} onClick={() => undo(s.id)} />
                             : settled ? <span className="t-meta">{clock(toMs(d.stateChangedAt))}</span>
-                              : <><span className="t-meta">{waitingAge(toMs(d.createdAt), now)}</span><BasedIconButton label={`Dismiss: ${d.title}`} tooltip="Dismiss" icon={<Icon name="close" />} onClick={() => settle(s, "dismissed")} /></>}
+                              : <><span className="t-meta">{waitingAge(toMs(d.createdAt), now)}</span><BasedIconButton label={`Dismiss: ${d.title}`} tooltip="Dismiss (D)" icon={<Icon name="close" />} onClick={() => settle(s, "dismissed")} /></>}
                         </span>
                       </li>
                     );

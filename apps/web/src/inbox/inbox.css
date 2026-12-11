@@ -7,7 +7,7 @@
 
 /* Liste: eine Zeile je Sache. Der Behälter zeichnet keinen Rahmen – die gewählte Zeile zeigt die Position. */
 .inbox-list { flex: 0 0 23rem; min-width: 0; margin: 0; padding: 0 var(--space-1) var(--space-2) 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-half); }
-.inbox-list:focus-visible { outline: none; }
+.inbox-list:focus-visible, .inbox:focus { outline: none; }
 .inbox-divider { padding: var(--space-3) var(--space-3) var(--space-1); user-select: none; }
 .inbox-divider:first-child { padding-top: 0; }
 .inbox-row { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-1); border-radius: var(--radius-lg); cursor: default; user-select: none; }

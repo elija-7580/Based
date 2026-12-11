@@ -79,7 +79,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // j wählt die erste Zeile: Vorschau rechts, die Zeile gilt als gelesen
     const unread = await list.locator("[data-unread]").count();
-    await list.focus();
+    await expect(list).toBeFocused(); // ohne Klick: der Bereich hat den Fokus
     await page.keyboard.press("j");
     await expect(rows.first()).toHaveAttribute("aria-selected", "true");
     await expect(screen.getByTestId("notifications-detail")).toBeVisible();
@@ -107,7 +107,6 @@ for (const theme of ["light", "dark"] as const) {
     await expect(screen).toHaveCount(0);
     await page.goto("/#notifications");
     await expect(rows.first()).toBeVisible();
-    await list.focus();
     await page.keyboard.press("2");
     await expect(list.locator("[role=option]:not([data-unread])")).toHaveCount(0);
     await expect.poll(() => rows.count()).toBeLessThan(n);
@@ -182,6 +181,31 @@ for (const theme of ["light", "dark"] as const) {
     await expect(approval).toHaveAttribute("data-settled", "");
     await approval.getByRole("button", { name: /^Undo/ }).click();
     await expect(approval).not.toHaveAttribute("data-settled", "");
+
+    // Nur mit Tasten: J geht zur ersten Zeile, D verwirft, U holt zurück, ↵ öffnet, Esc schließt, 3 und 1 wechseln die Liste
+    await page.goto("/#home");
+    await expect(screen).toHaveCount(0);
+    await page.goto("/#foryou");
+    await expect(screen).toBeFocused();
+    await expect(screen.locator(".foryou-row").first()).toBeVisible();
+    await page.keyboard.press("j");
+    const firstRow = screen.locator(".foryou-row").first();
+    await expect(firstRow).toBeFocused();
+    await page.keyboard.press("d");
+    await expect(firstRow).toHaveAttribute("data-settled", "");
+    await page.keyboard.press("u");
+    await expect(firstRow).not.toHaveAttribute("data-settled", "");
+    await page.keyboard.press("ArrowDown");
+    await expect(screen.locator(".foryou-row").nth(1)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("foryou-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("foryou-dialog")).toHaveCount(0);
+    await screen.focus();
+    await page.keyboard.press("3");
+    await expect(screen.getByRole("heading", { level: 1, name: "Suggestions" })).toBeVisible();
+    await page.keyboard.press("1");
+    await expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 
     // Routinen-Vorschlag: „Turn on“ legt die Routine an
     await lists.getByRole("button", { name: /^Suggestions/ }).click();

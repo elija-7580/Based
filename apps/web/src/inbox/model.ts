@@ -98,6 +98,28 @@ export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean;
   }
 }
 
+export type ForYouKey = { do: "move"; by: 1 | -1 } | { do: "done" } | { do: "dismiss" } | { do: "undo" } | { do: "refresh" } | { do: "leave" } | { do: "list"; list: "today" | "toDo" | "suggestions" | "done" };
+
+/** Tasten in „For you“ – dieselben wie in Notifications, dazu D = verwerfen (X bleibt der Mehrfachauswahl vorbehalten), R = auffrischen, 1–4 = Listen. ↵ gehört der Zeile. */
+export function forYouKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): ForYouKey | undefined {
+  if (e.altKey) return undefined;
+  if (e.metaKey || e.ctrlKey) return e.key.toLowerCase() === "z" && !e.shiftKey ? { do: "undo" } : undefined;
+  switch (e.key) {
+    case "j": case "ArrowDown": return { do: "move", by: 1 };
+    case "k": case "ArrowUp": return { do: "move", by: -1 };
+    case "e": return { do: "done" };
+    case "d": return { do: "dismiss" };
+    case "u": return { do: "undo" };
+    case "r": return { do: "refresh" };
+    case "1": return { do: "list", list: "today" };
+    case "2": return { do: "list", list: "toDo" };
+    case "3": return { do: "list", list: "suggestions" };
+    case "4": return { do: "list", list: "done" };
+    case "Escape": return { do: "leave" };
+    default: return undefined;
+  }
+}
+
 /** Nächste Auswahl beim Wandern: ohne Auswahl die erste bzw. letzte Zeile; am Rand bleibt sie stehen. */
 export function moveSelection(keys: readonly string[], current: string | undefined, by: 1 | -1): string | undefined {
   if (!keys.length) return undefined;
