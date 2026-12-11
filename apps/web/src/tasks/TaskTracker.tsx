@@ -9,7 +9,9 @@
 import { isTaskTracker, pv, setValue, valueCase, type FilterGroup, type WorkspaceStore } from "@based/core";
 import { BasedButton, BasedHints } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useNow } from "../home/hooks.js";
 import { slots } from "../slots.js";
+import { AgentBadges } from "./AgentBadges.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 
 const noop = () => () => undefined;
@@ -145,6 +147,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
   const [tracker, setTracker] = useState<{ blockID: string; trashed: boolean } | null>();
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState<string>();
+  const now = useNow(60_000);
   const trashedNow = tracker ? state.outline?.trash.some((x) => x.id === tracker.blockID) ?? tracker.trashed : false;
 
   useEffect(() => {
@@ -235,6 +238,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
   return (
     <div className="page-body" data-testid="tasks-tracker" ref={body}>
       <View store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
+      <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
       <BasedHints testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "E", label: "complete" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
     </div>

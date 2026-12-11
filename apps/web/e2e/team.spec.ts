@@ -297,3 +297,17 @@ for (const theme of ["light", "dark"] as const) {
     await expect(main.getByTestId("team-spark").locator(".team-spark-ok")).toHaveCount(1);
   });
 }
+
+test("Team: ⌘K gibt einem Agenten eine Aufgabe", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await page.goto("/#home");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Search pages").fill("main agent");
+  const cmd = page.getByTestId("qf-command").filter({ hasText: "Assign a task to Main agent" });
+  await expect(cmd).toBeVisible();
+  await cmd.click();
+  await expect(page).toHaveURL(/#team/);
+  await expect(page.getByRole("dialog")).toContainText("Main agent");
+  await expect(page.getByRole("textbox", { name: /^Task/ })).toBeFocused();
+});
