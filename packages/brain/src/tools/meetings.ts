@@ -24,16 +24,27 @@ export function meetingTools(ctx: ToolCtx): ToolDef[] {
   return [
     {
       group: "pages", write: false,
-      spec: { name: "list_meetings", description: "Meetings with date, length, state and the page they are on, newest first.", inputSchema: obj({ limit: limitSchema, offset: offsetSchema }) },
+      spec: { name: "list_meetings", description: "Meetings, calls and voice notes (everything under Calls) with date, length, state and the page they are on, newest first. With query: only those whose title, summary or transcript contains the words, with the place in the transcript.", inputSchema: obj({ query: str("Words to find in titles, summaries and transcripts"), limit: limitSchema, offset: offsetSchema }) },
       run: (a) => {
-        const all = [...store.blocks.values()].filter((b) => b.type === "meeting" && !isTrashed(store, b.id))
+        const every = [...store.blocks.values()].filter((b) => b.type === "meeting" && !isTrashed(store, b.id))
           .sort((x, y) => (y.props?.meeting?.startedAt ?? y.createdAt) - (x.props?.meeting?.startedAt ?? x.createdAt));
-        if (all.length === 0) return "No meetings yet.";
+        if (every.length === 0) return "No meetings yet.";
+        // „KI überall“ (Elijá, 11.12.2026): Aufnahmen nach Inhalt finden, nicht nur der Reihe nach lesen.
+        const words = (optStr(a, "query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+        const mentions = (text: string) => { const t = text.toLowerCase(); return words.every((w) => t.includes(w)); };
+        const found = new Map<string, string>();
+        const all = words.length === 0 ? every : every.filter((b) => {
+          if (mentions(plainText(b.text)) || mentions(meetingSummaryTexts(store, b.id).join(" "))) return true;
+          const para = transcriptParagraphs(meetingTranscript(store, b.id, false)).find((p) => mentions(p.text));
+          if (para) found.set(b.id, `${timecode(para.start)} ${para.text.length > 200 ? para.text.slice(0, 200) + "…" : para.text}`);
+          return !!para;
+        });
+        if (all.length === 0) return `No meeting mentions “${optStr(a, "query")}”.`;
         return paged(all.map((b) => {
           const m = b.props?.meeting ?? { status: "ready" as const };
           const page = store.containingPage(b.id);
           const has = [findMeetingSection(store, b.id, "summary") && meetingSummaryTexts(store, b.id).length ? "summary" : "", meetingTranscript(store, b.id, false).length ? "transcript" : ""].filter(Boolean).join(", ");
-          return `- ${plainText(b.text) || "Untitled meeting"} (id: ${b.id}) — ${[day(m.startedAt ?? b.createdAt), length(m.duration), m.status, has].filter(Boolean).join(" · ")}${page ? ` — on “${ctx.title(page)}” (${page})` : ""}`;
+          return `- ${plainText(b.text) || "Untitled meeting"} (id: ${b.id}) — ${[day(m.startedAt ?? b.createdAt), length(m.duration), m.status, has].filter(Boolean).join(" · ")}${page ? ` — on “${ctx.title(page)}” (${page})` : ""}${found.has(b.id) ? `\n  ${found.get(b.id)}` : ""}`;
         }), Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
       },
     },

@@ -30,8 +30,8 @@ export interface RoutinePreset { id: string; name: string; when: string; prompt:
 /** Vorlagen: ein Klick legt den Zeitplan an, alles bleibt danach änderbar. */
 export const ROUTINE_PRESETS: readonly RoutinePreset[] = [
   {
-    id: "morning", name: "Morning briefing", when: "daily 07:00", description: "Every day at 07:00: today's meetings and what is due, on one page.",
-    prompt: "Prepare my morning briefing. 1) Read today's events with calendar_events (if no calendar is connected, say so in one line). 2) Find the database rows that are due today or overdue. 3) Create one page titled “Briefing” with today's date, with three short sections: Today (meetings with times), Due (overdue first), and Prepare (what I should look at before each meeting). Keep it under 200 words. Do not change any other page.",
+    id: "morning", name: "Morning briefing", when: "daily 07:00", description: "Every day at 07:00: today's meetings, what is due, mail that needs you and what waits for you, on one page.",
+    prompt: "Prepare my morning briefing. 1) Call overview for what is overdue, due today, waiting for me and unread. 2) Read today's events with calendar_events (if no calendar is connected, say so in one line). 3) If mail_list is available, list the unread mail and pick what needs an answer today; never send or move mail. 4) Create one page titled “Briefing” with today's date, with short sections: Today (meetings with times), Due (overdue first), Mail (only if there is mail that needs me), Waiting for me, and Prepare (what I should look at before each meeting). Keep it under 250 words. Do not change any other page.",
   },
   {
     id: "weekly", name: "Weekly review", when: "weekly fri 16:00", description: "Fridays at 16:00: what got done this week and what is open for the next.",

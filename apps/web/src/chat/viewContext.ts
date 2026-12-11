@@ -60,6 +60,16 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "trash": return { key: "trash", label: "Trash", prompt: "The user is looking at the Trash. list_trash shows what is in it." };
     case "project": return { key: `project:${route.id}`, label: "Task", prompt: `The user has a task open (project id: ${route.id}).` };
     case "agent": return { key: `agent:${route.id}`, label: "Agent run", prompt: `The user has an agent run open (run id: ${route.id}).` };
+    case "calls": return { key: "calls", label: "Calls", prompt: "The user is looking at their calls: recorded meetings and voice notes. list_meetings shows them (with query it searches the transcripts); read_meeting reads one." };
+    case "call": return { key: `call:${route.id}`, label: "Call", prompt: `The user has a recorded call open (meeting id: ${route.id}). Read it with read_meeting; part=transcript reads what was said.` };
+    case "customers": return { key: "customers", label: "Customers", prompt: "The user is looking at their customers: companies, people and pipelines. crm_search finds them; crm_summary gives the overview." };
+    case "customer": return { key: `customer:${route.id}`, label: "Customer", prompt: `The user has a company or person open (id: ${route.id}). Read it with crm_get.` };
+    case "mail": return route.thread
+      ? { key: `mail:${route.thread}`, label: "Mail conversation", prompt: `The user has a mail conversation open (thread: ${route.thread}). Find and read it with mail_list and mail_read. Never send mail without asking.` }
+      : { key: "mail", label: "Mail", prompt: "The user is looking at their mail. mail_list shows the inbox and mail_read reads a message. Never send mail without asking." };
+    case "foryou": return { key: "foryou", label: "For you", prompt: "The user is looking at “For you”, the list of suggestions. list_suggestions shows them; add_suggestion adds one." };
+    case "notifications": return { key: "notifications", label: "Notifications", prompt: "The user is looking at their notifications. The tool overview lists the unread ones." };
+    case "connections": return { key: "connections", label: "Connections", prompt: "The user is looking at their connections: calendars, mail accounts, agent tools and AI providers." };
     case "chat": case "settings": case "coding": return undefined;
   }
 }
