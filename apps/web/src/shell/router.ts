@@ -16,6 +16,7 @@ export type Route =
   | { name: "team" }
   /** Termine aller verbundenen Kalender als eigener Bereich. */
   | { name: "calendar" }
+  | { name: "connections" }
   /** Coding-Agenten auf dem Server (BSD-223). */
   | { name: "coding" }
   /** Agent-Detail (ein Lauf) und Projekt-Detail der Startseite (BSD-133). */
@@ -36,6 +37,7 @@ export function routeToHash(r: Route): string {
     case "tasks": return "tasks";
     case "team": return "team";
     case "calendar": return "calendar";
+    case "connections": return "connections";
     case "coding": return "coding";
     case "agent": return "agent-" + r.id;
     case "project": return "project-" + r.id;
@@ -62,6 +64,7 @@ export function routeFromHash(hash: string): Route {
     case "tasks": return { name: "tasks" };
     case "team": return { name: "team" };
     case "calendar": return { name: "calendar" };
+    case "connections": return { name: "connections" };
     case "coding": return { name: "coding" };
     default: return { name: "home" };
   }

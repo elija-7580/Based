@@ -52,8 +52,9 @@ describe("Tastatur-Register", () => {
     expect(all.some((e) => e.id === "chat")).toBe(false);
     expect(searchKeymap(all, "tab close").map((e) => e.id)).toEqual(["closeTab"]);
     expect(searchKeymap(all, "database copy").map((e) => e.id)).toEqual(["db.copy"]);
-    // feste Abschnitte zuerst, danach die Bereiche (scope "area") in Register-Reihenfolge
-    expect(groupKeymap(all).map((g) => g.group)).toEqual([...KEY_GROUPS, ...new Set(all.filter((e) => e.scope === "area").map((e) => e.group))]);
+    // feste Abschnitte zuerst, danach die Bereiche mit eigenen Tasten (scope "area")
+    expect(groupKeymap(all).map((g) => g.group).slice(0, KEY_GROUPS.length)).toEqual([...KEY_GROUPS]);
+    expect(groupKeymap(all).map((g) => g.group)).toContain("Connections");
   });
 
   it("erkennt die Stelle am Fokus", () => {

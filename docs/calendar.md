@@ -5,7 +5,7 @@ Fälliges): heute und die nächsten sieben Tage, höchstens sechs Zeilen. Based 
 
 ## Verbinden
 
-Einstellungen → Connected accounts → Calendars. Ein Kalender wird über seine iCalendar-Adresse verbunden:
+Einstellungen → Connections (eine Liste für Kalender, Werkzeuge und Modelle; „Connect“ bei Google Calendar, iCloud Calendar oder Other calendar). Ein Kalender wird über seine iCalendar-Adresse verbunden:
 
 - **Google Calendar:** Einstellungen → der Kalender → „Integrate calendar“ → „Secret address in iCal format“.
 - **iCloud:** Kalender-App → Kalender teilen → „Public Calendar“ → Link kopieren (`webcal://…`).

@@ -95,7 +95,7 @@ export function AiSettingsSection({ config = aiConfig(), compact = false }: { co
  * BSD-257: ChatGPT über die Codex-CLI des based-servers. Zeigt nur, was der Server über `codex login status` meldet,
  * und den Befehl zum Beheben; die Anmeldung selbst macht `codex login` im Terminal (Based sieht keine Token).
  */
-function ChatGPTPanel({ config, on }: { config: AiConfig; on: boolean }) {
+export function ChatGPTPanel({ config, on }: { config: AiConfig; on: boolean }) {
   const [status, setStatus] = useState<ChatGPTStatus | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [n, setN] = useState(0);
@@ -131,7 +131,7 @@ function ChatGPTPanel({ config, on }: { config: AiConfig; on: boolean }) {
  * Claude-Abo über Claude Code auf dem based-server (wie ChatGPT über Codex). Zeigt nur, was der Server meldet,
  * und den Befehl zum Beheben; die Anmeldung selbst macht `claude` im Terminal (Based sieht keine Token).
  */
-function ClaudePlanPanel({ config, on }: { config: AiConfig; on: boolean }) {
+export function ClaudePlanPanel({ config, on }: { config: AiConfig; on: boolean }) {
   const [status, setStatus] = useState<ClaudePlanStatus | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [n, setN] = useState(0);
