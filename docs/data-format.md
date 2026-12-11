@@ -28,6 +28,7 @@ sind? Diese Seite sagt je Schicht, was gilt. Sie wird bei jeder Formatänderung 
 | Wer hat geschrieben (`createdBy`, `updatedBy`, Personen-Werte) | fest als Regel: **`"me"` heißt „der Besitzer des Workspaces“** (s. u.) | kein Record wird je umgeschrieben; das erste Konto setzt einmal `workspace.ownerID` |
 | Herkunft Mensch/Agent (`origin`, `author`) | im Format (BSD-522) | – |
 | Agenten und Squads (11. 12. 2026) | additiv: neue Record-Art `agentSquad` (Leitung, Mitglieder), optionale Felder `role`/`instructions` am Agenten und `system`/`squadID` am Lauf | ältere Apps lassen die neue Art und die Felder unangetastet (ADR 0002); nichts wird umgeschrieben |
+| Customers (11. 12. 2026) | additiv: neue Blockart `crm` (Markierung unter dem Workspace, `props.crm.v`); Firmen, Personen und Pipelines sind gewöhnliche Datenbanken (`databaseInline`) darunter, Firmen und Personen mit festen Kennungen | ältere Apps lassen die Blockart unangetastet (ADR 0002); angelegt wird erst beim ersten Eintrag, nichts wird umgeschrieben |
 | Datei `based.sqlite` | Records als Zeilen, fest; Spalten und Indizes darüber sind abgeleitet (ADR 0017 B) | Index-Aufbau beim Start, keine Umstellung der Daten |
 | Kompakte Records, Umschlag für Ende-zu-Ende (ADR 0017 C) | geplant vor Based Cloud – nach dem Grundsatz unten: beides lesen, Neues schreiben | bestehende Records bleiben, wie sie sind |
 | Ort der Daten am Mac | OPFS im Datenbereich der App (`~/Library/WebKit/<Kennung>/`); natives SQLite geplant | Umzug der Datei, kein Formatwechsel |
