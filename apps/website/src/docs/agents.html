@@ -1,0 +1,31 @@
+<h1>Agents on the server</h1>
+<p class="note">This part is younger than sync. Read what works before you plan around it.</p>
+
+<h2>Scheduled runs while the app is closed</h2>
+<p>Agents with a schedule normally run while Based is open on your Mac. Give the server an Anthropic API key and it runs them itself. Add this to <code>deploy/.env</code> and run <code>docker compose up -d</code>:</p>
+<pre><code>BASED_ANTHROPIC_API_KEY=sk-ant-…
+BASED_AGENT_MODEL=claude-sonnet-5-5     # optional, this is the default</code></pre>
+<p>The app then shows that runs happen on the server. Results, cost and the transcript land on the run like they do in the app.</p>
+<p>Limits:</p>
+<ul>
+<li>Anthropic keys only. Other providers work in the app, not on the server.</li>
+<li>The agent gets the workspace tools: pages, databases, files, search. MCP connections you set up for an agent are not available on the server.</li>
+<li>Nobody is there to approve things. A step that would ask you first is declined, so give scheduled agents a mode that fits.</li>
+<li>The monthly budget of the agent still applies.</li>
+</ul>
+<p>I have not run this against the real API on a server myself. It is covered by tests with a fake model.</p>
+
+<h2>Your Claude or ChatGPT subscription</h2>
+<p>Based can chat through the Claude Code CLI or the Codex CLI on the machine where you are logged in to them. Based never reads the login. It starts the CLI and talks to it.</p>
+<p>The easy way is your Mac: the app's local server finds the CLIs and <strong>Settings → Agents &amp; AI</strong> offers "Claude plan" and "ChatGPT".</p>
+<p>On a remote server this needs the setup without Docker, because the Docker image contains neither CLI:</p>
+<pre><code>npm install -g @anthropic-ai/claude-code
+claude                      # log in once, as the user that runs the server
+mkdir -p /srv/based-work
+# start the server as on the install page, plus:
+  --coding-root /srv/based-work</code></pre>
+<p>The server reports whether it found the CLI and the login at <code>/coding/claude</code>, and the app shows the same under Agents &amp; AI. I checked that report on a Linux machine. I did not run a whole conversation through a remote server.</p>
+<p>What does not exist yet: scheduled runs on a subscription. The scheduler on the server only knows the API key. Check the terms of your subscription before you leave a CLI login on a server.</p>
+
+<h2>Coding agents</h2>
+<p><code>--coding-root</code> also turns on the Coding area for that folder (Claude Code, Codex, Gemini CLI, OpenCode). Agents can only read and write inside it. <code>--sandbox docker</code> is meant to give each run its own container, but I have never run it against a real Docker, so don't rely on it.</p>
