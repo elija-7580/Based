@@ -34,6 +34,8 @@ describe("Liste der Benachrichtigungen", () => {
     expect(inboxKey({ key: "z", metaKey: true, shiftKey: true })).toBeUndefined();
     expect(inboxKey({ key: "e", metaKey: true })).toBeUndefined();
     expect(inboxKey({ key: "2" })).toEqual({ do: "status", status: "unread" });
+    expect(inboxKey({ key: "Enter", altKey: true })).toEqual({ do: "open", beside: true });
+    expect(inboxKey({ key: "j", altKey: true })).toBeUndefined();
     expect(inboxKey({ key: "x" })).toBeUndefined();
   });
 

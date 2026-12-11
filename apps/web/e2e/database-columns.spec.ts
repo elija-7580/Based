@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { seedRows } from "./editor-helpers.js";
 
 // Elijas Meldung 14. 11.: Inline-Datenbanken nebeneinander in Spalten – Linien, Zeilenfläche und Bildlaufleiste der
 // rechten Tabelle liefen über den Spaltenabstand in die linke Spalte, lange Titel wurden abgeschnitten; „Open as full
@@ -25,6 +26,7 @@ async function twoDatabasesInColumns(page: Page, width = 1280, height = 820) {
     await page.keyboard.type("/database");
     await page.keyboard.press("Enter");
     await expect(dbBlocks(page)).toHaveCount(n);
+    await seedRows(page);
   }
   const titles = page.getByRole("textbox", { name: "Database title" });
   await titles.nth(0).fill("Weekly Review & Planning for the whole semester");

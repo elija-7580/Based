@@ -26,7 +26,7 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedKeys, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedHints, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { recentPages } from "../shell/storage.js";
 
@@ -328,9 +328,7 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
         ) : (
           <>
             <HomeList list={list} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
-            <p className="t-meta home-keys" aria-label="Keyboard: J and K move, E marks done, Z undoes, Enter opens, I asks Based">
-              <BasedKeys keys="J" /><BasedKeys keys="K" /><span>move</span><BasedKeys keys="E" /><span>done</span><BasedKeys keys="Z" /><span>undo</span><BasedKeys keys="Enter" /><span>open</span><BasedKeys keys="I" /><span>ask</span>
-            </p>
+            <span className="home-keys"><BasedHints testID="home-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }]} /></span>
           </>
         )}
       </div>
@@ -355,7 +353,6 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
                   {onQuickFind ? (
                     <span className="home-search">
                       <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
-                      <BasedKeys keys="Mod+K" />
                     </span>
                   ) : null}
                 </div>

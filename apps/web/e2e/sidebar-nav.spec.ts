@@ -106,6 +106,8 @@ for (const theme of ["light", "dark"] as const) {
       await ready(page);
       await page.setViewportSize({ width, height });
       const rail = page.getByTestId("rail");
+      // Nach dem Größenwechsel faltet die Leiste neu (ein Zeichnen später): erst warten, bis nichts mehr hinausragt.
+      await expect.poll(() => rail.getByRole("button").evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().bottom))), `${width}`).toBeLessThanOrEqual(height);
       const boxes = await rail.getByRole("button").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute("aria-label"), x: r.x, y: r.y, w: r.width, h: r.height }; }));
       expect(boxes.length, `${width}`).toBeGreaterThanOrEqual(10);
       for (const [i, b] of boxes.entries()) {
@@ -114,7 +116,31 @@ for (const theme of ["light", "dark"] as const) {
         expect(b.y + b.h, `${b.name} ${width}`).toBeLessThanOrEqual(height);
         if (i > 0) expect(b.y, `${b.name} ${width}`).toBeGreaterThanOrEqual(boxes[i - 1]!.y + boxes[i - 1]!.h);
       }
-      await rail.getByRole("button", { name: "Calendar" }).click();
+      // Kleine Höhe: was oben nicht passt, steht hinter „More“ – Trash und Settings bleiben unten sichtbar.
+      await expect(rail.getByRole("button", { name: "Settings" })).toBeVisible();
+      await expect(rail.getByRole("button", { name: /^Trash/ })).toBeVisible();
+      if (height === 600) {
+        await page.getByTestId("rail-more").click();
+        const menu = page.getByTestId("rail-more-menu");
+        await expect(menu).toBeVisible();
+        const mb = (await menu.boundingBox())!;
+        expect(mb.y + mb.height, "More-Menü").toBeLessThanOrEqual(height);
+        if (browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-rail-more-${theme}-900.png` });
+        // ein Bereich aus dem Menü öffnet sich und steht danach selbst in der Leiste
+        const first = menu.getByRole("button").first();
+        const name = (await first.getAttribute("aria-label"))!.split(",")[0]!;
+        await first.click();
+        await expect(menu).toHaveCount(0);
+        await expect(rail.getByRole("button", { name: new RegExp(`^${name}`) })).toHaveAttribute("aria-current", "page");
+        await page.keyboard.press("Escape");
+        if (!(await rail.getByRole("button", { name: "Calendar" }).isVisible())) {
+          await page.getByTestId("rail-more").click();
+          await menu.getByRole("button", { name: "Calendar" }).click();
+        } else await rail.getByRole("button", { name: "Calendar" }).click();
+      } else {
+        await expect(page.getByTestId("rail-more")).toHaveCount(0);
+        await rail.getByRole("button", { name: "Calendar" }).click();
+      }
       await expect(page.getByTestId("calendar-screen")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}`).toBe(true);
       if (browserName !== "chromium") continue;

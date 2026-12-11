@@ -33,10 +33,12 @@ import { databaseTools } from "./tools/database-tools.js";
 import { brainTools } from "./tools/brain-tools.js";
 import { agentTools } from "./tools/agent-tools.js";
 import { teamTools } from "./tools/team-tools.js";
+import { graphTools } from "./tools/graph-tools.js";
 import { inboxTools } from "./tools/inbox-tools.js";
 import { crmTools } from "./tools/crm-tools.js";
 import { guideTools } from "./tools/guide.js";
 import { workspaceTools } from "./tools/workspace.js";
+import { driveTools } from "./tools/drive-tools.js";
 
 export { PAGE_URI, ToolError, putMarkdownBlocks, checkArgs, type Args, type ToolDef, type ToolGroup, type ToolRunContext } from "./tools/base.js";
 export type { ToolCtx } from "./tools/context.js";
@@ -119,7 +121,7 @@ export class WorkspaceTools implements ToolHost {
   constructor(readonly store: WorkspaceStore, private readonly opts: WorkspaceToolsOptions = {}) {
     this.ctx = this.context();
     const groups = opts.groups ? new Set(opts.groups) : undefined;
-    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...(opts.extra?.(this.ctx) ?? []), this.undoTool()];
+    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...(opts.extra?.(this.ctx) ?? []), this.undoTool()];
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);

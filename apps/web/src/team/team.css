@@ -39,3 +39,127 @@
 .routine-runs .row { min-width: 0; }
 /* Tastatur (j/k): die gewählte Zeile trägt den einen Fokusrahmen, innen wie im Seitenbaum. */
 [data-testid="team-screen"] .group > .row:focus-visible { outline-offset: calc(var(--marker-width) * -1); border-radius: var(--radius-lg); }
+/* Agenten sichtbar bei der Arbeit: Präsenzpunkt an der Kachel, „N working“ im Kopf, sieben Tage als Balken. */
+.team-avatar { position: relative; }
+.team-avatar .dot { position: absolute; right: calc(var(--space-half) * -1); bottom: calc(var(--space-half) * -1); box-shadow: 0 0 0 var(--space-half) var(--surface); }
+.team-dot-queued { background: var(--muted); }
+.team-working { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); color: var(--ink); }
+.team-spark { flex: none; display: flex; align-items: flex-end; gap: var(--space-half); height: var(--space-5); user-select: none; }
+.team-spark-day { display: flex; align-items: flex-end; width: calc(var(--space-1) * 1.5); height: 100%; }
+.team-spark-bar { display: flex; flex-direction: column; width: 100%; min-height: var(--space-half); border-radius: var(--radius-xs); overflow: hidden; }
+.team-spark-bar[data-empty] { background: var(--muted); opacity: 0.35; }
+.team-spark-ok { background: var(--muted); }
+.team-spark-failed { background: var(--danger); }
+.team-squad-dots { flex: none; display: flex; align-items: center; gap: var(--space-1); }
+.team-squad-dots > span { display: flex; }
+/* Analytics: Zeitraum und Größe als Umschalter, fehlgeschlagener Anteil im Balken, Rangliste mit Balken, Fehlergründe, Aktivität als Kalender. */
+.team-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.team-chart[data-dense] { gap: var(--space-half); }
+.team-chart-bar { display: flex; flex-direction: column; overflow: hidden; }
+.team-chart-failed { display: block; width: 100%; flex: none; background: var(--danger); }
+.team-table .team-rank { width: 30%; min-width: 5rem; }
+.team-table .team-rank-head { text-align: left; }
+.team-rank-track { display: block; height: var(--space-2); border-radius: var(--radius-pill); background: var(--surface-soft); overflow: hidden; }
+.team-rank-bar { display: block; height: 100%; min-width: var(--space-half); border-radius: var(--radius-pill); background: var(--ink); }
+.team-failures, .team-heat-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.team-mix { display: flex; gap: var(--space-half); height: var(--space-3); border-radius: var(--radius-pill); overflow: hidden; }
+.team-mix-part, .team-mix-key { background: var(--ink); }
+.team-mix-part[data-step="1"], .team-mix-key[data-step="1"] { opacity: 0.7; }
+.team-mix-part[data-step="2"], .team-mix-key[data-step="2"] { opacity: 0.5; }
+.team-mix-part[data-step="3"], .team-mix-key[data-step="3"] { opacity: 0.35; }
+.team-mix-part[data-step="4"], .team-mix-key[data-step="4"] { opacity: 0.2; }
+.team-mix-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); list-style: none; margin: 0; padding: 0; user-select: none; }
+.team-mix-legend li { display: flex; align-items: center; gap: var(--space-1); }
+.team-mix-key { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-xs); flex: none; }
+.team-heat-wrap { display: flex; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); overflow-x: auto; user-select: none; }
+.team-heat-days { display: grid; grid-template-rows: repeat(7, var(--space-3)); gap: var(--space-half); line-height: var(--space-3); flex: none; }
+.team-heat { display: flex; gap: var(--space-half); }
+.team-heat-week { display: grid; grid-template-rows: repeat(7, var(--space-3)); gap: var(--space-half); }
+.team-heat-cell { width: var(--space-3); height: var(--space-3); border-radius: var(--radius-xs); background: var(--surface-raised); }
+.team-heat-cell[data-level="1"] { background: color-mix(in srgb, var(--ink) 25%, var(--surface-raised)); }
+.team-heat-cell[data-level="2"] { background: color-mix(in srgb, var(--ink) 50%, var(--surface-raised)); }
+.team-heat-cell[data-level="3"] { background: color-mix(in srgb, var(--ink) 75%, var(--surface-raised)); }
+.team-heat-cell[data-level="4"] { background: var(--ink); }
+.team-heat-cell[data-future] { visibility: hidden; }
+/* Squad als Bild: Leitung oben, Mitglieder darunter; Linien wie ein Organigramm (1-px-Linie), eine laufende Übergabe als Marker. */
+.squad-map { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); min-width: 0; }
+.squad-map h2 { margin: 0; }
+.squad-canvas { display: flex; flex-direction: column; align-items: center; padding: var(--space-4) var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); overflow-x: auto; }
+.squad-top { display: flex; justify-content: center; padding-bottom: var(--space-4); position: relative; }
+.squad-top::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 1px; height: var(--space-4); background: var(--line); }
+.squad-members { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--squad-cols), minmax(11rem, 1fr)); gap: 0 var(--space-3); width: 100%; min-width: min-content; }
+.squad-branch { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding-top: var(--space-4); min-width: 0; }
+/* waagrechte Schiene über allen Mitgliedern (von der ersten bis zur letzten Mitte) */
+.squad-branch::before { content: ""; position: absolute; top: 0; left: calc(var(--space-3) / -2); right: calc(var(--space-3) / -2); height: 1px; background: var(--line); }
+.squad-branch:first-child::before { left: 50%; }
+.squad-branch:last-child::before { right: 50%; }
+.squad-branch:only-child::before { display: none; }
+.squad-edge { position: absolute; top: 0; left: 50%; width: 1px; height: var(--space-4); background: var(--line); }
+.squad-branch[data-live] .squad-edge { width: var(--marker-width); margin-left: calc(var(--marker-width) / -2); background: var(--marker-strong); }
+.squad-handoffs { user-select: none; white-space: nowrap; }
+.squad-branch[data-live] .squad-handoffs { color: var(--ink); }
+.squad-node { display: flex; align-items: center; gap: var(--space-2); width: 100%; max-width: 16rem; min-width: 0; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); font: inherit; text-align: left; }
+.squad-top .squad-node { width: 16rem; }
+.squad-node .team-text { min-width: 0; flex: 1; }
+.squad-top .squad-node, .squad-node { max-width: 18rem; }
+.squad-lead-tag { color: var(--muted); font-weight: normal; }
+/* Plans (Agenten-Graph): oben die Pläne als Auswahlliste wie auf Home, darunter der Graph – Spalten = Wellen,
+   Kacheln = Schritte, Pfeile = Abhängigkeiten. Lage in Rastereinheiten (--x, --y, --w, --h; 1 = --space-1),
+   dieselbe Rechnung für Kacheln und Pfeile (planGraph.ts). */
+.plans { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.plan-list { list-style: none; margin: 0; padding: var(--space-1); display: flex; flex-direction: column; gap: var(--space-half); background: var(--surface-raised); border-radius: var(--radius-xl); outline: none; max-height: calc(var(--control-md) * 5 + var(--space-4)); overflow-y: auto; }
+.plan-list:focus-visible:not(:has([aria-selected="true"])) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.plan-row { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); cursor: default; user-select: none; min-width: 0; }
+.plan-row:hover { background: var(--bg); }
+.plan-row[aria-selected="true"] { background: var(--selected); }
+.plan-list:focus-visible .plan-row[aria-selected="true"] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.plan-row-name { flex: 0 1 auto; min-width: 0; font-size: var(--type-ui-size); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-row-detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan-row-needs { flex: none; color: var(--danger); white-space: nowrap; }
+.plan-detail { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.plan-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-width: 0; }
+.plan-head .team-text { flex: 1 1 16rem; }
+.plan-head .t-section { margin: 0; }
+.plan-actions { display: flex; gap: var(--space-2); flex: none; margin-left: auto; }
+.plan-error { margin: 0; color: var(--danger); }
+.plan-graph-scroll { overflow: auto; padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
+.plan-graph { position: relative; width: calc(var(--space-1) * var(--w)); height: calc(var(--space-1) * var(--h)); }
+.plan-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.plan-edge path { fill: none; stroke: var(--muted); stroke-width: calc(var(--space-half) * 0.75); stroke-linecap: round; stroke-linejoin: round; }
+.plan-edge[data-tone="open"] path:first-child { stroke-dasharray: var(--space-1) var(--space-1); }
+.plan-edge[data-tone="done"] path { stroke: var(--ink-2); }
+.plan-edge[data-tone="blocked"] path { stroke: var(--danger); }
+.plan-wave-head { position: absolute; top: 0; left: calc(var(--space-1) * var(--x)); width: calc(var(--space-1) * var(--tw)); display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); user-select: none; }
+.plan-wave-title { font-size: var(--type-label-size); font-weight: var(--type-label-weight); color: var(--ink); }
+.plan-wave-head .t-meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan-tile {
+  position: absolute; left: calc(var(--space-1) * var(--x)); top: calc(var(--space-1) * var(--y)); width: calc(var(--space-1) * var(--tw)); height: calc(var(--space-1) * var(--th));
+  display: flex; flex-direction: column; justify-content: center; gap: var(--space-half); padding: var(--space-2) var(--space-3); box-sizing: border-box;
+  border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-control); color: var(--ink); text-decoration: none; overflow: hidden; user-select: none;
+}
+a.plan-tile:hover { background: var(--surface-raised); }
+.plan-tile:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+/* Ein Agent arbeitet an dem Schritt: Marker-Strich links (README, „Der Agent-Marker“) */
+.plan-tile[data-tone="running"]::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
+.plan-tile[data-tone="draft"], .plan-tile[data-tone="waiting"], .plan-tile[data-tone="queued"] { background: var(--surface-raised); box-shadow: none; }
+.plan-tile[data-tone="blocked"], .plan-tile[data-tone="failed"] { background: color-mix(in srgb, var(--danger) 8%, var(--bg)); }
+.plan-tile[data-tone="cancelled"] .plan-tile-title { color: var(--muted); }
+.plan-tile-title { font-size: var(--type-ui-size); font-weight: var(--type-label-weight); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-tile-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-tile-foot { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.plan-tile-state { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-tile[data-tone="blocked"] .plan-tile-state, .plan-tile[data-tone="failed"] .plan-tile-state, .plan-tile[data-tone="needsYou"] .plan-tile-state { color: var(--danger); }
+.plan-tile-cost { flex: none; font-variant-numeric: tabular-nums; }
+.plan-dot-running { animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
+@media (prefers-reduced-motion: reduce) { .plan-dot-running { animation: none; } }
+:root[data-calm] .plan-dot-running { animation: none; }
+/* Plans: Hinweis zum Budget im Plan (aufgebraucht: Punkt `danger` und „Raise budget“; ab 80 %: Low-Modell) und das
+   Kontext-Paket des Projekts als eine Zeile, nur zum Lesen. Fläche wie die Freigabe (surface-raised, radius-lg). */
+.plan-notice { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); min-height: var(--control-md); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); font-size: var(--type-ui-size); }
+.plan-notice[data-level="stop"] { background: color-mix(in srgb, var(--danger) 8%, var(--surface-raised)); }
+.plan-notice-text { flex: 1 1 16rem; min-width: 0; font-variant-numeric: tabular-nums; }
+.plan-notice-text strong { font-weight: var(--type-label-weight); }
+.plan-context { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-template-desc { margin: 0; }
+.plan-template-desc strong { color: var(--ink); font-weight: var(--type-label-weight); }
+

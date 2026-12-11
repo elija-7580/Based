@@ -14,6 +14,7 @@ import { fetchGuestMe, guestIDFromSearch, guestStartPage, loadGuest, parseShareF
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { GuestRevoked } from "./shell/GuestRevoked.js";
 import { firstRun } from "./shell/firstRun.js";
+import { handleOAuthReturn } from "./connections/oauthReturn.js";
 import { ANY_APP, isPromptWindow } from "./meeting/detect.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
@@ -40,6 +41,9 @@ import { ShellDatabaseView } from "./databaseSlot.js";
 import { connectAssets } from "./assetBridge.js";
 import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
+import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
+import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
+import type { RowActivityProps } from "./slots.js";
 import { registerSettingsSection } from "./screens/settings/registry.js";
 import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./shell/diagnostics.js";
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
@@ -47,7 +51,9 @@ import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
-registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView });
+/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann Kommentare und Verlauf. */
+function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><TaskActivity {...p} /></>; }
+registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskRowExtras });
 // Vor dem ersten Rendern, damit kein Rechtsklick und kein Auswahlfeld je die Systemoberfläche zeigt. Nur beim
 // Entwickeln öffnet ⌥⇧-Rechtsklick das Systemmenü (Web-Inspektor).
 {
@@ -84,7 +90,9 @@ const fontsBeforeFirstPaint = appearanceStore.get().font === "based" ? waitForBa
 interface GuestBoot { id: string; config: GuestConfig; me: GuestMe | undefined; start: string | undefined }
 
 const share = parseShareFragment(location.hash);
-if (isPromptWindow()) {
+if (handleOAuthReturn()) {
+  // Nur die Rückkehr einer Anmeldung per Browser (Verbindungen): Code an den Tab geben, Fenster schließen.
+} else if (isPromptWindow()) {
   // Feedback 18. 11.: kleines Fenster „Meeting detected“ – nur dieses, ohne Speicher-Worker und ohne Tabs.
   void showMeetingPrompt();
 } else if (share) {
@@ -221,6 +229,8 @@ function start(guest: GuestBoot | undefined) {
   installUnloadGuard(window, () => client.unsavedWrites);
   installSelectAll(window);
   connectEditor(client);
+  connectTaskActivity(client);
+  connectTaskSubtasks(client);
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;
   connectAssets(client);

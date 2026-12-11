@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { expectEditable, focusEditorEnd, seedRows } from "./editor-helpers.js";
 
 // BSD-375: Datenbank-Tabellen wie Notion – leerer Titel ohne „Untitled“ (Zeilen und Inline-Titel), Zelleneditor als
 // BasedField, keine Markierung (Rahmen/Blau) um die Inline-Datenbank, während man in ihr arbeitet.
@@ -14,6 +14,7 @@ test("Inline-Tabelle: leere Titel bleiben leer, Zelleneditor ist ein BasedField,
   await focusEditorEnd(page);
   await page.keyboard.type("/database");
   await page.getByRole("option", { name: "Database", exact: true }).click();
+  await seedRows(page);
   const db = page.locator(".shell-database.inline");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
   // Zeilen ohne Titel: kein „Untitled“ in der Tabelle
@@ -56,6 +57,7 @@ test("Textzelle bearbeiten zeigt genau einen Rahmen", async ({ page }) => {
   await focusEditorEnd(page);
   await page.keyboard.type("/database");
   await page.getByRole("option", { name: "Database", exact: true }).click();
+  await seedRows(page);
   const db = page.locator(".shell-database.inline");
   const cell = db.locator(".dbui-cell").first();
   await cell.dblclick();
@@ -85,6 +87,7 @@ test("Lostippen in einer Zelle verliert keine Zeichen, während der Editor öffn
   await focusEditorEnd(page);
   await page.keyboard.type("/database");
   await page.getByRole("option", { name: "Database", exact: true }).click();
+  await seedRows(page);
   const db = page.locator(".shell-database.inline");
   const titles = db.locator(".dbui-cell.title");
   await expect(titles.nth(1)).toBeVisible();

@@ -6,16 +6,21 @@
 // Ablegen; Verschieben durch Ziehen auf einen Ordner oder „Move to…“; ein Klick öffnet die Datei in der Ansicht
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
-import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedSwitcher, BasedToast } from "@based/ui/astryx";
+import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent } from "react";
+import { mcpRuntime } from "../chat/mcp.js";
+import { aiSetting } from "../shell/ai.js";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { fileText } from "./contentIndex.js";
+import { CONTENT_QUERY_MIN, contentHits, contentSummary, type ContentHit } from "./contentSearch.js";
+import { DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
-import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 
@@ -29,7 +34,7 @@ const hasItems = (e: DragEvent) => [...e.dataTransfer.types].includes(DRAG_TYPE)
 type Editing = { kind: "folder" } | { kind: "rename"; item: DriveItem };
 interface Toast { id: number; text: string; undo?: () => void }
 
-export function DriveScreen({ client, state, route, onNavigate }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void }) {
+export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined }) {
   const snap = state.drive;
   useEffect(() => {
     if (state.ready && !snap) void client.driveSnapshot().catch(() => undefined);
@@ -38,14 +43,24 @@ export function DriveScreen({ client, state, route, onNavigate }: { client: Stor
   if (route.file) {
     return (
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>
-        <FileView key={route.file} client={client} snap={snap} fileID={route.file} onNavigate={onNavigate} />
+        <FileView key={route.file} client={client} snap={snap} fileID={route.file} page={route.page} onNavigate={onNavigate} />
       </Suspense>
     );
   }
-  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} />;
+  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} onConnectGoogle={onConnectGoogle} />;
 }
 
-function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void }) {
+/** Google Drive aus dem Marktplatz: verbunden? (nur mit AI, die Dateien dort bearbeitet die KI über Googles MCP-Server) */
+function useGoogleDrive(client: StoreClient, onOpen: (() => void) | undefined): { connected: boolean; onOpen: () => void } | undefined {
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const rt = mcpRuntime(client);
+  const mcp = useSyncExternalStore(rt.subscribe, rt.getState);
+  if (!ai || !onOpen) return undefined;
+  return { connected: mcp.connections.some((c) => c.data.catalogID === "google-drive"), onOpen };
+}
+
+function DriveList({ client, snap, route, onNavigate, onConnectGoogle }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined }) {
+  const google = useGoogleDrive(client, onConnectGoogle);
   const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"all" | DriveKind>("all");
@@ -75,6 +90,29 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
   const picked = useMemo(() => order.filter((id) => selected.has(id)), [order, selected]);
   const inTrash = tab === "trash";
   const folderID = tab === "drive" && !listing?.missing ? route.folder : undefined;
+
+  // Suche im Inhalt (PDF, Text): über das ganze Drive, nicht nur den offenen Ordner; läuft Datei für Datei.
+  const [found, setFound] = useState<{ query: string; scanning: boolean; files: { file: DriveItem & { kind: "file" }; hits: ContentHit[] }[] }>();
+  const needle = tab === "trash" ? "" : query.trim();
+  useEffect(() => {
+    if (!snap || !ix || needle.length < CONTENT_QUERY_MIN) { setFound(undefined); return; }
+    let alive = true;
+    const wait = setTimeout(() => void (async () => {
+      const files: { file: DriveItem & { kind: "file" }; hits: ContentHit[] }[] = [];
+      setFound({ query: needle, scanning: true, files });
+      for (const file of snap.files) {
+        if (driveTrashed(ix, file)) continue;
+        const text = await fileText(client, file);
+        if (!alive) return;
+        const hits = text ? contentHits(text.pages, needle, { paged: text.paged }) : [];
+        if (hits.length) { files.push({ file, hits }); setFound({ query: needle, scanning: true, files: [...files] }); }
+      }
+      setFound({ query: needle, scanning: false, files: [...files] });
+    })(), 250);
+    return () => { alive = false; clearTimeout(wait); };
+    // Nur bei neuer Suche oder neuen Dateien, nicht bei jedem Stern oder Umbenennen.
+  }, [client, needle, snap?.files.length]);
+  const matches = found?.files.reduce((n, f) => n + f.hits.length, 0) ?? 0;
 
   const say = useCallback((text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, ...(undo ? { undo } : {}) })), []);
   const run = useCallback(async (body: () => Promise<unknown>) => {
@@ -176,17 +214,18 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
   keys.current = (e) => {
     // Aus der Suche führen Esc und ↓ zurück in die Liste.
     if (e.target instanceof HTMLInputElement && e.target.closest(".drive-search") && (e.key === "Escape" || e.key === "ArrowDown" || e.key === "Enter") && !e.isComposing) {
-      const first = list.current?.querySelector<HTMLElement>("a.drive-open");
+      const first = root.current?.querySelector<HTMLElement>("a.drive-open");
       if (first || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (first) first.focus(); else e.target.blur(); }
       return;
     }
     if (!driveKeyFree(e)) return;
-    const links = [...(list.current?.querySelectorAll<HTMLElement>("a.drive-open") ?? [])];
-    const li = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-drive-row]") ?? null;
+    // Zeilen der Liste und darunter die Treffer im Inhalt: j/k laufen durch beide.
+    const links = [...(root.current?.querySelectorAll<HTMLElement>("a.drive-open") ?? [])];
+    const li = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-drive-row], [data-drive-hit]") ?? null;
     const it = li && ix ? ix.byID.get(li.dataset.driveRow!) : undefined;
     const done = () => { e.preventDefault(); e.stopPropagation(); };
     const step = (d: 1 | -1) => {
-      const at = links.findIndex((l) => l.closest("[data-drive-row]") === li);
+      const at = links.findIndex((l) => l.closest("[data-drive-row], [data-drive-hit]") === li);
       links[at < 0 ? (d === 1 ? 0 : links.length - 1) : Math.max(0, Math.min(links.length - 1, at + d))]?.focus();
     };
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") { if (li) { done(); setSelected(new Set(order)); } return; }
@@ -287,10 +326,11 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
 
   return (
     <div ref={root} className="content drive" data-testid="drive-screen" data-dropping={dropping ? "" : undefined} {...screenDrop}>
+      <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
         <header className="trash-head">
           <div className="trash-title">
-            <h1 className="t-heading">Drive</h1>
+            <h1 className="t-heading" data-testid="drive-title">{DRIVE_TABS.find((t) => t.id === tab)?.label ?? "Drive"}</h1>
             <p className="t-meta" data-head-count="" data-testid="drive-count">{listing ? countLabel(rows.length) : ""}</p>
           </div>
           {inTrash ? (
@@ -303,8 +343,6 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
           )}
         </header>
         <div className="drive-bar">
-          <BasedSwitcher label="Show" value={tab} items={[...DRIVE_TABS]} testID="drive-tabs"
-            onChange={(v) => onNavigate(v === "recent" || v === "starred" || v === "trash" ? { name: "drive", view: v } : { name: "drive" })} />
           <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={(v) => setKind(v as "all" | DriveKind)} testID="drive-kind" />
           <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
@@ -353,7 +391,7 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
 
         {!listing ? (
           <div className="screen-loading" role="status" aria-label="Loading" />
-        ) : listing.empty ? (
+        ) : listing.empty && listing.filtered && matches > 0 ? null : listing.empty ? (
           <div className="drive-empty" data-testid="drive-empty">
             <span className="tile"><Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} /></span>
             <h2 className="t-section">{listing.empty.title}</h2>
@@ -381,6 +419,28 @@ function DriveList({ client, snap, route, onNavigate }: { client: StoreClient; s
             </ul>
           </div>
         )}
+        {found && (matches > 0 || found.scanning) ? (
+          <section className="drive-content" aria-label="Found inside documents" data-testid="drive-content" data-scanning={found.scanning ? "" : undefined}>
+            <h2 className="t-label drive-content-head">Inside documents <span className="t-meta" role="status" data-testid="drive-content-count">{contentSummary(matches, found.files.length, found.scanning)}</span></h2>
+            {matches > 0 ? (
+              <ul className="group drive-hits" data-arrow-nav="off">
+                {found.files.flatMap(({ file, hits }) => hits.map((h) => (
+                  <li key={`${file.id}:${h.page}`} className="drive-hit" data-drive-hit={file.id} data-name={file.name} data-page={h.page}>
+                    <a className="drive-open" href={"#" + driveRouteToHash({ name: "drive", file: file.id, ...(h.page > 1 ? { page: h.page } : {}) })}
+                      onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onNavigate({ name: "drive", file: file.id, ...(h.page > 1 ? { page: h.page } : {}) }); }}>
+                      <span className="tile drive-tile" data-kind={driveKind(file)}><Icon name={kindIcon(driveKind(file))} /></span>
+                      <span className="drive-hit-text">
+                        <span className="drive-hit-name">{file.name}{h.page > 0 ? <span className="t-meta"> · Page {h.page}</span> : null}</span>
+                        <span className="t-desc drive-snippet">{h.before}<mark>{h.match}</mark>{h.after}</span>
+                      </span>
+                    </a>
+                  </li>
+                )))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
+
       </div>
 
       {dropping ? <div className="drive-drop" aria-hidden="true"><span className="t-label">Drop files to add them {listing?.path.length ? `to “${listing.path[listing.path.length - 1]!.name}”` : "to your Drive"}</span></div> : null}

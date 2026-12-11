@@ -143,7 +143,7 @@ test("Tab-Durchlauf: Namen, Fokusrahmen, Klickflächen auf allen Hauptscreens", 
   await expect(page.getByTestId("page-outline")).toBeVisible();
   // Fund vom 11.11.: Gliederungs-Einträge waren 16 px hoch und standen 4 px auseinander
   for (const h of await page.locator(".bx-outline-item").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(24);
-  await command(page, { op: "createDatabase", title: "A11y database" });
+  await command(page, { op: "createDatabase", rows: 3, title: "A11y database" });
   await page.getByRole("treeitem", { name: "A11y database" }).click();
   await page.waitForTimeout(500);
   const db = await page.evaluate(() => location.hash);
@@ -180,7 +180,7 @@ test("Fotos: Gliederung, Quick Find, Tabelle mit Fokus", async ({ page, browserN
     dt.setData("text/plain", md);
     document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   }, "# One\n\nText\n\n## Two\n\nText\n\n## Three\n\nText");
-  await command(page, { op: "createDatabase", title: "Table focus" });
+  await command(page, { op: "createDatabase", rows: 3, title: "Table focus" });
   await page.waitForTimeout(600);
   const pageHash = await page.evaluate(() => location.hash);
   for (const theme of ["light", "dark"] as const) {

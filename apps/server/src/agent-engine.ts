@@ -2,7 +2,7 @@
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Connections der Agenten laufen auf dem Server (noch) nicht mit – sie leben in der App.
 import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isComputeLevel, ModelEngine, OpenAIProvider, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
-import { combineToolHosts } from "@based/brain";
+import { combineToolHosts, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { which } from "@based/brain/acp-node";
@@ -20,6 +20,8 @@ export interface ServerModelOptions {
   fetch?: FetchLike;
   /** Mail des Servers (docs/mail.md): Läufe lesen und sortieren Mails; `mail_send` wird hier immer abgelehnt (niemand kann zustimmen). */
   mail?: MailApi | undefined;
+  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen lehnt der Lauf ab (niemand kann zustimmen). */
+  calendar?: ToolHost | undefined;
 }
 
 /** Modell des Laufs („anthropic/<modell>“ oder nur „<modell>“), sonst das Standardmodell. */
@@ -36,7 +38,7 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten und gibt
   // sich nichts selbst frei).
   const workspace = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host(); // kurze Liste für das Modell, alles aufrufbar
-  const tools = o.mail ? combineToolHosts(workspace, mailToolHost(o.mail)) : workspace;
+  const tools = combineToolHosts(workspace, ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []));
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
   return (req) => new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools, policy: req.policy });
@@ -81,6 +83,14 @@ export interface ServerAgentConfig {
   coding?: CodingSessions | undefined;
   codingHost?: CodingHost | undefined;
   fetch?: FetchLike;
+  /**
+   * Mail des Servers (docs/mail.md): Läufe über einen API-Anbieter lesen und sortieren Mails. `mail_send` wird hier
+   * immer abgelehnt (der Runner läuft mit `approvals: "deny"`, niemand kann zustimmen). Die Abo-Anbieter (CLIs)
+   * nehmen keine Werkzeuge aus diesem Prozess an und bleiben ohne.
+   */
+  mail?: MailApi | undefined;
+  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen lehnt der Lauf ab (niemand kann zustimmen). */
+  calendar?: ToolHost | undefined;
 }
 
 const keyOf = (env: ServerAgentConfig["env"], id: string) => (env[`BASED_${id.toUpperCase()}_API_KEY`] ?? "").trim();
@@ -170,7 +180,8 @@ export class ServerAgents {
   /** Engine-Fabrik für den AgentRunner. */
   engine(): AgentRunnerOptions["engine"] {
     // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten).
-    const tools = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host();
+    const workspace = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host();
+    const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []), ...(this.c.calendar ? [this.c.calendar] : []));
     return async (req) => {
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
       const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();

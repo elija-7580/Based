@@ -110,6 +110,10 @@
     { "input": "Lisbon", "expect": ["create_page"], "unsure": true },
     { "input": "Zitronen", "expect": ["create_page"], "unsure": true },
     { "input": "the thing from yesterday", "expect": ["create_page"], "unsure": true },
-    { "input": "Quantenphysik", "expect": ["create_page"], "unsure": true }
+    { "input": "Quantenphysik", "expect": ["create_page"], "unsure": true },
+    { "input": "Research Yjs, Automerge and Loro in parallel, then write a comparison", "expect": ["plan_graph"] },
+    { "input": "Recherchiere Preise, Konkurrenz und Zielgruppe parallel, dann fasse alles zusammen", "expect": ["plan_graph"] },
+    { "input": "Prepare the Publit launch in parallel:\n- landing page\n- press kit\n- newsletter", "expect": ["plan_graph"], "project": "p-publit" },
+    { "input": "Research the market in parallel", "expect": ["spawn_agent"] }
   ]
 }

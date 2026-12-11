@@ -152,6 +152,14 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await finished.click();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("agent-result")).toContainText("Compared three sync engines.");
+  // Lauf als Zeitachse (Multica-Abgleich): Bahnen Modell und Werkzeuge, Schritte mit Uhrzeit und Dauer
+  const lanes = page.getByTestId("run-lanes");
+  await expect(lanes.getByTestId("run-lanes-chart")).toBeVisible();
+  await expect(lanes.locator('.run-lane-bar[data-lane="tool"]')).toHaveCount(1);
+  await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toContainText("create page");
+  await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toContainText("Sync engines compared");
+  await expect(lanes.getByTestId("run-steps").locator(".run-step").last()).toContainText("Wrote");
+  if (process.env.BASED_SCREENSHOTS === "1") await lanes.screenshot({ path: "../../docs/design/screens/web-run-lanes-light.png" });
   await page.goBack();
   await finished.click();
   await page.keyboard.press("e");
@@ -405,6 +413,37 @@ async function seed(page: Page) {
   await call(page, "useAgentScript", [{ wait: 200 }, { tool: "create_page", input: { title: "Test net notes", markdown: "x" } }, { hold: true }]);
   await send(page, "Investigate the flaky test net");
   await expect(group(page, "needs").getByTestId("home-row").first()).toBeVisible({ timeout: 10_000 });
+}
+
+// Agenten-Graph: plan_graph an der Auftragskarte – Schritte nach Wellen mit Rolle und Vorgängern, „Go ahead“ startet.
+for (const theme of ["light", "dark"] as const) {
+  test(`Plan-Graph an der Auftragskarte (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page);
+    await call(page, "useRules", 0);
+    await call(page, "useAgentScript", [{ text: "Step done." }]);
+    await send(page, "Research Yjs, Automerge and Loro in parallel, then write a comparison");
+    await expect(card(page)).toHaveAttribute("data-phase", "proposal", { timeout: 10_000 });
+    const graph = card(page).getByTestId("plan-graph");
+    await expect(graph.getByTestId("plan-graph-wave")).toHaveCount(3);
+    await expect(graph.getByTestId("plan-graph-wave").nth(0)).toContainText("Wave 1");
+    await expect(graph.getByTestId("plan-graph-step")).toHaveCount(5);
+    await expect(graph.getByTestId("plan-graph-step").filter({ hasText: /^Loro/ })).toContainText("researcher");
+    await expect(graph.getByTestId("plan-graph-wave").nth(2)).toContainText("reviewer · after write a comparison");
+    // Anklickbares bleibt ≥ 14 px; die Schritte sind keine Knöpfe
+    await expect(graph.getByRole("button")).toHaveCount(0);
+    if (browserName === "chromium") {
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(250);
+      const box = (await page.locator(".home-dock").boundingBox())!;
+      await page.screenshot({ path: `../../docs/design/screens/web-home-card-plan-graph-${theme}.png`, clip: { x: box.x - 24, y: Math.max(0, box.y - 24), width: box.width + 48, height: box.height + 48 } });
+    }
+    await card(page).getByRole("button", { name: "Go ahead" }).click();
+    // übergeben: die Karte verlässt den Composer, die Schritte stehen als Läufe in der Liste
+    await expect(card(page)).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId("home-row").filter({ hasText: "Loro" })).toBeVisible({ timeout: 10_000 });
+  });
 }
 
 for (const theme of ["light", "dark"] as const) {

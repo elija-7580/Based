@@ -12,16 +12,19 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { actionLabel, budgetLevel, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
+import { WorkflowDialog } from "./WorkflowDialog.js";
+import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
 import { tasksRuntime } from "./runtime.js";
-import { TaskTracker, type TrackerNav } from "./TaskTracker.js";
+import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
 import "./tasks.css";
+import { PlanGraphSteps } from "./PlanGraphSteps.js";
 
 type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
@@ -32,6 +35,26 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
   const [tab, setTab] = useState<Tab>(savedTab);
   const [count, setCount] = useState<string>();
   const [nav, setNav] = useState<TrackerNav>();
+  const [workflow, setWorkflow] = useState(false);
+  // W öffnet den Workflow (wer bei welchem Status an der Aufgabe arbeitet)
+  useEffect(() => {
+    if (tab !== "tasks") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key !== "w" || ownsPlainKeys(e.target)) return;
+      if ((e.target as HTMLElement | null)?.closest?.("[role=dialog], [data-testid=row-peek]")) return;
+      e.preventDefault();
+      setWorkflow(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab]);
+  // Projekt aus der Leiste: filtert alle Ansichten (wie ein Projekt bei Macro); nochmal klicken hebt auf.
+  const [project, setProject] = useState<string>();
+  const known = nav?.projects.some((p) => p.id === project) ? project : undefined;
+  // Mit gewähltem Projekt zählt der Kopf nur dessen offene Aufgaben.
+  const chosen = nav?.projects.find((p) => p.id === known);
+  const shownCount = chosen ? (chosen.open ? `${chosen.open} open` : undefined) : count;
+  const scope = useMemo(() => (known && nav?.projectProperty ? projectScope(nav.projectProperty, known) : undefined), [known, nav?.projectProperty]);
   const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state)).length;
   const pick = (id: string) => {
     const next: Tab = id === "requests" ? "requests" : "tasks";
@@ -43,7 +66,7 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
       {/* Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, darunter Ansichten und Projekte des Trackers */}
       <AreaSidebar label="Tasks">
         <AreaSection label="Tasks">
-          <BasedNavRow label="Task list" icon={<Icon name="tasks" size={16} />} current={tab === "tasks"} onClick={() => pick("tasks")} testID="tasks-nav-tasks" />
+          <BasedNavRow label="Task list" icon={<Icon name="tasks" size={16} />} current={tab === "tasks" && !known} onClick={() => { setProject(undefined); pick("tasks"); }} testID="tasks-nav-tasks" />
           <BasedNavRow label="Requests" icon={<Icon name="inbox" size={16} />} count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" />
         </AreaSection>
         {tab === "tasks" && nav ? (
@@ -55,10 +78,10 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
         ) : null}
         {tab === "tasks" && nav?.projects.length ? (
           <AreaSection label="Projects">
-            {nav.projects.map((p) => {
-              const by = nav.views.find((v) => v.name === "By project");
-              return <BasedNavRow key={p.id} label={p.name} icon={<Icon name="board" size={16} />} count={p.open} onClick={() => { if (by) nav.show(by.id); }} />;
-            })}
+            {nav.projects.map((p) => (
+              <BasedNavRow key={p.id} label={p.name} icon={<Icon name="board" size={16} />} count={p.open} current={known === p.id}
+                onClick={() => setProject(known === p.id ? undefined : p.id)} testID={"tasks-project-" + p.id} />
+            ))}
           </AreaSection>
         ) : null}
       </AreaSidebar>
@@ -66,16 +89,20 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
         <div className="page-grid">
           <header className="trash-head tasks-head">
             <div className="trash-title">
-              <h1 className="t-heading">Tasks</h1>
-              {tab === "tasks" && count ? <p className="t-meta" data-head-count="" data-testid="tasks-count">{count}</p> : null}
+              <h1 className="t-heading">{tab === "tasks" && known ? nav?.projects.find((p) => p.id === known)?.name ?? "Tasks" : "Tasks"}</h1>
+              {tab === "tasks" && shownCount ? <p className="t-meta" data-head-count="" data-testid="tasks-count">{shownCount}</p> : null}
             </div>
-            <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />
+            <span className="tasks-head-actions">
+              {tab === "tasks" ? <BasedButton label="Workflow" variant="ghost" icon={<Icon name="graph" size={16} />} keys="W" onClick={() => setWorkflow(true)} /> : null}
+              <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />
+            </span>
           </header>
           {tab === "tasks"
-            ? <TaskTracker client={client} state={state} onCount={setCount} onNav={setNav} />
+            ? <TaskTracker client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
             : <div className="tasks-requests"><Requests client={client} state={state} /></div>}
         </div>
       </article>
+      {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
     </div>
   );
 }
@@ -157,11 +184,8 @@ function Requests({ client, state }: { client: StoreClient; state: ShellState })
                 <Card key={a.runID + a.callID} data-testid="run-approval">
                   <VStack gap={2}>
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
-                    <Text type="body">{`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} wants to use ${a.name}.`}</Text>
-                    <HStack gap={2}>
-                      <Button variant="primary" label="Allow" onClick={() => rt.agents.approve(a.runID, a.callID, true)} />
-                      <Button variant="secondary" label="Deny" onClick={() => rt.agents.approve(a.runID, a.callID, false)} />
-                    </HStack>
+                    <BasedApproval always={false} text={`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} wants to use ${a.name.replace(/_/g, " ")}.`}
+                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />
                   </VStack>
                 </Card>
               ))}
@@ -235,6 +259,7 @@ function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onU
                       <Text type="body">{(done ? "✓ " : "") + actionLabel(a, projectName)}</Text>
                       {dec && DECISION_LABEL[dec] && !done ? <Badge variant={dec === "deny" ? "error" : "warning"} label={DECISION_LABEL[dec]} /> : null}
                     </HStack>
+                    {a.type === "plan_graph" && (d.state === "proposal" || d.state === "question") ? <PlanGraphSteps waves={graphWaves(a)} /> : null}
                   </li>
                 );
               })}

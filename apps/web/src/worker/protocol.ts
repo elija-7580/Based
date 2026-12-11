@@ -77,7 +77,7 @@ export type AssetGetResult =
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
-  | { op: "createDatabase"; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt, Zuständigen und fünf Ansichten. */ template?: "tasks" }
+  | { op: "createDatabase"; parent?: string; title?: string; /** „tasks“: Aufgaben-Tracker mit Status, Priorität, Fälligkeit, Projekt, Zuständigen und fünf Ansichten. */ template?: "tasks"; /** Leere Zeilen zum Start (Standard 0, Tests). */ rows?: number }
   /** Bereich „Tasks“ (11.12.2026): den Aufgaben-Tracker des Workspaces anlegen, falls es ihn noch nicht gibt; Antwort `{ blockID, trashed }`. */
   | { op: "ensureTasks" }
   /** BSD-256: neue Seite „Meeting …“ mit einem Meeting-Block darin (⌘N → Meeting notes). */

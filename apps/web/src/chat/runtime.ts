@@ -14,6 +14,8 @@ import { mailStore } from "../mail/store.js";
 import { mcpRuntime } from "./mcp.js";
 import { openChatPanel } from "./panel.js";
 import { viewContextPrompt } from "./viewContext.js";
+import { driveTools } from "../drive/aiTools.js";
+import { caldavStore } from "../calendar/caldav.js";
 
 let shared: ChatController | undefined;
 
@@ -92,7 +94,7 @@ export function chatController(client: StoreClient): ChatController {
     shared.hooks = {
       ...brain,
       prepare: async (text, ctx) => {
-        await Promise.all([mcp.ready(), calendarStore().load(), mailStore().ready()]);
+        await Promise.all([mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))])]);
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
         const view = viewContextPrompt();
@@ -101,7 +103,8 @@ export function chatController(client: StoreClient): ChatController {
       tools: () => {
         // Kalender (calendar/store.ts): `calendar_events`, sobald einer verbunden ist.
         // Mail (mail/store.ts): `mail_list` … `mail_send`, sobald ein Konto verbunden ist; Senden fragt immer.
-        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), mailStore().tools()].filter((h) => h !== undefined);
+        // Drive (drive/aiTools.ts): `drive_list` und `drive_read` (Text und PDF-Inhalt), nur lesen.
+        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), mailStore().tools(), driveTools(client)].filter((h) => h !== undefined);
         return hosts.length > 1 ? combineToolHosts(...hosts) : hosts[0];
       },
     };

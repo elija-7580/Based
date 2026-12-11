@@ -124,7 +124,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
 
     // Einstellungen: eine Art abwählen bleibt gespeichert
-    await screen.getByTestId("notifications-settings").click();
+    await screen.getByRole("button", { name: "Notification settings" }).click();
     const dialog = page.getByTestId("notifications-settings-dialog");
     const routines = dialog.getByRole("checkbox", { name: /^Routines/ });
     await expect(routines).toBeChecked();
@@ -132,7 +132,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(routines).not.toBeChecked();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toHaveCount(0);
-    await screen.getByTestId("notifications-settings").click();
+    await screen.getByRole("button", { name: "Notification settings" }).click();
     await expect(page.getByTestId("notifications-settings-dialog").getByRole("checkbox", { name: /^Routines/ })).not.toBeChecked();
     await page.keyboard.press("Escape");
 
@@ -227,4 +227,21 @@ test("Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar", async 
   await rail.getByRole("button", { name: "For you" }).click();
   await expect(page).toHaveURL(/#foryou/);
   await expect(page.getByTestId("foryou-screen")).toBeVisible();
+});
+
+// 11.12.2026: In der Liste von Notifications liefen die Sprungtasten (g l …) ins Leere, weil die Liste als fremde
+// Listbox galt; ⌥↩ öffnete nichts daneben.
+test("Notifications: ⌥↩ öffnet daneben, g-Tasten gehen auch aus der Liste", async ({ page }) => {
+  await open(page, "notifications", "light");
+  await seed(page);
+  const list = page.getByTestId("notifications-list");
+  await expect(list.getByRole("option").first()).toBeVisible();
+  await list.focus();
+  await page.keyboard.press("j");
+  await page.keyboard.press("Alt+Enter");
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await list.focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("l");
+  await expect(page).toHaveURL(/#library$/);
 });

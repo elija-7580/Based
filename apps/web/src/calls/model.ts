@@ -162,3 +162,26 @@ export function activeIndex(starts: readonly number[], position: number | undefi
   for (let i = 0; i < starts.length; i++) { if (starts[i]! <= position + 0.05) at = i; else break; }
   return at;
 }
+
+/**
+ * Eine Aufnahme als Markdown-Datei (Idee aus Yogurt, MIT, github.com/FrigadeHQ/yogurt: „Export to Markdown“): Titel,
+ * Zeit und Sprecher, die Zusammenfassung und das Transkript mit Zeitmarken. Leere Teile fehlen.
+ */
+export function callMarkdown(o: { title: string; when?: string | undefined; speakers: readonly string[]; summary: readonly { kind: "heading" | "item" | "text"; text: string }[]; transcript: string }): string {
+  const out = [`# ${o.title.trim() || "Call"}`, ""];
+  const meta = [o.when, o.speakers.join(", ")].filter(Boolean).join(" · ");
+  if (meta) out.push(meta, "");
+  if (o.summary.length) {
+    out.push("## Summary", "");
+    for (const [i, b] of o.summary.entries()) {
+      if (b.kind === "heading") out.push(...(i > 0 ? [""] : []), `### ${b.text}`, "");
+      else out.push(b.kind === "item" ? `- ${b.text}` : b.text);
+    }
+    out.push("");
+  }
+  if (o.transcript.trim()) out.push("## Transcript", "", ...o.transcript.trim().split("\n").flatMap((l) => [l.replace(/^(\[[\d:]+\] )([^:]{1,60}):/, "$1**$2:**"), ""]));
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+}
+
+/** Dateiname ohne Zeichen, die ein Dateisystem ablehnt. */
+export const fileName = (title: string, ext: string) => `${title.replace(/[\\/:*?"<>|\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Call"}.${ext}`;

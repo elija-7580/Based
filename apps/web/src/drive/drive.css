@@ -90,3 +90,17 @@
 
 /* Hülle um den Menü-Knopf: nur Anker für die Tastatur, kein eigenes Kästchen. */
 .drive-file-more { display: contents; }
+
+/* Hinweis in einem leeren Abschnitt der Bereichsleiste (Drive: noch keine Ordner). */
+.area-section-note { margin: 0; padding: var(--space-1) var(--space-3); }
+
+/* Suche im Inhalt: Treffer unter der Liste, je Zeile Datei, Seite und ein Ausschnitt mit markierter Fundstelle. */
+.drive-content { display: flex; flex-direction: column; gap: var(--space-2); }
+.drive-content-head { margin: 0; display: flex; align-items: baseline; gap: var(--space-3); padding: 0 var(--space-2); }
+.drive-hits { list-style: none; margin: 0; padding: var(--space-1); display: flex; flex-direction: column; }
+.drive-hit { border-radius: var(--radius-lg); padding: var(--space-1) var(--space-2); }
+.drive-hit:hover, .drive-hit:focus-within { background: var(--bg); }
+.drive-hit-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.drive-hit-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-snippet mark { background: var(--marker); color: inherit; border-radius: var(--radius-xs); }

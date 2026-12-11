@@ -24,7 +24,7 @@ const noOverflow = (page: Page) =>
 test("Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl", async ({ page }) => {
   await fresh(page);
   const id = await page.evaluate(() =>
-    (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createDatabase", title: "Tasks" }));
+    (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Tasks" }));
   await page.goto(`/#page-${id}`);
   const sidebar = page.getByRole("navigation", { name: "Workspace" });
   await expect(sidebar).toBeHidden();
@@ -62,7 +62,7 @@ test("Handy: Tipp auf den Titel einer Zeile öffnet die Zeile", async ({ page },
   await fresh(page);
   test.skip(!(await page.evaluate(() => matchMedia("(hover: none)").matches)), "Browser meldet hier einen Zeiger mit Hover");
   const id = await page.evaluate(() =>
-    (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createDatabase", title: "Tasks" }));
+    (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Tasks" }));
   await page.goto(`/#page-${id}`);
   const db = page.locator(".shell-database.full");
   await db.getByRole("row").nth(1).getByRole("gridcell").nth(1).tap();

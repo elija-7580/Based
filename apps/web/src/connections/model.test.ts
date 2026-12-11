@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { calendarState, grouped, listKey, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
+import { calendarState, grouped, listKey, marketplace, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -87,8 +87,8 @@ describe("Verbindungen: Registry der Quellen", () => {
 
 describe("Verbindungen: Tastatur", () => {
   it("j/k und Pfeile wandern, Enter öffnet, p/r/⌫ wirken auf die Zeile, / sucht; mit ⌘ gehört die Taste der App", () => {
-    expect(["j", "ArrowDown", "k", "ArrowUp", "Enter", "p", "r", "Backspace", "Escape", "/", "x"].map((key) => listKey({ key })))
-      .toEqual(["next", "next", "prev", "prev", "open", "pause", "reconnect", "remove", "leave", undefined, undefined]);
+    expect(["j", "ArrowDown", "k", "ArrowUp", "Enter", "p", "r", "Backspace", "Escape", "/", "x", "Home", "End"].map((key) => listKey({ key })))
+      .toEqual(["next", "next", "prev", "prev", "open", "pause", "reconnect", "remove", "leave", undefined, undefined, "first", "last"]);
     expect(listKey({ key: "k", metaKey: true })).toBeUndefined();
     expect(listKey({ key: "r", ctrlKey: true })).toBeUndefined();
   });
@@ -112,5 +112,22 @@ describe("Verbindungen: Tastatur", () => {
     expect(primaryAction({ state: "connected", actions: [act("reconnect"), act("pause")] })).toEqual({ kind: "action", id: "reconnect" });
     expect(primaryAction({ state: "paused", actions: [act("resume"), act("remove")] })).toEqual({ kind: "action", id: "resume" });
     expect(primaryAction({ state: "connected", actions: [act("remove")] })).toBeUndefined();
+  });
+});
+
+describe("Marktplatz", () => {
+  const o = (id: string, group: "accounts" | "tools" | "models", category?: string) => ({ id, group, ...(category ? { category } : {}) });
+  it("ordnet Kalender zuerst, dann die Kategorien in fester Reihenfolge, übrige Werkzeuge, zuletzt KI-Modelle", () => {
+    const list = [o("ai", "models"), o("custom", "tools"), o("notion", "tools", "Docs & notes"), o("docs", "tools", "Google Workspace"), o("cal", "accounts"), o("x", "tools", "Unknown")];
+    const s = marketplace(list, { order: ["Google Workspace", "Docs & notes"] });
+    expect(s.map((g) => g.title)).toEqual(["Mail & calendar", "Google Workspace", "Docs & notes", "Unknown", "Agent tools", "AI models"]);
+    expect(marketplace(list, { order: ["Google Workspace"], category: "Google Workspace" }).map((g) => g.items.map((i) => i.id))).toEqual([["docs"]]);
+    expect(marketplace(list, { ai: false }).map((g) => g.title)).toEqual(["Mail & calendar"]);
+  });
+  it("findet Angebote auch über Kategorie und „edit“", () => {
+    const offers = [{ id: "a", group: "tools", name: "Google Docs", purpose: "Read and edit documents.", category: "Google Workspace", access: "write" }, { id: "b", group: "tools", name: "Other", purpose: "Reads.", access: "read" }] as unknown as Parameters<typeof searchOffers>[0];
+    expect(searchOffers(offers, "workspace").map((x) => x.id)).toEqual(["a"]);
+    expect(searchOffers(offers, "edit").map((x) => x.id)).toEqual(["a"]);
+    expect(offerCategory({ group: "tools" })).toBe("Agent tools");
   });
 });

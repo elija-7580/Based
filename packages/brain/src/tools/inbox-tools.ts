@@ -52,13 +52,40 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
           ...section("Due today", due.filter((d) => d.dueMs >= today && d.dueMs < tomorrow).map(dueLine), 15),
           ...section(`Due in the next ${days} days`, due.filter((d) => d.dueMs >= tomorrow).map(dueLine), 15),
           ...section("Waiting for the user", runs.filter((r) => r.data.status === "needsYou").sort((x, y) => x.data.startedAt - y.data.startedAt).map(runLine), 10),
-          ...section("Unread notifications", unread.map((r) => `- ${[r.head.title, r.head.subject, r.head.body].filter(Boolean).join(" · ")}${r.items.length > 1 ? ` (${r.items.length})` : ""}`), 15),
+          ...section("Unread notifications", unread.map((r) => `- ${[r.head.title, r.head.subject, r.head.body].filter(Boolean).join(" · ")}${r.items.length > 1 ? ` (${r.items.length})` : ""} (ids: ${r.items.map((i) => i.id).join(", ")})`), 15),
           ...section("Open suggestions (For you)", snap.suggestions.filter((s) => isWaiting(s.data)).map((s) => `- ${s.data.title} (${s.data.kind}, id: ${s.id})`), 10),
           ...section("Finished by agents in the last 24 hours", runs.filter((r) => (r.data.status === "done" || r.data.status === "failed") && r.data.endedAt !== undefined && toMs(r.data.endedAt) > now - 86_400_000).map((r) => `${runLine(r)}${r.data.status === "failed" ? " [failed]" : ""}`), 10),
         ];
         const more = "Not in this list: calendar events (calendar_events) and mail (mail_list), if those tools are available to you.";
         return out.length ? `${out.join("\n")}\n\n${more}` : `Nothing is due, waiting or unread right now.\n\n${more}`;
       },
+    },
+    {
+      // „KI überall, auch schreiben“ (Elijá, 11.12.2026): Eingang aufräumen wie der Mensch mit `e` – nichts wird
+      // gelöscht, „Done“ lässt sich in Based zurücknehmen.
+      group: "team", write: true,
+      spec: {
+        name: "resolve_notifications",
+        description: "Mark the user's notifications as done (out of the inbox) or as read; ids from overview. Use it after you handled what a notification was about. Nothing is deleted; the user can undo “done” in Based.",
+        inputSchema: obj({ ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 200 }, as: { type: "string", enum: ["done", "read"], description: "Default done" } }, ["ids"]),
+      },
+      run: (a) => guard(() => {
+        const ids = a.ids as string[];
+        const changed = optStr(a, "as") === "read" ? inbox().seen(ids) : inbox().done(ids);
+        return changed.length ? `${optStr(a, "as") === "read" ? "Marked as read" : "Marked as done"}: ${changed.length} notification${changed.length === 1 ? "" : "s"}.` : "Nothing changed: they are unknown or already in that state.";
+      }),
+    },
+    {
+      group: "team", write: true,
+      spec: {
+        name: "settle_suggestion",
+        description: "Close a suggestion on the user's “For you” list: done (it was handled) or dismissed (not useful). Ids from list_suggestions.",
+        inputSchema: obj({ id: str("Suggestion id"), as: { type: "string", enum: ["done", "dismissed"] } }, ["id", "as"]),
+      },
+      run: (a) => guard(() => {
+        const s = inbox().settleSuggestion(needStr(a, "id"), needStr(a, "as") as "done" | "dismissed");
+        return `“${s.data.title}” is ${s.data.status}.`;
+      }),
     },
     {
       group: "team", write: false,

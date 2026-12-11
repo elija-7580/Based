@@ -1,8 +1,7 @@
 /* Library: Kopf, Filterleiste, Auswahl-Leiste, virtualisierte Tabelle. Nur Tokens. */
 .lib { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; padding: var(--space-6) var(--space-6) 0; gap: var(--space-3); }
 .lib-head { display: flex; align-items: baseline; gap: var(--space-4); flex-wrap: wrap; }
-.lib-head { row-gap: var(--space-3); }
-.lib-head .t-meta { font-variant-numeric: tabular-nums; }
+.lib-head { row-gap: var(--space-3); min-height: var(--control-md); align-content: center; padding-block-start: var(--space-half); }
 .lib-toolbar { flex: none; }
 /* Zeile 2 nach docs/design/elements.md: links der Umschalter, rechts das Suchfeld; die Filter stehen in der Zeile darunter. */
 .lib-switch { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
@@ -54,3 +53,7 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 /* BSD-618: seit BSD-525 steckt der Umschalter in span.based-switcher – beide Formen gehen in Zeile 2. */
 .lib-head > :is([role="radiogroup"], .based-switcher) { order: 9; margin-right: 100%; }
 .lib-head .grow { flex: 1; }
+/* Dichtes Zeilenmuster (11.12.2026): Zeile in Bedienhöhe, keine Linie je Zeile, Auswahlkästchen erst bei Bedarf. */
+.lib-list .lib-row { border-bottom: 0; border-radius: var(--radius-md); }
+.lib-list .lib-row .lib-check { opacity: 0; transition: opacity var(--duration-fast) ease; }
+.lib-list .lib-row:is(:hover, :focus-within, .selected) .lib-check, .lib:has(.lib-bulk) .lib-check { opacity: 1; }

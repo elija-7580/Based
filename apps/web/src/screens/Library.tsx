@@ -4,7 +4,7 @@
 // (`client.library()`), gefiltert und sortiert wird hier mit `filterLibrary` aus @based/core; die Liste ist
 // virtualisiert (nur sichtbare Zeilen im DOM).
 import { LibraryTabs } from "../components/LibraryTabs.js";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { IconView } from "@based/editor";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
@@ -18,6 +18,7 @@ import { BasedEmpty } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
+import { movedToTrash } from "../shell/trashUndo.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import "./library.css";
@@ -40,9 +41,9 @@ const SORTS: { id: LibrarySort; label: string }[] = [
 const defaultAscending = (s: LibrarySort) => s === "title";
 
 function rowHeight(): number {
-  if (typeof document === "undefined") return 40;
-  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-7"));
-  return Number.isFinite(v) && v > 0 ? v : 40;
+  if (typeof document === "undefined") return 32;
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-md"));
+  return Number.isFinite(v) && v > 0 ? v : 32;
 }
 
 const check = <Icon name="check" size={16} />;
@@ -68,7 +69,6 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
   const [ascending, setAscending] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [moving, setMoving] = useState(false);
-  const [confirmTrash, setConfirmTrash] = useState(false);
   const [notice, setNotice] = useState<string | undefined>();
   const anchor = useRef<string | undefined>(undefined);
   const height = useMemo(rowHeight, []);
@@ -151,7 +151,9 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
   const n = ids.length;
   const things = (k: number) => `${k} ${k === 1 ? "item" : "items"}`;
   const allFavorite = n > 0 && items !== undefined && ids.every((id) => items.find((i) => i.id === id)?.favorite);
-  const trash = () => run(`Moved ${things(n)} to Trash.`, () => client.command({ op: "trash", ids }), false, `Moving ${things(n)} to Trash…`);
+  // Kein Nachfragen (docs/quality/checklist.md: nur endgültiges Löschen fragt): der Hinweis „Moved to Trash · Undo“
+  // und ⌘Z holen die Seiten zurück (components/TrashUndo.tsx).
+  const trash = () => run(`Moved ${things(n)} to Trash.`, async () => { await client.command({ op: "trash", ids }); movedToTrash(ids); }, false, `Moving ${things(n)} to Trash…`);
 
   const typeItems: DropdownMenuOption[] = TYPE_FILTERS.map((t) => ({ id: t.id, label: t.label, icon: type === t.id ? check : none, onClick: () => setType(t.id) }));
   const locationItems: DropdownMenuOption[] = [
@@ -183,7 +185,7 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
         <span className="lib-check" onClick={(e) => { if (e.shiftKey) { e.preventDefault(); toggle(item.id, true); } }}>
           <CheckboxInput label={`Select ${item.title}`} isLabelHidden value={isSelected} onChange={() => toggle(item.id, false)} />
         </span>
-        <span className="lib-icon" aria-hidden="true">{item.icon ?? <Icon name={KIND_ICON[item.kind]} size={16} />}</span>
+        <span className="lib-icon" aria-hidden="true"><IconView icon={item.icon} fallback={<Icon name={KIND_ICON[item.kind]} size={16} />} /></span>
         <button type="button" className="lib-title link-button" title={item.title} onClick={() => onOpenPage(item.id)}>
           <span className="lib-title-text">{item.title}</span>
           {item.favorite ? <span className="lib-fav" role="img" aria-label="Favorite"><Icon name="star" size={14} filled /></span> : null}
@@ -243,7 +245,7 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
               <Button label="Move to…" variant="ghost" icon={<Icon name="move" size={16} />} onClick={() => setMoving(true)} />
               <Button label="Duplicate" variant="ghost" icon={<Icon name="duplicate" size={16} />} onClick={() => void run(`Duplicated ${things(n)}.`, () => client.command({ op: "duplicate", ids }), true)} />
               <Button label={allFavorite ? "Remove from Favorites" : "Add to Favorites"} variant="ghost" icon={<Icon name="star" size={16} />} onClick={() => void run(allFavorite ? `Removed ${things(n)} from Favorites.` : `Added ${things(n)} to Favorites.`, () => client.command({ op: "favorite", ids, on: !allFavorite }), true)} />
-              <Button label="Move to Trash" variant="ghost" icon={<Icon name="trash" size={16} />} isDisabled={working !== undefined} onClick={() => (n > 1 ? setConfirmTrash(true) : void trash())} />
+              <Button label="Move to Trash" variant="ghost" icon={<Icon name="trash" size={16} />} isDisabled={working !== undefined} onClick={() => void trash()} />
             </>
           }
         />
@@ -284,17 +286,6 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
           setSelected(new Set());
         }} />
       ) : null}
-      <AlertDialog
-        isOpen={confirmTrash}
-        onOpenChange={setConfirmTrash}
-        title={`Move ${things(n)} to Trash?`}
-        description="Sub-pages go with their parent. You can undo this or restore them from Trash."
-        actionLabel="Move to Trash"
-        onAction={() => {
-          setConfirmTrash(false);
-          void trash();
-        }}
-      />
     </div>
   );
 }

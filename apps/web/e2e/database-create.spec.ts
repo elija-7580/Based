@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { expectEditable, focusEditorEnd, seedRows } from "./editor-helpers.js";
 
 // BSD-212: Datenbanken anlegen – verknüpfte Ansicht einer bestehenden Datenbank per Slash, Vorlagen am „New“-Knopf.
 
@@ -14,6 +14,7 @@ async function newDatabase(page: Page) {
   await page.getByRole("button", { name: "New database" }).click();
   const db = page.locator(".shell-database.full");
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
+  await seedRows(page);
   return db;
 }
 

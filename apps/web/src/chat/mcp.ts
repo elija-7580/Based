@@ -4,7 +4,8 @@
 // Records (Name, URL, Freigaben) kommen aus dem Store-Worker; das Token aus der verschlüsselten Ablage
 // (shell/secrets.ts) unter `secretRef`. stdio-Server brauchen die Desktop-Hülle (noch nicht angebunden).
 import { connectionsFor, type AgentData, type Connection, type ConnectionPatch, type NewConnection, type ProjectData, type ToolHost } from "@based/brain";
-import { httpTransport, McpConnection, McpToolHost, type McpStatus } from "@based/brain/mcp";
+import { oauthRefFor } from "@based/brain";
+import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type McpStatus, type StaticClient } from "@based/brain/mcp";
 import type { SecretStore } from "../shell/secrets.js";
 import { secretVault } from "../shell/storage.js";
 
@@ -18,6 +19,8 @@ export interface ConnectionStatus {
   tools: number;
   error?: string | undefined;
   server?: string | undefined;
+  /** Braucht eine (neue) Anmeldung per Browser. */
+  signIn?: boolean;
 }
 
 export interface McpState {
@@ -42,6 +45,8 @@ export class McpRuntime {
     private readonly backend: ConnectionsBackend,
     private readonly secrets: () => Pick<SecretStore, "getSecret" | "setSecret"> = secretVault,
     private readonly fetchImpl?: typeof fetch,
+    /** Anmeldung per Browser: Fetch für Token-Anfragen (Mac-App ohne CORS) und der Google-Client des Nutzers. */
+    private readonly oauth: { fetch?: () => Promise<FetchLike | undefined>; googleClient?: () => Promise<StaticClient | undefined> } = {},
   ) {}
 
   getState = (): McpState => this.state;
@@ -87,8 +92,15 @@ export class McpRuntime {
         continue;
       }
       const token = c.data.secretRef ? await this.secrets().getSecret(c.data.secretRef).catch(() => undefined) : undefined;
+      const signIn = c.data.auth === "oauth" ? await this.secrets().getSecret(oauthRefFor(c.id)).catch(() => undefined) : undefined;
+      if (c.data.auth === "oauth" && !signIn) {
+        const cur = this.live.get(c.id);
+        if (cur) { void cur.conn.close(); this.live.delete(c.id); }
+        status[c.id] = { status: "failed", tools: 0, error: "Not signed in yet.", signIn: true };
+        continue;
+      }
       // Schlüssel ohne das Token selbst (nur ob es eins gibt und wie lang es ist, damit ein neues neu verbindet).
-      const key = JSON.stringify([c.name, c.data.url, c.data.headerName ?? "", token ? token.length + ":" + hash(token) : ""]);
+      const key = JSON.stringify([c.name, c.data.url, c.data.headerName ?? "", token ? token.length + ":" + hash(token) : "", signIn ? hash(signIn) : ""]);
       keep.add(c.id);
       const cur = this.live.get(c.id);
       if (cur && cur.key === key) {
@@ -96,10 +108,17 @@ export class McpRuntime {
         continue;
       }
       if (cur) void cur.conn.close();
-      const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: this.fetchImpl }), { timeoutMs: 30_000 });
+      const provider = c.data.auth === "oauth" ? await this.provider(c) : undefined;
+      const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
       const live: Live = { key, conn, ready: Promise.resolve() };
-      live.ready = conn.connect().catch(() => undefined).finally(() => {
-        if (this.live.get(c.id) === live) this.setStatus(c.id, this.statusOf(conn));
+      // Mit Anmeldung: vorher das Token erneuern (über den Fetch ohne CORS), dann verbinden. Fehlt eine gültige
+      // Anmeldung, heißt der Zustand „neu anmelden“.
+      const before = provider ? this.renew(c, provider) : Promise.resolve();
+      live.ready = before.then(() => conn.connect()).catch((e: unknown) => {
+        if (provider && (e instanceof SignInRequired || /sign in again|unauthorized|invalid_grant|401/i.test(String((e as Error)?.message ?? e)))) this.needsSignIn.add(c.id);
+        else if (provider && conn.status !== "failed") { conn.status = "failed"; conn.lastError = String((e as Error)?.message ?? e).slice(0, 300); }
+      }).finally(() => {
+        if (this.live.get(c.id) === live) this.setStatus(c.id, this.statusOf(conn, c.id));
       });
       this.live.set(c.id, live);
       status[c.id] = { status: "connecting", tools: 0 };
@@ -112,8 +131,29 @@ export class McpRuntime {
     this.set({ connections: list, status });
   }
 
-  private statusOf(conn: McpConnection): ConnectionStatus {
+  private readonly needsSignIn = new Set<string>();
+
+  private statusOf(conn: McpConnection, id?: string): ConnectionStatus {
+    if (id && this.needsSignIn.has(id) && conn.status !== "ready") return { status: "failed", tools: 0, error: "Sign in again.", signIn: true };
+    if (id) this.needsSignIn.delete(id);
     return { status: conn.status, tools: conn.tools.length, error: conn.lastError, server: conn.serverName };
+  }
+
+  private async provider(c: Connection): Promise<BasedOAuthProvider> {
+    const client = c.data.oauthClient === "google" ? await this.oauth.googleClient?.() : undefined;
+    return new BasedOAuthProvider({
+      key: oauthRefFor(c.id), name: c.name, vault: this.secrets(), redirectUrl: "", scopes: c.data.scopes, client,
+      ...(c.data.oauthClient === "google" ? { authParams: { ...GOOGLE_AUTH_PARAMS } } : {}),
+    });
+  }
+
+  /** Token erneuern, falls es ein Refresh-Token gibt; ohne gültige Anmeldung wirft das SignInRequired. */
+  private async renew(c: Connection, provider: BasedOAuthProvider): Promise<void> {
+    const t = await provider.tokens();
+    if (!t?.refresh_token) return;
+    this.needsSignIn.delete(c.id);
+    const fetchFn = await this.oauth.fetch?.();
+    await renewSignIn(c.data.url!, provider, c.data.scopes, fetchFn);
   }
 
   /** Wartet höchstens `ms`, bis laufende Verbindungsaufbauten fertig sind (vor einem Turn). */
@@ -152,6 +192,7 @@ export class McpRuntime {
     const c = this.state.connections.find((x) => x.id === id);
     await this.backend.agents({ op: "removeConnection", id });
     if (c?.data.secretRef) await this.secrets().setSecret(c.data.secretRef, undefined);
+    if (c?.data.auth === "oauth") await this.secrets().setSecret(oauthRefFor(c.id), undefined);
     await this.refresh();
   }
 
@@ -184,7 +225,10 @@ let shared: McpRuntime | undefined;
 /** Die eine Laufzeit der App; folgt Änderungen an den Records (lokal, anderer Tab, Sync). */
 export function mcpRuntime(client: ConnectionsBackend & { subscribe(fn: () => void): () => void; getState(): { agents?: unknown } }): McpRuntime {
   if (!shared) {
-    const rt = new McpRuntime(client);
+    const rt = new McpRuntime(client, secretVault, undefined, {
+      fetch: () => import("../connections/oauth.js").then((m) => m.oauthFetch()),
+      googleClient: () => import("../connections/oauth.js").then((m) => m.googleClient.get()),
+    });
     shared = rt;
     let last = client.getState().agents;
     client.subscribe(() => {

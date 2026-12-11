@@ -194,7 +194,7 @@ export function createDatabase(store: WorkspaceStore, opts: { parent: string; ti
     block.id = blockID;
     block.props = { databaseID: db.id, viewIDs: [view.id] };
     tx.put({ kind: "block", data: block });
-    const n = opts.sampleRows ?? 3;
+    const n = opts.sampleRows ?? 0;
     if (n > 0 && viewType !== "calendar" && viewType !== "timeline") {
       for (const k of keysBetween(n, undefined, undefined)) tx.put({ kind: "block", data: newBlock(store, { type: "page", parent: "d:" + db.id, sk: k }) });
     }
@@ -209,7 +209,7 @@ export const TASK_PRIORITIES: readonly { name: string; color: string }[] = [
 
 export interface CreatedTaskTracker extends CreatedDatabase {
   /** Property-IDs, damit Aufrufer Zeilen füllen können. */
-  properties: { status: string; priority: string; start: string; due: string; project: string; assignee: string };
+  properties: { status: string; priority: string; start: string; due: string; project: string; assignee: string; blockedBy: string; parent: string; subtasks: string };
   /** Alle Ansichten in ihrer Reihenfolge: All tasks, Board, Gantt, By project, Calendar. */
   viewIDs: string[];
 }
@@ -228,6 +228,37 @@ export const TASK_TRACKER_KIND = "tasks";
 const wsTaskID = (n: number) => "00000000-0000-4000-8000-00007A5C" + n.toString(16).toUpperCase().padStart(4, "0");
 export const WORKSPACE_TASKS_BLOCK_ID = wsTaskID(1);
 export const WORKSPACE_TASKS_DATABASE_ID = wsTaskID(2);
+/** „Blocked by“ im Tracker des Bereichs: eigene feste Kennung außerhalb der fortlaufenden, damit nichts verrutscht. */
+const WORKSPACE_TASKS_BLOCKED_BY_ID = wsTaskID(0x100);
+export const TASK_BLOCKED_BY = "Blocked by";
+/** Unteraufgaben: eine Relation in beide Richtungen auf den Tracker selbst (wie Sub-items), feste Kennungen im Bereich. */
+export const TASK_PARENT = "Parent task";
+export const TASK_SUBTASKS = "Sub-tasks";
+const WORKSPACE_TASKS_PARENT_ID = wsTaskID(0x101);
+const WORKSPACE_TASKS_SUBTASKS_ID = wsTaskID(0x102);
+
+/** Die beiden Spalten für Unteraufgaben (Oberaufgabe ↔ Unteraufgaben), aufeinander bezogen. */
+function subtaskProperties(databaseID: string, ids: { parent: string; subtasks: string }): [PropertySchema, PropertySchema] {
+  return [
+    { id: ids.parent, name: TASK_PARENT, type: "relation", relation: { databaseID, syncedPropertyID: ids.subtasks } },
+    { id: ids.subtasks, name: TASK_SUBTASKS, type: "relation", relation: { databaseID, syncedPropertyID: ids.parent } },
+  ];
+}
+
+/** Spalte „Sub-tasks“ eines Trackers (oder undefined). */
+export function subtasksProperty(db: Database | undefined): PropertySchema | undefined {
+  return db?.properties.find((p) => p.type === "relation" && p.name === TASK_SUBTASKS && p.relation?.databaseID === db.id && p.relation.syncedPropertyID !== undefined);
+}
+
+/**
+ * Abhängigkeiten (Elija 11.12.2026, Gantt wie Macro): die Relation einer Datenbank auf sich selbst – „diese Zeile
+ * wartet auf jene“. Die Zeitleiste zeichnet daraus Pfeile. Gibt es mehrere, gilt die erste.
+ */
+export function dependencyProperty(db: Database | undefined): PropertySchema | undefined {
+  // Zwei-Wege-Relationen (Unteraufgaben, Eltern/Kind) sind keine Abhängigkeiten; „Blocked by“ geht vor.
+  const self = db?.properties.filter((p) => p.type === "relation" && p.relation?.databaseID === db.id && p.relation.syncedPropertyID === undefined) ?? [];
+  return self.find((p) => p.name === TASK_BLOCKED_BY) ?? self[0];
+}
 
 /** Ist das der Block eines Aufgaben-Trackers? */
 export const isTaskTracker = (b: Block | undefined): boolean => b?.props?.tracker === TASK_TRACKER_KIND;
@@ -254,9 +285,12 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
     const due: PropertySchema = { id: id(), name: "Due", type: "date" };
     const project: PropertySchema = { id: id(), name: "Project", type: "select", options: [] };
     const assignee: PropertySchema = { id: id(), name: "Assignee", type: "person" };
+    const databaseID = opts.workspace ? WORKSPACE_TASKS_DATABASE_ID : newID();
+    const blockedBy: PropertySchema = { id: opts.workspace ? WORKSPACE_TASKS_BLOCKED_BY_ID : newID(), name: TASK_BLOCKED_BY, type: "relation", relation: { databaseID } };
+    const [parent, subtasks] = subtaskProperties(databaseID, opts.workspace ? { parent: WORKSPACE_TASKS_PARENT_ID, subtasks: WORKSPACE_TASKS_SUBTASKS_ID } : { parent: newID(), subtasks: newID() });
     const db: Database = {
-      id: opts.workspace ? WORKSPACE_TASKS_DATABASE_ID : newID(), blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
-      properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, priority, due, project, assignee, start],
+      id: databaseID, blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
+      properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, priority, due, project, assignee, start, blockedBy, parent, subtasks],
     };
     tx.put({ kind: "database", data: db });
     const keys = keysBetween(5, undefined, undefined);
@@ -292,7 +326,7 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
     block.id = blockID;
     block.props = { databaseID: db.id, viewIDs: views.map((v) => v.id), tracker: TASK_TRACKER_KIND };
     tx.put({ kind: "block", data: block });
-    return { blockID, databaseID: db.id, viewID: all.id, viewIDs: views.map((v) => v.id), properties: { status: status.id, priority: priority.id, start: start.id, due: due.id, project: project.id, assignee: assignee.id } };
+    return { blockID, databaseID: db.id, viewID: all.id, viewIDs: views.map((v) => v.id), properties: { status: status.id, priority: priority.id, start: start.id, due: due.id, project: project.id, assignee: assignee.id, blockedBy: blockedBy.id, parent: parent.id, subtasks: subtasks.id } };
   }, { undoable: opts.undoable ?? true });
 }
 
@@ -302,7 +336,20 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
  */
 export function ensureWorkspaceTasks(store: WorkspaceStore): { blockID: string; databaseID: string; created: boolean } | undefined {
   const b = store.blocks.get(WORKSPACE_TASKS_BLOCK_ID);
-  if (b) return b.props?.databaseID === WORKSPACE_TASKS_DATABASE_ID && store.databases.has(WORKSPACE_TASKS_DATABASE_ID) ? { blockID: b.id, databaseID: WORKSPACE_TASKS_DATABASE_ID, created: false } : undefined;
+  if (b) {
+    const db = b.props?.databaseID === WORKSPACE_TASKS_DATABASE_ID ? store.databases.get(WORKSPACE_TASKS_DATABASE_ID) : undefined;
+    if (!db) return undefined;
+    // Tracker von vor den Abhängigkeiten: die eine Spalte kommt dazu (wie von Hand angelegt, feste Kennung – zwei
+    // Geräte legen dieselbe an). Sonst bleibt alles, wie es ist; Zeilen und Ansichten werden nicht angefasst.
+    const needsDep = !dependencyProperty(db), needsSub = !subtasksProperty(db) && !db.properties.some((p) => p.id === WORKSPACE_TASKS_PARENT_ID || p.id === WORKSPACE_TASKS_SUBTASKS_ID);
+    if ((needsDep || needsSub) && !db.locked) {
+      store.transact("Add property", (tx) => updDB(tx, store, db.id, (d) => {
+        if (needsDep) d.properties.push({ id: WORKSPACE_TASKS_BLOCKED_BY_ID, name: uniquePropertyName(TASK_BLOCKED_BY, d), type: "relation", relation: { databaseID: d.id } });
+        if (needsSub) for (const p of subtaskProperties(d.id, { parent: WORKSPACE_TASKS_PARENT_ID, subtasks: WORKSPACE_TASKS_SUBTASKS_ID })) d.properties.push({ ...p, name: uniquePropertyName(p.name, d) });
+      }), { undoable: false });
+    }
+    return { blockID: b.id, databaseID: WORKSPACE_TASKS_DATABASE_ID, created: false };
+  }
   if (store.databases.has(WORKSPACE_TASKS_DATABASE_ID)) return undefined;
   const c = createTaskTracker(store, { parent: "w", workspace: true, undoable: false });
   return { blockID: c.blockID, databaseID: c.databaseID, created: true };
@@ -746,6 +793,34 @@ export function moveRowToGroup(store: WorkspaceStore, rowID: string, propertyID:
     if (position) applyMove(store, tx, store.blocks.get(rowID)!, position);
   });
   return true;
+}
+
+/**
+ * Karte im Board mit Swimlanes in eine andere Zelle: Spalte und Bahn zugleich, ein Undo-Schritt. `lane` wie die
+ * Spalte: Property, Gruppe vorher und nachher (Gruppenkennungen wie im Abfrageergebnis).
+ */
+export function moveRowToCell(store: WorkspaceStore, rowID: string, column: { propertyID: string; from: string | undefined; to: string }, lane: { propertyID: string; from: string | undefined; to: string }, position?: InsertPosition): boolean {
+  const row = store.blocks.get(rowID);
+  const db = databaseOfRow(store, rowID);
+  if (!row || !db) return false;
+  const writes: [string, PropertyValue | null][] = [];
+  for (const m of [column, lane]) {
+    const p = propertyOf(db, m.propertyID);
+    if (!p || m.from === m.to) continue;
+    const value = valueForGroup(row, p, m.from, m.to);
+    if (value === undefined || p.type === "title") return false;
+    writes.push([p.id, value]);
+  }
+  if (!writes.length && !position) return false;
+  store.transact("Move card", (tx) => {
+    for (const [id, value] of writes) tx.update(rowID, (b) => setRowValue(b, id, value));
+    if (position) applyMove(store, tx, store.blocks.get(rowID)!, position);
+  });
+  return true;
+}
+
+export function setSwimlanes(store: WorkspaceStore, viewID: string, propertyID: string | undefined) {
+  updateView(store, viewID, (v) => { if (propertyID) v.swimlanePropertyID = propertyID; else delete v.swimlanePropertyID; }, "Swimlanes");
 }
 
 // MARK: Properties

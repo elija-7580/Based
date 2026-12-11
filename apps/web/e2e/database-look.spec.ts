@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { seedRows } from "./editor-helpers.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +40,7 @@ test("Section mit Inline-Datenbank: Fläche, kein Einzel-Tab, Daten in UI-Schrif
   await page.keyboard.press("Enter");
   await page.keyboard.type("/database");
   await page.keyboard.press("Enter");
+  await seedRows(page);
   const db = page.locator(".dbui-root.inline").first();
   await expect(db.locator(".dbui-table .dbui-cell.title").first()).toBeVisible();
   // Abschnitt als Fläche, Datenbank liegt darin
@@ -76,7 +78,7 @@ test("Daten in UI-Schrift, IDs in Monospace", async ({ page }) => {
 test("Ansichts-Tab: Klick auf den aktiven Tab öffnet das Menü – umbenennen, duplizieren, löschen", async ({ page, browserName }) => {
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.evaluate((cmd) => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<unknown> } } }).__based.client.command(cmd), { op: "createDatabase", title: "Views" });
+  await page.evaluate((cmd) => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<unknown> } } }).__based.client.command(cmd), { op: "createDatabase", rows: 3, title: "Views" });
   await page.getByRole("treeitem", { name: "Views" }).click();
   const tabs = page.getByRole("tablist", { name: "Views" }).getByRole("tab");
   await expect(tabs).toHaveCount(1);
@@ -213,7 +215,7 @@ test("Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statu
       views: Map<string, { id: string; blockID: string }>; children(parent: string): string[]; transact(name: string, f: (tx: Tx) => void): void;
     }
     const b = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string>; openPage(id: string): Promise<{ store: Store }> } } }).__based;
-    const blockID = await b.client.command({ op: "createDatabase", title: "Projects" });
+    const blockID = await b.client.command({ op: "createDatabase", rows: 3, title: "Projects" });
     const { store } = await b.client.openPage(blockID);
     const block = store.blocks.get(blockID)!;
     const dbID = block.props!.databaseID!;

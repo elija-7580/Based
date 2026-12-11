@@ -4,8 +4,8 @@
 // Haken für Tests/E2E (`globalThis.__basedTasks`): Scripted-Planer (Regeln) und Skripte für Unteragenten statt echter
 // Modelle – deterministisch, ohne Netz.
 import {
-  AgentRunner, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
-  type AgentData, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
+  AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
@@ -48,6 +48,8 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     chatSave: (id, base, events) => client.chatSave(id, base, events),
     chatLoad: (id) => client.chatLoad(id).then((r) => r.events),
     projectUpdate: (id, markdown) => q({ op: "projectUpdate", id, markdown }),
+    contextPack: (id) => q({ op: "contextPack", id }),
+    plans: () => q({ op: "plans" }),
   };
 }
 
@@ -180,7 +182,10 @@ export class TasksRuntime {
     await mcp.ready();
     const main = await this.client.agents<AgentData>({ op: "main" }).catch(() => undefined);
     // BSD-250: Projekt-Scope des Laufs gilt zusätzlich (nur Connections, die Agent und Projekt erlauben).
-    const agent: AgentData = main ?? { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" } };
+    const base0: AgentData = main ?? { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" } };
+    // Eigener Agent: seine Liste erlaubter Connections gilt (Skills und Verbindungen je Agent, 11.12.2026).
+    const own = req.agentID && req.agentID !== MAIN_AGENT_ID ? (await this.client.agents<AgentSnapshot>({ op: "snapshot" }).catch(() => undefined))?.agents?.find((a) => a.id === req.agentID) : undefined;
+    const agent: AgentData = own ? { ...base0, connections: own.data.connections } : base0;
     const extra = mcp.tools(req.project ? { agent, project: req.project } : { agent });
     // Kalender (calendar/store.ts): Agenten lesen die Termine mit `calendar_events`, sobald einer verbunden ist.
     await calendarStore().load();

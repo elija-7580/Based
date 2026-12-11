@@ -183,7 +183,6 @@ test("Alles löschen: Library → alle in den Papierkorb, Papierkorb leeren; die
   await mark('await page.getByRole("checkbox", { name:');
   await page.getByRole("button", { name: "Move to Trash" }).first().click();
   await mark('await page.getByRole("button", { name: "');
-  await page.getByRole("button", { name: "Move to Trash" }).last().click();
   await expect.poll(trashCount, { timeout: 60_000 }).toBeGreaterThanOrEqual(1000);
   await expect(page.getByRole("treeitem", { name: "Page 0001" })).toHaveCount(0);
   await mark('await expect(page.getByRole("treeitem", ');
@@ -658,7 +657,7 @@ test("Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabell
       transact(name: string, f: (tx: { put(r: unknown): void; remove(k: string): void }) => void): void;
     }
     const b = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string>; openPage(id: string): Promise<{ store: Store }> } } }).__based;
-    const id = await b.client.command({ op: "createDatabase", title: "Punctuation" });
+    const id = await b.client.command({ op: "createDatabase", rows: 3, title: "Punctuation" });
     const { store } = await b.client.openPage(id);
     const dbID = store.blocks.get(id)!.props!.databaseID!;
     const db = store.databases.get(dbID)!;
@@ -851,4 +850,166 @@ test("Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffne
   await expect(button).toBeVisible();
   await expect(button.locator(".keycap")).toHaveText("N");
   expect((await button.boundingBox())!.height).toBe(32);
+});
+
+// Ein Kopf für alle Bereiche: der Titel steht überall auf derselben Höhe, damit er beim Wechsel nicht springt.
+test("Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const tops: Record<string, number> = {};
+  for (const [hash, name] of [["library", "Library"], ["notifications", "Notifications"], ["trash", "Trash"], ["calendar", "Calendar"], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Tasks"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const h1 = page.getByRole("heading", { level: 1, name, exact: true });
+    await expect(h1).toBeVisible();
+    const box = (await h1.boundingBox())!;
+    tops[hash] = Math.round(box.y + box.height / 2);
+  }
+  const values = Object.values(tops);
+  expect(Math.max(...values) - Math.min(...values), JSON.stringify(tops)).toBeLessThanOrEqual(2);
+});
+
+// Tastenleiste (docs/design/elements.md „Tastenleiste“): dieselbe Leiste in jedem Bereich mit Liste, immer sichtbar,
+// und sie beginnt überall mit „J K move“ und „Enter open“.
+test("Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  for (const [hash, id] of [["team", "team-keys"], ["connections", "connections-keys"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const bar = page.getByTestId(id);
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveClass(/based-hints/);
+    expect(await bar.locator(":scope > span").evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent)), id).toEqual(["JKmove", expect.stringMatching(/^(Enter|↩)open$/)]);
+    const box = (await bar.boundingBox())!;
+    expect(box.x + box.width, id).toBeLessThanOrEqual(1280);
+  }
+});
+
+// Board: der Name einer Spalte ist nie gekürzt, solange Platz ist („Not started“ stand als „Not sta…“ da, weil die
+// unsichtbaren Knöpfe „Hide“ und „New“ Platz belegten). Darunter stehen die Tasten des Bereichs.
+test("Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("tab", { name: /Board/ }).first().click();
+  const heads = tracker.locator(".dbui-board-head > :first-child");
+  await expect(heads.first()).toBeVisible();
+  const cut = await heads.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(cut).toEqual([]);
+  await expect(page.getByTestId("tasks-keys")).toContainText("new task");
+  // Tasks zählt Tasks, nicht Seiten; fünf Spalten passen nicht: der Rand blendet aus, sobald es seitlich weitergeht
+  await expect(tracker.locator(".dbui-rowcount")).toHaveText(/^\d+ tasks?$/);
+  const board = tracker.locator(".dbui-board");
+  if (await board.evaluate((e) => e.scrollWidth > e.clientWidth + 1)) await expect(board).toHaveAttribute("data-more-right", "");
+});
+
+test("Notifications: Einstellungen als benannter Knopf statt Sinnbild", async ({ page }) => {
+  await page.goto("/#notifications");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByRole("button", { name: "Notification settings" })).toHaveText("Settings");
+});
+
+// Datenbank als ganze Seite: Filter, Sortierung, Suche und Anzahl sind immer voll sichtbar (vorher 45 %), die Anzahl
+// nennt ihre Einheit, und die Tasten der Tabelle stehen sichtbar im Fenster.
+test("Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Projects" }));
+  await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+  const db = page.locator(".shell-database.full");
+  await expect(db.getByLabel("Pages in view")).toHaveText("3");
+  await expect(db.locator(".dbui-rowcount")).toHaveText("3 pages");
+  await page.mouse.move(5, 5);
+  for (const name of ["Filter", "Sort", "Search"]) {
+    expect(await db.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).opacity), name).toBe("1");
+  }
+  const keys = page.getByTestId("database-keys");
+  await expect(keys).toBeInViewport({ ratio: 1 });
+  // ganz in der Fläche, nicht halb unter ihrem Rand (11.12.2026, 1280 × 820)
+  const panel = (await page.locator("main.main").boundingBox())!;
+  expect((await keys.boundingBox())!.y + (await keys.boundingBox())!.height).toBeLessThanOrEqual(panel.y + panel.height);
+  await expect(keys).toContainText("row menu");
+});
+
+// 11.12.2026 (tastaturbasiert): In Dialogen mit mehrzeiligem Feld ist ↩ eine neue Zeile; ⌘↩ schickt ab und steht am Knopf.
+test("Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#team");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("button", { name: "Assign task" }).first().click();
+  const dialog = page.getByTestId("team-assign-dialog");
+  await expect(dialog.getByRole("button", { name: /Assign task/ })).toContainText(/⌘|Ctrl/);
+  await page.keyboard.type("Fasse die Woche zusammen");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Fasse die Woche zusammen").first()).toBeVisible();
+});
+
+// 11.12.2026: Der Composer auf Home bekam seine Regeln erst mit dem Chat (chat.css lädt nach): schmales Feld mit Ziehgriff.
+test("Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const field = page.locator("main .composer-input").first();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveCSS("resize", "none");
+  const own = (await field.boundingBox())!.width;
+  const box = (await page.locator("main .composer-field").first().boundingBox())!.width;
+  expect(own).toBeGreaterThan(box * 0.8);
+});
+
+// 11.12.2026: Eine Suche mit drei Wörtern zeigt zuerst die Seiten; „Hand to the main agent“ nur, wenn nichts gefunden ist.
+test("⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("sync server in Settings");
+  const list = page.getByRole("listbox", { name: "Results" });
+  await expect(list.getByRole("option").first()).toContainText("Welcome to Based");
+  await expect(list.getByText(/Hand to the main agent/)).toHaveCount(0);
+  await page.getByRole("combobox").or(page.getByRole("searchbox")).first().fill("plan quarterly zeppelin flights");
+  await expect(list.getByText(/Hand to the main agent: plan quarterly zeppelin flights/)).toBeVisible();
+});
+
+// 11.12.2026 (Elijás Library, 20.424 Einträge): Phosphor-Icons standen als Text „phosphor:gear-fine:gray“ über der
+// Checkbox, und die Anzahl las sich „20 , 424 items“ (Tabellenziffern tauschen auch das Komma).
+test("Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#chat");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  const out = await page.evaluate(async () => {
+    const g = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } }; __basedChat: { controller: { o: { backend: { chatTool(n: string, i: unknown): Promise<{ text: string }> } } } } };
+    const id = await g.__based.client.command({ op: "createPage", title: "Second Brain" });
+    const r = await g.__basedChat.controller.o.backend.chatTool("update_page", { id, icon: "phosphor:gear-fine:gray" });
+    await g.__based.client.command({ op: "seed", count: 1000 });
+    return r.text;
+  });
+  expect(out).not.toMatch(/unknown|error/i);
+  await page.goto("/#library");
+  await expect(page.getByTestId("library-count")).toContainText(/1,0\d\d items/);
+  await expect(page.getByTestId("library-count")).toHaveCSS("font-variant-numeric", "normal");
+  await page.getByRole("searchbox").first().fill("Second Brain");
+  const row = page.getByRole("listitem").filter({ hasText: "Second Brain" }).first();
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText("phosphor:");
+  await expect(row.locator(".bx-phosphor-wrap")).toHaveCount(1);
+});
+
+// Neue Datenbank startet leer (11.12.2026, statt drei leerer Zeilen wie bei Notion): Anzahl stimmt mit dem Angelegten,
+// „New“ steht sichtbar da.
+test("Neue Datenbank: leer, „0 pages“, Knopf „New“", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "New database" }).click();
+  const db = page.locator(".shell-database.full");
+  await expect(db.getByLabel("Pages in view")).toHaveText("0");
+  await expect(db.locator(".dbui-new-row").first()).toBeVisible();
 });

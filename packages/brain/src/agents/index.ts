@@ -15,3 +15,7 @@ export * from "./stream.js";
 export * from "./runner.js";
 export * from "./agentRunner.js";
 export * from "./taskRows.js";
+export * from "./graph.js";
+export * from "./taskComments.js";
+export * from "./taskWorkflow.js";
+export * from "./taskSubtasks.js";

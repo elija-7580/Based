@@ -2,7 +2,7 @@
 // verschachtelten Gruppen: [2] = drittes Element der Wurzel, [2, 0] = erstes Element der Gruppe an 2.
 import {
   FILTER_OP_LABELS, RELATIVE_DATE_LABELS, filterOps, formatDateCell, propertyOf, titleOf,
-  type Database, type FilterCondition, type FilterGroup, type FilterItem, type PropertySchema, type WorkspaceStore,
+  type Database, type DatabaseView, type FilterCondition, type FilterGroup, type FilterItem, type PropertySchema, type WorkspaceStore,
 } from "@based/core";
 
 export type Path = number[];
@@ -137,4 +137,15 @@ export function isComplete(c: FilterCondition): boolean {
   if (v[0] === "text") return (v[1] as string).length > 0;
   if (v[0] === "options") return (v[1] as string[]).length > 0;
   return true;
+}
+
+/** Ansicht mit dem Filter von außen: beide müssen passen. Ohne Filter von außen die Ansicht selbst. */
+export function scoped(view: DatabaseView, scope: FilterGroup | undefined): DatabaseView {
+  if (!scope?.items.length) return view;
+  // „und“ auf beiden Seiten: eine flache Liste, damit eine neue Zeile die Werte beider übernimmt (newRowValues)
+  const f = view.filter;
+  const filter: FilterGroup = !f?.items.length ? scope
+    : f.combinator === "and" && scope.combinator === "and" ? { combinator: "and", items: [...f.items, ...scope.items] }
+    : { combinator: "and", items: [{ group: { _0: f } }, { group: { _0: scope } }] };
+  return { ...view, filter };
 }

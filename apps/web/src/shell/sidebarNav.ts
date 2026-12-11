@@ -104,6 +104,27 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
   return { top: sorted(top, prefs.order), footer: sorted(footer, prefs.footerOrder) };
 }
 
+/** Höhe eines Knopfs der Icon-Leiste samt Abstand (40 + 4 px). */
+export const RAIL_PITCH = 44;
+
+/**
+ * Passen nicht alle Bereiche in die Icon-Leiste (kleines Fenster, viele Bereiche), stehen die letzten hinter „More“
+ * (wie bei Macro). `fit`: so viele Knöpfe haben oben Platz, „More“ mitgezählt. Der offene Bereich bleibt sichtbar:
+ * er tauscht den Platz mit dem letzten gezeigten.
+ */
+export function foldRail(top: readonly NavID[], fit: number, active?: NavID): { shown: NavID[]; more: NavID[] } {
+  if (top.length <= fit) return { shown: [...top], more: [] };
+  const n = Math.max(1, fit - 1);
+  const shown = top.slice(0, n);
+  const more = top.slice(n);
+  if (active && more.includes(active)) {
+    more.splice(more.indexOf(active), 1);
+    more.unshift(shown.pop()!);
+    shown.push(active);
+  }
+  return { shown, more };
+}
+
 /** Wo steht der Eintrag gerade? */
 export function navPlace(id: NavID, prefs: NavPrefs, opts: NavOpts): "top" | "footer" | "none" {
   const l = navLayout(prefs, opts);
@@ -211,5 +232,14 @@ export function matchCommands(query: string, opts: { ai?: boolean; channel?: Cha
   if (!q) return [];
   const starts = (s: string) => s.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || s.toLowerCase().startsWith(q);
   const channel = opts.channel ?? CHANNEL;
-  return NAV_COMMANDS.filter((c) => (opts.ai !== false || !AI_COMMANDS.has(c.id)) && commandVisible(c.id, channel) && (starts(c.label) || c.keywords.some(starts)));
+  const fixed = NAV_COMMANDS.filter((c) => (opts.ai !== false || !AI_COMMANDS.has(c.id)) && commandVisible(c.id, channel) && (starts(c.label) || c.keywords.some(starts)));
+  return opts.ai === false || !dynamicCommands ? fixed : [...fixed, ...dynamicCommands(query.trim())];
 }
+
+/**
+ * Befehle, die aus dem Workspace kommen (Multica-Abgleich: „Assign to agent“, „Chat with agent“ in ⌘K): ein Bereich
+ * meldet hier eine Funktion an, die zur Eingabe passende Befehle liefert. Kennungen tragen einen Doppelpunkt
+ * (`team.assign:agent:<id>`); App.tsx reicht sie an den Bereich weiter. Nur mit AI an.
+ */
+let dynamicCommands: ((query: string) => NavCommand[]) | undefined;
+export function setDynamicCommands(fn: ((query: string) => NavCommand[]) | undefined) { dynamicCommands = fn; }

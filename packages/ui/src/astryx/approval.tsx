@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Freigabe (docs/design/elements.md, Abschnitt 4): der eine Baustein für „ein Agent will etwas tun und wartet auf
+// dich“ – im Chat, auf der Lauf-Seite, bei Aufträgen. Ein Satz, dann Allow (A), Always allow (Shift+A) und Deny (D)
+// mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe auf dem Bildschirm; nur sie zeigt
+// die Kappen, damit klar ist, was A trifft. Nach der Antwort bleibt ein kurzer Beleg stehen („Allowed“), bis der
+// Aufrufer die Freigabe entfernt. Vorbild: die Freigabe-Hinweise von Multica (Verhalten, kein Code).
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { BasedButton } from "./index.js";
+
+export type BasedApprovalChoice = "allow" | "always" | "deny";
+export interface BasedApprovalProps {
+  /** Ein Satz: wer will was („Researcher wants to create a page “Launch”.“). */
+  text: ReactNode;
+  onAnswer: (choice: BasedApprovalChoice) => void | Promise<unknown>;
+  /** „Always allow“ anbieten (legt eine Regel an). Standard: ja. */
+  always?: boolean;
+  /** Beschriftung für „Deny“ (z. B. „No“). */
+  denyLabel?: string;
+  testID?: string;
+}
+
+const RECEIPT: Record<BasedApprovalChoice, string> = { allow: "Allowed", always: "Always allowed", deny: "Denied" };
+
+// Offene Freigaben in der Reihenfolge, in der sie erschienen; die erste hat die Tasten.
+let open: string[] = [];
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+const store = {
+  subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); },
+  first: () => open[0],
+};
+/** Nur für Tests: alle offenen Freigaben vergessen. */
+export function resetApprovalKeys() { open = []; emit(); }
+
+/** Ob eine Taste dem Eingabefeld, Menü oder Dialog gehört, in dem sie gedrückt wurde. */
+export function ownsKeys(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || typeof el.closest !== "function") return false;
+  return el.isContentEditable || !!el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='menu'], [role='dialog'], [role='alertdialog'], [role='grid']");
+}
+
+/** Welche Antwort eine Taste meint (ohne Mod/Alt), sonst `undefined`. */
+export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, always: boolean): BasedApprovalChoice | undefined {
+  if (e.metaKey || e.ctrlKey || e.altKey) return undefined;
+  const k = e.key.toLowerCase();
+  if (k === "a") return e.shiftKey ? (always ? "always" : undefined) : "allow";
+  if (k === "d" && !e.shiftKey) return "deny";
+  return undefined;
+}
+
+export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", testID }: BasedApprovalProps) {
+  const id = useId();
+  const [done, setDone] = useState<BasedApprovalChoice>();
+  const [busy, setBusy] = useState(false);
+  const active = useSyncExternalStore(store.subscribe, store.first, store.first) === id;
+
+  useEffect(() => {
+    if (done) return;
+    open = [...open, id];
+    emit();
+    return () => { open = open.filter((x) => x !== id); emit(); };
+  }, [id, done]);
+
+  const answer = (c: BasedApprovalChoice) => {
+    if (busy || done) return;
+    setBusy(true);
+    Promise.resolve(onAnswer(c)).then(() => setDone(c), () => setBusy(false));
+  };
+
+  useEffect(() => {
+    if (!active || done) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || ownsKeys(e.target)) return;
+      const c = approvalKey(e, always);
+      if (!c) return;
+      e.preventDefault();
+      answer(c);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
+  return (
+    <div className="based-approval" role="group" aria-label="Approval needed" data-testid={testID} data-answer={done} data-keys={active && !done ? "" : undefined}>
+      <span className="based-approval-dot" aria-hidden="true" />
+      <span className="based-approval-text">{text}</span>
+      {done ? (
+        <span className="based-approval-receipt" role="status">{RECEIPT[done]}</span>
+      ) : (
+        <span className="based-approval-actions">
+          <BasedButton label="Allow" variant="primary" {...(active ? { keys: "A" } : {})} busy={busy} onClick={() => answer("allow")} />
+          {always ? <BasedButton label="Always allow" {...(active ? { keys: "Shift+A" } : {})} disabled={busy} onClick={() => answer("always")} /> : null}
+          <BasedButton label={denyLabel} variant="ghost" {...(active ? { keys: "D" } : {})} disabled={busy} onClick={() => answer("deny")} />
+        </span>
+      )}
+    </div>
+  );
+}

@@ -3,7 +3,15 @@
 //
 // Bereich „Team“ (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Agenten (der Hauptagent zuerst) mit
 // Rolle und dem, was gerade läuft; Squads mit Leitung und Mitgliedern; die letzten Aufgaben mit Agent und Status.
-import { agentName, isRunFinished, MAIN_AGENT_ID, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { agentName, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { dayStart } from "@based/brain/home";
+
+/** Was ein Agent gerade tut: arbeitet, wartet auf dich, hat Wartendes, ruht. */
+export type Presence = "working" | "needsYou" | "queued" | "idle";
+export const PRESENCE_LABEL: Record<Presence, string> = { working: "Working", needsYou: "Needs you", queued: "Queued", idle: "Idle" };
+/** Ein Tag im 7-Tage-Balken: beendete Läufe nach Ausgang. */
+export interface SparkDay { startMs: number; done: number; failed: number; other: number }
+export const SPARK_DAYS = 7;
 
 export interface AgentRow {
   id: string;
@@ -14,6 +22,13 @@ export interface AgentRow {
   main: boolean;
   /** Läufe, die warten oder laufen. */
   open: number;
+  presence: Presence;
+  /** Der Lauf, an dem er gerade sitzt (der älteste laufende, sonst der, der auf dich wartet). */
+  now?: { runID: string; title: string; startedAt: number };
+  /** Läufe der letzten sieben Tage, ältester Tag zuerst. */
+  spark: SparkDay[];
+  sparkPeak: number;
+  sparkLabel: string;
 }
 
 export interface SquadRow {
@@ -22,6 +37,9 @@ export interface SquadRow {
   /** „Lead: Researcher · Writer, Main agent“. */
   detail: string;
   open: number;
+  /** Mitglieder (Leitung zuerst) mit dem, was sie gerade tun. */
+  members: { id: string; name: string; lead: boolean; presence: Presence }[];
+  working: number;
 }
 
 export interface WorkRow {
@@ -40,18 +58,56 @@ export const statusLabel = (s: RunStatus) => STATUS[s] ?? s;
 const isWork = (r: Rec<RunData>) => r.data.kind === "subagent" || r.data.kind === "schedule";
 const openRuns = (runs: readonly Rec<RunData>[], f: (r: Rec<RunData>) => boolean) => runs.filter((r) => isWork(r) && !isRunFinished(r.data.status) && f(r)).length;
 
-export function agentRows(snap: AgentSnapshot): AgentRow[] {
-  const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "Plans what you type on Home and does it", main: true, open: openRuns(snap.runs, (r) => (r.data.agentID ?? MAIN_AGENT_ID) === MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
+const ownerOf = (r: Rec<RunData>) => r.data.agentID ?? MAIN_AGENT_ID;
+
+/** Präsenz eines Agenten aus seinen offenen Läufen: laufend schlägt „braucht dich“ schlägt wartend. */
+export function presenceOf(runs: readonly Rec<RunData>[], agentID: string): Pick<AgentRow, "presence" | "now"> {
+  const mine = runs.filter((r) => isWork(r) && ownerOf(r) === agentID && !isRunFinished(r.data.status)).sort((a, b) => toMs(a.data.startedAt) - toMs(b.data.startedAt));
+  const pick = mine.find((r) => r.data.status === "running") ?? mine.find((r) => r.data.status === "needsYou");
+  const presence: Presence = !mine.length ? "idle" : pick?.data.status === "running" ? "working" : pick ? "needsYou" : "queued";
+  return { presence, ...(pick ? { now: { runID: pick.id, title: pick.data.title || pick.name || "Task", startedAt: toMs(pick.data.startedAt) } } : {}) };
+}
+
+/** Sieben Tage Läufe eines Agenten, nach Starttag. */
+export function sparkOf(runs: readonly Rec<RunData>[], agentID: string, nowMs: number): Pick<AgentRow, "spark" | "sparkPeak" | "sparkLabel"> {
+  const spark: SparkDay[] = Array.from({ length: SPARK_DAYS }, (_, i) => ({ startMs: dayStart(nowMs, i - (SPARK_DAYS - 1)), done: 0, failed: 0, other: 0 }));
+  for (const r of runs) {
+    if (!isWork(r) || ownerOf(r) !== agentID || r.data.loopGuard === true) continue;
+    const at = toMs(r.data.startedAt);
+    if (at < spark[0]!.startMs) continue;
+    for (let i = spark.length - 1; i >= 0; i--) if (at >= spark[i]!.startMs) { spark[i]![r.data.status === "done" ? "done" : r.data.status === "failed" ? "failed" : "other"]++; break; }
+  }
+  const total = spark.reduce((n, d) => n + d.done + d.failed + d.other, 0), failed = spark.reduce((n, d) => n + d.failed, 0);
+  return { spark, sparkPeak: Math.max(1, ...spark.map((d) => d.done + d.failed + d.other)), sparkLabel: `Last ${SPARK_DAYS} days: ${total} ${total === 1 ? "run" : "runs"}${failed ? `, ${failed} failed` : ""}` };
+}
+
+/** „<1 min“, „12 min“, „2 h 5 min“ – wie lange ein Lauf schon läuft. */
+export function elapsed(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return "<1 min";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
+}
+
+export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
+  const live = (id: string) => ({ ...presenceOf(snap.runs, id), ...sparkOf(snap.runs, id, nowMs) });
+  const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "Plans what you type on Home and does it", main: true, open: openRuns(snap.runs, (r) => ownerOf(r) === MAIN_AGENT_ID), ...live(MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
   return [main, ...(snap.agents ?? []).map((a: Rec<AgentData>) => ({
-    id: a.id, name: a.name, detail: a.data.role ?? "No role yet", main: false, open: openRuns(snap.runs, (r) => r.data.agentID === a.id), ...(a.data.model ? { model: a.data.model } : {}),
+    id: a.id, name: a.name, detail: a.data.role ?? "No role yet", main: false, open: openRuns(snap.runs, (r) => r.data.agentID === a.id), ...live(a.id), ...(a.data.model ? { model: a.data.model } : {}),
   }))];
 }
+
+/** Wie viele Agenten gerade arbeiten (für den Kopf). */
+export const workingCount = (rows: readonly AgentRow[]) => rows.filter((r) => r.presence === "working").length;
 
 export function squadRows(snap: AgentSnapshot): SquadRow[] {
   const agents = snap.agents ?? [];
   return (snap.squads ?? []).map((q: Rec<SquadData>) => {
     const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID).map((m) => agentName(m, agents));
-    return { id: q.id, name: q.name, detail: `Lead: ${agentName(q.data.leaderID, agents)} · ${members.length ? members.join(", ") : "no other members"}`, open: openRuns(snap.runs, (r) => r.data.squadID === q.id) };
+    const known = (id: string) => id === MAIN_AGENT_ID || agents.some((a) => a.id === id);
+    const ids = [q.data.leaderID, ...q.data.memberIDs.filter((m) => m !== q.data.leaderID)].filter(known);
+    const who = ids.map((id) => ({ id, name: agentName(id, agents), lead: id === q.data.leaderID, presence: presenceOf(snap.runs, id).presence }));
+    return { id: q.id, name: q.name, detail: `Lead: ${agentName(q.data.leaderID, agents)} · ${members.length ? members.join(", ") : "no other members"}`, open: openRuns(snap.runs, (r) => r.data.squadID === q.id), members: who, working: who.filter((m) => m.presence === "working").length };
   });
 }
 
@@ -71,4 +127,44 @@ export function workRows(snap: AgentSnapshot, limit = 12): WorkRow[] {
 export function teamCount(snap: AgentSnapshot | undefined): string {
   const a = (snap?.agents?.length ?? 0) + 1, s = snap?.squads?.length ?? 0;
   return `${a} ${a === 1 ? "agent" : "agents"} · ${s} ${s === 1 ? "squad" : "squads"}`;
+}
+
+/** Ein Agent im Squad-Bild: was er tut, und wie oft die Leitung ihm in sieben Tagen etwas gegeben hat. */
+export interface SquadNode {
+  id: string;
+  name: string;
+  role?: string;
+  presence: Presence;
+  now?: { runID: string; title: string; startedAt: number };
+  /** Übergaben der Leitung an diesen Agenten (letzte sieben Tage). */
+  handoffs: number;
+  /** Eine Übergabe an ihn läuft oder wartet gerade. */
+  live: boolean;
+  /** Die neueste Übergabe (zum Öffnen). */
+  lastRunID?: string;
+}
+export interface SquadMap { id: string; name: string; lead: SquadNode; members: SquadNode[]; label: string }
+
+/** Das Bild eines Squads: Leitung oben, Mitglieder darunter, Kanten = Übergaben (Läufe mit squadID und parentID). */
+export function squadMap(snap: AgentSnapshot, squadID: string, nowMs = Date.now()): SquadMap | undefined {
+  const q = (snap.squads ?? []).find((s) => s.id === squadID);
+  if (!q) return undefined;
+  const agents = snap.agents ?? [];
+  const known = (id: string) => id === MAIN_AGENT_ID || agents.some((a) => a.id === id);
+  const since = dayStart(nowMs, -(SPARK_DAYS - 1));
+  const handed = snap.runs.filter((r) => r.data.squadID === squadID && typeof r.data.parentID === "string" && toMs(r.data.startedAt) >= since)
+    .sort((a, b) => toMs(b.data.startedAt) - toMs(a.data.startedAt));
+  const node = (id: string, lead: boolean): SquadNode => {
+    const mine = lead ? [] : handed.filter((r) => ownerOf(r) === id);
+    const role = agents.find((a) => a.id === id)?.data.role;
+    return {
+      id, name: agentName(id, agents), ...(role ? { role } : {}), ...presenceOf(snap.runs, id),
+      handoffs: mine.length, live: mine.some((r) => !isRunFinished(r.data.status)), ...(mine[0] ? { lastRunID: mine[0].id } : {}),
+    };
+  };
+  const lead = node(q.data.leaderID, true);
+  const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID && known(m)).map((m) => node(m, false));
+  const working = [lead, ...members].filter((n) => n.presence === "working").length;
+  const label = `${q.name}: lead ${lead.name} (${PRESENCE_LABEL[lead.presence].toLowerCase()}), ${members.map((m) => `${m.name} ${PRESENCE_LABEL[m.presence].toLowerCase()}, ${m.handoffs} ${m.handoffs === 1 ? "handoff" : "handoffs"}`).join("; ") || "no members"}. ${working} working.`;
+  return { id: q.id, name: q.name, lead, members, label };
 }

@@ -1,28 +1,35 @@
 // BSD-155: Board – Spalten als Flächen (surface-raised, Radius 18), jede Spalte virtualisiert und für sich
 // scrollbar; Karten per Drag & Drop in andere Spalten bzw. an andere Stellen (moveRowToGroup, ein Undo-Schritt).
-import { memo, useContext, useMemo, useRef, useState, type DragEvent } from "react";
+// Swimlanes (11.12.2026, Tasks wie Macro): mit `swimlanePropertyID` steht das Board in Bahnen übereinander, je
+// Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
+import { memo, useContext, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { moveRowToGroup, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
+import { moveRowToCell, moveRowToGroup, propertyOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
 import { InlineView, useDB } from "../context.js";
 import { Icon, OptionPill, type Anchor } from "../ui.js";
 import { cardKeys } from "../cardKeys.js";
 import { CardBody, cardProperties, EmptyState, groupProperty, RowMenu, useAddRow } from "./shared.js";
+import { scoped } from "../logic/filters.js";
+import { BasedIconButton } from "@based/ui/astryx";
 
 const CARD_ESTIMATE = 72;
 const CARD_GAP = 8;
 const DRAG_TYPE = "application/x-based-row";
 
-let dragging: { rowID: string; from: string } | null = null;
+let dragging: { rowID: string; from: string; lane?: string | undefined } | null = null;
 
-const Card = memo(function Card({ row, props, agent, draggable, groupID, onMenu, onEditTitle }: {
-  row: Block; props: PropertySchema[]; agent: boolean; draggable: boolean; groupID: string;
+/** Bahn einer Zelle: Property und Gruppe (wie im Abfrageergebnis). */
+interface Lane { propertyID: string; id: string }
+
+const Card = memo(function Card({ row, props, agent, draggable, groupID, laneID, onMenu, onEditTitle }: {
+  row: Block; props: PropertySchema[]; agent: boolean; draggable: boolean; groupID: string; laneID?: string | undefined;
   onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
     <div ref={ref} className="dbui-card" data-row-id={row.id} draggable={draggable} role="listitem"
-      onDragStart={(e) => { dragging = { rowID: row.id, from: groupID }; e.dataTransfer.setData(DRAG_TYPE, row.id); e.dataTransfer.effectAllowed = "move"; }}
+      onDragStart={(e) => { dragging = { rowID: row.id, from: groupID, lane: laneID }; e.dataTransfer.setData(DRAG_TYPE, row.id); e.dataTransfer.effectAllowed = "move"; }}
       onDragEnd={() => { dragging = null; }}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
       {agent ? <span className="dbui-card-bar changed" role="img" aria-label="Changed by Based" /> : <span className="dbui-card-bar" aria-hidden />}
@@ -32,16 +39,22 @@ const Card = memo(function Card({ row, props, agent, draggable, groupID, onMenu,
   );
 });
 
-function Column({ group, gp, view, props, onMenu, onEditTitle }: {
+function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView }: {
   group: RowGroup; gp: PropertySchema; view: DatabaseView; props: PropertySchema[];
   onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
+  /** In einer Bahn: deren Property und Gruppe; die Spalte wächst dann mit ihren Karten (kein eigener Scroller). */
+  lane?: Lane | undefined;
+  /** Ansicht für neue Karten (in einer Bahn mit deren Wert als Filter). */
+  addView?: DatabaseView | undefined;
 }) {
   const { store, locked, isAgentEdit } = useDB();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [drop, setDrop] = useState<{ before: string | null } | null>(null);
-  const addRow = useAddRow(view);
+  const addRow = useAddRow(addView ?? view);
   // BSD-255 Teil 2: inline wächst die Spalte mit der Seite (kein eigener Scroller), „Load more“ je Spalte.
-  const inline = useContext(InlineView);
+  // In einer Bahn genauso: die Bahnen stehen übereinander, das Board rollt als Ganzes.
+  const inlineCtx = useContext(InlineView);
+  const inline = inlineCtx ?? (lane ? { pageSize: Infinity } : null);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   const rows = inline ? group.rows.slice(0, limit) : group.rows;
   const hiddenCards = group.rows.length - rows.length;
@@ -81,11 +94,12 @@ function Column({ group, gp, view, props, onMenu, onEditTitle }: {
     if (!d || locked) return;
     const last = rows[rows.length - 1];
     const position = sorted ? undefined : t.before ? { before: t.before } : last && last.id !== d.rowID ? { after: last.id } : undefined;
-    moveRowToGroup(store, d.rowID, gp.id, d.from, group.id, position);
+    if (lane) moveRowToCell(store, d.rowID, { propertyID: gp.id, from: d.from, to: group.id }, { propertyID: lane.propertyID, from: d.lane, to: lane.id }, position);
+    else moveRowToGroup(store, d.rowID, gp.id, d.from, group.id, position);
   };
 
   return (
-    <section className={"dbui-board-col" + (drop ? " drop" : "")} aria-label={group.title} data-group-id={group.id}
+    <section className={"dbui-board-col" + (drop ? " drop" : "")} aria-label={group.title} data-group-id={group.id} data-lane-id={lane?.id}
       onDragOver={onDragOver} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }} onDrop={onDrop}>
       <header className="dbui-board-head">
         {isOption ? <OptionPill name={group.title} color={group.color} status={gp.type === "status"} /> : <span className="dbui-group-title" title={group.title}>{group.title}</span>}
@@ -98,7 +112,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle }: {
           <div className="dbui-board-inner static">
             {rows.map((row) => (
               <div key={row.id} className={"dbui-card-slot static" + (drop?.before === row.id ? " drop-before" : "")}>
-                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked} groupID={group.id} onMenu={onMenu} onEditTitle={onEditTitle} />
+                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
               </div>
             ))}
           </div>
@@ -109,7 +123,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle }: {
             return (
               <div key={vi.key} className={"dbui-card-slot" + (drop?.before === row.id ? " drop-before" : "")} data-index={vi.index} ref={virtualizer.measureElement}
                 style={{ transform: `translateY(${vi.start}px)` }}>
-                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked} groupID={group.id} onMenu={onMenu} onEditTitle={onEditTitle} />
+                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
               </div>
             );
           })}
@@ -127,8 +141,62 @@ function Column({ group, gp, view, props, onMenu, onEditTitle }: {
   );
 }
 
+/** Bahnen: Gruppen der Bahn-Property (aus der Engine, wie Spalten) mit den Zeilen des Ergebnisses, leere fallen weg. */
+function useLanes(view: DatabaseView, result: QueryResult): { prop: PropertySchema; lanes: { group: RowGroup; columns: RowGroup[] }[] } | undefined {
+  const { db, engine, version, scope } = useDB();
+  const prop = view.swimlanePropertyID ? propertyOf(db, view.swimlanePropertyID) : undefined;
+  return useMemo(() => {
+    if (!prop || !result.groups || prop.id === view.groupBy?.propertyID) return undefined;
+    const byLane = engine.run({ ...scoped(view, scope), groupBy: { propertyID: prop.id }, sorts: view.sorts ?? [] }, "");
+    const laneOf = new Map<string, string>();
+    for (const g of byLane.groups ?? []) for (const r of g.rows) if (!laneOf.has(r.id)) laneOf.set(r.id, g.id);
+    const columns = result.groups.filter((g) => g.id !== "" || g.rows.length > 0);
+    const lanes = (byLane.groups ?? []).map((group) => ({ group, columns: columns.map((c) => ({ ...c, rows: c.rows.filter((r) => laneOf.get(r.id) === group.id) })) }))
+      .filter((l) => l.columns.some((c) => c.rows.length > 0));
+    return { prop, lanes };
+  }, [prop, result, view, scope, engine, version]);
+}
+
+/** Neue Karte in einer Bahn bekommt deren Wert (Auswahl/Status als Filter der Ansicht; newRowValues übernimmt ihn). */
+function laneView(view: DatabaseView, prop: PropertySchema, laneID: string): DatabaseView | undefined {
+  if (!["select", "status"].includes(prop.type) || laneID === "") return undefined;
+  return scoped(view, { combinator: "and", items: [{ condition: { _0: { id: "lane", propertyID: prop.id, op: "equals", value: { options: { _0: [laneID] } } } } }] });
+}
+
+function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle }: {
+  view: DatabaseView; gp: PropertySchema; props: PropertySchema[]; prop: PropertySchema; lanes: { group: RowGroup; columns: RowGroup[] }[];
+  onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
+}) {
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const isOption = ["select", "status", "multiSelect"].includes(prop.type);
+  return (
+    <>
+      {lanes.map(({ group, columns }) => {
+        const shut = closed.has(group.id);
+        const count = columns.reduce((n, c) => n + c.rows.length, 0);
+        return (
+          <section key={group.id} className="dbui-lane" aria-label={`${prop.name}: ${group.title}`} data-lane={group.id}>
+            <header className="dbui-lane-head">
+              <BasedIconButton size="sm" label={`${shut ? "Expand" : "Collapse"} ${group.title}`} icon={<Icon name={shut ? "chevronRight" : "chevronDown"} size={14} />}
+                onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(group.id)) n.delete(group.id); else n.add(group.id); return n; })} />
+              {isOption && group.id !== "" ? <OptionPill name={group.title} color={group.color} status={prop.type === "status"} /> : <span className="dbui-group-title">{group.title}</span>}
+              <span className="dbui-count">{count}</span>
+            </header>
+            {!shut && (
+              <div className="dbui-lane-cols">
+                {columns.map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} lane={{ propertyID: prop.id, id: group.id }} addView={laneView(view, prop, group.id)} />)}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
 export function BoardLayout({ view, result }: { view: DatabaseView; result: QueryResult }) {
   const { store, db, locked } = useDB();
+  const lanes = useLanes(view, result);
   const gp = groupProperty(db, view);
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const [menu, setMenu] = useState<{ rowID: string; anchor: Anchor } | null>(null);
@@ -141,10 +209,27 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
+  // 11. 12. 2026: Reichen die Spalten über den Rand, blendet die Kante aus – man sieht, dass es seitlich weitergeht.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const read = () => {
+      const left = el.scrollLeft > 1, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+    };
+    read();
+    el.addEventListener("scroll", read, { passive: true });
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => { el.removeEventListener("scroll", read); ro.disconnect(); };
+  }, []);
   return (
-    <div className="dbui-board" data-testid="board" onKeyDown={cardKeys}>
+    <div className={"dbui-board" + (lanes ? " lanes" : "")} data-testid="board" onKeyDown={cardKeys} ref={boardRef} data-more-left={more.left ? "" : undefined} data-more-right={more.right ? "" : undefined}>
       {/* Die Spalte „No …“ steht nur da, wenn etwas drin liegt – leer nimmt sie dem Board den ersten Platz weg. */}
-      {result.groups.filter((g) => g.id !== "" || g.rows.length > 0).map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} />)}
+      {lanes ? <Lanes view={view} gp={gp} props={props} prop={lanes.prop} lanes={lanes.lanes} onMenu={onMenu} onEditTitle={onEditTitle} />
+        : result.groups.filter((g) => g.id !== "" || g.rows.length > 0).map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} />)}
       {hiddenNames.length > 0 && (
         <section className="dbui-board-hidden" aria-label="Hidden groups">
           <span className="dbui-field-label">Hidden groups</span>

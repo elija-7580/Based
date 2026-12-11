@@ -16,6 +16,7 @@ import type { CallListItem, CallSearchHit } from "../worker/calls.js";
 import { setJump } from "./jump.js";
 import { FILTERS, callRows, countLabel, groupCalls, rowDuration, rowTime, speakersLabel, statusBadge, type CallFilter, type CallRow } from "./model.js";
 import { useListKeys } from "../shell/areaKeys.js";
+import { CallsSidebar } from "./CallsSidebar.js";
 import "./calls.css";
 
 const SEARCH_DELAY_MS = 150;
@@ -120,6 +121,7 @@ export function CallsScreen({ client, state, onNavigate }: { client: StoreClient
 
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
+      <CallsSidebar client={client} state={state} calls={calls} filter={filter} onFilter={setFilter} onNavigate={onNavigate} />
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">

@@ -500,7 +500,7 @@ export class StoreHost {
       case "createDatabase": {
         // Ganze Datenbankseite (Tabelle) oben in Private bzw. unter `parent` (Phase 2, @based/database-ui).
         const parent = c.parent ? "b:" + c.parent : "w";
-        const created = c.template === "tasks" ? createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}) });
+        const created = c.template === "tasks" ? createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}), ...(typeof c.rows === "number" ? { sampleRows: c.rows } : {}) });
         return store.blocks.has(created.blockID) ? created.blockID : undefined;
       }
       case "ensureTasks": {

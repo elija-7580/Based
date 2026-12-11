@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { CallListItem } from "../worker/calls.js";
 import { snippetAround } from "../worker/calls.js";
-import { activeIndex, askPrompt, bucketOf, callRows, cleanTitle, countLabel, durationLabel, groupCalls, isDefaultTitle, rangeLabel, rowDuration, speakersLabel, statusBadge, titlePrompt } from "./model.js";
+import { activeIndex, askPrompt, callMarkdown, fileName, bucketOf, callRows, cleanTitle, countLabel, durationLabel, groupCalls, isDefaultTitle, rangeLabel, rowDuration, speakersLabel, statusBadge, titlePrompt } from "./model.js";
 
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).getTime();
 const call = (id: string, atMs: number, over: Partial<CallListItem> = {}): CallListItem =>
@@ -78,5 +78,24 @@ describe("Calls: Modell", () => {
     expect(s.startsWith("…")).toBe(true);
     expect(s.endsWith("…")).toBe(true);
     expect(snippetAround("short pilot text", 6, 5)).toBe("short pilot text");
+  });
+});
+
+describe("Calls: Markdown-Export", () => {
+  it("Titel, Zeit, Zusammenfassung und Transkript; leere Teile fehlen", () => {
+    const md = callMarkdown({
+      title: "Pricing with Acme", when: "11 Dec 2026, 10:00 – 10:30", speakers: ["Me", "Dana Okafor"],
+      summary: [{ kind: "heading", text: "Decisions" }, { kind: "item", text: "Launch moves to March" }, { kind: "text", text: "Dana sends the numbers." }],
+      transcript: "[0:00] Me: Shall we start?\n[0:04] Dana Okafor: Yes: the launch first.",
+    });
+    expect(md).toBe([
+      "# Pricing with Acme", "", "11 Dec 2026, 10:00 – 10:30 · Me, Dana Okafor", "", "## Summary", "", "### Decisions", "", "- Launch moves to March", "Dana sends the numbers.", "",
+      "## Transcript", "", "[0:00] **Me:** Shall we start?", "", "[0:04] **Dana Okafor:** Yes: the launch first.", "",
+    ].join("\n"));
+    expect(callMarkdown({ title: "", speakers: [], summary: [], transcript: "" })).toBe("# Call\n");
+  });
+  it("Dateiname ohne verbotene Zeichen", () => {
+    expect(fileName("Q4: plan / budget?", "md")).toBe("Q4 plan budget.md");
+    expect(fileName("  ", "md")).toBe("Call.md");
   });
 });

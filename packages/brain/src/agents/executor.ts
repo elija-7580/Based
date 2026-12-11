@@ -6,13 +6,18 @@
 // Undo an der Karte: Für jeden berührten Record merkt sich der Auftrag den Stand davor und den Stempel danach.
 // `undoChanges` dreht in einer Transaktion nur zurück, was seitdem niemand geändert hat (wie Store-Undo bei Remote-
 // Änderungen); eine neu angelegte Seite, in die inzwischen jemand geschrieben hat, bleibt stehen.
+//
+// Agenten-Graph: `plan_graph` legt über den Plan-Host (AgentStore) einen Plan an und startet ihn (`createPlan` +
+// `startPlan`, je Schritt ein wartender Lauf). Damit auch das ein Schritt bleibt, läuft der Plan in `store.atomic`:
+// die Transaktionen des Hosts gehen in der des Ausführers auf.
 import {
   insertPage, isPageLike, keyOf, makeBlock, makeRecordID, MarkdownImporter, sortKeys, stampToString,
   type Block, type RecordKeyString, type Tx, type WireRecord, type WorkspaceStore,
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
-import { fromMs, INBOX_PAGE_ID, PROJECT_TYPE, putRecord, RUN_TYPE, SCHEDULE_TYPE, getRecord, updateRecord, MAIN_AGENT_ID, type ProjectData, type RunData, type ScheduleData } from "./records.js";
-import type { PlannedAction, ValidPlan } from "./plan.js";
+import { AGENT_TYPE, fromMs, INBOX_PAGE_ID, listRecords, PROJECT_TYPE, putRecord, RUN_TYPE, SCHEDULE_TYPE, getRecord, updateRecord, MAIN_AGENT_ID, type AgentData, type ProjectData, type RunData, type ScheduleData } from "./records.js";
+import type { PlanNode } from "./graph.js";
+import { graphNodes, graphWaves, type PlannedAction, type ValidPlan } from "./plan.js";
 import { nextFire, parseSchedule } from "./schedule.js";
 import type { Decision, UndoEntry } from "./task.js";
 
@@ -39,6 +44,12 @@ export function assignTargets(plan: ValidPlan, existing: Record<string, string> 
   return out;
 }
 
+/** Wer Pläne des Agenten-Graphen anlegt und startet (AgentStore). Seine Transaktionen müssen sich einfügen lassen. */
+export interface PlanHost {
+  createPlan(input: { name: string; goal?: string; projectID?: string; nodes: PlanNode[]; budgetEUR?: number; taskID?: string; runID?: string }, id: string): unknown;
+  startPlan(id: string): unknown;
+}
+
 export interface ExecuteInput {
   taskID: string;
   input: string;
@@ -51,6 +62,8 @@ export interface ExecuteInput {
   confirmed: boolean;
   /** Jetzt (ms) für Zeitpläne. */
   nowMs: number;
+  /** Für `plan_graph`; fehlt er, scheitert die Aktion (alles oder nichts). */
+  plans?: PlanHost | undefined;
 }
 
 export interface ExecuteResult {
@@ -106,7 +119,8 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
   };
   let captured: Tx | undefined;
   const preexisting: string[] = [];
-  store.transact(x.plan.summary ? `Main agent: ${x.plan.summary}` : "Main agent", (tx) => {
+  const name = x.plan.summary ? `Main agent: ${x.plan.summary}` : "Main agent";
+  store.atomic(name, () => store.transact(name, (tx) => {
     captured = tx;
     for (const a of x.plan.actions) {
       if (a.type === "ask") continue;
@@ -178,6 +192,24 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
           lines.push(`Agent “${a.title}” started`);
           break;
         }
+        case "plan_graph": {
+          if (!x.plans) throw new ExecutionError("Plans can't start here.");
+          // Agentname → eigener Agent; unbekannte Namen bleiben beim Hauptagenten
+          const agents = listRecords<AgentData>(store, AGENT_TYPE);
+          const nodes = graphNodes(a.nodes).map(({ agent, ...n }) => {
+            const found = typeof agent === "string" ? agents.find((g) => g.name.trim().toLowerCase() === agent.toLowerCase()) : undefined;
+            return found ? { ...n, agentID: found.id } : n;
+          });
+          x.plans.createPlan({
+            name: a.title, goal: a.goal ?? x.input, nodes, taskID: x.taskID,
+            ...(a.projectID ? { projectID: a.projectID } : {}), ...(a.estimateEUR !== undefined ? { budgetEUR: a.estimateEUR } : {}), ...(x.runID ? { runID: x.runID } : {}),
+          }, target);
+          x.plans.startPlan(target);
+          if (a.projectID) projectID ??= a.projectID;
+          const waves = graphWaves(a).length;
+          lines.push(`Plan “${a.title}” started · ${a.nodes.length} steps in ${waves} ${waves === 1 ? "wave" : "waves"}`);
+          break;
+        }
         case "schedule": {
           const s = parseSchedule(a.when);
           if (!s) throw new ExecutionError(`Can't read the time “${a.when}”.`);
@@ -190,7 +222,7 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
       }
       applied.push(a.id);
     }
-  });
+  }));
   const tx = captured!;
   const undo: UndoEntry[] = tx.order.map((key) => ({ key, before: tx.before.get(key) ?? null, after: stampOf(store.record(key)) }));
   for (const id of preexisting) {

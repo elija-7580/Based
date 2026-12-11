@@ -1,6 +1,6 @@
 // Feedback 18. 11.: Meeting-Erkennung – welche App zählt, wann das Fenster kommt und geht.
 import { describe, expect, it } from "vitest";
-import { ANY_APP, DETECT_IDLE, detectDismiss, detectStep, meetingApp, promptText, type DetectState } from "./detect.js";
+import { ANY_APP, DETECT_IDLE, ENDED_AFTER, callEndedStep, detectDismiss, detectStep, meetingApp, meetingApps, promptText, type DetectState } from "./detect.js";
 
 describe("meetingApp", () => {
   it("erkennt Meeting-Apps und Browser an der Bundle-ID (auch Helfer-Prozesse)", () => {
@@ -65,5 +65,14 @@ describe("detectStep", () => {
     expect(r.action).toBeUndefined();
     r = on(on(DETECT_IDLE, "Zoom", false, false).state, "Zoom", false, false);
     expect(r.action).toBeUndefined();
+  });
+
+  it("Call zu Ende: erst nach drei Mal ohne die App am Mikrofon, ein kurzes Aussetzen zählt nicht", () => {
+    expect(meetingApps(["us.zoom.xos", "com.apple.webkit.gpu", "com.example.other"])).toEqual(["Zoom", "Safari"]);
+    let r = callEndedStep(0, { app: "Zoom", apps: ["Safari"] });
+    r = callEndedStep(r.missed, { app: "Zoom", apps: [] });
+    expect(r).toEqual({ missed: 2, ended: false });
+    expect(callEndedStep(r.missed, { app: "Zoom", apps: ["Zoom"] })).toEqual({ missed: 0, ended: false });
+    expect(callEndedStep(r.missed, { app: "Zoom", apps: [] })).toEqual({ missed: ENDED_AFTER, ended: true });
   });
 });

@@ -41,8 +41,7 @@
 .home-row-context { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-row-time { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .home-group[data-group="overdue"] .home-row-time { color: var(--danger); }
-.home-keys { display: flex; align-items: center; gap: var(--space-1); margin: 0; padding: 0 var(--space-2); user-select: none; }
-.home-keys > span { margin-right: var(--space-2); }
+.home-keys { display: block; padding: 0 var(--space-2); }
 
 /* Leerzustand: frischer Workspace */
 .home-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); padding: 0 var(--space-2); max-width: 34rem; }
@@ -208,5 +207,28 @@
 .home-agenda-where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-agenda-row[data-past] .home-agenda-title { color: var(--muted); }
 .home-agenda-row[data-now] .home-agenda-time { color: var(--ink); }
+.home-agenda-row[role="button"] { cursor: pointer; }
+.home-agenda-row[role="button"]:hover { background: var(--surface-raised); }
+.home-agenda-row[data-selected] { background: var(--selected); }
 /* Schmal: der Tag steht über seinen Terminen statt daneben. */
 @container home (max-width: 36rem) { .home-agenda-day { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } }
+/* Lauf als Zeitachse: zwei Bahnen auf echter Uhr; Modell `muted`, Werkzeuge `ink`, gescheitert `danger`, laufend Marker. */
+.run-lanes { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.run-lanes h2, .run-lanes p { margin: 0; }
+.run-lanes-chart { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); user-select: none; }
+.run-lane { display: grid; grid-template-columns: 4rem 1fr; align-items: center; gap: var(--space-2); }
+.run-lane-track { position: relative; height: var(--space-4); border-radius: var(--radius-xs); background: var(--surface-raised); }
+.run-lane-axis .run-lane-track { height: auto; background: none; display: flex; justify-content: space-between; }
+.run-lane-bar { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-xs); background: var(--muted); }
+.run-lane-bar[data-lane="tool"] { background: var(--ink); }
+.run-lane-bar[data-ok="no"] { background: var(--danger); }
+.run-lane-bar[data-running] { background: var(--marker-strong); }
+.run-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.run-step { display: grid; grid-template-columns: 4.5rem var(--space-2) 1fr auto; align-items: baseline; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); min-width: 0; }
+.run-step:target { background: var(--surface-raised); }
+.run-step-mark { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--synced); align-self: center; }
+.run-step[data-kind="text"] .run-step-mark, .run-step[data-kind="thinking"] .run-step-mark { background: var(--muted); }
+.run-step[data-ok="no"] .run-step-mark { background: var(--danger); }
+.run-step[data-running] .run-step-mark { background: var(--marker-strong); }
+.run-step-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-step-time, .run-step-dur { white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -7,13 +7,14 @@
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
 import { INBOX_CATEGORIES, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
-import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedKeys, BasedMenu, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedDialog, BasedHints, BasedIconButton, BasedMenu, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { desktopAlerts } from "./alerts.js";
+import { asSplit } from "../shell/newTabIntent.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
 import "./inbox.css";
@@ -108,7 +109,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
     if (!k) return;
     switch (k.do) {
       case "move": setSelected(moveSelection(keys, selected, k.by)); break;
-      case "open": if (current) open(current); else return; break;
+      case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
       case "undo": if (toast) undo(); else return; break;
       case "expand": if (current && current.items.length > 1) setExpanded((x) => { const n = new Set(x); if (k.open) n.add(current.key); else n.delete(current.key); return n; }); else return; break;
@@ -138,7 +139,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
             { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
             { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
           ]} />
-          <BasedIconButton label="Notification settings" icon={<Icon name="settings" />} onClick={() => setSettings(true)} testID="notifications-settings" />
+          <BasedButton label="Settings" ariaLabel="Notification settings" variant="ghost" onClick={() => setSettings(true)} />
         </div>
       </header>
       <div className="inbox-bar">
@@ -154,7 +155,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
           </div>
         ) : (
           <>
-            <ul className="inbox-list" role="listbox" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list">
+            <ul className="inbox-list" role="listbox" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list" data-list-keys="">
               {lines.map((line) => line.kind === "divider" ? (
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
@@ -168,13 +169,13 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
                 <div className="inbox-empty">
                   <strong>No notification selected</strong>
                   <p className="t-desc">Pick a notification to see it here.</p>
-                  <p className="inbox-hints t-meta"><BasedKeys keys="J" /><BasedKeys keys="K" /> move <BasedKeys keys="E" /> done <BasedKeys keys="↵" /> open</p>
                 </div>
               )}
             </section>
           </>
         )}
       </div>
+      {total > 0 ? <BasedHints testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "U", label: "undo" }, { keys: "1 / 2", label: "all or unread" }]} /> : null}
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
       {settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
     </div>

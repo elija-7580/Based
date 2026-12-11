@@ -20,6 +20,8 @@ body {
    Ziffern; Zeit und Anzahl (`t-meta`) und Stellen mit eigener Regel behalten die Tabellenziffern. */
 [data-typeface="based"] body { font-variant-numeric: normal; }
 [data-typeface="based"] .t-meta { font-variant-numeric: tabular-nums; }
+/* 11.12.2026: Die Anzahl im Kopf steht allein, nicht in einer Spalte – mit Tabellenziffern stand dort „20 , 424 items“. */
+.t-meta[data-head-count], [data-typeface="based"] .t-meta[data-head-count] { font-variant-numeric: normal; }
 /* Element-Grundregeln im untersten Layer (`reset`, derselbe wie Astryx' reset.css): Based-Klassen (ohne Layer)
    gewinnen weiterhin, aber Astryx-Komponenten behalten ihre eigene Schrift-, Text- und Fokusfarbe. */
 @layer reset {
@@ -89,6 +91,9 @@ input::placeholder { color: var(--muted); }
 :root { --rail-width: var(--space-8); --shell-sidebar: calc(var(--sidebar-width) + var(--space-5)); }
 .rail { flex: none; width: var(--rail-width); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .rail-gap { flex: 1 1 0; }
+/* „More“: was oben nicht passt (kleines Fenster, viele Bereiche), steht im Menü neben diesem Knopf. */
+.rail-more { display: contents; }
+.rail .rail-more button { width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .rail .icon-btn.rail-btn { position: relative; width: var(--control-lg); height: var(--control-lg); flex: none; border-radius: var(--radius-md); color: var(--ink-2); }
 .rail .icon-btn.rail-btn[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); }
@@ -242,6 +247,12 @@ input::placeholder { color: var(--muted); }
 
 .content { padding: var(--space-8) var(--space-7); }
 [data-density="compact"] .content { padding: var(--space-6) var(--space-6); }
+/* Ein Kopf für alle Bereiche (docs/design/elements.md „Kopf eines App-Screens“): der Titel steht in jedem Bereich
+   auf derselben Höhe – in der Lesespalte (Trash, Calendar, Agents, Connections) wie in den breiten Listen (Library,
+   Notifications). Beim Wechsel zwischen Bereichen springt er nicht. */
+.content:has(.trash-head) { padding-top: var(--space-6); }
+.trash-head { min-height: var(--control-md); }
+[data-density="compact"] .content:has(.trash-head) { padding-top: var(--space-4); }
 .column { max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
 
 /* Gruppen sind Flächen */
@@ -301,6 +312,17 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .composer-field { background: var(--bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line); padding: var(--space-3) var(--space-4) var(--space-2); }
 .composer-field input { width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--size-body); outline: none; padding: var(--space-1) 0 var(--space-3); }
 .composer-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+/* 11.12.2026: lagen in chat/chat.css, das erst mit dem Chat lädt. Auf Home war das Feld deshalb 195 px schmal, mit
+   Ziehgriff und abgeschnittenem Platzhalter („it be…“), bis man einmal den Chat geöffnet hatte. */
+.composer-input {
+  width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--size-body); line-height: var(--leading-body);
+  outline: none; padding: var(--space-1) 0 var(--space-3); resize: none; max-height: calc(var(--space-8) * 5); overflow-y: auto; display: block;
+}
+.composer-input::placeholder { color: var(--muted); }
+.composer-bar .stop { background: var(--surface-raised); color: var(--ink); }
+.composer-bar .stop.push { margin-left: auto; }
+.composer-bar .stop.push + .send { margin-left: 0; }
+.composer-bar .details + .stop { margin-left: 0; }
 .composer-bar .send { margin-left: auto; }
 .pill {
   min-height: var(--space-7); padding: 0 var(--space-3) 0 var(--space-1); border: 0; border-radius: var(--radius-pill); background: var(--surface-raised);
@@ -521,7 +543,6 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .empty-page { padding: var(--space-2) 0; }
 .trash-head { display: flex; align-items: center; gap: var(--space-4); justify-content: space-between; flex-wrap: wrap; }
 .trash-title { display: flex; align-items: baseline; gap: var(--space-4); }
-.trash-title .t-meta { font-variant-numeric: tabular-nums; }
 .trash-hint { margin-top: calc(-1 * var(--space-2)); }
 .trash-head .actions { display: flex; gap: var(--space-2); }
 .trash-more { display: flex; align-items: center; gap: var(--space-2); }
@@ -679,6 +700,11 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* Editor (@based/editor): Text bündig mit dem Titel, Griffe und Plus in der linken Randspalte wie in Notion. */
 .shell-editor { margin-inline: calc(-1 * var(--space-8)); }
 .shell-database.full { height: calc(100vh - var(--space-8) * 4); min-height: calc(var(--page-measure) / 2); }
+/* Tasten einer ganzen Datenbank: stehen unter der Ansicht; die Ansicht wird um ihre Höhe kürzer, damit die Leiste im
+   Fenster bleibt und nichts überdeckt (die Tabelle rollt in sich). */
+/* 11.12.2026: dazu der Rand der Fläche (oben und unten je 12 px) – sonst lag die Leiste bei 1280 × 820 halb unter dem Rand. */
+.shell-database.full:has(+ .shell-database-keys) { height: calc(100vh - var(--space-8) * 4 - var(--control-sm) - var(--space-2) * 2 - var(--space-5)); }
+.shell-database-keys { padding-block: var(--space-2); }
 .shell-database.inline { margin-block: var(--space-2); }
 
 /* BSD-164: Tauri-Hülle „Based Next“ (data-shell="desktop", siehe desktop.ts). Die macOS-Titelleiste liegt im

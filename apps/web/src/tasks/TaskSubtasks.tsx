@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Unteraufgaben in einer Aufgabe (Elija 11.12.2026, Tasks wie bei Macro): Liste der Zeilen aus „Sub-tasks“ mit
+// Fortschritt, Öffnen per Klick und ein Feld für eine neue Unteraufgabe (Enter legt an). Gerechnet wird im Worker
+// (brain agents/taskSubtasks.ts); im Peek und auf der ganzen Seite über den Steckplatz RowActivity.
+import type { SubtaskItem } from "@based/brain";
+import "./tasks.css";
+import { BasedButton, BasedField } from "@based/ui/astryx";
+import { useCallback, useEffect, useState } from "react";
+import type { RowActivityProps } from "../slots.js";
+import type { StoreClient } from "../worker/client.js";
+
+let client: StoreClient | undefined;
+export function connectTaskSubtasks(c: StoreClient) { client = c; }
+
+export function TaskSubtasks({ rowID, readOnly }: RowActivityProps) {
+  const c = client;
+  const [items, setItems] = useState<SubtaskItem[] | undefined | null>(null);
+  const [draft, setDraft] = useState("");
+  const load = useCallback(() => {
+    if (!c) return;
+    void c.agents<SubtaskItem[] | undefined>({ op: "taskSubtasks", rowID }).then(setItems, () => setItems(undefined));
+  }, [c, rowID]);
+  useEffect(() => { load(); return c?.subscribe(load); }, [load, c]);
+  if (!c || !items) return null;
+  const add = () => {
+    const t = draft.trim();
+    if (!t) return;
+    setDraft("");
+    void c.agents({ op: "addSubtask", rowID, title: t }).then(load);
+  };
+  const done = items.filter((i) => i.done).length;
+  return (
+    <section className="task-subtasks" aria-label="Sub-tasks" data-testid="task-subtasks">
+      <h3 className="t-label">Sub-tasks{items.length ? <span className="t-meta"> {done}/{items.length}</span> : null}</h3>
+      {items.length ? (
+        <ul className="task-subtasks-list">
+          {items.map((it) => (
+            <li key={it.id} data-done={it.done ? "true" : undefined} data-testid="task-subtask">
+              <span className={it.done ? "dot done-dot" : "dot"} aria-hidden="true" />
+              <BasedButton label={it.title || "Untitled"} variant="ghost" ariaLabel={`Open sub-task: ${it.title || "Untitled"}`} onClick={() => { location.hash = "page-" + it.id; }} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {readOnly ? null : (
+        <BasedField label="New sub-task" labelHidden value={draft} onChange={setDraft} placeholder="Add a sub-task…" onEnter={add} />
+      )}
+    </section>
+  );
+}

@@ -44,6 +44,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "shortcuts", label: "Keyboard shortcuts", keys: "Mod+Shift+/", scope: "global", group: G, menu: "Help", menuLabel: "Keyboard Shortcuts", hud: true },
   { id: "toggleTheme", label: "Switch between light and dark", keys: "Mod+Shift+L", scope: "global", group: G, menu: "View", menuLabel: "Switch Light / Dark" },
   { id: "reportProblem", label: "Report a problem", keys: "Mod+Shift+B", scope: "global", group: G },
+  // Share-Panel (components/Share.tsx): Seite teilen; im Panel ⌘↩ = Link kopieren, ↩ im Feld = einladen.
+  { id: "share", label: "Share this page (invite, copy link, publish)", keys: "Mod+Alt+S", scope: "global", group: G },
 
   { id: "back", label: "Back", keys: "Mod+[", scope: "global", group: NAV, menu: "Go", menuSeparator: true },
   { id: "forward", label: "Forward", keys: "Mod+]", scope: "global", group: NAV, menu: "Go" },
@@ -97,13 +99,19 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
   { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
   { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
+  // Bereich Calendar (calendar/CalendarScreen.tsx): Termine in Kalendern mit Schreibrecht (iCloud, CalDAV)
+  { id: "calendar.new", label: "New event", keys: "N", scope: "area", area: "Calendar", group: "Calendar", ai: true },
+  { id: "calendar.move", label: "Next or previous event you can edit", keys: "J / K", scope: "area", area: "Calendar", group: "Calendar", ai: true },
+  { id: "calendar.edit", label: "Edit the selected event", keys: "Enter", scope: "area", area: "Calendar", group: "Calendar", ai: true },
   // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
   { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.done", label: "Mark as completed", keys: "E", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.select", label: "Select the task (Shift: up to the last selected)", keys: "X", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.workflow", label: "Workflow: who works on a task in which status", keys: "W", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "area", area: "Tasks", group: "Tasks", ai: true },
 
   // MARK: Bereich Connections (apps/web/src/connections) – j/k, Enter und Esc stehen unter „Lists“
@@ -170,6 +178,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
   { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
   { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "area", area: "Home", group: "Home" },
+  { id: "approval.allow", label: "Allow the oldest request on screen (Shift: always)", keys: "A / Shift+A", scope: "global", group: G, ai: true },
+  { id: "approval.deny", label: "Deny the oldest request on screen", keys: "D", scope: "global", group: G, ai: true },
   { id: "home.ask", label: "Tell Based what to do (Esc: back to the list)", keys: "I", scope: "area", area: "Home", group: "Home" },
 
   // MARK: einfache Tabelle im Text
@@ -178,10 +188,9 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "table.down", label: "Cell below", keys: "Enter", scope: "table", group: "Simple table", hud: true },
   { id: "table.leave", label: "Select the table", keys: "Escape", scope: "table", group: "Simple table", hud: true },
 
-  // MARK: Mail (apps/web/src/mail/MailScreen.tsx)
-  { id: "mail.move", label: "Next or previous conversation", keys: "J / K", scope: "area", area: "Mail", group: "Mail", hud: true },
-  { id: "mail.open", label: "Open the conversation", keys: "Enter / O", scope: "area", area: "Mail", group: "Mail", hud: true },
-  { id: "mail.archive", label: "Archive", keys: "E", scope: "area", area: "Mail", group: "Mail", hud: true },
+  // MARK: Bereich Mail (apps/web/src/mail/MailScreen.tsx) – j/k, Pfeile, Enter, e (archivieren) und Esc stehen unter „Lists“.
+  // In Mail heißen c und / „neue Nachricht“ und „Mail durchsuchen“ (statt Create und Suche der Hülle).
+  { id: "mail.openKey", label: "Open the conversation", keys: "O", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "area", area: "Mail", group: "Mail", hud: true },
   { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "area", area: "Mail", group: "Mail", hud: true },
   { id: "mail.flag", label: "Flag", keys: "L", scope: "area", area: "Mail", group: "Mail" },
@@ -190,7 +199,6 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.search", label: "Search mail", keys: "/", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
-  { id: "mail.back", label: "Back to the list", keys: "Escape", scope: "area", area: "Mail", group: "Mail" },
 
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },
@@ -198,11 +206,22 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.sub", label: "Open or leave a submenu", keys: "ArrowRight / ArrowLeft", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
   // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
-  { id: "team.new", label: "New agent, squad or routine", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.new", label: "New agent, squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics", keys: "1 / 2 / 3 / 4", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.period", label: "Analytics: next period", keys: "T", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.metric", label: "Analytics: runs, cost, tokens or run time", keys: "M", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.watch", label: "Open what the agent is working on", keys: "W", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics, Plans, Runtimes", keys: "1 / 2 / 3 / 4 / 5 / 6", scope: "area", area: "Agents", group: "Agents", ai: true },
+  // Plans (Agenten-Graph, team/PlansView.tsx): j/k und Enter in der Liste stehen unter „Lists“
+  { id: "team.planWaves", label: "Plans: move through the graph (waves left and right)", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planBack", label: "Plans: from the graph back to the list", keys: "Escape", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planStart", label: "Plans: start the plan", keys: "Mod+Enter", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  { id: "team.planCancel", label: "Plans: cancel the running plan", keys: "Shift+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planRetry", label: "Plans: retry failed steps", keys: "Shift+R", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planBudget", label: "Plans: set or raise the budget", keys: "B", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planDelete", label: "Plans: delete a draft or finished plan", keys: "Mod+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
   // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
   { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
   { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },
@@ -212,6 +231,13 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
+  // MARK: Calls (shell/areaKeys.ts)
+  { id: "calls.move", label: "Next or previous recording", keys: "J / K", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.open", label: "Open the recording", keys: "Enter", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.search", label: "Search names and transcripts", keys: "Mod+F", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.back", label: "Back to all calls", keys: "Escape", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.play", label: "Play or pause", keys: "Space", scope: "area", area: "Calls", group: "Calls" },
+  { id: "calls.skip", label: "Skip 10 seconds back or forward", keys: "ArrowLeft / ArrowRight", scope: "area", area: "Calls", group: "Calls" },
   // MARK: Drive (apps/web/src/drive) – j/k, Enter, e, x, Esc stehen unter „Lists“
   { id: "drive.newFolder", label: "New folder", keys: "N", scope: "area", area: "Drive", group: "Drive" },
   { id: "drive.upload", label: "Upload files", keys: "U", scope: "area", area: "Drive", group: "Drive" },

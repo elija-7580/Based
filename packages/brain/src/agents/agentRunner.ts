@@ -10,6 +10,7 @@ import { runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
+import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { routineInstructions } from "./routines.js";
 import { budgetForceLow, mayContinue, scheduleBudgetStop, spentThisMonth } from "./budget.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
@@ -17,6 +18,9 @@ import { PlanRecorder } from "../planmode.js";
 import { fromMs, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
 import type { NewRun, RunPatch } from "./store.js";
 
+
+/** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
+const STAMPED = new Set(["started", "toolStart", "toolUse", "toolResult", "thinking", "text", "usage", "failed", "result"]);
 export interface AgentRunBackend {
   runs(): Promise<Rec<RunData>[]>;
   claimRun(id: string, owner: string): Promise<boolean>;
@@ -32,6 +36,10 @@ export interface AgentRunBackend {
   chatSave(id: string, base: number, events: StoredChatEvent[]): Promise<unknown>;
   /** BSD-168: Transkript eines Laufs lesen, um nach einer Freigabe über einen Neustart hinweg fortzusetzen. */
   chatLoad?(id: string): Promise<StoredChatEvent[]>;
+  /** Agenten-Graph: Pläne (für das Budget je Plan). Ohne: kein Plan-Budget. */
+  plans?(): Promise<Rec<AgentPlanData>[]>;
+  /** Agenten-Graph: Kontext-Paket des Laufs (Seiten des Projekts bzw. Plan-Knotens als Text), siehe AgentStore.contextPack. */
+  contextPack?(runID: string): Promise<string>;
   /** Update auf die Projektseite (Hauptagent schreibt Ergebnisse ins Projekt). */
   projectUpdate?(projectID: string, markdown: string): Promise<void>;
 }
@@ -49,6 +57,8 @@ export interface AgentEngineRequest {
   forceLowReason?: string;
   /** Text des Auftrags (für die Routing-Regeln). */
   task?: string;
+  /** Agent des Laufs (11.12.2026): seine Liste erlaubter MCP-Connections gilt statt der des Hauptagenten. */
+  agentID?: string;
 }
 
 export interface PendingRunApproval {
@@ -157,6 +167,8 @@ export class AgentRunner {
     // idempotent), sondern als unterbrochen melden.
     for (const r of runs) {
       if ((r.data.status !== "running" && r.data.status !== "needsYou") || this.running.has(r.id)) continue;
+      // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
+      if (r.data.external === true) continue;
       const lease = r.data.lease;
       if (!lease || lease.owner === this.owner || toMs(lease.until) < this.now()) {
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
@@ -169,7 +181,10 @@ export class AgentRunner {
     }
     this.syncStored(runs);
     // Rückfragen von Werkzeugen sind keine Läufe mit Engine: die führt der Host aus, der das Werkzeug hat.
-    const queued = runs.filter((r) => r.data.status === "queued" && (r.data.kind as string) !== "request").sort((a, b) => a.data.startedAt - b.data.startedAt);
+    // Agenten-Graph: ein Lauf mit `dependsOn` startet erst, wenn alle Abhängigkeiten fertig sind (graph.ts).
+    // Budget je Plan: ist es aufgebraucht, starten keine weiteren Schritte (der Plan zeigt „Needs you“).
+    const budgets = this.o.backend.plans ? planBudgets(await this.o.backend.plans().catch(() => []), runs) : undefined;
+    const queued = startableRuns(runs).filter((r) => !(r.data.planID && budgets?.get(r.data.planID)?.level === "stop"));
     const free = (this.o.concurrency ?? 2) - this.running.size;
     for (const r of queued.slice(0, Math.max(0, free))) void this.start(r.id);
   }
@@ -230,7 +245,8 @@ export class AgentRunner {
       const events: StoredChatEvent[] = [];
       const transcript = () => [...prior, ...events];
       const policy: ToolPolicy = {
-        mode: perms.mode,
+        // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
+        mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
@@ -255,9 +271,12 @@ export class AgentRunner {
         }),
       };
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
-      const low = budgetForceLow(main, (await b.runs()).filter((r) => r.id !== runID), agentID, this.now());
+      const allRuns = await b.runs();
+      const agentLow = budgetForceLow(main, allRuns.filter((r) => r.id !== runID), agentID, this.now());
+      const planBudget = run.data.planID && b.plans ? planBudgets((await b.plans().catch(() => [])).filter((p) => p.id === run.data.planID), allRuns).get(run.data.planID) : undefined;
+      const low = !agentLow.forceLow && planBudget?.level === "low" ? { forceLow: true, reason: `plan budget at ${Math.round((planBudget.spentEUR / planBudget.budgetEUR!) * 100)} %` } : agentLow;
       const engine = await this.o.engine({
-        model: run.data.model, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name,
+        model: run.data.model, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),
       });
       if (!engine) {
@@ -273,10 +292,21 @@ export class AgentRunner {
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now() });
       let cost = run.data.costEUR, stopReason: string | undefined, final = "", failed: string | undefined;
-      const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : ""].filter(Boolean).join("\n");
+      const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
+      const graph = [dependencyContext(run.data, runsByID(await b.runs())), pack].filter(Boolean).join("\n");
+      const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
       const history = prior.length ? historyFromEvents(prior) : undefined;
-      for await (const e of runTurn(engine, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+      // Zeitachse des Laufs (Multica-Abgleich): fertige Ereignisse tragen ihre Uhrzeit (`at`, ms seit 1970; zusätzliches
+      // Feld, die Ereignisse sind „loose“). Nach jedem Werkzeug-Ergebnis wird das Transkript gesichert, damit die
+      // Lauf-Seite die Schritte schon während des Laufs zeigt (höchstens alle zwei Sekunden).
+      let savedAt = 0;
+      for await (const raw of runTurn(engine, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+        const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
         events.push(e);
+        if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
+          savedAt = this.now();
+          void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
+        }
         if (e.type === "usage") {
           const updated = await b.updateRun(runID, { addUsage: { inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 } });
           cost = updated?.data.costEUR ?? cost;

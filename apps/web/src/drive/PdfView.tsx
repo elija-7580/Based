@@ -10,23 +10,13 @@ import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "../icons.js";
 import { clampZoom, currentPage, fitWidthScale, keepPosition, outputScale, renderOrder, zoomIn, zoomLabel, zoomOut, type PageBox } from "./pdfModel.js";
+import { pdfjs, type Pdfjs } from "./pdfjs.js";
 import "./pdf.css";
 
-type Pdfjs = typeof import("pdfjs-dist");
 type PdfDoc = Awaited<ReturnType<Pdfjs["getDocument"]>["promise"]>;
 type RenderTask = ReturnType<Awaited<ReturnType<PdfDoc["getPage"]>>["render"]>;
 type TextLayer = InstanceType<Pdfjs["TextLayer"]>;
 
-let lib: Promise<Pdfjs> | undefined;
-function pdfjs(): Promise<Pdfjs> {
-  lib ??= import("pdfjs-dist").then((m) => {
-    m.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).href;
-    return m;
-  });
-  // Ein gescheitertes Laden (offline) nicht für die Sitzung festhalten.
-  lib.catch(() => { lib = undefined; });
-  return lib;
-}
 
 interface PageSize { width: number; height: number }
 type Status = { kind: "loading" } | { kind: "ready"; doc: PdfDoc; sizes: PageSize[] } | { kind: "error"; message: string };
@@ -49,7 +39,8 @@ function availableWidth(scroller: HTMLElement): number {
   return scroller.clientWidth - (Number.parseFloat(cs.paddingLeft) || 0) - (Number.parseFloat(cs.paddingRight) || 0);
 }
 
-export function PdfView({ bytes, name }: { bytes: ArrayBuffer; name: string }) {
+export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: string; /** Bei dieser Seite aufgehen (Treffer der Suche im Inhalt). */ startPage?: number | undefined }) {
+  const start = useRef(startPage && startPage > 1 ? startPage : undefined);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [zoom, setZoom] = useState(1);
   /** „Fit width“ gilt, bis jemand selbst zoomt; dann folgt die Größe dem Fenster nicht mehr. */
@@ -215,6 +206,9 @@ export function PdfView({ bytes, name }: { bytes: ArrayBuffer; name: string }) {
       if (keep.current) el.scrollTop = keepPosition(keep.current.boxes, next, keep.current.top);
       keep.current = undefined;
       boxes.current = next;
+      // Einmal nach dem ersten Layout: zur gewünschten Seite springen.
+      const first = start.current ? next[start.current - 1] : undefined;
+      if (first) { el.scrollTop = first.top; start.current = undefined; }
       setPage(currentPage(next, el.scrollTop, el.clientHeight) || 1);
       // Die Textebene passt nicht mehr zum Maßstab: weg damit, das Bild bleibt als Platzhalter.
       for (const p of painted.current.values()) {

@@ -110,7 +110,7 @@ for (const theme of ["light", "dark"] as const) {
     const assign = page.getByRole("dialog");
     await assign.getByRole("button", { name: "Assign task" }).click();
     await expect(assign).toContainText("Say what should be done.");
-    await assign.getByLabel("Task").fill("Write a launch post for Based");
+    await assign.getByRole("textbox", { name: /^Task/ }).fill("Write a launch post for Based");
     await assign.getByRole("button", { name: "Assign task" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const work = page.getByTestId("team-work");
@@ -121,6 +121,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(part).toHaveAttribute("data-status", "done", { timeout: 15_000 });
     await expect(part).toContainText("Writer · Launch · Done · Draft is on the page.");
     await expect(work.getByRole("listitem")).toHaveCount(2);
+    // Squad als Bild: Leitung oben, Writer darunter mit einer Übergabe; ein Klick öffnet seinen Lauf
+    const map = page.getByTestId("squad-map");
+    await expect(map.getByRole("heading", { name: "Launch" })).toBeVisible();
+    const writer = map.getByTestId("squad-member");
+    await expect(writer).toHaveCount(1);
+    await expect(writer.getByTestId("squad-handoffs")).toHaveText("1 handoff");
+    await expect(writer.getByRole("button", { name: /^Writer: / })).toBeVisible();
     await fits(page);
     await shots(page, "squads", theme, browserName);
 
@@ -214,7 +221,7 @@ for (const theme of ["light", "dark"] as const) {
     await hook(page, "useAgentScript", [{ text: "Found three sources." }], 100);
     await tab(page, "Agents").click();
     await page.getByTestId("team-agents").getByRole("button", { name: "Assign a task to Main agent" }).click();
-    await page.getByRole("dialog").getByLabel("Task").fill("Find sources for the launch post");
+    await page.getByRole("dialog").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post");
     await page.getByRole("dialog").getByRole("button", { name: "Assign task" }).click();
     await expect(page.getByTestId("team-work").getByRole("listitem").first()).toHaveAttribute("data-status", "done", { timeout: 15_000 });
     await tab(page, "Analytics").click();
@@ -234,6 +241,98 @@ for (const theme of ["light", "dark"] as const) {
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
+    // Aktivität als Kalender (26 Wochen), der Lauf von heute ist die dunkelste Zelle; Rangliste mit Balken
+    await expect(page.getByTestId("team-heat").locator(".team-heat-week")).toHaveCount(26);
+    await expect(page.getByTestId("team-heat").locator('.team-heat-cell[data-level="4"]')).toHaveCount(1);
+    await expect(page.getByTestId("team-by-agent").locator(".team-rank-bar")).toHaveCount(1);
+    // Tasten: M wechselt die Größe, T den Zeitraum (ab 31 Tagen Wochenbalken)
+    await page.keyboard.press("m");
+    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Cost per day, last 14 days/);
+    await page.keyboard.press("t");
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(30);
+    await page.keyboard.press("t");
+    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Cost per week, last 90 days/);
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(13);
+    await page.getByTestId("team-period").getByRole("radio", { name: "14 days" }).click();
+    await page.getByTestId("team-metric").getByRole("radio", { name: "Runs" }).click();
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(14);
     await shots(page, "analytics", theme, browserName);
   });
 }
+
+// Agenten sichtbar bei der Arbeit (Elija 11.12.2026, „visuelles Arbeiten“): Präsenzpunkt an der Kachel, „N working“ im
+// Kopf, was gerade läuft in der Zeile, Taste W öffnet den Lauf, sieben Tage als Balken. Fotos: web-team-working-….
+for (const theme of ["light", "dark"] as const) {
+  test(`Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page);
+    const agents = page.getByTestId("team-agents");
+    const main = agents.getByRole("listitem", { name: "Main agent" });
+    await expect(main).toHaveAttribute("data-presence", "idle");
+    await expect(page.getByTestId("team-working")).toHaveCount(0);
+    await expect(main.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 0 runs");
+
+    await hook(page, "useAgentScript", [{ text: "Found three sources." }], 1500);
+    await main.getByRole("button", { name: "Assign a task to Main agent" }).click();
+    await page.getByRole("dialog").getByRole("textbox", { name: /^Task/ }).fill("Find sources for the launch post with a very long title that keeps going and going on");
+    await page.getByRole("dialog").getByRole("button", { name: "Assign task" }).click();
+    await expect(main).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
+    await expect(main.getByTestId("team-agent-now")).toContainText(/^Working · <1 min · Find sources/);
+    await expect(page.getByTestId("team-working")).toHaveText("1 working");
+    await fits(page);
+    await shots(page, "working", theme, browserName);
+
+    // W auf der Zeile öffnet den laufenden Lauf
+    await page.keyboard.press("j");
+    await expect(main).toBeFocused();
+    await page.keyboard.press("w");
+    await expect(page).toHaveURL(/#agent-/);
+    await page.goBack();
+
+    // fertig: ruht wieder, der Lauf steht im Balken von heute
+    await expect(main).toHaveAttribute("data-presence", "idle", { timeout: 40_000 });
+    await expect(main.getByRole("button", { name: /^Open what/ })).toHaveCount(0);
+    await expect(main.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 1 run");
+    await expect(main.getByTestId("team-spark").locator(".team-spark-ok")).toHaveCount(1);
+  });
+}
+
+test("Team: ⌘K gibt einem Agenten eine Aufgabe", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await page.goto("/#home");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Search pages").fill("main agent");
+  const cmd = page.getByTestId("qf-command").filter({ hasText: "Assign a task to Main agent" });
+  await expect(cmd).toBeVisible();
+  await cmd.click();
+  await expect(page).toHaveURL(/#team/);
+  await expect(page.getByRole("dialog")).toContainText("Main agent");
+  await expect(page.getByRole("textbox", { name: /^Task/ })).toBeFocused();
+});
+
+test("Team: Agent mit festen Skills und Verbindungen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await page.getByRole("button", { name: "New agent" }).click();
+  const dialog = page.getByTestId("team-agent-dialog");
+  await expect(dialog.getByTestId("team-agent-skills")).toBeVisible();
+  await expect(dialog.getByTestId("team-agent-connections")).toBeVisible();
+  await expect(dialog.getByTestId("team-agent-skills")).toContainText(/No skills yet|Skills/);
+  await dialog.getByRole("textbox", { name: /^Name/ }).fill("Writer");
+  await dialog.getByRole("button", { name: "Create agent" }).click();
+  await expect(page.getByTestId("team-agents").getByRole("listitem", { name: "Writer" })).toBeVisible();
+});
+
+test("Team: Runtimes zeigt, wo Agenten laufen können", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  await page.keyboard.press("6");
+  await expect(page.getByTestId("team-tab-runtimes")).toHaveAttribute("aria-current", /page|true/);
+  const list = page.getByTestId("team-runtimes");
+  await expect(list.or(page.getByTestId("team-runtimes-empty"))).toBeVisible();
+  if (await list.count()) await expect(list.getByRole("listitem", { name: "Claude plan" })).toContainText("Your server");
+  await expect(page.getByTestId("team-keys")).toContainText("switch tab");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-team-runtimes-light-1280.png" });
+});

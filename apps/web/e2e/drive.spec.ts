@@ -205,12 +205,12 @@ for (const theme of ["light", "dark"] as const) {
 
     // Stern → Starred
     await row(page, "logo.png").getByRole("button", { name: "Star logo.png" }).click();
-    await page.getByTestId("drive-tabs").getByText("Starred").click();
+    await page.getByTestId("drive-nav-starred").click();
     await expect(page).toHaveURL(/#drive-starred/);
     await expect.poll(() => names(page)).toEqual(["logo.png"]);
-    await page.getByTestId("drive-tabs").getByText("Recent").click();
+    await page.getByTestId("drive-nav-recent").click();
     await expect.poll(async () => (await names(page)).length).toBe(5);
-    await page.getByTestId("drive-tabs").getByText("My Drive").click();
+    await page.getByTestId("drive-nav-drive").click();
 
     // Auswahl mit ⌘/Strg-Klick und Umschalt-Klick, dann in den Papierkorb; „Undo“ holt zurück
     await row(page, "backup.zip").locator("a.drive-open").click({ modifiers: ["ControlOrMeta"] });
@@ -229,7 +229,7 @@ for (const theme of ["light", "dark"] as const) {
     await row(page, "Contracts").locator("a.drive-open").focus();
     await page.keyboard.press("Delete");
     await expect.poll(() => names(page)).toEqual(["logo.png", "notes.txt"]);
-    await page.getByTestId("drive-tabs").getByText("Trash").click();
+    await page.getByTestId("drive-nav-trash").click();
     await expect.poll(async () => (await names(page)).sort()).toEqual(["Contracts", "backup.zip"]);
     await shots(page, "trash", theme, browserName);
     await fits(page);
@@ -238,7 +238,7 @@ for (const theme of ["light", "dark"] as const) {
     await screen(page).getByRole("button", { name: "Empty Trash" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Empty Trash" }).click();
     await expect(page.getByTestId("drive-empty")).toContainText("Trash is empty");
-    await page.getByTestId("drive-tabs").getByText("My Drive").click();
+    await page.getByTestId("drive-nav-drive").click();
     await expect.poll(() => names(page)).toEqual(["Contracts", "logo.png", "notes.txt"]);
     await expect(row(page, "Contracts")).toContainText("2 items");
 
@@ -451,4 +451,114 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
   await expect(page.getByTestId("drive-pdf")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("drive-rows")).toBeVisible();
+});
+
+// „KI überall“ (Elijá, 11.12.2026): Chat und Agenten sehen das Drive und lesen den Inhalt – auch den Text im PDF.
+test("Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben", async ({ page }) => {
+  await open(page);
+  await upload(page, "pdf", "txt", "png");
+  await expect.poll(() => names(page)).toEqual(["logo.png", "notes.txt", "Offer 2026.pdf"]);
+  await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await expect(page.getByTestId("chat-context-chip")).toHaveAccessibleName("Drive");
+  const call = (name: string, input: Record<string, unknown>) => page.evaluate(async ([n, i]) => {
+    type Host = { call(name: string, input: unknown): Promise<{ text: string; isError: boolean }> };
+    // Alle Werkzeuge des Chats: die der Werkzeug-Schicht (Store-Worker) und die der App (drive_read, drive_write_text).
+    const c = (globalThis as unknown as { __basedChat: { controller: { toolHost(): Host; catalog?: Promise<unknown> } } }).__basedChat.controller;
+    const h = c.toolHost();
+    await c.catalog; // die Werkzeugliste des Store-Workers kommt nach
+    return h.call(n as string, i);
+  }, [name, input] as const);
+
+  const list = await call("drive_list", {});
+  expect(list.isError, list.text).toBe(false);
+  expect(list.text).toContain("Offer 2026.pdf (id: ");
+  const id = (file: string) => new RegExp(`- ${file.replace(".", "\\.")} \\(id: ([^)]+)\\)`).exec(list.text)![1]!;
+
+  const pdfText = await call("drive_read", { id: id("Offer 2026.pdf") });
+  expect(pdfText.text).toContain("# Offer 2026.pdf (PDF, 2 pages)");
+  expect(pdfText.text).toContain("## Page 1\n\nFirst page of the offer");
+  expect(pdfText.text).toContain("## Page 2\n\nSecond page");
+  expect((await call("drive_read", { id: id("Offer 2026.pdf"), from_page: 2 })).text).not.toContain("First page");
+
+  expect((await call("drive_read", { id: id("notes.txt") })).text).toBe("# notes.txt\n\nRemember the milk.\nSecond line.");
+  expect((await call("drive_read", { id: id("logo.png") })).text).toContain("can't be read as text: it is an image.");
+  expect((await call("drive_list", { query: "offer" })).text).toContain("Offer 2026.pdf");
+
+  // schreiben: Ordner, Markdown-Datei, verschieben – und die Liste im Drive zeigt es
+  const folder = /\(id: ([^)]+)\)/.exec((await call("drive_create_folder", { name: "Summaries" })).text)![1]!;
+  const made = await call("drive_write_text", { name: "Offer summary.md", folder, content: "# Offer\n\nTwo pages." });
+  expect(made.text).toContain("Created “Offer summary.md”");
+  const md = /\(id: ([^)]+)\)/.exec(made.text)![1]!;
+  expect((await call("drive_read", { id: md })).text).toBe("# Offer summary.md\n\n# Offer\n\nTwo pages.");
+  expect((await call("drive_move", { ids: [id("notes.txt")], folder })).text).toBe("Moved “notes.txt” to “Summaries”.");
+  await expect.poll(() => names(page)).toEqual(["Summaries", "logo.png", "Offer 2026.pdf"]);
+});
+
+test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", async ({ page }) => {
+  await open(page);
+  const area = page.getByTestId("area-sidebar");
+  await expect(area).toBeVisible();
+  await expect(area).toHaveAttribute("aria-label", "Drive");
+  await expect(page.getByTestId("drive-nav-drive")).toHaveAttribute("aria-current", "page");
+  await expect(area).toContainText("No folders yet");
+
+  // Ordner über das Plus der Leiste; er erscheint dort mit Zähler, sobald etwas darin liegt
+  await page.getByTestId("drive-nav-new-folder").click();
+  await page.keyboard.type("Papers");
+  await page.keyboard.press("Enter");
+  const papers = area.getByRole("button", { name: /^Papers/ });
+  await expect(papers).toBeVisible();
+  await papers.click();
+  await expect(page.getByTestId("drive-path")).toContainText("Papers");
+  await expect(papers).toHaveAttribute("aria-current", "page");
+  await upload(page, "txt");
+  await expect(papers).toContainText("1");
+
+  // Ansichten: Stern und Papierkorb zählen mit; in der Dateiansicht bleibt der Ordner markiert
+  await row(page, "notes.txt").locator("a.drive-open").focus();
+  await page.keyboard.press("b");
+  await expect(page.getByTestId("drive-nav-starred")).toContainText("1");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("drive-text")).toBeVisible();
+  await expect(papers).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("drive-nav-starred").click();
+  await expect(page.getByTestId("drive-nav-starred")).toHaveAttribute("aria-current", "page");
+  await expect(row(page, "notes.txt")).toBeVisible();
+  await row(page, "notes.txt").locator("a.drive-open").focus();
+  await page.keyboard.press("e");
+  await expect(page.getByTestId("drive-nav-trash")).toContainText("1");
+  await page.getByTestId("drive-nav-trash").click();
+  await expect(row(page, "notes.txt")).toBeVisible();
+  if (process.env.BASED_SCREENSHOTS) {
+    await page.mouse.move(700, 500);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: "../../docs/design/screens/web-drive-sidebar-light.png" });
+  }
+});
+
+test("Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort", async ({ page }) => {
+  await open(page);
+  await upload(page, "pdf", "txt", "png");
+  await expect(page.getByTestId("drive-count")).toHaveText("3 items");
+  await page.keyboard.press("f");
+  await page.keyboard.type("second");
+  const hits = page.getByTestId("drive-content");
+  await expect(page.getByTestId("drive-content-count")).toHaveText("2 matches in 2 documents");
+  const pdfHit = hits.locator('[data-drive-hit][data-name="Offer 2026.pdf"]');
+  await expect(pdfHit).toHaveAttribute("data-page", "2");
+  await expect(pdfHit).toContainText("Page 2");
+  await expect(pdfHit.locator("mark")).toHaveText("Second");
+  await expect(hits.locator('[data-drive-hit][data-name="notes.txt"] mark')).toHaveText("Second");
+  // ↓ aus der Suche, j bis zum Treffer, Enter öffnet das PDF auf Seite 2
+  await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 4; i++) {
+    if (await pdfHit.locator("a.drive-open").evaluate((a) => a === document.activeElement)) break;
+    await page.keyboard.press("j");
+  }
+  await expect(pdfHit.locator("a.drive-open")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/@2$/);
+  await expect(page.getByTestId("drive-pdf")).toHaveAttribute("data-state", "ready");
+  await expect(page.getByTestId("drive-pdf-page")).toContainText("2");
 });

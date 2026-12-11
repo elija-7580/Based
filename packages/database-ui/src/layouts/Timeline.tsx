@@ -6,8 +6,8 @@ import { cardKeys } from "../cardKeys.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-  TIMELINE_SCALES, calendarDateProperty, formatDay, moveRowSpan, propertyOf, resizeRowSpan, setRowSpan, spanLabel, timelineRange,
-  timelineTicks, updateView, visiblePropertyIDs,
+  TIMELINE_SCALES, calendarDateProperty, dependencyProperty, formatDay, moveRowSpan, propertyOf, pv, resizeRowSpan, setRowSpan, setValue, spanLabel, timelineRange,
+  timelineTicks, updateView, valueCase, visiblePropertyIDs,
   type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup, type RowSpan, type TimelineScale,
 } from "@based/core";
 import { CellView } from "../cells/CellView.js";
@@ -17,6 +17,8 @@ import { columnWidth } from "../logic/layout.js";
 import { Icon, OptionPill } from "../ui.js";
 import { useDateDrag, type DateDrag, type DragKind } from "./dateDrag.js";
 import { EmptyState, groupProperty, RowMenu, useRowMenu } from "./shared.js";
+import { DependencyLinks, type DependencyLink } from "./DependencyLinks.js";
+import { dependencyPath } from "./links.js";
 import { previewSpan, rowTitle, useToday, useViewSpans } from "./spans.js";
 
 /** Pixel je Tag pro Skala. */
@@ -40,6 +42,10 @@ type Item = { kind: "group"; key: string; group: RowGroup; count: number; collap
 
 interface BarActions {
   writable: boolean;
+  /** Abhängigkeit ziehen: vom Punkt unter dem Balkenende auf einen anderen Balken (nur mit einer Relation auf sich selbst). */
+  link?: ((e: ReactPointerEvent<HTMLElement>, rowID: string) => void) | undefined;
+  /** Über diesem Balken würde die Abhängigkeit abgelegt. */
+  linkTarget?: string | undefined;
   begin: (e: ReactPointerEvent<HTMLElement>, rowID: string, kind: DragKind, originDay?: number) => void;
   open: (rowID: string) => void;
   nudge: (rowID: string, kind: "move" | "start" | "end", delta: number) => void;
@@ -59,7 +65,7 @@ const Bar = memo(function Bar({ span, left, width, dragging, a }: { span: RowSpa
     a.nudge(span.row.id, e.shiftKey ? "end" : "move", e.key === "ArrowLeft" ? -1 : 1);
   };
   return (
-    <div className={"dbui-tl-bar" + tone + (dragging ? " dragging" : "") + (a.writable ? " movable" : "") + (width < MIN_TITLE_W ? " narrow" : "")}
+    <div className={"dbui-tl-bar" + tone + (dragging ? " dragging" : "") + (a.linkTarget === span.row.id ? " link-target" : "") + (a.writable ? " movable" : "") + (width < MIN_TITLE_W ? " narrow" : "")}
       data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${label}`} title={`${title} · ${label}`}
       style={{ left, width, top: (ROW_H - BAR_H) / 2, height: BAR_H }}
       onPointerDown={a.writable ? (e) => a.begin(e, span.row.id, "move") : undefined}
@@ -69,6 +75,7 @@ const Bar = memo(function Bar({ span, left, width, dragging, a }: { span: RowSpa
       {a.writable && <span className="dbui-tl-handle start" data-testid="bar-start" aria-hidden onPointerDown={(e) => a.begin(e, span.row.id, "start")} />}
       <span className="dbui-tl-bar-title">{title}</span>
       {a.writable && <span className="dbui-tl-handle end" data-testid="bar-end" aria-hidden onPointerDown={(e) => a.begin(e, span.row.id, "end")} />}
+      {a.writable && a.link && <span className="dbui-tl-connect" data-testid="bar-connect" aria-hidden title="Drag to the task that waits for this one" onPointerDown={(e) => a.link!(e, span.row.id)} onClick={(e) => e.stopPropagation()} />}
     </div>
   );
 });
@@ -131,6 +138,8 @@ function Sidebar({ rows, begin, open, writable }: { rows: Block[]; begin: BarAct
   );
 }
 
+/** Ein Pfeil vom Ende der Aufgabe, auf die gewartet wird, zum Anfang der wartenden. `late`: sie endet erst danach. */
+
 function Timeline({ view, result }: { view: DatabaseView; result: QueryResult }) {
   const { store, db, locked, weekStart, onOpenPage, isAgentEdit } = useDB();
   const v = useViewSpans(view, result);
@@ -191,6 +200,18 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     onScroll();
   }, [scale, range.from, tableW]);
 
+  // Abhängigkeiten: Pfeile zwischen den Balken der Zeilen, die beide in der Ansicht stehen (auch außerhalb des
+  // gezeichneten Fensters – die Lage ergibt sich aus der Reihenfolge, nicht aus dem DOM).
+  const depProp = useMemo(() => dependencyProperty(db), [db]);
+  const tops = useMemo(() => {
+    const m = new Map<string, number>();
+    let y = HEAD_H;
+    for (const it of items) {
+      if (it.kind === "row") { if (!m.has(it.span.row.id)) m.set(it.span.row.id, y + ROW_H / 2); y += ROW_H; } else y += GROUP_H;
+    }
+    return m;
+  }, [items]);
+
   const visFrom = range.from + Math.floor((win.left - X_OVERSCAN) / px);
   const visTo = range.from + Math.ceil((win.left + win.w - tableW + X_OVERSCAN) / px);
   const ticks = useMemo(() => timelineTicks(scale, Math.max(range.from, visFrom), Math.min(range.to, visTo), weekStart), [scale, range, visFrom, visTo, weekStart]);
@@ -220,6 +241,25 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
       else if (d.kind === "place" && d.day !== undefined) setRowSpan(store, d.rowID, props, d.day, d.day + PLACE_DAYS[scale] - 1);
     },
   });
+  const links = useMemo<DependencyLink[]>(() => {
+    if (!depProp) return [];
+    const out: DependencyLink[] = [];
+    const at = (day: number) => tableW + (day - range.from) * px;
+    for (const [id, y2] of tops) {
+      const raw = v.byID.get(id);
+      const c = raw ? valueCase(raw.row.values?.[depProp.id]) : undefined;
+      if (!raw || c?.[0] !== "relation" || !Array.isArray(c[1])) continue;
+      const to = previewSpan(raw, drag);
+      for (const other of c[1] as string[]) {
+        const fromRaw = v.byID.get(other), y1 = tops.get(other);
+        if (!fromRaw || y1 === undefined || other === id) continue;
+        const from = previewSpan(fromRaw, drag);
+        const x2 = at(to.start);
+        out.push({ key: other + ">" + id, d: dependencyPath(at(from.end + 1), y1, x2, y2, BAR_H, ROW_H), head: `M${x2} ${y2}l-6 -4v8z`, late: from.end >= to.start });
+      }
+    }
+    return out;
+  }, [depProp, tops, v.byID, drag, range.from, px, tableW]);
   const open = useCallback((id: string) => onOpenPage?.(id), [onOpenPage]);
   const nudge = useCallback((id: string, kind: "move" | "start" | "end", delta: number) => {
     if (!props) return;
@@ -227,7 +267,59 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     else { const s = v.byID.get(id); if (s) resizeRowSpan(store, id, props, kind, (kind === "end" ? s.end : s.start) + delta); }
   }, [store, props, v.byID]);
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ rowID: row.id, anchor: el }), [setMenu]);
-  const a: BarActions = useMemo(() => ({ writable: v.writable, begin, open, nudge, isAgentEdit, onMenu }), [v.writable, begin, open, nudge, isAgentEdit, onMenu]);
+  // Abhängigkeit ziehen: vom Punkt unter dem Balkenende zu dem Balken, der warten soll. Geschrieben wird beim
+  // Loslassen über einem anderen Balken (eine Transaktion); Escape oder Loslassen daneben bricht ab.
+  const [linking, setLinking] = useState<{ from: string; x: number; y: number; over?: string | undefined } | null>(null);
+  const stopLink = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopLink.current?.(), []);
+  const depID = depProp?.id;
+  const link = useCallback((e: ReactPointerEvent<HTMLElement>, from: string) => {
+    if (e.button !== 0 || !depID) return;
+    e.stopPropagation();
+    e.preventDefault();
+    stopLink.current?.();
+    const point = (ev: { clientX: number; clientY: number }) => {
+      const el = scrollRef.current!, r = el.getBoundingClientRect();
+      return { x: ev.clientX - r.left + el.scrollLeft, y: ev.clientY - r.top + el.scrollTop };
+    };
+    const barAt = (ev: PointerEvent) => {
+      const id = document.elementsFromPoint(ev.clientX, ev.clientY).map((n) => (n as HTMLElement).closest?.<HTMLElement>(".dbui-tl-bar")?.dataset.rowId).find((x) => !!x);
+      return id && id !== from ? id : undefined;
+    };
+    const move = (ev: PointerEvent) => { ev.preventDefault(); setLinking({ from, ...point(ev), over: barAt(ev) }); };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("keydown", key, true);
+      document.body.classList.remove("dbui-dragging");
+      stopLink.current = null;
+      setLinking(null);
+    };
+    const up = (ev: PointerEvent) => {
+      const to = barAt(ev);
+      stop();
+      if (!to) return;
+      const c = valueCase(store.blocks.get(to)?.values?.[depID]);
+      const have = c?.[0] === "relation" && Array.isArray(c[1]) ? (c[1] as string[]) : [];
+      if (!have.includes(from)) setValue(store, to, depID, pv("relation", [...have, from]));
+    };
+    const key = (ev: globalThis.KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); stop(); } };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("keydown", key, true);
+    document.body.classList.add("dbui-dragging");
+    stopLink.current = stop;
+    setLinking({ from, ...point(e) });
+  }, [depID, store]);
+  const pending = useMemo(() => {
+    const s = linking ? v.byID.get(linking.from) : undefined, y1 = linking ? tops.get(linking.from) : undefined;
+    if (!linking || !s || y1 === undefined) return undefined;
+    const sx = tableW + (s.end + 1 - range.from) * px - 8, sy = y1 + BAR_H / 2;
+    return `M${sx} ${sy}L${linking.x} ${linking.y}`;
+  }, [linking, v.byID, tops, tableW, range.from, px]);
+  const a: BarActions = useMemo(() => ({ writable: v.writable, begin, open, nudge, isAgentEdit, onMenu, link: depID ? link : undefined, linkTarget: linking?.over }), [v.writable, begin, open, nudge, isAgentEdit, onMenu, depID, link, linking?.over]);
 
   const setScale = (s: TimelineScale) => {
     setScaleState(s);
@@ -268,6 +360,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
             {/* Gitter, heute, Ablage-Linie: nur im sichtbaren Fenster */}
             {ticks.minor.map((t) => <div key={"l" + t.day} className="dbui-tl-line" style={{ left: x(t.day), top: HEAD_H, height: Math.max(0, total - HEAD_H) }} aria-hidden />)}
             {todayDay >= range.from && todayDay <= range.to && <div className="dbui-tl-today" style={{ left: x(todayDay) + px / 2, top: HEAD_H - 6, height: Math.max(0, total - HEAD_H + 6) }} aria-hidden />}
+            <DependencyLinks links={links} pending={pending} width={tableW + width} height={Math.max(total, HEAD_H)} />
             {dropDay !== undefined && <div className="dbui-tl-drop" style={{ left: x(dropDay), width: PLACE_DAYS[scale] * px, top: HEAD_H, height: Math.max(0, total - HEAD_H) }} aria-hidden />}
             <div className="dbui-tl-head" style={{ height: HEAD_H, width: tableW + width }} role="row">
               <div className="dbui-tl-axis" style={{ left: tableW, width }} aria-hidden>
