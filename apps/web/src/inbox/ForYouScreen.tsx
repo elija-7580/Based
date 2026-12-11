@@ -47,7 +47,7 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
     if (!state.ready) return;
     if (!snap) void client.agentSnapshot().catch(() => undefined);
     void inboxTicker(client).tick();
-  }, [state.ready, snap === undefined, client]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.ready, snap === undefined, client]);
 
   const all = snap?.suggestions ?? [];
   const counts = useMemo(() => suggestionCounts(all, now), [all, now]);

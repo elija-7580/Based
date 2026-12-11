@@ -41,7 +41,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
     if (!state.ready) return;
     if (!snap) void client.agentSnapshot().catch(() => undefined);
     void inboxTicker(client).tick();
-  }, [state.ready, snap === undefined, client]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.ready, snap === undefined, client]);
 
   const notifications = snap?.notifications ?? [];
   const all = useMemo(() => inboxRows(notifications, type === ALL ? {} : { categories: [type as InboxCategory] }), [notifications, type]);
@@ -57,7 +57,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
     if (!current?.unseen) return;
     setHeld((h) => (h.has(current.key) ? h : new Set([...h, current.key])));
     void client.agents({ op: "inboxSeen", ids: current.ids }).catch(() => undefined);
-  }, [current?.key, current?.unseen, client]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current?.key, current?.unseen, client]);
 
   useEffect(() => {
     if (selected) listRef.current?.querySelector(`[data-key="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });

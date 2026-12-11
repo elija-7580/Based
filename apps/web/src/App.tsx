@@ -145,7 +145,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     const { known, fresh } = newUnseen(knownNotifications.current, list);
     knownNotifications.current = known;
     if (fresh.length) showDesktopAlerts(fresh, () => navigate({ name: "notifications" }));
-  }, [state.agents?.notifications]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.agents?.notifications]);
   useEffect(() => {
     if (route.name === "page") recentPages.touch(route.id);
     welcomeTour.close();
