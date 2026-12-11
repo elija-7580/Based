@@ -100,7 +100,6 @@
 .squad-branch[data-live] .squad-handoffs { color: var(--ink); }
 .squad-node { display: flex; align-items: center; gap: var(--space-2); width: 100%; max-width: 16rem; min-width: 0; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--ink); font: inherit; text-align: left; }
 .squad-top .squad-node { width: 16rem; }
-button.squad-node { cursor: pointer; }
-button.squad-node:hover { background: var(--surface-card); }
-.squad-node .team-text { min-width: 0; }
+.squad-node .team-text { min-width: 0; flex: 1; }
+.squad-top .squad-node, .squad-node { max-width: 18rem; }
 .squad-lead-tag { color: var(--muted); font-weight: normal; }

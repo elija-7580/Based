@@ -4,10 +4,11 @@
 // Squad als Bild (Elija 11.12.2026: „Orchestration von den Agents mit der Visualisierung, mit diesen Squads“): die
 // Leitung oben, die Mitglieder darunter, dazwischen die Übergaben der letzten sieben Tage. Jede Kachel zeigt, was der
 // Agent gerade tut (Präsenzpunkt, Titel, Laufzeit); eine laufende Übergabe ist als Marker-Linie hervorgehoben. Ein
-// Klick auf eine Kachel öffnet den Lauf, an dem der Agent sitzt (oder seine letzte Übergabe). Zeigt Agenten, nicht
+// Klick auf „Open“ in einer Kachel öffnet den Lauf, an dem der Agent sitzt (oder seine letzte Übergabe). Zeigt Agenten, nicht
 // Läufe: der Graph aus Läufen und Abhängigkeiten gehört zur Projekt-Ebene. Verhalten nach Vorbild Multica, ohne Code.
 import { useMemo } from "react";
 import type { AgentSnapshot } from "@based/brain";
+import { BasedButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { elapsed, PRESENCE_LABEL, squadMap, type SquadNode } from "./model.js";
@@ -26,11 +27,11 @@ function Node({ n, lead, now, onNavigate }: { n: SquadNode; lead?: boolean; now:
       </span>
     </>
   );
-  return target ? (
-    <button type="button" className="squad-node" data-presence={n.presence} data-lead={lead ? "" : undefined} aria-label={`${n.name}: ${line}. Open run`}
-      onClick={() => onNavigate({ name: "agent", id: target })}>{body}</button>
-  ) : (
-    <span className="squad-node" data-presence={n.presence} data-lead={lead ? "" : undefined}>{body}</span>
+  return (
+    <span className="squad-node" data-presence={n.presence} data-lead={lead ? "" : undefined}>
+      {body}
+      {target ? <BasedButton label="Open" variant="ghost" ariaLabel={`${n.name}: ${line}. Open run`} onClick={() => onNavigate({ name: "agent", id: target })} /> : null}
+    </span>
   );
 }
 
