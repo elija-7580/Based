@@ -10,6 +10,7 @@ import { runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
+import { routineInstructions } from "./routines.js";
 import { budgetForceLow, mayContinue, scheduleBudgetStop, spentThisMonth } from "./budget.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
 import { PlanRecorder } from "../planmode.js";
@@ -317,7 +318,7 @@ export const runIsActive = (r: RunData) => !isRunFinished(r.status);
 export function scheduledRun(s: Rec<ScheduleData>, main: AgentData, runs: readonly Rec<RunData>[], nowMs: number): NewRun {
   const stop = scheduleBudgetStop(main, runs, s.data.agentID, nowMs);
   return {
-    kind: "schedule", status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: s.data.prompt,
+    kind: "schedule", status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: routineInstructions(s.data.prompt, s.data.condition, undefined), trigger: { kind: "schedule" },
     ...(s.data.projectID ? { projectID: s.data.projectID } : {}), ...(s.data.taskID ? { taskID: s.data.taskID } : {}),
     ...(stop ? { result: `Skipped: ${stop}` } : {}),
   };
