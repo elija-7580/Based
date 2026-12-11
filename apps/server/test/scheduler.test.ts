@@ -1,7 +1,7 @@
 // BSD-243: Zeitpläne laufen auch bei geschlossener App – der Server legt fällige Läufe als Run-Records an.
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, listRecords, ScriptedEngine, WorkspaceTools, type RunData, type ScheduleData } from "@based/brain";
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { anthropicAgentEngine, serverModelFor } from "../src/agent-engine.js";
 import { startApp, TOKEN } from "./helpers.js";
 
@@ -105,6 +105,34 @@ describe("Server-Scheduler (BSD-243)", () => {
     expect((make({ policy, forceLow: true }) as { label: string }).label).toContain("claude-haiku-5");
     expect((make({ policy }) as { label: string }).label).toContain("claude-sonnet-5");
     expect((make({ policy, forceLow: true, model: "anthropic/claude-opus-5" }) as { label: string }).label).toContain("claude-opus-5");
+  });
+  it("Routinen mit Auslösern: Änderungen, die auf dem Server entstehen, feuern; was über den Sync kommt, nicht; neue Mail", async () => {
+    let now = Date.UTC(2026, 11, 11, 8, 0);
+    const app = await startApp({ nowMillis: () => now, scheduleEvery: false });
+    apps.push(app);
+    const store = app.sync.store;
+    const agents = new AgentStore(store, () => now);
+    const pages = agents.createSchedule("New notes", "", "Summarise the page.", { trigger: { kind: "event", event: "page.created" } });
+    const mail = agents.createSchedule("Mail", "", "Sort it.", { trigger: { kind: "event", event: "mail.received", fromContains: "anna" } });
+    app.scheduler.start();
+    // auf dem Server angelegt (z. B. über MCP)
+    createPage(store, { title: "Written on the server" });
+    // von einem anderen Gerät über den Sync
+    const phone = new WorkspaceStore({ node: "phone", persistence: new MemoryPersistence() });
+    createPage(phone, { title: "From the phone" });
+    store.applyRemote(phone.allRecords());
+    expect(app.scheduler.tick()).toBe(0); // noch nicht ruhig
+    now += 61_000;
+    expect(app.scheduler.tick()).toBe(1);
+    const runs = listRecords<RunData>(store, RUN_TYPE);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.data).toMatchObject({ kind: "schedule", status: "queued", scheduleID: pages.id, trigger: { kind: "event", event: "page.created", subjectTitle: "Written on the server" } });
+    const m = { messageId: "m1", subject: "Invoice", from: { address: "anna@example.com" } };
+    expect(app.scheduler.mailReceived(m)).toBe(1);
+    expect(app.scheduler.mailReceived(m)).toBe(0);
+    expect(app.scheduler.mailReceived({ ...m, messageId: "m2", from: { address: "bob@example.com" } })).toBe(0);
+    expect(listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.scheduleID === mail.id)).toHaveLength(1);
+    app.scheduler.stop();
   });
 });
 

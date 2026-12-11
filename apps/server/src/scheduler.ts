@@ -6,7 +6,7 @@
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragepflichtige
 // Werkzeugaufrufe werden dort abgelehnt (niemand könnte sie erlauben). Ohne Modell bleiben die Läufe „queued“, bis
 // eine App sie ausführt.
-import { AgentRunner, AgentStore, ChatStore, scheduledRun, type AgentRunBackend, type AgentRunnerOptions } from "@based/brain";
+import { AgentRunner, AgentStore, ChatStore, mailFires, RoutineWatcher, scheduledRun, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import type { Logger } from "./log.js";
 
@@ -37,6 +37,12 @@ export class Scheduler {
   private readonly now: () => number;
   /** Teil 2: führt Läufe aus, wenn ein Modell eingerichtet ist. */
   readonly runner: AgentRunner | undefined;
+  /**
+   * Routinen mit Auslösern (11.12.2026): Ereignisse feuern dort, wo die Änderung entsteht. Auf dem Server sind das
+   * Änderungen über MCP und von Läufen, die er selbst ausführt; was Apps über den Sync schicken, feuert in der App.
+   */
+  readonly routines: RoutineWatcher;
+  private unobserve: (() => void) | undefined;
 
   constructor(readonly store: WorkspaceStore, private readonly opts: SchedulerOptions = {}) {
     this.now = opts.now ?? Date.now;
@@ -44,6 +50,7 @@ export class Scheduler {
     this.runner = opts.engine
       ? new AgentRunner({ backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server", now: this.now, approvals: "deny" })
       : undefined;
+    this.routines = new RoutineWatcher(store, () => this.agents.schedules(), { now: this.now });
   }
 
   /** Läuft auf dem Server ein Ausführer? (sonst nur bei offener App) */
@@ -53,6 +60,8 @@ export class Scheduler {
 
   start() {
     if (this.timer) return;
+    this.routines.prime();
+    this.unobserve = this.store.observe((c) => this.routines.note(c));
     this.timer = setInterval(() => { void this.cycle(); }, this.opts.intervalMs ?? 30_000);
     this.timer.unref?.();
   }
@@ -60,6 +69,8 @@ export class Scheduler {
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    this.unobserve?.();
+    this.unobserve = undefined;
     for (const id of this.runner?.activeRuns ?? []) this.runner?.cancel(id);
   }
 
@@ -69,6 +80,14 @@ export class Scheduler {
     if (this.runner && !this.store.isReadOnly) {
       await this.runner.tick().catch((e: unknown) => this.opts.log?.warning("scheduler: run failed", { error: e instanceof Error ? e.name : "unknown" }));
     }
+    return fired;
+  }
+
+  /** Neue Mail (vom Mail-Dienst des Servers): passende Routinen als Läufe anlegen. Gibt die Zahl der angelegten Läufe zurück. */
+  mailReceived(e: RoutineMailEvent): number {
+    if (this.store.isReadOnly) return 0;
+    let fired = 0;
+    for (const f of mailFires(this.agents.schedules(), e)) if (this.agents.fireRoutine(f.routineID, f.cause, this.now())) fired += 1;
     return fired;
   }
 
@@ -85,6 +104,14 @@ export class Scheduler {
         fired += 1;
       } catch (e) {
         this.opts.log?.warning("scheduler: schedule failed", { error: e instanceof Error ? e.name : "unknown" });
+      }
+    }
+    this.routines.prime();
+    for (const f of this.routines.due(now)) {
+      try {
+        if (this.agents.fireRoutine(f.routineID, f.cause, now)) fired += 1;
+      } catch (e) {
+        this.opts.log?.warning("scheduler: routine failed", { error: e instanceof Error ? e.name : "unknown" });
       }
     }
     if (fired > 0) this.opts.log?.info("scheduler: queued scheduled runs", { count: fired });
