@@ -1,61 +1,61 @@
-failure 14bb1c7cb9483af3d87babc7b3ad399d816344b9
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
+failure 3e852fa59a7656c7578ff757efd0b8aba0edc0a7
+      102 |     const startButton = page.getByRole("button", { name: "Start", exact: true });
+        at /home/runner/work/Based/Based/apps/web/e2e/plans.spec.ts:99:52
 
-    Call log:
-      - Expect "toHaveCount" getByTestId('timeline-links').locator('.dbui-tl-link') with timeout 5000ms
-      - waiting for getByTestId('timeline-links').locator('.dbui-tl-link')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
-
-
-      250 |     await expect(peek).toHaveCount(0);
-      251 |     const link = page.getByTestId("timeline-links").locator(".dbui-tl-link");
-    > 252 |     await expect(link).toHaveCount(1);
-          |                        ^
-      253 |     await expect(link).not.toHaveClass(/late/);
-      254 |     await fits(page);
-      255 |     await shots(page, "dependency", theme, browserName);
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:252:24
-
-    Error Context: test-results/tasks-area-Tasks-Abhängigk-ccaa8-üher-Beginn-fällt-auf-dark--webkit/error-context.md
+    Error Context: test-results/plans-Plans-Graph-mit-Well-73c57-lockiert-Retry-Tasten-dark--webkit/error-context.md
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(locator).toHaveCount(expected) failed
+    Error: expect(received).toBeLessThan(expected)
 
-    Locator:  getByTestId('timeline-links').locator('.dbui-tl-link')
-    Expected: 1
-    Received: 0
+    Expected: < 3
+    Received:   3.9010009765625
+
+       97 |     const c = await graph.locator('.plan-tile[data-tile="c"]').boundingBox();
+       98 |     expect(Math.abs(edge!.x - (a!.x + a!.width))).toBeLessThan(3);
+    >  99 |     expect(Math.abs(edge!.x + edge!.width - c!.x)).toBeLessThan(3);
+          |                                                    ^
+      100 |
+      101 |     // Tastenkappen: Start trägt ⌘↵/Ctrl+Enter, die Leiste nennt die Tasten des Graphen
+      102 |     const startButton = page.getByRole("button", { name: "Start", exact: true });
+        at /home/runner/work/Based/Based/apps/web/e2e/plans.spec.ts:99:52
+
+    Error Context: test-results/plans-Plans-Graph-mit-Well-73c57-lockiert-Retry-Tasten-dark--webkit-retry1/error-context.md
+
+  3) [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('list', { name: 'Your routines' }).getByRole('listitem', { name: 'jnrp1 pages' })
+    Expected: focused
+    Received: inactive
     Timeout:  5000ms
 
     Call log:
-      - Expect "toHaveCount" getByTestId('timeline-links').locator('.dbui-tl-link') with timeout 5000ms
-      - waiting for getByTestId('timeline-links').locator('.dbui-tl-link')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
+      - Expect "toBeFocused" getByRole('list', { name: 'Your routines' }).getByRole('listitem', { name: 'jnrp1 pages' }) with timeout 5000ms
+      - waiting for getByRole('list', { name: 'Your routines' }).getByRole('listitem', { name: 'jnrp1 pages' })
+        14 × locator resolved to <li class="row" tabindex="-1" aria-label="jnrp1 pages">…</li>
+           - unexpected value "inactive"
 
 
-      250 |     await expect(peek).toHaveCount(0);
-      251 |     const link = page.getByTestId("timeline-links").locator(".dbui-tl-link");
-    > 252 |     await expect(link).toHaveCount(1);
-          |                        ^
-      253 |     await expect(link).not.toHaveClass(/late/);
-      254 |     await fits(page);
-      255 |     await shots(page, "dependency", theme, browserName);
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:252:24
+      253 |   // j wählt die erste Zeile (ein Fokusrahmen), k bleibt am Rand stehen, j geht zur nächsten und k zurück
+      254 |   await page.keyboard.press("j");
+    > 255 |   await expect(row).toBeFocused();
+          |                     ^
+      256 |   expect(await row.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+      257 |   await page.keyboard.press("k");
+      258 |   await expect(row).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/routines.spec.ts:255:21
 
-    Error Context: test-results/tasks-area-Tasks-Abhängigk-ccaa8-üher-Beginn-fällt-auf-dark--webkit-retry1/error-context.md
+    Error Context: test-results/routines-Routinen-per-Tast-88c70-Neu-j-k-Enter-Run-now-Pause-webkit/error-context.md
 
-  5 failed
-    [webkit] › e2e/polish.spec.ts:874:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open 
-    [webkit] › e2e/sidebar-nav.spec.ts:103:3 › Hülle: Icon-Leiste und Calendar in drei Größen (light) 
-    [webkit] › e2e/sidebar-nav.spec.ts:103:3 › Hülle: Icon-Leiste und Calendar in drei Größen (dark) 
-    [webkit] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) 
-    [webkit] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) 
+  2 failed
+    [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) 
+    [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) 
+  1 flaky
+    [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause 
   36 skipped
-  224 passed (10.1m)
+  229 passed (10.1m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf

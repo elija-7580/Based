@@ -1,61 +1,61 @@
-failure 14bb1c7cb9483af3d87babc7b3ad399d816344b9
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByTestId('timeline-links').locator('.dbui-tl-link')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
+failure 3e852fa59a7656c7578ff757efd0b8aba0edc0a7
+    Expected pattern: /Link copied|link/i
+    Received string:  "EnterinviteEscclose"
+    Timeout: 5000ms
 
     Call log:
-      - Expect "toHaveCount" getByTestId('timeline-links').locator('.dbui-tl-link') with timeout 5000ms
-      - waiting for getByTestId('timeline-links').locator('.dbui-tl-link')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
+      - Expect "toHaveText" getByRole('dialog').getByTestId('share-status') with timeout 5000ms
+      - waiting for getByRole('dialog').getByTestId('share-status')
+        14 × locator resolved to <span role="status" class="share-foot" data-testid="share-status">…</span>
+           - unexpected value "EnterinviteEscclose"
 
 
-      250 |     await expect(peek).toHaveCount(0);
-      251 |     const link = page.getByTestId("timeline-links").locator(".dbui-tl-link");
-    > 252 |     await expect(link).toHaveCount(1);
-          |                        ^
-      253 |     await expect(link).not.toHaveClass(/late/);
-      254 |     await fits(page);
-      255 |     await shots(page, "dependency", theme, browserName);
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:252:24
+      102 |   await expect(dialog.getByRole("button", { name: "Can view", exact: true })).toBeVisible();
+      103 |   await a.keyboard.press("ControlOrMeta+Enter");
+    > 104 |   await expect(dialog.getByTestId("share-status")).toHaveText(/Link copied|link/i);
+          |                                                    ^
+      105 |   if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-light.png") });
+      106 |
+      107 |   await dialog.getByRole("radio", { name: "Publish" }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/sharing.spec.ts:104:52
 
-    Error Context: test-results/tasks-area-Tasks-Abhängigk-ccaa8-üher-Beginn-fällt-auf-dark--chromium/error-context.md
+    Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium/error-context.md
+
+    Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium/error-context.md
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(locator).toHaveCount(expected) failed
+    Error: expect(locator).toHaveText(expected) failed
 
-    Locator:  getByTestId('timeline-links').locator('.dbui-tl-link')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
+    Locator: getByRole('dialog').getByTestId('share-status')
+    Expected pattern: /Link copied|link/i
+    Received string:  "EnterinviteEscclose"
+    Timeout: 5000ms
 
     Call log:
-      - Expect "toHaveCount" getByTestId('timeline-links').locator('.dbui-tl-link') with timeout 5000ms
-      - waiting for getByTestId('timeline-links').locator('.dbui-tl-link')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
+      - Expect "toHaveText" getByRole('dialog').getByTestId('share-status') with timeout 5000ms
+      - waiting for getByRole('dialog').getByTestId('share-status')
+        14 × locator resolved to <span role="status" class="share-foot" data-testid="share-status">…</span>
+           - unexpected value "EnterinviteEscclose"
 
 
-      250 |     await expect(peek).toHaveCount(0);
-      251 |     const link = page.getByTestId("timeline-links").locator(".dbui-tl-link");
-    > 252 |     await expect(link).toHaveCount(1);
-          |                        ^
-      253 |     await expect(link).not.toHaveClass(/late/);
-      254 |     await fits(page);
-      255 |     await shots(page, "dependency", theme, browserName);
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:252:24
+      102 |   await expect(dialog.getByRole("button", { name: "Can view", exact: true })).toBeVisible();
+      103 |   await a.keyboard.press("ControlOrMeta+Enter");
+    > 104 |   await expect(dialog.getByTestId("share-status")).toHaveText(/Link copied|link/i);
+          |                                                    ^
+      105 |   if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-light.png") });
+      106 |
+      107 |   await dialog.getByRole("radio", { name: "Publish" }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/sharing.spec.ts:104:52
 
-    Error Context: test-results/tasks-area-Tasks-Abhängigk-ccaa8-üher-Beginn-fällt-auf-dark--chromium-retry1/error-context.md
+    Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium-retry1/error-context.md
 
-  2 failed
-    [chromium] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) 
-    [chromium] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) 
-  12 skipped
-  251 passed (7.2m)
+    Error Context: test-results/sharing-Veröffentlichen-→--cb3f4-lesbar-→-zurückziehen-→-404-chromium-retry1/error-context.md
+
+  1 failed
+    [chromium] › e2e/sharing.spec.ts:77:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 
+  11 skipped
+  256 passed (6.1m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=3/3 --grep-invert @perf
