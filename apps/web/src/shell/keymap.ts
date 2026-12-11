@@ -212,7 +212,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.period", label: "Analytics: next period", keys: "T", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.metric", label: "Analytics: runs, cost, tokens or run time", keys: "M", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.watch", label: "Open what the agent is working on", keys: "W", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics, Plans", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics, Plans, Runtimes", keys: "1 / 2 / 3 / 4 / 5 / 6", scope: "area", area: "Agents", group: "Agents", ai: true },
   // Plans (Agenten-Graph, team/PlansView.tsx): j/k und Enter in der Liste stehen unter „Lists“
   { id: "team.planWaves", label: "Plans: move through the graph (waves left and right)", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planBack", label: "Plans: from the graph back to the list", keys: "Escape", scope: "area", area: "Agents", group: "Agents", ai: true },

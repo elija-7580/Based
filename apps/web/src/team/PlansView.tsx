@@ -179,7 +179,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       <BasedEmpty icon={<Icon name="graph" />} title="No plans yet" testID="team-plans-empty"
         description="A plan splits a goal into steps for several agents, in waves. The main agent makes one when you ask for bigger work, or any agent with the create_plan tool."
         action={{ label: "New plan", onClick: onNewPlan }} /* die Kappe N trägt der Knopf im Kopf – eine Taste, eine Kappe */ secondary={{ label: "Ask the main agent", onClick: () => onNavigate({ name: "chat" }) }} />
-      <BasedHints testID="team-keys" hints={[{ keys: "N", label: "new plan" }, { keys: "1–5", label: "switch tab" }]} />
+      <BasedHints testID="team-keys" hints={[{ keys: "N", label: "new plan" }, { keys: "1–6", label: "switch tab" }]} />
       </>
     );
   }
@@ -287,7 +287,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
           : canCancel ? [{ keys: "Shift+Backspace", label: "cancel" }]
           : canDelete ? [{ keys: "Mod+Backspace", label: "delete" }] : []),
         ...(budget?.notice === "stop" ? [] : [{ keys: "B", label: "budget" }]),
-        ...(inGraph ? [] : [{ keys: "N", label: "new plan" }, { keys: "1–5", label: "switch tab" }]),
+        ...(inGraph ? [] : [{ keys: "N", label: "new plan" }, { keys: "1–6", label: "switch tab" }]),
       ].slice(0, 6)} />
       <BasedConfirm open={cancelling} onClose={() => setCancelling(false)} title={`Cancel ${row?.name ?? "plan"}?`}
         description="Steps that wait or run stop now. Finished steps keep their results." actionLabel="Cancel plan"

@@ -6,7 +6,10 @@
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { onAssignRequest, takeAssign } from "./commands.js";
-import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
+import { RuntimesView } from "./RuntimesView.js";
+import { runtimeRows } from "./runtimes.js";
+import { BrainClient } from "../brain/client.js";
+import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee, type Rec, type RunData } from "@based/brain";
 import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedNavRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -28,9 +31,9 @@ import { useTeamKeys } from "./keys.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import "./team.css";
 
-type Tab = "agents" | "squads" | "routines" | "analytics" | "plans";
-const TABS: readonly { id: Tab; label: string }[] = [{ id: "agents", label: "Agents" }, { id: "squads", label: "Squads" }, { id: "routines", label: "Routines" }, { id: "analytics", label: "Analytics" }, { id: "plans", label: "Plans" }];
-const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database", plans: "graph" } as const;
+type Tab = "agents" | "squads" | "routines" | "analytics" | "plans" | "runtimes";
+const TABS: readonly { id: Tab; label: string }[] = [{ id: "agents", label: "Agents" }, { id: "squads", label: "Squads" }, { id: "routines", label: "Routines" }, { id: "analytics", label: "Analytics" }, { id: "plans", label: "Plans" }, { id: "runtimes", label: "Runtimes" }];
+const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database", plans: "graph", runtimes: "settings" } as const;
 const TAB_IDS: readonly string[] = TABS.map((t) => t.id);
 type Editing =
   | { kind: "agent"; id?: string }
@@ -71,6 +74,7 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
   const [period, setPeriod] = useState("14");
   const [metric, setMetric] = useState<Metric>("runs");
   const stats = useMemo(() => (snap ? analytics(snap, now, PERIODS.find((p) => p.id === period)?.days) : undefined), [snap, now, period]);
+  const runtimes = useMemo(() => (tab === "runtimes" ? runtimeRows(aiConfig().models(), snap, now) : []), [tab, snap, now]);
   const heat = useMemo(() => (snap && tab === "analytics" ? heatmap(snap, now) : undefined), [snap, now, tab]);
   // Analytics per Tastatur: T wechselt den Zeitraum, M die Größe (Runs, Cost, Tokens, Run time)
   useEffect(() => {
@@ -136,6 +140,8 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
           </ul>
         ) : tab === "routines" ? (
           <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
+        ) : tab === "runtimes" ? (
+          <RuntimesView rows={runtimes} now={now} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "plans" ? (
           <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (
@@ -163,7 +169,7 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
         )}
         {tab === "squads" && snap ? squads.map((q) => <SquadMap key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
-        {tab === "analytics" || tab === "plans" ? null : <section className="team-work" aria-label="Recent tasks">
+        {tab === "analytics" || tab === "plans" || tab === "runtimes" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
           {work.length === 0 ? (
             <BasedEmpty icon={<Icon name="tasks" />} title="Nothing assigned yet" description="Give an agent or a squad a task. It runs in the background and the result lands here." testID="team-work-empty"
@@ -185,9 +191,11 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
         </section>}
         {tab === "plans"
           ? null /* PlansView zeigt die Tasten, die für den gewählten Plan gelten */
+          : tab === "runtimes"
+          ? <BasedHints testID="team-keys" hints={[{ keys: "1–6", label: "switch tab" }]} />
           : tab === "analytics"
-          ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: "1–5", label: "switch tab" }]} />
-          : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: "1–5", label: "switch tab" }]} />}
+          ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: "1–6", label: "switch tab" }]} />
+          : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: "1–6", label: "switch tab" }]} />}
       </div>
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}
@@ -231,6 +239,18 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const [role, setRole] = useState(cur?.data.role ?? "");
   const [instructions, setInstructions] = useState(cur?.data.instructions ?? "");
   const [model, setModel] = useState(cur?.data.model ?? SAME);
+  // Skills und Verbindungen je Agent (11.12.2026): feste Skills gehen in jeden Lauf; Verbindungen schränken ein (leer = alle freigegebenen).
+  const [skills, setSkills] = useState<string[]>(cur?.data.skills ?? []);
+  const [conns, setConns] = useState<string[] | null>(cur?.data.connections ?? null);
+  const [skillList, setSkillList] = useState<SkillRecord[]>([]);
+  const [connList, setConnList] = useState<Connection[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void new BrainClient(client).skills().then((l) => { if (alive) setSkillList(l.filter((x) => x.enabled)); }, () => undefined);
+    void client.agents<Connection[]>({ op: "connections" }).then((l) => { if (alive) setConnList(l.filter((c) => c.data.enabled && c.data.exposeToAgents)); }, () => undefined);
+    return () => { alive = false; };
+  }, [client]);
+  const toggle = (list: readonly string[], id: string, on: boolean) => (on ? [...list.filter((x) => x !== id), id] : list.filter((x) => x !== id));
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -239,7 +259,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const save = () => {
     if (!name.trim()) return setError("Give the agent a name.");
     setBusy(true);
-    const input = { name, role, instructions, model: model === SAME ? "" : model };
+    const input = { name, role, instructions, model: model === SAME ? "" : model, skills, connections: conns };
     client.agents(id ? { op: "updateAgent", id, patch: input } : { op: "createAgent", input }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
@@ -254,6 +274,21 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
         <BasedField label="Role" value={role} onChange={setRole} placeholder="finds and checks sources" hint="One line. A squad's lead picks members by their role." onEnter={save} />
         <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={5} hint="How this agent should work. It gets this with every task." />
         <BasedPicker label="Model" options={options} value={model} onChange={setModel} defaultValue={SAME} testID="team-agent-model" />
+        <fieldset className="team-members" data-testid="team-agent-skills">
+          <legend className="t-meta">Skills</legend>
+          {skillList.length
+            ? skillList.map((x) => <BasedCheck key={x.id} label={x.name} {...(x.description ? { description: x.description } : {})} checked={skills.includes(x.id)} onChange={(on) => setSkills((l) => toggle(l, x.id, on))} />)
+            : <p className="t-meta">No skills yet. Add them in Settings → Agent Brain.</p>}
+        </fieldset>
+        <fieldset className="team-members" data-testid="team-agent-connections">
+          <legend className="t-meta">Connections</legend>
+          {connList.length ? (
+            <>
+              <BasedCheck label="All connections shared with agents" checked={conns === null} onChange={(on) => setConns(on ? null : connList.map((c) => c.id))} />
+              {conns !== null ? connList.map((c) => <BasedCheck key={c.id} label={c.name} checked={conns.includes(c.id)} onChange={(on) => setConns((l) => toggle(l ?? [], c.id, on))} />) : null}
+            </>
+          ) : <p className="t-meta">No connections are shared with agents yet.</p>}
+        </fieldset>
       </BasedDialog>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}
         description="Its finished tasks stay. It leaves every squad, and squads it leads go to the main agent." actionLabel="Remove agent"

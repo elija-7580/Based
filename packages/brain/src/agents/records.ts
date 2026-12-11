@@ -137,6 +137,8 @@ export interface AgentData {
   role?: string;
   /** Wie er arbeiten soll (geht als System-Text in jeden seiner Läufe). */
   instructions?: string;
+  /** Skills je Agent (11.12.2026, Multica-Abgleich): Kennungen von Skills aus dem Agent Brain; ihr Text geht in jeden seiner Läufe. */
+  skills?: string[];
   [key: string]: unknown;
 }
 
