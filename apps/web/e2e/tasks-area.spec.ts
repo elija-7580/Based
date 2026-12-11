@@ -421,6 +421,10 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await expect(activity.getByTestId("task-run")).toHaveAttribute("data-status", "done");
   await expect(activity.getByTestId("task-comment").nth(1)).toHaveAttribute("data-author", "agent");
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
+  // Schnellaktion: ein Klick fragt den Hauptagenten, ohne das Feld zu leeren
+  await activity.getByTestId("task-quick").getByRole("button", { name: "Next steps" }).click();
+  await expect(activity.getByTestId("task-comment").nth(2)).toContainText("@Main agent suggest the next three concrete steps");
+  await expect(activity.getByTestId("task-run")).toHaveCount(2);
   // die Aufgabe bleibt, wie sie war: kein Ergebnis im Text, nicht „In review“
   await expect(page.getByTestId("row-peek")).not.toContainText("Result from");
 });
@@ -443,4 +447,27 @@ test("Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen", async ({ page })
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-subtasks-light-1280.png" });
   await subs.getByRole("button", { name: "Open sub-task: Write the post" }).click();
   await expect(page.locator("main")).toContainText("Write the post");
+});
+
+test("Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await open(page);
+  for (const t of ["Alpha task", "Beta task", "Gamma task"]) await addTask(page, t);
+  const tracker = page.getByTestId("tasks-tracker");
+  await (await cell(page, "Alpha task", "Name")).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("x");
+  await page.keyboard.press("j");
+  await page.keyboard.press("x");
+  const bar = tracker.getByTestId("selection-bar");
+  await expect(bar).toContainText("2 selected");
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-bulk-light-1280.png" });
+  await bar.getByRole("button", { name: "Status" }).click();
+  await page.getByRole("menuitem", { name: "In progress" }).click();
+  await expect(tracker.getByRole("grid").getByText("In progress", { exact: true })).toHaveCount(2);
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect(tracker.getByText("Alpha task")).toHaveCount(0);
+  await tracker.getByTestId("deleted-bar").getByRole("button", { name: /Undo/ }).click();
+  await expect(tracker.getByText("Alpha task")).toHaveCount(1);
+  await expect(tracker.getByText("Beta task")).toHaveCount(1);
 });
