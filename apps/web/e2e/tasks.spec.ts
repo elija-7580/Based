@@ -31,6 +31,14 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "Send", exact: true }).click();
 }
 
+/** Der Bereich „Tasks“ hat seine eigene Leiste; der Seitenbaum steht in den anderen Bereichen (hier: Home). */
+async function inTree(page: Page, text: string, count: number) {
+  await page.goto("/#home");
+  await expect(page.getByRole("navigation", { name: "Workspace" }).getByText(text)).toHaveCount(count);
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("tasks-screen")).toBeVisible();
+}
+
 test("Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen", async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(120_000);
   // eigenes Profil: WebKit hat OPFS nur in einem dauerhaften Kontext (sonst nach Neuladen leer)
@@ -54,12 +62,12 @@ test("Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neulad
     await expect(tea.getByTestId("task-state")).toHaveText("Understanding");
     await expect(tea.getByTestId("task-state")).toHaveText("Done", { timeout: 10_000 });
     await expect(tea.getByTestId("task-result")).toHaveText("Page “Write a page about green tea”");
-    await expect(page.getByRole("navigation").getByText("Write a page about green tea")).toBeVisible();
+    await inTree(page, "Write a page about green tea", 1);
 
     // Undo an der Karte: die Seite ist wieder weg
     await tea.getByRole("button", { name: "Undo" }).click();
     await expect(tea.getByTestId("task-state")).toHaveText("Undone");
-    await expect(page.getByRole("navigation").getByText("Write a page about green tea")).toHaveCount(0);
+    await inTree(page, "Write a page about green tea", 0);
 
     // Rückfrage-Knopf: kein Projekt genannt → „Which project?“ → New project → eingeordnet
     await send(page, "Add this to the project: swipe view for tasks");

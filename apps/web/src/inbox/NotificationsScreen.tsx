@@ -7,7 +7,7 @@
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
 import { INBOX_CATEGORIES, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
-import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedKeys, BasedMenu, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedDialog, BasedHints, BasedIconButton, BasedMenu, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -168,13 +168,13 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
                 <div className="inbox-empty">
                   <strong>No notification selected</strong>
                   <p className="t-desc">Pick a notification to see it here.</p>
-                  <p className="inbox-hints t-meta"><BasedKeys keys="J" /><BasedKeys keys="K" /> move <BasedKeys keys="E" /> done <BasedKeys keys="↵" /> open</p>
                 </div>
               )}
             </section>
           </>
         )}
       </div>
+      {total > 0 ? <BasedHints testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "U", label: "undo" }, { keys: "1 / 2", label: "all or unread" }]} /> : null}
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
       {settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
     </div>

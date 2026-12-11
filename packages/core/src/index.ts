@@ -106,7 +106,7 @@ export * from "./desktop-channel.js";
 // BSD-155: Datenbank-Operationen, Diagramme, Anzeige-Helfer und gefilterte Beobachtung für @based/database-ui.
 export * as dbops from "./store/database-ops.js";
 export {
-  addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, changePropertyType, createDatabase, createLinkedView, createTaskTracker, ensureWorkspaceTasks, isTaskTracker, TASK_PRIORITIES, TASK_STATUSES, TASK_TRACKER_KIND, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
+  addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, changePropertyType, createDatabase, createLinkedView, createTaskTracker, dependencyProperty, ensureWorkspaceTasks, TASK_BLOCKED_BY, isTaskTracker, TASK_PRIORITIES, TASK_STATUSES, TASK_TRACKER_KIND, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
   dashboardInsert, dashboardMove, dashboardRemove, dashboardSetWidth, dashboardWidgetIDs, defaultViewName, deleteOption, deleteProperty,
   deleteRows, deleteView, duplicateProperty, duplicateRow, duplicateView, evenWidths, filledCellCount, filterRemovingOption,
   filterRemovingProperty, forgetOption, forgetProperty, formulaPropertyReferences, linkMirrors, makeRelationTwoWay, makeWidgetView,
@@ -258,3 +258,6 @@ export type { BasedClipboard, BlockPlace, DropZone as BlockDropZone, Focus as Ed
 export { createFuzzyIndex, normalizeSearch, type FuzzyFields, type FuzzyIndex } from "./fuzzy.js";
 
 export { calendarDayStart, localDay, normalizeDate, resolveDate, stampDay, withCalendarDays } from "./model/calendar-day.js";
+// Drive (11.12.2026): Dateien und Ordner als Records auf dem Dateispeicher des Syncs.
+export { DRIVE_DEPTH_MAX, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, DRIVE_NAME_MAX, DRIVE_RECORD_TYPES, DriveStore, driveDescendants, driveIndex, driveName, driveParent, drivePath, driveTrashed, splitExtension } from "./drive/drive.js";
+export type { DriveFile, DriveFileData, DriveFolder, DriveFolderData, DriveIndex, DriveItem, DriveSnapshot } from "./drive/drive.js";

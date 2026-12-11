@@ -131,7 +131,8 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page);
     await screen.getByRole("radio", { name: "Tasks", exact: true }).click();
     await expect(tracker.getByRole("tab", { name: "Calendar", exact: true })).toBeVisible();
-    // Der Tracker ist auch eine gewöhnliche Seite im Seitenbaum
+    // Der Tracker ist auch eine gewöhnliche Seite im Seitenbaum (der steht außerhalb des Bereichs, hier: Home)
+    await page.goto("/#home");
     await expect(page.getByRole("treeitem", { name: "Tasks", exact: true })).toBeVisible();
   });
 }
@@ -178,3 +179,88 @@ test("Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansic
   await expect(tracker.getByRole("tab", { name: "All tasks", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("tasks-count")).toHaveCount(0);
 });
+
+// Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, die Ansichten des Trackers und seine Projekte.
+for (const theme of ["light", "dark"] as const) {
+  test(`Tasks: eigene Leiste mit Ansichten und Projekten (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page);
+    const side = page.getByTestId("area-sidebar");
+    const tracker = page.getByTestId("tasks-tracker");
+    await expect(side).toBeVisible();
+    await expect(side.getByTestId("tasks-nav-tasks")).toHaveAttribute("aria-current", "page");
+    // Ansichten: die offene ist markiert; ein Klick wechselt sie, die Taste 1–9 zieht die Leiste nach
+    const views = side.getByRole("region", { name: "Views" });
+    await expect(views.getByRole("button")).toHaveText(["All tasks", "Board", "Gantt", "By project", "Calendar"]);
+    await expect(views.getByRole("button", { name: "All tasks" })).toHaveAttribute("aria-current", "page");
+    await views.getByRole("button", { name: "Gantt" }).click();
+    await expect(tracker.getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(views.getByRole("button", { name: "Gantt" })).toHaveAttribute("aria-current", "page");
+    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    await expect(views.getByRole("button", { name: "Board" })).toHaveAttribute("aria-current", "page");
+    await views.getByRole("button", { name: "All tasks" }).click();
+    await addTask(page, "Plan the launch");
+    await fits(page);
+    await shots(page, "sidebar", theme, browserName);
+    // Requests: die Leiste wechselt den Inhalt, Ansichten gehören nur zum Tracker
+    await side.getByTestId("tasks-nav-requests").click();
+    await expect(page.getByTestId("tasks-screen")).toHaveAttribute("data-tab", "requests");
+    await expect(side.getByRole("region", { name: "Views" })).toHaveCount(0);
+    await side.getByTestId("tasks-nav-tasks").click();
+    await expect(tracker).toBeVisible();
+  });
+}
+
+// Abhängigkeiten im Gantt (wie Macro): „Blocked by“ verbindet zwei Aufgaben; die Zeitleiste zeichnet den Pfeil vom
+// Ende der einen zum Anfang der anderen. Beginnt die wartende Aufgabe zu früh, ist der Pfeil rot.
+for (const theme of ["light", "dark"] as const) {
+  test(`Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page);
+    const tracker = page.getByTestId("tasks-tracker");
+    await addTask(page, "Design the page");
+    await addTask(page, "Build the page");
+    await page.keyboard.press("Escape");
+    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
+    const scroll = page.getByTestId("timeline-scroll");
+    await expect(scroll).toBeVisible();
+    const box = (await scroll.boundingBox())!;
+    // Aus „No date“ auf die Achse ziehen: erst Design, rechts davon Build
+    const place = async (title: string, dx: number) => {
+      const b = (await tracker.locator(".dbui-tl-side").getByText(title).first().boundingBox())!;
+      await page.mouse.move(b.x + 10, b.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(box.x + dx, box.y + 150, { steps: 8 });
+      await page.mouse.up();
+      await expect(tracker.locator(".dbui-tl-bar").filter({ hasText: title })).toBeVisible();
+    };
+    await place("Design the page", 260);
+    await place("Build the page", 520);
+    await expect(page.getByTestId("timeline-links")).toHaveCount(0);
+    // In der Aufgabe: Blocked by → Design
+    await tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" }).click();
+    const peek = page.getByTestId("row-peek");
+    await expect(peek.getByText("Blocked by")).toBeVisible();
+    await peek.getByText("Empty").last().click();
+    await page.getByRole("option", { name: "Design the page" }).click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(peek).toHaveCount(0);
+    const link = page.getByTestId("timeline-links").locator(".dbui-tl-link");
+    await expect(link).toHaveCount(1);
+    await expect(link).not.toHaveClass(/late/);
+    await fits(page);
+    await shots(page, "dependency", theme, browserName);
+    // Build vor das Ende von Design ziehen: der Pfeil wird rot
+    const bar = (await tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" }).boundingBox())!;
+    const design = (await tracker.locator(".dbui-tl-bar").filter({ hasText: "Design the page" }).boundingBox())!;
+    await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(design.x + design.width / 2, bar.y + bar.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await expect(link).toHaveClass(/late/);
+    await shots(page, "dependency-late", theme, browserName);
+  });
+}

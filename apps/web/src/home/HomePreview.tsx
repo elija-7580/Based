@@ -5,7 +5,7 @@
 // an Ort und Stelle tun kann: eine fällige Zeile lesen und abhaken, einem Agenten antworten oder etwas erlauben,
 // einen Lauf anhalten, ein Ergebnis öffnen. Ohne Auswahl steht hier der Composer (Home.tsx).
 import type { HomeItem, NeedsYou } from "@based/brain/home";
-import { BasedButton, BasedIconButton, BasedKeys } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
 import { Icon } from "../icons.js";
@@ -76,8 +76,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
         <span className="home-preview-tools">
           {item.canDone ? (
             <span className="home-preview-done">
-              <BasedButton label={item.kind === "due" ? "Mark done" : "Done"} icon={<Icon name="check" size={16} />} onClick={() => h.onDone(item)} />
-              <BasedKeys keys="E" />
+              <BasedButton label={item.kind === "due" ? "Mark done" : "Done"} icon={<Icon name="check" size={16} />} keys="E" onClick={() => h.onDone(item)} />
             </span>
           ) : null}
           {openable ? <BasedButton label={item.pageID ? "Open" : "Details"} variant="ghost" onClick={() => h.onOpen(item)} /> : null}
@@ -89,9 +88,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
 
       {n?.kind === "approval" ? (
         <div className="home-preview-actions" data-testid="home-approval">
-          <BasedButton label="Allow" variant="primary" onClick={() => h.onApprove(n, "allow")} /><BasedKeys keys="A" />
+          <BasedButton label="Allow" variant="primary" keys="A" onClick={() => h.onApprove(n, "allow")} />
           <BasedButton label="Always allow" onClick={() => h.onApprove(n, "always")} />
-          <BasedButton label="Deny" variant="ghost" onClick={() => h.onApprove(n, "no")} /><BasedKeys keys="D" />
+          <BasedButton label="Deny" variant="ghost" keys="D" onClick={() => h.onApprove(n, "no")} />
         </div>
       ) : null}
       {n?.kind === "task" ? <TaskCard card={n.card} projectName={h.projectName} {...h.taskHandlers(n.taskID)} /> : null}

@@ -3,7 +3,7 @@
   "totals": {
     "px": 127,
     "button": 246,
-    "astryx": 168
+    "astryx": 167
   },
   "files": {
     "apps/web/src/assets.css": {
@@ -148,7 +148,7 @@
     },
     "apps/web/src/screens/Library.tsx": {
       "button": 1,
-      "astryx": 8
+      "astryx": 7
     },
     "apps/web/src/screens/Meetings.tsx": {
       "astryx": 3

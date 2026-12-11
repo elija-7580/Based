@@ -90,7 +90,7 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "agents", theme, browserName);
 
     // Squad: Leitung Researcher, Mitglied Writer
-    await page.getByRole("radio", { name: "Squads" }).or(page.getByRole("tab", { name: "Squads" })).or(page.getByRole("button", { name: "Squads", exact: true })).first().click();
+    await page.getByTestId("team-tab-squads").click();
     await expect(page.getByTestId("team-squads-empty")).toBeVisible();
     await page.getByRole("button", { name: "New squad" }).click();
     const squadDialog = page.getByRole("dialog");
@@ -132,7 +132,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Agent entfernen: fällt aus dem Squad, seine Aufgaben bleiben
     await agents.or(page.getByTestId("team-squads")).first().waitFor();
-    await page.getByTestId("team-screen").getByRole("radio", { name: "Agents" }).or(page.getByTestId("team-screen").getByRole("tab", { name: "Agents" })).or(page.getByTestId("team-screen").getByRole("button", { name: "Agents", exact: true })).first().click();
+    await page.getByTestId("team-tab-agents").click();
     await agents.getByRole("button", { name: "Edit Writer" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove agent" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove agent" }).click();
@@ -149,10 +149,8 @@ for (const theme of ["light", "dark"] as const) {
 
 // Routines und Analytics (Elija 11.12.2026): Zeitpläne des Hauptagenten als Liste mit Vorlagen (Morgen-Briefing),
 // und was die Agenten in 14 Tagen getan haben. Fotos: web-team-routines-… und web-team-analytics-….
-const tab = (page: Page, name: string) => {
-  const screen = page.getByTestId("team-screen"); // „Agents“ heißt auch der Knopf in der Icon-Leiste
-  return screen.getByRole("radio", { name }).or(screen.getByRole("tab", { name })).or(screen.getByRole("button", { name, exact: true })).first();
-};
+// Die Reiter stehen in der Leiste des Bereichs (shell/areaSidebar.tsx), nicht mehr im Screen.
+const tab = (page: Page, name: string) => page.getByTestId(`team-tab-${name.toLowerCase()}`);
 
 for (const theme of ["light", "dark"] as const) {
   test(`Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (${theme})`, async ({ page, browserName }) => {
@@ -236,6 +234,59 @@ for (const theme of ["light", "dark"] as const) {
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
+    // Aktivität als Kalender (26 Wochen), der Lauf von heute ist die dunkelste Zelle; Rangliste mit Balken
+    await expect(page.getByTestId("team-heat").locator(".team-heat-week")).toHaveCount(26);
+    await expect(page.getByTestId("team-heat").locator('.team-heat-cell[data-level="4"]')).toHaveCount(1);
+    await expect(page.getByTestId("team-by-agent").locator(".team-rank-bar")).toHaveCount(1);
+    // Tasten: M wechselt die Größe, T den Zeitraum (ab 31 Tagen Wochenbalken)
+    await page.keyboard.press("m");
+    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Cost per day, last 14 days/);
+    await page.keyboard.press("t");
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(30);
+    await page.keyboard.press("t");
+    await expect(page.getByTestId("team-chart")).toHaveAttribute("aria-label", /^Cost per week, last 90 days/);
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(13);
+    await page.getByTestId("team-period").getByRole("radio", { name: "14 days" }).click();
+    await page.getByTestId("team-metric").getByRole("radio", { name: "Runs" }).click();
+    await expect(page.getByTestId("team-chart").locator(".team-chart-day")).toHaveCount(14);
     await shots(page, "analytics", theme, browserName);
+  });
+}
+
+// Agenten sichtbar bei der Arbeit (Elija 11.12.2026, „visuelles Arbeiten“): Präsenzpunkt an der Kachel, „N working“ im
+// Kopf, was gerade läuft in der Zeile, Taste W öffnet den Lauf, sieben Tage als Balken. Fotos: web-team-working-….
+for (const theme of ["light", "dark"] as const) {
+  test(`Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page);
+    const agents = page.getByTestId("team-agents");
+    const main = agents.getByRole("listitem", { name: "Main agent" });
+    await expect(main).toHaveAttribute("data-presence", "idle");
+    await expect(page.getByTestId("team-working")).toHaveCount(0);
+    await expect(main.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 0 runs");
+
+    await hook(page, "useAgentScript", [{ text: "Found three sources." }], 1500);
+    await main.getByRole("button", { name: "Assign a task to Main agent" }).click();
+    await page.getByRole("dialog").getByLabel("Task").fill("Find sources for the launch post with a very long title that keeps going and going on");
+    await page.getByRole("dialog").getByRole("button", { name: "Assign task" }).click();
+    await expect(main).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
+    await expect(main.getByTestId("team-agent-now")).toContainText(/^Working · <1 min · Find sources/);
+    await expect(page.getByTestId("team-working")).toHaveText("1 working");
+    await fits(page);
+    await shots(page, "working", theme, browserName);
+
+    // W auf der Zeile öffnet den laufenden Lauf
+    await page.keyboard.press("j");
+    await expect(main).toBeFocused();
+    await page.keyboard.press("w");
+    await expect(page).toHaveURL(/#agent-/);
+    await page.goBack();
+
+    // fertig: ruht wieder, der Lauf steht im Balken von heute
+    await expect(main).toHaveAttribute("data-presence", "idle", { timeout: 40_000 });
+    await expect(main.getByRole("button", { name: /^Open what/ })).toHaveCount(0);
+    await expect(main.getByTestId("team-spark")).toHaveAttribute("aria-label", "Last 7 days: 1 run");
+    await expect(main.getByTestId("team-spark").locator(".team-spark-ok")).toHaveCount(1);
   });
 }

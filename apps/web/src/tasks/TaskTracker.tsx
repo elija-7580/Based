@@ -7,7 +7,7 @@
 // er beim ersten Öffnen des Bereichs; er steht auch als Seite „Tasks“ im Seitenbaum. Trägt man in „Assignee“ einen
 // Agenten oder Squad ein, übernimmt der die Aufgabe (packages/brain agents/taskRows.ts).
 import { isTaskTracker, pv, setValue, valueCase, type WorkspaceStore } from "@based/core";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedHints } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
@@ -106,7 +106,35 @@ function focusView(root: HTMLElement): boolean {
   return !!first;
 }
 
-export function TaskTracker({ client, state, onCount }: { client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void }) {
+/** Was die Leiste des Bereichs vom Tracker zeigt: seine Ansichten (welche offen ist) und die Projekte mit offenen Aufgaben. */
+export interface TrackerNav {
+  views: { id: string; name: string; type: string }[];
+  current: string | undefined;
+  projects: { id: string; name: string; open: number }[];
+  /** Ansicht öffnen (wie ein Klick auf ihren Reiter); der Fokus geht in die Ansicht. */
+  show: (viewID: string) => void;
+}
+
+/** Projekte (Auswahl-Spalte „Project“) mit der Zahl ihrer offenen Aufgaben, in der Reihenfolge der Optionen. */
+export function projectCounts(store: WorkspaceStore, databaseID: string): TrackerNav["projects"] {
+  const db = store.databases.get(databaseID);
+  const project = db?.properties.find((p) => p.type === "select" && p.name === "Project");
+  const status = db?.properties.find((p) => p.type === "status");
+  if (!project) return [];
+  const closed = new Set(status?.statusGroups?.at(-1)?.optionIDs ?? []);
+  const open = new Map<string, number>();
+  for (const id of store.children("d:" + databaseID)) {
+    const row = store.blocks.get(id);
+    if (!row || row.trashedAt !== undefined || row.props?.isTemplate === true) continue;
+    const st = status ? valueCase(row.values?.[status.id])?.[1] : undefined;
+    if (typeof st === "string" && closed.has(st)) continue;
+    const v = valueCase(row.values?.[project.id])?.[1];
+    if (typeof v === "string") open.set(v, (open.get(v) ?? 0) + 1);
+  }
+  return (project.options ?? []).map((o) => ({ id: o.id, name: o.name, open: open.get(o.id) ?? 0 }));
+}
+
+export function TaskTracker({ client, state, onCount, onNav }: { client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void }) {
   const [tracker, setTracker] = useState<{ blockID: string; trashed: boolean } | null>();
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState<string>();
@@ -149,6 +177,33 @@ export function TaskTracker({ client, state, onCount }: { client: StoreClient; s
     return () => clearTimeout(t);
   }, [shown]);
 
+  // Leiste des Bereichs: Ansichten und Projekte. Welche Ansicht offen ist, weiß die Datenbank-Ansicht selbst; hier
+  // wird es an ihren Reitern abgelesen (aria-selected), damit Klick, Taste 1–9 und Leiste dasselbe zeigen.
+  const [current, setCurrent] = useState<string>();
+  useEffect(() => {
+    const root = body.current;
+    if (!shown || !root) return;
+    const read = () => setCurrent(root.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.dataset.viewId);
+    read();
+    const seen = new MutationObserver(read);
+    seen.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected"] });
+    return () => seen.disconnect();
+  }, [shown]);
+  const nav = useMemo<TrackerNav | undefined>(() => {
+    if (!store || !databaseID) return undefined;
+    const views = [...store.views.values()].filter((v) => v.databaseID === databaseID && v.widgetOf === undefined).map((v) => ({ id: v.id, name: v.name, type: v.type as string }));
+    const show = (viewID: string) => {
+      const root = body.current;
+      const tab = root?.querySelector<HTMLElement>(`[role=tab][data-view-id="${viewID}"]`);
+      if (!root || !tab) return;
+      if (tab.getAttribute("aria-selected") !== "true") tab.click();
+      requestAnimationFrame(() => requestAnimationFrame(() => focusView(root)));
+    };
+    return { views, current, projects: projectCounts(store, databaseID), show };
+  }, [store, databaseID, revision, current]);
+  useEffect(() => { onNav?.(nav); }, [nav, onNav]);
+  useEffect(() => () => onNav?.(undefined), [onNav]);
+
   const readOnly = state.status.state === "readonly";
   useEffect(() => {
     if (!store || !databaseID) return;
@@ -172,6 +227,8 @@ export function TaskTracker({ client, state, onCount }: { client: StoreClient; s
   return (
     <div className="page-body" data-testid="tasks-tracker" ref={body}>
       <View store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage />
+      {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
+      <BasedHints testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "E", label: "complete" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
     </div>
   );
 }

@@ -20,7 +20,7 @@ import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/sup
 import { validateSyncForm } from "../../shell/settings.js";
 import { parsePairingLink } from "../../desktop/localServer.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
-import { autoUpdatePref, deviceNode, fallbackHomePage, homeStaysEmpty, lazyStoreSetting, meetingDetectPref, meetingTranscribePref, newPageFormat, propertyRecordsSetting, spellCheckPref, startPage, syncConfig, weekStartPref } from "../../shell/storage.js";
+import { autoUpdatePref, deviceNode, fallbackHomePage, homeStaysEmpty, lazyStoreSetting, meetingAutoStopPref, meetingDetectPref, meetingTranscribePref, newPageFormat, propertyRecordsSetting, spellCheckPref, startPage, syncConfig, weekStartPref } from "../../shell/storage.js";
 import { isGuest, mayDeleteForever } from "../../shell/guest.js";
 import { browserKeep, keepRow } from "../../shell/storagePersist.js";
 import { weekStartForLocale } from "@based/core";
@@ -306,12 +306,17 @@ function LanguageSection(_: SettingsSectionProps) {
 function MeetingsSection(_: SettingsSectionProps) {
   const when = useSyncExternalStore(meetingTranscribePref.subscribe, meetingTranscribePref.get);
   const detect = useSyncExternalStore(meetingDetectPref.subscribe, meetingDetectPref.get);
+  const autoStop = useSyncExternalStore(meetingAutoStopPref.subscribe, meetingAutoStopPref.get);
   return (
     <Group>
       {/* Feedback 18. 11.: nur die Mac-App sieht, welche App das Mikrofon nutzt */}
       {isTauri() ? (
         <Switch label="Ask when a meeting starts" description="When Zoom, Teams, Meet or another call app turns on your microphone, a small window offers to transcribe it"
           value={detect} onChange={(on) => meetingDetectPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
+      ) : null}
+      {isTauri() ? (
+        <Switch label="Stop when the call ends" description="A recording started from that window stops by itself once the call app lets go of your microphone"
+          value={autoStop} onChange={(on) => meetingAutoStopPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
       ) : null}
       <Row label="Transcribe recordings" hint={when === "plugged-in"
         ? "On battery, Based only records. The transcript is made once this device is plugged in — or right away with “Transcribe now” in the meeting."

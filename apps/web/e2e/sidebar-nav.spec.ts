@@ -13,7 +13,7 @@ async function ready(page: Page) {
 const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 // Elija 11.12.2026 (Aufbau wie Macro): oben steht eine Icon-Leiste mit einem Knopf je Bereich; der Name ist das Label.
 const topNames = (page: Page) => nav(page).getByTestId("rail").locator(":scope > .rail-btn:not(.rail-create)").evaluateAll((bs) => bs.map((b) => (b.getAttribute("aria-label") ?? "").split(",")[0]!));
-const ALL = ["Search", "Home", "Chat", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers"];
+const ALL = ["Search", "Home", "Chat", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers", "Drive"];
 
 test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; Graph und Coding bleiben über Library und ⌘K erreichbar", { tag: "@smoke" }, async ({ page }) => {
   await ready(page);
@@ -78,7 +78,7 @@ test("Rechtsklick: oben anpinnen, ausblenden, wieder zeigen – bleibt nach Neul
   await menu.getByRole("menuitem", { name: "Hide from sidebar" }).click();
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers", "Trash", "Graph"]);
+  expect(await topNames(page)).toEqual(["Search", "Home", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers", "Drive", "Trash", "Graph"]);
 
   // Trash zurück nach unten
   await nav(page).getByTestId("rail").locator(":scope > .rail-btn[aria-label^=Trash]").click({ button: "right" });
@@ -114,7 +114,31 @@ for (const theme of ["light", "dark"] as const) {
         expect(b.y + b.h, `${b.name} ${width}`).toBeLessThanOrEqual(height);
         if (i > 0) expect(b.y, `${b.name} ${width}`).toBeGreaterThanOrEqual(boxes[i - 1]!.y + boxes[i - 1]!.h);
       }
-      await rail.getByRole("button", { name: "Calendar" }).click();
+      // Kleine Höhe: was oben nicht passt, steht hinter „More“ – Trash und Settings bleiben unten sichtbar.
+      await expect(rail.getByRole("button", { name: "Settings" })).toBeVisible();
+      await expect(rail.getByRole("button", { name: /^Trash/ })).toBeVisible();
+      if (height === 600) {
+        await page.getByTestId("rail-more").click();
+        const menu = page.getByTestId("rail-more-menu");
+        await expect(menu).toBeVisible();
+        const mb = (await menu.boundingBox())!;
+        expect(mb.y + mb.height, "More-Menü").toBeLessThanOrEqual(height);
+        if (browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-rail-more-${theme}-900.png` });
+        // ein Bereich aus dem Menü öffnet sich und steht danach selbst in der Leiste
+        const first = menu.getByRole("button").first();
+        const name = (await first.getAttribute("aria-label"))!.split(",")[0]!;
+        await first.click();
+        await expect(menu).toHaveCount(0);
+        await expect(rail.getByRole("button", { name: new RegExp(`^${name}`) })).toHaveAttribute("aria-current", "page");
+        await page.keyboard.press("Escape");
+        if (!(await rail.getByRole("button", { name: "Calendar" }).isVisible())) {
+          await page.getByTestId("rail-more").click();
+          await menu.getByRole("button", { name: "Calendar" }).click();
+        } else await rail.getByRole("button", { name: "Calendar" }).click();
+      } else {
+        await expect(page.getByTestId("rail-more")).toHaveCount(0);
+        await rail.getByRole("button", { name: "Calendar" }).click();
+      }
       await expect(page.getByTestId("calendar-screen")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}`).toBe(true);
       if (browserName !== "chromium") continue;
@@ -150,14 +174,14 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
   expect(await top()).toEqual(ALL);
   // Chat vor Search
   await drag(item("Chat"), item("Search"), (b) => ({ x: b.width / 2, y: 4 }));
-  await expect.poll(top).toEqual(["Chat", "Search", "Home", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers"]);
+  await expect.poll(top).toEqual(["Chat", "Search", "Home", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers", "Drive"]);
   // Trash von unten nach oben hinter Home
   await drag(tools.getByRole("button", { name: /^Trash/ }), item("Home"), (b) => ({ x: b.width / 2, y: b.height - 4 }));
-  await expect.poll(top).toEqual(["Chat", "Search", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers"]);
+  await expect.poll(top).toEqual(["Chat", "Search", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers", "Drive"]);
   await expect.poll(footer).toEqual(["Settings"]);
   // Search nach unten vor Settings
   await drag(item("Search"), tools.getByRole("button", { name: "Settings" }), (b) => ({ x: b.width / 2, y: 4 }));
-  await expect.poll(top).toEqual(["Chat", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers"]);
+  await expect.poll(top).toEqual(["Chat", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers", "Drive"]);
   await expect.poll(footer).toEqual(["Search", "Settings"]);
   // Klick auf einen gezogenen Eintrag funktioniert weiter
   await tools.getByRole("button", { name: "Search" }).click();
@@ -165,7 +189,7 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await expect.poll(top).toEqual(["Chat", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers"]);
+  await expect.poll(top).toEqual(["Chat", "Home", "Trash", "Library", "Tasks", "Calendar", "Agents", "Connections", "Mail", "For you", "Notifications", "Calls", "Customers", "Drive"]);
   await expect.poll(footer).toEqual(["Search", "Settings"]);
   // Zurücksetzen
   await item("Home").click({ button: "right" });

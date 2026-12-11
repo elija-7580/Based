@@ -28,6 +28,7 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "mail": return "Mail";
     case "foryou": return "For you";
     case "notifications": return "Notifications";
+    case "drive": return "Drive";
     case "coding": return "Coding agents";
     case "library": return "Library";
     case "meetings": return "Meetings";
@@ -54,6 +55,7 @@ export function routeIcon(r: Route): IconName {
     case "mail": return "mail";
     case "foryou": return "bulb";
     case "notifications": return "bell";
+    case "drive": return "drive";
     case "coding": return "terminal";
     case "library": return "library";
     case "meetings": return "mic";

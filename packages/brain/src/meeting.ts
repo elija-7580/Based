@@ -10,6 +10,7 @@ import {
   type AudioTrackRole, type MeetingTrack, type SpeakerTurn, type StoreChange, type TranscriptSegment, type WorkspaceStore,
 } from "@based/core";
 import { runTurn, type ChatEngine } from "./engine.js";
+import { cleanTranscript } from "./transcript-clean.js";
 
 // MARK: Zusammenfassung (Prompt wie Swift MeetingSummaryPrompt)
 
@@ -443,7 +444,7 @@ export class MeetingRecorder {
       const ctx = { language: info.language, vocabulary: meetingVocabulary(store, meetingID, 100) };
       const result = await transcriber.final(audio, ctx);
       const hasSystem = tracks.some((t) => t.role === "system");
-      const segments = result.segments.map((sg) => withDefaultSpeaker(sg, hasSystem));
+      const segments = cleanTranscript(result.segments).map((sg) => withDefaultSpeaker(sg, hasSystem));
       replaceTranscript(store, meetingID, segments, transcriber.id);
       updateMeeting(store, meetingID, (m) => {
         delete m.transcribePending;
@@ -493,7 +494,8 @@ export class MeetingRecorder {
     s.live = s.live.then(async () => {
       try {
         const segs = await t.live!({ ...c, offset: s.base }, ctx);
-        if (segs.length) appendTranscript(s.store, s.meetingID, segs.map((x) => withDefaultSpeaker(x, hasSystem)));
+        const kept = segs.length ? cleanTranscript(segs, meetingTranscript(s.store, s.meetingID)) : [];
+        if (kept.length) appendTranscript(s.store, s.meetingID, kept.map((x) => withDefaultSpeaker(x, hasSystem)));
       } catch (e) {
         this.set({ warning: "Live transcription: " + (e instanceof Error ? e.message : String(e)) });
       }

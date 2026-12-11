@@ -43,7 +43,7 @@ describe("Beta-Gate", () => {
     expect(ids("lib", "beta")).toEqual(["library"]);
     expect(ids("report", "beta")).toEqual(["report"]);
     // jeder Befehl ist entweder sichtbar oder steht für eine ausgeblendete Funktion
-    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "calls", "coding", "connections", "customers", "foryou", "graph", "mail", "notifications"]);
+    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "calls", "coding", "connections", "customers", "drive", "foryou", "graph", "mail", "notifications"]);
   });
 
   it("Seitenleiste: Graph, Coding und Calendar erscheinen auf beta nicht (Graph und Coding auch angepinnt nicht)", () => {

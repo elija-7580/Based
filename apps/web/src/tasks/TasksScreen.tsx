@@ -15,19 +15,23 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { actionLabel, budgetLevel, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedSwitcher } from "@based/ui/astryx";
+import { BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
+import { Icon, type IconName } from "../icons.js";
+import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
 import { tasksRuntime } from "./runtime.js";
-import { TaskTracker } from "./TaskTracker.js";
+import { TaskTracker, type TrackerNav } from "./TaskTracker.js";
 import "./tasks.css";
 
 type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
+const VIEW_ICON: Record<string, IconName> = { table: "database", board: "board", calendar: "calendar", timeline: "width" };
 const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
 
 export function TasksScreen({ client, state }: { client: StoreClient; state: ShellState }) {
   const [tab, setTab] = useState<Tab>(savedTab);
   const [count, setCount] = useState<string>();
+  const [nav, setNav] = useState<TrackerNav>();
   const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state)).length;
   const pick = (id: string) => {
     const next: Tab = id === "requests" ? "requests" : "tasks";
@@ -36,6 +40,28 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
   };
   return (
     <div className="tasks-screen" data-testid="tasks-screen" data-tab={tab}>
+      {/* Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, darunter Ansichten und Projekte des Trackers */}
+      <AreaSidebar label="Tasks">
+        <AreaSection label="Tasks">
+          <BasedNavRow label="Task list" icon={<Icon name="tasks" size={16} />} current={tab === "tasks"} onClick={() => pick("tasks")} testID="tasks-nav-tasks" />
+          <BasedNavRow label="Requests" icon={<Icon name="inbox" size={16} />} count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" />
+        </AreaSection>
+        {tab === "tasks" && nav ? (
+          <AreaSection label="Views">
+            {nav.views.map((v) => (
+              <BasedNavRow key={v.id} label={v.name} icon={<Icon name={VIEW_ICON[v.type] ?? "database"} size={16} />} current={v.id === nav.current} onClick={() => nav.show(v.id)} />
+            ))}
+          </AreaSection>
+        ) : null}
+        {tab === "tasks" && nav?.projects.length ? (
+          <AreaSection label="Projects">
+            {nav.projects.map((p) => {
+              const by = nav.views.find((v) => v.name === "By project");
+              return <BasedNavRow key={p.id} label={p.name} icon={<Icon name="board" size={16} />} count={p.open} onClick={() => { if (by) nav.show(by.id); }} />;
+            })}
+          </AreaSection>
+        ) : null}
+      </AreaSidebar>
       <article className="page page-database">
         <div className="page-grid">
           <header className="trash-head tasks-head">
@@ -46,7 +72,7 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
             <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />
           </header>
           {tab === "tasks"
-            ? <TaskTracker client={client} state={state} onCount={setCount} />
+            ? <TaskTracker client={client} state={state} onCount={setCount} onNav={setNav} />
             : <div className="tasks-requests"><Requests client={client} state={state} /></div>}
         </div>
       </article>

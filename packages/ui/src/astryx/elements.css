@@ -29,3 +29,8 @@
 /* Tastenkappe in einem Button (BasedButton `keys`): hinter dem Label; auf Tinte (primary) 20 % `button-ink`. */
 .based-button-keys { display: inline-flex; margin-inline-start: var(--space-2); }
 .astryx-button[data-variant="primary"] .based-button-keys .keycap { background: color-mix(in srgb, var(--button-ink) 20%, transparent); color: var(--button-ink); }
+
+/* Tastenleiste (BasedHints): Kappe + Wort, eine Zeile, bricht um; auf Touch ausgeblendet. */
+.based-hints { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; min-height: var(--control-sm); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); user-select: none; }
+.based-hints > span { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+@media (pointer: coarse) { .based-hints { display: none; } }

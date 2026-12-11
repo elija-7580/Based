@@ -129,6 +129,8 @@ Web-Ansicht — offene Architekturfrage.
   Settings. Namen stehen im Tooltip; der aktive Bereich ist die weiße Pille (`bg` + `shadow-panel`). Daneben steht die
   Leiste des Bereichs (heute der Seitenbaum), verstellbar. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts`
   dazu, nicht als Zeile im Seitenbaum.
+  Passen nicht alle Bereiche in die Höhe, stehen die letzten hinter „More“ (`foldRail` in `shell/sidebarNav.ts`);
+  der offene Bereich bleibt sichtbar, Trash und Settings bleiben unten.
 - **Leiste je Bereich (11. 12. 2026):** ein Bereich zeigt seine eigene Leiste, indem sein Screen `<AreaSidebar>` rendert
   (`shell/areaSidebar.tsx`): Abschnitte (`AreaSection`) mit Zeilen (`BasedNavRow`) – Ordner, Kalender, Ansichten,
   Filter. Sie steht an der Stelle des Seitenbaums; Bereiche ohne eigene Leiste zeigen den Baum. In der geteilten

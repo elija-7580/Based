@@ -44,6 +44,24 @@ export function meetingApp(bundleIDs: readonly string[]): string | undefined {
   return undefined;
 }
 
+/** Namen aller erkannten Meeting-Apps am Mikrofon. */
+export function meetingApps(bundleIDs: readonly string[]): string[] {
+  return [...new Set(bundleIDs.flatMap((id) => { const hit = KNOWN.find(([prefix]) => id.toLowerCase().startsWith(prefix)); return hit ? [hit[1]] : []; }))];
+}
+
+/** So oft hintereinander (je ein Nachsehen, zusammen 9 s) muss die Call-App das Mikrofon freigegeben haben. */
+export const ENDED_AFTER = 3;
+
+/**
+ * Automatisches Stoppen (Idee aus Yogurt, MIT, github.com/FrigadeHQ/yogurt: „stops when the call ends“): Die Aufnahme
+ * wurde für `app` gestartet; gibt diese App das Mikrofon frei, ist der Call vorbei. Ein kurzes Stummschalten oder
+ * ein Gerätewechsel (unter `ENDED_AFTER` Mal) zählt nicht.
+ */
+export function callEndedStep(missed: number, input: { app: string; apps: readonly string[] }): { missed: number; ended: boolean } {
+  if (input.apps.includes(input.app)) return { missed: 0, ended: false };
+  return { missed: missed + 1, ended: missed + 1 >= ENDED_AFTER };
+}
+
 export interface DetectState {
   /** Gerade angezeigt für diese App. */
   shown: string | undefined;
@@ -102,6 +120,8 @@ export interface DetectionOptions {
   recording: () => boolean;
   /** „Start transcribing“: neues Meeting anlegen, Fenster nach vorn, Aufnahme starten. */
   onStart: () => void;
+  /** Die App, für die aufgenommen wird, hat das Mikrofon freigegeben: Aufnahme beenden. Fehlt es, stoppt nichts von selbst. */
+  onCallEnded?: (app: string) => void;
 }
 
 /** Nur im Hauptfenster der Mac-App. Gibt eine Funktion zum Beenden zurück. */
@@ -110,6 +130,8 @@ export function startMeetingDetection(o: DetectionOptions): () => void {
   let state = DETECT_IDLE;
   let stopped = false;
   let busy = false;
+  // Für diese App wurde über das Fenster gestartet; `sawRecording`: die Aufnahme lief seither wirklich.
+  let call: { app: string; missed: number; sawRecording: boolean } | undefined;
   const apply = (r: { state: DetectState; action: DetectAction }) => {
     state = r.state;
     if (r.action?.kind === "show") void showPrompt(r.action.app);
@@ -121,6 +143,14 @@ export function startMeetingDetection(o: DetectionOptions): () => void {
     try {
       // Ausgeschaltet oder Based nimmt selbst auf: gar nicht erst nachfragen.
       const ask = o.enabled() && !o.recording();
+      if (call && o.onCallEnded) {
+        if (o.recording()) {
+          call.sawRecording = true;
+          const r = callEndedStep(call.missed, { app: call.app, apps: meetingApps(await micUsers()) });
+          call.missed = r.missed;
+          if (r.ended && !stopped) { const { app } = call; call = undefined; o.onCallEnded(app); }
+        } else if (call.sawRecording || ++call.missed > 10) call = undefined; // von Hand gestoppt, oder die Aufnahme kam nie zustande
+      }
       const ids = ask ? await micUsers() : [];
       if (!stopped) apply(detectStep(state, { app: meetingApp(ids), recording: o.recording(), enabled: o.enabled() }));
     } finally {
@@ -131,6 +161,7 @@ export function startMeetingDetection(o: DetectionOptions): () => void {
   let unlisten: (() => void) | undefined;
   void import("@tauri-apps/api/event").then(({ listen }) => listen<PromptAnswer>(PROMPT_ANSWER, (e) => {
     if (e.payload === "start") {
+      if (state.shown !== undefined && state.shown !== ANY_APP) call = { app: state.shown, missed: 0, sawRecording: false };
       state = { ...state, shown: undefined };
       void hidePrompt();
       o.onStart();

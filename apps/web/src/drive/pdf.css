@@ -1,0 +1,25 @@
+/* Drive, PDF-Anzeige (Elija 11.12.2026): Leiste oben, darunter alle Seiten als Blätter untereinander. Nur Tokens.
+   Das Blatt ist immer weiß (Papier), auch im dunklen Modus – wie das PDF selbst. */
+.drive-pdf { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: var(--space-2); }
+.drive-pdf-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex: none; min-height: var(--control-md); user-select: none; }
+.drive-pdf-tools { display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.drive-pdf-count, .drive-pdf-zoom { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.drive-pdf-zoom { min-width: calc(var(--space-6) * 2); text-align: center; }
+.drive-pdf-note { margin: 0; }
+.drive-pdf-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; display: flex; flex-direction: column; align-items: safe center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); }
+/* Fokus innen: der Rollbereich füllt seine Fläche, ein Rahmen außen würde abgeschnitten. */
+.drive-pdf-scroll:focus-visible { outline-offset: calc(var(--space-half) * -1); }
+.drive-pdf-page { position: relative; flex: none; overflow: hidden; background: white; color: black; border-radius: var(--radius-xs); box-shadow: var(--shadow-control); --scale-round-x: 1px; --scale-round-y: 1px; }
+.drive-pdf-page > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Textebene von pdf.js: durchsichtiger Text genau über dem Bild, damit man markieren und kopieren kann. */
+.drive-pdf .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; text-size-adjust: none; -webkit-text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 1; user-select: text; -webkit-user-select: text; }
+.drive-pdf .textLayer :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.drive-pdf .textLayer span.markedContent { top: 0; height: 0; }
+.drive-pdf .textLayer span[role="img"] { user-select: none; -webkit-user-select: none; cursor: default; }
+.drive-pdf .textLayer ::selection { background: color-mix(in srgb, Highlight 35%, transparent); color: transparent; }
+.drive-pdf .textLayer br::selection { background: transparent; }
+.drive-pdf .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
+.drive-pdf .textLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.drive-pdf .textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.drive-pdf .textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }

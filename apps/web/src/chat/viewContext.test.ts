@@ -20,6 +20,16 @@ describe("viewContext", () => {
     expect(contextOfRoute({ name: "settings" }, titles)).toBeUndefined();
   });
 
+  it("names the tools of the newer areas", () => {
+    expect(contextOfRoute({ name: "call", id: "m1" }, titles)!.prompt).toContain("meeting id: m1");
+    expect(contextOfRoute({ name: "customer", id: "c1" }, titles)!.prompt).toContain("crm_get");
+    expect(contextOfRoute({ name: "mail", thread: "t1" }, titles)!.key).toBe("mail:t1");
+    expect(contextOfRoute({ name: "mail" }, titles)!.label).toBe("Mail");
+    expect(contextOfRoute({ name: "drive", file: "f9" }, titles)!.prompt).toContain("file id: f9");
+    expect(contextOfRoute({ name: "drive" }, titles)!.prompt).toContain("drive_read");
+    for (const name of ["calls", "customers", "foryou", "notifications", "connections"] as const) expect(contextOfRoute({ name }, titles)?.label).toBeTruthy();
+  });
+
   it("adds the open area to the prompt", () => {
     expect(viewContextPrompt()).toBeUndefined();
     setRouteContext(contextOfRoute({ name: "calendar" }, titles));

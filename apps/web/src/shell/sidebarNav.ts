@@ -6,7 +6,7 @@
 
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications";
+export type NavID = "search" | "home" | "chat" | "tasks" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive";
 
 export interface NavDef {
   id: NavID;
@@ -41,6 +41,8 @@ export const NAV: readonly NavDef[] = [
   // Bereiche nach Vorbild Macro (Elija 11.12.2026): Aufnahmen mit Transkript und Zusammenfassung; Firmen, Personen, Pipelines.
   { id: "calls", name: "Calls", home: "top", jump: "p" },
   { id: "customers", name: "Customers", home: "top", jump: "u" },
+  // Drive (11.12.2026, Vorbild Macro): Dateien und PDFs neben den Notizen.
+  { id: "drive", name: "Drive", home: "top", jump: "v" },
 ];
 
 export interface NavPrefs {
@@ -100,6 +102,27 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
   for (const id of prefs.pinned) if (shown(id) && !top.includes(id)) top.push(id);
   const footer = NAV.filter((n) => (n.home === "footer" || lowered.includes(n.id)) && shown(n.id) && !top.includes(n.id)).map((n) => n.id);
   return { top: sorted(top, prefs.order), footer: sorted(footer, prefs.footerOrder) };
+}
+
+/** Höhe eines Knopfs der Icon-Leiste samt Abstand (40 + 4 px). */
+export const RAIL_PITCH = 44;
+
+/**
+ * Passen nicht alle Bereiche in die Icon-Leiste (kleines Fenster, viele Bereiche), stehen die letzten hinter „More“
+ * (wie bei Macro). `fit`: so viele Knöpfe haben oben Platz, „More“ mitgezählt. Der offene Bereich bleibt sichtbar:
+ * er tauscht den Platz mit dem letzten gezeigten.
+ */
+export function foldRail(top: readonly NavID[], fit: number, active?: NavID): { shown: NavID[]; more: NavID[] } {
+  if (top.length <= fit) return { shown: [...top], more: [] };
+  const n = Math.max(1, fit - 1);
+  const shown = top.slice(0, n);
+  const more = top.slice(n);
+  if (active && more.includes(active)) {
+    more.splice(more.indexOf(active), 1);
+    more.unshift(shown.pop()!);
+    shown.push(active);
+  }
+  return { shown, more };
 }
 
 /** Wo steht der Eintrag gerade? */
@@ -180,6 +203,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },
   { id: "notifications", label: "Notifications", keywords: ["inbox", "unread", "alerts", "updates"] },
+  { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "recordings", "transcripts"] },

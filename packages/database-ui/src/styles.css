@@ -239,13 +239,22 @@
 .dbui-board-col.drop { box-shadow: inset 0 0 0 2px var(--control-border); }
 .dbui-board-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }
 /* Zähler rechts wie auf der Website; „Hide“ und „+“ nehmen ihren Platz schon ein und blenden erst beim Überfahren oder mit Fokus ein. */
-.dbui-board-head .dbui-icon-btn:first-of-type { margin-left: auto; }
+/* 11. 12. 2026: „Hide“ und „New“ liegen rechts über dem Kopf statt daneben – solange sie unsichtbar sind, nehmen sie
+   dem Namen der Spalte keinen Platz weg („Not started“ stand als „Not sta…“ da). Sichtbar decken sie nur das Ende ab. */
+.dbui-board-head { position: relative; }
+.dbui-board-head .dbui-icon-btn { position: absolute; top: 50%; translate: 0 -50%; right: var(--space-1); background: var(--surface-raised); }
+.dbui-board-head .dbui-icon-btn:nth-last-of-type(2) { right: calc(var(--space-1) + var(--space-6)); }
+.dbui-board-head .dbui-icon-btn:hover { background: var(--selected); }
 .dbui-board-head .dbui-icon-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .dbui-board-col:hover .dbui-board-head .dbui-icon-btn, .dbui-board-head .dbui-icon-btn:focus-visible { opacity: 1; }
 @media (hover: none) { .dbui-board-head .dbui-icon-btn { opacity: 1; } }
 /* Lange Gruppennamen (Relationen, Text) bleiben einzeilig in ihrer Spalte statt in die Nachbarspalte zu laufen. */
 .dbui-board-head > .dbui-group-title, .dbui-board-head > :first-child { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dbui-board-head > .dbui-count, .dbui-board-head > .dbui-icon-btn { flex: none; }
+/* 11. 12. 2026: „Not started“ und „In progress“ standen in der Grundbreite gekürzt da, weil die beiden (bis zum Überfahren
+   unsichtbaren) Knöpfe 32 px und ihre Lücke belegten. Hier sind sie 24 px (Größe sm) und stehen ohne Lücke nebeneinander. */
+.dbui-board-head > .dbui-icon-btn { width: var(--space-5); height: var(--space-5); }
+.dbui-board-head > .dbui-icon-btn + .dbui-icon-btn { margin-left: calc(-1 * var(--space-2)); }
 .dbui-board-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .dbui-board-inner { position: relative; width: 100%; }
 .dbui-card-slot { position: absolute; top: 0; left: 0; width: 100%; }
@@ -550,6 +559,13 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-tl-corner { position: sticky; left: 0; z-index: 2; height: 100%; display: flex; align-items: flex-end; background: var(--bg); border-right: 1px solid var(--line); }
 .dbui-tl-colhead { flex: none; padding: var(--space-1) var(--space-2); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dbui-tl-line { position: absolute; width: 1px; background: var(--line); opacity: 0.6; pointer-events: none; }
+.dbui-tl-links { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; overflow: visible; }
+.dbui-tl-link { opacity: 0.55; }
+.dbui-tl-link.late { opacity: 1; }
+.dbui-tl-link path { stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.dbui-tl-link .head { fill: var(--ink); stroke: none; }
+.dbui-tl-link.late path { stroke: var(--danger); }
+.dbui-tl-link.late .head { fill: var(--danger); }
 .dbui-tl-today { position: absolute; width: 2px; margin-left: -1px; background: var(--ink); opacity: 0.5; z-index: 1; pointer-events: none; }
 .dbui-tl-drop { position: absolute; background: var(--selected); opacity: 0.7; pointer-events: none; }
 .dbui-tl-row, .dbui-tl-group { position: absolute; top: 0; left: 0; display: flex; contain: layout style; }

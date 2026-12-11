@@ -127,7 +127,7 @@ export const CALENDAR_KINDS: readonly CalendarKind[] = [
 
 // MARK: Tastatur (Elija 11.12.2026: alles ohne Maus, wie in Home und Notifications: j/k, Enter, Esc)
 
-export type ListKey = "next" | "prev" | "open" | "pause" | "reconnect" | "remove" | "leave";
+export type ListKey = "next" | "prev" | "first" | "last" | "open" | "pause" | "reconnect" | "remove" | "leave";
 
 /** Taste → Befehl der Liste. Mit Strg/⌘/Alt gehört die Taste der App, nicht der Liste. */
 export function listKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean }): ListKey | undefined {
@@ -135,6 +135,8 @@ export function listKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; 
   switch (e.key) {
     case "j": case "ArrowDown": return "next";
     case "k": case "ArrowUp": return "prev";
+    case "Home": return "first";
+    case "End": return "last";
     case "Enter": return "open";
     case "p": return "pause";
     case "r": return "reconnect";

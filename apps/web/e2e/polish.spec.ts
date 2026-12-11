@@ -183,7 +183,6 @@ test("Alles löschen: Library → alle in den Papierkorb, Papierkorb leeren; die
   await mark('await page.getByRole("checkbox", { name:');
   await page.getByRole("button", { name: "Move to Trash" }).first().click();
   await mark('await page.getByRole("button", { name: "');
-  await page.getByRole("button", { name: "Move to Trash" }).last().click();
   await expect.poll(trashCount, { timeout: 60_000 }).toBeGreaterThanOrEqual(1000);
   await expect(page.getByRole("treeitem", { name: "Page 0001" })).toHaveCount(0);
   await mark('await expect(page.getByRole("treeitem", ');
@@ -851,4 +850,53 @@ test("Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffne
   await expect(button).toBeVisible();
   await expect(button.locator(".keycap")).toHaveText("N");
   expect((await button.boundingBox())!.height).toBe(32);
+});
+
+// Ein Kopf für alle Bereiche: der Titel steht überall auf derselben Höhe, damit er beim Wechsel nicht springt.
+test("Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const tops: Record<string, number> = {};
+  for (const [hash, name] of [["library", "Library"], ["notifications", "Notifications"], ["trash", "Trash"], ["calendar", "Calendar"], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Tasks"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const h1 = page.getByRole("heading", { level: 1, name, exact: true });
+    await expect(h1).toBeVisible();
+    const box = (await h1.boundingBox())!;
+    tops[hash] = Math.round(box.y + box.height / 2);
+  }
+  const values = Object.values(tops);
+  expect(Math.max(...values) - Math.min(...values), JSON.stringify(tops)).toBeLessThanOrEqual(2);
+});
+
+// Tastenleiste (docs/design/elements.md „Tastenleiste“): dieselbe Leiste in jedem Bereich mit Liste, immer sichtbar,
+// und sie beginnt überall mit „J K move“ und „Enter open“.
+test("Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  for (const [hash, id] of [["team", "team-keys"], ["connections", "connections-keys"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const bar = page.getByTestId(id);
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveClass(/based-hints/);
+    expect(await bar.locator(":scope > span").evaluateAll((els) => els.slice(0, 2).map((e) => e.textContent)), id).toEqual(["JKmove", "Enteropen"]);
+    const box = (await bar.boundingBox())!;
+    expect(box.x + box.width, id).toBeLessThanOrEqual(1280);
+  }
+});
+
+// Board: der Name einer Spalte ist nie gekürzt, solange Platz ist („Not started“ stand als „Not sta…“ da, weil die
+// unsichtbaren Knöpfe „Hide“ und „New“ Platz belegten). Darunter stehen die Tasten des Bereichs.
+test("Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("tab", { name: /Board/ }).first().click();
+  const heads = tracker.locator(".dbui-board-head > :first-child");
+  await expect(heads.first()).toBeVisible();
+  const cut = await heads.evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(cut).toEqual([]);
+  await expect(page.getByTestId("tasks-keys")).toContainText("new task");
 });

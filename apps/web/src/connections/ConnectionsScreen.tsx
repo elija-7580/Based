@@ -5,8 +5,9 @@
 // die bestehenden Verbindungen in drei Gruppen (Mail & calendar, Agent tools, AI models) mit ihrem Zustand
 // (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
+import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
 import { Icon } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
@@ -86,7 +87,8 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
       // ⌫ ohne Textfeld hält die App immer an (WebKit ginge sonst zurück): das zählt hier nicht als verbraucht.
       if (!cmd || busy || (e.defaultPrevented && cmd !== "remove")) return;
       const target = e.target as Element | null;
-      if (target?.closest?.("input, textarea, select, [role=menu], [contenteditable=''], [contenteditable='true']")) return;
+      // Textfelder, Menüs, Dialoge und Tabellen behalten ihre Tasten (dieselbe Regel wie in der Hülle).
+      if (ownsPlainKeys(target)) return;
       // Enter auf einem Knopf mit Fokus drückt den Knopf, nicht die gewählte Zeile.
       if (cmd === "open" && target?.closest?.("button, a")) return;
       // Geschlossene Dialoge bleiben im DOM (<dialog> ohne open): nur offene zählen.
@@ -96,6 +98,7 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
       const byID = (id: string) => item?.actions.find((a) => a.id === id);
       const go = () => { e.preventDefault(); };
       if (cmd === "next" || cmd === "prev") { go(); (document.activeElement as HTMLElement | null)?.blur?.(); act.current.select(moveRow(rows.map((r) => r.key), current, cmd === "next" ? 1 : -1)); return; }
+      if (cmd === "first" || cmd === "last") { if (rows.length) { go(); act.current.select(rows[cmd === "first" ? 0 : rows.length - 1]!.key); } return; }
       if (cmd === "leave") { if (current !== undefined) { go(); act.current.select(undefined); } return; }
       if (!row) return;
       if (cmd === "open") {
@@ -146,10 +149,7 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
         </>
       )}
 
-      <p className="t-meta conn-keys" data-testid="connections-keys">
-        <span><BasedKeys keys="J / K" /> move</span><span><BasedKeys keys="Enter" /> open</span><span><BasedKeys keys="P" /> pause or resume</span>
-        <span><BasedKeys keys="R" /> reconnect</span><span><BasedKeys keys="Backspace" /> remove</span>
-      </p>
+      <BasedHints testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
       {visible.length === 0 && !searching ? (
         <p className="t-desc conn-empty" data-testid="connections-empty">
@@ -227,10 +227,10 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
     </>
   );
 
-  if (embedded) return <div className="conn" data-testid="connections" ref={listRef} data-arrow-nav="off">{body}</div>;
+  if (embedded) return <div className="conn" data-testid="connections" ref={listRef} data-arrow-nav="off" data-list-keys="">{body}</div>;
   return (
     <div className="content" data-testid="connections-screen">
-      <div className="column conn" data-testid="connections" ref={listRef} data-arrow-nav="off">{body}</div>
+      <div className="column conn" data-testid="connections" ref={listRef} data-arrow-nav="off" data-list-keys="">{body}</div>
     </div>
   );
 }
