@@ -6,7 +6,7 @@
 // gezeigt mit denselben Ansichten wie jede Datenbankseite (Liste, Board, Gantt, nach Projekt, Kalender). Angelegt wird
 // er beim ersten Öffnen des Bereichs; er steht auch als Seite „Tasks“ im Seitenbaum. Trägt man in „Assignee“ einen
 // Agenten oder Squad ein, übernimmt der die Aufgabe (packages/brain agents/taskRows.ts).
-import { isTaskTracker, pv, setValue, valueCase, type WorkspaceStore } from "@based/core";
+import { isTaskTracker, pv, setValue, valueCase, type FilterGroup, type WorkspaceStore } from "@based/core";
 import { BasedButton, BasedHints } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { slots } from "../slots.js";
@@ -111,6 +111,8 @@ export interface TrackerNav {
   views: { id: string; name: string; type: string }[];
   current: string | undefined;
   projects: { id: string; name: string; open: number }[];
+  /** Property „Project“ (für den Filter aus der Leiste). */
+  projectProperty: string | undefined;
   /** Ansicht öffnen (wie ein Klick auf ihren Reiter); der Fokus geht in die Ansicht. */
   show: (viewID: string) => void;
 }
@@ -134,7 +136,12 @@ export function projectCounts(store: WorkspaceStore, databaseID: string): Tracke
   return (project.options ?? []).map((o) => ({ id: o.id, name: o.name, open: open.get(o.id) ?? 0 }));
 }
 
-export function TaskTracker({ client, state, onCount, onNav }: { client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void }) {
+/** Filter „nur dieses Projekt“ für alle Ansichten (aus der Leiste); neue Aufgaben bekommen das Projekt mit. */
+export function projectScope(propertyID: string, optionID: string): FilterGroup {
+  return { combinator: "and", items: [{ condition: { _0: { id: "tasks-project", propertyID, op: "equals", value: { options: { _0: [optionID] } } } } }] };
+}
+
+export function TaskTracker({ client, state, onCount, onNav, scope }: { client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void; scope?: FilterGroup | undefined }) {
   const [tracker, setTracker] = useState<{ blockID: string; trashed: boolean } | null>();
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState<string>();
@@ -199,7 +206,8 @@ export function TaskTracker({ client, state, onCount, onNav }: { client: StoreCl
       if (tab.getAttribute("aria-selected") !== "true") tab.click();
       requestAnimationFrame(() => requestAnimationFrame(() => focusView(root)));
     };
-    return { views, current, projects: projectCounts(store, databaseID), show };
+    const projectProperty = store.databases.get(databaseID)?.properties.find((p) => p.type === "select" && p.name === "Project")?.id;
+    return { views, current, projects: projectCounts(store, databaseID), projectProperty, show };
   }, [store, databaseID, revision, current]);
   useEffect(() => { onNav?.(nav); }, [nav, onNav]);
   useEffect(() => () => onNav?.(undefined), [onNav]);
@@ -226,7 +234,7 @@ export function TaskTracker({ client, state, onCount, onNav }: { client: StoreCl
   if (!store || !blockID || !databaseID || !View) return <div className="screen-loading" role="status" aria-label="Loading tasks" />;
   return (
     <div className="page-body" data-testid="tasks-tracker" ref={body}>
-      <View store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage />
+      <View store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
       <BasedHints testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "E", label: "complete" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
     </div>

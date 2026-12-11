@@ -8,7 +8,7 @@ import {
 import { BasedButton } from "@based/ui/astryx";
 import { CellView } from "../cells/CellView.js";
 import { useDB } from "../context.js";
-import { conditionOf } from "../logic/filters.js";
+import { conditionOf, scoped } from "../logic/filters.js";
 import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
 
 /** Werte einer neuen Zeile: Gruppe, in der sie entsteht, und eindeutige „ist“-Filter (damit sie sichtbar bleibt). */
@@ -44,9 +44,9 @@ export function groupProperty(db: Database, view: DatabaseView): PropertySchema 
 
 /** Neue Zeile anlegen; gibt die ID zurück. */
 export function useAddRow(view: DatabaseView) {
-  const { store, db } = useDB();
+  const { store, db, scope } = useDB();
   return (groupID: string | null, position?: { before: string } | { after: string }) =>
-    addRow(store, db.id, { values: newRowValues(db, view, groupProperty(db, view), groupID), ...(position ? { position } : {}) });
+    addRow(store, db.id, { values: newRowValues(db, scoped(view, scope), groupProperty(db, view), groupID), ...(position ? { position } : {}) });
 }
 
 export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; onClose: () => void }) {
