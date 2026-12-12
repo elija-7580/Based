@@ -71,9 +71,13 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
   const useForSync = async () => {
     const cfg = await ls.syncConfig();
     if (!cfg) return;
-    syncConfig.set(cfg);
-    await syncConfig.flush();
-    await client.setSync(cfg);
+    try {
+      await syncConfig.save(cfg);
+      await client.setSync(cfg);
+    } catch {
+      setMessage("Could not apply sync settings. Check device storage and reload to see the saved connection.");
+      return;
+    }
     setMessage("This app now syncs with the local server.");
   };
   const chosen = target.trim() === "" || target === s.cli.target ? undefined : target.trim();

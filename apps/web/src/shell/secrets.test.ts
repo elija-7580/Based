@@ -90,4 +90,21 @@ describe("Token-Speicher", () => {
     await syncConfig.flush();
     expect(await new SecretStore(kv).getSync()).toEqual({ url: "https://flush", token: "t" });
   });
+
+  it("keeps the previous sync target on failed writes and allows retry", async () => {
+    const kv = memoryKV();
+    syncConfig._use(new SecretStore(kv));
+    const a = { url: "https://a.example", token: "a" };
+    const b = { url: "https://b.example", token: "b" };
+    await syncConfig.save(a);
+    const set = kv.set;
+    kv.set = async () => { throw new Error("storage full"); };
+    await expect(syncConfig.save(b)).rejects.toThrow("storage full");
+    expect(syncConfig.get()).toEqual(a);
+    expect(await syncConfig.load()).toEqual(a);
+    kv.set = set;
+    await syncConfig.save(b);
+    expect(await syncConfig.load()).toEqual(b);
+    await syncConfig.save(undefined);
+  });
 });

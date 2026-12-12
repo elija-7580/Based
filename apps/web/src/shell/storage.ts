@@ -76,6 +76,17 @@ export const syncConfig = {
     syncCache = value;
     syncWrite = syncWrite.then(() => secretStore().setSync(value)).catch(() => undefined);
   },
+  /** Only publish a user choice once the vault transaction has committed. */
+  save(c: SyncConfig | undefined): Promise<void> {
+    const store = secretStore();
+    const value = c ? { ...c } : undefined;
+    const pending = syncWrite.then(async () => {
+      await store.setSync(value);
+      syncCache = value;
+    });
+    syncWrite = pending.catch(() => undefined);
+    return pending;
+  },
   /** Wartet, bis die letzte Änderung verschlüsselt in IndexedDB liegt (vor dem Verbinden: sonst kann ein schnelles
    *  Neuladen sie verlieren). */
   flush: (): Promise<void> => syncWrite,
