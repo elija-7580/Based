@@ -20,6 +20,7 @@ import { registerServerAgentConnections } from "./serverAgents.js";
 import { serverLabel, ACCESS_LABEL, grouped, listKey, marketplace, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
+import { SetupDialog } from "./SetupDialog.js";
 import "./connections.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -33,10 +34,11 @@ export interface ConnectionsScreenProps {
   client: StoreClient;
   /** In den Einstellungen: die Seite dort hat schon Titel und Rand. */
   embedded?: boolean;
+  setup?: "welcome" | "guided";
   navigate?: (route: Route) => void;
 }
 
-export function ConnectionsScreen({ client, embedded = false, navigate }: ConnectionsScreenProps) {
+export function ConnectionsScreen({ client, embedded = false, setup, navigate }: ConnectionsScreenProps) {
   registerBuiltinConnections(client);
   registerServerAgentConnections();
   const version = useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);
@@ -180,6 +182,7 @@ export function ConnectionsScreen({ client, embedded = false, navigate }: Connec
 
       {navigate && !isGuest() ? <div className="conn-bar" data-testid="connection-host">
         <span className="t-desc">Workspace · {target ? serverLabel(target.url) : "This device"} · {status.sync ?? status.state}</span>
+        <BasedButton label="Guided setup" onClick={() => navigate({ name: "connections", setup: "guided" })} />
         <BasedButton label="Sync & server" variant="ghost" onClick={() => navigate({ name: "settings", page: "sync" })} />
         <BasedButton label="Apps with access" variant="ghost" onClick={() => navigate({ name: "settings", page: "ai-apps" })} />
       </div> : null}
@@ -248,6 +251,8 @@ export function ConnectionsScreen({ client, embedded = false, navigate }: Connec
         <p className="t-desc conn-empty" data-testid="connections-no-results">Nothing matches “{query.trim()}”.{ai ? " You can connect any other tool as a custom MCP server." : ""}</p>
       ) : null}
 
+      {setup && navigate && !isGuest() && !open ? <SetupDialog items={all} offers={offers} ai={ai}
+        onClose={() => navigate(setup === "welcome" ? { name: "home" } : { name: "connections" })} /> : null}
       {open?.kind === "add" ? (
         <BasedDialog open onClose={() => setOpen(undefined)} title={`Connect ${open.offer.name}`} form width={480} testID="connection-dialog">
           {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt.

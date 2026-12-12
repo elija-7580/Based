@@ -25,7 +25,7 @@ export type Route =
   /** Firmen, Personen, Pipelines; `view` = people | pipeline-<id>; `customer` = eine Firma oder Person. */
   | { name: "customers"; view?: string }
   | { name: "customer"; id: string }
-  | { name: "connections" }
+  | { name: "connections"; setup?: "welcome" | "guided" }
   | { name: "mail"; thread?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
   | { name: "foryou" }
@@ -56,7 +56,7 @@ export function routeToHash(r: Route): string {
     case "call": return "call-" + r.id;
     case "customers": return r.view ? "customers-" + r.view : "customers";
     case "customer": return "customer-" + r.id;
-    case "connections": return "connections";
+    case "connections": return r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
     case "mail": return r.thread ? "mail/" + encodeURIComponent(r.thread) : "mail";
     case "foryou": return "foryou";
     case "notifications": return r.request ? "notifications/" + encodeURIComponent(r.request) : "notifications";
@@ -101,6 +101,8 @@ export function routeFromHash(hash: string): Route {
     case "calendar": return { name: "calendar" };
     case "calls": return { name: "calls" };
     case "customers": return { name: "customers" };
+    case "connections/setup": return { name: "connections", setup: "guided" };
+    case "connections/welcome": return { name: "connections", setup: "welcome" };
     case "connections": return { name: "connections" };
     case "mail": return { name: "mail" };
     case "foryou": return { name: "foryou" };

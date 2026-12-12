@@ -35,7 +35,7 @@ async function toStart(page: Page) {
   await expect(step(page)).toHaveAttribute("data-step", "start");
 }
 
-test("Frischer Speicher → Einstieg in Schritten → Turn on agents → Start empty → Anleitungsseiten, danach Home", { tag: "@smoke" }, async ({ playwright, browserName, baseURL }) => {
+test("Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home", { tag: "@smoke" }, async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await page.goto("/");
@@ -74,10 +74,15 @@ test("Frischer Speicher → Einstieg in Schritten → Turn on agents → Start e
     await ready(page);
     await expect(welcome(page)).toBeVisible();
 
-    // AI erst auf Wunsch: führt zu Einstellungen → Agents, Willkommen bleibt offen
-    await welcome(page).getByRole("button", { name: "Turn on agents" }).click();
-    await expect(page).toHaveURL(/#prefs-agents$/);
-    await page.getByRole("button", { name: "Home" }).click();
+    // Optional setup reuses the connection forms and returns to the pending welcome choice.
+    await welcome(page).getByRole("button", { name: "Set up connections" }).click();
+    const setup = page.getByTestId("connections-setup");
+    await expect(setup).toContainText("Mail · 1 of 3");
+    await setup.getByRole("button", { name: /^(Skip|Next)$/ }).click();
+    await expect(setup).toContainText("Calendar · 2 of 3");
+    await setup.getByRole("button", { name: /^(Skip|Next)$/ }).click();
+    await expect(setup).toContainText("AI models · 3 of 3");
+    await setup.getByRole("button", { name: "Finish" }).click();
     await expect(welcome(page)).toBeVisible();
 
     await welcome(page).getByRole("button", { name: /Start empty/ }).click();
@@ -135,7 +140,7 @@ test("Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs)
   }
 });
 
-test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Turn on agents“ ohne Scrollen sichtbar, nichts gekürzt", async ({ playwright, browserName, baseURL }) => {
+test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt", async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await page.setViewportSize({ width: 900, height: 600 });
@@ -153,7 +158,7 @@ test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Turn
     }
     await expect(step(page)).toHaveAttribute("data-step", "start");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    for (const name of [/Import from Notion/, /Start empty/, /^Tasks$/, /^Notes$/, /^Journal$/, /^Wiki$/, /Turn on agents/]) await expect(welcome(page).getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    for (const name of [/Import from Notion/, /Start empty/, /^Tasks$/, /^Notes$/, /^Journal$/, /^Wiki$/, /Set up connections/]) await expect(welcome(page).getByRole("button", { name })).toBeInViewport({ ratio: 1 });
     // Beschriftungen der Wege laufen nicht heraus
     const clipped = await welcome(page).locator(".welcome-choice strong, .welcome-ai strong").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length);
     expect(clipped).toBe(0);
