@@ -729,7 +729,7 @@ export class MailService implements MailApi {
       folders.push({ accountId: f.accountId, path: f.path });
     }
     const terms = (query.q ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
-    const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, limit });
+    const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit });
     return { threads: groups.slice(0, limit).map((g) => MailService.threadSummary(g)), more: groups.length > limit };
   }
 

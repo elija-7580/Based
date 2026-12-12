@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
+import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
 import { ImportDialog } from "./components/ImportExport.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
 import { NewPalette, type PaletteCommand } from "./components/NewPalette.js";
@@ -560,6 +561,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {ai ? <Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense> : null}
       <Notice notice={state.notice} onDismiss={client.dismissNotice} />
       <PromptHost />
+      <ServerChangeDialog client={client} status={state.status} />
       {palette ? <NewPalette commands={commands} onClose={() => setPalette(false)} /> : null}
       <DevOverlay />
       {sheet ? <ShortcutSheet ai={ai} onClose={() => setSheet(false)} /> : null}

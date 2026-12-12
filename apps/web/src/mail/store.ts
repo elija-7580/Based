@@ -89,10 +89,20 @@ const WAIT_SECONDS = 25;
 type TestHook = { __based?: { mailApi?: MailApi; mailDownload?: (messageId: string, attachmentId: string) => Promise<Blob> } };
 type Server = { url: string; token: string };
 
-export async function serverAccess(): Promise<Server | undefined> {
-  const local = await localServer().syncConfig().catch(() => undefined);
-  const s = local ?? syncConfig.get();
+/**
+ * Welcher Server Mail- und Kalenderkonten hält: der eingestellte Sync-Server, sonst der lokale Server der Mac-App.
+ * Vorher galt der lokale zuerst; dann landeten Konten in der Mac-App auf dem Mac, obwohl sie mit dem eigenen Server
+ * synchronisiert, und Agenten auf dem Server sahen sie nie (Befund 12.12.2026).
+ */
+export function pickServer(sync: Server | undefined, local: Server | undefined): Server | undefined {
+  const s = sync?.url ? sync : local;
   return s?.url ? { url: s.url, token: s.token } : undefined;
+}
+
+export async function serverAccess(): Promise<Server | undefined> {
+  const sync = syncConfig.get();
+  if (sync?.url) return pickServer(sync, undefined);
+  return pickServer(undefined, await localServer().syncConfig().catch(() => undefined));
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -276,6 +286,8 @@ export class MailStore {
   private async loadList(quiet = false): Promise<void> {
     if (!this.api) return;
     const run = ++this.listRun;
+    // A superseded page request cannot clear its own flag after the generation changes.
+    if (this.state.loadingMore) this.set({ loadingMore: false });
     if (!quiet) { this.serverThreads = []; this.publishThreads({ listLoading: true, more: false, error: undefined }); }
     try {
       const page = await this.api.threads({ ...queryFor(this.state.selection), limit: PAGE_SIZE });
@@ -283,8 +295,8 @@ export class MailStore {
       if (quiet && this.serverThreads.length > page.threads.length && page.more) {
         // Weiter unten Geladenes behalten: alles, was älter ist als die frische erste Seite.
         const ids = new Set(page.threads.map((t) => t.id));
-        const oldest = page.threads[page.threads.length - 1]?.date ?? 0;
-        this.serverThreads = [...page.threads, ...this.serverThreads.filter((t) => t.date < oldest && !ids.has(t.id))];
+        const oldest = page.threads.at(-1);
+        this.serverThreads = [...page.threads, ...this.serverThreads.filter((t) => oldest && (t.date < oldest.date || (t.date === oldest.date && t.id > oldest.id)) && !ids.has(t.id))];
         this.publishThreads({ listLoading: false, error: undefined });
       } else {
         this.serverThreads = page.threads;
@@ -305,7 +317,7 @@ export class MailStore {
     const run = this.listRun;
     this.set({ loadingMore: true });
     try {
-      const page = await this.api.threads({ ...queryFor(s.selection), before: last.date, limit: PAGE_SIZE });
+      const page = await this.api.threads({ ...queryFor(s.selection), before: last.date, beforeId: last.id, limit: PAGE_SIZE });
       if (run !== this.listRun) return;
       const have = new Set(this.serverThreads.map((t) => t.id));
       this.serverThreads = [...this.serverThreads, ...page.threads.filter((t) => !have.has(t.id))];

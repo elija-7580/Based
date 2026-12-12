@@ -64,6 +64,7 @@ let syncCache: SyncConfig | undefined;
 /** BSD-235: im Gast-Tab nie den Klartext-Eintrag des Besitzers aus localStorage übernehmen (und dort löschen). */
 let noMigrate = false;
 let syncWrite: Promise<void> = Promise.resolve();
+const syncListeners = new Set<() => void>();
 
 /**
  * Sync-Server und Token. Gespeichert verschlüsselt in IndexedDB (asynchron); `get`/`set` arbeiten auf einer Kopie im
@@ -71,21 +72,22 @@ let syncWrite: Promise<void> = Promise.resolve();
  */
 export const syncConfig = {
   get: (): SyncConfig | undefined => syncCache,
+  subscribe: (fn: () => void) => { syncListeners.add(fn); return () => { syncListeners.delete(fn); }; },
+  /** Erst nach dem Speichern im Tresor gilt die Wahl und erfahren es die Abonnenten (beide Stände, 12.12.2026). */
+  save: (c: SyncConfig | undefined): Promise<void> => {
+    const value = c ? { ...c } : undefined;
+    const write = syncWrite.then(async () => {
+      await secretStore().setSync(value);
+      syncCache = value;
+      for (const fn of syncListeners) fn();
+    });
+    syncWrite = write.catch(() => undefined);
+    return write;
+  },
   set: (c: SyncConfig | undefined) => {
     const value: SyncConfig | undefined = c?.url ? { url: c.url, token: c.token, ...(c.collab ? { collab: true } : {}) } : undefined;
     syncCache = value;
     syncWrite = syncWrite.then(() => secretStore().setSync(value)).catch(() => undefined);
-  },
-  /** Only publish a user choice once the vault transaction has committed. */
-  save(c: SyncConfig | undefined): Promise<void> {
-    const store = secretStore();
-    const value = c ? { ...c } : undefined;
-    const pending = syncWrite.then(async () => {
-      await store.setSync(value);
-      syncCache = value;
-    });
-    syncWrite = pending.catch(() => undefined);
-    return pending;
   },
   /** Wartet, bis die letzte Änderung verschlüsselt in IndexedDB liegt (vor dem Verbinden: sonst kann ein schnelles
    *  Neuladen sie verlieren). */

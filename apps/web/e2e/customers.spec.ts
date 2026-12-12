@@ -302,3 +302,23 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page).toHaveURL(/#customers-people$/);
   });
 }
+
+test("failed record reads offer retry before showing a genuinely missing customer", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { client } = (globalThis as unknown as { __based: { client: Client } }).__based;
+    const read = client.customers.bind(client);
+    client.customers = async (q) => {
+      if ((q as { op: string }).op === "record") throw new Error("offline");
+      return read(q);
+    };
+    (globalThis as unknown as { restoreRead: () => void }).restoreRead = () => { client.customers = read; };
+    location.hash = "customer-missing-record";
+  });
+  const alert = record(page).getByRole("alert");
+  await expect(alert).toContainText("Could not load this record");
+  await expect(page.getByTestId("customer-missing")).toHaveCount(0);
+  await page.evaluate(() => (globalThis as unknown as { restoreRead: () => void }).restoreRead());
+  await alert.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.getByTestId("customer-missing")).toBeVisible();
+});

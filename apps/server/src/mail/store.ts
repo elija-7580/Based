@@ -146,6 +146,8 @@ export interface ThreadFilter {
   unread?: boolean | undefined;
   flagged?: boolean | undefined;
   before?: number | undefined;
+  /** Bei gleichem Datum folgen IDs in aufsteigender Reihenfolge. */
+  beforeId?: string | undefined;
   limit: number;
 }
 
@@ -405,7 +407,15 @@ export class MailStore {
       having.push("SUM(CASE WHEN " + filter.terms.map(() => "instr(search, ?) > 0").join(" AND ") + " THEN 1 ELSE 0 END) > 0");
       hv.push(...filter.terms.map((t) => t.toLowerCase()));
     }
-    if (filter.before !== undefined) { having.push("MAX(date) < ?"); hv.push(filter.before); }
+    if (filter.before !== undefined) {
+      if (filter.beforeId) {
+        having.push("(MAX(date) < ? OR (MAX(date) = ? AND thread_id > ?))");
+        hv.push(filter.before, filter.before, filter.beforeId);
+      } else {
+        having.push("MAX(date) < ?");
+        hv.push(filter.before);
+      }
+    }
     const heads = this.db.all(
       `SELECT thread_id, MAX(date) AS newest FROM mail_messages WHERE ${where} GROUP BY thread_id ${having.length ? "HAVING " + having.join(" AND ") : ""} ORDER BY newest DESC, thread_id LIMIT ?`,
       [...scope, ...hv, filter.limit + 1],

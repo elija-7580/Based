@@ -155,6 +155,8 @@ export interface MailThreadQuery {
   flagged?: boolean | undefined;
   /** Nur Unterhaltungen, deren neueste Nachricht älter ist (ms) – zum Weiterblättern. */
   before?: number | undefined;
+  /** Bei gleichem Datum folgen IDs in aufsteigender Reihenfolge. */
+  beforeId?: string | undefined;
   /** 1…100, Standard 50. */
   limit?: number | undefined;
 }
@@ -219,7 +221,7 @@ export class MailError extends Error {
  *   DELETE /mail/v1/accounts/:id                     → {ok: true}           (Konto und alle zwischengespeicherten Mails)
  *   POST   /mail/v1/accounts/:id/sync                → {ok: true}
  *   GET    /mail/v1/folders?account=                 → {folders}
- *   GET    /mail/v1/threads?account=&folder=&q=&unread=1&flagged=1&before=&limit= → {threads, more}
+ *   GET    /mail/v1/threads?account=&folder=&q=&unread=1&flagged=1&before=&beforeId=&limit= → {threads, more}
  *   GET    /mail/v1/threads/:id                      → {thread}             (mit Nachrichten und Inhalt)
  *   GET    /mail/v1/messages/:id                     → {message}
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)

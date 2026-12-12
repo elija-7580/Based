@@ -160,6 +160,8 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toContainText("Sync engines compared");
   await expect(lanes.getByTestId("run-steps").locator(".run-step").last()).toContainText("Wrote");
   if (process.env.BASED_SCREENSHOTS === "1") await lanes.screenshot({ path: "../../docs/design/screens/web-run-lanes-light.png" });
+  await lanes.locator('.run-lane-bar[data-lane="tool"]').press("Enter");
+  await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toBeFocused();
   await page.goBack();
   await finished.click();
   await page.keyboard.press("e");
@@ -296,6 +298,10 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
   await page.keyboard.press("Home");
   await expect(selected).toHaveText(/sync engines/);
   await expect(page.getByTestId("home-approval")).toBeVisible();
+  await page.getByTestId("home-approval").getByRole("button", { name: /^Allow( A)?$/ }).focus();
+  await page.keyboard.press("a");
+  await expect(page.getByTestId("home-approval")).toBeVisible();
+  await page.getByTestId("home-list").focus();
   await page.keyboard.press("a");
   await expect(group(page, "needs")).toHaveCount(0, { timeout: 10_000 });
   await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" })).toBeVisible({ timeout: 10_000 });

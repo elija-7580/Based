@@ -235,7 +235,7 @@ The protocol is unchanged; these are rules of the client (`packages/sync/src/cli
 `packages/sync/test/integrity.test.ts` and `robustness.test.ts`). The extra `meta` keys are additive: older builds
 ignore them.
 
-- **A pull page is checked before it is applied.** `records` and `deletions` must be lists (missing = empty), `next`
+- **A pull page is checked before it is applied.** `records` and `deletions` must be explicit lists, `more` must be a boolean, and `next`
   a non-negative integer that never goes backwards and, while `more` is `true`, always advances. Anything else ends
   the round with an error; nothing of that page is applied and `pulled` stays.
 - **Full pull.** A record the device can't read, or one the server reports in `unreadable`, still counts as "the
@@ -252,7 +252,8 @@ ignore them.
   complete full pull clears the list.
 - **Push.** A log entry whose record can't be read (a row written by a newer version) is not pushed and does not
   hold up the rest; its key is kept in `meta sync.v2.pushDeferred` and pushed in a later round once the record is
-  readable. An entry drops out when it was deleted, replaced by a newer version from the server or changed again.
+  readable. If a batch would exceed 10,000 deferred keys, the round fails before advancing its push cursor.
+  An entry drops out when it was deleted, replaced by a newer version from the server or changed again.
   `rejected` and `restamped` force the server's copy only against the version that was sent, not against an edit
   made while the request was running.
 - **An unpushed row the device can't read is not replaced by an older server version.** For keys in
@@ -267,10 +268,12 @@ ignore them.
   file upload (reason `behind`). Nothing is sent, nothing is pulled, cursors stay; going back to the old server
   continues as if nothing happened. Only after `approveServerChange` (kept in `meta sync.v2.serverConsent`, valid
   for exactly that address, used up by the next round, dropped if it was not needed) do the cursors start at 0:
-  every local change is pushed, everything is pulled, merged by last writer wins, nothing is deleted. No consent is
+  every local change is pushed, everything is pulled, merged by last writer wins. Explicit deletions still apply. No consent is
   asked on the first connection, for a file without the key (written before this rule; it adopts the address and
   keeps its cursors), or when nothing was ever exchanged with the previous address (`pushed` and `pulled` both 0,
-  e.g. a mistyped address).
+  e.g. a mistyped address). A confirmed observation of a server rollback is stored in
+  `sync.v2.restorePending` until a valid sequence proves the server caught up or the reset is approved and applied.
+  An unavailable info endpoint does not release a pending rollback decision.
 - **Stopping.** After `stop()` (also: switching the server) a reply that is still on its way is dropped before it
   reaches the clock, the store, the cursors or the status.
 

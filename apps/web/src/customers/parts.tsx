@@ -15,17 +15,19 @@ import { initial } from "./model.js";
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Firmen, Personen und Pipelines; lädt neu, wenn sich Titel im Workspace ändern oder nach `reload()`. */
-export function useOverview(client: StoreClient, state: ShellState): { data: CustomersOverview | undefined; reload: () => void } {
+export function useOverview(client: StoreClient, state: ShellState): { data: CustomersOverview | undefined; failed: boolean; reload: () => void } {
   const [data, setData] = useState<CustomersOverview>();
+  const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(d); }, () => { if (live) setData({ companies: [], people: [], pipelines: [] }); });
+    setFailed(false);
+    client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(d); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [client, state.ready, state.titles, tick]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
-  return { data, reload };
+  return { data, failed, reload };
 }
 
 /** Termine der verbundenen Kalender (das Fenster der Agenda), frisch gehalten wie im Bereich Calendar. */

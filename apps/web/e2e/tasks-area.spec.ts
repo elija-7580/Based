@@ -13,7 +13,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
   for (const size of SIZES) {
     await page.setViewportSize(size);
-    await page.waitForTimeout(300);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `../../docs/design/screens/web-tasks-${name}-${theme}-${size.width}.png` });
   }
@@ -23,8 +23,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
 async function fits(page: Page) {
   for (const size of SIZES) {
     await page.setViewportSize(size);
-    await page.waitForTimeout(150);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   }
   await page.setViewportSize(SIZES[0]!);
 }

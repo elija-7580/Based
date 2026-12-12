@@ -19,6 +19,7 @@ import { BackupsGroup } from "./BackupsGroup.js";
 import { ICloudGroup } from "./ICloudGroup.js";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
+import { connectSync } from "../shell/serverChange.js";
 import { syncConfig } from "../shell/storage.js";
 import { localServer, PLACES } from "./localServer.js";
 
@@ -50,6 +51,7 @@ function ToolCard({ title, description, control, details, testID }: { title: str
 }
 
 function LocalServerSection({ client, navigate }: SettingsSectionProps) {
+  const current = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   const [message, setMessage] = useState<string>();
@@ -65,20 +67,15 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
       </Group>
     );
   }
-  const current = syncConfig.get();
+
   const syncsHere = !!current && current.url === s.url;
   const running = s.status === "running";
   const useForSync = async () => {
-    const cfg = await ls.syncConfig();
-    if (!cfg) return;
     try {
-      await syncConfig.save(cfg);
-      await client.setSync(cfg);
-    } catch {
-      setMessage("Could not apply sync settings. Check device storage and reload to see the saved connection.");
-      return;
-    }
-    setMessage("This app now syncs with the local server.");
+      const cfg = await ls.syncConfig();
+      if (!cfg) return setMessage("The local server is unavailable.");
+      setMessage(await connectSync(client, cfg) ? "Local server selected." : undefined);
+    } catch { setMessage("Could not save the local server settings."); }
   };
   const chosen = target.trim() === "" || target === s.cli.target ? undefined : target.trim();
   // Node fehlt oder ist zu alt: das muss man sehen (sonst startet nichts). Gefundene Node nur unter „Details“.

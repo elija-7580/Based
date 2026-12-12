@@ -1,6 +1,7 @@
 // BSD-160: Einstellungen des Hauptagenten auf der Seite „Agents & AI“ – Planer-Modell, Budget (€ pro Monat, Grenze
 // pro Auftrag ohne Rückfrage, Kurs USD→€), Berechtigungen (Modus + Regeln wie Claude Code), gelernte Korrekturen,
 // Projekte und Zeitpläne. Gespeichert als Record im Workspace (synct), nicht im Browser.
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
@@ -35,9 +36,7 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
   const [status, setStatus] = useState<string>();
   const [loadedFor, setLoadedFor] = useState<AgentData | undefined>();
 
-  useEffect(() => {
-    if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
   // Formular einmal aus dem gespeicherten Stand füllen (spätere Sync-Änderungen überschreiben keine Eingabe)
   useEffect(() => {
     if (!main || loadedFor) return;
@@ -48,6 +47,7 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
     setRate(main.eurPerUSD ?? null);
   }, [main, loadedFor]);
 
+  if (loadError) return loadError;
   if (!snap || !main) return <Text type="supporting" color="secondary">Loading…</Text>;
   void ai;
   const save = (patch: Record<string, unknown>, clear: string[] = []) => client.agents({ op: "saveMain", patch, clear: clear as (keyof AgentData)[] }).then(() => setStatus("Saved"), (e: unknown) => setStatus(String(e)));

@@ -34,6 +34,9 @@ export const PULL_SKIPPED_KEY = "sync.v2.pullSkipped";
 /** Adresse, für die der Nutzer dem Übertragen des lokalen Stands zugestimmt hat (gilt einmal, nur für sie). */
 export const SERVER_CONSENT_KEY = "sync.v2.serverConsent";
 
+// Do not forget a detected rollback when /info is temporarily unavailable after restart.
+const RESTORE_PENDING_KEY = "sync.v2.restorePending";
+
 export interface WireDeletion {
   kind: RecordKind;
   id: string;
@@ -96,7 +99,7 @@ export class SyncServerChangeError extends Error {
 export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync server. Confirm before this device's data is sent to it.";
 
 const serverAddress = (baseURL: string) => baseURL.replace(/\/+$/, "");
-const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY];
+const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY];
 
 /** Die Datei gehört zu einer anderen Adresse, mit der schon etwas ausgetauscht wurde (ohne Blick auf eine Zustimmung). */
 function addressChange(persistence: SqlitePersistence, to: string): ServerChange | undefined {
@@ -114,7 +117,8 @@ function addressChange(persistence: SqlitePersistence, to: string): ServerChange
  */
 export function pendingServerChange(persistence: SqlitePersistence, baseURL: string): ServerChange | undefined {
   const to = serverAddress(baseURL);
-  return persistence.meta(SERVER_CONSENT_KEY) === to ? undefined : addressChange(persistence, to);
+  if (persistence.meta(SERVER_CONSENT_KEY) === to) return undefined;
+  return addressChange(persistence, to) ?? (persistence.meta(RESTORE_PENDING_KEY) === to ? { from: to, to, reason: "behind" } : undefined);
 }
 
 /**
@@ -218,9 +222,8 @@ export function decodeRecords(list: unknown, log?: SyncLog): WireRecord[] {
   return decodeRecordList(list, log).records;
 }
 
-/** `records`/`deletions` einer Antwort: fehlend = leer; alles andere als eine Liste ist eine kaputte Antwort. */
+/** `records`/`deletions` einer Antwort: Nur explizite Listen belegen, dass die Seite vollständig ist. */
 function listOf(value: unknown, what: string): unknown[] {
-  if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new Error(`${what} is not a list`);
   return value;
 }
@@ -244,7 +247,7 @@ function mergeRanges(ranges: SkippedRange[]): SkippedRange[] {
   return out;
 }
 
-/** Höchstens so viele Schlüssel merkt sich `PUSH_DEFERRED_KEY` (darüber: wie früher nur gemeldet). */
+/** Höchstens so viele Schlüssel merkt sich `PUSH_DEFERRED_KEY` (darüber bleibt der Cursor vor dem Batch). */
 const PUSH_DEFERRED_MAX = 10_000;
 
 export function decodeDeletions(list: unknown, log?: SyncLog): { keys: RecordKeyString[]; stamps: Map<RecordKeyString, Stamp> } {
@@ -645,10 +648,13 @@ export class SyncClient {
       if (!page || typeof page !== "object") throw new Error("sync/v2/pull: reply is not an object");
       const rawRecords = listOf(page.records, "sync/v2/pull: records");
       const rawDeletions = listOf(page.deletions, "sync/v2/pull: deletions");
+      if (typeof page.more !== "boolean") throw new Error("sync/v2/pull: missing or invalid more flag");
       const next = page.next;
       if (typeof next !== "number" || !Number.isSafeInteger(next) || next < 0) throw new Error("sync/v2/pull: reply without a valid next");
       if (next < from) throw new Error(`sync/v2/pull: next went backwards (${next} after ${from})`);
       if (page.more === true && next === from) throw new Error(`sync/v2/pull: next did not advance (${next}) although more was announced`);
+      if (page.incomplete !== undefined && typeof page.incomplete !== "boolean") throw new Error("sync/v2/pull: invalid incomplete flag");
+      if (page.unreadable === null) throw new Error("sync/v2/pull: invalid unreadable list");
       const decoded = decodeRecordList(rawRecords, log);
       const deletions = decodeDeletions(rawDeletions, log);
       /** Im Bereich vorhanden, aber nicht lesbar – für dieses Gerät oder (vom Server gemeldet) für den Server selbst. */
@@ -789,7 +795,14 @@ export class SyncClient {
     const pulled = this.persistence.metaInt(PULLED_KEY);
     const seq = info?.seq;
     const top = typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 0 ? Math.max(seq, typeof info?.oldestSeq === "number" ? info.oldestSeq : 0) : undefined;
+    const waiting = this.persistence.meta(RESTORE_PENDING_KEY) === this.baseURL;
+    if (waiting && top === undefined) {
+      if (consent === this.baseURL) throw new Error("Cannot verify the restored server. Retrying when server information is available.");
+      throw this.pause({ from: this.baseURL, to: this.baseURL, reason: "behind" });
+    }
+    if (waiting && top !== undefined && top >= pulled) this.persistence.setMeta(RESTORE_PENDING_KEY, undefined);
     if (top !== undefined && pulled > top) {
+      if (!waiting && consent !== this.baseURL) this.persistence.setMeta(RESTORE_PENDING_KEY, this.baseURL);
       if (consent !== this.baseURL) throw this.pause({ ...(bound === undefined ? {} : { from: bound }), to: this.baseURL, reason: "behind" });
       this.opts.log?.("warning", `Sync: the server is behind this device (server at ${top}, this device at ${pulled}); confirmed, syncing everything again`);
       for (const key of SERVER_CURSOR_KEYS) this.persistence.setMeta(key, undefined);
@@ -873,8 +886,7 @@ export class SyncClient {
   private saveDeferred(keys: RecordKeyString[]) {
     const unique = [...new Set(keys)];
     if (unique.length > PUSH_DEFERRED_MAX) {
-      this.opts.log?.("warning", `Sync: more than ${PUSH_DEFERRED_MAX} unreadable local changes; the rest is not remembered for a later push`);
-      unique.length = PUSH_DEFERRED_MAX;
+      throw new Error(`Sync paused: more than ${PUSH_DEFERRED_MAX} unreadable local changes. Update Based before continuing.`);
     }
     this.persistence.setMeta(PUSH_DEFERRED_KEY, unique.length > 0 ? JSON.stringify(unique) : undefined);
   }

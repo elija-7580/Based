@@ -17,6 +17,7 @@ import { assetsLabel } from "../../assetBridge.js";
 import { SYNC_LABEL } from "../../components/Sidebar.js";
 import { appIdentity, checkForUpdates, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
+import { connectSync } from "../../shell/serverChange.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { redeemPairing } from "../../shell/join.js";
 import { PairDevice } from "../../desktop/TailnetGroup.js";
@@ -88,11 +89,15 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
 /** Sync-Server (Sync v2): URL und Token; leer = nur auf diesem Gerät. */
 function SyncSection({ client, state }: SettingsSectionProps) {
   const status = state.status;
-  const saved = syncConfig.get();
+  const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState(saved?.token ?? "");
-  const [connected, setConnected] = useState(!!saved);
+  const connected = !!saved;
   const [collab, setCollab] = useState(saved?.collab === true);
+  useEffect(() => {
+    if (saved) { setURL(saved.url); setToken(saved.token); setCollab(!!saved.collab); }
+    else setToken("");
+  }, [saved]);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [error, setError] = useState<string | undefined>();
   const [code, setCode] = useState("");
@@ -107,9 +112,14 @@ function SyncSection({ client, state }: SettingsSectionProps) {
         value = { ...value, token: device.token };
         setToken(device.token);
       }
-      await syncConfig.save(value);
-      setConnected(!!value);
-      await client.setSync(value);
+      if (value) {
+        // Serverwechsel nur mit Zustimmung (PR 191): erst wenn der Worker den Server geprüft hat und niemand fragen muss,
+        // wird die Adresse gespeichert; sonst fragt der Dialog, und erst „Allow“ speichert sie.
+        await connectSync(client, value);
+      } else {
+        await syncConfig.save(undefined);
+        await client.setSync(undefined);
+      }
     } catch {
       setCollab(syncConfig.get()?.collab === true);
       setError(value?.token.startsWith("bdp_") ? "Pairing failed. Check the address and create a fresh pairing link." : "Could not apply sync settings. Check device storage and reload to see the saved connection.");

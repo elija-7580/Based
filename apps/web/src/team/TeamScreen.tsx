@@ -115,7 +115,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         </header>
         {!ui.ready ? (
           <p className="t-desc team-note" data-testid="team-no-model">
-            No model is set up yet, so tasks wait in the queue.{" "}
+            No model is set up yet. Tasks you give an agent fail until you add one.{" "}
             <BasedButton label="Set up a model" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
           </p>
         ) : null}

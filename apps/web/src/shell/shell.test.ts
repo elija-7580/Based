@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { History, routeFromHash, routeToHash, type Route, type SavedTabs, type TabsStorage } from "./router.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, rowIndexOf } from "./sidebarModel.js";
 
+// Passing undefined selects browserTabsStorage(), shared between tests on Node 26.
+
 function outline() {
   const s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "n" });
   const t = createTeamspace(s, "Team");

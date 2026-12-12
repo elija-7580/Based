@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MailError, type MailAccount, type MailApi, type MailChanges, type MailEvent, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { describe, expect, it } from "vitest";
-import { draftHasText, MailStore, NEW_DRAFT, PAGE_SIZE, queryFor } from "./store.js";
+import { draftHasText, MailStore, NEW_DRAFT, PAGE_SIZE, pickServer, queryFor } from "./store.js";
 
 const account: MailAccount = { id: "a", name: "Work", email: "ann@work.example", user: "ann@work.example", imap: { host: "imap", port: 993, secure: true }, smtp: { host: "smtp", port: 465, secure: true }, state: "connected", unread: 0 };
 
@@ -36,7 +36,7 @@ function fake(count = 5) {
     return [...by.values()].map((ms) => {
       const last = ms[ms.length - 1]!;
       return { id: last.threadId, accountId: "a", subject: ms[0]!.subject, participants: ms.map((m) => m.from), snippet: last.snippet, date: last.date, count: ms.length, unread: ms.some((m) => m.unread), flagged: ms.some((m) => m.flagged), hasAttachments: false, messageIds: ms.map((m) => m.id) };
-    }).sort((a, b) => b.date - a.date);
+    }).sort((a, b) => b.date - a.date || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   };
   const PATH: Record<string, string> = { inbox: "INBOX", archive: "Archive", trash: "Trash" };
   const api: MailApi = {
@@ -51,7 +51,7 @@ function fake(count = 5) {
       await gate("threads");
       let list = summaries(PATH[q.folder ?? "inbox"] ?? q.folder ?? "INBOX");
       if (q.unread) list = list.filter((t) => t.unread);
-      if (q.before !== undefined) list = list.filter((t) => t.date < q.before!);
+      if (q.before !== undefined) list = list.filter((t) => t.date < q.before! || (t.date === q.before && !!q.beforeId && t.id > q.beforeId));
       const limit = q.limit ?? 50;
       return { threads: list.slice(0, limit), more: list.length > limit };
     },
@@ -100,6 +100,19 @@ async function ready(f: ReturnType<typeof fake>, opts: ConstructorParameters<typ
   await store.init();
   return store;
 }
+
+describe("pickServer", () => {
+  const sync = { url: "https://based.tailnet.ts.net:8447", token: "s" };
+  const local = { url: "http://127.0.0.1:8787", token: "l" };
+  it("nimmt den eingestellten Sync-Server, auch wenn der lokale Server der Mac-App läuft", () => {
+    expect(pickServer(sync, local)).toEqual(sync);
+  });
+  it("fällt ohne Sync-Server auf den lokalen zurück, ohne beide auf keinen", () => {
+    expect(pickServer(undefined, local)).toEqual(local);
+    expect(pickServer({ url: "", token: "" }, local)).toEqual(local);
+    expect(pickServer(undefined, undefined)).toBeUndefined();
+  });
+});
 
 describe("MailStore", () => {
   it("lädt Konten, Ordner und die Liste des Posteingangs", async () => {
@@ -210,6 +223,30 @@ describe("MailStore", () => {
     expect(store.getState().accounts[0]!.unread).toBe(1);
     expect(store.getState().toast).toMatchObject({ kind: "error", text: "Could not move the conversation. The folder is read-only." });
     expect(f.folderOf("t1")).toBe("INBOX");
+  });
+
+  it("keeps paging after a refresh overtakes loadMore", async () => {
+    const f = fake(PAGE_SIZE + 1);
+    const store = await ready(f);
+    f.hold("threads");
+    const old = store.loadMore();
+    const refresh = store.refresh();
+    await tick();
+    f.release("threads");
+    await Promise.all([old, refresh]);
+    expect(store.getState().loadingMore).toBe(false);
+    await store.loadMore();
+    expect(store.getState().threads).toHaveLength(PAGE_SIZE + 1);
+  });
+
+  it("keeps equal-date conversations across pages and background refresh", async () => {
+    const f = fake(0);
+    for (let i = 1; i <= PAGE_SIZE + 3; i++) f.add(i, { date: 42 });
+    const store = await ready(f);
+    await store.loadMore();
+    expect(store.getState().threads).toHaveLength(PAGE_SIZE + 3);
+    await store.refresh();
+    expect(store.getState().threads).toHaveLength(PAGE_SIZE + 3);
   });
 
   it("blättert weiter, ohne Doppelte, und hört am Ende auf", async () => {

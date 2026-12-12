@@ -4,6 +4,7 @@
 // erledigt, Enter öffnet, Esc hebt die Auswahl auf. Rechts die Vorschau des gewählten Eintrags; ohne Auswahl steht
 // dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
 // der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
+import { useSnapshot } from "../shell/useSnapshot.js";
 import {
   briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
@@ -73,9 +74,7 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const dismissed = useDismissed();
   const hidden = useDoneItems();
 
-  useEffect(() => {
-    if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const busy = (snap?.runs ?? []).some((r) => r.data.status === "running" || r.data.status === "queued");
   const now = useNow(busy ? 1000 : 5000);
@@ -295,7 +294,7 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
       } else if (free && (e.key === "Home" || e.key === "End") && k.list.items.length) {
         e.preventDefault();
         setSelectedKey(k.list.items[e.key === "Home" ? 0 : k.list.items.length - 1]!.key);
-      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && k.selected?.needs?.kind === "approval") {
+      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && (t === document.body || !!t?.closest(".home-list")) && !e.getModifierState("CapsLock") && k.selected?.needs?.kind === "approval") {
         // Freigabe ohne Maus: A erlaubt, Shift+A immer, D lehnt ab
         e.preventDefault();
         k.approve(k.selected.needs, e.key === "d" ? "no" : e.key === "A" ? "always" : "allow");
@@ -329,7 +328,8 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
           <h1 className="t-greeting">{greetingWord(now)}.</h1>
           <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span> · <span data-testid="home-summary">{homeListSummary(list)}</span></span>
         </header>
-        {empty ? (
+        {loadError}
+        {empty && loadError ? null : empty ? (
           <section className="home-empty" data-testid="home-empty" aria-label="Nothing here yet">
             <strong className="t-section">Nothing needs you right now</strong>
             <p className="t-desc">Rows with a date from your databases, events from your calendars and everything your agents ask, run and finish show up here as one list.</p>

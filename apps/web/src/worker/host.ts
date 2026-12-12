@@ -87,7 +87,7 @@ import {
   setValue,
   type Stamp,
 } from "@based/core";
-import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PUSHED_KEY, SERVER_CHANGE_PAUSED, SyncClient, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_CHANGE_PAUSED, SyncClient, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import { commitImportPayload, exportPage, exportWorkspace, printPage, type ImportSummary } from "./interop.js";
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
@@ -279,7 +279,16 @@ export class StoreHost {
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
         case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
         case "applyLocal": this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true); reply(true); break;
-        case "setSync": this.startSync(msg.sync); reply(true); break;
+        case "setSync":
+          if (msg.decline && this.sync?.serverChange?.to !== msg.decline) { reply(false); break; }
+          if (msg.sync && this.ws?.store.isReadOnly) throw new Error("Cannot change sync settings while storage is read-only.");
+          if (msg.decline && this.ws?.persistence.meta(SERVER_CONSENT_KEY) === msg.decline) {
+            this.ws.persistence.setMeta(SERVER_CONSENT_KEY, undefined);
+          }
+          this.startSync(msg.sync);
+          // The acknowledgement must also work across tabs where status broadcasts can arrive later.
+          reply(!this.sync?.serverChange);
+          break;
         case "syncNow": await this.sync?.syncNow(); reply(true); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
@@ -1482,7 +1491,7 @@ export class StoreHost {
     }
     // Ein Serverwechsel, dem der Nutzer noch nicht zugestimmt hat: auch keine Datei geht an die neue Adresse.
     const assetServer = cfg?.url ? { baseURL: cfg.url, token: cfg.token } : undefined;
-    this.assetsOnHold = assetServer && pendingServerChange(ws.persistence, assetServer.baseURL) ? assetServer : undefined;
+    this.assetsOnHold = assetServer && (ws.persistence.metaInt(PULLED_KEY) > 0 || pendingServerChange(ws.persistence, assetServer.baseURL)) ? assetServer : undefined;
     this.assets?.configure(this.assetsOnHold ? undefined : assetServer);
     this.syncURL = cfg?.url || undefined;
     if (!cfg?.url) {
@@ -1501,9 +1510,21 @@ export class StoreHost {
       // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
       onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
-      onServerChange: () => { if (this.sync === sync) this.postStatus(); },
+      onServerChange: (change) => {
+        if (this.sync !== sync) return;
+        if (change && !this.assetsOnHold) {
+          this.assetsOnHold = assetServer;
+          this.assets?.configure(undefined);
+        }
+        this.postStatus();
+      },
       // Dateien vor den Records, die sie nennen (soweit das Netz mitspielt).
       beforePush: async () => {
+        if (this.sync !== sync) return;
+        if (this.assetsOnHold) {
+          this.assets?.configure(this.assetsOnHold);
+          this.assetsOnHold = undefined;
+        }
         await this.assets?.flush();
       },
     });
@@ -1525,10 +1546,6 @@ export class StoreHost {
     const change = sync?.serverChange;
     if (!sync || !change || change.to !== to.replace(/\/+$/, "")) return false;
     sync.approveServerChange();
-    if (this.assetsOnHold) {
-      this.assets?.configure(this.assetsOnHold);
-      this.assetsOnHold = undefined;
-    }
     this.syncState = "syncing";
     this.syncDetail = undefined;
     this.postStatus();
@@ -1726,7 +1743,10 @@ export class StoreHost {
     const s: StatusInfo = { state, persistent: this.ws?.persistent ?? false, canUndo: store?.canUndo ?? false, canRedo: store?.canRedo ?? false };
     if (detail) s.detail = detail;
     if (state !== syncState) s.sync = syncState;
-    if (this.sync?.serverChange) s.serverChange = { ...this.sync.serverChange };
+    if (this.sync?.serverChange) {
+      s.serverChange = { ...this.sync.serverChange };
+      s.changePreview = { records: this.ws?.persistence.localChangeCount() ?? 0, uploads: this.assets?.status().pending ?? 0 };
+    }
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);
     if (store?.propertyRecords) s.propertyRecords = true;
     if (this.ws?.persistent && this.ws.storageWarnings?.length) s.storageWarnings = [...this.ws.storageWarnings];

@@ -22,22 +22,22 @@ test("Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt u
   const last = page.getByRole("treeitem").filter({ hasText: /^Seed/ }).last();
   await tree.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   await last.click();
-  await expect(last).toHaveAttribute("aria-selected", "true").catch(() => undefined);
+  await expect(last).toHaveAttribute("aria-selected", "true");
   // Nach oben rollen, die Elternseite aufklappen
   await tree.evaluate((el) => { el.scrollTop = 0; });
-  await page.waitForTimeout(200);
+  await expect.poll(() => tree.evaluate((el) => el.scrollTop)).toBe(0);
   const row = page.getByRole("treeitem", { name: "AAA parent" });
   await expect(row).toBeVisible();
   const before = (await row.boundingBox())!;
   const top0 = await tree.evaluate((el) => el.scrollTop);
   await row.getByRole("button", { name: "Expand" }).click();
   await expect(page.getByRole("treeitem", { name: "Child 1" })).toBeVisible();
-  await page.waitForTimeout(300);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   expect(await tree.evaluate((el) => el.scrollTop)).toBe(top0);
   expect(Math.abs((await row.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1);
   // Zuklappen ebenso
   await row.getByRole("button", { name: "Collapse" }).click();
   await expect(page.getByRole("treeitem", { name: "Child 1" })).toHaveCount(0);
-  await page.waitForTimeout(300);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   expect(await tree.evaluate((el) => el.scrollTop)).toBe(top0);
 });
