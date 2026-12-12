@@ -39,13 +39,16 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
   solange der Sync auf die Entscheidung wartet; `state` ist dann `"error"`, `detail` der Satz `SERVER_CHANGE_PAUSED`.
 - `StoreClient.confirmServerChange(to)` → `true`, wenn genau dieser Wechsel wartete. Danach läuft sofort eine Runde.
   Eine Zustimmung für eine andere Adresse (veralteter Dialog) bewirkt nichts.
-- Ablehnen: `setSync` mit dem bisherigen Server (`from`) oder ohne Server. Der Stand ist unverändert.
+- „Disconnect“ und Escape trennen den Sync nach Prüfung der Zieladresse. Die Daten bleiben lokal.
+  Erst nach der Zustimmung speichert die App die neue Adresse und das Token für andere Bereiche.
+  Für einen erneuten Wechsel nach einer Ablehnung muss man den Server in den Einstellungen auswählen.
 - Bis zur Zustimmung geht keine Anfrage an die neue Adresse (auch kein Long-Poll, keine Datei). Bei `behind` wird nur
-  `info` gelesen; Dateien dürfen an denselben Server weiter hochgeladen werden, wenn ein Upload ansteht.
+  der Serverstand geprüft. Neue Uploads warten auf die Entscheidung. Der Marker `sync.v2.restorePending`
+  hält die Sperre auch nach einem Neustart aufrecht, falls die Anfrage an `info` fehlschlägt.
 - In `packages/sync`: `pendingServerChange(persistence, url)`, `approveServerChange(persistence, url)`,
   `SyncClient.serverChange`, `SyncClient.approveServerChange()`, Option `onServerChange`, `SyncServerChangeError`.
-- Text für den Dialog sollte sagen: Der Stand dieses Geräts wird an `to` übertragen und mit dem dortigen
-  zusammengeführt; gelöscht wird nichts; rückgängig machen lässt sich das Übertragen nicht.
+- Der Dialog zeigt das Ziel, die Anzahl lokaler Änderungseinträge und die Warteschlange für Uploads.
+  Explizite Löschungen und neuere Änderungen können Daten ersetzen. Die Übertragung ist nicht rückgängig zu machen.
 
 ## Bewertung der Architektur (P2)
 

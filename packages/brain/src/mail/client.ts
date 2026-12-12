@@ -51,7 +51,7 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     removeAccount: async (a: string) => { await call("DELETE", `/mail/v1/accounts/${id(a)}`); },
     syncAccount: async (a: string) => { await call("POST", `/mail/v1/accounts/${id(a)}/sync`, {}); },
     folders: async (accountId?: string) => (await call<{ folders: MailFolder[] }>("GET", `/mail/v1/folders${query({ account: accountId })}`)).folders,
-    threads: (q: MailThreadQuery = {}) => call<{ threads: MailThreadSummary[]; more: boolean }>("GET", `/mail/v1/threads${query({ account: q.accountId, folder: q.folder, q: q.q, unread: q.unread, flagged: q.flagged, before: q.before, limit: q.limit })}`),
+    threads: (q: MailThreadQuery = {}) => call<{ threads: MailThreadSummary[]; more: boolean }>("GET", `/mail/v1/threads${query({ account: q.accountId, folder: q.folder, q: q.q, unread: q.unread, flagged: q.flagged, before: q.before, beforeId: q.beforeId, limit: q.limit })}`),
     thread: async (t: string) => (await call<{ thread: MailThread }>("GET", `/mail/v1/threads/${id(t)}`)).thread,
     message: async (m: string) => (await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${id(m)}`)).message,
     setFlags: async (ids, flags) => { await call("POST", "/mail/v1/messages/flags", { ids, ...flags }); },

@@ -4,6 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { History, type Route, type SavedTabs, type TabsStorage } from "./router.js";
 
+// Passing undefined selects browserTabsStorage(), shared between tests on Node 26.
+
 function fakeWindow(hash = "") {
   const win = {
     location: { hash },

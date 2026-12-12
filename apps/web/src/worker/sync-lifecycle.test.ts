@@ -3,6 +3,9 @@
 //
 // Sync-Lebenszyklus im Store-Worker: Nach einem Serverwechsel (`setSync`) oder dem Abschalten des Syncs ändert eine
 // verspätete Antwort der alten Sitzung weder den Store noch den Status der neuen.
+import { connectSync, decideServerChange, serverLabel } from "../shell/serverChange.js";
+import { syncConfig } from "../shell/storage.js";
+import { SecretStore, memoryKV } from "../shell/secrets.js";
 import { openWorkspace, PULLED_KEY, SERVER_KEY, type SqlitePersistence } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
@@ -175,5 +178,36 @@ describe("Sync-Lebenszyklus im Worker", () => {
     expect(d.ws().store.blocks.get("from-old-server")).toBeUndefined();
     expect(d.ws().persistence.metaInt(PULLED_KEY)).toBe(0);
     expect(d.host.status().state).toBe("local");
+  });
+});
+
+describe("Sync settings and worker consent", () => {
+  it.each([true, false])("only publishes a changed address after confirmation (approve=%s)", async (approve) => {
+    const kv = memoryKV();
+    syncConfig._use(new SecretStore(kv));
+    const servers = twoServers(() => json({ records: [], deletions: [], next: 9, more: false }));
+    const d = device(servers.fetcher);
+    await d.client.init({ sync: { url: "https://old.example", token: "old" } });
+    await servers.reached;
+    servers.release();
+    await expect.poll(() => d.client.getState().status.state).toBe("synced");
+    await d.client.setSync(undefined);
+    const target = { url: "https://new.example", token: "candidate" };
+    expect(await connectSync(d.client, target)).toBe(false);
+    const change = d.client.getState().status.serverChange!;
+    expect(change.reason).toBe("address");
+    expect(syncConfig.get()).toBeUndefined();
+    expect(await new SecretStore(kv).getSync()).toBeUndefined();
+    expect(await d.client.declineServerChange("https://unrelated.example")).toBe(false);
+    expect(await decideServerChange(d.client, change, approve)).toBe(true);
+    await expect.poll(() => d.client.getState().status.state).toBe(approve ? "synced" : "local");
+    expect(await new SecretStore(kv).getSync()).toEqual(approve ? target : undefined);
+    expect(await decideServerChange(d.client, change, !approve)).toBe(false);
+    expect(d.ws().persistence.meta(SERVER_KEY)).toBe(approve ? target.url : "https://old.example");
+  });
+
+  it("omits credentials, queries and fragments from the displayed address", () => {
+    expect(serverLabel("https://user:pass@example.com:8000/base/?token=secret#code")).toBe("https://example.com:8000/base");
+    expect(serverLabel("not a url")).toBe("Unknown server");
   });
 });

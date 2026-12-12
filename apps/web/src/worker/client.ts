@@ -303,6 +303,10 @@ export class StoreClient {
     return this.request<boolean>({ type: "warmSearch" });
   }
 
+  declineServerChange(to: string): Promise<boolean> {
+    return this.request<boolean>({ type: "setSync", decline: to });
+  }
+
   setSync(sync: SyncConfig | undefined): Promise<boolean> {
     return this.request<boolean>(sync ? { type: "setSync", sync } : { type: "setSync" });
   }

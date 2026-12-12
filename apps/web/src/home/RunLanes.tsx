@@ -28,7 +28,7 @@ export function RunLanesView({ lanes: l }: { lanes: RunLanes }) {
       {l.timed ? (
         <>
           <p className="t-meta run-lanes-sum">Model {dur(t.modelMs)} · Tools {dur(t.toolMs)} ({t.calls} {t.calls === 1 ? "call" : "calls"}{t.failed ? `, ${t.failed} failed` : ""})</p>
-          <div className="run-lanes-chart" role="img" aria-label={`Run timeline: ${l.bars.map((b) => `${b.label} ${dur(b.endMs - b.startMs)}${b.ok === false ? " failed" : ""}`).join(", ")}`} data-testid="run-lanes-chart">
+          <div className="run-lanes-chart" role="group" aria-label={`Run timeline: ${l.bars.map((b) => `${b.label} ${dur(b.endMs - b.startMs)}${b.ok === false ? " failed" : ""}`).join(", ")}`} data-testid="run-lanes-chart">
             {(["model", "tool"] as const).map((lane) => (
               <div key={lane} className="run-lane">
                 <span className="t-meta run-lane-name">{lane === "model" ? "Model" : "Tools"}</span>
@@ -36,7 +36,7 @@ export function RunLanesView({ lanes: l }: { lanes: RunLanes }) {
                   {l.bars.filter((b) => b.lane === lane).map((b, i) => (
                     <a key={i} className="run-lane-bar" data-lane={lane} data-ok={b.ok === false ? "no" : b.ok ? "yes" : undefined} data-running={b.running ? "" : undefined}
                       style={{ left: pos(b.startMs), width: width(b.startMs, b.endMs) }} title={`${b.label} · ${dur(b.endMs - b.startMs)}`}
-                      {...(b.stepID ? { href: `#step-${b.stepID}`, onClick: (e) => { e.preventDefault(); document.getElementById(`step-${b.stepID}`)?.scrollIntoView({ block: "nearest" }); } } : { "aria-hidden": true })} />
+                      {...(b.stepID ? { href: `#step-${b.stepID}`, onClick: (e) => { e.preventDefault(); const target = document.getElementById(`step-${b.stepID}`); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "nearest" }); } } : { "aria-hidden": true })} />
                   ))}
                 </span>
               </div>
@@ -51,7 +51,7 @@ export function RunLanesView({ lanes: l }: { lanes: RunLanes }) {
       {l.steps.length > 4 ? <BasedField label="Filter steps" value={filter} onChange={setFilter} placeholder="Filter steps" /> : null}
       <ol className="run-steps" data-testid="run-steps">
         {shown.map((s) => (
-          <li key={s.id} id={`step-${s.id}`} className="run-step" data-kind={s.kind} data-ok={s.ok === false ? "no" : undefined} data-running={s.running ? "" : undefined}>
+          <li key={s.id} tabIndex={-1} id={`step-${s.id}`} className="run-step" data-kind={s.kind} data-ok={s.ok === false ? "no" : undefined} data-running={s.running ? "" : undefined}>
             <span className="t-meta run-step-time">{s.atMs !== undefined ? clock(s.atMs) : ""}</span>
             <span className="run-step-mark" aria-label={s.running ? "running" : s.ok === false ? "failed" : "done"} />
             <span className="run-step-text"><strong>{s.label}</strong>{s.detail ? <span className="t-desc"> {s.detail}</span> : null}</span>

@@ -4,6 +4,7 @@
 // Agenten und Squads als Zuständige in Personen-Feldern (Elija 11.12.2026): die Auswahl für Datenbank-Ansichten und die
 // Namen zu den gespeicherten Werten (`agent:<id>`, `squad:<id>`, @based/core people.ts). Quelle ist der Stand der
 // Agenten im Client; ohne AI gibt es keine Auswahl, vorhandene Werte behalten ihren Namen, sobald der Stand da ist.
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { agentPerson, setPersonDirectory, squadPerson } from "@based/core";
 import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import type { Assignable } from "@based/database-ui";
@@ -42,9 +43,7 @@ export function useAssignees(client: StoreClient | undefined, enabled = true): {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const snap = useSyncExternalStore(client ? client.subscribe : noSub, () => client?.getState().agents);
   const ready = useSyncExternalStore(client ? client.subscribe : noSub, () => client?.getState().ready === true);
-  useEffect(() => {
-    if (client && enabled && ai && ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [client, enabled, ai, ready, snap]);
+  useSnapshot(client, "agents", enabled && ai && ready && !snap);
   // Der Ausführer der Läufe (tasks/runtime.ts) muss da sein, sonst wartet eine vergebene Aufgabe bis zum nächsten Besuch von Home.
   useEffect(() => {
     if (client && enabled && ai && ready) void import("./runtime.js").then((m) => { m.tasksRuntime(client); }, () => undefined);

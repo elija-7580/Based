@@ -59,14 +59,27 @@ const Bar = memo(function Bar({ span, left, width, dragging, a }: { span: RowSpa
   const tone = rowToneClass(useDB().db, span.row);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); a.open(span.row.id); return; }
-    if (!a.writable || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      e.preventDefault();
+      e.stopPropagation();
+      a.onMenu(span.row, e.currentTarget);
+      return;
+    }
+    if (!a.writable || e.ctrlKey || e.metaKey) return;
+    if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      a.nudge(span.row.id, "start", e.key === "ArrowUp" ? -1 : 1);
+      return;
+    }
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     if (!e.altKey) return;
     e.preventDefault();
     a.nudge(span.row.id, e.shiftKey ? "end" : "move", e.key === "ArrowLeft" ? -1 : 1);
   };
   return (
     <div className={"dbui-tl-bar" + tone + (dragging ? " dragging" : "") + (a.linkTarget === span.row.id ? " link-target" : "") + (a.writable ? " movable" : "") + (width < MIN_TITLE_W ? " narrow" : "")}
-      data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${label}`} title={`${title} · ${label}`}
+      data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${label}`} aria-description={a.writable ? "Alt + Left or Right moves dates. Alt + Up or Down changes the start. Alt + Shift + Left or Right changes the end. Shift + F10 opens the menu." : undefined}
+      title={`${title} · ${label}${a.writable ? " · Alt ←/→ move · Alt ↑/↓ start · Alt Shift ←/→ end" : ""}`}
       style={{ left, width, top: (ROW_H - BAR_H) / 2, height: BAR_H }}
       onPointerDown={a.writable ? (e) => a.begin(e, span.row.id, "move") : undefined}
       onClick={() => a.open(span.row.id)} onKeyDown={onKey}

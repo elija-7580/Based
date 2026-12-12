@@ -197,6 +197,11 @@ export class McpRuntime {
   }
 
   /** Neu verbinden (Knopf „Test“) und den Zustand liefern. */
+  async verify(id: string): Promise<void> {
+    const result = await this.test(id);
+    if (result.status !== "ready") throw new Error(result.error || "Connection is not ready. Try again.");
+  }
+
   async test(id: string): Promise<ConnectionStatus> {
     const l = this.live.get(id);
     if (l) {

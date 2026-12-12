@@ -5,6 +5,7 @@
 // Overview (Pipelines, Beziehungen zu anderen Personen, Angaben), People (nur Firma), Timeline (was zuletzt war –
 // beim Lesen aus Aufnahmen, Deals, Beziehungen und Kontakt zusammengesetzt), Calls (Aufnahmen mit diesen Personen)
 // und Notes – die Notizen sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
+import { LoadFailure } from "../shell/useSnapshot.js";
 import { RHYTHMS } from "@based/brain/crm/types";
 import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -44,7 +45,8 @@ function draftOf(d: RecordDetail): Draft {
 const entryDetail = (e: PipelineEntry) => [e.stage, e.outcome, e.revenue !== undefined ? amount(e.revenue) : undefined].filter(Boolean).join(" · ");
 
 export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
-  const { data, reload: reloadOverview } = useOverview(client, state);
+  const { data, failed: overviewFailed, reload: reloadOverview } = useOverview(client, state);
+  const [recordFailed, setRecordFailed] = useState(false);
   const [detail, setDetail] = useState<RecordDetail | null>();
   const [tick, setTick] = useState(0);
   const [tab, setTab] = useState<Tab>("overview");
@@ -65,13 +67,14 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
+    setRecordFailed(false);
     client.customers<RecordDetail | null>({ op: "record", id: recordID }).then((d) => {
       if (!live) return;
       setDetail(d);
       // Eigene, noch nicht gespeicherte Eingaben bleiben stehen; sonst folgt das Formular den Daten.
       setDraft((cur) => (d && (!cur || !dirtyAgainst(cur, prevRef.current)) ? draftOf(d) : cur));
       prevRef.current = d ?? undefined;
-    }, () => { if (live) setDetail(null); });
+    }, () => { if (live) setRecordFailed(true); });
     client.customers<RecordExtras>({ op: "extras", id: recordID }).then((x) => { if (live) setExtras(x); }, () => undefined);
     return () => { live = false; };
   }, [client, recordID, state.ready, state.titles, tick]);
@@ -100,22 +103,12 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
   const back = <BasedButton label="Customers" variant="ghost" icon={<Icon name="back" size={16} />} ariaLabel="Back to Customers"
     onClick={goBack} />;
 
-  if (detail === undefined || !draft) {
+  if (detail == null || !draft) {
     return (
       <div className="content" data-testid="customer-screen">
         <div className="column">
           <div className="cust-top">{back}</div>
-          {detail === null ? <p className="t-desc" data-testid="customer-missing">This record isn't in Customers anymore. It may have been deleted; look in Trash to restore it.</p> : <p className="t-desc" aria-busy="true">Loading…</p>}
-        </div>
-      </div>
-    );
-  }
-  if (detail === null) {
-    return (
-      <div className="content" data-testid="customer-screen">
-        <div className="column">
-          <div className="cust-top">{back}</div>
-          <p className="t-desc" data-testid="customer-missing">This record isn't in Customers anymore. It may have been deleted; look in Trash to restore it.</p>
+          {recordFailed ? <LoadFailure label="this record" retry={reload} /> : detail === null ? <p className="t-desc" data-testid="customer-missing">This record isn't in Customers anymore. It may have been deleted; look in Trash to restore it.</p> : <p className="t-desc" aria-busy="true">Loading…</p>}
         </div>
       </div>
     );
@@ -220,6 +213,8 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
       <CustomersSidebar data={data} list={company ? "companies" : "people"} onNavigate={onNavigate} />
       <div className="column">
         <div className="cust-top">{back}</div>
+        {recordFailed && <LoadFailure label="this record" retry={reload} />}
+        {overviewFailed && <LoadFailure label="Customers" retry={reloadOverview} />}
         <header className="cust-record-head">
           <Tile name={item.name} fallback={company ? detail.company.domains[0] ?? "" : detail.person.email ?? ""} />
           <div className="cust-record-title">

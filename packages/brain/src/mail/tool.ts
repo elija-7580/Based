@@ -61,6 +61,7 @@ export const MAIL_TOOL_SPECS: ToolSpec[] = [
         flagged: { type: "boolean", description: "true: only flagged conversations." },
         query: { type: "string", description: "Search in sender, subject and text." },
         limit: { type: "integer", minimum: 1, maximum: LIST_MAX, description: `How many conversations. Default ${LIST_DEFAULT}.` },
+        beforeId: { type: "string", description: "For paging, pass the last conversation ID together with before." },
         before: { type: "string", description: "Only conversations older than this ISO date or date-time (for paging: pass the date of the last line)." },
       },
       additionalProperties: false,
@@ -178,7 +179,7 @@ async function list(api: MailApi, accounts: readonly MailAccount[], a: Args, now
     ...(str(a.query) ? { q: str(a.query) } : {}),
     ...(a.unread === true ? { unread: true } : {}),
     ...(a.flagged === true ? { flagged: true } : {}),
-    ...(before !== undefined ? { before } : {}),
+    ...(before !== undefined ? { before, ...(str(a.beforeId) ? { beforeId: str(a.beforeId) } : {}) } : {}),
   };
   const { threads, more } = await api.threads(query);
   const filters = [account ? account.email : accounts.length > 1 ? "all accounts" : accounts[0]!.email, a.unread === true ? "unread" : "", a.flagged === true ? "flagged" : "", str(a.query) ? `matching “${oneLine(str(a.query))}”` : ""].filter(Boolean).join(", ");
@@ -191,7 +192,7 @@ async function list(api: MailApi, accounts: readonly MailAccount[], a: Args, now
     return `- [${t.id}] ${mailDateLabel(t.date, " ")} · ${oneLine(who) || "unknown sender"} · ${oneLine(t.subject) || "(no subject)"}${marks ? ` (${marks})` : ""}${owner}${t.snippet ? `\n  ${oneLine(t.snippet)}` : ""}`;
   });
   const last = threads[threads.length - 1]!;
-  const tail = more ? `\n\nMore conversations exist. For the next page call mail_list again with before: "${new Date(last.date).toISOString()}".` : "";
+  const tail = more ? `\n\nMore conversations exist. For the next page call mail_list again with before: "${new Date(last.date).toISOString()}", beforeId: "${last.id}".` : "";
   return ok(`${plural(threads.length, "conversation")} in ${folder} (${filters}), newest first, as of ${mailDateLabel(now(), " ")}. The id in [brackets] is the thread id for mail_read, mail_mark and mail_move.\n\n${untrusted(lines.join("\n"))}${tail}`);
 }
 
