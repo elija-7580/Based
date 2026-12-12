@@ -3,7 +3,7 @@
 // Property und einer Status- oder Checkbox-Property. Eine Zeile ist fällig, wenn ihr Datum (erste Datums-Property,
 // Beginn) im Fenster liegt und sie nicht erledigt ist (Status in der Gruppe „Complete“ bzw. Checkbox angehakt).
 // Überfälliges von heute (Uhrzeit vorbei, ganztägig heute) liegt auf „now“, damit es rechts sichtbar bleibt.
-import { isTrashed, plainText, rowsOf, titleOf, type Block, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
+import { isTrashed, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
 import { SWIFT_EPOCH_MS } from "../agents/records.js";
 import { CRM_BLOCK_ID } from "../crm/customers.js";
 
@@ -15,6 +15,8 @@ export interface DueItem {
   /** Fälligkeit (ms seit 1970); ganztägig = lokale Mitternacht des Tages. */
   dueMs: number;
   allDay: boolean;
+  /** Offene Aufgabe ohne Datum (`openTasks`); `dueMs` ist dann 0. */
+  undated?: boolean;
 }
 
 const toMs = (swift: number) => swift * 1000 + SWIFT_EPOCH_MS;
@@ -68,6 +70,27 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
   }
   out.sort((a, b) => a.dueMs - b.dueMs || (a.rowID < b.rowID ? -1 : 1));
   return out.slice(0, limit);
+}
+
+/**
+ * Polish 12.12.2026: Offene Aufgaben ohne Datum aus dem Tracker des Bereichs Tasks – sonst fehlte auf Home alles, was
+ * man in Tasks ohne Fälligkeit anlegt. Nur dieser eine Tracker (andere Datenbanken ohne Datum würden Home fluten),
+ * neueste zuerst, höchstens `limit`.
+ */
+export function openTasks(store: WorkspaceStore, limit = 8): DueItem[] {
+  const db = store.databases.get(WORKSPACE_TASKS_DATABASE_ID);
+  if (!db || !store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) return [];
+  const rule = dueRule(db);
+  if (!rule) return [];
+  const dbTitle = plainText(db.title) || "Tasks";
+  const out: DueItem[] = [];
+  for (const row of [...rowsOf(store, db.id)].reverse()) {
+    if (out.length >= limit) break;
+    if (row.props?.isTemplate || rule.isDone(row)) continue;
+    if ((row.values?.[rule.date.id] as { date?: { _0?: unknown } } | undefined)?.date?._0) continue;
+    out.push({ rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: dbTitle, dueMs: 0, allDay: true, undated: true });
+  }
+  return out;
 }
 
 /** Property und Wert, mit denen eine Zeile dieser Datenbank als erledigt gilt (Gegenstück zu `dueRule`). */

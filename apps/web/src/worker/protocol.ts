@@ -287,6 +287,7 @@ export type Request =
   | { type: "unlinkedMentions"; pageID: string }
   /** BSD-278: fällige, offene Datenbank-Zeilen im Fenster (Antwort: DueItem[] aus @based/brain/home). */
   | { type: "dueItems"; fromMs: number; toMs: number }
+  | { type: "openTasks" }
   /** Startseite, „e“: eine fällige Zeile abhaken (Status in die Erledigt-Gruppe bzw. Checkbox an). Antwort: boolean. */
   | { type: "completeDue"; rowID: string }
   /** Chats, Transkripte und Agent-Werkzeuge (BSD-159, worker/chat.ts). */

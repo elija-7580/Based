@@ -395,6 +395,11 @@ export class StoreClient {
     return this.request({ type: "dueItems", fromMs, toMs });
   }
 
+  /** Startseite: offene Aufgaben ohne Datum aus dem Tracker des Bereichs Tasks (Gruppe „No date“). */
+  openTasks(): Promise<DueItem[]> {
+    return this.request({ type: "openTasks" });
+  }
+
   /** Startseite: fällige Zeile abhaken; `false`, wenn ihre Datenbank keinen Erledigt-Wert kennt. Rückgängig mit „undo“. */
   completeDue(rowID: string): Promise<boolean> {
     return this.request({ type: "completeDue", rowID });

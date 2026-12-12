@@ -97,7 +97,7 @@ import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
-import { doneValue, dueItems } from "@based/brain/home";
+import { doneValue, dueItems, openTasks } from "@based/brain/home";
 import { localModels } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
@@ -270,6 +270,7 @@ export class StoreHost {
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
         case "relationCandidates": reply(this.relationCandidates(msg.pageID, msg.databaseID, msg.query, msg.limit, msg.exclude)); break;
         case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
+        case "openTasks": reply(openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
         case "meetings": reply(this.meetings()); break;
         case "calls": reply(await callsRequest(this.store, msg.q)); break;

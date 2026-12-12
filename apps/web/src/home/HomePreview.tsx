@@ -67,6 +67,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   const openable = item.pageID !== undefined || item.runID !== undefined;
   const n = item.needs;
   const subtitle = item.kind === "event" ? [eventTime(item), item.context].filter(Boolean).join(" · ")
+    : item.kind === "due" && item.due?.undated ? `${item.context ?? ""} · no date`
     : item.kind === "due" ? `${item.context ?? ""} · due ${dayLabel(item.atMs)}${item.allDay ? "" : ` ${clock(item.atMs)}`}`
     : item.kind === "question" ? undefined : item.context;
   return (

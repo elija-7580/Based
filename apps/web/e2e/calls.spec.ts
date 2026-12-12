@@ -56,7 +56,7 @@ for (const theme of ["light", "dark"] as const) {
     const screen = page.getByTestId("calls-screen");
 
     // leer: ein Satz und der nächste Schritt; die Leiste führt hierher
-    await expect(screen.getByTestId("calls-empty")).toContainText("No calls yet.");
+    await expect(screen.getByTestId("calls-empty")).toContainText("No calls yet");
     await expect(screen.getByTestId("calls-count")).toHaveText("0 calls");
     await expect(page.getByTestId("rail").getByRole("button", { name: "Calls" })).toBeVisible();
     await shots(page, "empty", theme, browserName);
