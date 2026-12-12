@@ -35,6 +35,13 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("textbox", { name: "Note on line 2" }).press("ControlOrMeta+Enter");
     await expect(page.getByTestId("result-note")).toHaveText(/B costs 14 € since December/);
     await expect(page.getByTestId("agent-follow-up-notes")).toHaveText("1 note on the result goes along");
+    // F schreibt die Nachfrage, Esc im Feld gibt die Tasten der Seite zurück
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("f");
+    await expect(box.getByRole("textbox", { name: "Next step" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(box.getByRole("textbox", { name: "Next step" })).not.toBeFocused();
+    await expect(page).toHaveURL(new RegExp(done));
     await box.getByRole("textbox", { name: "Next step" }).fill("Now write a short summary for the team");
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {

@@ -1,4 +1,5 @@
 // Der TS-based-server als Ganzes: Routen (Sync v2, v1-Kompatibilität, MCP, Health) über einem SyncService.
+import type { PlanUsage } from "./plan-usage.js";
 import { createReadStream, mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -82,6 +83,8 @@ export interface AppOptions extends SyncServiceOptions {
   agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
+  /** Abo-Verbrauch (Claude, ChatGPT) für `GET /agents/v1/usage` (plan-usage.ts); ohne: leere Liste. */
+  planUsage?: (() => Promise<PlanUsage[]>) | undefined;
   /** BSD-231 Teil 3c: whisper.cpp für POST /local/transcribe (Meeting Notes); ohne: keine Route. */
   whisper?: WhisperConfig | undefined;
   /**
@@ -338,6 +341,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
+  router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 
   // MARK: Backups (BSD-274)
   const backups = opts.backupDir ? new Backups(opts.backupDir, sync.store, assets, log, opts.backupCreate ?? true) : undefined;

@@ -6,8 +6,31 @@ import { BasedButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { elapsed } from "./model.js";
 import type { RuntimeRow } from "./runtimes.js";
+import { resetText, USAGE_WARN, type PlanUsage } from "./planUsage.js";
 
-export function RuntimesView({ rows, now, onSetup }: { rows: readonly RuntimeRow[]; now: number; onSetup: () => void }) {
+/** Verbrauch eines Abos (Vorbild Orca): je Fenster ein Balken, ab 80 % in `danger`; ohne Werte der Satz des Servers. */
+function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
+  if (usage.state !== "ok" || !usage.windows.length) return <span className="t-meta" data-testid="team-runtime-usage">{usage.note ?? "No usage reported yet"}</span>;
+  return (
+    <span className="team-usage" data-testid="team-runtime-usage">
+      {usage.windows.map((w) => {
+        const used = Math.round(w.usedPercent);
+        const reset = resetText(w.resetsAt, now);
+        return (
+          <span key={w.label} className="team-usage-row" data-warn={w.usedPercent >= USAGE_WARN ? "" : undefined}>
+            <span className="t-meta team-usage-label">{w.label}</span>
+            <span className="team-rank-track team-usage-track" role="img" aria-label={`${w.label}: ${used} % used${reset ? `, ${reset}` : ""}`}>
+              <span className="team-rank-bar" style={{ width: `${Math.max(used, 1)}%` }} />
+            </span>
+            <span className="t-meta team-usage-value">{`${used} %`}{reset ? ` · ${reset}` : ""}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+export function RuntimesView({ rows, now, onSetup, usage = [] }: { rows: readonly RuntimeRow[]; now: number; onSetup: () => void; /** Abo-Verbrauch vom Server. */ usage?: readonly PlanUsage[] }) {
   if (!rows.length) return <p className="t-desc" data-testid="team-runtimes-empty">No runtime yet. Add an API key, Ollama or your Claude or ChatGPT plan in Settings → AI.</p>;
   return (
     <ul className="group" aria-label="Runtimes" data-testid="team-runtimes">
@@ -23,6 +46,7 @@ export function RuntimesView({ rows, now, onSetup }: { rows: readonly RuntimeRow
             <span className="t-meta" data-testid="team-runtime-use">
               {r.agents.length ? r.agents.join(", ") : "No agent uses it"} · {r.runs} {r.runs === 1 ? "run" : "runs"} in 7 days{r.failed ? `, ${r.failed} failed` : ""}{r.lastMs ? ` · last ${elapsed(now - r.lastMs)} ago` : ""}
             </span>
+            {(() => { const u = usage.find((x) => x.id === r.kind); return u ? <PlanUsageBars usage={u} now={now} /> : null; })()}
           </span>
           {r.state === "ready" ? null : <BasedButton label="Set up" variant="ghost" ariaLabel={`Set up ${r.name}`} onClick={onSetup} />}
         </li>

@@ -10,11 +10,10 @@ import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee, type Rec, type RunData } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedNavRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
-import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -25,6 +24,8 @@ import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
 import { RunsBoard } from "./RunsBoard.js";
+import { TeamSidebar } from "./TeamSidebar.js";
+import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
 import { TAB_KEYS, TABS, type Tab } from "./tabs.js";
 import { NewPlanDialog } from "./PlanDialogs.js";
 import type { RoutinePreset } from "./routines.js";
@@ -33,7 +34,6 @@ import { useTeamKeys } from "./keys.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import "./team.css";
 
-const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database", plans: "graph", runtimes: "settings", runs: "board" } as const;
 const TAB_IDS: readonly string[] = TABS.map((t) => t.id);
 type Editing =
   | { kind: "agent"; id?: string }
@@ -46,15 +46,20 @@ const SAME = "same";
 const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function TeamScreen({ client, state, onNavigate, planID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined }) {
+export function TeamScreen({ client, state, onNavigate, planID, tabID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined; /** Offener Reiter aus der Adresse (#team-runs). */ tabID?: string | undefined }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
-  const [tab, setTab] = useState<Tab>(planID ? "plans" : "agents");
-  // Ein Link auf einen Plan öffnet den Reiter „Plans“ (auch wenn der Bereich schon offen ist)
-  useEffect(() => { if (planID) setTab("plans"); }, [planID]);
+  const fromRoute: Tab = planID ? "plans" : TABS.find((t) => t.id === tabID)?.id ?? "agents";
+  const [tab, setTabState] = useState<Tab>(fromRoute);
+  // Ein Link auf einen Plan oder Reiter öffnet ihn (auch wenn der Bereich schon offen ist)
+  useEffect(() => { setTabState(fromRoute); }, [fromRoute]);
+  // Der Reiter steht in der Adresse (#team-runs): „Zurück“ aus einem Lauf und Neuladen landen wieder hier
+  const nav = useRef(onNavigate);
+  nav.current = onNavigate;
+  const setTab = useCallback((t: Tab) => { setTabState(t); nav.current(t === "agents" ? { name: "team" } : { name: "team", tab: t }); }, []);
   const root = useRef<HTMLDivElement>(null);
-  useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), []) });
+  useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
   // „Assign a task to …“ aus ⌘K öffnet hier den Dialog
   useEffect(() => {
@@ -72,10 +77,11 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
   const work = useMemo(() => (snap ? workRows(snap) : []), [snap]);
   const working = workingCount(agents);
   // Agents → Runs: Zahl an der Leiste = offene Läufe (wartet auf dich, läuft, eingereiht)
-  const openRunCount = useMemo(() => (snap ? snap.runs.filter((r) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true && (r.data.status === "needsYou" || r.data.status === "running" || r.data.status === "queued")).length : 0), [snap]);
   const [period, setPeriod] = useState("14");
   const [metric, setMetric] = useState<Metric>("runs");
   const stats = useMemo(() => (snap ? analytics(snap, now, PERIODS.find((p) => p.id === period)?.days) : undefined), [snap, now, period]);
+  const usage = usePlanUsage();
+  const usageWarn = usageWarnings(usage);
   const runtimes = useMemo(() => (tab === "runtimes" ? runtimeRows(aiConfig().models(), snap, now) : []), [tab, snap, now]);
   const heat = useMemo(() => (snap && tab === "analytics" ? heatmap(snap, now) : undefined), [snap, now, tab]);
   // Analytics per Tastatur: T wechselt den Zeitraum, M die Größe (Runs, Cost, Tokens, Run time)
@@ -94,14 +100,7 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
 
   return (
     <div className="content" data-testid="team-screen" ref={root}>
-      <AreaSidebar label="Agents">
-        <AreaSection label="Agents">
-          {TABS.map((t) => (
-            <BasedNavRow key={t.id} label={t.label} icon={<Icon name={TAB_ICON[t.id]} size={16} />} current={tab === t.id} onClick={() => setTab(t.id)} testID={`team-tab-${t.id}`}
-              {...(t.id === "agents" ? { count: agents.length } : t.id === "squads" ? { count: squads.length } : t.id === "routines" ? { count: snap?.schedules.length ?? 0 } : t.id === "plans" ? { count: snap?.plans?.length ?? 0 } : t.id === "runs" ? { count: openRunCount } : {})} />
-          ))}
-        </AreaSection>
-      </AreaSidebar>
+      <TeamSidebar snap={snap} now={now} current={tab} onTab={setTab} />
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">
@@ -118,6 +117,13 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
           <p className="t-desc team-note" data-testid="team-no-model">
             No model is set up yet, so tasks wait in the queue.{" "}
             <BasedButton label="Set up a model" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
+          </p>
+        ) : null}
+        {usageWarn.length ? (
+          <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
+            <span className="dot error-dot" aria-hidden="true" />
+            <span>{usageWarn.map((w) => warningText(w, now)).join(" · ")}</span>
+            {tab === "runtimes" ? null : <BasedButton label="See usage" variant="ghost" onClick={() => setTab("runtimes")} />}
           </p>
         ) : null}
 
@@ -143,7 +149,7 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
         ) : tab === "routines" ? (
           <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
-          <RuntimesView rows={runtimes} now={now} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
+          <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
           <RunsBoard client={client} snap={snap} now={now} onNavigate={onNavigate} onAssign={() => setEditing({ kind: "assign", to: { agentID: MAIN_AGENT_ID }, name: "Main agent" })} tabKeys={TAB_KEYS} />
         ) : tab === "plans" ? (
