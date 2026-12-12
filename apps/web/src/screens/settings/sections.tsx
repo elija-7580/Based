@@ -191,7 +191,7 @@ function SyncSection({ client, state }: SettingsSectionProps) {
             value={collab} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
         </VStack>
       </form>
-      {connected && saved && !saved.token.startsWith("bd") && saved.url.startsWith("https://") ?
+      {connected && saved && !/^bd[omul]_/.test(saved.token) && saved.url.startsWith("https://") ?
         <PairDevice key={saved.url} address={saved.url} access={async () => saved} /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Each column is stored and synced on its own. Two devices can change different columns of the same database at the same time. Older versions of Based can't open this workspace any more."

@@ -54,3 +54,18 @@ export async function redeemPairing(input: SyncConfig, showCode: (code: string) 
     return { url, token: result.token };
   }
 }
+
+// A cleared localStorage does not imply an empty SQLite SAH pool. Only the
+// existing workspace's settings may connect when we cannot establish emptiness.
+export async function assertEmptyDevice(
+  open: () => Promise<{ keys(): AsyncIterable<string> }> = async () =>
+    await navigator.storage.getDirectory() as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> },
+): Promise<void> {
+  const empty = async () => {
+    for await (const _name of (await open()).keys()) return false;
+    return true;
+  };
+  if (!await empty().catch(() => false)) {
+    throw new Error("This device may already have local data. Go back, start on this device and review Sync in Settings.");
+  }
+}

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { parsePairingLink } from "../desktop/localServer.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
-import { inspectWorkspace, redeemPairing } from "../shell/join.js";
+import { assertEmptyDevice, inspectWorkspace, redeemPairing } from "../shell/join.js";
 import "./welcome.css";
 
 export function WorkspaceStart({ begin }: { begin: () => void }) {
@@ -20,9 +20,11 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     setBusy(true);
     setError("");
     try {
+      await assertEmptyDevice();
       const target = token.startsWith("bdp_")
         ? await redeemPairing({ url, token }, setCode, AbortSignal.timeout(120000))
         : await inspectWorkspace({ url, token });
+      await assertEmptyDevice();
       if (deviceNode.get() || await syncConfig.load()) {
         setError("Another tab started Based. Reload before connecting.");
         return;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, it, vi } from "vitest";
-import { inspectWorkspace, joinTarget } from "./join.js";
+import { assertEmptyDevice, inspectWorkspace, joinTarget } from "./join.js";
 
 it("validates the target before sending any credentials", async () => {
   const request = vi.fn();
@@ -31,4 +31,11 @@ it("exchanges a ticket for a device token without putting secrets in the URL", a
   expect(target.token).toBe("bdo_ready");
   expect(code).toHaveBeenCalledWith("123456");
   expect(request.mock.calls.map(([url]) => url)).toEqual(["https://s.test/pairing/claim", "https://s.test/pairing/redeem"]);
+});
+
+it("avoids a first-run merge when local files remain or storage cannot be checked", async () => {
+  const directory = (...names: string[]) => async () => ({ async *keys() { yield* names; } });
+  await expect(assertEmptyDevice(directory())).resolves.toBeUndefined();
+  await expect(assertEmptyDevice(directory("pool"))).rejects.toThrow("local data");
+  await expect(assertEmptyDevice(async () => { throw new Error("blocked"); })).rejects.toThrow("local data");
 });

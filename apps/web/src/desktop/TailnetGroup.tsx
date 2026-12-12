@@ -109,7 +109,7 @@ export function PairDevice({ address, access, onChange }: {
     </Row> : <VStack gap={2} data-testid="tailnet-pairing">
       <img className="tailnet-qr" src={qrDataURL(link)} alt="Pairing code for your phone" width={180} height={180} />
       <Text type="supporting">Paste this link on the new device. Enter the six digits shown there to grant access to this workspace.</Text>
-      <BasedButton label="Copy pairing link" onClick={() => void navigator.clipboard.writeText(link).catch(() => setNote("Could not copy the link."))} />
+      <BasedButton label="Copy pairing link" onClick={async () => { try { await navigator.clipboard.writeText(link); } catch { setNote("Could not copy the link. Scan the code instead."); } }} />
       <BasedField label="Code from new device" autoComplete="off" disabled={busy} value={code} onChange={setCode} />
       <BasedButton label="Approve device" variant="primary" disabled={!/^\d{6}$/.test(code)} busy={busy} onClick={() => void run("approve")} />
       <BasedButton label="Cancel pairing" variant="ghost" disabled={busy} onClick={() => void run("cancel")} />
