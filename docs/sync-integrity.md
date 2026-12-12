@@ -24,6 +24,29 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
 
 | 6 | Uhr-Korrektur (BSD-286) erzeugte Stempel mit halben Millisekunden, wenn die Laufzeit der Messung ungerade war. Solche Records sind ungültig: der Server lehnt den ganzen Push ab (400), und nach dem Neustart kann das Gerät die eigene Zeile nicht mehr lesen. Betrifft nur Geräte, deren Uhr mehr als zwei Minuten abweicht | beim Schreiben der Tests gefunden, behoben: Korrektur in ganzen Millisekunden; vorhandene Zeilen werden mit gerundetem Stempel gelesen und nachgereicht | `clock-skew.test.ts` |
 
+### Zweite Runde (12.12., nach dem Review von d0d4532)
+
+| Nr. | Befund | Ergebnis | Test |
+|---|---|---|---|
+| 7 | Der Server überspringt Zeilen, die er selbst nicht lesen kann; ein Gerät im Voll-Pull löscht dann seine gültige Kopie | behoben: Pull-Seite nennt sie in `unreadable` (optional, nur wenn nötig); Gäste bekommen statt der Schlüssel `incomplete: true`; der Client schützt die Schlüssel bzw. löscht bei `incomplete` nichts | `apps/server/test/unreadable-rows.test.ts`, `integrity.test.ts` „6“ |
+| 8 | Im normalen Pull Unlesbares kam nach einem Update erst wieder, wenn sich der Record änderte | behoben: Bereiche in `sync.v2.pullSkipped`, je Sitzung einmal (danach stündlich) neu gelesen | „6 · im Pull Unlesbares nachholen“ |
+| 9 | Eine ungepushte, lokal unlesbare Zeile wurde von einem älteren Server-Stand ersetzt | behoben: Stempel aus der Rohzeile; älterer Stand wird zurückgehalten, bei unbekanntem Stempel bleibt die Zeile ebenfalls | „7 · lokal unlesbare, ungepushte Zeile“ |
+| 10 | Serverwechsel führte von selbst zusammen (Entscheidung Elijá: nie ohne Zustimmung) | geändert: Wechsel und „Server hinter dem Cursor“ halten an, bis zugestimmt ist | „3“, „5“, `sync-lifecycle.test.ts` |
+
+### Schnittstelle „Serverwechsel bestätigen“ (für die Oberfläche)
+
+- `StatusInfo.serverChange?: { from?, to, reason: "address" | "behind" }` (`apps/web/src/worker/protocol.ts`). Gesetzt,
+  solange der Sync auf die Entscheidung wartet; `state` ist dann `"error"`, `detail` der Satz `SERVER_CHANGE_PAUSED`.
+- `StoreClient.confirmServerChange(to)` → `true`, wenn genau dieser Wechsel wartete. Danach läuft sofort eine Runde.
+  Eine Zustimmung für eine andere Adresse (veralteter Dialog) bewirkt nichts.
+- Ablehnen: `setSync` mit dem bisherigen Server (`from`) oder ohne Server. Der Stand ist unverändert.
+- Bis zur Zustimmung geht keine Anfrage an die neue Adresse (auch kein Long-Poll, keine Datei). Bei `behind` wird nur
+  `info` gelesen; Dateien dürfen an denselben Server weiter hochgeladen werden, wenn ein Upload ansteht.
+- In `packages/sync`: `pendingServerChange(persistence, url)`, `approveServerChange(persistence, url)`,
+  `SyncClient.serverChange`, `SyncClient.approveServerChange()`, Option `onServerChange`, `SyncServerChangeError`.
+- Text für den Dialog sollte sagen: Der Stand dieses Geräts wird an `to` übertragen und mit dem dortigen
+  zusammengeführt; gelöscht wird nichts; rückgängig machen lässt sich das Übertragen nicht.
+
 ## Bewertung der Architektur (P2)
 
 - **`SyncClient`** (rund 700 Zeilen): Eine Runde ist eine lange Methode mit Push- und Pull-Teil. Das ist lesbar,
@@ -43,23 +66,22 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
 
 ## Verbleibende Risiken
 
-1. **Der Server überspringt Zeilen, die er selbst nicht lesen kann** (`SyncService.pull`). Ein Gerät im Voll-Pull
-   sieht sie nicht und löscht seine gültige Kopie. Entsteht nur, wenn der Server älter ist als die Datei, die er
-   führt (Rückschritt der Server-Version). Abhilfe wäre ein zusätzliches, optionales Feld `unreadable: [{kind, id}]`
-   in der Pull-Seite, das der Client wie gesehene Schlüssel behandelt. Nicht umgesetzt, weil `ShareService.pull` die
-   Seite mit `...page` an Gäste weiterreicht und das Feld dort gefiltert werden müsste (Berechtigungsmodell, siehe unten).
-2. **Unlesbares aus einem normalen Pull wird nicht nachgeholt.** Ein Record in neuerer Form wird übersprungen, der
-   Cursor zieht vorbei; nach dem Update kommt er erst wieder, wenn er sich ändert. Kein Datenverlust (der Server hat
-   ihn), aber ein veralteter Stand auf dem Gerät. Abhilfe: die Bereiche der Seiten mit Übersprungenem merken und nach
-   einem Update einmal neu lesen. Heute schützt davor im Wesentlichen die Protokollnummer (426).
-3. **Unlesbare lokale Zeile gegen lesbaren Server-Record desselben Schlüssels:** `applyRemote` ersetzt die Zeile, ohne
-   Stempel vergleichen zu können. Betrifft nur ein Gerät, das auf eine ältere Version zurückgesetzt wurde und eine
-   ungepushte Änderung in neuer Form hält.
-4. **Serverwechsel führt Workspaces zusammen.** Mit den Cursorn bei 0 gehen alle auf diesem Gerät entstandenen
-   Records an den neuen Server; was das Gerät von anderen Geräten empfangen hat, bringen erst diese selbst mit. Das
-   ist sicher (nichts wird gelöscht), aber eine Produktentscheidung: Soll ein Wechsel den ganzen lokalen Stand
-   hinübertragen oder ausdrücklich nachfragen? Dieselbe Adresse mit anderem Server dahinter wird nur erkannt, wenn
-   dessen Zähler unter dem Cursor liegt.
+1. **Server-seitig Unlesbares** ist gemeldet und geschützt (Befund 7). Rest: Der Swift-Server (`legacy/`) meldet
+   nichts; ein Gast erfährt keine Schlüssel und führt deshalb, solange der Server etwas Unlesbares hält, je Sitzung
+   einen Voll-Pull aus, der nichts löscht (auch berechtigte Löschungen warten so lange).
+2. **Nachholen (Befund 8):** Eine lange laufende Sitzung holt höchstens stündlich nach. Über 200 gemerkte Bereiche
+   werden zu einem zusammengelegt (mehr zu lesen, nichts verloren). Ein geschuldeter Voll-Pull läuft weiter nur einmal
+   je Sitzung.
+3. **Schutz unlesbarer lokaler Zeilen (Befund 9)** gilt für Schlüssel in `sync.v2.pushDeferred` (höchstens 10 000).
+   Unlesbare Zeilen ohne eigene, ungepushte Änderung ersetzt der Server-Stand weiter – gewollt, der Server hat sie.
+   Eine Zeile mit unlesbarem Stempel bleibt, bis ein Update sie lesbar macht; ihr Bereich wird so lange je Sitzung
+   neu gelesen.
+4. **Serverwechsel (Befund 10):** Die Bindung hängt an der Adresse. Derselbe Server unter neuer Adresse (IP → Name,
+   anderer Port) fragt ebenfalls und führt nach der Zustimmung alles neu zusammen – sicher, aber unnötige Arbeit.
+   Ein anderer Server unter derselben Adresse wird nur erkannt, wenn sein Zähler unter dem Cursor liegt. Beides löst
+   eine Server-Kennung in `info` (zusätzliches Feld, noch nicht vorhanden). Die Mac-App und jede andere Hülle, die
+   `SyncClient` direkt startet, braucht den Dialog ebenfalls, sonst steht der Sync nach einem Wechsel still (mit
+   Status, ohne Datenverlust).
 5. **Uhrkorrektur hat Sekunden-Auflösung** (Date-Header): Änderungen zweier Geräte innerhalb einer Sekunde können
    trotz Korrektur in der falschen Reihenfolge gewinnen.
 6. **Datei-Uploads:** Schon hochgeladene Bytes eines abgebrochenen Imports bleiben auf dem Server (kein Löschweg,
@@ -80,8 +102,9 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
   lokalen Workspace behält? Die Cursor-Bindung hängt nur an der Adresse, nicht an der Rolle.
 - `rejected` erzwingt die Server-Kopie. Die abgelehnte lokale Änderung ist danach weg, ohne dass der Nutzer sie
   sieht (nur ein Log-Eintrag). Soll sie in den Papierkorb oder in eine Kopie gerettet werden?
-- Ein Feld `unreadable` in der Pull-Seite (Risiko 1) dürfte Gästen nur Schlüssel aus ihrem Bereich nennen.
-- Wer darf den Server einer Sitzung wechseln, und soll das Zusammenführen (Risiko 4) für Gäste gesperrt sein?
+- `unreadable` geht nur an den Besitzer; Gäste bekommen `incomplete: true` (verrät, dass im Bereich etwas Unlesbares
+  liegt, sonst nichts). Reicht das, oder soll ein Gast auch das nicht erfahren (dann löscht sein Voll-Pull wieder)?
+- Soll das Zusammenführen nach einem Serverwechsel für Gäste ganz gesperrt sein? Heute fragt es wie beim Besitzer.
 
 ### Mac-App
 
@@ -106,11 +129,15 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
 
 ## Punkte für das unabhängige Review
 
-1. `bindCursors` (Serverwechsel, Server hinter dem Cursor): Ist das Zurücksetzen beider Cursor in jedem Fall harmloser
-   als der alte Zustand? Besonders: `info.seq` von einem Server, der es falsch meldet.
+1. `bindCursors`/`addressChange`: Ein Server, der `info.seq` zu niedrig meldet, hält den Sync jetzt an (Rückfrage)
+   statt neu zusammenzuführen. Die Ausnahme „mit der alten Adresse nie etwas ausgetauscht“ (beide Cursor 0).
 2. Die Vormerkung beim Push (`deferredKeys`/`saveDeferred`): Fälle, in denen ein Schlüssel zu früh herausfällt.
 3. Der Filter vor `applyRemote(…, rejected)`: gilt eine Freigabe-Ablehnung noch sicher, wenn der Nutzer weitertippt?
    (Erwartung: die nächste Runde lehnt erneut ab und erzwingt dann.)
 4. `FULL_PULL_OWED_KEY`: ein Voll-Pull je Sitzung, solange der Server etwas Unlesbares führt – vertretbare Last?
 5. `AssetSync.generation`: jeder Rückweg aus `flushOnce` nach einem Serverwechsel.
 6. `failed: "missing"` in der Warteschlange (`meta assets.uploads`): ältere Builds lesen den Wert als „gescheitert“.
+7. `readPage` in `syncOnce`: Zurückhalten (`heldBack`) und das erneute Lesen gemerkter Bereiche – besonders
+   ungestempelte Löschungen aus `ShareService.pull` gegen eine zurückgestellte Zeile.
+8. `ShareService.pull`: `incomplete` statt `unreadable` für Gäste; `movedBetween` liefert unlesbare Kinder weiter
+   stillschweigend nicht mit.
