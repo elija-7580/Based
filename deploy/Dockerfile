@@ -4,20 +4,23 @@ FROM node:22-bookworm-slim
 ENV CI=1 PNPM_HOME=/pnpm NODE_ENV=production
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 WORKDIR /app
+# Agenten mit Abo: die offiziellen CLIs (Claude Code, Codex) und ihre ACP-Adapter, fest im Image (das Dateisystem ist
+# zur Laufzeit schreibgeschützt). Ohne sie bauen: --build-arg BASED_AGENT_CLIS=0.
+# Weitere Abo-CLIs (npm-Pakete, Leerzeichen getrennt). Jede CLI, deren Befehl im PATH liegt, bietet der Server an;
+# z. B. --build-arg BASED_EXTRA_CLIS="@google/gemini-cli opencode-ai @github/copilot @qwen-code/qwen-code".
+# Steht VOR dem Quellcode, damit ein Update nur die kleinen Schichten danach neu baut, und ohne npm-Cache im Image
+# (spart rund 1 GB; die Platte kleiner Server ist knapp).
+ARG BASED_AGENT_CLIS=1
+ARG BASED_EXTRA_CLIS="@google/gemini-cli opencode-ai @github/copilot"
+RUN if [ "$BASED_AGENT_CLIS" = "1" ]; then npm install -g --no-fund --no-audit @anthropic-ai/claude-code @openai/codex @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp; fi \
+ && if [ -n "$BASED_EXTRA_CLIS" ]; then npm install -g --no-fund --no-audit $BASED_EXTRA_CLIS; fi \
+ && npm cache clean --force && rm -rf /root/.npm
 # Nur was der Server braucht (Workspace-Pakete werden als Quelle per tsx geladen).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/server ./apps/server
 RUN pnpm install --frozen-lockfile --filter @based/server... \
  && mkdir -p /data && chown node:node /data
-# Agenten mit Abo: die offiziellen CLIs (Claude Code, Codex) und ihre ACP-Adapter, fest im Image (das Dateisystem ist
-# zur Laufzeit schreibgeschützt). Ohne sie bauen: --build-arg BASED_AGENT_CLIS=0.
-ARG BASED_AGENT_CLIS=1
-RUN if [ "$BASED_AGENT_CLIS" = "1" ]; then npm install -g --no-fund --no-audit @anthropic-ai/claude-code @openai/codex @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp; fi
-# Weitere Abo-CLIs (npm-Pakete, Leerzeichen getrennt). Jede CLI, deren Befehl im PATH liegt, bietet der Server an;
-# z. B. --build-arg BASED_EXTRA_CLIS="@google/gemini-cli opencode-ai @github/copilot @qwen-code/qwen-code".
-ARG BASED_EXTRA_CLIS="@google/gemini-cli opencode-ai @github/copilot"
-RUN if [ -n "$BASED_EXTRA_CLIS" ]; then npm install -g --no-fund --no-audit $BASED_EXTRA_CLIS; fi
 COPY deploy/agents.json deploy/entrypoint.sh /app/deploy/
 USER node
 VOLUME /data
