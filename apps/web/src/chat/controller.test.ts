@@ -195,4 +195,18 @@ describe("AiConfig", () => {
     cfg.setClaudePlan(false);
     expect(cfg.models().some((m) => m.kind === "claude")).toBe(false);
   });
+  it("Mac-Test 12.12.: ein auf dem Server angemeldetes Abo wird einmal das Modell der App, solange keins eingerichtet ist", () => {
+    const local = new Map<string, string>();
+    const storage = { getItem: (k: string) => local.get(k) ?? null, setItem: (k: string, v: string) => void local.set(k, v) };
+    const secrets = new SecretStore(memoryKV());
+    const cfg = new AiConfig({ storage, secrets: () => secrets, server: () => ({ url: "http://127.0.0.1:1", token: "t" }) });
+    expect(cfg.activeModel()).toBeUndefined();
+    expect(cfg.adoptServerPlan([{ id: "gemini", ready: true }], storage)).toBeUndefined();
+    expect(cfg.adoptServerPlan([{ id: "chatgpt", ready: true }, { id: "claude", ready: true }], storage)).toBe("claude");
+    expect(cfg.activeModel()?.ref).toBe("claude/auto");
+    // abgeschaltet: wird nicht wieder untergeschoben
+    cfg.setClaudePlan(false);
+    expect(cfg.adoptServerPlan([{ id: "claude", ready: true }], storage)).toBeUndefined();
+    expect(cfg.activeModel()).toBeUndefined();
+  });
 });

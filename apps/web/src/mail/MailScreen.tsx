@@ -24,6 +24,7 @@ import { SignatureDialog, useFrameStyle } from "./Signature.js";
 import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel } from "./MailSidebar.js";
 import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
+import { objectAttr } from "../shell/objects.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
 const COMPACT_REM = 44;
@@ -421,7 +422,7 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
     const subject = t.subject.trim() || "(no subject)";
     const tools = hover === t.id || s.cursor === t.id;
     return (
-      <div role="row" id={rowID(t.id)} aria-selected={s.cursor === t.id} tabIndex={tabStop === t.id ? 0 : -1} className="mail-row" data-testid="mail-row" data-thread={t.id} data-unread={t.unread ? "" : undefined} data-cursor={s.cursor === t.id ? "" : undefined}
+      <div role="row" id={rowID(t.id)} aria-selected={s.cursor === t.id} tabIndex={tabStop === t.id ? 0 : -1} className="mail-row" data-testid="mail-row" data-thread={t.id} data-object={objectAttr("mail", t.id)} data-unread={t.unread ? "" : undefined} data-cursor={s.cursor === t.id ? "" : undefined}
         onClick={() => void store.open(t.id)} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => setHover(t.id)}>
         <span className="mail-row-dot" aria-hidden="true" />
         <span role="gridcell" className="mail-row-from">

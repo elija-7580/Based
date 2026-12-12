@@ -9,7 +9,7 @@ import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
 import { ImportDialog } from "./components/ImportExport.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
 import { NewPalette, type PaletteCommand } from "./components/NewPalette.js";
-import { QuickFind } from "./components/QuickFind.js";
+import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
 import { pagePick } from "./shell/pagePick.js";
 import { DevOverlay } from "./components/DevOverlay.js";
 import { ReportProblemDialog } from "./components/ReportProblem.js";
@@ -27,6 +27,9 @@ import { ActivePane } from "./shell/areaSidebar.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
+import { objectAt, objectFromLink, objectMenu, routeOfObject } from "./shell/objects.js";
+import { copyText } from "./shell/copyText.js";
+import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
 import { TabBar } from "./components/TabBar.js";
 import { PageView } from "./screens/PageView.js";
@@ -325,21 +328,32 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   const outlineRef = useRef(state.outline);
   outlineRef.current = state.outline;
-  // Rechtsklick auf freie Flächen: die wichtigsten Wege der App (in Textfeldern stehen dort nur die Text-Einträge).
+  // Etappe 1: based://-Links von außen (Mac-App) öffnen das Ding.
+  useEffect(() => onOpenLinks((link) => {
+    const ref = objectFromLink(link);
+    const r = ref ? routeOfObject(ref) : undefined;
+    if (r) history.navigate(r);
+  }), [history]);
+  // Rechtsklick (Plan „Based benutzbar machen“, Etappe 1): auf einem Ding (Zeile mit `data-object`) dessen Befehle,
+  // gleich in jedem Bereich; auf freier Fläche nur, was dort passt (Apple HIG: Kontextmenüs zeigen nur Passendes –
+  // Zurück/Vor/Einstellungen stehen im Kopf und im Menü „Go“). In Textfeldern stehen nur die Text-Einträge.
   useEffect(() => registerContextItems((info) => {
     if (info.editable || info.selection) return [];
     // Auf einem Board gilt nur das Menü des Boards (Elija 17.11.: Menüs je Seitentyp).
     if (info.target.closest(".wb-root")) return [];
+    const hit = objectAt(info.target);
+    if (hit) {
+      const ctx = {
+        open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
+        copy: (text: string) => void copyText(text),
+      };
+      return objectMenu(hit.ref, hit.el, ctx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
+    }
     const mod = shortcutLabel;
     const apple = /Mac|iPhone|iPad/.test(navigator.platform);
     return [
       { label: "Search…", icon: "search", hint: mod("K", { apple }), run: () => setQuickFind(true) },
       { label: "New page", icon: "page", hint: apple ? "⌥⌘N" : "Ctrl+Alt+N", run: () => void newPage() },
-      { separator: true },
-      { label: "Back", icon: "back", hint: mod("[", { apple }), run: () => history.back() },
-      { label: "Forward", icon: "forward", hint: mod("]", { apple }), run: () => history.forward() },
-      { separator: true },
-      { label: "Settings", icon: "settings", hint: mod(",", { apple }), run: () => history.navigate({ name: "settings" }) },
     ];
   }), [history, newPage]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
@@ -579,6 +593,12 @@ export function App({ client, history }: { client: StoreClient; history: History
             else if (team.kind === "run") void client.agents({ op: "runSchedule", id: team.scheduleID }).then(() => navigate({ name: "team" }), () => undefined);
             else if (team.kind === "hand") void client.agents({ op: "assign", to: { agentID: MAIN_AGENT_ID }, task: team.task }).then(() => navigate({ name: "team" }), () => undefined);
             else { requestAssign(team); navigate({ name: "team" }); }
+            return;
+          }
+          if (id.startsWith(OPEN_LINK)) {
+            const ref = objectFromLink(id.slice(OPEN_LINK.length));
+            const r = ref ? routeOfObject(ref) : undefined;
+            if (r) navigate(r);
             return;
           }
           if (!commandVisible(id)) return;

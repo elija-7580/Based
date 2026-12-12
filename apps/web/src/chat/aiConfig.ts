@@ -297,6 +297,22 @@ export class AiConfig {
     if (on) this.setModel("claude/auto");
   }
 
+  /**
+   * Mac-Test 12.12.2026: Unter Connections stand „Claude plan … connected“, Chat, Agenten und Routinen meldeten aber
+   * „No model is set up“ – der Server meldet die angemeldete CLI, die App nutzt sie erst nach „Use Claude plan“.
+   * Ist noch gar kein Modell eingerichtet, wird ein auf dem Server bereites Abo deshalb einmal von selbst das Modell
+   * der App (Claude vor ChatGPT). Wer es danach abschaltet, bekommt es nicht wieder untergeschoben.
+   */
+  adoptServerPlan(providers: readonly { id: string; ready: boolean }[], store: Pick<Storage, "getItem" | "setItem"> | undefined = globalThis.localStorage): "claude" | "chatgpt" | undefined {
+    if (this.activeModel()) return undefined;
+    const plan = providers.find((p) => p.ready && p.id === "claude") ?? providers.find((p) => p.ready && p.id === "chatgpt");
+    if (!plan) return undefined;
+    try { if (store?.getItem(PLAN_ADOPTED) === "1") return undefined; store?.setItem(PLAN_ADOPTED, "1"); } catch { /* ohne Ablage: trotzdem übernehmen */ }
+    if (plan.id === "claude") this.setClaudePlan(true);
+    else this.setChatGPT(true);
+    return plan.id as "claude" | "chatgpt";
+  }
+
   /** Die Server-Verbindung hat sich geändert (lokaler Server gestartet oder beendet): Oberflächen neu zeichnen. */
   serverChanged() {
     this.set({});
@@ -363,8 +379,22 @@ function appConfig(): AiConfig {
     if (c?.url === local?.url && c?.token === local?.token) return;
     local = c;
     config.serverChanged();
+    adoptFromServer(config);
   }, () => undefined);
   ls.subscribe(refresh);
   refresh();
+  adoptFromServer(config);
   return config;
+}
+
+const PLAN_ADOPTED = "based.ai.serverPlanAdopted";
+
+/** Fragt den Server, welche Abos dort angemeldet sind, und übernimmt eins, solange die App noch kein Modell hat. */
+function adoptFromServer(config: AiConfig): void {
+  if (config.activeModel()) return;
+  const s = config.codingClient()?.opts;
+  if (!s || typeof fetch !== "function") return;
+  void fetch(`${s.url.replace(/\/+$/, "")}/agents/v1/providers`, { headers: { Authorization: `Bearer ${s.token}` } })
+    .then(async (r) => (r.ok ? ((await r.json()) as { providers?: { id: string; ready: boolean }[] }).providers ?? [] : []))
+    .then((list) => { if (Array.isArray(list)) config.adoptServerPlan(list); }, () => undefined);
 }

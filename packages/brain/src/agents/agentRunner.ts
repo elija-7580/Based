@@ -289,7 +289,7 @@ export class AgentRunner {
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),
       });
       if (!engine) {
-        await b.updateRun(runID, { status: "failed", result: "No model is set up." });
+        await b.updateRun(runID, { status: "failed", result: "No model is set up. Settings → Connections → AI models: sign in to a plan or add a key.", lease: null });
         return;
       }
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;

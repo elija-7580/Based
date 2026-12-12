@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Objekte in der App (Plan „Based benutzbar machen“, Etappe 1, 12.12.2026): Jede Zeile, die ein Ding zeigt, trägt
+// `data-object="<art>:<id>"`. Daraus folgen überall gleich: Rechtsklick mit den Befehlen dieser Art (Apple HIG:
+// nur Passendes, wenige Einträge, Löschen zuletzt), „Copy link“ mit der einen Adresse `based://<art>/<id>` und
+// das Öffnen eines eingefügten Links. Bereiche melden ihre eigenen Befehle mit `registerObjectActions` an, statt
+// eigene Menüs zu bauen.
+import { objectLink, parseObjectLink, type ObjectLinkRef } from "@based/core";
+import { routeFromHash, type Route } from "./router.js";
+
+export type ObjectRef = ObjectLinkRef;
+
+/** Ein Eintrag im Objektmenü (gleiche Form wie die Einträge des Kontextmenüs). */
+export interface ObjectAction {
+  label: string;
+  icon?: string;
+  /** Löschen, Entfernen: steht immer am Ende. */
+  destructive?: boolean;
+  run: () => void;
+}
+
+export interface ObjectContext {
+  open: (route: Route, how?: "tab" | "split") => void;
+  copy: (text: string) => void;
+}
+
+/** Wo eine Art in der App wohnt. Arten ohne eigene Seite öffnen ihren Bereich. */
+export function routeOfObject(ref: ObjectRef): Route | undefined {
+  switch (ref.type) {
+    case "page": case "task": return { name: "page", id: ref.id, ...(ref.block ? { block: ref.block } : {}) };
+    case "person": case "company": return { name: "customer", id: ref.id };
+    case "call": return { name: "call", id: ref.id };
+    case "mail": return { name: "mail", thread: ref.id };
+    case "file": return { name: "drive", file: ref.id };
+    case "folder": return { name: "drive", folder: ref.id };
+    case "run": return { name: "agent", id: ref.id };
+    case "project": return { name: "project", id: ref.id };
+    case "plan": return { name: "team", plan: ref.id };
+    case "agent": case "squad": return { name: "team" };
+    case "event": return { name: "calendar" };
+    case "chat": return { name: "chat" };
+    default: return undefined;
+  }
+}
+
+/** Umkehrung für Adressen der App (`…#page-<id>`, `#customer-<id>` …), die jemand kopiert hat. */
+export function objectOfRoute(r: Route): ObjectRef | undefined {
+  switch (r.name) {
+    case "page": return { type: "page", id: r.id, ...(r.block ? { block: r.block } : {}) };
+    case "customer": return { type: "person", id: r.id };
+    case "call": return { type: "call", id: r.id };
+    case "mail": return r.thread ? { type: "mail", id: r.thread } : undefined;
+    case "drive": return r.file ? { type: "file", id: r.file } : r.folder ? { type: "folder", id: r.folder } : undefined;
+    case "agent": return { type: "run", id: r.id };
+    case "project": return { type: "project", id: r.id };
+    case "team": return r.plan ? { type: "plan", id: r.plan } : undefined;
+    default: return undefined;
+  }
+}
+
+/**
+ * Ein Ding aus beliebigem Link-Text: `based://<art>/<id>`, eine Adresse der App mit `#…` (auch die alte aus der
+ * Mac-App, `tauri://localhost/#page-…`) oder ein Teilen-Link mit `#page-…`. Sonst `undefined`.
+ */
+export function objectFromLink(raw: string): ObjectRef | undefined {
+  const s = raw.trim();
+  if (!s || /\s/.test(s)) return undefined;
+  const direct = parseObjectLink(s);
+  if (direct) return direct;
+  const hashAt = s.indexOf("#");
+  if (hashAt < 0 || !/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return undefined;
+  const hash = s.slice(hashAt + 1);
+  if (!hash) return undefined;
+  return objectOfRoute(routeFromHash(hash));
+}
+
+export const linkOf = (ref: ObjectRef) => objectLink(ref);
+
+/** `data-object`-Wert einer Zeile. Ids dürfen „:“ enthalten (Mail-IDs), die Art nicht. */
+export const objectAttr = (type: string, id: string) => `${type}:${id}`;
+
+export function readObjectAttr(value: string | null | undefined): ObjectRef | undefined {
+  if (!value) return undefined;
+  const at = value.indexOf(":");
+  if (at <= 0 || at === value.length - 1) return undefined;
+  return { type: value.slice(0, at), id: value.slice(at + 1) };
+}
+
+/**
+ * Das Ding unter dem Zeiger: die innerste Zeile mit `data-object`, sonst ein Link der App (`<a href="#customer-…">`),
+ * dessen Ziel ein Ding ist. So bekommen auch Zeilen, die schon als Link gebaut sind, ohne Zutun ihr Menü.
+ */
+export function objectAt(target: Element | null): { ref: ObjectRef; el: HTMLElement } | undefined {
+  const tagged = target?.closest<HTMLElement>("[data-object]");
+  const link = target?.closest<HTMLAnchorElement>("a[href^='#']");
+  // Die innere Stelle gewinnt: ein Link in einer markierten Zeile meint das Ziel des Links.
+  if (link && (!tagged || tagged.contains(link))) {
+    const ref = objectOfRoute(routeFromHash(link.getAttribute("href")!.slice(1)));
+    if (ref) return { ref, el: link };
+  }
+  const ref = readObjectAttr(tagged?.dataset.object);
+  return tagged && ref ? { ref, el: tagged } : undefined;
+}
+
+type Provider = (ref: ObjectRef, el: HTMLElement, ctx: ObjectContext) => ObjectAction[];
+const providers = new Map<string, Set<Provider>>();
+
+/** Befehle einer Art anmelden (z. B. Mail: Reply, Archive). Liefert die Funktion zum Abmelden. */
+export function registerObjectActions(type: string, provider: Provider): () => void {
+  let set = providers.get(type);
+  if (!set) providers.set(type, (set = new Set()));
+  set.add(provider);
+  return () => { set!.delete(provider); };
+}
+
+export const OBJECT_NOUN: Record<string, string> = {
+  page: "page", task: "task", project: "project", person: "person", company: "company", call: "call", mail: "conversation",
+  event: "event", file: "file", folder: "folder", agent: "agent", squad: "squad", run: "run", routine: "routine", plan: "plan", chat: "chat",
+};
+
+/**
+ * Das Menü für ein Ding: Öffnen (mit Tab und Split, wenn es eine Seite hat), dann die Befehle der Art, dann „Copy
+ * link“, Löschen zuletzt. Höchstens drei Gruppen (Apple HIG, Context menus).
+ */
+export function objectMenu(ref: ObjectRef, el: HTMLElement, ctx: ObjectContext): Array<ObjectAction | { separator: true }> {
+  const route = routeOfObject(ref);
+  const open: ObjectAction[] = route
+    ? [
+      { label: "Open", icon: "forward", run: () => ctx.open(route) },
+      ...(route.name === "page" ? [{ label: "Open in new tab", icon: "expand", run: () => ctx.open(route, "tab") }, { label: "Open in split view", icon: "split", run: () => ctx.open(route, "split") }] : []),
+    ]
+    : [];
+  const own: ObjectAction[] = [];
+  for (const p of providers.get(ref.type) ?? []) own.push(...p(ref, el, ctx));
+  const safe = own.filter((a) => !a.destructive);
+  const danger = own.filter((a) => a.destructive);
+  const copy: ObjectAction = { label: "Copy link", icon: "link", run: () => ctx.copy(linkOf(ref)) };
+  const groups = [open, [...safe, copy], danger].filter((g) => g.length > 0);
+  return groups.flatMap((g, i) => (i === 0 ? g : [{ separator: true as const }, ...g]));
+}

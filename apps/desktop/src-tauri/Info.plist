@@ -8,5 +8,17 @@
   <string>Based records your microphone for meeting notes. Audio stays on your Mac unless you transcribe it on your own server.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Based records the other participants of a call for meeting notes when you choose to include system audio.</string>
+  <!-- Etappe 1 (12.12.2026): Links based://<art>/<id> öffnen Based Next (lib.rs, RunEvent::Opened). -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>app.based.link</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>based</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>

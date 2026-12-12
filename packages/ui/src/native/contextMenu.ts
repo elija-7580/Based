@@ -110,9 +110,14 @@ function selectAll(editable: HTMLElement) {
 export function contextEntries(info: ContextInfo, clipboard: ClipboardAccess): MenuEntry[] {
   const e = info.editable;
   const field = e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement ? e : null;
+  // Was die App für die Stelle anmeldet. Ein Link innerhalb der App (`#…`) ist ein Ding der App: Hat die App dafür
+  // Einträge (Öffnen, Copy link mit der richtigen Adresse), fallen „Open link“/„Copy link“ des Browsers weg – sonst
+  // stünde „Copy link“ zweimal da, einmal mit der internen Fensteradresse.
+  const extras = [...providers].map((p) => p(info)).filter((x) => x.length > 0);
+  const internalLink = info.link !== null && (info.link.getAttribute("href") ?? "").startsWith("#");
   const actions = textActions({
     editable: e !== null, secret: field instanceof HTMLInputElement && field.type === "password", readOnly: field?.readOnly === true || field?.disabled === true,
-    hasSelection: info.selection.length > 0, link: info.link !== null,
+    hasSelection: info.selection.length > 0, link: info.link !== null && !(internalLink && extras.length > 0),
   });
   const run: Record<TextAction, () => void> = {
     openLink: () => info.link?.click(),
@@ -127,10 +132,7 @@ export function contextEntries(info: ContextInfo, clipboard: ClipboardAccess): M
     const [label, icon, hint] = LABELS[a.id];
     return { label, icon, ...(hint ? { hint } : {}), ...(a.disabled ? { disabled: true } : {}), run: run[a.id] };
   });
-  for (const p of providers) {
-    const extra = p(info);
-    if (extra.length) entries.push({ separator: true }, ...extra);
-  }
+  for (const extra of extras) entries.push({ separator: true }, ...extra);
   return tidyEntries(entries);
 }
 

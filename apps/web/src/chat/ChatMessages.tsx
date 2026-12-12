@@ -12,6 +12,8 @@ import { createContext, memo, useContext, type ComponentType, type ReactNode } f
 import { BasedButton, BasedApproval } from "@based/ui/astryx";
 import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
+import { objectFromLink, routeOfObject } from "../shell/objects.js";
+import { routeToHash } from "../shell/router.js";
 
 /** Erweiterungen der Antwortanzeige (Agent Brain: Zitate → nummerierte Quellen mit Sprung zum Block). */
 export interface AnswerHooks {
@@ -31,8 +33,15 @@ function MarkdownLink({ href, children }: { href: string; children: ReactNode })
   return href.startsWith("#") ? <a href={href}>{children}</a> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 }
 
-/** Links auf Seiten (based://page/<id>) werden Sprünge innerhalb der App. */
-export const internalLinks = (md: string) => md.replaceAll(PAGE_URI, "#page-");
+/**
+ * Links auf Dinge in Based werden Sprünge innerhalb der App: `based://page/<id>` wie bisher, seit Etappe 1
+ * (12.12.2026) jede Art mit eigener Seite (`based://person/…`, `based://call/…`, `based://mail/…` …).
+ */
+export const internalLinks = (md: string) => md.replaceAll(PAGE_URI, "#page-").replace(/based:\/\/[a-z][a-z0-9-]{0,31}\/[^\s)<>"']+/g, (link) => {
+  const ref = objectFromLink(link);
+  const r = ref ? routeOfObject(ref) : undefined;
+  return r ? "#" + routeToHash(r) : link;
+});
 
 const MD_COMPONENTS = {
   // Keine Bilder von fremden Servern: der Link bleibt, geladen wird nichts.

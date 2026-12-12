@@ -7,6 +7,7 @@
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
 import { useEffect, useRef } from "react";
 import { Icon, type IconName } from "../icons.js";
+import { objectAttr } from "../shell/objects.js";
 
 const KIND_ICON: Record<HomeItemKind, IconName> = {
   approval: "perm", question: "ask", stale: "stop", running: "agent", due: "database", event: "calendar", finished: "agent", notification: "inbox",
@@ -15,6 +16,14 @@ const KIND_ICON: Record<HomeItemKind, IconName> = {
 export const KIND_LABEL: Record<HomeItemKind, string> = {
   approval: "Approval", question: "Question", stale: "Stopped run", running: "Running", due: "Due", event: "Event", finished: "Finished", notification: "Notification",
 };
+
+/** Das Ding hinter einer Zeile (für Rechtsklick und „Copy link“, shell/objects.ts). */
+export function homeObject(it: HomeItem): string | undefined {
+  if (it.pageID) return objectAttr("page", it.pageID);
+  if (it.runID) return objectAttr("run", it.runID);
+  if (it.projectID) return objectAttr("project", it.projectID);
+  return undefined;
+}
 
 export const rowID = (key: string) => "home-row-" + key.replace(/[^a-zA-Z0-9_-]/g, "_");
 
@@ -46,7 +55,7 @@ export function HomeList({ list, nowMs, selected, onSelect, onOpen }: Props) {
             // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
             const failed = it.card?.state === "failed";
             return (
-              <div key={it.key} id={rowID(it.key)} role="option" aria-selected={it.key === selected} className="home-row" data-testid="home-row"
+              <div key={it.key} id={rowID(it.key)} role="option" aria-selected={it.key === selected} className="home-row" data-testid="home-row" data-object={homeObject(it)}
                 data-kind={it.kind} data-failed={failed ? "" : undefined} data-agent={it.agent ? "" : undefined} data-unseen={it.unseen ? "" : undefined} data-key={it.key}
                 onClick={() => onSelect(it.key)} onDoubleClick={() => onOpen(it)}>
                 <span className="home-row-icon" aria-hidden="true"><Icon name={failed ? "stop" : KIND_ICON[it.kind]} size={16} /></span>

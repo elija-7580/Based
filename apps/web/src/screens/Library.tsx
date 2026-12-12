@@ -23,6 +23,7 @@ import { movedToTrash } from "../shell/trashUndo.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import "./library.css";
+import { objectAttr } from "../shell/objects.js";
 
 const KIND_LABEL: Record<LibraryKind, string> = { page: "Page", database: "Database", row: "Row" };
 const KIND_ICON: Record<LibraryKind, IconName> = { page: "page", database: "database", row: "page" };
@@ -184,7 +185,7 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
       toggle(item.id, e.shiftKey);
     };
     return (
-      <div role="listitem" aria-label={item.title} className={"lib-row" + (isSelected ? " selected" : "")} style={style} data-id={item.id} onClick={onRowClick}>
+      <div role="listitem" aria-label={item.title} className={"lib-row" + (isSelected ? " selected" : "")} style={style} data-id={item.id} data-object={objectAttr("page", item.id)} onClick={onRowClick}>
         <span className="lib-check" onClick={(e) => { if (e.shiftKey) { e.preventDefault(); toggle(item.id, true); } }}>
           <CheckboxInput label={`Select ${item.title}`} isLabelHidden value={isSelected} onChange={() => toggle(item.id, false)} />
         </span>

@@ -10,6 +10,15 @@ use menu::{CHECK_UPDATES, CLOSE_TAB, CLOSE_WINDOW, INSTALL_CLI, REPORT_PROBLEM};
 /// verlässlich – ohne das landete ⌘W aus einem Seitenfenster im Hauptfenster (dort: zurück zur Startseite).
 struct FrontWindow(Mutex<String>);
 
+/// Etappe 1 (12.12.2026): `based://…`-Links, die macOS an die App gibt (Klick in Mail, Notizen, Browser), bevor die
+/// Oberfläche zuhört. Die Oberfläche holt sie beim Start mit `take_open_links` ab; später kommen sie als Ereignis.
+struct PendingLinks(Mutex<Vec<String>>);
+
+#[tauri::command]
+fn take_open_links(state: tauri::State<PendingLinks>) -> Vec<String> {
+    state.0.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()
+}
+
 fn show_main(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -441,6 +450,7 @@ mod tests {
 pub fn run() {
     tauri::Builder::default()
         .manage(FrontWindow(Mutex::new("main".to_string())))
+        .manage(PendingLinks(Mutex::new(Vec::new())))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_process::init())
@@ -453,7 +463,7 @@ pub fn run() {
         .plugin(tauri::plugin::Builder::<tauri::Wry, ()>::new("based-links").js_init_script(LINKS_JS.to_string()).build())
         // BSD-449: „Change folder…“ für Backups (Ordnerdialog, nur im Hauptfenster erlaubt)
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![open_external, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore])
+        .invoke_handler(tauri::generate_handler![open_external, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore, take_open_links])
         .setup(|app| {
             create_main_window(app)?;
             Ok(())
@@ -514,6 +524,18 @@ pub fn run() {
             if let tauri::RunEvent::Reopen { has_visible_windows, .. } = event {
                 if !has_visible_windows {
                     show_main(app);
+                }
+            }
+            // based://<art>/<id> von außen: Fenster nach vorn, Link an die Oberfläche (oder merken, bis sie fragt).
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let links: Vec<String> = urls.iter().filter(|u| u.scheme() == "based").map(|u| u.to_string()).collect();
+                if !links.is_empty() {
+                    show_main(app);
+                    if let Ok(mut pending) = app.state::<PendingLinks>().0.lock() {
+                        pending.extend(links.iter().cloned());
+                    }
+                    let _ = app.emit_to("main", "desktop://open-link", ());
                 }
             }
             #[cfg(not(target_os = "macos"))]

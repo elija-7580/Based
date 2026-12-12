@@ -3,7 +3,7 @@
 // Befehle aus @based/core ausgeführt (ein Befehl = ein Undo-Schritt). Griff, Ziehen und Blockauswahl liegen in einer
 // eigenen Schicht: der Griff sitzt an der ersten Zeile, Ziehziele werden beim Start einmal vermessen und danach nur
 // gegen diesen Zwischenspeicher geprüft (höchstens einmal pro Frame), Auswahl ist eine Menge von Block-IDs.
-import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, type ButtonAction, type ButtonEffect, type ButtonPause, insertPage, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, dateMentionValue, dateSuggestions, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
+import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, type ButtonAction, type ButtonEffect, type ButtonPause, insertPage, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, pageIDOfLink, dateMentionValue, dateSuggestions, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
 import { mermaidPreview } from "./mermaid.js";
 import { appearanceKey, watchAppearance } from "./hostAppearance.js";
 import { HTML_DOCUMENT_HEIGHT, HTML_PREVIEW_HEIGHT, htmlPreviewDoc, htmlPreviewHeight, htmlThemeAt, hostFontFaces, hostScheme, isHtmlDocument, rememberHeight, rememberedHeight } from "./htmlPreview.js";
@@ -433,6 +433,14 @@ export function BlockEditor(props: PageEditorProps) {
       const opts = { pageExists: (x: string) => store.blocks.has(x) || props.pages?.get(x) !== undefined };
       const c = id ? ctrl.readCaret(id) : undefined;
       if (!c) { run(cmd.insertContentAfter(store, anchor, content, opts)); return; }
+      // Etappe 1 (12.12.2026): ein Link auf eine Seite (`based://page/<id>`, App-Adresse mit `#page-<id>`) wird zur
+      // Erwähnung, wie @ – so wird „Copy link“ aus Seitenleiste, Rechtsklick oder Chat hier wieder ein Verweis.
+      const linked = !based && c.from === c.to ? pageIDOfLink(text) : undefined;
+      const linkedTitle = linked ? props.pages?.get(linked)?.title ?? (store.blocks.has(linked) ? plainText(store.blocks.get(linked)!.text) : undefined) : undefined;
+      if (linked && linkedTitle !== undefined) {
+        run(cmd.replaceText(store, R(c), [{ t: linkedTitle || "Untitled", m: {}, mention: { page: { _0: linked } } }], { coalesce: null }));
+        return;
+      }
       // URL über markiertem Text: Link setzen (wie Notion)
       if (c.from !== c.to && /^https?:\/\/\S+$/.test(text.trim())) { run(cmd.formatText(store, [R(c)], "link", text.trim())); return; }
       // BSD-407: nackte URL in eine leere Zeile → Web-Bookmark (wie der alte Editor; Vorschau holt der Block selbst)
