@@ -41,6 +41,41 @@ BASED_TOKEN=$(openssl rand -hex 32) BASED_DB=/var/lib/based/based.sqlite \
   pnpm --filter @based/server start -- --port 8787 --public-url https://based.example.com
 ```
 
+## Updating
+
+One command on your Mac updates the server and the Mac app to the latest `main`, with a backup before and checks
+after:
+
+```bash
+scripts/update.sh            # server and Mac app; also: server | mac | status | rollback-server | rollback-mac
+scripts/update.sh shortcut   # adds "Based aktualisieren" to ~/Applications: double-click to update
+```
+
+Set the server once in `~/.config/based/update.env`:
+
+```bash
+BASED_UPDATE_HOST=my-server          # ssh target, root or a user with passwordless sudo
+BASED_UPDATE_DIR=/opt/based-server   # folder with docker-compose.yml, .env and src/ (the build context)
+BASED_UPDATE_WEB_URL=https://…       # optional: the web app, fetched after the update
+```
+
+What happens:
+
+- **Build** in a separate copy of the repository (`~/Library/Caches/based-update/src`), never in your working folder:
+  the Mac app (Tauri, version one above the installed one) and the web app.
+- **Server** (`deploy/update-server.sh`, runs there as root): checks free disk space (5 GB, emptying the Docker build
+  cache if needed), backs up the workspace, real-time text, mail, calendar, their key files, `.env` and the Compose file
+  with `sqlite3 .backup` into `/root/based-pre-update-<time>` (checked with `PRAGMA quick_check`, last 3 kept), puts
+  the new source next to the old one and builds. If the build fails, the old server keeps running. After the restart it
+  checks `/health`, the MCP endpoint, Claude Code in the container and that every backed-up file still exists. If a check
+  fails it switches back to the previous image and source by itself. Data is never restored automatically: the backup
+  folder is printed. The web app in `$BASED_UPDATE_DIR/web` is replaced afterwards (old copy in `web.old`).
+- **Mac**: checks the new app (`apps/desktop/scripts/verify-app.mjs`), quits Based Next, clones its data folders
+  (APFS copy, instant, last 3 in `~/Library/Application Support/based-update/backups`), keeps the old app for
+  `rollback-mac`, installs and starts the new one. If it does not start, the old one is put back.
+
+`scripts/update.sh status` shows what runs where; `update.log` and `deployed.json` in the server folder record each update.
+
 ## Connect the apps
 
 Based Next → Settings → **Sync & server**: URL `https://based.example.com`, token from `.env`, **Connect**.
