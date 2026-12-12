@@ -157,7 +157,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize(SIZES[0]!);
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await page.getByTestId("rail").getByRole("button", { name: "Connections", exact: true }).click();
+    await page.getByTestId("rail").getByRole("button", { name: "Home" }).focus();
+    await page.keyboard.press("g");
+    await page.keyboard.press("o");
     await expect(page).toHaveURL(/#connections$/);
     const screen = page.getByTestId("connections-screen");
     await expect(screen.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();

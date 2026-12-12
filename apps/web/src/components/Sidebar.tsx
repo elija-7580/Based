@@ -456,9 +456,18 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
     foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
-    notifications: { id: "notifications", name: "Notifications", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
+    notifications: { id: "notifications", name: "Inbox", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const layout = navLayout(navPrefs, { advanced, ai });
+  // Highlight the parent unless the user pinned a dedicated shortcut.
+  const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
+  for (const [child, parent] of [
+    ["drive", "library"], ["customers", "library"], ["graph", "library"],
+    ["calls", "calendar"], ["foryou", "notifications"], ["chat", "home"], ["connections", "settings"],
+  ] as const) {
+    if (entries[child].active && !direct(child)) entries[parent].active = true;
+  }
+  if (route.name === "meetings") entries.library.active = true;
   // Kleine Fensterhöhe oder viele Bereiche: was oben nicht passt, steht hinter „More“; Trash und Settings bleiben unten.
   const railRef = useRef<HTMLDivElement>(null);
   // Ohne Messung zählt die Fensterhöhe (vorher: alles oben, bis der erste ResizeObserver-Rückruf kam – in WebKit ragte

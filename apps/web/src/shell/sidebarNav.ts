@@ -21,28 +21,26 @@ export interface NavDef {
 // stehen als Icon-Leiste ganz links, ein Eintrag je Bereich der App – Home, Chat, Notizen (Library), Tasks, Kalender,
 // Agenten. Der Seitenbaum daneben ist die Leiste des Notiz-Bereichs. Unten bleiben Trash und Settings. Anpinnen,
 // Ausblenden und Ziehen gelten weiter pro Gerät.
+// Seven primary destinations. Secondary routes keep their IDs for links, pins and commands.
 export const NAV: readonly NavDef[] = [
-  { id: "search", name: "Search", home: "top" },
+  { id: "notifications", name: "Inbox", home: "top", jump: "i" },
   { id: "home", name: "Home", home: "top", jump: "h" },
-  { id: "chat", name: "Chat", home: "top", jump: "c" },
   { id: "library", name: "Library", home: "top", jump: "l" },
   { id: "tasks", name: "Tasks", home: "top", jump: "t" },
-  { id: "calendar", name: "Calendar", home: "top", jump: "d" },
   { id: "team", name: "Agents", home: "top", jump: "a" },
-  { id: "connections", name: "Connections", home: "top", jump: "o" },
   { id: "mail", name: "Mail", home: "top", jump: "m" },
-  { id: "coding", name: "Coding", home: "none" },
-  { id: "graph", name: "Graph", home: "none" },
+  { id: "calendar", name: "Calendar", home: "top", jump: "d" },
+  { id: "search", name: "Search", home: "footer" },
   { id: "trash", name: "Trash", home: "footer", jump: "x" },
   { id: "settings", name: "Settings", home: "footer", jump: "," },
-  // Eingang (11.12.2026, wie Macro): Vorschläge und Benachrichtigungen als eigene Bereiche.
-  { id: "foryou", name: "For you", home: "top", jump: "f" },
-  { id: "notifications", name: "Notifications", home: "top", jump: "n" },
-  // Bereiche nach Vorbild Macro (Elija 11.12.2026): Aufnahmen mit Transkript und Zusammenfassung; Firmen, Personen, Pipelines.
-  { id: "calls", name: "Calls", home: "top", jump: "p" },
-  { id: "customers", name: "Customers", home: "top", jump: "u" },
-  // Drive (11.12.2026, Vorbild Macro): Dateien und PDFs neben den Notizen.
-  { id: "drive", name: "Drive", home: "top", jump: "v" },
+  { id: "chat", name: "Chat", home: "none", jump: "c" },
+  { id: "connections", name: "Connections", home: "none", jump: "o" },
+  { id: "foryou", name: "For you", home: "none", jump: "f" },
+  { id: "calls", name: "Calls", home: "none", jump: "p" },
+  { id: "customers", name: "Customers", home: "none", jump: "u" },
+  { id: "drive", name: "Drive", home: "none", jump: "v" },
+  { id: "graph", name: "Graph", home: "none" },
+  { id: "coding", name: "Coding", home: "none" },
 ];
 
 export interface NavPrefs {
@@ -190,6 +188,7 @@ export interface NavCommand {
 }
 
 export const NAV_COMMANDS: readonly NavCommand[] = [
+  { id: "notifications", label: "Inbox", keywords: ["notifications", "unread", "alerts", "updates"] },
   { id: "home", label: "Home", keywords: ["start"] },
   // immer das Dashboard (Zeitbogen), auch wenn als Home eine Seite gewählt ist
   { id: "dashboard", label: "Dashboard", keywords: ["arc", "agents", "overview", "home dashboard"] },
@@ -202,7 +201,6 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "mail", label: "Mail", keywords: ["email", "inbox", "gmail", "icloud"] },
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },
-  { id: "notifications", label: "Notifications", keywords: ["inbox", "unread", "alerts", "updates"] },
   { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },

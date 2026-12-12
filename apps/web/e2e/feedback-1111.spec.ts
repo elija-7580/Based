@@ -64,7 +64,7 @@ test("Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt
   const row = nav(page).getByRole("treeitem", { name: "My start" });
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Set as Home" }).click();
-  await nav(page).getByRole("button", { name: "Chat" }).click();
+  await nav(page).getByRole("button", { name: "Library" }).click();
   await nav(page).getByRole("button", { name: "Home" }).click();
   await expect(page).toHaveURL(new RegExp(`#page-${id}`));
   await expect(nav(page).getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
@@ -78,7 +78,7 @@ test("Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt
   // Einstellungen zeigen die Wahl; zurück aufs Dashboard über das Seitenmenü
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Use dashboard as Home" }).click();
-  await nav(page).getByRole("button", { name: "Chat" }).click();
+  await nav(page).getByRole("button", { name: "Library" }).click();
   await nav(page).getByRole("button", { name: "Home" }).click();
   await expect(page).toHaveURL(/#home/);
 
@@ -86,7 +86,7 @@ test("Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Set as Home" }).click();
   await command(page, { op: "trash", ids: [id] });
-  await nav(page).getByRole("button", { name: "Chat" }).click();
+  await nav(page).getByRole("button", { name: "Library" }).click();
   await nav(page).getByRole("button", { name: "Home" }).click();
   await expect(page).toHaveURL(/#home/);
 });

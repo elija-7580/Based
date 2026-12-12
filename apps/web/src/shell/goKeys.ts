@@ -26,7 +26,9 @@ export interface GoState { prefix?: "g" | "s" }
 /** Eine Taste (ohne Modifikator, klein geschrieben) verarbeiten. `taken`: die Taste gehört der Hülle (preventDefault). */
 export function goKeyStep(state: GoState, key: string, visible: (id: NavID) => boolean = () => true): { state: GoState; action?: GoAction; taken: boolean } {
   if (state.prefix === "g") {
-    const def = NAV.find((n) => n.jump === key && visible(n.id));
+    // Keep the former Notifications shortcut for existing users.
+    const jump = key === "n" ? "i" : key;
+    const def = NAV.find((n) => n.jump === jump && visible(n.id));
     return def ? { state: {}, action: { kind: "jump", id: def.id }, taken: true } : { state: {}, taken: false };
   }
   if (state.prefix === "s") {

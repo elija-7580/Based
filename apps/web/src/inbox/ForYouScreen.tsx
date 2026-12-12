@@ -136,6 +136,9 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
     <div className="inbox" data-testid="foryou-screen" tabIndex={-1} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="inbox-panes foryou-panes">
         <AreaSidebar label="For you">
+          <AreaSection label="Inbox">
+            <BasedNavRow label="Notifications" icon={<Icon name="bell" size={16} />} onClick={() => onNavigate({ name: "notifications" })} />
+          </AreaSection>
           <AreaSection label="For you">
             {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => { setTopic(undefined); setList(l.id); }} testID={`foryou-list-${l.id}`} />)}
           </AreaSection>

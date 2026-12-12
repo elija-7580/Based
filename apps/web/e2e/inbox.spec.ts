@@ -51,8 +51,8 @@ for (const theme of ["light", "dark"] as const) {
     await open(page, "notifications", theme);
     const screen = page.getByTestId("notifications-screen");
     await expect(screen.getByTestId("notifications-empty")).toContainText("You're all caught up");
-    const railBtn = page.getByTestId("rail").getByRole("button", { name: /^Notifications/ });
-    await expect(railBtn).toHaveAttribute("aria-label", "Notifications");
+    const railBtn = page.getByTestId("rail").getByRole("button", { name: /^Inbox/ });
+    await expect(railBtn).toHaveAttribute("aria-label", "Inbox");
 
     await seed(page);
     const list = screen.getByTestId("notifications-list");
@@ -61,7 +61,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(5);
     const n = await rows.count();
     // die Leiste zählt die ungelesenen, der Kopf auch
-    await expect(railBtn).toHaveAttribute("aria-label", /^Notifications, \d+ unread$/);
+    await expect(railBtn).toHaveAttribute("aria-label", /^Inbox, \d+ unread$/);
     await expect(screen.getByTestId("notifications-count")).toContainText("unread");
     // die zwei Läufe der Routine stehen in einer Zeile
     await expect(list.getByRole("button", { name: "Show 1 earlier notification" })).toBeVisible();
@@ -140,7 +140,7 @@ for (const theme of ["light", "dark"] as const) {
     await screen.getByRole("button", { name: "Clear" }).click();
     await page.getByRole("menuitem", { name: /^Clear all/ }).click();
     await expect(screen.getByTestId("notifications-empty")).toBeVisible();
-    await expect(railBtn).toHaveAttribute("aria-label", "Notifications");
+    await expect(railBtn).toHaveAttribute("aria-label", "Inbox");
     await page.getByTestId("notifications-toast").getByRole("button", { name: "Undo" }).click();
     await expect(rows.first()).toBeVisible();
   });
@@ -221,10 +221,10 @@ for (const theme of ["light", "dark"] as const) {
 test("Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar", async ({ page }) => {
   await open(page, "home", "light");
   const rail = page.getByTestId("rail");
-  await rail.getByRole("button", { name: /^Notifications/ }).click();
+  await rail.getByRole("button", { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(/#notifications/);
   await expect(page.getByTestId("notifications-screen")).toBeVisible();
-  await rail.getByRole("button", { name: "For you" }).click();
+  await page.getByTestId("notifications-screen").getByRole("button", { name: "For you" }).click();
   await expect(page).toHaveURL(/#foryou/);
   await expect(page.getByTestId("foryou-screen")).toBeVisible();
 });

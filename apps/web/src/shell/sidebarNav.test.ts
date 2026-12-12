@@ -5,11 +5,12 @@ import { describe, expect, it } from "vitest";
 import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
-const TOP = ["search", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"];
+const TOP = ["notifications", "home", "library", "tasks", "team", "mail", "calendar"];
+const FOOT = ["search", "trash", "settings"];
 
 describe("Seitenleiste: Einträge", () => {
-  it("Stammplätze: oben Search, Home, Chat, Library, Tasks, Calendar, Agents; unten Trash, Settings; Coding nur im erweiterten Modus", () => {
-    expect(navLayout(EMPTY_NAV_PREFS, basic)).toEqual({ top: TOP, footer: ["trash", "settings"] });
+  it("seven destinations plus utilities, advanced coding opt-in", () => {
+    expect(navLayout(EMPTY_NAV_PREFS, basic)).toEqual({ top: TOP, footer: FOOT });
     expect(navPlace("calendar", EMPTY_NAV_PREFS, basic)).toBe("top");
     expect(NAV.find((n) => n.id === "team")?.name).toBe("Agents");
     expect(navPlace("coding", EMPTY_NAV_PREFS, basic)).toBe("none");
@@ -21,9 +22,9 @@ describe("Seitenleiste: Einträge", () => {
   it("anpinnen holt Einträge nach oben (auch aus dem Fuß), lösen bringt sie an den Stammplatz zurück", () => {
     let p = pinNav(EMPTY_NAV_PREFS, "graph");
     p = pinNav(p, "trash");
-    expect(navLayout(p, basic)).toEqual({ top: [...TOP, "graph", "trash"], footer: ["settings"] });
+    expect(navLayout(p, basic)).toEqual({ top: [...TOP, "graph", "trash"], footer: ["search", "settings"] });
     p = unpinNav(p, "trash");
-    expect(navLayout(p, basic).footer).toEqual(["trash", "settings"]);
+    expect(navLayout(p, basic).footer).toEqual(FOOT);
     p = unpinNav(p, "graph");
     expect(navPlace("graph", p, basic)).toBe("none");
     // was oben seinen Stammplatz hat, wird nicht zusätzlich angepinnt und bleibt beim Lösen oben
@@ -32,14 +33,14 @@ describe("Seitenleiste: Einträge", () => {
   });
 
   it("ausblenden und wieder zeigen; Einträge ohne Stammplatz kommen beim Zeigen oben hin", () => {
-    let p = hideNav(EMPTY_NAV_PREFS, "chat");
+    let p = hideNav(EMPTY_NAV_PREFS, "home");
     p = hideNav(p, "trash");
-    expect(navLayout(p, basic)).toEqual({ top: ["search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"], footer: ["settings"] });
-    p = showNav(p, "chat");
+    expect(navLayout(p, basic)).toEqual({ top: TOP.filter(id => id !== "home"), footer: ["search", "settings"] });
+    p = showNav(p, "home");
     p = showNav(p, "graph");
-    expect(navLayout(p, basic)).toEqual({ top: [...TOP, "graph"], footer: ["settings"] });
+    expect(navLayout(p, basic)).toEqual({ top: [...TOP, "graph"], footer: ["search", "settings"] });
     expect(navPlace("graph", hideNav(p, "graph"), basic)).toBe("none");
-    expect(navLayout(showNav(p, "trash"), basic).footer).toEqual(["trash", "settings"]);
+    expect(navLayout(showNav(p, "trash"), basic).footer).toEqual(FOOT);
   });
 
   it("gespeicherte Wahl wird gesäubert", () => {
@@ -68,51 +69,54 @@ describe("Seitenleiste: Einträge", () => {
 
 // Feedback 11. 11.: Die Reihenfolge von Search, Home, Chat … ließ sich nicht ändern.
 describe("Seitenleiste: Einträge ziehen", () => {
-  it("oben umsortieren: vor einen Eintrag oder ans Ende", () => {
-    let p = moveNav(EMPTY_NAV_PREFS, "chat", "top", "search", basic);
-    expect(navLayout(p, basic).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"]);
+  it("moves primary and optional entries before a destination or to the end", () => {
+    let p = moveNav(EMPTY_NAV_PREFS, "chat", "top", "notifications", basic);
+    expect(navLayout(p, basic)).toEqual({ top: ["chat", ...TOP], footer: FOOT });
     p = moveNav(p, "chat", "top", undefined, basic);
-    expect(navLayout(p, basic).top).toEqual(["search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive", "chat"]);
-    expect(navLayout(p, basic).footer).toEqual(["trash", "settings"]);
+    expect(navLayout(p, basic).top).toEqual([...TOP, "chat"]);
     p = moveNav(p, "calendar", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["search", "calendar", "home", "library", "tasks", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["notifications", "calendar", "home", "library", "tasks", "team", "mail", "chat"]);
   });
 
-  it("zwischen oben und Fuß: Trash nach oben zwischen Search und Home, Search in den Fuß vor Settings", () => {
-    let p = moveNav(EMPTY_NAV_PREFS, "trash", "top", "home", basic);
-    expect(navLayout(p, basic)).toEqual({ top: ["search", "trash", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"], footer: ["settings"] });
-    p = moveNav(p, "search", "footer", "settings", basic);
-    const rest = ["trash", "home", "chat", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"];
-    expect(navLayout(p, basic)).toEqual({ top: rest, footer: ["search", "settings"] });
-    expect(navPlace("search", p, basic)).toBe("footer");
-    // anpinnen holt Search zurück nach oben, ausblenden nimmt ihn ganz heraus
-    expect(navLayout(pinNav(p, "search"), basic).top).toContain("search");
-    expect(navLayout(pinNav(p, "search"), basic).footer).toEqual(["settings"]);
-    expect(navLayout(hideNav(p, "search"), basic)).toEqual({ top: rest, footer: ["settings"] });
+  it("moves between groups and restores hidden or pinned shortcuts", () => {
+    let p = moveNav(EMPTY_NAV_PREFS, "trash", "top", "notifications", basic);
+    expect(navLayout(p, basic)).toEqual({ top: ["trash", ...TOP], footer: ["search", "settings"] });
+    p = moveNav(p, "home", "footer", "settings", basic);
+    expect(navLayout(p, basic).footer).toEqual(["search", "home", "settings"]);
+    expect(navPlace("home", p, basic)).toBe("footer");
+    expect(navLayout(pinNav(p, "home"), basic).top).toContain("home");
+    expect(navLayout(hideNav(p, "home"), basic).footer).toEqual(["search", "settings"]);
   });
 
-  it("im Fuß umsortieren; später Angepinntes kommt hinter die eigene Reihenfolge", () => {
+  it("keeps footer order when another shortcut is pinned", () => {
     let p = moveNav(EMPTY_NAV_PREFS, "library", "footer", "trash", basic);
-    expect(navLayout(p, basic).footer).toEqual(["library", "trash", "settings"]);
+    expect(navLayout(p, basic).footer).toEqual(["search", "library", "trash", "settings"]);
     p = moveNav(p, "settings", "footer", "library", basic);
-    expect(navLayout(p, basic)).toEqual({ top: ["search", "home", "chat", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"], footer: ["settings", "library", "trash"] });
     p = pinNav(p, "graph");
-    expect(navLayout(p, basic).top).toEqual(["search", "home", "chat", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive", "graph"]);
-    expect(navLayout(p, basic).footer).toEqual(["settings", "library", "trash"]);
+    expect(navLayout(p, basic).top).toEqual([...TOP.filter(id => id !== "library"), "graph"]);
+    expect(navLayout(p, basic).footer).toEqual(["search", "settings", "library", "trash"]);
   });
 
-  it("auf sich selbst ziehen ändert nichts; Coding bleibt angepinnt, auch wenn es gerade nicht erscheint", () => {
+  it("keeps unavailable pins and ignores self drops", () => {
     expect(moveNav(EMPTY_NAV_PREFS, "home", "top", "home", basic)).toBe(EMPTY_NAV_PREFS);
-    const p = moveNav(pinNav(EMPTY_NAV_PREFS, "coding"), "chat", "top", "search", basic);
-    expect(navLayout(p, basic).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive"]);
-    expect(navLayout(p, adv).top).toEqual(["chat", "search", "home", "library", "tasks", "calendar", "team", "connections", "mail", "foryou", "notifications", "calls", "customers", "drive", "coding"]);
+    const p = moveNav(pinNav(EMPTY_NAV_PREFS, "coding"), "chat", "top", "notifications", basic);
+    expect(navLayout(p, basic).top).toEqual(["chat", ...TOP]);
+    expect(navLayout(p, adv).top).toEqual(["chat", ...TOP, "coding"]);
+  });
+
+  it("keeps all secondary destinations searchable and pinnable", () => {
+    for (const id of ["drive", "customers", "connections", "calls", "chat", "foryou"] as const) {
+      expect(navLayout(showNav(EMPTY_NAV_PREFS, id), basic).top).toEqual([...TOP, id]);
+      expect(matchCommands(NAV.find(n => n.id === id)!.name).some(c => c.id === id)).toBe(true);
+    }
+    for (const q of ["Inbox", "Notifications"]) expect(matchCommands(q)[0]?.id).toBe("notifications");
   });
 
   it("gespeicherte Werte säubern: unbekannte IDs fallen weg, alte Werte ohne Reihenfolge bleiben gültig", () => {
     expect(cleanNavPrefs({ pinned: ["tasks"], hidden: [], order: ["chat", "nope", "search"], lowered: ["home", "x"], footerOrder: [] })).toEqual({ pinned: ["tasks"], hidden: [], lowered: ["home"], order: ["chat", "search"] });
     expect(cleanNavPrefs({ pinned: ["tasks"], hidden: ["chat"] })).toEqual({ pinned: ["tasks"], hidden: ["chat"] });
     // alte Wahl von vor dem 11.12.: Tasks und Library waren angepinnt – beide stehen jetzt ohnehin oben, nichts doppelt
-    expect(navLayout(cleanNavPrefs({ pinned: ["tasks", "library"], hidden: [] }), basic)).toEqual({ top: TOP, footer: ["trash", "settings"] });
+    expect(navLayout(cleanNavPrefs({ pinned: ["tasks", "library"], hidden: [] }), basic)).toEqual({ top: TOP, footer: FOOT });
   });
 });
 
@@ -120,7 +124,7 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
   const off = { advanced: true, ai: false };
   it("ohne AI keine Einträge Chat, Tasks, Agents, Coding – auch nicht angepinnt; Library und Calendar bleiben", () => {
     const p = pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding");
-    expect(navLayout(p, off)).toEqual({ top: ["search", "home", "library", "calendar", "connections", "mail", "notifications", "calls", "customers", "drive", "graph"], footer: ["trash", "settings"] });
+    expect(navLayout(p, off)).toEqual({ top: ["notifications", "home", "library", "mail", "calendar", "graph"], footer: FOOT });
     expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP, "graph", "coding"]);
     expect(navAvailable("calendar", off)).toBe(true);
     for (const id of ["chat", "tasks", "team", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);

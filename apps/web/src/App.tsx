@@ -504,7 +504,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "connections") {
     screen = <ConnectionsScreen client={client} navigate={navigate} />;
   } else if (route.name === "notifications") {
-    screen = <NotificationsScreen client={client} state={state} onNavigate={navigate} />;
+    screen = <NotificationsScreen showSuggestions={ai && commandVisible("foryou")} client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "foryou") {
     screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "drive") {

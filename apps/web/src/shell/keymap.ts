@@ -79,7 +79,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.calendar", label: "Calendar", keys: "G D", scope: "global", group: GO },
   { id: "go.team", label: "Agents", keys: "G A", scope: "global", group: GO, ai: true },
   { id: "go.foryou", label: "For you", keys: "G F", scope: "global", group: GO, ai: true },
-  { id: "go.notifications", label: "Notifications", keys: "G N", scope: "global", group: GO },
+  { id: "go.notifications", label: "Inbox", keys: "G I", scope: "global", group: GO },
   { id: "go.drive", label: "Drive", keys: "G V", scope: "global", group: GO },
   { id: "go.trash", label: "Trash", keys: "G X", scope: "global", group: GO },
   { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },

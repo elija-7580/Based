@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { BasedButton, BasedEmpty, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { commandVisible } from "../shell/beta.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { Agenda } from "./Agenda.js";
@@ -64,6 +65,9 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
             <BasedNavRow key={c.id} label={c.name} icon={<Icon name="calendar" size={16} />} count={c.events} current={only?.id === c.id} onClick={() => setPicked(c.id)} />
           ))}
         </AreaSection>
+        {commandVisible("calls") ? <AreaSection label="Meetings">
+          <BasedNavRow label="Calls" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "calls" })} />
+        </AreaSection> : null}
         <AreaSection label="Accounts">
           <BasedNavRow label={count === 0 ? "Connect a calendar" : "Manage calendars"} icon={<Icon name={count === 0 ? "plus" : "settings"} size={16} />} onClick={settings} />
         </AreaSection>

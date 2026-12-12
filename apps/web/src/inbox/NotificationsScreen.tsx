@@ -25,7 +25,7 @@ const STATUS: readonly { id: Status; label: string }[] = [{ id: "all", label: "A
 const TYPES = [{ id: ALL, label: "All types" }, ...INBOX_CATEGORIES];
 const full = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export function NotificationsScreen({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
+export function NotificationsScreen({ client, state, onNavigate, showSuggestions }: { showSuggestions: boolean; client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
   const snap = state.agents;
   const now = useNow(30_000);
   const [status, setStatus] = useState<Status>("all");
@@ -131,10 +131,11 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
     <div className="inbox" data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
       <header className="trash-head">
         <div className="trash-title">
-          <h1 className="t-heading">Notifications</h1>
+          <h1 className="t-heading">Inbox</h1>
           <p className="t-meta" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>
         </div>
         <div className="actions">
+          {showSuggestions ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
           <BasedMenu label="Clear" align="end" items={[
             { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
             { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },

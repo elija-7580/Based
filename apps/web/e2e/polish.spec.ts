@@ -1049,7 +1049,7 @@ test("Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab",
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await seedRuns(page);
-  const btn = page.getByTestId("rail").getByRole("button", { name: /^Notifications/ });
+  const btn = page.getByTestId("rail").getByRole("button", { name: /^Inbox/ });
   const badge = btn.locator(".nav-icon-badge");
   await expect(badge).toBeVisible();
   const b = (await badge.boundingBox())!, k = (await btn.boundingBox())!;

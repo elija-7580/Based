@@ -330,7 +330,7 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   await expect(page.getByTestId("customers-pipeline")).toBeVisible();
   await expect(area.getByRole("button", { name: "Sales", exact: true })).toHaveAttribute("aria-current", "page");
   // Tastatur: aus der Icon-Leiste nach rechts in die Leiste, Pfeile, Enter
-  await page.getByTestId("rail").getByRole("button", { name: "Customers" }).focus();
+  await page.getByTestId("rail").getByRole("button", { name: "Library" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(area.getByRole("button", { name: "Sales", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowUp");

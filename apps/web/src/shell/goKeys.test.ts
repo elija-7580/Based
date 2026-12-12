@@ -9,6 +9,10 @@ import { NAV } from "./sidebarNav.js";
 describe("Tasten der Hülle (g, c, /, s)", () => {
   it("g + Buchstabe springt in den Bereich; unbekannte zweite Taste bricht ab und gehört nicht der Hülle", () => {
     const g = goKeyStep({}, "g");
+    for (const key of ["i", "n"]) {
+      expect(goKeyStep(g.state, key).action).toEqual({ kind: "jump", id: "notifications" });
+      expect(goKeyStep(g.state, key, () => false).taken).toBe(false);
+    }
     expect(g).toEqual({ state: { prefix: "g" }, taken: true });
     expect(goKeyStep(g.state, "t")).toEqual({ state: {}, action: { kind: "jump", id: "tasks" }, taken: true });
     expect(goKeyStep(g.state, "q")).toEqual({ state: {}, taken: false });
