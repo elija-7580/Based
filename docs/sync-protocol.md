@@ -219,6 +219,33 @@ about 1.5 s after a local edit pauses, so it doesn't wait for the next timer tic
 Both numbers live in the local database, not in memory. A crash or quit between two rounds therefore loses
 nothing: the next round pushes everything after `pushed` again.
 
+### What the TypeScript client guards against
+
+The protocol is unchanged; these are rules of the client (`packages/sync/src/client.ts`, tests in
+`packages/sync/test/integrity.test.ts` and `robustness.test.ts`). The extra `meta` keys are additive: older builds
+ignore them.
+
+- **A pull page is checked before it is applied.** `records` and `deletions` must be lists (missing = empty), `next`
+  a non-negative integer that never goes backwards and, while `more` is `true`, always advances. Anything else ends
+  the round with an error; nothing of that page is applied and `pulled` stays.
+- **Full pull.** A record the device can't read still counts as "the server has it": the local copy is kept. If not
+  even the key of an entry is readable, nothing is deleted. In both cases `pulled` moves on (otherwise every round
+  would be a full pull) but `meta sync.v2.fullPullOwed = 1` is set, and each session repeats the full pull once until
+  one arrives completely readable. After a full pull `pulled` is never below `oldestSeq` (the server's newest change
+  may have been a tombstone that is gone by now).
+- **Push.** A log entry whose record can't be read (a row written by a newer version) is not pushed and does not
+  hold up the rest; its key is kept in `meta sync.v2.pushDeferred` and pushed in a later round once the record is
+  readable. An entry drops out when it was deleted, replaced by the server's version or changed again. `rejected`
+  and `restamped` force the server's copy only against the version that was sent, not against an edit made while
+  the request was running.
+- **Cursors belong to one server.** `meta sync.v2.server` holds the address `pushed` and `pulled` were counted
+  against. If the address changes, or `info.seq` (and `oldestSeq`) are below `pulled` (server restored from a backup
+  or set up again), both cursors start at 0: every local change is pushed again, everything is pulled again, merged
+  by last writer wins, nothing is deleted. A file without the key (written before this rule) adopts the address and
+  keeps its cursors.
+- **Stopping.** After `stop()` (also: switching the server) a reply that is still on its way is dropped before it
+  reaches the clock, the store, the cursors or the status.
+
 ### Why not use the HLC stamp as the cursor (v1)?
 
 v1 pulled "everything with a stamp greater than the last stamp I saw". A device that was offline writes with
