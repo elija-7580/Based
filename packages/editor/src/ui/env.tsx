@@ -66,6 +66,8 @@ export interface ObjectMentionRef {
   title: string;
   /** Art in Worten („Task“, „Person“, „Call“). */
   noun: string;
+  /** Überschrift der Gruppe im @-Menü („People“, „Calls“); ohne: `noun`. */
+  group?: string | undefined;
   /** Symbolname der App (Linien-Icon des Menüs), sonst ein allgemeines. */
   icon?: string | undefined;
   /** Zweite Angabe im Menü („Acme Inc.“, „Yesterday“). */

@@ -672,7 +672,7 @@ export function BlockEditor(props: PageEditorProps) {
     // Ein Ding, das zugleich eine Datenbankzeile ist (Person, Firma), steht nur einmal da: als Ding, das an seiner Heimat öffnet
     const typed = new Set(things.map((t) => decodeURIComponent(t.link.slice(t.link.lastIndexOf("/") + 1))));
     const pages = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id)).slice(0, 8);
-    const items: MentionItem[] = [...pages.map((ref) => ({ kind: "page" as const, ref })), ...things.slice(0, 8).map((ref) => ({ kind: "object" as const, ref })), ...(st.trigger === "[[" ? [] : mentionDates(st.query, new Date()))];
+    const items: MentionItem[] = [...pages.map((ref) => ({ kind: "page" as const, ref })), ...groupByKind(things.slice(0, 8)).map((ref) => ({ kind: "object" as const, ref })), ...(st.trigger === "[[" ? [] : mentionDates(st.query, new Date()))];
     // BSD-407 Teil 6.4: „New page“ legt eine Unterseite dieser Seite an und erwähnt sie (wie im alten Editor)
     const title = st.query.trim();
     if (editable && title && !/^remind\b/i.test(title)) items.push({ kind: "new", title });
@@ -3415,6 +3415,13 @@ function FormatBar({ x, y, caret, onMark, onColor, onAI, onLink, onEquation, onT
   );
 }
 
+/** Etappe 3: Treffer im @-Menü nach Art gruppiert (Reihenfolge der Arten nach ihrem besten Treffer). */
+function groupByKind(refs: ObjectMentionRef[]): ObjectMentionRef[] {
+  const order: string[] = [];
+  for (const r of refs) if (!order.includes(r.noun)) order.push(r.noun);
+  return order.flatMap((n) => refs.filter((r) => r.noun === n));
+}
+
 type MentionItem = { kind: "page"; ref: PageRef } | { kind: "object"; ref: ObjectMentionRef } | { kind: "date"; label: string; date: Date; remind?: boolean } | { kind: "new"; title: string };
 
 /**
@@ -3490,7 +3497,6 @@ interface MentionState { id: string; at: number; trigger: "@" | "[["; query: str
 
 function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) {
   const firstDate = state.items.findIndex((x) => x.kind === "date");
-  const firstObject = state.items.findIndex((x) => x.kind === "object");
   const ref = useRef<HTMLDivElement>(null);
   useFitInWindow(ref, state.x, state.y, state.items.length, state.above);
   return (
@@ -3498,7 +3504,7 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
       {state.items.length && state.items[0]!.kind === "page" ? <div className="bx2-menu-label">Link to page</div> : null}
       {state.items.map((it, i) => (
         <Fragment key={it.kind === "page" ? it.ref.id : it.kind === "object" ? it.ref.link : it.kind === "new" ? "new" : "d" + it.label}>
-          {i === firstObject ? <div className="bx2-menu-label">Link to</div> : null}
+          {it.kind === "object" && (i === 0 || state.items[i - 1]!.kind !== "object" || (state.items[i - 1] as { ref: ObjectMentionRef }).ref.noun !== it.ref.noun) ? <div className="bx2-menu-label">{it.ref.group ?? it.ref.noun}</div> : null}
           {i === firstDate ? <div className="bx2-menu-label">Date</div> : null}
           {it.kind === "new" ? <div className="bx2-menu-label">New</div> : null}
           {it.kind === "new" ? (
@@ -3511,7 +3517,6 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
             <div role="option" aria-selected={i === state.index} className="bx2-menu-item" data-link={it.ref.link} {...(it.ref.detail ? { title: it.ref.detail } : {})} onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><MenuIcon name={objectMenuIcon(it.ref.link)} /></span>
               <span className="bx2-menu-text">{it.ref.title || "Untitled"}</span>
-              <span className="bx2-menu-hint">{it.ref.noun}</span>
             </div>
           ) : it.kind === "page" ? (
             <div role="option" aria-selected={i === state.index} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>

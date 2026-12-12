@@ -41,8 +41,7 @@ for (const theme of ["light", "dark"] as const) {
     const menu = page.getByTestId("mention-menu");
     const option = menu.getByRole("option", { name: /Lena Haddad/ });
     await expect(option).toBeVisible();
-    await expect(option).toContainText("Person");
-    await expect(menu).toContainText("Link to");
+    await expect(menu).toContainText("People");
     await shots(page, "menu", theme, browserName);
 
     await page.keyboard.press("Enter");

@@ -41,6 +41,10 @@ export const objectSourceTypes = (): string[] => [...sources.keys()];
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const objectNoun = (type: string) => capitalize(OBJECT_NOUN[type] ?? type);
+const GROUP: Record<string, string> = {
+  person: "People", company: "Companies", call: "Calls", mail: "Mail", file: "Files", folder: "Folders", project: "Projects",
+  agent: "Agents", squad: "Squads", run: "Runs", plan: "Plans", event: "Events", routine: "Routines", chat: "Chats",
+};
 
 const FRESH_MS = 15_000;
 const cache = new Map<string, { at: number; entries: ObjectEntry[]; loading?: Promise<ObjectEntry[]> }>();
@@ -48,7 +52,7 @@ const cache = new Map<string, { at: number; entries: ObjectEntry[]; loading?: Pr
 const titles = new Map<string, ObjectMentionRef>();
 
 function remember(type: string, e: ObjectEntry): ObjectMentionRef {
-  const ref: ObjectMentionRef = { link: objectLink({ type, id: e.id }), title: e.title, noun: objectNoun(type), ...(e.detail ? { detail: e.detail } : {}) };
+  const ref: ObjectMentionRef = { link: objectLink({ type, id: e.id }), title: e.title, noun: objectNoun(type), group: GROUP[type] ?? objectNoun(type), ...(e.detail ? { detail: e.detail } : {}) };
   const before = titles.get(ref.link);
   titles.set(ref.link, ref);
   if (before && before.title !== ref.title) changed = true;
