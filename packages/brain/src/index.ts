@@ -21,6 +21,9 @@ export * from "./meeting.js";
 export { cleanTranscript, dropEcho, dropHallucinations, isSilenceGuess, isStockLine, isSubtitleCredit } from "./transcript-clean.js";
 export * from "./agents/index.js";
 export * from "./inbox/index.js";
+// 12.12.2026: gemeinsame Befehle und Leseschnittstellen (docs/architecture/domain-commands.md), als Namensraum, weil
+// Namen wie TaskView oder ok/fail sonst mit bestehenden Exporten zusammenstoßen.
+export * as domain from "./domain/index.js";
 export * from "./agentbrain/index.js";
 export * from "./recall/index.js";
 // BSD-222: Connections (Records, Katalog) ohne SDK; Client und ToolHost über `@based/brain/mcp`.

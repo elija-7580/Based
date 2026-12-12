@@ -210,6 +210,23 @@ export function listRecords<T>(store: WorkspaceStore, type: string): Rec<T>[] {
   return out.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
 }
 
+/**
+ * Mehrere Record-Typen in einem Durchgang über die Workspace-Wurzel (12.12.2026, Auftrag 7): wer Läufe, Agenten und
+ * Squads zusammen braucht, liest „w“ einmal statt je Typ einmal. Gleiche Reihenfolge wie `listRecords`.
+ */
+export function listRecordsOf(store: WorkspaceStore, types: readonly string[]): Record<string, Rec<unknown>[]> {
+  const out: Record<string, Rec<unknown>[]> = {};
+  for (const t of types) out[t] = [];
+  for (const id of store.children("w")) {
+    const b = store.blocks.get(id);
+    if (!b || !Object.hasOwn(out, b.type)) continue;
+    const d = dataOf<unknown>(b, b.type);
+    if (d) out[b.type]!.push(recOf(b, d));
+  }
+  for (const t of types) out[t]!.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
+  return out;
+}
+
 export function getRecord<T>(store: WorkspaceStore, type: string, id: string): Rec<T> | undefined {
   const b = store.blocks.get(id);
   const d = dataOf<T>(b, type);
