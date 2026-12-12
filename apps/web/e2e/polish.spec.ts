@@ -1088,3 +1088,16 @@ test("Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e h
   await page.evaluate(() => { location.hash = "#tasks"; });
   await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" })).toContainText("Completed");
 });
+
+test("Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.keyboard.press("?");
+  await expect(page.getByTestId("shortcut-sheet")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("shortcut-sheet")).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#team"; });
+  await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(page.getByRole("dialog")).toBeVisible();
+});

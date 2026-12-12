@@ -71,6 +71,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   // MARK: Hülle ohne Maus (shell/goKeys.ts) – einfache Tasten, wenn kein Textfeld den Fokus hat. „G H“ = erst G, dann H.
   { id: "go.create", label: "Create", keys: "C", scope: "global", group: GO },
   { id: "go.search", label: "Search", keys: "/", scope: "global", group: GO },
+  { id: "go.shortcuts", label: "Keyboard shortcuts", keys: "?", scope: "global", group: GO },
   { id: "go.home", label: "Home", keys: "G H", scope: "global", group: GO },
   { id: "go.chat", label: "Chat", keys: "G C", scope: "global", group: GO, ai: true },
   { id: "go.library", label: "Library", keys: "G L", scope: "global", group: GO },
