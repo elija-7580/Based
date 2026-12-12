@@ -6,6 +6,7 @@
 // Ablegen; Verschieben durch Ziehen auf einen Ordner oder „Move to…“; ein Klick öffnet die Datei in der Ansicht
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
@@ -36,10 +37,9 @@ interface Toast { id: number; text: string; undo?: () => void }
 
 export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined }) {
   const snap = state.drive;
-  useEffect(() => {
-    if (state.ready && !snap) void client.driveSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "drive", state.ready && !snap);
 
+  if (loadError) return loadError;
   if (route.file) {
     return (
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>

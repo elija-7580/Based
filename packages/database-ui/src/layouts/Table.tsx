@@ -139,6 +139,20 @@ function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
 function HeaderCell({ p, width, view, onResize }: { p: PropertySchema; width: number; view: DatabaseView; onResize: (w: number, done: boolean) => void }) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const start = useRef<{ x: number; w: number } | null>(null);
+  const original = useRef<number | null>(null);
+  const resizeKey = (e: KeyboardEvent<HTMLSpanElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Escape" && original.current !== null) {
+      onResize(original.current, true);
+      original.current = null;
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      original.current ??= width;
+      const delta = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 32 : 8);
+      onResize(Math.max(MIN_COLUMN_WIDTH, width + delta), true);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   const down = (e: RPointerEvent<HTMLSpanElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -152,7 +166,9 @@ function HeaderCell({ p, width, view, onResize }: { p: PropertySchema; width: nu
       <button type="button" className="dbui-th-btn" onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
         <span className="dbui-clip">{p.name}</span>
       </button>
-      <span className="dbui-resize" role="separator" aria-orientation="vertical" aria-label={`Resize ${p.name}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} />
+      <span className="dbui-resize" role="separator" tabIndex={0} aria-valuemin={MIN_COLUMN_WIDTH} aria-valuenow={Math.round(width)}
+        aria-valuetext={`${Math.round(width)} pixels`} onKeyDown={resizeKey} onBlur={() => { original.current = null; }}
+        title="Left / Right to resize, Shift for larger steps, Escape to reset" aria-orientation="vertical" aria-label={`Resize ${p.name}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} />
       {anchor && <LivePropertyMenu id={p.id} view={view} anchor={anchor} onClose={() => setAnchor(null)} />}
     </div>
   );
@@ -226,8 +242,8 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
   }, []);
   const stored = hasStoredWidths(view);
   const baseKey = props.map((p) => columnWidth(view, db, p.id)).join(",");
-  const filledKey = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - 40, stored).join(","), [baseKey, room, stored]);
-  const widthKey = props.map((p, i) => liveWidths[p.id] ?? Number(filledKey.split(",")[i])).join(",");
+  const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - 40, stored), [baseKey, room, stored]);
+  const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");
   const widths = useMemo(() => widthKey.split(",").map(Number), [widthKey]);
   const shown = useRef<Record<string, number>>({});
   shown.current = Object.fromEntries(props.map((p, i) => [p.id, widths[i]!]));

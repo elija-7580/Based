@@ -3,6 +3,7 @@
 // BSD-195/196/160: schlichte Auftragsliste zum Testen des Agenten-Kerns – Eingabe wird sofort eine Karte
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -126,9 +127,7 @@ function Requests({ client, state }: { client: StoreClient; state: ShellState })
   const [error, setError] = useState<string>();
   const snap = state.agents;
 
-  useEffect(() => {
-    if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const send = async () => {
     const t = text.trim();
@@ -146,7 +145,19 @@ function Requests({ client, state }: { client: StoreClient; state: ShellState })
   };
 
   const act = (f: () => Promise<void>) => () => { f().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
-  const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
+  const projects = useMemo(() => new Map(snap?.projects.map((p) => [p.id, p.name])), [snap?.projects]);
+  const projectName = (id: string) => projects.get(id);
+  const runsByTask = useMemo(() => {
+    const groups = new Map<string, Rec<RunData>[]>();
+    for (const run of snap?.runs ?? []) {
+      const id = run.data.taskID;
+      if (!id || run.data.kind === "main") continue;
+      const group = groups.get(id);
+      if (group) group.push(run);
+      else groups.set(id, [run]);
+    }
+    return groups;
+  }, [snap?.runs]);
   const level = snap ? budgetLevel(snap.spentEUR, snap.main.monthlyBudgetEUR) : "ok";
 
   return (
@@ -192,12 +203,12 @@ function Requests({ client, state }: { client: StoreClient; state: ShellState })
             </VStack>
           ) : null}
 
-          {!snap ? <Skeleton height={80} /> : snap.tasks.length === 0 ? (
+          {!snap ? loadError ?? <Skeleton height={80} /> : snap.tasks.length === 0 ? (
             <EmptyState title="No tasks yet" description="Write what's on your mind. Based files it as a task, page, project update, reminder or agent." isCompact />
           ) : (
             <VStack gap={3} as="ul" className="task-list" aria-label="Tasks">
               {snap.tasks.map((t) => (
-                <TaskCard key={t.id} task={t} runs={snap.runs.filter((r) => r.data.taskID === t.id && r.data.kind !== "main")} projectName={projectName}
+                <TaskCard key={t.id} task={t} runs={runsByTask.get(t.id) ?? []} projectName={projectName}
                   onAnswer={(o) => act(() => rt.runner.answer(t.id, o))()} onConfirm={act(() => rt.runner.confirm(t.id))} onDismiss={act(() => rt.runner.dismiss(t.id))}
                   onUndo={act(() => rt.runner.undo(t.id))} onRetry={act(() => rt.runner.retry(t.id))} onOpen={(id) => { location.hash = "page-" + id; }} />
               ))}

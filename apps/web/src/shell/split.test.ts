@@ -4,6 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { History, type Route, type SavedTabs, type TabsStorage } from "./router.js";
 
+// Passing undefined selects browserTabsStorage(), shared between tests on Node 26.
+const noTabs: TabsStorage = { load: () => undefined, save: () => undefined };
+
 function fakeWindow(hash = "") {
   const win = {
     location: { hash },
@@ -20,7 +23,7 @@ const page = (id: string): Route => ({ name: "page", id });
 
 describe("geteilte Ansicht", () => {
   it("openBeside legt einen Tab rechts daneben an; der Fokus bleibt links", () => {
-    const h = new History(fakeWindow("#page-a"), undefined);
+    const h = new History(fakeWindow("#page-a"), noTabs);
     h.openBeside(page("b"));
     expect(h.tabs.map((t) => t.route)).toEqual([page("a"), page("b")]);
     expect(h.route).toEqual(page("a"));
@@ -28,7 +31,7 @@ describe("geteilte Ansicht", () => {
   });
 
   it("ein zweites openBeside ersetzt die andere Hälfte und behält deren Verlauf", () => {
-    const h = new History(fakeWindow("#page-a"), undefined);
+    const h = new History(fakeWindow("#page-a"), noTabs);
     h.openBeside(page("b"));
     h.openBeside(page("c"));
     expect(h.tabs).toHaveLength(2);
@@ -42,7 +45,7 @@ describe("geteilte Ansicht", () => {
   });
 
   it("dieselbe Route gibt es nicht zweimal nebeneinander", () => {
-    const h = new History(fakeWindow("#page-a"), undefined);
+    const h = new History(fakeWindow("#page-a"), noTabs);
     h.openBeside(page("a"));
     expect(h.split).toBeUndefined();
     expect(h.tabs).toHaveLength(1);
@@ -54,7 +57,7 @@ describe("geteilte Ansicht", () => {
   });
 
   it("Navigieren trifft nur die aktive Hälfte; jede hat ihren Verlauf", () => {
-    const h = new History(fakeWindow("#page-a"), undefined);
+    const h = new History(fakeWindow("#page-a"), noTabs);
     h.openBeside(page("b"));
     h.navigate({ name: "tasks" });
     expect(h.split).toMatchObject({ left: { route: { name: "tasks" }, canBack: true }, right: { route: page("b"), canBack: false } });
@@ -67,7 +70,7 @@ describe("geteilte Ansicht", () => {
   });
 
   it("ein dritter Tab blendet die geteilte Ansicht aus, zurück blendet sie wieder ein; Schließen löst sie auf", () => {
-    const h = new History(fakeWindow("#page-a"), undefined);
+    const h = new History(fakeWindow("#page-a"), noTabs);
     h.openBeside(page("b"));
     const third = h.openTab({ name: "trash" });
     expect(h.split).toBeUndefined();

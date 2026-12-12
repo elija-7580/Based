@@ -156,6 +156,17 @@ describe("MailService: neue Mail", () => {
 });
 
 describe("MailService: lesen", () => {
+  it("uses the thread ID to break pagination ties without changing date-only queries", async () => {
+    const { service } = track(await connected({}, async (box) => {
+      for (let i = 0; i < 5; i++) await box.deliver({ from: "ann@example.org", subject: "Tie " + i, text: "hello", date: day(2) });
+    }));
+    const all = (await service.threads()).threads;
+    expect(all).toHaveLength(5);
+    const last = all[1]!;
+    expect((await service.threads({ before: last.date })).threads).toHaveLength(0);
+    expect((await service.threads({ before: last.date, beforeId: last.id })).threads).toEqual(all.slice(2));
+  });
+
   it("Unterhaltungen: Antworten hängen zusammen (auch nur mit In-Reply-To und über Ordner), Suche, Filter, Blättern", async () => {
     const { service, box } = track(await connected({ inboxLimit: 50 }, async (b) => {
       await b.deliver({ from: "ann@example.org", subject: "Trip to Vienna", text: "Shall we book the train?", messageId: "<t1@x>", date: day(1), flags: ["\\Seen"] });

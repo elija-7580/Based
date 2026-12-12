@@ -83,6 +83,20 @@ describe.each([
   }
 
   describe("1 · Voll-Pull", () => {
+    it.each(["records", "deletions", "more"] as const)("rejects an incomplete page without %s before deleting or advancing", async (field) => {
+      const { server, b } = await behindCompaction();
+      const before = b.persistence.metaInt(PULLED_KEY);
+      const original = snapshot(b.store);
+      const half = tamper(server, (path, reply) => {
+        if (path === "/sync/v2/pull") delete (reply.body as Record<string, unknown>)[field];
+      });
+      const c = client(b, server, { fetch: half, pageSize: field === "more" ? 1 : 100 });
+      await c.syncNow();
+      expect(snapshot(b.store)).toEqual(original);
+      expect(b.persistence.metaInt(PULLED_KEY)).toBe(before);
+      expect(c.lastError).toMatch(/pull/);
+    });
+
     it("Gegenbeispiel: lesbarer Voll-Pull löscht, was der Server nicht mehr hat, und bleibt nichts schuldig", async () => {
       const { server, a, b } = await behindCompaction();
       createPage(b.store, "offline"); // B hat in der Zwischenzeit selbst geschrieben
@@ -137,7 +151,7 @@ describe.each([
     it("eine Seite ohne Record-Liste (halbe Antwort) bricht die Runde ab: nichts gelöscht, Cursor unverändert", async () => {
       const { server, b } = await behindCompaction();
       const before = b.persistence.metaInt(PULLED_KEY);
-      for (const records of [{ not: "a list" }, "text", 5]) {
+      for (const records of [null, { not: "a list" }, "text", 5]) {
         const half = tamper(server, (path, reply) => {
           if (path === "/sync/v2/pull") (reply.body as { records: unknown }).records = records;
         });
@@ -172,6 +186,18 @@ describe.each([
     const makeReadable = (d: Device, id: string, text = id) =>
       d.db.run("UPDATE records SET data = ? WHERE kind = 'block' AND id = ?", [new TextEncoder().encode(JSON.stringify(block(id, text, 5).data)), id]);
     const deferred = (d: Device) => JSON.parse(d.persistence.meta(PUSH_DEFERRED_KEY) ?? "[]") as string[];
+
+    it("does not advance past an unreadable change when the deferred queue is full", async () => {
+      const server = newServer();
+      const d = device();
+      d.db.run("BEGIN");
+      for (let i = 0; i <= 10_000; i++) addUnreadable(d, "future" + i);
+      d.db.run("COMMIT");
+      const c = client(d, server, { pageSize: 1000 });
+      await c.syncNow();
+      expect(d.persistence.metaInt(PUSHED_KEY)).toBeLessThan(d.persistence.maxSeq());
+      expect(c.lastError).toMatch(/unreadable/);
+    });
 
     it("unbekanntes Format: bleibt vorgemerkt, hält nichts auf – und geht nach dem Update (und einem Neustart) doch raus", async () => {
       const path = join(mkdtempSync(join(tmpdir(), "based-int-")), "based.sqlite");
@@ -597,6 +623,24 @@ describe.each([
       await client(a, server).syncOnce();
       await client(b, server).syncOnce();
       expect(b.store.blocks.get("p4")).toBeDefined();
+    });
+
+    it("a missing info response cannot bypass a pending restore decision, even after restart", async () => {
+      const d = device();
+      const original = newServer();
+      createPage(d.store, "local");
+      await client(d, original).syncOnce();
+      const restored = newServer();
+      const c = client(d, restored);
+      await expect(c.syncOnce()).rejects.toBeInstanceOf(SyncServerChangeError);
+      createPage(d.store, "not-approved");
+      const unavailable = tamper(restored, (path) => {
+        if (path === "/sync/v2/info") return { status: 503, body: "unavailable" };
+      });
+      const restarted = client(d, restored, { fetch: unavailable });
+      await restarted.syncNow();
+      expect(restored.keys()).not.toContain("block:not-approved");
+      expect(restarted.serverChange?.reason).toBe("behind");
     });
 
     it("Server steht hinter dem Cursor (aus einer Sicherung zurückgespielt): erst nach Zustimmung geht alles Eigene erneut hin", async () => {

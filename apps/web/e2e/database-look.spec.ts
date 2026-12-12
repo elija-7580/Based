@@ -190,6 +190,13 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
   const widths = () => table.locator(".dbui-th").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
   const before = await widths();
   const handle = table.getByRole("separator", { name: "Resize Name" });
+  await handle.focus();
+  await handle.press("Shift+ArrowRight");
+  await expect.poll(widths).toEqual([before[0]! + 32, ...before.slice(1)]);
+  await handle.press("ArrowLeft");
+  await expect(handle).toHaveAttribute("aria-valuenow", String(before[0]! + 24));
+  await handle.press("Escape");
+  await expect.poll(widths).toEqual(before);
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

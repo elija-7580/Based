@@ -17,6 +17,7 @@ import { assetsLabel } from "../../assetBridge.js";
 import { SYNC_LABEL } from "../../components/Sidebar.js";
 import { appIdentity, checkForUpdates, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
+import { connectSync } from "../../shell/serverChange.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { parsePairingLink } from "../../desktop/localServer.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
@@ -86,11 +87,16 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
 /** Sync-Server (Sync v2): URL und Token; leer = nur auf diesem Gerät. */
 function SyncSection({ client, state }: SettingsSectionProps) {
   const status = state.status;
-  const saved = syncConfig.get();
+  const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState(saved?.token ?? "");
-  const [connected, setConnected] = useState(!!saved);
+  const connected = !!saved;
   const [collab, setCollab] = useState(saved?.collab === true);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (saved) { setURL(saved.url); setToken(saved.token); setCollab(!!saved.collab); }
+    else setToken("");
+  }, [saved]);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [error, setError] = useState<string | undefined>();
   // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
@@ -99,8 +105,7 @@ function SyncSection({ client, state }: SettingsSectionProps) {
     const cur = syncConfig.get();
     if (!cur) return;
     const next = { url: cur.url, token: cur.token, ...(on ? { collab: true } : {}) };
-    syncConfig.set(next);
-    void syncConfig.flush().then(() => client.setSync(next));
+    void connectSync(client, next).catch(() => { setCollab(!on); setError("Could not save sync settings."); });
   };
   const connect = () => {
     const r = validateSyncForm({ url, token });
@@ -109,19 +114,19 @@ function SyncSection({ client, state }: SettingsSectionProps) {
     setURL(r.config.url);
     setToken(r.config.token);
     const config = collab ? { ...r.config, collab: true } : r.config;
-    syncConfig.set(config);
-    setConnected(true);
-    // erst gespeichert, dann verbunden: der Status in der Seitenleiste heißt dann auch „übersteht Neuladen“
-    void syncConfig.flush().then(() => client.setSync(config));
+    if (busy) return;
+    setBusy(true);
+    void connectSync(client, config).catch(() => setError("Could not connect or save sync settings.")).finally(() => setBusy(false));
   };
   const [convert, setConvert] = useState(false);
   // ADR 0017 A3: im Browser sagen, ob der Speicher vor dem Aufräumen des Browsers geschützt ist (nicht in der Mac-App).
   const keepState = useSyncExternalStore(browserKeep.subscribe, browserKeep.get);
   const keep = !isTauri() && status.persistent ? keepRow(keepState, connected) : undefined;
   const disconnect = () => {
-    syncConfig.set(undefined);
-    setConnected(false);
-    void syncConfig.flush().then(() => client.setSync(undefined));
+    setBusy(true);
+    void client.setSync(undefined).then(() => syncConfig.save(undefined)).then(() => {
+      setError(undefined); setToken("");
+    }).catch(() => setError("Could not disconnect and save sync settings.")).finally(() => setBusy(false));
   };
   // BSD-235: als Gast kein Server-Formular (Adresse/Token sind der geteilte Link; „Disconnect“ beendete den Gast-Modus)
   if (isGuest()) {
@@ -166,10 +171,10 @@ function SyncSection({ client, state }: SettingsSectionProps) {
             {connected ? (
               <>
                 <BasedButton label="Sync now" onClick={() => void client.syncNow()} />
-                <BasedButton label="Disconnect" variant="ghost" onClick={disconnect} />
+                <BasedButton label="Disconnect" variant="ghost" disabled={busy} onClick={disconnect} />
               </>
             ) : (
-              <BasedButton label="Connect" variant="primary" type="submit" disabled={!url.trim()} />
+              <BasedButton label="Connect" variant="primary" type="submit" disabled={busy || !url.trim()} />
             )}
           </HStack>
           {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge edits to the same paragraph from your devices instead of keeping only the latest. Applies to pages you open next."

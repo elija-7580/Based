@@ -120,13 +120,15 @@ export function registerMailRoutes(router: Router, mail: MailService) {
   router.add("GET", "/mail/v1/threads", async ({ url }) => {
     const limit = int(url, "limit", 1, 100), before = int(url, "before", 0, Number.MAX_SAFE_INTEGER);
     if (limit === null) return bad("limit must be a number from 1 to 100");
+    const beforeId = url.searchParams.get("beforeId") ?? undefined;
+    if (beforeId !== undefined && (!beforeId || beforeId.length > 512 || before === undefined)) return bad("beforeId requires a timestamp and a valid thread ID");
     if (before === null) return bad("before must be a time in milliseconds");
     const q = url.searchParams.get("q") ?? "";
     if (q.length > 500) return bad("q is too long");
     try {
       return json(await mail.threads({
         accountId: url.searchParams.get("account") || undefined, folder: url.searchParams.get("folder") || undefined, q: q || undefined,
-        unread: flag(url, "unread"), flagged: flag(url, "flagged"), before, limit,
+        unread: flag(url, "unread"), flagged: flag(url, "flagged"), before, beforeId, limit,
       }));
     } catch (e) { return failed(e); }
   });

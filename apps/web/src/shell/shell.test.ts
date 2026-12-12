@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { History, routeFromHash, routeToHash, type Route, type SavedTabs, type TabsStorage } from "./router.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, rowIndexOf } from "./sidebarModel.js";
 
+// Passing undefined selects browserTabsStorage(), shared between tests on Node 26.
+const noTabs: TabsStorage = { load: () => undefined, save: () => undefined };
+
 function outline() {
   const s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "n" });
   const t = createTeamspace(s, "Team");
@@ -126,7 +129,7 @@ describe("Routen und Verlauf", () => {
 
   it("Einstellungen sind ein Halt im Verlauf: Zurück führt zur Seite davor, nicht durch die Einstellungs-Seiten", () => {
     const { win, entries } = fakeWindow();
-    const h = new History(win, undefined);
+    const h = new History(win, noTabs);
     const page: Route = { name: "page", id: "x" };
     h.navigate(page);
     h.navigate({ name: "settings" });
@@ -147,7 +150,7 @@ describe("Routen und Verlauf", () => {
   });
 
   it("Einstellungen verlassen ohne Seite davor: Startseite; alte gespeicherte Verläufe werden zusammengezogen", () => {
-    const direct = new History(fakeWindow("#prefs-sync").win, undefined);
+    const direct = new History(fakeWindow("#prefs-sync").win, noTabs);
     direct.leaveSettings();
     expect(direct.route).toEqual({ name: "home" });
 
@@ -228,7 +231,7 @@ describe("Routen und Verlauf", () => {
 
   it("Browser-Zurück geht im aktiven Tab zurück", () => {
     const { win, popTo } = fakeWindow();
-    const h = new History(win, undefined);
+    const h = new History(win, noTabs);
     h.navigate({ name: "page", id: "a" });
     h.navigate({ name: "page", id: "b" });
     popTo(1);
@@ -241,7 +244,7 @@ describe("Routen und Verlauf", () => {
 describe("Startseite", () => {
   it("neuer Tab, App-Start und Schließen des letzten Tabs führen zur gewählten Startseite", () => {
     const start: Route = { name: "page", id: "start" };
-    const h = new History(fakeWindow().win, undefined, () => start);
+    const h = new History(fakeWindow().win, noTabs, () => start);
     expect(h.route).toEqual(start);
     h.navigate({ name: "graph" });
     h.openTab();
@@ -253,7 +256,7 @@ describe("Startseite", () => {
   });
 
   it("ein Link (Hash) beim Start gewinnt über die Startseite", () => {
-    const h = new History(fakeWindow("#graph").win, undefined, () => ({ name: "page", id: "start" }));
+    const h = new History(fakeWindow("#graph").win, noTabs, () => ({ name: "page", id: "start" }));
     expect(h.route).toEqual({ name: "graph" });
   });
 });

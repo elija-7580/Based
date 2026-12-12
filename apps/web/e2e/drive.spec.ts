@@ -562,3 +562,20 @@ test("Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort", as
   await expect(page.getByTestId("drive-pdf")).toHaveAttribute("data-state", "ready");
   await expect(page.getByTestId("drive-pdf-page")).toContainText("2");
 });
+
+test("Drive retries an initial read failure with the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.evaluate(() => {
+    const { client } = (globalThis as unknown as { __based: { client: { driveSnapshot(): Promise<unknown> } } }).__based;
+    const read = client.driveSnapshot.bind(client);
+    client.driveSnapshot = async () => {
+      client.driveSnapshot = read;
+      throw new Error("offline");
+    };
+    location.hash = "drive";
+  });
+  const alert = page.getByRole("alert").filter({ hasText: "Could not load Drive" });
+  await alert.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.getByTestId("drive-empty")).toBeVisible();
+});

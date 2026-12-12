@@ -64,6 +64,7 @@ let syncCache: SyncConfig | undefined;
 /** BSD-235: im Gast-Tab nie den Klartext-Eintrag des Besitzers aus localStorage übernehmen (und dort löschen). */
 let noMigrate = false;
 let syncWrite: Promise<void> = Promise.resolve();
+const syncListeners = new Set<() => void>();
 
 /**
  * Sync-Server und Token. Gespeichert verschlüsselt in IndexedDB (asynchron); `get`/`set` arbeiten auf einer Kopie im
@@ -71,6 +72,16 @@ let syncWrite: Promise<void> = Promise.resolve();
  */
 export const syncConfig = {
   get: (): SyncConfig | undefined => syncCache,
+  subscribe: (fn: () => void) => { syncListeners.add(fn); return () => { syncListeners.delete(fn); }; },
+  save: (value: SyncConfig | undefined): Promise<void> => {
+    const write = syncWrite.then(async () => {
+      await secretStore().setSync(value);
+      syncCache = value;
+      for (const fn of syncListeners) fn();
+    });
+    syncWrite = write.catch(() => undefined);
+    return write;
+  },
   set: (c: SyncConfig | undefined) => {
     const value: SyncConfig | undefined = c?.url ? { url: c.url, token: c.token, ...(c.collab ? { collab: true } : {}) } : undefined;
     syncCache = value;

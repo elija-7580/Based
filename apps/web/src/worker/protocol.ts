@@ -45,6 +45,7 @@ export interface StatusInfo {
   sync?: SyncState;
   /** BSD-30: Der Workspace führt Properties als eigene Records (umgestellte Datei, Protokoll 3). */
   propertyRecords?: boolean;
+  changePreview?: { records: number; uploads: number };
   /**
    * Der eingestellte Server ist nicht der, mit dem dieses Gerät zuletzt synchronisiert hat (`address`), oder er kennt
    * weniger als dieses Gerät (`behind`, z. B. aus einer Sicherung zurückgespielt). Der Sync steht, bis der Nutzer
@@ -243,7 +244,7 @@ export type Request =
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
   | { type: "applyLocal"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean }
-  | { type: "setSync"; sync?: SyncConfig }
+  | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
   | { type: "confirmServerChange"; to: string }

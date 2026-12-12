@@ -62,7 +62,9 @@ describe("McpRuntime", () => {
     expect(rt.getState().status[c.id]!.status).toBe("failed");
     expect(rt.getState().status[c.id]!.error).not.toContain("bad");
     expect(rt.tools()).toBeUndefined();
+    await expect(rt.verify(c.id)).rejects.toThrow();
     await rt.update(c.id, {}, "good");
+    await expect(rt.verify(c.id)).resolves.toBeUndefined();
     await rt.ready();
     expect(rt.getState().status[c.id]!.status).toBe("ready");
     expect(rt.tools()?.specs).toHaveLength(2);

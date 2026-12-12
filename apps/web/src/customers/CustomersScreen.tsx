@@ -5,6 +5,7 @@
 // gewöhnliche Datenbanken (worker/customers.ts); hier stehen die Listen mit Suche, Filter und Sortierung, je
 // Pipeline das Board der Datenbank-Ansicht und „Sales“: Prognose je Pipeline, Deals, die einen Schritt brauchen, und
 // Personen, bei denen es Zeit für einen Kontakt ist – alles gerechnet, nichts davon gespeichert.
+import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
 import { BasedButton, BasedEmpty, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -74,6 +75,7 @@ const dealNeeds = (d: DealItem, now: number): string =>
 /** „Sales“: Zahlen je Pipeline, dann was als Nächstes dran ist. */
 function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, onNotice }: { client: StoreClient; state: ShellState; now: number; onNavigate: (r: Route) => void; onNewPipeline: () => void; onCount: (n: number | undefined) => void; onNotice: (text: string) => void }) {
   const [data, setData] = useState<SalesOverview>();
+  const [failed, setFailed] = useState(false);
   const [suggested, setSuggested] = useState<ContactSuggestion[]>([]);
   const [tick, setTick] = useState(0);
   const seen = useEncounters();
@@ -85,17 +87,21 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, onN
     return () => { live = false; };
   }, [client, state.ready, state.titles, seen, tick]);
   const addSuggested = async (c: ContactSuggestion) => {
-    await client.customers({ op: "createContact", email: c.email, name: c.name });
-    setTick((n) => n + 1);
-    onNotice(`${c.name} added to People`);
+    try {
+      await client.customers({ op: "createContact", email: c.email, name: c.name });
+      setTick((n) => n + 1);
+      onNotice(`${c.name} added to People`);
+    } catch (e) { onNotice(message(e)); }
   };
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    client.customers<SalesOverview>({ op: "sales" }).then((d) => { if (live) { setData(d); onCount(d.attentionTotal + d.reconnects.length); } }, () => { if (live) setData({ pipelines: [], attention: [], attentionTotal: 0, reconnects: [] }); });
+    setFailed(false);
+    client.customers<SalesOverview>({ op: "sales" }).then((d) => { if (live) { setData(d); onCount(d.attentionTotal + d.reconnects.length); } }, () => { if (live) { setFailed(true); onCount(undefined); } });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, onCount]);
+  }, [client, state.ready, state.titles, onCount, tick]);
   useEffect(() => () => onCount(undefined), [onCount]);
+  if (failed) return <LoadFailure label="sales activity" retry={() => setTick((n) => n + 1)} />;
   if (!data) return <p className="t-desc" aria-busy="true">Loading…</p>;
   if (!data.pipelines.length && !data.reconnects.length && !suggested.length) return (
     <div className="cust-empty" data-testid="customers-empty">
@@ -209,7 +215,7 @@ function SortHead({ label, column, sort, onSort }: { label: string; column: Sort
 }
 
 export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
-  const { data, reload } = useOverview(client, state);
+  const { data, failed, reload } = useOverview(client, state);
   const at = parseView(view);
   const [query, setQuery] = useState("");
   const [archived, setArchived] = useState(false);
@@ -376,7 +382,8 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
           )}
         </div>
 
-        {!data ? <p className="t-desc" aria-busy="true">Loading…</p> : at.list === "pipelines" ? (
+        {failed && <LoadFailure label="Customers" retry={reload} />}
+        {!data && failed ? null : !data ? <p className="t-desc" aria-busy="true">Loading…</p> : at.list === "pipelines" ? (
           pipeline ? (
             <section className="cust-pipeline" aria-label={pipeline.name} data-testid="customers-pipeline">
               <PipelineBoard key={pipeline.id} client={client} pipeline={pipeline} onOpenPage={onOpenPage} />

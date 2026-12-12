@@ -134,10 +134,15 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   useEffect(() => { if (google) void googleClient.get().then((c) => setHasClient(Boolean(c))); }, [google]);
   const needClient = google && hasClient === false;
   const problem = needClient ? googleClientProblem(clientID) : undefined;
+  const [signedIn, setSignedIn] = useState<Connection>();
   const provider = google ? "Google" : entry.name;
   const go = () => {
     setBusy(true); setError(undefined);
     (async () => {
+      if (signedIn) {
+        await rt.verify(signedIn.id);
+        return signedIn.name;
+      }
       if (needClient) await googleClient.set({ client_id: clientID, client_secret: clientSecret });
       const c = await rt.add(connectionFromCatalog(entry));
       try {
@@ -146,17 +151,18 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         await rt.remove(c.id).catch(() => undefined);
         throw e;
       }
-      await rt.test(c.id);
+      setSignedIn(c);
+      await rt.verify(c.id);
       return c.name;
     })().then((name) => onDone(`Connected ${name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
-    <ConnectionForm submit={busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && hasClient === undefined) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
+    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && hasClient === undefined) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
       <p className="t-desc">
         {entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there; changes ask you first unless you let Based work freely." : "Based's AI can read there."}
         {" "}A {provider} window opens to sign in. The sign-in stays encrypted on this device.
       </p>
-      {needClient ? (
+      {needClient && !signedIn ? (
         <>
           <p className="t-desc" data-testid="google-client-hint">
             Google needs your own sign-in client once. In Google Cloud, create an OAuth client for an AI agent (personal mode is enough), then paste its ID and secret here. Based uses it for all Google connections.{" "}
@@ -201,8 +207,8 @@ const toolSource = (client: StoreClient): ConnectionSource => {
         ...(c.data.enabled
           ? [
             rt.getState().status[c.id]?.signIn
-              ? { id: "reconnect", label: "Sign in again", run: async () => { await signIn(c); await rt.test(c.id); } }
-              : { id: "reconnect", label: state.state === "reconnect" ? "Reconnect" : "Test connection", run: async () => { await rt.test(c.id); } },
+              ? { id: "reconnect", label: "Sign in again", run: async () => { await signIn(c); await rt.verify(c.id); } }
+              : { id: "reconnect", label: state.state === "reconnect" ? "Reconnect" : "Test connection", run: async () => { await rt.verify(c.id); } },
             { id: "pause", label: "Pause", run: () => rt.update(c.id, { enabled: false }) },
           ]
           : [{ id: "resume", label: "Resume", run: () => rt.update(c.id, { enabled: true }) }]),
