@@ -11,6 +11,7 @@ import { Icon, OptionPill, type Anchor } from "../ui.js";
 import { cardKeys } from "../cardKeys.js";
 import { CardBody, cardProperties, EmptyState, groupProperty, RowMenu, useAddRow } from "./shared.js";
 import { scoped } from "../logic/filters.js";
+import { useScrollEdges } from "../scrollEdges.js";
 import { BasedIconButton } from "@based/ui/astryx";
 
 const CARD_ESTIMATE = 72;
@@ -211,20 +212,7 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
   // 11. 12. 2026: Reichen die Spalten über den Rand, blendet die Kante aus – man sieht, dass es seitlich weitergeht.
   const boardRef = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState({ left: false, right: false });
-  useEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    const read = () => {
-      const left = el.scrollLeft > 1, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-      setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
-    };
-    read();
-    el.addEventListener("scroll", read, { passive: true });
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => { el.removeEventListener("scroll", read); ro.disconnect(); };
-  }, []);
+  const more = useScrollEdges(boardRef);
   return (
     <div className={"dbui-board" + (lanes ? " lanes" : "")} data-testid="board" onKeyDown={cardKeys} ref={boardRef} data-more-left={more.left ? "" : undefined} data-more-right={more.right ? "" : undefined}>
       {/* Die Spalte „No …“ steht nur da, wenn etwas drin liegt – leer nimmt sie dem Board den ersten Platz weg. */}

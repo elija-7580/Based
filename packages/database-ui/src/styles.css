@@ -75,6 +75,18 @@
 /* 22. 11. 2026 (wie basednotes.app): die aktive Ansicht ist die eine Pille in Tinte, „New“ daneben ist neutral. */
 .dbui-tab[aria-selected="true"] { background: var(--button); color: var(--button-ink); }
 .dbui-tabs.single { padding: var(--space-1) 0; }
+/* 12. 12.: ganzseitig bleiben die Ansichten einzeilig; reicht die Breite nicht (900 px mit Seitenleiste), scrollen nur
+   die Reiter seitlich, „+“ bleibt daneben stehen statt allein in eine zweite Zeile zu rutschen. Die Kante blendet aus. */
+.dbui-root:not(.inline) .dbui-tabs { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+.dbui-root:not(.inline) .dbui-tabs > [role="tablist"] {
+  display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none;
+  padding: var(--space-half); margin: calc(-1 * var(--space-half));
+}
+.dbui-root:not(.inline) .dbui-tabs > [role="tablist"]::-webkit-scrollbar { display: none; }
+.dbui-root:not(.inline) .dbui-tabs > .dbui-icon-btn { flex: none; }
+.dbui-tabs > [data-more-right] { mask-image: linear-gradient(to right, black calc(100% - var(--space-6)), transparent); }
+.dbui-tabs > [data-more-left] { mask-image: linear-gradient(to left, black calc(100% - var(--space-6)), transparent); }
+.dbui-tabs > [data-more-left][data-more-right] { mask-image: linear-gradient(to right, transparent, black var(--space-6), black calc(100% - var(--space-6)), transparent); }
 .dbui-tabs.single .dbui-icon-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .dbui-root:hover .dbui-tabs.single .dbui-icon-btn, .dbui-tabs.single .dbui-icon-btn:focus-visible { opacity: 1; }
 .dbui-actions { margin-left: auto; display: flex; gap: var(--space-1); padding: var(--space-1) 0; flex-wrap: wrap; align-items: center; }
