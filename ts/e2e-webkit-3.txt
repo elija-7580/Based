@@ -1,17 +1,61 @@
-failure 492a07671022147226f90b31f0bec9fbd3f0dd6d
-(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
-Err:6 https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease
-  403  Forbidden [IP: 13.107.246.40 443]
-Hit:3 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-updates InRelease
-Hit:4 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-backports InRelease
-Hit:5 http://us-east-1.ec2.archive.ubuntu.com/ubuntu noble-security InRelease
-Reading package lists...
-E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  403  Forbidden [IP: 13.107.246.40 443]
-E: The repository 'https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease' is no longer signed.
-Failed to install browser dependencies
-Error: Installation process exited with code: 100
+failure 8c23985b61bb6da87f2e16a417a3f10c081b46c9
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' }) with timeout 5000ms
+      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
+
+
+      389 |     await page.keyboard.type(title);
+      390 |     await page.keyboard.press("Enter");
+    > 391 |     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
+          |                                                                       ^
+      392 |     await page.keyboard.press("Escape");
+      393 |   }
+      394 |   await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:391:71
+
+    Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit-retry1/error-context.md
+
+  2) [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ─────────────────
+
+    Error: expect(page).not.toHaveURL(expected) failed
+
+    Expected pattern: not /39bb4810-50dd-4d71-b259-05b8a53a6d57/
+    Received string: "http://localhost:4173/#agent-39bb4810-50dd-4d71-b259-05b8a53a6d57"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "not toHaveURL" with timeout 5000ms
+        13 × locator resolved to <html lang="en" data-theme="light" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
+           - unexpected value "http://localhost:4173/#agent-39bb4810-50dd-4d71-b259-05b8a53a6d57"
+
+
+      54 |     await box.getByRole("textbox", { name: "Next step" }).press("ControlOrMeta+Enter");
+      55 |     // der neue Lauf öffnet sich; ohne Modell scheitert er, sein Auftrag trägt den Zusammenhang
+    > 56 |     await expect(page).not.toHaveURL(new RegExp(done));
+         |                            ^
+      57 |     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now write a short summary for the team");
+      58 |     const newID = page.url().split("#agent-")[1]!;
+      59 |     const data = await page.evaluate(async (id) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:56:28
+
+    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-light--webkit/error-context.md
+
+  1 failed
+    [webkit] › e2e/tasks-area.spec.ts:382:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
+  1 flaky
+    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ──────────────────
+  36 skipped
+  198 passed (14.3m)
 undefined
 /home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright install-deps webkit
-::warning title=Playwright-Setup::Systempakete (apt): Exit 1 (Versuch 2/2)
-::error title=Playwright-Setup (BSD-548)::Systempakete (apt) für [webkit] nach 2 Versuchen gescheitert (Exit 1). Kein Testergebnis – Runner-Image/apt/Netz prüfen, nicht die Tests.
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf
