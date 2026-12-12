@@ -24,7 +24,7 @@ import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
 import type { ChatLoaded, ToolCatalog } from "./chat.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
 export interface ShellState {
   ready: boolean;
@@ -344,6 +344,11 @@ export class StoreClient {
 
   backlinks(pageID: string): Promise<PageInfo[]> {
     return this.request({ type: "backlinks", pageID });
+  }
+
+  /** Etappe 4: alles, was mit einem Ding verbunden ist (Relationen, Erwähnungen, Läufe …). */
+  connected(id: string): Promise<ConnectedItem[]> {
+    return this.request({ type: "connected", objectID: id });
   }
 
   /** Ein Synced-Block-Original in die offene Replik von `pageID` holen (für „Paste synced block“). */

@@ -30,7 +30,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    const person = await based<{ id: string }>(page, "customers", { op: "createContact", name: "Lena Haddad", email: "lena@example.com" });
+    const acme = await based<{ id: string }>(page, "customers", { op: "createCompany", name: "Acme" });
+    const person = await based<{ id: string }>(page, "customers", { op: "createContact", name: "Lena Haddad", email: "lena@example.com", companyID: acme.id });
     const pageID = await based<string>(page, "command", { op: "createPage", title: "Meeting prep" });
     await page.goto(`/#page-${pageID}`);
     await expect(editor(page)).toBeVisible();
@@ -65,10 +66,12 @@ for (const theme of ["light", "dark"] as const) {
     await chip.click();
     await expect(page.getByTestId("customer-name")).toHaveText("Lena Haddad");
 
-    // …und dort steht, wo sie erwähnt ist (derselbe Index wie Backlinks von Seiten); ein Klick führt zurück
-    const mentioned = page.getByTestId("mentioned-in");
-    await expect(mentioned).toContainText("Mentioned in");
-    await shots(page, "mentioned-in", theme, browserName);
+    // …und dort steht unter „Connected“, wo sie erwähnt ist und womit sie verbunden ist; ein Klick führt zurück
+    const mentioned = page.getByTestId("connected");
+    await expect(mentioned).toContainText("Mentions this");
+    // dieselbe Liste zeigt die Relationen der Zeile (Etappe 4: eine Quelle für alles Verbundene)
+    await expect(mentioned.getByRole("group", { name: "Companies" })).toContainText("Acme");
+    await shots(page, "connected", theme, browserName);
     await mentioned.getByRole("button", { name: "Meeting prep" }).click();
     await expect(fields(page).first()).toContainText("Lena Haddad");
   });
