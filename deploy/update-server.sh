@@ -17,7 +17,7 @@ set -euo pipefail
 
 DIR=/opt/based-server
 MIN_FREE_GB=${BASED_UPDATE_MIN_FREE_GB:-4}   # das Image hat rund 6 GB, der Build braucht Platz
-RUN_FREE_GB=${BASED_UPDATE_RUN_FREE_GB:-2}   # so viel muss nach dem Build frei bleiben, damit der Server laufen kann
+RUN_FREE_MB=${BASED_UPDATE_RUN_FREE_MB:-1024}   # so viel muss nach dem Build frei bleiben, damit der Server laufen kann
 KEEP_BACKUPS=${BASED_UPDATE_KEEP_BACKUPS:-3}
 BACKUP_ROOT=${BASED_UPDATE_BACKUP_ROOT:-/root}
 HEALTH_TRIES=60          # × 3 s
@@ -51,7 +51,8 @@ container_state() {
 }
 image_repo() { local cid; cid=$(container_id); [ -n "$cid" ] && docker inspect -f '{{.Config.Image}}' "$cid" | sed 's/:.*$//'; }
 health_url() { local p; p=$(dc port based 8787 2>/dev/null | head -n1); echo "http://${p:-127.0.0.1:8787}"; }
-free_gb() { df -Pk "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /)" | awk 'NR==2 {print int($4/1048576)}'; }
+free_mb() { df -Pk "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /)" | awk 'NR==2 {print int($4/1024)}'; }
+free_gb() { echo $(( $(free_mb) / 1024 )); }
 data_dir() { docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$(container_id)"; }
 has_claude_token() { grep -q '^CLAUDE_CODE_OAUTH_TOKEN=.' "$DIR/.env" 2>/dev/null; }
 
@@ -129,14 +130,20 @@ check_env() {
 # Zurück auf altes Image und alte Quelle (nach fehlgeschlagener Prüfung oder per „rollback“).
 restore_previous() {
   local repo=$1 old=$2
-  docker image inspect "$repo:prev" >/dev/null 2>&1 || die "kein vorheriges Image $repo:prev – von Hand prüfen"
   [ -d "$DIR/src.old-$old" ] || die "alte Quelle $DIR/src.old-$old fehlt – von Hand prüfen"
   docker tag "$repo:latest" "$repo:undo"
-  docker tag "$repo:prev" "$repo:latest"
   rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
+  if docker image inspect "$repo:prev" >/dev/null 2>&1; then
+    docker tag "$repo:prev" "$repo:latest"
+  else
+    # Auf knapper Platte wird das vorherige Image nicht aufgehoben: dann den alten Stand neu bauen.
+    log "kein vorheriges Image – baue den alten Stand $old neu"
+    dc build based > "$DIR/logs/build-rollback-$(date +%F-%H%M%S).log" 2>&1 || die "alter Stand lässt sich nicht bauen – von Hand prüfen"
+    docker builder prune -af >/dev/null 2>&1 || true
+  fi
   dc up -d --no-build based backup
   # Das verworfene Image belegt Platz, den der alte Server zum Starten braucht.
-  if [ "$(free_gb)" -lt "$RUN_FREE_GB" ]; then
+  if [ "$(free_mb)" -lt "$RUN_FREE_MB" ]; then
     dc rm -sf based >/dev/null 2>&1 || true
     docker rmi "$repo:undo" >/dev/null 2>&1 || true
     dc up -d --no-build based
@@ -185,10 +192,11 @@ build_and_start() {
   # Der Build-Cache bleibt nach dem Bauen liegen; auf einer knappen Platte startet sonst nichts mehr (12.12.: der neue
   # und danach auch der alte Server fanden 0 Byte frei und meldeten „disk I/O error“). Vor dem Start also Platz schaffen.
   if [ "$(free_gb)" -lt "$MIN_FREE_GB" ]; then docker builder prune -af >/dev/null && log "Build-Cache geleert"; fi
-  if [ "$(free_gb)" -lt "$RUN_FREE_GB" ]; then
+  local left; left=$(free_mb)
+  if [ "$left" -lt "$RUN_FREE_MB" ]; then
     rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
     docker tag "$repo:latest" "$repo:undo" && docker tag "$repo:prev" "$repo:latest" && docker rmi "$repo:undo" >/dev/null 2>&1 || true
-    die "nach dem Build nur $(free_gb) GB frei – neues Image verworfen, der alte Server läuft unverändert weiter"
+    die "nach dem Build nur $left MB frei – neues Image verworfen, der alte Server läuft unverändert weiter"
   fi
   dc up -d based backup
   if ! verify_running; then
@@ -229,6 +237,10 @@ cmd_update() {
   rm -rf "$DIR/src.failed"
   if [ -n "$prev_id" ] && [ "$prev_id" != "$(docker image inspect -f '{{.Id}}' "$repo:prev")" ]; then
     docker rmi "$prev_id" >/dev/null 2>&1 || true
+  fi
+  # Knappe Platte: nur das laufende Image behalten. Der Rückweg baut dann die alte Quelle (src.old-*) neu.
+  if [ "$(free_gb)" -lt "$MIN_FREE_GB" ]; then
+    docker rmi "$repo:prev" >/dev/null 2>&1 && log "vorheriges Image entfernt (Platz); Rückweg baut den alten Stand neu"
   fi
   # Der Build-Cache macht das nächste Update schnell (die Agenten-CLIs bleiben gebaut); nur bei Platzmangel leeren.
   if [ "$(free_gb)" -lt "$MIN_FREE_GB" ]; then docker builder prune -af >/dev/null && log "Build-Cache geleert"; fi
