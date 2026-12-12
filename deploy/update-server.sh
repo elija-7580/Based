@@ -16,7 +16,8 @@
 set -euo pipefail
 
 DIR=/opt/based-server
-MIN_FREE_GB=${BASED_UPDATE_MIN_FREE_GB:-5}   # das Image hat rund 6 GB, der Build braucht Platz
+MIN_FREE_GB=${BASED_UPDATE_MIN_FREE_GB:-4}   # das Image hat rund 6 GB, der Build braucht Platz
+RUN_FREE_GB=${BASED_UPDATE_RUN_FREE_GB:-2}   # so viel muss nach dem Build frei bleiben, damit der Server laufen kann
 KEEP_BACKUPS=${BASED_UPDATE_KEEP_BACKUPS:-3}
 BACKUP_ROOT=${BASED_UPDATE_BACKUP_ROOT:-/root}
 HEALTH_TRIES=60          # × 3 s
@@ -134,6 +135,12 @@ restore_previous() {
   docker tag "$repo:prev" "$repo:latest"
   rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
   dc up -d --no-build based backup
+  # Das verworfene Image belegt Platz, den der alte Server zum Starten braucht.
+  if [ "$(free_gb)" -lt "$RUN_FREE_GB" ]; then
+    dc rm -sf based >/dev/null 2>&1 || true
+    docker rmi "$repo:undo" >/dev/null 2>&1 || true
+    dc up -d --no-build based
+  fi
   wait_healthy || die "auch der alte Stand startet nicht – Sicherung: ${BK:-siehe $LOG}"
   log "zurück auf $old, Server läuft"
 }
@@ -174,6 +181,14 @@ build_and_start() {
     docker builder prune -af >/dev/null 2>&1 || true
     docker image prune -f --filter label=com.docker.compose.project="$(basename "$repo" -based)" >/dev/null 2>&1 || true
     die "Build fehlgeschlagen ($(free_gb) GB frei) – der alte Server läuft unverändert weiter"
+  fi
+  # Der Build-Cache bleibt nach dem Bauen liegen; auf einer knappen Platte startet sonst nichts mehr (12.12.: der neue
+  # und danach auch der alte Server fanden 0 Byte frei und meldeten „disk I/O error“). Vor dem Start also Platz schaffen.
+  if [ "$(free_gb)" -lt "$MIN_FREE_GB" ]; then docker builder prune -af >/dev/null && log "Build-Cache geleert"; fi
+  if [ "$(free_gb)" -lt "$RUN_FREE_GB" ]; then
+    rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
+    docker tag "$repo:latest" "$repo:undo" && docker tag "$repo:prev" "$repo:latest" && docker rmi "$repo:undo" >/dev/null 2>&1 || true
+    die "nach dem Build nur $(free_gb) GB frei – neues Image verworfen, der alte Server läuft unverändert weiter"
   fi
   dc up -d based backup
   if ! verify_running; then
@@ -232,7 +247,7 @@ cmd_rollback() {
   restore_previous "$repo" "$old"
   # Vorwärts geht es danach wieder mit „rollback“: der verlassene Stand wird zum neuen „vorherigen“.
   mv "$DIR/src.failed" "$DIR/src.old-$cur"
-  docker tag "$repo:undo" "$repo:prev"
+  docker tag "$repo:undo" "$repo:prev" 2>/dev/null || log "kein vorwärts-Image mehr (Platz), vorwärts nur mit neuem Update"
   if [ -d "$DIR/web.old" ]; then mv "$DIR/web" "$DIR/web.tmp" && mv "$DIR/web.old" "$DIR/web" && mv "$DIR/web.tmp" "$DIR/web.old"; fi
   write_state "$cur"
   log "Daten bleiben, wie sie sind. Letzte Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-* 2>/dev/null | head -n1)"
