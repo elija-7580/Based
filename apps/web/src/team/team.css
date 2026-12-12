@@ -202,3 +202,9 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .runs-col-new { color: var(--ink); }
 /* Mehrfachauswahl (Vorbild Orca): gewählte Karten `selected`, die Leiste darunter wirkt auf alle. */
 .runs-card[data-picked] { background: var(--selected); box-shadow: none; }
+/* Polish 12.12.: In 900 × 600 blieb dem Namen des Agenten neben Wochenbalken, „1 open“ und drei Knöpfen nichts
+   („Main a…“). Schmal treten Balken und Zahl zurück; der Name und was er gerade tut, bleiben lesbar. */
+[data-testid="team-agents"], [data-testid="team-squads"] { container: team-rows / inline-size; }
+@container team-rows (max-width: 36rem) {
+  .team-spark, .team-open { display: none; }
+}
