@@ -11,7 +11,8 @@ import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
-import { createMcpServer, mcpToolList } from "./mcp.js";
+import { EffectLedger } from "./effect-ledger.js";
+import { createMcpServer, mcpRuleRefusal, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
@@ -167,6 +168,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
   const devices = new OwnerDevices(db);
+  const ledger = new EffectLedger(db, opts.nowMillis);
   const ownerToken = (t: string) => tokenEquals(t, opts.token) || devices.check(t) !== undefined;
   const router = new Router({ token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
@@ -200,7 +202,10 @@ export function createApp(opts: AppOptions): App {
     try { pages.tools({ assets }).runApprovedRequests(); } catch (e) { log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }); }
     if (mcpExtra && !hostRequests) {
       hostRequests = true;
-      void runApprovedHostRequests(sync.store, mcpExtra)
+      void runApprovedHostRequests(sync.store, mcpExtra, {
+        claim: (id, name, args) => !mcpRuleRefusal(sync.store, name, args) && ledger.claim(id, name, args),
+        finish: (id, result) => ledger.finish(id, result),
+      })
         .catch((e: unknown) => log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }))
         .finally(() => { hostRequests = false; });
     }
@@ -445,14 +450,21 @@ export function createApp(opts: AppOptions): App {
   router.add(
     "POST",
     "/mcp",
-    async ({ req, res, body, url }) => {
+    async ({ req, res, body, url, caller }) => {
       let parsed: unknown;
       try {
         parsed = JSON.parse(body.toString("utf8"));
       } catch {
         return json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, 400);
       }
-      const server = createMcpServer(pages, { assets, toolList: mcpToolList(url.searchParams.get("tools")), extra: await mcpTools() });
+      const device = caller?.kind === "shared" ? undefined : caller?.device;
+      const app = device && devices.list().find((d) => d.id === device);
+      if (device && !app) return error("Access revoked", 401);
+      const server = createMcpServer(pages, {
+        assets, toolList: mcpToolList(url.searchParams.get("tools")), extra: await mcpTools(),
+        appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
+        registerEffect: (id, name, input) => ledger.record(id, device, name, input),
+      });
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // ohne sessionIdGenerator: zustandslos;
       res.on("close", () => {
         void transport.close();
