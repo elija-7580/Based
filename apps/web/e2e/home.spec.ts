@@ -298,7 +298,7 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
   await page.keyboard.press("Home");
   await expect(selected).toHaveText(/sync engines/);
   await expect(page.getByTestId("home-approval")).toBeVisible();
-  await page.getByTestId("home-approval").getByRole("button", { name: "Allow", exact: true }).focus();
+  await page.getByTestId("home-approval").getByRole("button", { name: /^Allow( A)?$/ }).focus();
   await page.keyboard.press("a");
   await expect(page.getByTestId("home-approval")).toBeVisible();
   await page.getByTestId("home-list").focus();
