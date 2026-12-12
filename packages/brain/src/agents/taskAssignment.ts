@@ -94,18 +94,33 @@ export function runAssignee(source: TaskAssignmentSource, assignee: string): str
   }
 }
 
+/**
+ * Gelesene Listen für mehrere Zuweisungen hintereinander (12.12.2026, Messung: je Zuweisung lasen `agents()`,
+ * `squads()` und `runs()` die ganze Workspace-Wurzel). Ohne Angabe liest jeder Aufruf selbst, wie bisher.
+ * Nur innerhalb eines Durchgangs verwenden: neue Läufe dieses Durchgangs stehen nicht darin.
+ */
+export class AssignLookup {
+  private _runs?: Rec<RunData>[];
+  private _agents?: Set<string>;
+  private _squads?: Set<string>;
+  constructor(private readonly agents: AgentStore) {}
+  runs(): Rec<RunData>[] { return (this._runs ??= this.agents.runs()); }
+  hasAgent(id: string): boolean { return (this._agents ??= new Set(this.agents.agents().map((a) => a.id))).has(id); }
+  hasSquad(id: string): boolean { return (this._squads ??= new Set(this.agents.squads().map((q) => q.id))).has(id); }
+}
+
 /** Personen-Wert → Zuständiger für `AgentStore.assign`, nur wenn es den Agenten/Squad gibt. */
-export function resolveAssignee(agents: AgentStore, value: string): { to: Assignee } | { reason: "invalid-assignee" | "unknown-agent" | "unknown-squad" } {
+export function resolveAssignee(agents: AgentStore, value: string, lookup = new AssignLookup(agents)): { to: Assignee } | { reason: "invalid-assignee" | "unknown-agent" | "unknown-squad" } {
   const ref = typeof value === "string" ? personRef(value) : undefined;
   if (!ref || ref.id.trim() !== ref.id) return { reason: "invalid-assignee" };
-  if (ref.kind === "agent") return ref.id === MAIN_AGENT_ID || agents.agents().some((a) => a.id === ref.id) ? { to: { agentID: ref.id } } : { reason: "unknown-agent" };
-  return agents.squads().some((q) => q.id === ref.id) ? { to: { squadID: ref.id } } : { reason: "unknown-squad" };
+  if (ref.kind === "agent") return ref.id === MAIN_AGENT_ID || lookup.hasAgent(ref.id) ? { to: { agentID: ref.id } } : { reason: "unknown-agent" };
+  return lookup.hasSquad(ref.id) ? { to: { squadID: ref.id } } : { reason: "unknown-squad" };
 }
 
 /** Der Lauf, der eine Zuweisung doppelt macht, oder `undefined`. */
-function duplicateOf(agents: AgentStore, rowID: string, source: TaskAssignmentSource, value: string): Rec<RunData> | undefined {
+function duplicateOf(lookup: AssignLookup, rowID: string, source: TaskAssignmentSource, value: string): Rec<RunData> | undefined {
   if (source.kind === "comment") return undefined;
-  const runs = agents.runs().filter((r) => r.data.taskRowID === rowID && r.data.assignee === value);
+  const runs = lookup.runs().filter((r) => r.data.taskRowID === rowID && r.data.assignee === value);
   if (source.kind === "field" || source.firstSeen) return runs[0];
   return runs.find((r) => !isRunFinished(r.data.status));
 }
@@ -114,7 +129,7 @@ function duplicateOf(agents: AgentStore, rowID: string, source: TaskAssignmentSo
  * Eine Aufgabe einem Agenten oder Squad geben. Prüft der Reihe nach: schreibbar, Aufgabe, Titel, abgeschlossen (nur
  * Feld), Zuständiger, doppelt – und legt erst dann den Lauf an. Wirft nur bei unerwarteten Fehlern des Stores.
  */
-export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: AssignTaskCommand): AssignTaskResult {
+export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: AssignTaskCommand, lookup = new AssignLookup(agents)): AssignTaskResult {
   if (store.isReadOnly) return reject("read-only");
   const row = store.blocks.get(cmd.rowID);
   const db = taskRowDatabase(store, row);
@@ -125,10 +140,10 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
     const group = status ? statusGroup(row, status) : undefined;
     if (status && group !== undefined && group === (status.statusGroups?.length ?? 0) - 1) return reject("task-closed");
   }
-  const who = resolveAssignee(agents, cmd.assignee);
+  const who = resolveAssignee(agents, cmd.assignee, lookup);
   if ("reason" in who) return reject(who.reason);
   const value = runAssignee(cmd.source, cmd.assignee);
-  const dup = duplicateOf(agents, cmd.rowID, cmd.source, value);
+  const dup = duplicateOf(lookup, cmd.rowID, cmd.source, value);
   if (dup) return { status: "duplicate", run: dup };
   const run = agents.assign(who.to, cmd.brief({ row, db }), { taskRowID: cmd.rowID, assignee: value });
   return { status: "assigned", run };

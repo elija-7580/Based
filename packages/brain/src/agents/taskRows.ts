@@ -18,7 +18,7 @@ import {
 import { putMarkdownBlocks } from "../tools/base.js";
 import { COMMENT_ASSIGNEE, replyFromRun } from "./taskComments.js";
 import { parseWorkflowAssignee, readWorkflow, WORKFLOW_ASSIGNEE } from "./taskWorkflow.js";
-import { assignTask, type AssignTaskCommand } from "./taskAssignment.js";
+import { AssignLookup, assignTask, type AssignTaskCommand } from "./taskAssignment.js";
 import { isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData } from "./records.js";
 import type { AgentStore } from "./store.js";
 
@@ -170,14 +170,16 @@ export class TaskRowAgents {
     const row = store.blocks.get(rowID);
     const db = taskRowDatabase(store, row);
     if (!row || !db || !plainText(row.text).trim()) return [];
-    const flow = this.workflowRun(row, db);
+    // einmal lesen für alle Zuweisungen dieser Zeile (Läufe, Agenten, Squads)
+    const lookup = new AssignLookup(this.agents);
+    const flow = this.workflowRun(row, db, lookup);
     const wanted = rowAgents(row, db);
     if (wanted.length === 0) return flow;
     const out: Rec<RunData>[] = [];
     let brief: string | undefined;
     for (const value of wanted) {
       // Gemeinsamer Befehl (taskAssignment.ts): prüft Aufgabe, Zuständigen und Doppelung; schreibt nicht in die Zeile.
-      const r = this.assign({ type: "assignTask", rowID, assignee: value, source: { kind: "field" }, brief: (t) => (brief ??= taskRowBrief(store, t.row, t.db)) });
+      const r = this.assign({ type: "assignTask", rowID, assignee: value, source: { kind: "field" }, brief: (t) => (brief ??= taskRowBrief(store, t.row, t.db)) }, lookup);
       if (r) out.push(r);
     }
     out.push(...flow);
@@ -192,9 +194,9 @@ export class TaskRowAgents {
   }
 
   /** Befehl ausführen; neue Läufe zurück, gelöschte Agenten/Squads und Store-Fehler an `onError` (wie bisher). */
-  private assign(cmd: AssignTaskCommand): Rec<RunData> | undefined {
+  private assign(cmd: AssignTaskCommand, lookup?: AssignLookup): Rec<RunData> | undefined {
     try {
-      const r = assignTask(this.store, this.agents, cmd);
+      const r = assignTask(this.store, this.agents, cmd, lookup);
       if (r.status === "assigned") return r.run;
       if (r.status === "rejected" && (r.reason === "unknown-agent" || r.reason === "unknown-squad")) this.opts.onError?.(new Error(r.message));
     } catch (e) { this.opts.onError?.(e); }
@@ -202,7 +204,7 @@ export class TaskRowAgents {
   }
 
   /** Workflow (taskWorkflow.ts): Wechselt die Zeile in einen Status mit Zuständigem, bekommt der einen Lauf. */
-  private workflowRun(row: Block, db: Database): Rec<RunData>[] {
+  private workflowRun(row: Block, db: Database, lookup?: AssignLookup): Rec<RunData>[] {
     const status = statusProperty(db);
     const cur = status ? valueCase(row.values?.[status.id])?.[1] : undefined;
     const now = typeof cur === "string" ? cur : undefined;
@@ -217,7 +219,7 @@ export class TaskRowAgents {
     const run = this.assign({
       type: "assignTask", rowID: row.id, assignee: step.handler, source: { kind: "workflow", statusID: step.statusID, firstSeen: !had },
       brief: (t) => [taskRowBrief(this.store, t.row, t.db), `Workflow step "${name}":`, step.instructions ?? "Do what this step needs.", next ? `When you are done, Based moves the task to "${next}".` : ""].filter(Boolean).join("\n\n"),
-    });
+    }, lookup);
     return run ? [run] : [];
   }
 

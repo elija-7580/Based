@@ -12,6 +12,7 @@ import type { CalendarEvent } from "../calendar/ics.js";
 import { dueItems } from "../home/due.js";
 import { dataOf, fromMs, getRecord, MAIN_AGENT_ID, putRecord, recOf, removeRecord, RUN_TYPE, toMs, updateRecord, type Rec, type RunData } from "../agents/records.js";
 import type { AgentStore } from "../agents/store.js";
+import { agentName as agentNameOf } from "../agents/squads.js";
 import {
   inboxCategory, dueNotifications, dueNotifyWindow, eventNotifications, mentionNotifications, NOTIFICATION_BODY_MAX, NOTIFICATION_RETENTION_MS, NOTIFICATION_TYPE, runNotifications, STANDING_KINDS, taskNotifications,
   type InboxCategory, type NotificationData, type NotificationDraft,
@@ -155,7 +156,10 @@ export class InboxStore {
     const muted = new Set(this.prefs().muted ?? []);
     const quiet = new Set(this.prefs().mutedAgents ?? []);
     const runs = this.agents.runs(), tasks = this.agents.tasks(), schedules = this.agents.schedules();
-    const agentName = (id: string) => this.agents.agentName(id);
+    // Namen einmal lesen: `AgentStore.agentName` liest die Workspace-Wurzel je Aufruf, hier wird es je Lauf gefragt
+    // (12.12.2026, Messung: 2,4 s bei 10.000 Records, quadratisch).
+    const profiles = this.agents.agents();
+    const agentName = (id: string) => agentNameOf(id, profiles);
     const window = dueNotifyWindow(now);
     const due = dueItems(this.store, window.fromMs, window.toMs, 200);
 
