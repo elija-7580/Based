@@ -61,6 +61,14 @@ export interface PullPage {
   deletions: WireDeletion[];
   next: number;
   more: boolean;
+  /**
+   * Zeilen im Bereich dieser Seite, die der Server hat, aber selbst nicht lesen kann (seine Datei stammt von einer
+   * neueren Version). Sie fehlen in `records`; wer aus der Seite schließt, was es nicht mehr gibt (Voll-Pull), muss
+   * sie als vorhanden behandeln. Fehlt, wenn es keine gibt – ältere Clients sehen dann die gewohnte Seite.
+   */
+  unreadable?: { kind: RecordKind; id: string }[];
+  /** Nur für Gäste (ShareService): im Bereich fehlt etwas Unlesbares, ohne dass der Schlüssel genannt wird. */
+  incomplete?: boolean;
 }
 
 /** Ungültige Anfrage (→ 400). Die Meldung enthält nie Nutzerinhalte. */
@@ -283,6 +291,7 @@ export class SyncService {
     const entries = this.persistence.changes(after, n + 1);
     const records: WireRecord[] = [];
     const deletions: WireDeletion[] = [];
+    const unreadable: { kind: RecordKind; id: string }[] = [];
     let taken = 0, bytes = 0;
     for (const e of entries.slice(0, n)) {
       if (budget !== undefined && taken > 0 && bytes >= budget) break;
@@ -294,10 +303,17 @@ export class SyncService {
         if (r) {
           records.push(r);
           if (budget !== undefined) bytes += JSON.stringify(r).length;
+        } else if (this.persistence.rawStamp(e.key)) {
+          // Die Zeile gibt es, nur lesen kann dieser Server sie nicht: ausliefern geht nicht, verschweigen darf er
+          // sie nicht – ein Gerät im Voll-Pull hielte den Record sonst für gelöscht.
+          const i = e.key.indexOf(":");
+          unreadable.push({ kind: e.key.slice(0, i) as RecordKind, id: e.key.slice(i + 1) });
         }
       }
     }
-    return { records, deletions, next: taken > 0 ? entries[taken - 1]!.seq : after, more: entries.length > taken };
+    const page: PullPage = { records, deletions, next: taken > 0 ? entries[taken - 1]!.seq : after, more: entries.length > taken };
+    if (unreadable.length > 0) page.unreadable = unreadable;
+    return page;
   }
 
   /**

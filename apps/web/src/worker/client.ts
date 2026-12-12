@@ -307,6 +307,14 @@ export class StoreClient {
     return this.request<boolean>(sync ? { type: "setSync", sync } : { type: "setSync" });
   }
 
+  /**
+   * Der Nutzer stimmt zu, dass der Stand dieses Geräts an den Server `to` übertragen und mit dessen Stand
+   * zusammengeführt wird (`StatusInfo.serverChange`). `false`: Es wartet kein Wechsel zu dieser Adresse.
+   */
+  confirmServerChange(to: string): Promise<boolean> {
+    return this.request<boolean>({ type: "confirmServerChange", to });
+  }
+
   /** Versionsverlauf einer Seite (BSD-73): Liste (neueste zuerst), Inhalt einer Version, Wiederherstellen. */
   historyList(pageID: string): Promise<HistoryList> {
     return this.request<HistoryList>({ type: "history", action: { op: "list", pageID } });

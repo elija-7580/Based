@@ -45,6 +45,13 @@ export interface StatusInfo {
   sync?: SyncState;
   /** BSD-30: Der Workspace führt Properties als eigene Records (umgestellte Datei, Protokoll 3). */
   propertyRecords?: boolean;
+  /**
+   * Der eingestellte Server ist nicht der, mit dem dieses Gerät zuletzt synchronisiert hat (`address`), oder er kennt
+   * weniger als dieses Gerät (`behind`, z. B. aus einer Sicherung zurückgespielt). Der Sync steht, bis der Nutzer
+   * zustimmt (`confirmServerChange` mit genau diesem `to`) oder einen anderen Server einstellt; bis dahin geht nichts
+   * an diesen Server und kommt nichts von ihm.
+   */
+  serverChange?: { from?: string; to: string; reason: "address" | "behind" };
   /** BSD-286: Uhr dieses Geräts weicht von der Server-Uhr ab (Sekunden, Server minus Gerät); nur über der Grenze. */
   clockSkew?: number;
   /** BSD-330: Nebendateien, die nur im Speicher liegen, obwohl der Workspace dauerhaft ist (je ein Satz). */
@@ -238,6 +245,8 @@ export type Request =
   | { type: "applyLocal"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean }
   | { type: "setSync"; sync?: SyncConfig }
   | { type: "syncNow" }
+  /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
+  | { type: "confirmServerChange"; to: string }
   /** Im Import-Worker vorbereiteten Import schreiben (Antwort: ImportSummary). */
   /** BSD-665: meist verpackt (Records als Bytes, `unpackImportPayload` im Store-Worker). */
   | { type: "commitImport"; payload: ImportPayload | PackedImportPayload; parent?: string }

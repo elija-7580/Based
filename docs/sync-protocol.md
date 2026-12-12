@@ -145,6 +145,16 @@ This returns every record changed after server change number `after`, oldest fir
 at most once, in its current version. Pass `next` as `after` for the next page, and repeat while `more`
 is `true`. Start with `after=0` for a full download.
 
+Two optional fields say that the page is not the whole truth about its range. Both are absent on a normal page, so
+older clients see the reply they know:
+
+- `"unreadable": [ {"kind": "block", "id": "…"} ]`: rows in this range that the server has but cannot read itself
+  (its file was written by a newer version). They are missing from `records`. A client must treat them as present:
+  a full pull must not delete its copy of them.
+- `"incomplete": true`: sent to share guests instead of `unreadable`. Whether a guest may see an unreadable row
+  cannot be checked without its content, so the guest learns no key, only that something is missing. A client must
+  not conclude from such a page that anything is gone.
+
 `bytes=<n>` (only if `info.sync.pageBytes`): the page also ends once its records add up to about `n` bytes of JSON
 (server cap 8 MiB). At least one entry is always returned, so a single large record never blocks the cursor. The
 TypeScript client asks for `limit=5000&bytes=2097152`: few requests for many small records, and still a bounded
@@ -218,6 +228,51 @@ about 1.5 s after a local edit pauses, so it doesn't wait for the next timer tic
 
 Both numbers live in the local database, not in memory. A crash or quit between two rounds therefore loses
 nothing: the next round pushes everything after `pushed` again.
+
+### What the TypeScript client guards against
+
+The protocol is unchanged; these are rules of the client (`packages/sync/src/client.ts`, tests in
+`packages/sync/test/integrity.test.ts` and `robustness.test.ts`). The extra `meta` keys are additive: older builds
+ignore them.
+
+- **A pull page is checked before it is applied.** `records` and `deletions` must be lists (missing = empty), `next`
+  a non-negative integer that never goes backwards and, while `more` is `true`, always advances. Anything else ends
+  the round with an error; nothing of that page is applied and `pulled` stays.
+- **Full pull.** A record the device can't read, or one the server reports in `unreadable`, still counts as "the
+  server has it": the local copy is kept. If not even the key of an entry is readable, or the page says
+  `incomplete`, nothing is deleted. In all cases `pulled` moves on (otherwise every round would be a full pull) but
+  `meta sync.v2.fullPullOwed = 1` is set, and each session repeats the full pull once until one arrives completely
+  readable. After a full pull `pulled` is never below `oldestSeq` (the server's newest change may have been a
+  tombstone that is gone by now).
+- **Normal pull: what could not be read is fetched again.** If a page has an entry the device can't read, or
+  `unreadable`/`incomplete` from the server, the cursor still moves on, but the range `{after, next}` of that page
+  is kept in `meta sync.v2.pullSkipped` (merged, at most 200 ranges). The first round of every session (so: after an
+  update) and then at most once an hour, the kept ranges are read again and applied like any page (last writer
+  wins, so nothing newer on the device is overwritten). A range that arrives completely readable is dropped. A
+  complete full pull clears the list.
+- **Push.** A log entry whose record can't be read (a row written by a newer version) is not pushed and does not
+  hold up the rest; its key is kept in `meta sync.v2.pushDeferred` and pushed in a later round once the record is
+  readable. An entry drops out when it was deleted, replaced by a newer version from the server or changed again.
+  `rejected` and `restamped` force the server's copy only against the version that was sent, not against an edit
+  made while the request was running.
+- **An unpushed row the device can't read is not replaced by an older server version.** For keys in
+  `sync.v2.pushDeferred` the stamp is read from the raw row. An arriving record or deletion with an older stamp is
+  held back (the local row wins once it is readable and pushed). If the local stamp can't be read, or the deletion
+  has none, the row is kept as well and the page range goes to `sync.v2.pullSkipped`. A newer server version wins
+  as between two devices.
+- **A file belongs to one server, and changing it needs consent.** `meta sync.v2.server` holds the address
+  `pushed` and `pulled` were counted against. If the configured address differs, the round stops before any request
+  (`SyncServerChangeError`, reason `address`); if the address is the same but `info.seq` (and `oldestSeq`) are
+  below `pulled` (server restored from a backup or set up again), it stops after `info` and before push, pull or
+  file upload (reason `behind`). Nothing is sent, nothing is pulled, cursors stay; going back to the old server
+  continues as if nothing happened. Only after `approveServerChange` (kept in `meta sync.v2.serverConsent`, valid
+  for exactly that address, used up by the next round, dropped if it was not needed) do the cursors start at 0:
+  every local change is pushed, everything is pulled, merged by last writer wins, nothing is deleted. No consent is
+  asked on the first connection, for a file without the key (written before this rule; it adopts the address and
+  keeps its cursors), or when nothing was ever exchanged with the previous address (`pushed` and `pulled` both 0,
+  e.g. a mistyped address).
+- **Stopping.** After `stop()` (also: switching the server) a reply that is still on its way is dropped before it
+  reaches the clock, the store, the cursors or the status.
 
 ### Why not use the HLC stamp as the cursor (v1)?
 

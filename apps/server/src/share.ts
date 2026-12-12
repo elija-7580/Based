@@ -509,7 +509,11 @@ export class ShareService {
         }
       }
     }
-    return { ...page, records, deletions };
+    // Zeilen, die der Server nicht lesen kann: ob der Gast sie sehen dürfte, lässt sich ohne ihren Inhalt nicht
+    // prüfen. Er erfährt deshalb keinen Schlüssel, nur dass der Bereich unvollständig ist – damit sein Gerät aus der
+    // Seite nicht schließt, etwas sei gelöscht.
+    const { unreadable, ...rest } = page;
+    return unreadable && unreadable.length > 0 ? { ...rest, records, deletions, incomplete: true } : { ...rest, records, deletions };
   }
 
   /**

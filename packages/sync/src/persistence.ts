@@ -80,6 +80,18 @@ export function decodeStamp(text: string | undefined): Stamp | undefined {
   return undefined;
 }
 
+/**
+ * Ein Stempel mit halben Millisekunden macht den Record ungültig. Solche Zeilen schrieb ein Gerät, dessen Uhr der
+ * Sync korrigierte (BSD-286), bevor die Korrektur auf ganze Millisekunden gerundet wurde. Sie werden mit gerundetem
+ * Stempel gelesen statt als unlesbar liegen zu bleiben; die Datei ändert sich erst, wenn der Record ohnehin
+ * geschrieben wird. `undefined`, wenn der Stempel nicht der Grund ist.
+ */
+function withWholeStamp(data: unknown): unknown {
+  const stamp = (data as { stamp?: { millis?: unknown } } | null)?.stamp;
+  if (!stamp || typeof stamp !== "object" || typeof stamp.millis !== "number" || !Number.isFinite(stamp.millis) || Number.isInteger(stamp.millis)) return undefined;
+  return { ...(data as object), stamp: { ...stamp, millis: Math.round(stamp.millis) } };
+}
+
 export class SqlitePersistence implements Persistence {
   /** Zeilen, die diese Version nicht lesen kann: bleiben unangetastet in der Datei und werden nie gepusht (BSD-16). */
   undecodable: UndecodableRow[] = [];
@@ -103,8 +115,12 @@ export class SqlitePersistence implements Persistence {
     };
     if (!KINDS.has(kind)) return fail(`unknown record kind ${kind}`);
     try {
-      const parsed = safeParseRecord({ kind, data: JSON.parse(asText(row.data) ?? "") });
-      return parsed.ok ? parsed.record : fail(parsed.error.message);
+      const data = JSON.parse(asText(row.data) ?? "") as unknown;
+      const parsed = safeParseRecord({ kind, data });
+      if (parsed.ok) return parsed.record;
+      const repaired = withWholeStamp(data);
+      const again = repaired === undefined ? undefined : safeParseRecord({ kind, data: repaired });
+      return again?.ok ? again.record : fail(parsed.error.message);
     } catch (e) {
       return fail(String(e));
     }
@@ -122,7 +138,10 @@ export class SqlitePersistence implements Persistence {
     };
     if (!KINDS.has(kind)) return fail(`unknown record kind ${kind}`);
     const parsed = safeParseRecordOfKind(kind, data);
-    return parsed.ok ? parsed.record : fail(parsed.error.message);
+    if (parsed.ok) return parsed.record;
+    const repaired = withWholeStamp(data);
+    const again = repaired === undefined ? undefined : safeParseRecordOfKind(kind, repaired);
+    return again?.ok ? again.record : fail(parsed.error.message);
   }
 
   /**
@@ -407,6 +426,39 @@ export class SqlitePersistence implements Persistence {
           deletedStamp: decodeStamp(asText(r.deleted_stamp)),
         })),
     );
+  }
+
+  /** Der Log-Eintrag eines Records (seine neueste Änderung), falls es einen gibt. */
+  change(key: RecordKeyString): ChangeEntry | undefined {
+    const i = key.indexOf(":");
+    return this.guard("read change log", () => {
+      const r = first(this.db, "SELECT seq, deleted, local, deleted_stamp FROM changes WHERE kind = ? AND id = ?", [key.slice(0, i), key.slice(i + 1)]);
+      if (!r) return undefined;
+      const local = asInt(r.local);
+      return { seq: asInt(r.seq), key, deleted: asInt(r.deleted) !== 0, local: local !== 0 && local !== LOCAL_DERIVED, derived: local === LOCAL_DERIVED, deletedStamp: decodeStamp(asText(r.deleted_stamp)) };
+    });
+  }
+
+  /**
+   * Die Zeile eines Records, wie sie in der Datei steht, ohne sie zu prüfen: `undefined`, wenn es keine gibt; sonst
+   * ihr Stempel, soweit er erkennbar ist. Für Zeilen, die diese Version nicht lesen kann (`store.record` kennt sie
+   * nicht): Es gibt sie trotzdem, und ihr Stempel entscheidet, ob ein Stand des Servers sie ersetzen darf.
+   */
+  rawStamp(key: RecordKeyString): { stamp: Stamp | undefined } | undefined {
+    const i = key.indexOf(":");
+    return this.guard("read record", () => {
+      const r = first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [key.slice(0, i), key.slice(i + 1)]);
+      if (!r) return undefined;
+      try {
+        const s = (JSON.parse(asText(r.data) ?? "") as { stamp?: Partial<Stamp> } | null)?.stamp;
+        if (s && typeof s === "object" && typeof s.millis === "number" && Number.isFinite(s.millis) && typeof s.counter === "number" && Number.isFinite(s.counter) && typeof s.node === "string") {
+          return { stamp: { millis: s.millis, counter: s.counter, node: s.node } };
+        }
+      } catch {
+        // kein JSON: die Zeile gibt es, ihr Stempel ist unbekannt
+      }
+      return { stamp: undefined };
+    });
   }
 
   /** BSD-220: abgeleitete Änderungen, die der Server noch nicht bestätigt hat (sein Record ersetzt den Eintrag). */

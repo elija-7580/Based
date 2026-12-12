@@ -6,12 +6,17 @@ import { openNodeDatabase } from "../src/drivers/node.js";
 
 export class FakeServer {
   readonly persistence = new SqlitePersistence(openNodeDatabase());
-  readonly store = new WorkspaceStore({ persistence: this.persistence, node: "server" });
+  readonly store: WorkspaceStore;
   token = "secret";
   oldestSeq = 0;
   /** Anfragen schlagen fehl, solange gesetzt (Offline-Simulation). */
   offline = false;
   requests: string[] = [];
+
+  /** `propertyRecords`: der Server führt Properties als eigene Records (Protokoll 3); ohne Angabe die Vorgabe der Suite. */
+  constructor(opts: { propertyRecords?: boolean } = {}) {
+    this.store = new WorkspaceStore({ persistence: this.persistence, node: "server", ...(opts.propertyRecords === undefined ? {} : { propertyRecords: opts.propertyRecords }) });
+  }
 
   readonly fetch: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
