@@ -107,6 +107,43 @@ export function sortConnections(items: readonly ConnectionItem[]): ConnectionIte
   return [...items].sort((a, b) => rank[a.state] - rank[b.state] || a.name.localeCompare(b.name));
 }
 
+// MARK: Ein Konto je Anbieter (Etappe 2, 12.12.2026)
+
+/**
+ * Mail- und Kalenderzeilen mit demselben Login (`account`) werden eine Zeile: „iCloud · Mail · Calendar“. Vorher stand
+ * dasselbe iCloud-Konto zweimal da, mit zwei Passwörtern. Aktionen beider Dienste bleiben, „Remove“ nimmt beide weg.
+ */
+export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[] {
+  const byKey = new Map<string, ConnectionItem[]>();
+  for (const i of items) if (i.group === "accounts" && i.account) byKey.set(i.account, [...(byKey.get(i.account) ?? []), i]);
+  const worst: Record<ConnectionState, number> = { reconnect: 0, connecting: 1, unavailable: 2, paused: 3, connected: 4, configured: 5 };
+  const out: ConnectionItem[] = [];
+  const done = new Set<string>();
+  for (const i of items) {
+    // Mail vor Kalender, gleich in welcher Reihenfolge die Quellen sich angemeldet haben.
+    const parts = i.group === "accounts" && i.account ? [...byKey.get(i.account)!].sort((a, b) => Number(a.icon === "calendar") - Number(b.icon === "calendar")) : undefined;
+    if (!parts || parts.length < 2) { out.push(i); continue; }
+    if (done.has(i.account!)) continue;
+    done.add(i.account!);
+    const state = parts.map((p) => p.state).sort((a, b) => worst[a] - worst[b])[0]!;
+    const services = parts.map((p) => (p.icon === "calendar" ? "Calendar" : "Mail"));
+    const removes = parts.flatMap((p) => p.actions.filter((a) => a.danger));
+    const edit = parts.find((p) => p.Edit)?.Edit;
+    const text = parts.filter((p) => p.state === state && p.stateText).map((p) => p.stateText!);
+    out.push({
+      id: `account:${i.account}`, group: "accounts", account: i.account, name: parts[0]!.name,
+      detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state,
+      ...(text.length ? { stateText: text.join(" · ") } : {}),
+      actions: [
+        ...parts.flatMap((p) => p.actions.filter((a) => !a.danger)),
+        ...(removes.length ? [{ id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password for mail and calendar. Nothing changes in the account itself.", run: async () => { for (const a of removes) await a.run(); } }] : []),
+      ],
+      ...(edit ? { Edit: edit } : {}),
+    });
+  }
+  return out;
+}
+
 // MARK: Kalender-Anbieter (Hinweise im Formular)
 
 export interface CalendarKind { id: string; name: string; purpose: string; placeholder: string; steps: string; keywords: readonly string[] }

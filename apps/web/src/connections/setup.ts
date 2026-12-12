@@ -8,7 +8,7 @@ export type SetupStep = "mail" | "calendar" | "models";
 export function setupStep({ group, id }: { group: ConnectionGroup; id: string }): SetupStep | undefined {
   if (group === "models") return "models";
   if (group !== "accounts") return;
-  if (id === "mail" || id.startsWith("mail:")) return "mail";
+  if (id === "mail" || id.startsWith("mail:") || id.startsWith("account:")) return "mail";
   if (id.startsWith("calendar:") || id.startsWith("caldav:")) return "calendar";
 }
 
