@@ -81,6 +81,8 @@ describe("Sync-Lebenszyklus im Worker", () => {
     const d = device(servers.fetcher);
     await d.client.init({ sync: { url: "https://old.example", token: "t" } });
     await servers.reached;
+    // Mit dem alten Server ist noch nichts ausgetauscht (seine erste Antwort hängt): kein Stand, der ihm gehört, also
+    // auch keine Rückfrage.
     await d.client.setSync({ url: "https://new.example", token: "t" });
     await expect.poll(() => d.host.status().state).toBe("synced");
     const before = d.statuses.length;
@@ -98,12 +100,67 @@ describe("Sync-Lebenszyklus im Worker", () => {
     const d = device(servers.fetcher);
     await d.client.init({ sync: { url: "https://old.example", token: "t" } });
     await servers.reached;
+    // Mit dem alten Server ist noch nichts ausgetauscht (seine erste Antwort hängt): kein Stand, der ihm gehört, also
+    // auch keine Rückfrage.
     await d.client.setSync({ url: "https://new.example", token: "t" });
     await expect.poll(() => d.host.status().state).toBe("synced");
     servers.release();
     await settle();
     expect(d.host.status().state).toBe("synced");
     expect(d.statuses.some((s) => s.state === "error")).toBe(false);
+  });
+
+  it("Serverwechsel wartet auf Zustimmung: nichts erreicht den neuen Server, eine Zustimmung für eine andere Adresse gilt nicht", async () => {
+    const servers = twoServers(() => json({ records: [], deletions: [], next: 9, more: false }));
+    const seen: string[] = [];
+    const fetcher: typeof fetch = (input, init) => {
+      const url = new URL(String(input));
+      if (url.host === "new.example") seen.push(`${init?.method ?? "GET"} ${url.pathname}`);
+      return servers.fetcher(input, init);
+    };
+    const d = device(fetcher);
+    await d.client.init({ sync: { url: "https://old.example", token: "t" } });
+    await servers.reached;
+    servers.release();
+    await expect.poll(() => d.host.status().state).toBe("synced");
+    const cursor = d.ws().persistence.metaInt(PULLED_KEY);
+    expect(cursor).toBe(9);
+
+    await d.client.setSync({ url: "https://new.example/", token: "t" });
+    await expect.poll(() => d.host.status().serverChange).toEqual({ from: "https://old.example", to: "https://new.example", reason: "address" });
+    expect(d.host.status().state).toBe("error");
+    await d.client.syncNow();
+    await settle();
+    expect(seen).toEqual([]);
+    expect(d.ws().persistence.metaInt(PULLED_KEY)).toBe(cursor);
+    expect(d.ws().persistence.meta(SERVER_KEY)).toBe("https://old.example");
+    // Eine Zustimmung für eine andere Adresse (veralteter Dialog) bewirkt nichts.
+    expect(await d.client.confirmServerChange("https://elsewhere.example")).toBe(false);
+    await settle();
+    expect(seen).toEqual([]);
+
+    expect(await d.client.confirmServerChange("https://new.example")).toBe(true);
+    await expect.poll(() => d.host.status().state).toBe("synced");
+    expect(d.host.status().serverChange).toBeUndefined();
+    expect(seen).toContain("GET /sync/v2/pull");
+    expect(d.ws().persistence.meta(SERVER_KEY)).toBe("https://new.example");
+    // Nichts mehr zu bestätigen.
+    expect(await d.client.confirmServerChange("https://new.example")).toBe(false);
+  });
+
+  it("Ablehnen heißt zurück zum alten Server: dort läuft der Sync weiter, die Cursor sind unverändert", async () => {
+    const servers = twoServers(() => json({ records: [], deletions: [], next: 9, more: false }));
+    const d = device(servers.fetcher);
+    await d.client.init({ sync: { url: "https://old.example", token: "t" } });
+    await servers.reached;
+    servers.release();
+    await expect.poll(() => d.host.status().state).toBe("synced");
+    await d.client.setSync({ url: "https://new.example", token: "t" });
+    await expect.poll(() => d.host.status().serverChange?.reason).toBe("address");
+    await d.client.setSync({ url: "https://old.example", token: "t" });
+    await expect.poll(() => d.host.status().state).toBe("synced");
+    expect(d.host.status().serverChange).toBeUndefined();
+    expect(d.ws().persistence.metaInt(PULLED_KEY)).toBe(9);
   });
 
   it("Sync abgeschaltet: die verspätete Antwort wird nicht mehr eingespielt, der Status bleibt „local“", async () => {

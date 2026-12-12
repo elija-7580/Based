@@ -87,7 +87,7 @@ import {
   setValue,
   type Stamp,
 } from "@based/core";
-import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, PUSHED_KEY, SyncClient, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PUSHED_KEY, SERVER_CHANGE_PAUSED, SyncClient, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import { commitImportPayload, exportPage, exportWorkspace, printPage, type ImportSummary } from "./interop.js";
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
@@ -281,6 +281,7 @@ export class StoreHost {
         case "applyLocal": this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true); reply(true); break;
         case "setSync": this.startSync(msg.sync); reply(true); break;
         case "syncNow": await this.sync?.syncNow(); reply(true); break;
+        case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
         case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime)); break;
         case "hybridStructure": reply(this.hybridStructure(msg.wire, msg.parent)); break;
@@ -1479,7 +1480,10 @@ export class StoreHost {
         // schreibgeschützt: der Status meldet es
       }
     }
-    this.assets?.configure(cfg?.url ? { baseURL: cfg.url, token: cfg.token } : undefined);
+    // Ein Serverwechsel, dem der Nutzer noch nicht zugestimmt hat: auch keine Datei geht an die neue Adresse.
+    const assetServer = cfg?.url ? { baseURL: cfg.url, token: cfg.token } : undefined;
+    this.assetsOnHold = assetServer && pendingServerChange(ws.persistence, assetServer.baseURL) ? assetServer : undefined;
+    this.assets?.configure(this.assetsOnHold ? undefined : assetServer);
     this.syncURL = cfg?.url || undefined;
     if (!cfg?.url) {
       this.syncState = ws.persistent ? "local" : "memory";
@@ -1497,6 +1501,7 @@ export class StoreHost {
       // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
       onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
+      onServerChange: () => { if (this.sync === sync) this.postStatus(); },
       // Dateien vor den Records, die sie nennen (soweit das Netz mitspielt).
       beforePush: async () => {
         await this.assets?.flush();
@@ -1505,6 +1510,30 @@ export class StoreHost {
     this.sync = sync;
     sync.start(this.opts.syncTiming);
     this.postStatus();
+  }
+
+  /** Der Server, an den Dateien erst nach der Zustimmung zum Serverwechsel gehen. */
+  private assetsOnHold: { baseURL: string; token: string } | undefined;
+
+  /**
+   * Zustimmung des Nutzers zum Serverwechsel, den der Status meldet (`StatusInfo.serverChange`). Gilt nur für genau
+   * die gemeldete Adresse der laufenden Sitzung – eine veraltete Zustimmung (inzwischen anderer Server eingestellt)
+   * bewirkt nichts. Danach läuft sofort eine Runde, die beide Stände zusammenführt.
+   */
+  private confirmServerChange(to: string): boolean {
+    const sync = this.sync;
+    const change = sync?.serverChange;
+    if (!sync || !change || change.to !== to.replace(/\/+$/, "")) return false;
+    sync.approveServerChange();
+    if (this.assetsOnHold) {
+      this.assets?.configure(this.assetsOnHold);
+      this.assetsOnHold = undefined;
+    }
+    this.syncState = "syncing";
+    this.syncDetail = undefined;
+    this.postStatus();
+    void sync.syncNow();
+    return true;
   }
 
   // MARK: Dateien (BSD-78)
@@ -1660,6 +1689,10 @@ export class StoreHost {
     if (s.startsWith("Synced")) {
       this.syncState = "synced";
       this.syncDetail = s;
+    } else if (s === SERVER_CHANGE_PAUSED) {
+      // Kein Fehler des Speichers („readonly“): der Sync wartet auf eine Entscheidung, `status().serverChange` sagt welche.
+      this.syncState = "error";
+      this.syncDetail = s;
     } else if (s.startsWith("Sync paused")) {
       this.syncState = "readonly";
       this.syncDetail = s;
@@ -1693,6 +1726,7 @@ export class StoreHost {
     const s: StatusInfo = { state, persistent: this.ws?.persistent ?? false, canUndo: store?.canUndo ?? false, canRedo: store?.canRedo ?? false };
     if (detail) s.detail = detail;
     if (state !== syncState) s.sync = syncState;
+    if (this.sync?.serverChange) s.serverChange = { ...this.sync.serverChange };
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);
     if (store?.propertyRecords) s.propertyRecords = true;
     if (this.ws?.persistent && this.ws.storageWarnings?.length) s.storageWarnings = [...this.ws.storageWarnings];
