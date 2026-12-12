@@ -45,6 +45,15 @@ describe("Seitengraph: ruhiges Ziehen", () => {
     expect(biggest).toBeLessThanOrEqual(l.linkDistance * 0.5 + 1e-3);
   });
 
+  it("Mac-Test 12.12.: Ziehen, während das Bild noch ausläuft, bewegt auch nur die Umgebung", () => {
+    const l = chain();
+    l.reheat(0.15);
+    expect(l.settled).toBe(false);
+    const x0 = [...l.x], y0 = [...l.y];
+    for (let f = 1; f <= 10; f++) { l.drag(0, x0[0]! + f * 10, y0[0]!); l.advance(12); }
+    for (const i of [5, 6, 7, 8, 9, 10, 11, 14]) expect(Math.hypot(l.x[i]! - x0[i]!, l.y[i]! - y0[i]!)).toBe(0);
+  });
+
   it("je Frame genau ein Schritt, auch mit großem Budget", () => {
     const l = chain();
     l.drag(0, l.x[0]! + 40, l.y[0]!);
