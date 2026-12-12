@@ -7,7 +7,7 @@ import {
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
-import { DBContext, INLINE_PAGE_SIZE, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
+import { DBContext, INLINE_PAGE_SIZE, RowNoun, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
@@ -387,7 +387,7 @@ function Inner({ blockID, viewID, onViewChange, showTitle, peek: peekOptions, in
         </div>
       </div>
       <div className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={active.type}>
-        <ViewBody key={active.id} view={active} search={search} requestEdit={requestEdit} />
+        <RowNoun.Provider value={noun}><ViewBody key={active.id} view={active} search={search} requestEdit={requestEdit} /></RowNoun.Provider>
       </div>
       {peek && peekView && peekOptions && (
         <OuterOpenPage.Provider value={outerOpen}>

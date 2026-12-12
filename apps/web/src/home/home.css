@@ -36,6 +36,7 @@
 .home-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
 .home-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }
 .home-row[data-kind="approval"] .home-row-icon, .home-row[data-kind="question"] .home-row-icon { color: var(--ink); }
+.home-row[data-failed] .home-row-icon { color: var(--danger); }
 .home-row-title { flex: 0 1 auto; min-width: 0; color: var(--ink); font-size: var(--type-ui-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-row[data-unseen] .home-row-title { font-weight: var(--type-label-weight); }
 .home-row-context { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

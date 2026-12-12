@@ -43,13 +43,15 @@ export function HomeList({ list, nowMs, selected, onSelect, onOpen }: Props) {
           </div>
           {g.items.map((it) => {
             const time = homeItemTime(it, nowMs);
+            // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
+            const failed = it.card?.state === "failed";
             return (
               <div key={it.key} id={rowID(it.key)} role="option" aria-selected={it.key === selected} className="home-row" data-testid="home-row"
-                data-kind={it.kind} data-agent={it.agent ? "" : undefined} data-unseen={it.unseen ? "" : undefined} data-key={it.key}
+                data-kind={it.kind} data-failed={failed ? "" : undefined} data-agent={it.agent ? "" : undefined} data-unseen={it.unseen ? "" : undefined} data-key={it.key}
                 onClick={() => onSelect(it.key)} onDoubleClick={() => onOpen(it)}>
-                <span className="home-row-icon" aria-hidden="true"><Icon name={KIND_ICON[it.kind]} size={16} /></span>
+                <span className="home-row-icon" aria-hidden="true"><Icon name={failed ? "stop" : KIND_ICON[it.kind]} size={16} /></span>
                 <span className="home-row-title" title={it.title}>{it.title}</span>
-                {it.context ? <span className="home-row-context t-desc">{it.context}</span> : null}
+                {it.context ? <span className="home-row-context t-desc">{failed && it.context !== "Failed" ? `Failed · ${it.context}` : it.context}</span> : null}
                 {time ? <span className="home-row-time t-meta">{time}</span> : null}
               </div>
             );

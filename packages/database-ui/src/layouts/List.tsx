@@ -5,7 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { plainText, propertyOf, valueCase, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
 import { CellView } from "../cells/CellView.js";
 import { CellEditor } from "../cells/CellEditor.js";
-import { InlineView, useDB } from "../context.js";
+import { InlineView, RowNoun, useDB } from "../context.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
 import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
 import { Icon, type Anchor } from "../ui.js";
@@ -99,6 +99,7 @@ function useGroups(result: QueryResult, locked: boolean, columns?: number) {
 }
 
 export function ListLayout({ view, result }: { view: DatabaseView; result: QueryResult }) {
+  const noun = useContext(RowNoun);
   const { store, db, locked, isAgentEdit } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const { items, toggle } = useGroups(result, locked);
@@ -114,7 +115,7 @@ export function ListLayout({ view, result }: { view: DatabaseView; result: Query
         if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} />;
         return null;
       }} />
-      {result.rows.length === 0 && <EmptyState>No pages.</EmptyState>}
+      {result.rows.length === 0 && <EmptyState>No {noun?.[1] ?? "pages"}.</EmptyState>}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
     </>
   );
@@ -149,6 +150,7 @@ function Cover({ row, view }: { row: Block; view: DatabaseView }) {
 const CARD_HEIGHT: Record<string, number> = { small: 180, medium: 220, large: 280 };
 
 export function GalleryLayout({ view, result }: { view: DatabaseView; result: QueryResult }) {
+  const noun = useContext(RowNoun);
   const { store, db, locked, isAgentEdit } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const outer = useRef<HTMLDivElement>(null);
@@ -191,7 +193,7 @@ export function GalleryLayout({ view, result }: { view: DatabaseView; result: Qu
           </div>
         );
       }} />
-      {result.rows.length === 0 && <EmptyState>No pages.</EmptyState>}
+      {result.rows.length === 0 && <EmptyState>No {noun?.[1] ?? "pages"}.</EmptyState>}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {editing && editRow && <CellEditor row={editRow} prop={title} anchor={editing.anchor} onClose={() => setEditing(null)} />}
     </div>

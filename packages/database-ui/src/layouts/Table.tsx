@@ -10,7 +10,7 @@ import { dbops, deleteRows, personLabel, plainText,
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
-import { InlineView, ShellSlots, useDB } from "../context.js";
+import { InlineView, RowNoun, ShellSlots, useDB } from "../context.js";
 import { BasedButton, BasedKeys, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
@@ -254,6 +254,7 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
   const lead = offsets[from]! - GUTTER;
   // BSD-255: inline in einer Seite nur die ersten Zeilen, „Load more“ holt die nächsten (kein eigener Scroller).
   const inline = useContext(InlineView);
+  const noun = useContext(RowNoun);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   const all = useMemo(() => flatten(result, { collapsed, newRow: !locked }), [result, collapsed, locked]);
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
@@ -698,7 +699,7 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
           Load more <span className="dbui-count">{Math.min(hidden, inline.pageSize)} of {hidden}</span>
         </button>
       )}
-      {result.rows.length === 0 && <EmptyState>{view.filter?.items.length ? "No pages match the filters." : "No pages yet."}</EmptyState>}
+      {result.rows.length === 0 && <EmptyState>{view.filter?.items.length ? `No ${noun?.[1] ?? "pages"} match the filters.` : `No ${noun?.[1] ?? "pages"} yet.`}</EmptyState>}
       {/* BSD-444: Fuß liegt außerhalb des Grids – also keine Zeile, sondern eine benannte Gruppe */}
       <div className="dbui-tfoot" style={{ width: total }} role="group" aria-label="Calculations">
         <div className="dbui-gutter" />
