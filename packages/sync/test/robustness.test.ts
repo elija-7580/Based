@@ -206,7 +206,9 @@ describe.each([
     const dated: typeof fetch = async (input, init) => {
       const res = await server.fetch(input, init);
       const headers = new Headers(res.headers);
-      headers.set("date", new Date().toUTCString());
+      // Mit Millisekunden (ein echter Date-Header hat nur Sekunden): der Test prüft die Reihenfolge, nicht die
+      // Auflösung – die korrigierte Uhr eines echten Geräts kann bis zu einer Sekunde nachgehen (docs/sync-integrity.md).
+      headers.set("date", new Date().toISOString());
       return new Response(await res.text(), { status: res.status, headers });
     };
     const onTime = device(), slow = device();
@@ -218,9 +220,7 @@ describe.each([
     expect(c.clockSkew).toBeGreaterThan(3_500_000);
     onTime.store.setText("p", "second, on the device with the right clock");
     await client(onTime, server, { fetch: dated }).syncOnce();
-    // Der Date-Header hat Sekunden-Auflösung: die korrigierte Uhr kann bis zu einer Sekunde nachgehen. Änderungen,
-    // die enger beieinander liegen, ordnet auch die Korrektur nicht sicher – darum hier gut eine Sekunde Abstand.
-    await new Promise((r) => setTimeout(r, 1_100));
+    await new Promise((r) => setTimeout(r, 50));
     slow.store.setText("p", "third, on the slow device"); // wirklich die letzte Änderung
     await c.syncOnce();
     await client(onTime, server, { fetch: dated }).syncOnce();
