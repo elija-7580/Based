@@ -1,4 +1,4 @@
-failure ca85ebc95b448ce8981d1e6a4f8a63a2039d1473
+failure 492a07671022147226f90b31f0bec9fbd3f0dd6d
     Expected pattern: /Link copied|link/i
     Received string:  "EnterinviteEscclose"
     Timeout: 5000ms
@@ -55,7 +55,7 @@ failure ca85ebc95b448ce8981d1e6a4f8a63a2039d1473
   1 failed
     [chromium] › e2e/sharing.spec.ts:77:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 
   11 skipped
-  224 passed (6.9m)
+  224 passed (5.1m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=3/3 --grep-invert @perf
