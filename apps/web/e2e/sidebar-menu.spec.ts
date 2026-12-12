@@ -38,7 +38,7 @@ test("Seitenmenü: neuer Tab, Link kopieren, Export als Markdown", async ({ page
   await row.click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Copy link" }).click();
   await expect.poll(() => copied(page)).toHaveLength(1);
-  expect((await copied(page))[0]).toContain("#page-" + id);
+  expect((await copied(page))[0]).toBe("based://page/" + id);
 
   await row.click({ button: "right" });
   const dl = page.waitForEvent("download");
