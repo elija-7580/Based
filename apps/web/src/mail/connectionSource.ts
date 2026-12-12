@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mail shares the same registry contract as calendars, models and tools.
+import { serverLabel } from "../connections/model.js";
 import type { ConnectionItem, ConnectionSource } from "../connections/sources.js";
 import type { MailAccount } from "@based/brain/mail";
 import { createElement, type ComponentType } from "react";
@@ -46,7 +47,7 @@ export function createMailConnectionSource(store: () => MailStore = mailStore): 
         id: `mail:${a.id}`,
         group: "accounts",
         name: a.name,
-        ...(a.email !== a.name ? { detail: a.email } : {}),
+        detail: [a.email !== a.name ? a.email : "", s.serverURL?.() ? serverLabel(s.serverURL()) : ""].filter(Boolean).join(" · "),
         icon: "mail",
         state: a.state,
         ...(a.stateText ? { stateText: a.stateText } : {}),

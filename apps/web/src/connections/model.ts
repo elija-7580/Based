@@ -12,6 +12,7 @@ export const GROUPS: readonly { id: ConnectionGroup; title: string; ai: boolean 
 ];
 
 export const STATE_LABEL: Record<ConnectionState, string> = {
+  configured: "Configured",
   connected: "Connected",
   paused: "Paused",
   reconnect: "Not connected",
@@ -60,11 +61,11 @@ export interface ProviderLike { needsKey: boolean; viaServer?: boolean | undefin
 export const providerListed = (p: ProviderLike): boolean => p.hasKey || p.models.length > 0;
 
 export function providerState(p: ProviderLike): StateOf {
-  if (p.viaServer) return { state: "connected", stateText: p.active ? "In use" : "Ready" };
+  if (p.viaServer) return { state: "configured", stateText: p.active ? "Selected for chat" : "Check sign-in" };
   if (p.needsKey && !p.hasKey) return { state: "reconnect", stateText: "The API key is missing." };
   if (!p.baseURL.trim()) return { state: "reconnect", stateText: "The server address is missing." };
   if (p.models.length === 0) return { state: "reconnect", stateText: "No models are listed yet." };
-  return { state: "connected", stateText: `${plural(p.models.length, "model")}${p.active ? " · in use" : ""}` };
+  return { state: "configured", stateText: `${plural(p.models.length, "model")}${p.active ? " · in use" : ""}` };
 }
 
 // MARK: Suche, Gruppen, Zusammenfassung
@@ -102,7 +103,7 @@ export function summary(items: readonly ConnectionItem[]): string {
 
 /** Was eine Verbindung braucht, zuerst: neu verbinden, dann laufende, angehaltene zuletzt; darin nach Name. */
 export function sortConnections(items: readonly ConnectionItem[]): ConnectionItem[] {
-  const rank: Record<ConnectionState, number> = { reconnect: 0, connecting: 1, connected: 1, unavailable: 2, paused: 3 };
+  const rank: Record<ConnectionState, number> = { reconnect: 0, configured: 1, connecting: 1, connected: 1, unavailable: 2, paused: 3 };
   return [...items].sort((a, b) => rank[a.state] - rank[b.state] || a.name.localeCompare(b.name));
 }
 
@@ -183,4 +184,15 @@ export function marketplace<T extends { group: ConnectionGroup; category?: strin
     .filter((t) => !opts.category || opts.category === t)
     .map((t) => ({ id: t, title: t, items: visible.filter((o) => offerCategory(o) === t) }))
     .filter((g) => g.items.length > 0);
+}
+
+
+/** Never display URL paths, embedded credentials, query strings or fragments. */
+export function serverLabel(url?: string): string {
+  if (!url) return "No server";
+  try {
+    const target = new URL(url);
+    if (!["http:", "https:"].includes(target.protocol)) return "Unknown server";
+    return ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname) ? "This computer" : target.host;
+  } catch { return "Unknown server"; }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { calendarState, grouped, listKey, marketplace, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
+import { serverLabel, calendarState, grouped, listKey, marketplace, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -29,10 +29,10 @@ describe("Verbindungen: Zustand je Art", () => {
     const base = { needsKey: true, hasKey: true, baseURL: "https://api.anthropic.com", models: ["a", "b"], active: true };
     expect(providerListed({ ...base, hasKey: false, models: [] })).toBe(false);
     expect(providerListed({ ...base, models: [] })).toBe(true);
-    expect(providerState(base)).toEqual({ state: "connected", stateText: "2 models · in use" });
+    expect(providerState(base)).toEqual({ state: "configured", stateText: "2 models · in use" });
     expect(providerState({ ...base, hasKey: false }).state).toBe("reconnect");
     expect(providerState({ ...base, models: [] }).stateText).toBe("No models are listed yet.");
-    expect(providerState({ ...base, needsKey: false, viaServer: true, hasKey: false, baseURL: "", models: ["auto"], active: false })).toEqual({ state: "connected", stateText: "Ready" });
+    expect(providerState({ ...base, needsKey: false, viaServer: true, hasKey: false, baseURL: "", models: ["auto"], active: false })).toEqual({ state: "configured", stateText: "Check sign-in" });
   });
 });
 
@@ -130,4 +130,10 @@ describe("Marktplatz", () => {
     expect(searchOffers(offers, "edit").map((x) => x.id)).toEqual(["a"]);
     expect(offerCategory({ group: "tools" })).toBe("Agent tools");
   });
+});
+
+it("shows only the service host, never credentials or URL parameters", () => {
+  expect(serverLabel("https://a:b@sync.example:8080/private?secret=x#key")).toBe("sync.example:8080");
+  expect(serverLabel("http://127.0.0.1:8080")).toBe("This computer");
+  expect(serverLabel("secret")).toBe("Unknown server");
 });

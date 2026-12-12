@@ -235,7 +235,7 @@ const iconFor = (e: CatalogEntry | undefined): IconName => (e && ICONS[e.id]) ||
 /** Reihenfolge der Abschnitte im Marktplatz. */
 export const MARKET_ORDER: readonly string[] = CATALOG_CATEGORIES;
 
-const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
+const hostOf = (url: string) => { try { return new URL(url).host; } catch { return "Unknown server"; } };
 
 // MARK: KI-Anbieter
 
@@ -256,7 +256,7 @@ function ProviderForm({ config, kind, onDone, onCancel }: { config: AiConfig; ki
       config.setProvider(kind, { models: list, baseURL: baseURL.trim() });
       if (key.trim()) await config.setKey(kind, key);
       if (!config.models().some((m) => m.ref === config.getState().settings.model && m.usable)) config.setModel(`${kind}/${list[0]}`);
-    })().then(() => onDone(`${info.name} is connected.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+    })().then(() => onDone(`${info.name} settings saved.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   if (info.viaServer) {
     return (

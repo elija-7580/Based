@@ -10,11 +10,14 @@ import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
 import { Icon } from "../icons.js";
+import { syncConfig } from "../shell/storage.js";
+import { isGuest } from "../shell/guest.js";
+import type { Route } from "../shell/router.js";
 import { aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
 import { MARKET_ORDER, registerBuiltinConnections } from "./builtin.js";
 import { registerServerAgentConnections } from "./serverAgents.js";
-import { ACCESS_LABEL, grouped, listKey, marketplace, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { serverLabel, ACCESS_LABEL, grouped, listKey, marketplace, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import "./connections.css";
@@ -30,9 +33,10 @@ export interface ConnectionsScreenProps {
   client: StoreClient;
   /** In den Einstellungen: die Seite dort hat schon Titel und Rand. */
   embedded?: boolean;
+  navigate?: (route: Route) => void;
 }
 
-export function ConnectionsScreen({ client, embedded = false }: ConnectionsScreenProps) {
+export function ConnectionsScreen({ client, embedded = false, navigate }: ConnectionsScreenProps) {
   registerBuiltinConnections(client);
   registerServerAgentConnections();
   const version = useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);
@@ -158,6 +162,8 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
     options={[{ id: "all", label: "All" }, ...sections.map((g) => ({ id: g.id, label: g.title }))]} />
   );
 
+  const status = useSyncExternalStore(client.subscribe, () => client.getState().status);
+  const target = syncConfig.get();
   const body = (
     <>
       {embedded ? <div className="conn-bar">{search}{categoryPicker}<span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span></div> : (
@@ -172,6 +178,11 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
         </>
       )}
 
+      {navigate && !isGuest() ? <div className="conn-bar" data-testid="connection-host">
+        <span className="t-desc">Workspace · {target ? serverLabel(target.url) : "This device"} · {status.sync ?? status.state}</span>
+        <BasedButton label="Sync & server" variant="ghost" onClick={() => navigate({ name: "settings", page: "sync" })} />
+        <BasedButton label="Apps with access" variant="ghost" onClick={() => navigate({ name: "settings", page: "ai-apps" })} />
+      </div> : null}
       <BasedHints testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
       {visible.length === 0 && !searching ? (

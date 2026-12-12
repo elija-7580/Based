@@ -502,7 +502,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "customer") {
     screen = <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "connections") {
-    screen = <ConnectionsScreen client={client} />;
+    screen = <ConnectionsScreen client={client} navigate={navigate} />;
   } else if (route.name === "notifications") {
     screen = <NotificationsScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "foryou") {
