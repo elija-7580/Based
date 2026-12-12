@@ -17,6 +17,7 @@ import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
+import { accountConnectionSource } from "./accountSource.js";
 import { googleClient, googleClientProblem, signIn } from "./oauth.js";
 import { caldavConnectionSource } from "../calendar/caldav.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionOffer, type ConnectionSource } from "./sources.js";
@@ -328,6 +329,8 @@ let registered = false;
 export function registerBuiltinConnections(client: StoreClient): void {
   if (registered) return;
   registered = true;
+  // Ein Konto je Anbieter (Etappe 2): iCloud und Fastmail mit einer Anmeldung für Mail und Kalender
+  registerConnectionSource(accountConnectionSource());
   registerConnectionSource(calendarSource());
   // Kalender mit Schreibrecht (iCloud, CalDAV) über den Based-Server: apps/web/src/calendar/caldav.tsx
   registerConnectionSource(caldavConnectionSource());

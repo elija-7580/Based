@@ -44,6 +44,8 @@ export interface ConnectionItem {
   /** Genauer als der Zustand („2 tools“, „Not connected: 401“). */
   stateText?: string;
   actions: ConnectionAction[];
+  /** Login des Kontos, klein geschrieben: Zeilen mit demselben Login (Mail und Kalender) zeigt die Seite als eine. */
+  account?: string;
   /** Inhalt des Dialogs „Edit …“ (z. B. neues Token); fehlt er, gibt es den Menüeintrag nicht. */
   Edit?: ComponentType<{ onDone(message?: string): void }>;
 }

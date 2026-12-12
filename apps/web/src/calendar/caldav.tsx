@@ -146,13 +146,13 @@ export function caldavConnectionSource(): ConnectionSource {
     subscribe: (fn) => store.subscribe(() => { version++; fn(); }),
     getVersion: () => version,
     items: () => store.getState().accounts.map((a): ConnectionItem => ({
-      id: `caldav:${a.id}`, group: "accounts", name: a.name, detail: `${a.user} · ${serverLabel(store.getState().server?.url)}`, icon: "calendar",
+      id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(store.getState().server?.url)}`, icon: "calendar",
       state: store.getState().failed ? "reconnect" : "configured",
       stateText: store.getState().failed ? "Could not refresh calendars" : "CalDAV · access depends on the calendar",
       actions: [{ id: "reconnect", label: "Check again", run: () => store.load(true) }, { id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password. The calendar itself does not change.", run: () => store.remove(a.id) }],
     })),
     offers: () => [
-      { id: "caldav:icloud", group: "accounts", name: "iCloud, read and write", purpose: "Lets the AI add, move and change events in your iCloud calendars.", icon: "calendar", keywords: ["calendar", "icloud", "apple", "caldav", "write"], Form: (p) => <CalDavForm preset="icloud" {...p} /> },
+      // iCloud mit Mail und Kalender in einem: connections/accountSource.tsx (Etappe 2)
       { id: "caldav:other", group: "accounts", name: "CalDAV calendar", purpose: "Fastmail, Nextcloud and other calendars with a CalDAV address, read and write.", icon: "calendar", keywords: ["calendar", "caldav", "fastmail", "nextcloud", "write"], Form: (p) => <CalDavForm preset="other" {...p} /> },
     ] satisfies ConnectionOffer[],
     refresh: () => void store.load(true),

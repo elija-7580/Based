@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { serverLabel, calendarState, grouped, listKey, marketplace, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
+import { serverLabel, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -136,4 +136,32 @@ it("shows only the service host, never credentials or URL parameters", () => {
   expect(serverLabel("https://a:b@sync.example:8080/private?secret=x#key")).toBe("sync.example:8080");
   expect(serverLabel("http://127.0.0.1:8080")).toBe("This computer");
   expect(serverLabel("secret")).toBe("Unknown server");
+});
+
+describe("Ein Konto je Anbieter (Etappe 2)", () => {
+  const act = (id: string, danger = false, log?: string[]) => ({ id, label: id, ...(danger ? { danger: true } : {}), run: () => { log?.push(id); } });
+  it("Mail und Kalender mit demselben Login sind eine Zeile; Remove nimmt beide", async () => {
+    const log: string[] = [];
+    const items = mergeAccounts([
+      { id: "mail:1", group: "accounts", account: "me@icloud.com", name: "iCloud", icon: "mail", state: "connected", stateText: "Synced", actions: [act("sync"), act("remove-mail", true, log)] },
+      { id: "caldav:1", group: "accounts", account: "me@icloud.com", name: "iCloud", icon: "calendar", state: "configured", actions: [act("reconnect"), act("remove-cal", true, log)] },
+      { id: "mail:2", group: "accounts", account: "w@example.org", name: "Work", icon: "mail", state: "connected", actions: [] },
+      { id: "calendar:g", group: "accounts", name: "Google", icon: "calendar", state: "connected", actions: [] },
+    ]);
+    expect(items.map((i) => i.id)).toEqual(["account:me@icloud.com", "mail:2", "calendar:g"]);
+    const merged = items[0]!;
+    expect(merged.detail).toBe("me@icloud.com · Mail and Calendar");
+    expect(merged.state).toBe("connected");
+    expect(merged.actions.map((a) => a.id)).toEqual(["sync", "reconnect", "remove"]);
+    await merged.actions.find((a) => a.id === "remove")!.run();
+    expect(log).toEqual(["remove-mail", "remove-cal"]);
+  });
+
+  it("der schlechtere Zustand gilt für die Zeile", () => {
+    const [m] = mergeAccounts([
+      { id: "mail:1", group: "accounts", account: "a", name: "A", icon: "mail", state: "reconnect", stateText: "Password rejected", actions: [] },
+      { id: "caldav:1", group: "accounts", account: "a", name: "A", icon: "calendar", state: "configured", actions: [] },
+    ]);
+    expect(m).toMatchObject({ state: "reconnect", stateText: "Password rejected" });
+  });
 });

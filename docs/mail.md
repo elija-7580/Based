@@ -19,6 +19,13 @@ meldet sich der Server bei beiden an; lehnt einer ab, sagt die Meldung, welches 
 | iCloud | `imap.mail.me.com`, 993, TLS | `smtp.mail.me.com`, 587, STARTTLS | **App-spezifisches Passwort**: account.apple.com → Anmeldung und Sicherheit → App-spezifische Passwörter |
 | andere (Fastmail, mailbox.org, eigener Server …) | laut Anbieter, meist 993 mit TLS | meist 465 mit TLS oder 587 mit STARTTLS | laut Anbieter |
 
+**Ein Konto je Anbieter** (Etappe 2, 12.12.2026): Bei iCloud und Fastmail öffnet derselbe Login Mail und Kalender.
+Connections bietet sie deshalb als ein Konto an; `POST /accounts/v1` mit `{email, password, provider?}` legt mit einer
+Anmeldung das Mail-Konto und das CalDAV-Konto an (`accountPlan` in `packages/brain/src/mail/accounts.ts` sagt, was
+dazugehört). Gelingt nur ein Dienst, bleibt er, und die Antwort nennt den Grund für den anderen. `GET /accounts/v1`
+legt Mail- und Kalenderkonten mit demselben Login zu einer Zeile zusammen, `DELETE /accounts/v1/:login` entfernt
+beide. Die Einzelrouten `/mail/v1/accounts` und `/calendar/v1/accounts` bleiben für alle anderen Anbieter.
+
 Anmeldung mit Google- oder Microsoft-Konto (OAuth) gibt es noch nicht; Microsoft 365 lässt für die meisten Konten keine
 Passwort-Anmeldung mehr zu und geht deshalb vorerst nicht.
 
