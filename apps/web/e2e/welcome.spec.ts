@@ -15,6 +15,9 @@ async function fresh(playwright: Record<"chromium" | "webkit" | "firefox", Brows
   const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { baseURL, viewport: { width: 1280, height: 820 } });
   if (force) await ctx.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
+  await page.addLocatorHandler(page.getByTestId("workspace-start"), async () => {
+    await page.getByRole("button", { name: "Start on this device" }).click();
+  });
   return { page, close: async () => { await ctx.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 
@@ -528,4 +531,20 @@ test("Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon", async 
   } finally {
     await keys.close();
   }
+});
+
+test("choosing an existing workspace starts no worker before credentials are checked", async ({ page }) => {
+  await page.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
+  await page.route("https://sync.example/**", (r) => r.fulfill({ status: 401, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open an existing workspace" }).click();
+  await page.getByLabel("Server address or pairing link").fill("https://sync.example");
+  await page.getByLabel("Device token").fill("bdo_test");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Access denied");
+  expect(await page.evaluate(() => localStorage.getItem("based.device"))).toBeNull();
+  await expect(page.getByTestId("based-root")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Start on this device" }).click();
+  await ready(page);
 });

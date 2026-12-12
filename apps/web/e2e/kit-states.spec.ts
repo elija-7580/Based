@@ -269,6 +269,9 @@ for (const theme of ["light", "dark"] as const) {
         localStorage.setItem("based.appearance", JSON.stringify({ theme: t }));
       }, theme);
       const page = ctx.pages()[0] ?? (await ctx.newPage());
+      await page.addLocatorHandler(page.getByTestId("workspace-start"), async () => {
+    await page.getByRole("button", { name: "Start on this device" }).click();
+  });
       await page.goto("/");
       await expect(page.getByTestId("welcome")).toBeVisible();
       const allowed = await tokenColors(page);

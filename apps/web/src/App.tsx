@@ -211,12 +211,14 @@ export function App({ client, history }: { client: StoreClient; history: History
       startPage.set(existing);
       return;
     }
+    // A joining device must never push a synthetic page before its first pull.
+    if (!["local", "memory", "synced"].includes(state.status.sync ?? state.status.state)) return;
     creatingHome.current = true;
     void client.command<string | undefined>({ op: "createPage", title: "Home" })
       .then((id) => { if (id) startPage.set(id); })
       .catch(() => undefined)
       .finally(() => { creatingHome.current = false; });
-  }, [ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeEmpty]);
+  }, [ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeEmpty, state.status.sync, state.status.state]);
   useEffect(() => installNewTabIntent(), []);
   // BSD-168: Rechtschreibprüfung (Einstellungen → My settings); contenteditable erbt `spellcheck` vom body.
   const spellCheck = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);
@@ -475,7 +477,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     // Ohne AI: Home zeigt die Home-Seite (oder lädt, bis sie angelegt ist); AI-Routen (alte Tabs, Links) landen hier.
     screen = homePage
       ? <PageView key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />
-      : state.ready && homeEmpty
+      : state.ready && (homeEmpty || ["error", "offline"].includes(state.status.sync ?? state.status.state))
         ? <HomePlain state={state} onNewPage={() => void newPage()} onQuickFind={() => setQuickFind(true)} />
         : <div className="screen-loading" role="status" aria-label="Loading" />;
   } else if (hidden) {
