@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Robustheit des Syncs über Gerätegrenzen und Neustarts hinweg – Ergänzung zu sync.test.ts (Grundablauf, Tombstones,
+// Schreibfehler vor dem Sync), clock-skew.test.ts und integrity.test.ts (die fünf Fehlerbilder). Hier stehen die
+// Abläufe, die dort fehlten: verlorene Antworten, mehrere Neustarts ohne Netz, Neustart mitten im Voll-Pull,
+// Schreibfehler während des Pulls, Bearbeiten gegen Löschen an Datenbankzeilen, nachgehende Uhr zwischen zwei Geräten
+// und ein aus einer Sicherung zurückgespieltes Gerät. Jeweils in beiden Property-Formaten, mit echten Dateien.
+import { copyFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { addRow, canonicalStringify, createDatabase, keyOf, StoreReadOnlyError, type WireRecord, type WorkspaceStore } from "@based/core";
+import { openWorkspace, PULLED_KEY, PUSHED_KEY, SyncClient, type SqlDatabase, type SqlitePersistence, type SyncClientOptions } from "../src/index.js";
+import { openNodeDatabase } from "../src/drivers/node.js";
+import { FakeServer } from "./fake-server.js";
+
+type Device = { store: WorkspaceStore; persistence: SqlitePersistence; db: SqlDatabase };
+
+const block = (id: string, text = id): WireRecord => ({
+  kind: "block",
+  data: { id, type: "page", parent: "w", sk: "a0", text, createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "x" } },
+});
+const createPage = (s: WorkspaceStore, id: string, text = id) => s.transact("New page", (tx) => tx.put(block(id, text)));
+const deleteForever = (s: WorkspaceStore, id: string) => s.transact("Delete forever", (tx) => tx.remove(keyOf("block", id)));
+const snapshot = (s: WorkspaceStore) => s.allRecords().filter((r) => r.kind !== "workspace").map((r) => canonicalStringify(r)).sort();
+const tmpFile = (name: string) => join(mkdtempSync(join(tmpdir(), "based-rob-")), name);
+
+describe.each([
+  { name: "Properties im Datenbank-Record (Protokoll 2)", propertyRecords: false },
+  { name: "Property-Records (Protokoll 3)", propertyRecords: true },
+])("Sync-Robustheit · $name", ({ propertyRecords }) => {
+  const device = (db: SqlDatabase = openNodeDatabase()): Device => ({ ...openWorkspace(db, { propertyRecords }), db });
+  const reopen = (d: Device, path: string): Device => { d.db.close(); return device(openNodeDatabase(path)); };
+  const newServer = () => new FakeServer({ propertyRecords });
+  const client = (d: Device, server: FakeServer, opts: Partial<SyncClientOptions> = {}) =>
+    new SyncClient(d.store, d.persistence, { baseURL: "https://based.test", token: server.token, fetch: server.fetch, ...opts });
+  /** Der Server verarbeitet die Anfrage, die Antwort geht verloren. */
+  const dropReply = (server: FakeServer, path: string, times = 1): typeof fetch => async (input, init) => {
+    const res = await server.fetch(input, init);
+    if (new URL(String(input)).pathname === path && times-- > 0) throw new TypeError("fetch failed (connection reset)");
+    return res;
+  };
+
+  it("Push kommt an, die Antwort geht verloren: der Cursor bleibt, der zweite Versuch verdoppelt nichts", async () => {
+    const server = newServer();
+    const a = device(), b = device();
+    createPage(a.store, "p1");
+    const db = createDatabase(a.store, { parent: "w", title: "Tasks" });
+    addRow(a.store, db.databaseID, { title: "Row" });
+    await expect(client(a, server, { fetch: dropReply(server, "/sync/v2/push") }).syncOnce()).rejects.toThrow("connection reset");
+    expect(a.persistence.metaInt(PUSHED_KEY)).toBe(0);
+    const serverSeq = server.persistence.maxSeq();
+    const again = await client(a, server).syncOnce();
+    expect(again.pushed).toBeGreaterThan(0);
+    expect(server.persistence.maxSeq()).toBe(serverSeq); // gleiche Records: der Server schreibt nichts neu
+    await client(b, server).syncOnce();
+    expect(snapshot(b.store)).toEqual(snapshot(a.store));
+  });
+
+  it("Pull kommt nicht an (Abbruch nach der ersten Seite): die nächste Runde setzt am gespeicherten Cursor fort", async () => {
+    const server = newServer();
+    const a = device(), b = device();
+    for (let i = 0; i < 6; i++) createPage(a.store, `p${i}`);
+    await client(a, server).syncOnce();
+    let pulls = 0;
+    const flaky: typeof fetch = async (input, init) => {
+      if (new URL(String(input)).pathname === "/sync/v2/pull" && ++pulls === 2) throw new TypeError("fetch failed");
+      return server.fetch(input, init);
+    };
+    await expect(client(b, server, { fetch: flaky, pageSize: 2 }).syncOnce()).rejects.toThrow("fetch failed");
+    const partway = b.persistence.metaInt(PULLED_KEY);
+    expect(partway).toBeGreaterThan(0); // die erste Seite ist angewendet und bestätigt
+    await client(b, server, { pageSize: 2 }).syncOnce();
+    expect(snapshot(b.store)).toEqual(snapshot(a.store));
+  });
+
+  it("offline über mehrere Neustarts: anlegen, ändern, löschen, Datenbankzeilen – alles kommt in der richtigen Fassung an", async () => {
+    const server = newServer();
+    const path = tmpFile("a.sqlite");
+    let a = device(openNodeDatabase(path));
+    const other = device();
+    createPage(a.store, "kept", "v1");
+    createPage(a.store, "deleted-later");
+    await client(a, server).syncOnce();
+    await client(other, server).syncOnce();
+    server.offline = true;
+    // Sitzung 1 ohne Netz
+    a.store.setText("kept", "v2");
+    const db = createDatabase(a.store, { parent: "w", title: "Offline DB" });
+    await expect(client(a, server).syncOnce()).rejects.toThrow();
+    a = reopen(a, path);
+    // Sitzung 2 ohne Netz
+    const row = addRow(a.store, db.databaseID, { title: "Row 1" })!;
+    deleteForever(a.store, "deleted-later");
+    createPage(a.store, "short-lived");
+    await expect(client(a, server).syncOnce()).rejects.toThrow();
+    a = reopen(a, path);
+    // Sitzung 3 ohne Netz
+    a.store.setText("kept", "v3");
+    deleteForever(a.store, "short-lived");
+    a.store.setText(row, "Row 1, renamed");
+    a = reopen(a, path);
+    server.offline = false;
+    await client(a, server).syncOnce();
+    await client(other, server).syncOnce();
+    expect(other.store.blocks.get("kept")?.text).toBe("v3");
+    expect(other.store.blocks.get("deleted-later")).toBeUndefined();
+    expect(other.store.blocks.get("short-lived")).toBeUndefined();
+    expect(other.store.blocks.get(row)?.text).toBe("Row 1, renamed");
+    expect(other.store.databases.get(db.databaseID)?.properties.length).toBe(a.store.databases.get(db.databaseID)?.properties.length);
+    expect(snapshot(other.store)).toEqual(snapshot(a.store));
+  });
+
+  it("Neustart mitten im Voll-Pull: nichts gelöscht, eigene Änderungen bleiben, der nächste Start holt ihn ganz nach", async () => {
+    const server = newServer();
+    const path = tmpFile("b.sqlite");
+    const a = device();
+    let b = device(openNodeDatabase(path));
+    for (const id of ["p1", "p2", "p3", "p4"]) createPage(a.store, id);
+    await client(a, server).syncOnce();
+    await client(b, server).syncOnce();
+    deleteForever(a.store, "p2");
+    createPage(a.store, "p5");
+    await client(a, server).syncOnce();
+    server.compactTombstones();
+    createPage(b.store, "mine"); // B hat offline etwas angelegt
+    const cursor = b.persistence.metaInt(PULLED_KEY);
+    let pulls = 0;
+    const dies: typeof fetch = async (input, init) => {
+      if (new URL(String(input)).pathname === "/sync/v2/pull" && ++pulls === 2) throw new TypeError("app closed");
+      return server.fetch(input, init);
+    };
+    await expect(client(b, server, { fetch: dies, pageSize: 2 }).syncOnce()).rejects.toThrow("app closed");
+    b = reopen(b, path);
+    expect(b.persistence.metaInt(PULLED_KEY)).toBe(cursor);
+    expect(b.store.blocks.get("p2")).toBeDefined(); // noch nicht abgeräumt – aber auch nichts anderes
+    expect(b.store.blocks.get("mine")).toBeDefined();
+    const r = await client(b, server, { pageSize: 2 }).syncOnce();
+    expect(r.fullPull).toBe(true);
+    await client(a, server).syncOnce();
+    expect(b.store.blocks.get("p2")).toBeUndefined();
+    expect(snapshot(b.store)).toEqual(snapshot(a.store));
+  });
+
+  it("Schreibfehler während des Pulls: der Cursor bleibt stehen, nach der Reparatur kommt alles an", async () => {
+    const server = newServer();
+    const a = device(), b = device();
+    for (const id of ["p1", "p2", "p3"]) createPage(a.store, id);
+    await client(a, server).syncOnce();
+    const real = b.db.run.bind(b.db);
+    let broken = true;
+    b.db.run = (sql, params) => {
+      if (broken && sql.startsWith("INSERT OR REPLACE INTO records")) throw new Error("disk I/O error");
+      real(sql, params);
+    };
+    await expect(client(b, server).syncOnce()).rejects.toBeInstanceOf(StoreReadOnlyError);
+    expect(b.persistence.metaInt(PULLED_KEY)).toBe(0);
+    expect(b.store.isReadOnly).toBe(true);
+    expect(b.store.blocks.get("p1")).toBeUndefined(); // nichts halb im Speicher, das nicht in der Datei steht
+    // Solange nicht gespeichert werden kann, fragt der Sync den Server gar nicht erst.
+    const c = client(b, server);
+    const before = server.requests.length;
+    await c.syncNow();
+    expect(c.lastError).toBe("read-only");
+    expect(server.requests.length).toBe(before);
+    broken = false;
+    expect(b.store.retryWrites()).toBe(true);
+    await c.syncNow();
+    expect(snapshot(b.store)).toEqual(snapshot(a.store));
+  });
+
+  it("Bearbeiten gegen Löschen an einer Datenbankzeile: die spätere Aktion gewinnt auf allen Geräten, auch nach Neustart", async () => {
+    const server = newServer();
+    const pathB = tmpFile("b.sqlite");
+    const a = device();
+    let b = device(openNodeDatabase(pathB));
+    const db = createDatabase(a.store, { parent: "w", title: "Tasks" });
+    const edited = addRow(a.store, db.databaseID, { title: "edited later" })!;
+    const removed = addRow(a.store, db.databaseID, { title: "deleted later" })!;
+    await client(a, server).syncOnce();
+    await client(b, server).syncOnce();
+    // Zeile 1: A löscht, B bearbeitet danach. Zeile 2: B bearbeitet, A löscht danach.
+    a.store.clock.wallClock = () => Date.now() + 1_000;
+    b.store.clock.wallClock = () => Date.now() + 2_000;
+    deleteForever(a.store, edited);
+    b.store.setText(removed, "B edits first");
+    a.store.clock.wallClock = () => Date.now() + 4_000;
+    b.store.clock.wallClock = () => Date.now() + 3_000;
+    b.store.setText(edited, "B edits after the delete");
+    deleteForever(a.store, removed);
+    b = reopen(b, pathB); // B startet neu, bevor irgendetwas davon gesynct ist
+    await client(a, server).syncOnce();
+    await client(b, server).syncOnce();
+    await client(a, server).syncOnce();
+    for (const d of [a, b]) {
+      expect(d.store.blocks.get(edited)?.text).toBe("B edits after the delete");
+      expect(d.store.blocks.get(removed)).toBeUndefined();
+    }
+    expect(server.store.blocks.get(removed)).toBeUndefined();
+    expect(snapshot(a.store)).toEqual(snapshot(b.store));
+  });
+
+  it("ein Gerät geht eine Stunde nach: mit der Server-Zeit gewinnt trotzdem die wirklich spätere Änderung", async () => {
+    const server = newServer();
+    const dated: typeof fetch = async (input, init) => {
+      const res = await server.fetch(input, init);
+      const headers = new Headers(res.headers);
+      headers.set("date", new Date().toUTCString());
+      return new Response(await res.text(), { status: res.status, headers });
+    };
+    const onTime = device(), slow = device();
+    slow.store.clock.wallClock = () => Date.now() - 3_600_000;
+    createPage(onTime.store, "p", "first");
+    await client(onTime, server, { fetch: dated }).syncOnce();
+    const c = client(slow, server, { fetch: dated });
+    await c.syncOnce(); // misst die Abweichung und stempelt ab jetzt mit der Server-Zeit
+    expect(c.clockSkew).toBeGreaterThan(3_500_000);
+    onTime.store.setText("p", "second, on the device with the right clock");
+    await client(onTime, server, { fetch: dated }).syncOnce();
+    // Der Date-Header hat Sekunden-Auflösung: die korrigierte Uhr kann bis zu einer Sekunde nachgehen. Änderungen,
+    // die enger beieinander liegen, ordnet auch die Korrektur nicht sicher – darum hier gut eine Sekunde Abstand.
+    await new Promise((r) => setTimeout(r, 1_100));
+    slow.store.setText("p", "third, on the slow device"); // wirklich die letzte Änderung
+    await c.syncOnce();
+    await client(onTime, server, { fetch: dated }).syncOnce();
+    expect(onTime.store.blocks.get("p")?.text).toBe("third, on the slow device");
+    expect(server.store.blocks.get("p")?.text).toBe("third, on the slow device");
+    c.stop();
+  });
+
+  it("Gerät aus einer Sicherung zurückgespielt: der Server bringt es auf den aktuellen Stand, Gelöschtes kommt nicht zurück", async () => {
+    const server = newServer();
+    const path = tmpFile("a.sqlite"), backup = tmpFile("backup.sqlite");
+    let a = device(openNodeDatabase(path));
+    const other = device();
+    createPage(a.store, "old");
+    createPage(a.store, "deleted-after-backup");
+    await client(a, server).syncOnce();
+    a.db.close();
+    copyFileSync(path, backup); // Sicherung
+    a = device(openNodeDatabase(path));
+    a.store.setText("old", "changed after the backup");
+    deleteForever(a.store, "deleted-after-backup");
+    createPage(a.store, "new-after-backup");
+    await client(a, server).syncOnce();
+    createPage(other.store, "from-other-device");
+    await client(other, server).syncOnce();
+    a.db.close();
+    copyFileSync(backup, path); // Sicherung zurückspielen: ältere Records, ältere Cursor
+    a = device(openNodeDatabase(path));
+    expect(a.store.blocks.get("deleted-after-backup")).toBeDefined();
+    await client(a, server).syncOnce();
+    expect(a.store.blocks.get("old")?.text).toBe("changed after the backup");
+    expect(a.store.blocks.get("new-after-backup")).toBeDefined();
+    expect(a.store.blocks.get("from-other-device")).toBeDefined();
+    expect(a.store.blocks.get("deleted-after-backup")).toBeUndefined();
+    await client(other, server).syncOnce();
+    expect(snapshot(a.store)).toEqual(snapshot(other.store));
+    expect(server.store.blocks.get("deleted-after-backup")).toBeUndefined();
+  });
+});
