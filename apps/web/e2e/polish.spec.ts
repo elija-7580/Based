@@ -858,7 +858,7 @@ test("Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agent
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const tops: Record<string, number> = {};
-  for (const [hash, name] of [["library", "Library"], ["notifications", "Notifications"], ["trash", "Trash"], ["calendar", "Calendar"], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Tasks"]] as const) {
+  for (const [hash, name] of [["library", "Library"], ["notifications", "Inbox"], ["trash", "Trash"], ["calendar", "Calendar"], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Tasks"]] as const) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     const h1 = page.getByRole("heading", { level: 1, name, exact: true });
     await expect(h1).toBeVisible();
@@ -1187,6 +1187,11 @@ test("900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die v
   const [s, m] = [(await send.boundingBox())!, (await model.boundingBox())!];
   expect(Math.abs((s.y + s.height / 2) - (m.y + m.height / 2))).toBeLessThan(6);
   await expect(page.getByText("no model set up", { exact: true })).toHaveCount(0);
+  // knapp über der Grenze, an der die Seitenleiste einklappt, brach Senden in eine zweite Zeile um (CI-Schrift, 12.12.)
+  await page.setViewportSize({ width: 880, height: 600 });
+  const [s2, m2] = [(await send.boundingBox())!, (await model.boundingBox())!];
+  expect(Math.abs((s2.y + s2.height / 2) - (m2.y + m2.height / 2))).toBeLessThan(6);
+  await page.setViewportSize({ width: 900, height: 600 });
 
   await page.goto("/#customers");
   await expect(page.getByRole("searchbox", { name: "Search companies" })).toBeVisible();

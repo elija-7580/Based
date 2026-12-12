@@ -22,7 +22,7 @@ test("⌘/Strg halten zeigt Plaketten, Loslassen blendet aus; ⌘/Strg+Taste lä
   await expect.poll(() => shown(page), { timeout: 3000 }).toBe(true);
   await expect(searchKey).toBeVisible();
   await expect(searchKey).toHaveText(apple ? "⌘K" : "Ctrl+K");
-  await expect(page.locator(".rail-tools .key-badge")).toHaveText([apple ? "⌘," : "Ctrl+,"]);
+  await expect(page.locator(".rail-tools .key-badge")).toHaveText([apple ? "⌘K" : "Ctrl+K", apple ? "⌘," : "Ctrl+,"]);
   await page.keyboard.up(mod);
   await expect.poll(() => shown(page)).toBe(false);
   await expect(searchKey).toBeHidden();

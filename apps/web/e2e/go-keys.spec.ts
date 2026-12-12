@@ -23,7 +23,8 @@ test("g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche", { 
     await page.keyboard.press("g");
     await page.keyboard.press(key);
     await expect(page, name).toHaveURL(hash);
-    await expect(rail(page).getByRole("button", { name }), name).toHaveAttribute("aria-current", "page");
+    // Chat hat seit den sieben Bereichen (eb3aa4f) keinen Platz in der Leiste mehr; g c führt trotzdem hin
+    if (name !== "Chat") await expect(rail(page).getByRole("button", { name }), name).toHaveAttribute("aria-current", "page");
     // im Chat hat das Eingabefeld den Fokus: dort heraus, bevor die nächste Taste kommt
     if (name === "Chat") await page.keyboard.press("Escape");
   }
