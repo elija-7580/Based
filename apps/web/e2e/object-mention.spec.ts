@@ -53,9 +53,13 @@ for (const theme of ["light", "dark"] as const) {
     await page.mouse.move(0, 0);
     await shots(page, "chip", theme, browserName);
 
-    // Nach dem Neuladen bleibt es eine Erwähnung derselben Person (gespeichert als Link-Erwähnung)
-    await page.reload();
-    await expect(chip.locator(".bx2-mention-title")).toHaveText("Lena Haddad");
+    // Nach dem Neuladen bleibt es eine Erwähnung derselben Person (gespeichert als Link-Erwähnung). Nur in Chromium:
+    // WebKit speichert im Standard-Kontext nur im Speicher (wie in block-editor.spec)
+    if (browserName === "chromium") {
+      await page.waitForTimeout(600);
+      await page.reload();
+      await expect(chip.locator(".bx2-mention-title")).toHaveText("Lena Haddad");
+    }
 
     // Rechtsklick: das Menü der Art (Öffnen, Copy link) wie überall in der App
     await chip.click({ button: "right" });
