@@ -433,3 +433,11 @@ test("Elija 12. 12.: Links mit target=_blank gehen über open_external, nicht ü
   const def = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
   assert.ok(!JSON.stringify(def).includes("shell:"));
 });
+
+test("Etappe 1 (12. 12.): based://-Links öffnen die App (Schema in Info.plist, Abholung über take_open_links)", () => {
+  const plist = readFileSync(new URL("../src-tauri/Info.plist", import.meta.url), "utf8");
+  assert.match(plist, /<key>CFBundleURLSchemes<\/key>\s*<array>\s*<string>based<\/string>/);
+  const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  assert.match(lib, /RunEvent::Opened/);
+  assert.match(lib, /take_open_links\]\)/);
+});

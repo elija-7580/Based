@@ -463,7 +463,7 @@ pub fn run() {
         .plugin(tauri::plugin::Builder::<tauri::Wry, ()>::new("based-links").js_init_script(LINKS_JS.to_string()).build())
         // BSD-449: „Change folder…“ für Backups (Ordnerdialog, nur im Hauptfenster erlaubt)
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![take_open_links, open_external, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore])
+        .invoke_handler(tauri::generate_handler![open_external, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore, take_open_links])
         .setup(|app| {
             create_main_window(app)?;
             Ok(())
