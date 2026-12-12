@@ -121,7 +121,7 @@ update_server() {
   scp -q -o BatchMode=yes "$tmp/source.tar.gz" "$tmp/web.tar.gz" "$HOST:$inc/"
   rm -rf "$tmp"
   say "aktualisiere den Server"
-  remote_script "$SRC/deploy/update-server" update --dir "$RDIR" --commit "$commit" \
+  remote_script "$HERE/deploy/update-server" update --dir "$RDIR" --commit "$commit" \
     --source "$inc/source.tar.gz" --web "$inc/web.tar.gz" $FORCE || rc=$?
   remote "rm -rf '$inc'" || true
   [ $rc = 0 ] || die "Server-Update fehlgeschlagen (Details oben, Protokoll $RDIR/update.log)"
