@@ -1,6 +1,11 @@
 // Icons für Menüs im Editor: derselbe Satz wie in der Shell (24er-Raster, 2 px Strich, runde Enden), damit das
 // Blockmenü aussieht wie das Seitenmenü. Der Editor ist ein eigenes Paket und kann die Icons der Shell nicht einbinden.
 const P = {
+  // Etappe 3 (12.12.2026): Erwähnungen von Dingen außerhalb der Seiten (Person, Mail, Call, Agent)
+  person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0",
+  mail: "M4.5 5.5h15A1.5 1.5 0 0 1 21 7v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17V7a1.5 1.5 0 0 1 1.5-1.5zM3.5 7l8.5 6 8.5-6",
+  phone: "M6.5 4h3l1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4.5 6a2 2 0 0 1 2-2z",
+  agent: "M8 8.5h8a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3zM12 8.5V5M9.5 13h.01M14.5 13h.01",
   // Elija 18.11.: Board in der Seite – Board-Icon (Standard statt Dokument) und Sperre des Ausschnitts
   board: "M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5zM8 15c1.5-3 3-1 4.5-3.5S15 8 16.5 9",
   lock: "M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-6A1.5 1.5 0 0 1 5.5 11z",

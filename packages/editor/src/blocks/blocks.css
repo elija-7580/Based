@@ -133,8 +133,8 @@
 .bx2-field a { color: inherit; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 2px; }
 .bx2-mention { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); cursor: pointer; }
 /* BSD-407 Teil 3: Seiten-Erwähnung wie im alten Editor – Icon, Titel (unterstrichen), Papierkorb/gelöscht gedämpft */
-.bx2-mention[data-page] { text-decoration: none; border-radius: var(--radius-xs); padding-inline: var(--space-1); background: var(--surface-soft); white-space: nowrap; }
-.bx2-mention[data-page]:hover { background: var(--surface-raised); }
+.bx2-mention:is([data-page], [data-object]) { text-decoration: none; border-radius: var(--radius-xs); padding-inline: var(--space-1); background: var(--surface-soft); white-space: nowrap; }
+.bx2-mention:is([data-page], [data-object]):hover { background: var(--surface-raised); }
 .bx2-mention-icon { margin-inline-end: var(--space-1); }
 .bx2-mention-icon :is(.bx-phosphor, .bx-menu-icon) { display: inline-block; width: 1em; height: 1em; vertical-align: -0.125em; }
 .bx2-pagelink-icon .bx-menu-icon, .bx2-file-icon .bx-menu-icon { width: var(--icon-sm); height: var(--icon-sm); vertical-align: middle; color: var(--muted); }

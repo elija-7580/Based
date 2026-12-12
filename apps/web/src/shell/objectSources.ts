@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Quellen des Objekt-Verzeichnisses (Etappe 3, 12.12.2026): je Art eine, aus den Daten, die die Bereiche schon
+// lesen (Worker-Abfragen, Mail-Server). Seiten und Aufgaben-Zeilen sucht das Seitenverzeichnis, darum fehlen sie hier.
+import type { CallListItem } from "../worker/calls.js";
+import type { StoreClient } from "../worker/client.js";
+import type { CustomersOverview } from "../worker/customers.js";
+import { registerObjectSource, type ObjectEntry } from "./objectDirectory.js";
+
+const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+/** Arten ohne Quelle, mit Grund (Vertragstest: jede Art hat eine Quelle oder steht hier). */
+export const OBJECTS_WITHOUT_SOURCE: Record<string, string> = {
+  page: "Seitenverzeichnis (pageDirectory.ts)",
+  task: "Aufgaben sind Datenbankzeilen, das Seitenverzeichnis findet sie",
+  event: "Termine kommen je Gerät aus iCal/CalDAV, keine stabile ID (Etappe 4)",
+  routine: "Routinen haben keine eigene Seite",
+  chat: "Chats öffnen nur den Chat-Bereich",
+};
+
+export function registerBuiltinObjectSources(client: StoreClient): () => void {
+  let crm: Promise<CustomersOverview> | undefined;
+  let crmAt = 0;
+  const overview = () => {
+    if (!crm || Date.now() - crmAt > 10_000) { crm = client.customers<CustomersOverview>({ op: "overview" }); crmAt = Date.now(); }
+    return crm;
+  };
+  const agents = async () => client.getState().agents ?? await client.agentSnapshot();
+  const drive = async () => client.getState().drive ?? await client.driveSnapshot();
+  const offs = [
+    registerObjectSource({
+      type: "person",
+      list: async () => (await overview()).people.map((p): ObjectEntry => ({ id: p.id, title: p.name, detail: p.companyName ?? p.email })),
+    }),
+    registerObjectSource({
+      type: "company",
+      list: async () => (await overview()).companies.filter((c) => !c.archived).map((c): ObjectEntry => ({ id: c.id, title: c.name, detail: c.domains[0] })),
+    }),
+    registerObjectSource({
+      type: "call",
+      list: async () => (await client.calls<CallListItem[]>({ op: "list" })).map((c) => ({ id: c.id, title: c.title, detail: day(c.atMs) })),
+    }),
+    registerObjectSource({
+      type: "file",
+      list: async () => (await drive()).files.filter((f) => !f.trashedAt).map((f) => ({ id: f.id, title: f.name })),
+    }),
+    registerObjectSource({
+      type: "folder",
+      list: async () => (await drive()).folders.filter((f) => !f.trashedAt).map((f) => ({ id: f.id, title: f.name })),
+    }),
+    registerObjectSource({
+      type: "project",
+      list: async () => (await agents()).projects.map((p) => ({ id: p.id, title: p.name })),
+    }),
+    registerObjectSource({
+      type: "run",
+      list: async () => (await agents()).runs.map((r) => ({ id: r.id, title: r.data.title || r.name, detail: day(r.updatedAt) })),
+    }),
+    registerObjectSource({
+      type: "agent",
+      list: async () => (await agents()).agents?.map((a) => ({ id: a.id, title: a.name })) ?? [],
+    }),
+    registerObjectSource({
+      type: "squad",
+      list: async () => (await agents()).squads?.map((s) => ({ id: s.id, title: s.name })) ?? [],
+    }),
+    registerObjectSource({
+      type: "plan",
+      list: async () => (await agents()).plans?.map((p) => ({ id: p.id, title: p.name })) ?? [],
+    }),
+    registerObjectSource({
+      type: "mail",
+      // Mails liegen auf dem Server, nie im Workspace: nur gezielt suchen (ab zwei Zeichen), höchstens 1,5 s warten
+      search: async (q) => {
+        const { mailStore } = await import("../mail/store.js");
+        const api = await Promise.race([mailStore().mailApi(), new Promise<undefined>((r) => setTimeout(() => r(undefined), 1500))]);
+        if (!api) return [];
+        const { threads } = await api.threads({ q, limit: 5 });
+        return threads.map((t) => ({ id: t.id, title: t.subject || "(no subject)", detail: t.participants[0]?.name || t.participants[0]?.address }));
+      },
+    }),
+  ];
+  return () => { for (const off of offs) off(); };
+}
