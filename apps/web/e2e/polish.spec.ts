@@ -1013,3 +1013,56 @@ test("Neue Datenbank: leer, „0 pages“, Knopf „New“", async ({ page }) =>
   await expect(db.getByLabel("Pages in view")).toHaveText("0");
   await expect(db.locator(".dbui-new-row").first()).toBeVisible();
 });
+
+// Durchgang 12.12. („wirklich nutzbar“): Status muss man auf einen Blick sehen, Zahlen gehören an ihr Symbol.
+async function seedRuns(page: Page) {
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await page.evaluate(async () => {
+    type Client = { agents: (a: unknown) => Promise<{ id: string }> };
+    const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
+    const MAIN = "00000000-0000-4000-8000-0000000a6e17";
+    const run = async (task: string, status: string, result: string) => {
+      const r = await c.agents({ op: "assign", to: { agentID: MAIN }, task });
+      await c.agents({ op: "updateRun", id: r.id, patch: { status, result } });
+    };
+    await run("Draft the launch plan", "done", "The plan is on the page.");
+    await run("Compare competitor pricing", "failed", "No model is set up.");
+    const w = await c.agents({ op: "assign", to: { agentID: MAIN }, task: "Clean up the wiki" });
+    await c.agents({ op: "updateRun", id: w.id, patch: { status: "needsYou", approval: { callID: "c1", name: "trash_page", arguments: {} } } });
+  });
+}
+
+test("Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await seedRuns(page);
+  const failed = page.getByTestId("home-row").filter({ hasText: "Compare competitor pricing" });
+  await expect(failed).toHaveAttribute("data-failed", "");
+  await expect(failed).toContainText("Failed · No model is set up.");
+  await expect(page.getByTestId("home-row").filter({ hasText: "Draft the launch plan" })).not.toHaveAttribute("data-failed", "");
+  await page.evaluate(() => { location.hash = "#team"; });
+  const needs = page.locator("li.row[data-status='needsYou'] .dot");
+  await expect(needs).toHaveClass(/error-dot/);
+});
+
+test("Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await seedRuns(page);
+  const btn = page.getByTestId("rail").getByRole("button", { name: /^Notifications/ });
+  const badge = btn.locator(".nav-icon-badge");
+  await expect(badge).toBeVisible();
+  const b = (await badge.boundingBox())!, k = (await btn.boundingBox())!;
+  // höchstens ein Viertel der Zahl ragt über die Kante des Knopfs
+  expect(b.x + b.width).toBeLessThanOrEqual(k.x + k.width + b.width / 3);
+  expect(b.y).toBeGreaterThanOrEqual(k.y - b.height / 3);
+  const [bg, rail] = await Promise.all([badge.evaluate((el) => getComputedStyle(el).backgroundColor), page.getByTestId("rail").evaluate((el) => getComputedStyle(el).backgroundColor)]);
+  expect(bg).not.toBe(rail);
+});
+
+test("Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("tasks-tracker")).toBeVisible();
+  await expect(page.getByTestId("tasks-tracker")).toContainText("No tasks yet.");
+});
