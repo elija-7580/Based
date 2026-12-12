@@ -87,3 +87,6 @@
   .foryou-panes { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) { .foryou-row[data-running] .tile { animation: none; } .inbox-row-actions { transition: none; } }
+
+.inbox-request { overflow-wrap: anywhere; }
+.inbox-request pre { white-space: pre-wrap; max-height: 36vh; overflow: auto; padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); }

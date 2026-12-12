@@ -157,7 +157,7 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
             {!finished ? <BasedButton label="Stop" keys="Shift+Backspace" onClick={stop} /> : null}
           </span>
           <BasedHints testID="agent-keys" hints={[
-            ...(approvals.length ? [{ keys: "A / D", label: "allow or deny" }] : []),
+            ...(approvals.length && r.kind !== "request" ? [{ keys: "A / D", label: "allow or deny" }] : []),
             ...(retryable ? [{ keys: "R", label: "retry" }] : []),
             ...(!finished ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
             ...(canFollowUp ? [{ keys: "F", label: "follow up" }] : []),
@@ -196,14 +196,16 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>
-                <BasedApproval testID="run-approval" denyLabel="No" text={`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}
+                {r.kind === "request"
+                  ? <BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: runID })} />
+                  : <BasedApproval testID="run-approval" denyLabel="No" text={`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}
                   onAnswer={(c) => c === "always"
                     ? act(async () => {
                       const rules = snap.main.permissions.rules.trim();
                       await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${a.name}` } });
                       rt.agents.approve(runID, a.callID, true);
                     })
-                    : rt.agents.approve(runID, a.callID, c === "allow")} />
+                    : rt.agents.approve(runID, a.callID, c === "allow")} />}
               </section>
             ))}
             <section className="panel-box" aria-label="Who works here">

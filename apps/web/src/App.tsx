@@ -486,7 +486,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "chat") {
     screen = <ChatPage client={client} history={history} />;
   } else if (route.name === "tasks") {
-    screen = <TasksScreen client={client} state={state} />;
+    screen = <TasksScreen client={client} state={state} onReview={request => navigate({ name: "notifications", request })} />;
   } else if (route.name === "team") {
     screen = <TeamScreen client={client} state={state} onNavigate={navigate} planID={route.plan} tabID={route.tab} />;
   } else if (route.name === "mail") {
@@ -504,7 +504,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "connections") {
     screen = <ConnectionsScreen client={client} navigate={navigate} />;
   } else if (route.name === "notifications") {
-    screen = <NotificationsScreen showSuggestions={ai && commandVisible("foryou")} client={client} state={state} onNavigate={navigate} />;
+    screen = <NotificationsScreen request={route.request} showSuggestions={ai && commandVisible("foryou")} client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "foryou") {
     screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "drive") {

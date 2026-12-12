@@ -55,6 +55,7 @@ export interface PreviewHandlers {
   onClose: () => void;
   onOpen: (item: HomeItem) => void;
   onDone: (item: HomeItem) => void;
+  reviewInInbox?: boolean;
   onApprove: (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") => void;
   onStopRun: (runID: string) => void;
   onUndoTask: (taskID: string) => void;
@@ -89,9 +90,11 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
 
       {n?.kind === "approval" ? (
         <div className="home-preview-actions" data-testid="home-approval">
+          {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} /> : <>
           <BasedButton label="Allow" variant="primary" keys="A" onClick={() => h.onApprove(n, "allow")} />
           <BasedButton label="Always allow" keys="Shift+A" onClick={() => h.onApprove(n, "always")} />
           <BasedButton label="Deny" variant="ghost" keys="D" onClick={() => h.onApprove(n, "no")} />
+          </>}
         </div>
       ) : null}
       {n?.kind === "task" ? <TaskCard card={n.card} projectName={h.projectName} {...h.taskHandlers(n.taskID)} /> : null}
