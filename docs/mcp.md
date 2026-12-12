@@ -58,6 +58,22 @@ search/describe/execute. Based does the last one on the server, so it works with
 tools an agent needs in nearly every conversation in the list so they cost no extra round trip. The long script
 grammars moved out of the descriptions into `based_guide` (topics `blocks`, `boards`).
 
+### Email and calendar
+
+When an email account (docs/mail.md) or a CalDAV calendar (docs/calendar.md) is connected on the server, `POST /mcp`
+also lists their tools: `mail_list`, `mail_read`, `mail_mark`, `mail_move`, `mail_draft`, `mail_send` and
+`calendar_list`, `calendar_find`, `calendar_create_event`, `calendar_update_event`, `calendar_invite`,
+`calendar_delete_event`. Without an account they are not in the list (no tokens spent). The tools come from the
+server's own hosts (`mailToolHost`, `caldav.tools`; `extra` in `createMcpServer`), not from `WorkspaceTools`, so
+`more_tools` does not show them; they are always in the list, compact or not. Writing calls follow the permission
+rules like every other tool.
+
+`mail_send`, `calendar_invite` and `calendar_delete_event` (`mustAsk` in `agents/permissions.ts`) never run when
+called: they become a request in Based's inbox (“Send email to …: “Subject””) and the client gets the request id.
+When the user clicks Allow – in any Based app, which has no mail tools itself – the request is queued and the server
+runs it (`runApprovedHostRequests`, packages/brain/src/tools/requests.ts). Test: `apps/server/test/mcp-mail.test.ts`.
+Not over stdio (`based-server --stdio` has no mail service).
+
 ### Never without the user
 
 `delete_forever`, `empty_trash` and (unless agents may “Work freely”) `share_page` don't run when called. They put a

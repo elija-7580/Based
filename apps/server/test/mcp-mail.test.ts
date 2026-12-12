@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Mail über MCP (docs/mcp.md, „Email and calendar“): Ein MCP-Client wie Claude Code sieht die Mail-Werkzeuge, sobald
+// am Server ein Konto verbunden ist, liest damit die Mail und legt Entwürfe an. `mail_send` geht nie direkt hinaus:
+// es wird eine Rückfrage im Eingang von Based; erst nach „Allow“ (hier: wie aus der App, ohne eigene Werkzeuge)
+// sendet der Server.
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { answerToolRequest, listRecords, RUN_TYPE, type RunData } from "@based/brain";
+import { FakeMailTransport } from "../src/mail/fake-transport.js";
+import { externalRequestTitle } from "../src/mcp.js";
+import { startApp, TOKEN } from "./helpers.js";
+import { accountInput, ME, until } from "./mail-helpers.js";
+
+type ToolResult = { content: { type: string; text: string }[]; isError?: boolean };
+const textOf = (r: unknown) => (r as ToolResult).content.map((c) => c.text).join("\n");
+
+let cleanup: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const c of cleanup.reverse()) await c();
+  cleanup = [];
+});
+
+async function setup(withAccount: boolean) {
+  const transport = new FakeMailTransport();
+  const box = transport.mailbox(ME);
+  await box.deliver({ from: "anna@example.com", subject: "Offer for the workshop", text: "Here is the offer." });
+  const app = await startApp({ scheduleEvery: false, mail: { transport, pollMs: 20, retryMs: 10 } });
+  cleanup.push(() => app.close());
+  if (withAccount) {
+    await app.mail.addAccount(accountInput());
+    await until(async () => (await app.mail.accounts())[0]?.state === "connected", "first sync");
+  }
+  const client = new Client({ name: "claude-code", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${app.url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${TOKEN}` } } }));
+  cleanup.push(() => client.close());
+  const call = async (name: string, args: Record<string, unknown> = {}) => (await client.callTool({ name, arguments: args })) as ToolResult;
+  return { app, box, client, call };
+}
+
+describe("Mail über MCP", () => {
+  it("ohne verbundenes Konto keine Mail-Werkzeuge in der Liste", async () => {
+    const { client } = await setup(false);
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).not.toContain("mail_list");
+    expect(names).not.toContain("calendar_list");
+  });
+
+  it("mit Konto: lesen und Entwurf direkt; senden erst nach Zustimmung im Eingang", async () => {
+    const { app, box, client, call } = await setup(true);
+    const tools = (await client.listTools()).tools;
+    const send = tools.find((t) => t.name === "mail_send");
+    expect(send?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(tools.find((t) => t.name === "mail_list")?.annotations).toMatchObject({ readOnlyHint: true });
+
+    const list = await call("mail_list");
+    expect(list.isError).toBeFalsy();
+    expect(textOf(list)).toContain("Offer for the workshop");
+
+    const asked = await call("mail_send", { to: "boss@example.com", subject: "Offer", text: "Here it is." });
+    expect(asked.isError).toBeFalsy();
+    expect(textOf(asked)).toContain("Asked the user");
+    expect(box.sent).toHaveLength(0);
+    const request = listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.data.kind === "request")!;
+    expect(request.data).toMatchObject({ status: "needsYou", title: "Send email to boss@example.com: “Offer”" });
+
+    // „Allow“ aus der App (die App selbst hat kein mail_send): der Server sendet.
+    expect(answerToolRequest(app.sync.store, request.id, true)).toContain("server");
+    await until(() => box.sent.length === 1, "mail sent");
+    const done = await until(() => listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.id === request.id && r.data.status === "done"), "request done");
+    expect(done.data.resume ?? null).toBeNull();
+    expect(Buffer.from(box.sent[0]!.raw).toString("utf8")).toContain("Subject: Offer");
+  });
+
+  it("abgelehnt: nichts geht hinaus", async () => {
+    const { app, box, call } = await setup(true);
+    await call("mail_send", { to: "boss@example.com", subject: "No", text: "No." });
+    const request = listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.data.kind === "request")!;
+    answerToolRequest(app.sync.store, request.id, false);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(box.sent).toHaveLength(0);
+  });
+
+  it("Überschrift der Rückfrage", () => {
+    expect(externalRequestTitle("mail_send", { reply_to: "m1" })).toBe("Send reply");
+    expect(externalRequestTitle("calendar_invite", { title: "Review" })).toBe("Send calendar invitations: “Review”");
+  });
+});
