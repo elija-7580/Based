@@ -1101,3 +1101,13 @@ test("Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem er
   await page.keyboard.press("a");
   await expect(page.getByRole("dialog")).toBeVisible();
 });
+
+test("Agents in 900 × 600: der Name des Agenten bleibt lesbar", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await fresh(page);
+  await seedRuns(page);
+  await page.evaluate(() => { location.hash = "#team"; });
+  const name = page.getByTestId("team-agents").locator("li.row strong").first();
+  await expect(name).toHaveText("Main agent");
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
