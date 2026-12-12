@@ -23,6 +23,9 @@ it("isolates app credentials from sync, direct actions and administration withou
     return { status, body };
   };
   try {
+    const info = await call("GET", "/server/info", TOKEN);
+    expect(JSON.parse(info.body)).toMatchObject({ capabilities: { mcpTokens: 1, pairing: 1, effectLedger: 1 } });
+    expect((await call("GET", "/server/info", "")).status).toBe(401);
     const start = () => call("POST", "/pairing/start", TOKEN, JSON.stringify({ name: "Phone" }));
     const ticket = JSON.parse((await start()).body).ticket;
     const claim = () => call("POST", "/pairing/claim", "", JSON.stringify({ ticket }));
@@ -49,7 +52,7 @@ it("isolates app credentials from sync, direct actions and administration withou
     const list = await call("GET", "/devices", TOKEN);
     expect(list.body).toContain(device.id);
     expect(list.body).not.toContain(token);
-    for (const [method, path] of [["GET", "/devices"], ["POST", "/devices/mcp"], ["GET", "/sync/v2/info"], ["POST", "/mail/v1/send"], ["POST", "/calendar/v1/tool"]] as const) {
+    for (const [method, path] of [["GET", "/server/info"], ["GET", "/devices"], ["POST", "/devices/mcp"], ["GET", "/sync/v2/info"], ["POST", "/mail/v1/send"], ["POST", "/calendar/v1/tool"]] as const) {
       expect((await call(method, path, token)).status, path).toBe(403);
     }
     // A parse error comes from the real MCP handler after authentication.

@@ -394,6 +394,12 @@ export function createApp(opts: AppOptions): App {
     router.add("POST", "/backups/:name/restore", async ({ params }) => nameOK(params.name!) ? json(await backups.restore(params.name!)) : error("not a backup", 400));
   }
 
+  const revision = process.env.BASED_BUILD ?? "";
+  router.add("GET", "/server/info", () => json({
+    build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
+    protocol: sync.protocol,
+    capabilities: { pairing: 1, mcpTokens: 1, effectLedger: 1, mail: opts.mail !== false, caldav: opts.caldav !== false },
+  }));
   registerPairing(router, devices, opts.nowMillis);
 
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token, nicht mit einem Geräte-Token.

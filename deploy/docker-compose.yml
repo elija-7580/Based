@@ -16,6 +16,7 @@ services:
       BASED_TOKEN: ${BASED_TOKEN:?set a long random token}
       BASED_PUBLIC_URL: https://${BASED_DOMAIN}
       BASED_LOG_LEVEL: info
+      BASED_BUILD: ${BASED_BUILD:-unknown}
       # Weitere Web-Adressen, die den Server aus dem Browser ansprechen dürfen (mit Komma getrennt). Die Based-Apps
       # für Mac und iPhone brauchen keinen Eintrag.
       BASED_ALLOWED_ORIGINS: ${BASED_ALLOWED_ORIGINS:-}
@@ -51,6 +52,7 @@ services:
     tmpfs: ["/work"]
     environment:
       # Öffentlicher age-Schlüssel (age1…): Backups sind dann nur mit deinem privaten Schlüssel lesbar (backup.sh).
+      BASED_REQUIRE_ENCRYPTED_BACKUP: ${BASED_REQUIRE_ENCRYPTED_BACKUP:-0}
       BASED_BACKUP_AGE_RECIPIENT: ${BASED_BACKUP_AGE_RECIPIENT:-}
       TZ: ${TZ:-Europe/Vienna}
     volumes:

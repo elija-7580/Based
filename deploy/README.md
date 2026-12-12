@@ -100,3 +100,27 @@ runs the server, and start it with `--coding-root <folder>`.
 `--sandbox docker` (or `BASED_SANDBOX=docker`) gives every run its own container; build the image with
 `docker build -f deploy/sandbox.Dockerfile -t based-sandbox:latest deploy`. Coding agents (Claude Code, Codex) need
 `--coding-root <folder>`. Details and the security notes: [`docs/server.md`](../docs/server.md#sandbox-pro-lauf-bsd-161).
+
+## Rollout of device pairing and MCP access
+
+Set `BASED_BUILD` to the deployed Git revision. The authenticated endpoint
+`GET /server/info` reports that label, the sync protocol and available features.
+An absent label is reported as unknown. Public health responses stay unchanged.
+
+- Upgrade the server first. Existing owner and device tokens keep their old rights.
+  Recreate external app access in AI apps, verify it, then revoke the old token.
+  A new app can still call MCP tools that make changes. Its token cannot open
+  sync, mail HTTP, calendar HTTP or device administration routes.
+- Finish existing MCP mail and calendar approvals before rollout. The server
+  creates a local SQLite table named `server_effects`. Pending requests without a
+  matching entry need a new request. An entry expires after 24 hours. If a
+  request is interrupted after dispatch, check the provider before retrying.
+  Do not retry pending actions automatically after restoring a snapshot.
+- Device pairing replaces the QR bearer with a two-minute invitation. Starting
+  another pairing invalidates the first. Enter the code from the new device
+  only if you intend to give it owner-device access.
+- For encrypted backups set `BASED_BACKUP_AGE_RECIPIENT` and
+  `BASED_REQUIRE_ENCRYPTED_BACKUP=1`. Without a recipient strict mode exits
+  with an error. Monitor the backup service. Check the decrypted archive,
+  account keys and encrypted assets in an isolated restore before relying on
+  it. Keep the private age key off the server.
