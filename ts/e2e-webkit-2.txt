@@ -1,61 +1,61 @@
-success 9b15687674938dd819c5748e174fa24135aa9e12
-  ✓  301 [webkit] › e2e/polish.spec.ts:1070:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (2.3s)
-  ✓  302 [webkit] › e2e/polish.spec.ts:1092:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (1.8s)
-  ✓  303 [webkit] › e2e/polish.spec.ts:1105:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (1.6s)
-  ✓  304 [webkit] › e2e/polish.spec.ts:1115:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (2.7s)
-  ✓  305 [webkit] › e2e/polish.spec.ts:1129:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.2s)
-  ✓  306 [webkit] › e2e/polish.spec.ts:1147:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (2.0s)
-  ✓  307 [webkit] › e2e/polish.spec.ts:1165:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (1.7s)
-  ✓  308 [webkit] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (1.8s)
-  ✓  309 [webkit] › e2e/polish.spec.ts:1208:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (1.2s)
+success 79ca936b1854a77937de24af457f69819ed1ed74
+  ✓  281 [webkit] › e2e/polish.spec.ts:487:1 › Datei-Block: Vorschau für Text und CSV (2.9s)
+  ✓  282 [webkit] › e2e/polish.spec.ts:532:1 › Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern (1.7s)
+  ✓  283 [webkit] › e2e/polish.spec.ts:563:1 › Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenster (4.6s)
+  ✓  284 [webkit] › e2e/polish.spec.ts:617:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (854ms)
+  ✓  285 [webkit] › e2e/polish.spec.ts:647:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (1.4s)
+  ✓  286 [webkit] › e2e/polish.spec.ts:734:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (3.9s)
+  ✓  287 [webkit] › e2e/polish.spec.ts:769:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (3.1s)
+  ✓  288 [webkit] › e2e/polish.spec.ts:823:1 › Leerzustand: Trash, Calendar und Agents zeigen denselben Baustein mit Icon-Kachel, Titel und Satz (2.3s)
+  ✓  289 [webkit] › e2e/polish.spec.ts:845:1 › Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffnet denselben Dialog (955ms)
+  ✓  290 [webkit] › e2e/polish.spec.ts:856:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (3.6s)
+  ✓  291 [webkit] › e2e/polish.spec.ts:874:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (1.7s)
+  ✓  292 [webkit] › e2e/polish.spec.ts:891:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (1.3s)
+  ✓  293 [webkit] › e2e/polish.spec.ts:908:1 › Notifications: Einstellungen als benannter Knopf statt Sinnbild (919ms)
+  ✓  294 [webkit] › e2e/polish.spec.ts:916:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (1.3s)
+  ✓  295 [webkit] › e2e/polish.spec.ts:938:1 › Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf (1.5s)
+  ✓  296 [webkit] › e2e/polish.spec.ts:954:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (926ms)
+  ✓  297 [webkit] › e2e/polish.spec.ts:967:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (1.2s)
+  ✓  298 [webkit] › e2e/polish.spec.ts:982:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (1.7s)
+  ✓  299 [webkit] › e2e/polish.spec.ts:1007:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (1.2s)
+  ✓  300 [webkit] › e2e/polish.spec.ts:1035:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (1.6s)
+  ✓  301 [webkit] › e2e/polish.spec.ts:1048:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (1.6s)
+  ✓  302 [webkit] › e2e/polish.spec.ts:1063:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (929ms)
+  ✓  303 [webkit] › e2e/polish.spec.ts:1070:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (2.9s)
+  ✓  304 [webkit] › e2e/polish.spec.ts:1092:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (1.7s)
+  ✓  305 [webkit] › e2e/polish.spec.ts:1105:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (1.5s)
+  ✓  306 [webkit] › e2e/polish.spec.ts:1115:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (2.2s)
+  ✓  307 [webkit] › e2e/polish.spec.ts:1129:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.1s)
+  ✓  308 [webkit] › e2e/polish.spec.ts:1147:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (2.0s)
+  ✓  309 [webkit] › e2e/polish.spec.ts:1165:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (1.6s)
+  ✓  310 [webkit] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (1.8s)
+  ✓  311 [webkit] › e2e/polish.spec.ts:1208:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (1.0s)
 
 
-  1) [webkit] › e2e/keyboard-everywhere.spec.ts:42:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: "treeitem"
-    Received: null
-
-      94 |   await page.getByTestId("sync-status").focus();
-      95 |   await page.keyboard.press("ArrowUp");
-    > 96 |   expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("treeitem");
-         |                                                                                   ^
-      97 |
-      98 |   // Enter öffnet die Seite, Esc geht in die Seite zurück
-      99 |   await page.getByRole("treeitem", { name: /Welcome/ }).focus();
-        at /home/runner/work/Based/Based/apps/web/e2e/keyboard-everywhere.spec.ts:96:83
-
-    Error Context: test-results/keyboard-everywhere-Seiten-873f7-net-Esc-zurück-in-die-Seite-webkit/error-context.md
-
-  2) [webkit] › e2e/mail.spec.ts:1149:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
+  1) [webkit] › e2e/mail.spec.ts:1149:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
 
     Error: expect(received).toEqual(expected) // deep equality
 
-    - Expected  - 1
-    + Received  + 0
+    - Expected  - 0
+    + Received  + 1
 
       Array [
-        "Today",
-        "Yesterday",
-        "This week",
-    -   "Last week",
-        "November",
+        "2026-12-11",
+    +   "2026-12-10",
       ]
 
-      1171 |     await page.waitForTimeout(150);
-      1172 |   }
-    > 1173 |   expect(seen).toEqual(["Today", "Yesterday", "This week", "Last week", "November"]);
-           |                ^
+      1173 |   expect(seen).toEqual(["Today", "Yesterday", "This week", "Last week", "November"]);
       1174 |   const local = (iso: string) => new Date(iso);
-      1175 |   expect([...under.Today!]).toEqual(["2026-12-11"]);
+    > 1175 |   expect([...under.Today!]).toEqual(["2026-12-11"]);
+           |                             ^
       1176 |   expect([...under.Yesterday!]).toEqual(["2026-12-10"]);
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1173:16
+      1177 |   for (const d of under["This week"]!) { expect(local(d) >= local("2026-12-07")).toBe(true); expect(local(d) <= local("2026-12-09")).toBe(true); }
+      1178 |   for (const d of under["Last week"]!) { expect(local(d) >= local("2026-11-30")).toBe(true); expect(local(d) <= local("2026-12-06")).toBe(true); }
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1175:29
 
     Error Context: test-results/mail-Mail-Liste-Datumsgrup-ebb9b-ek-Last-week-dann-der-Monat-webkit/error-context.md
 
-  2 flaky
-    [webkit] › e2e/keyboard-everywhere.spec.ts:42:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke 
+  1 flaky
     [webkit] › e2e/mail.spec.ts:1149:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
   26 skipped
-  279 passed (15.0m)
+  283 passed (13.3m)
