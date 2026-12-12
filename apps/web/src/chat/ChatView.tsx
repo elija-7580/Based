@@ -53,7 +53,7 @@ function ImportOldChats({ onImport }: { onImport: () => Promise<number> }) {
   const [done, setDone] = useState<string | undefined>();
   return (
     <div className="chat-import">
-      <Button variant="ghost" label="Import chats from the Mac app" clickAction={async () => {
+      <Button variant="ghost" label="Import old chats" tooltip="Bring over chats from the old Mac app. Its pages stay as they are." clickAction={async () => {
         const n = await onImport();
         setDone(n === 0 ? "No old chats found." : `Imported ${n} chat${n === 1 ? "" : "s"}.`);
       }} />
@@ -253,7 +253,7 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
                       if (p) config.setPermission(p.mode as PermissionMode);
                     }
                   }}
-                  details={total ? <span data-testid={mode === "panel" ? "chat-usage" : undefined} title="Tokens and estimated cost of this chat">{total}</span> : s.ready ? "" : "no model set up"}
+                  details={total ? <span data-testid={mode === "panel" ? "chat-usage" : undefined} title="Tokens and estimated cost of this chat">{total}</span> : ""}
                 />
               </div>
             </>

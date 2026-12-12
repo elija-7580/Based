@@ -1,6 +1,11 @@
 /* Bereich „Customers“ (Elija 11.12.2026): Firmen, Personen, Pipelines – die Listen der Shell (.group/.row). Nur Tokens. */
 .cust-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .cust-bar .cust-search { flex: 1 1 calc(var(--space-8) * 4); min-width: 0; max-width: calc(var(--page-measure) / 2); margin-left: auto; }
+/* 12. 12.: Reicht die Zeile nicht (900 px), steht die Suche in voller Breite in der nächsten Zeile statt rechts zu kleben. */
+.cust-bar { container: cust-bar / inline-size; }
+@container cust-bar (max-width: 48rem) {
+  .cust-bar .cust-search { flex-basis: 100%; max-width: none; margin-left: 0; }
+}
 .cust-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .cust-list { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .cust-list ul { list-style: none; margin: 0; }
