@@ -62,10 +62,48 @@ export function completedOption(store: WorkspaceStore, databaseID: string): { pr
  * Enter auf dem Namen öffnet die Aufgabe (auf den anderen Zellen ändert es wie in jeder Tabelle den Wert), n legt eine
  * Aufgabe an, 1–9 wechseln die Ansicht. c, / und g/s + Taste gehören der Hülle. Im Register: shell/keymap.ts.
  */
+/**
+ * Tasten, die nach „n“ kommen, bevor das Namensfeld der neuen Aufgabe den Fokus hat (ein bis drei Frames). Ohne Puffer
+ * gingen sie an die Ansicht: aus „Angebot“ wurde „gebot“, und das „n“ legte eine zweite, leere Aufgabe an. Zeichen
+ * kommen ins Feld, Enter/Tab/Escape danach an das Feld – in der Reihenfolge, in der sie getippt wurden.
+ */
+type TypeAhead = { until: number; keys: string[] };
+let typeAhead: TypeAhead | undefined;
+const TYPE_AHEAD_MS = 600;
+const TYPE_AHEAD_KEYS = new Set(["Enter", "Tab", "Escape"]);
+
+function flushTypeAhead(t: TypeAhead) {
+  if (typeAhead !== t) return;
+  const a = document.activeElement as HTMLElement | null;
+  // Der Zelleneditor liegt in einem Popover außerhalb der Ansicht: jedes Feld mit dem Fokus zählt.
+  if (a && (a.matches("input, textarea") || a.isContentEditable)) {
+    typeAhead = undefined;
+    let text = "";
+    const put = () => { if (text) document.execCommand("insertText", false, text); text = ""; };
+    for (const k of t.keys) {
+      if (k.length === 1) { text += k; continue; }
+      put();
+      (document.activeElement ?? a).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    }
+    put();
+    return;
+  }
+  if (performance.now() > t.until) { typeAhead = undefined; return; }
+  requestAnimationFrame(() => flushTypeAhead(t));
+}
+
 function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore, databaseID: string, readOnly: boolean) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   const target = e.target as HTMLElement;
+  const field = target.matches("input, textarea") || target.isContentEditable;
+  // Das Feld hat den Fokus, bevor der nächste Frame den Puffer abliefert: erst den Puffer, dann diese Taste.
+  if (typeAhead && field && e.isTrusted) flushTypeAhead(typeAhead);
   if (target !== document.body && !root.contains(target)) return;
+  if (typeAhead && performance.now() <= typeAhead.until && !field && (e.key.length === 1 || TYPE_AHEAD_KEYS.has(e.key))) {
+    e.preventDefault(); e.stopPropagation();
+    typeAhead.keys.push(e.key);
+    return;
+  }
   // Öffnet die Tabelle gerade ein Feld, gehören die Zeichen schon dem Feld (auch wenn sie noch am Raster ankommen).
   if (target.closest(TYPING) || root.querySelector("[role=grid][data-editing]")) return;
   const done = () => { e.preventDefault(); e.stopPropagation(); };
@@ -85,7 +123,9 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     done();
     // Tabelle: „New“ unter den Zeilen (legt an und öffnet den Titel zum Tippen); sonst „New“ in der Leiste der Ansicht.
     const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent?.trim() === "New");
-    (root.querySelector("[role=grid]") ? buttons.at(-1) : buttons[0])?.click();
+    const grid = !!root.querySelector("[role=grid]");
+    (grid ? buttons.at(-1) : buttons[0])?.click();
+    if (grid) { const t = (typeAhead = { until: performance.now() + TYPE_AHEAD_MS, keys: [] }); requestAnimationFrame(() => flushTypeAhead(t)); }
   } else if (key === "e" && !readOnly) {
     const row = focusedRow(root), to = completedOption(store, databaseID);
     if (!row || !to) return;
