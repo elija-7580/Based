@@ -26,6 +26,14 @@ export const FULL_PULL_OWED_KEY = "sync.v2.fullPullOwed";
 /** JSON-Liste von Record-Schlüsseln: lokale Änderungen, die beim Push nicht lesbar waren und nachgereicht werden. */
 export const PUSH_DEFERRED_KEY = "sync.v2.pushDeferred";
 
+/**
+ * JSON-Liste `{after, next}`: Bereiche des Server-Logs, in denen ein Pull etwas nicht lesen konnte (dieses Gerät
+ * oder der Server selbst). Der Cursor ist daran vorbeigegangen; die Bereiche werden später noch einmal gelesen.
+ */
+export const PULL_SKIPPED_KEY = "sync.v2.pullSkipped";
+/** Adresse, für die der Nutzer dem Übertragen des lokalen Stands zugestimmt hat (gilt einmal, nur für sie). */
+export const SERVER_CONSENT_KEY = "sync.v2.serverConsent";
+
 export interface WireDeletion {
   kind: RecordKind;
   id: string;
@@ -62,6 +70,63 @@ export class SyncStoppedError extends Error {
   }
 }
 
+/**
+ * Warum der Sync auf eine Zustimmung wartet. `address`: das Gerät hat zuletzt mit `from` synchronisiert und soll nun
+ * mit `to` sprechen. `behind`: gleiche Adresse, aber der Server kennt weniger, als dieses Gerät schon von ihm geholt
+ * hat (aus einer Sicherung zurückgespielt, neu aufgesetzt).
+ */
+export interface ServerChange {
+  from?: string;
+  to: string;
+  reason: "address" | "behind";
+}
+
+/**
+ * Der Server ist nicht der, mit dem dieses Gerät zuletzt synchronisiert hat. Bis der Nutzer zustimmt
+ * (`approveServerChange`), geht nichts an ihn und kommt nichts von ihm; Cursor und lokaler Stand bleiben, wie sie sind.
+ */
+export class SyncServerChangeError extends Error {
+  constructor(readonly change: ServerChange) {
+    super(change.reason === "address" ? `sync server changed from ${change.from ?? "?"} to ${change.to}; waiting for confirmation` : `sync server ${change.to} is behind this device; waiting for confirmation`);
+    this.name = "SyncServerChangeError";
+  }
+}
+
+/** Status, solange ein Serverwechsel auf die Zustimmung des Nutzers wartet. */
+export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync server. Confirm before this device's data is sent to it.";
+
+const serverAddress = (baseURL: string) => baseURL.replace(/\/+$/, "");
+const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY];
+
+/** Die Datei gehört zu einer anderen Adresse, mit der schon etwas ausgetauscht wurde (ohne Blick auf eine Zustimmung). */
+function addressChange(persistence: SqlitePersistence, to: string): ServerChange | undefined {
+  const from = persistence.meta(SERVER_KEY);
+  if (from === undefined || from === to) return undefined;
+  // Mit `from` wurde nie etwas ausgetauscht (vertippte Adresse, falsches Token): Es gibt keinen Stand, der zu einem
+  // anderen Server gehört – das ist eine erste Verbindung.
+  if (persistence.metaInt(PUSHED_KEY) === 0 && persistence.metaInt(PULLED_KEY) === 0) return undefined;
+  return { from, to, reason: "address" };
+}
+
+/**
+ * Wartet ein Wechsel der Adresse auf Zustimmung? Liest nur die Datei, fragt keinen Server – die Oberfläche kann damit
+ * fragen, bevor überhaupt eine Verbindung entsteht. (`behind` zeigt sich erst in der Runde: `SyncClient.serverChange`.)
+ */
+export function pendingServerChange(persistence: SqlitePersistence, baseURL: string): ServerChange | undefined {
+  const to = serverAddress(baseURL);
+  return persistence.meta(SERVER_CONSENT_KEY) === to ? undefined : addressChange(persistence, to);
+}
+
+/**
+ * Die Zustimmung des Nutzers: Der lokale Stand darf an genau diesen Server gehen und mit dessen Stand
+ * zusammengeführt werden (Last-Writer-Wins je Record, nichts wird gelöscht). Sie wird nur vermerkt; die nächste Runde
+ * mit dieser Adresse verbraucht sie (Cursor beginnen bei 0, die Datei gehört dann zu ihr) – oder verwirft sie, wenn
+ * es nichts zuzustimmen gab. Für eine andere Adresse gilt sie nicht, und eine neue Zustimmung ersetzt die alte.
+ */
+export function approveServerChange(persistence: SqlitePersistence, baseURL: string): void {
+  persistence.setMeta(SERVER_CONSENT_KEY, serverAddress(baseURL));
+}
+
 /** Höchstes Sync-Protokoll, das dieser Build spricht (2 = Properties im Datenbank-Record, 3 = Property-Records). */
 export const MAX_SYNC_PROTOCOL = 3;
 
@@ -86,6 +151,8 @@ export interface SyncClientOptions {
    * Ein Fehler hier hält die Runde nicht auf.
    */
   beforePush?: () => Promise<void>;
+  /** Ein Serverwechsel wartet auf Zustimmung (`ServerChange`) bzw. ist erledigt (`undefined`). */
+  onServerChange?: (change: ServerChange | undefined) => void;
   /** BSD-286: Die eigene Uhr weicht um `skewMs` (Server minus Gerät) ab bzw. stimmt wieder (`undefined`). */
   onClockSkew?: (skewMs: number | undefined) => void;
 }
@@ -156,6 +223,25 @@ function listOf(value: unknown, what: string): unknown[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new Error(`${what} is not a list`);
   return value;
+}
+
+/** Höchstens so viele Bereiche merkt sich `PULL_SKIPPED_KEY`; darüber werden sie zu einem zusammengelegt. */
+const PULL_SKIPPED_MAX = 200;
+/** Gemerkte Bereiche werden je Sitzung einmal und danach höchstens so oft noch einmal gelesen. */
+const PULL_SKIPPED_RETRY_MS = 60 * 60_000;
+
+interface SkippedRange { after: number; next: number }
+
+/** Sortiert, Überlappendes und Angrenzendes zusammengelegt, begrenzt. */
+function mergeRanges(ranges: SkippedRange[]): SkippedRange[] {
+  const out: SkippedRange[] = [];
+  for (const r of [...ranges].sort((a, b) => a.after - b.after || a.next - b.next)) {
+    const last = out[out.length - 1];
+    if (last && r.after <= last.next) last.next = Math.max(last.next, r.next);
+    else out.push({ after: r.after, next: r.next });
+  }
+  if (out.length > PULL_SKIPPED_MAX) return [{ after: out[0]!.after, next: Math.max(...out.map((r) => r.next)) }];
+  return out;
 }
 
 /** Höchstens so viele Schlüssel merkt sich `PUSH_DEFERRED_KEY` (darüber: wie früher nur gemeldet). */
@@ -250,6 +336,10 @@ export class SyncClient {
   private roundAbort: AbortController | undefined;
   /** Der geschuldete Voll-Pull (`FULL_PULL_OWED_KEY`) wurde in dieser Sitzung schon versucht. */
   private owedTried = false;
+  /** Wann diese Sitzung die gemerkten Pull-Bereiche (`PULL_SKIPPED_KEY`) zuletzt noch einmal gelesen hat. */
+  private skippedTriedAt: number | undefined;
+  /** Ein Serverwechsel wartet auf die Zustimmung des Nutzers; bis dahin sendet und holt diese Sitzung nichts. */
+  serverChange: ServerChange | undefined;
 
   constructor(
     readonly store: WorkspaceStore,
@@ -376,6 +466,9 @@ export class SyncClient {
       if ((e instanceof SyncHTTPError && e.status === 426) || e instanceof SyncProtocolError) {
         this.lastError = UPDATE_TO_SYNC;
         this.opts.onStatus?.(UPDATE_TO_SYNC);
+      } else if (e instanceof SyncServerChangeError) {
+        this.lastError = SERVER_CHANGE_PAUSED;
+        this.opts.onStatus?.(SERVER_CHANGE_PAUSED);
       } else this.opts.onStatus?.(e instanceof StoreReadOnlyError ? "Sync paused: Based can't save changes on this device" : `Sync error: ${this.lastError}`);
     }
   }
@@ -392,14 +485,16 @@ export class SyncClient {
     const alive = () => {
       if (epoch !== this.epoch) throw new SyncStoppedError();
     };
-    const signal = (this.roundAbort = new AbortController()).signal;
-
-    try {
-      await this.opts.beforePush?.();
-    } catch {
-      log?.("warning", "Sync: step before push failed");
+    // Eine andere Adresse als die, zu der dieser Stand gehört: ohne Zustimmung keine einzige Anfrage an sie.
+    const moved = addressChange(this.persistence, this.baseURL);
+    if (moved) {
+      if (this.persistence.meta(SERVER_CONSENT_KEY) !== this.baseURL) throw this.pause(moved);
+      // Zugestimmt: Die Zustimmung ist damit verbraucht, die Cursor des alten Servers gelten hier nicht.
+      this.opts.log?.("warning", `Sync: the sync server changed from ${moved.from ?? "?"}; confirmed, merging this device's data with it`);
+      for (const key of SERVER_CURSOR_KEYS) this.persistence.setMeta(key, undefined);
+      this.persistence.setMeta(SERVER_KEY, this.baseURL);
     }
-    alive();
+    const signal = (this.roundAbort = new AbortController()).signal;
 
     // ADR 0017 A2: einmal je Runde fragen, was der Server kann (größere Seiten, Grenze nach Bytes, gzip). Scheitert
     // die Anfrage oder nennt der Server nichts, bleibt alles wie bisher (Seiten zu `pageSize`, unkomprimiert).
@@ -412,6 +507,14 @@ export class SyncClient {
     }
     const caps = syncCapabilities(info, this.pageSize, this.opts.pageBytes ?? PULL_PAGE_BYTES);
     this.bindCursors(info);
+
+    // Erst jetzt steht fest, dass dieser Server den lokalen Stand bekommen darf – auch die Dateien.
+    try {
+      await this.opts.beforePush?.();
+    } catch {
+      log?.("warning", "Sync: step before push failed");
+    }
+    alive();
 
     /** Ein Push samt Antwort. `sent`: Stempel der gesendeten Records (Löschungen: `undefined`). */
     const push = async (records: WireRecord[], deletions: WireDeletion[]) => {
@@ -521,12 +624,18 @@ export class SyncClient {
     /** Voll-Pull: Schlüssel, die der Server hat, die diese Version aber nicht lesen kann – nie als „weg“ behandeln. */
     const unreadable = new Set<RecordKeyString>();
     let unidentified = 0;
+    /** Voll-Pull: etwas wurde zurückgehalten, dessen lokaler Stempel nicht erkennbar ist – der Stand ist nicht vollständig. */
+    let undecided = 0;
     // BSD-437 (Swift BSD-104): Blöcke, deren Elternteil nach dem Pull fehlt, am Ende in den Papierkorb
     const candidates: string[] = [];
-    for (;;) {
-      const page = await this.request<{ records?: unknown; deletions?: unknown; next?: unknown; more?: unknown } | null>(
+    // Lokale Änderungen, die diese Version nicht lesen und deshalb nicht pushen konnte: Der Server kennt sie nicht,
+    // sein (älterer) Stand darf sie nicht ersetzen.
+    const guarded = new Set(this.deferredKeys());
+    /** Eine Seite ab `from` holen, prüfen und anwenden. Schreibt keinen Cursor. */
+    const readPage = async (from: number) => {
+      const page = await this.request<{ records?: unknown; deletions?: unknown; next?: unknown; more?: unknown; unreadable?: unknown; incomplete?: unknown } | null>(
         "GET",
-        `sync/v2/pull?after=${after}&limit=${caps.pullLimit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}`,
+        `sync/v2/pull?after=${from}&limit=${caps.pullLimit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}`,
         undefined,
         signal,
         false,
@@ -538,25 +647,90 @@ export class SyncClient {
       const rawDeletions = listOf(page.deletions, "sync/v2/pull: deletions");
       const next = page.next;
       if (typeof next !== "number" || !Number.isSafeInteger(next) || next < 0) throw new Error("sync/v2/pull: reply without a valid next");
-      if (next < after) throw new Error(`sync/v2/pull: next went backwards (${next} after ${after})`);
-      if (page.more === true && next === after) throw new Error(`sync/v2/pull: next did not advance (${next}) although more was announced`);
+      if (next < from) throw new Error(`sync/v2/pull: next went backwards (${next} after ${from})`);
+      if (page.more === true && next === from) throw new Error(`sync/v2/pull: next did not advance (${next}) although more was announced`);
       const decoded = decodeRecordList(rawRecords, log);
-      const records = decoded.records;
       const deletions = decodeDeletions(rawDeletions, log);
-      if (records.length > 0 || deletions.keys.length > 0) {
+      /** Im Bereich vorhanden, aber nicht lesbar – für dieses Gerät oder (vom Server gemeldet) für den Server selbst. */
+      const missing = [...decoded.unreadable];
+      let unknown = decoded.unidentified;
+      if (page.unreadable !== undefined && page.unreadable !== null) {
+        if (!Array.isArray(page.unreadable)) unknown += 1;
+        else {
+          for (const u of page.unreadable as ({ kind?: unknown; id?: unknown } | null)[]) {
+            if (u && typeof u === "object" && typeof u.kind === "string" && typeof u.id === "string" && u.id.length > 0) missing.push(`${u.kind}:${u.id}` as RecordKeyString);
+            else unknown += 1;
+          }
+          if (page.unreadable.length > 0) log?.("warning", `Sync: the server could not read ${page.unreadable.length} of its own record${page.unreadable.length === 1 ? "" : "s"}`);
+        }
+      }
+      // Ein Gast erfährt keine Schlüssel, nur dass etwas fehlt: jeder lokale Record könnte gemeint sein.
+      if (page.incomplete === true) unknown += 1;
+      let records = decoded.records;
+      let removed = deletions.keys;
+      const present = records.map((r) => keyOf(r.kind, r.data.id));
+      let uncertain = 0;
+      if (guarded.size > 0) {
+        const hold = (key: RecordKeyString, incoming: Stamp | undefined) => {
+          if (!guarded.has(key)) return false;
+          const held = this.heldBack(key, incoming);
+          if (held === "unknown") uncertain += 1;
+          if (held) log?.("warning", `Sync: kept an unpushed change this version can't read instead of the server's ${held === "unknown" ? "copy (its age is unknown)" : "older copy"}`);
+          return held !== undefined;
+        };
+        records = records.filter((r) => !hold(keyOf(r.kind, r.data.id), r.data.stamp as Stamp | undefined));
+        removed = removed.filter((k) => !hold(k, deletions.stamps.get(k)));
+      }
+      if (records.length > 0 || removed.length > 0) {
         // Angekommenes wird als nicht-lokal geloggt und deshalb nie zurückgepusht.
-        this.store.applyRemote(records, deletions.keys, deletions.stamps);
-        result.received += records.length + deletions.keys.length;
-        for (const c of orphanCandidates(this.store, records, deletions.keys)) candidates.push(c);
+        this.store.applyRemote(records, removed, deletions.stamps);
+        result.received += records.length + removed.length;
+        for (const c of orphanCandidates(this.store, records, removed)) candidates.push(c);
       }
+      return { next, more: page.more === true, present, missing, unknown, uncertain };
+    };
+    // Bereiche, die frühere Runden nicht ganz lesen konnten; was diese Runde dazukommt, steht in `fresh`.
+    const skippedBefore = fullPull ? [] : this.skippedRanges();
+    const fresh: SkippedRange[] = [];
+    for (;;) {
+      const from = after;
+      const p = await readPage(from);
       if (fullPull) {
-        for (const r of records) seen.add(keyOf(r.kind, r.data.id));
-        for (const k of decoded.unreadable) unreadable.add(k);
-        unidentified += decoded.unidentified;
+        for (const k of p.present) seen.add(k);
+        for (const k of p.missing) unreadable.add(k);
+        unidentified += p.unknown;
+        undecided += p.uncertain;
+      } else if ((p.missing.length > 0 || p.unknown > 0 || p.uncertain > 0) && p.next > from) {
+        // Der Cursor geht weiter (ein unlesbarer Eintrag darf den Rest nicht aufhalten) – der Bereich wird gemerkt,
+        // bevor er weiterrückt, und später noch einmal gelesen.
+        fresh.push({ after: from, next: p.next });
+        this.saveSkipped([...skippedBefore, ...fresh]);
       }
-      after = next;
+      after = p.next;
       if (!fullPull) this.persistence.setMeta(PULLED_KEY, String(after));
-      if (page.more !== true) break;
+      if (!p.more) break;
+    }
+    // Nachholen: je Sitzung einmal (nach einem Update ist das die erste Runde), danach höchstens stündlich. Jede
+    // Seite ist der heutige Stand des Servers und wird wie jede andere angewendet (Last-Writer-Wins) – was hier
+    // inzwischen neuer ist, bleibt.
+    const now = this.deviceClock();
+    const due = this.skippedTriedAt === undefined || now - this.skippedTriedAt >= PULL_SKIPPED_RETRY_MS;
+    if (due) this.skippedTriedAt = now;
+    if (!fullPull && due && skippedBefore.length > 0) {
+      const still: SkippedRange[] = [];
+      for (const range of skippedBefore) {
+        let from = range.after, clean = true;
+        for (;;) {
+          const p = await readPage(from);
+          if (p.missing.length > 0 || p.unknown > 0 || p.uncertain > 0) clean = false;
+          from = p.next;
+          if (!p.more || from >= range.next) break;
+        }
+        if (!clean) still.push(range);
+      }
+      this.saveSkipped([...still, ...fresh]);
+      const caught = skippedBefore.length - still.length;
+      if (caught > 0) log?.("info", `Sync: re-read ${caught} part${caught === 1 ? "" : "s"} of the server's history that could not be read earlier`);
     }
     if (fullPull) {
       if (unidentified > 0) {
@@ -586,37 +760,105 @@ export class SyncClient {
       this.persistence.setMeta(PULLED_KEY, String(Math.max(after, oldest)));
       // Der Cursor geht weiter (sonst liefe der Voll-Pull in jeder Runde); vollständig ist der Stand aber erst, wenn
       // alles lesbar war. Bis dahin bleibt der Voll-Pull geschuldet und läuft je Sitzung einmal.
-      const incomplete = unidentified > 0 || unreadable.size > 0;
+      const incomplete = unidentified > 0 || unreadable.size > 0 || undecided > 0;
+      // Der Voll-Pull hat alles gelesen, was der Server hat: einzelne gemerkte Bereiche sind damit erledigt (oder
+      // stecken im geschuldeten Voll-Pull).
+      this.saveSkipped([]);
       if (incomplete !== owed) this.persistence.setMeta(FULL_PULL_OWED_KEY, incomplete ? "1" : undefined);
       this.owedTried = true;
     }
     const rescued = rescueOrphans(this.store, candidates);
     if (rescued.length > 0) log?.("warning", `Sync: recovered ${rescued.length} orphaned block${rescued.length === 1 ? "" : "s"} into the Trash`);
+    // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
+    if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
     return result;
   }
 
   /**
-   * `pushed` und `pulled` zählen im Change-Log dieses Geräts bzw. dieses einen Servers. Gehören sie zu einem anderen
-   * Server (Adresse gewechselt) oder ist der Server hinter den Cursor zurückgefallen (aus einer Sicherung
-   * zurückgespielt, neu aufgesetzt), beginnen beide bei 0: alles Eigene geht noch einmal hin, alles vom Server kommt
-   * noch einmal an (Last-Writer-Wins, nichts wird gelöscht). Mit dem alten Cursor würde Eigenes nie gepusht,
-   * Fremdes übersprungen – oder ein Voll-Pull gegen den falschen Server löschte, was nur dieses Gerät hat.
-   * Eine Datei ohne Eintrag (vor dieser Version) übernimmt die Adresse, ohne die Cursor anzufassen.
+   * `pushed` und `pulled` zählen im Change-Log dieses Geräts bzw. dieses einen Servers. Mit den Cursorn eines anderen
+   * Servers würde Eigenes nie gepusht, Fremdes übersprungen – oder ein Voll-Pull löschte, was nur dieses Gerät hat.
+   * Darum gehört die Datei zu einer Adresse (`SERVER_KEY`). Eine andere Adresse hat `syncOnce` schon abgewiesen; hier
+   * bleibt der Fall „gleiche Adresse, aber der Server liegt hinter dem Cursor“ (aus einer Sicherung zurückgespielt,
+   * neu aufgesetzt). Beides führt zusammen, was zwei Stände waren, und überträgt den lokalen Stand an einen Server,
+   * der ihn so nicht hatte – das entscheidet der Nutzer (`approveServerChange`), nie der Client von selbst.
+   * Eine Datei ohne Eintrag (erste Verbindung, Datei von vor dieser Regel) übernimmt die Adresse, die Cursor bleiben.
    */
   private bindCursors(info: ServerInfo | undefined) {
     const bound = this.persistence.meta(SERVER_KEY);
+    const consent = this.persistence.meta(SERVER_CONSENT_KEY);
     const pulled = this.persistence.metaInt(PULLED_KEY);
     const seq = info?.seq;
     const top = typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 0 ? Math.max(seq, typeof info?.oldestSeq === "number" ? info.oldestSeq : 0) : undefined;
-    const reason =
-      bound !== undefined && bound !== this.baseURL ? "the sync server changed"
-      : top !== undefined && pulled > top ? `the server is behind this device (server at ${top}, this device at ${pulled})`
-      : undefined;
-    if (reason) {
-      this.opts.log?.("warning", `Sync: ${reason}; syncing everything again`);
-      for (const key of [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY]) this.persistence.setMeta(key, undefined);
+    if (top !== undefined && pulled > top) {
+      if (consent !== this.baseURL) throw this.pause({ ...(bound === undefined ? {} : { from: bound }), to: this.baseURL, reason: "behind" });
+      this.opts.log?.("warning", `Sync: the server is behind this device (server at ${top}, this device at ${pulled}); confirmed, syncing everything again`);
+      for (const key of SERVER_CURSOR_KEYS) this.persistence.setMeta(key, undefined);
+    } else if (consent !== undefined) {
+      // Eine Zustimmung, die nicht gebraucht wurde, erlaubt keinen späteren Wechsel.
+      this.persistence.setMeta(SERVER_CONSENT_KEY, undefined);
     }
-    if (bound !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
+    if (bound !== this.baseURL) {
+      // Erste Verbindung (oder die vorige Adresse hat nie etwas ausgetauscht, siehe `pendingServerChange`): Die Datei
+      // gehört ab jetzt zu dieser Adresse. Gebunden wird erst, wenn der Server geantwortet hat.
+      if (!info) return;
+      if (bound !== undefined) for (const key of SERVER_CURSOR_KEYS) this.persistence.setMeta(key, undefined);
+      this.persistence.setMeta(SERVER_KEY, this.baseURL);
+    }
+    if (this.serverChange) {
+      this.serverChange = undefined;
+      this.opts.onServerChange?.(undefined);
+    }
+  }
+
+  private pause(change: ServerChange): SyncServerChangeError {
+    const known = this.serverChange;
+    this.serverChange = change;
+    if (!known || known.reason !== change.reason || known.from !== change.from || known.to !== change.to) {
+      this.opts.log?.("warning", `Sync: ${change.reason === "address" ? "the sync server changed" : "the server is behind this device"}; waiting for confirmation before anything is sent`);
+      this.opts.onServerChange?.(change);
+    }
+    return new SyncServerChangeError(change);
+  }
+
+  /**
+   * Der Nutzer stimmt zu, dass der lokale Stand an den Server dieser Sitzung geht (siehe `approveServerChange`). Die
+   * nächste Runde führt zusammen; sie startet nicht von selbst.
+   */
+  approveServerChange() {
+    approveServerChange(this.persistence, this.baseURL);
+  }
+
+  /**
+   * Schützt eine lokale, ungepushte Zeile, die diese Version nicht lesen kann, vor dem Stand des Servers: `newer`,
+   * wenn ihr Stempel neuer ist als der ankommende; `unknown`, wenn sich das nicht entscheiden lässt (dann bleibt sie
+   * ebenfalls – ersetzt werden kann sie später immer noch, zurückholen ließe sie sich nicht). `undefined`: kein Schutz
+   * nötig (lesbar, schon gepusht, gelöscht, oder der Server ist neuer und gewinnt wie zwischen zwei Geräten).
+   */
+  private heldBack(key: RecordKeyString, incoming: Stamp | undefined): "newer" | "unknown" | undefined {
+    if (this.store.record(key)) return undefined;
+    const e = this.persistence.change(key);
+    if (!e || !e.local || e.deleted) return undefined;
+    const row = this.persistence.rawStamp(key);
+    if (!row) return undefined;
+    if (!row.stamp || !incoming) return "unknown";
+    return compareStamps(row.stamp, incoming) > 0 ? "newer" : undefined;
+  }
+
+  private skippedRanges(): SkippedRange[] {
+    try {
+      const v = JSON.parse(this.persistence.meta(PULL_SKIPPED_KEY) ?? "[]") as unknown;
+      if (!Array.isArray(v)) return [];
+      const ok = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+      return mergeRanges((v as Partial<SkippedRange>[]).filter((r): r is SkippedRange => !!r && ok(r.after) && ok(r.next) && r.next > r.after));
+    } catch {
+      return [];
+    }
+  }
+
+  private saveSkipped(ranges: SkippedRange[]) {
+    const merged = mergeRanges(ranges);
+    const text = merged.length > 0 ? JSON.stringify(merged) : undefined;
+    if (text !== this.persistence.meta(PULL_SKIPPED_KEY)) this.persistence.setMeta(PULL_SKIPPED_KEY, text);
   }
 
   private deferredKeys(): RecordKeyString[] {
@@ -700,6 +942,11 @@ export class SyncClient {
     while (!this.stopped && epoch === this.epoch) {
       this.waitAbort = new AbortController();
       try {
+        // Solange ein Serverwechsel auf Zustimmung wartet, bekommt der Server auch keine Warte-Anfrage.
+        if (this.serverChange || pendingServerChange(this.persistence, this.baseURL)) {
+          await new Promise((res) => setTimeout(res, 5_000));
+          continue;
+        }
         const pulled = this.persistence.metaInt(PULLED_KEY);
         const started = Date.now();
         const r = await this.request<{ seq: number }>("GET", `sync/v2/wait?after=${pulled}&timeout=${timeoutSeconds}`, undefined, this.waitAbort.signal, false, epoch);

@@ -175,6 +175,8 @@ describe("Umstellung einer bestehenden Datei", () => {
 
     const migrated = await start({ db: serverPath });
     const now = openWorkspace(file, { propertyRecords: true });
+    // Derselbe Server, im Test nur an einem neuen Port: kein Serverwechsel, die Cursor gelten weiter.
+    now.persistence.setMeta("sync.v2.server", migrated.url);
     await client(now, migrated.url).syncOnce();
     expect(migrated.sync.store.databases.get(db)!.properties.find((p) => p.id === notes)!.name).toBe("Renamed before the switch");
     expect(now.store.databases.get(db)).toEqual(migrated.sync.store.databases.get(db));

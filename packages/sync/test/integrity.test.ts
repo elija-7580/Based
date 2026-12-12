@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { canonicalStringify, createDatabase, keyOf, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
 import {
-  FULL_PULL_OWED_KEY, openWorkspace, PULLED_KEY, PUSH_DEFERRED_KEY, PUSHED_KEY, SERVER_KEY, SyncClient, SyncStoppedError,
+  approveServerChange, FULL_PULL_OWED_KEY, openWorkspace, pendingServerChange, PULL_SKIPPED_KEY, PULLED_KEY, PUSH_DEFERRED_KEY, PUSHED_KEY,
+  SERVER_CHANGE_PAUSED, SERVER_CONSENT_KEY, SERVER_KEY, SyncClient, SyncServerChangeError, SyncStoppedError,
   type SqlDatabase, type SqlitePersistence, type SyncClientOptions,
 } from "../src/index.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
@@ -276,6 +277,8 @@ describe.each([
       let d = device();
       addUnreadable(d, "gone");
       addUnreadable(d, "replaced");
+      // Älter als das, was das andere Gerät gleich schreibt – nur dann darf der Server-Stand die Zeile ersetzen (Abschnitt 7).
+      d.db.run("UPDATE records SET data = ? WHERE id = 'replaced'", [new TextEncoder().encode(JSON.stringify({ id: "replaced", type: 7, stamp: { millis: 1, counter: 0, node: "old" } }))]);
       d = device(d.db);
       await client(d, server).syncOnce();
       expect(deferred(d).sort()).toEqual(["block:gone", "block:replaced"]);
@@ -398,6 +401,7 @@ describe.each([
       await g.reached;
       first.stop(); // wie StoreHost.startSync beim Wechsel
       const second = client(d, newer, { baseURL: "https://new.test" });
+      second.approveServerChange(); // der Nutzer hat dem Wechsel zugestimmt
       await second.syncOnce();
       const cursor = d.persistence.metaInt(PULLED_KEY);
       g.open();
@@ -411,23 +415,80 @@ describe.each([
       expect(d.persistence.meta(SERVER_KEY)).toBe("https://new.test");
     });
 
-    it("Cursor gehören zum Server: ein Wechsel löscht lokal nichts und überspringt nichts", async () => {
+    it("Serverwechsel ohne Zustimmung: nichts geht an den neuen Server, nichts kommt von ihm, die Cursor bleiben", async () => {
       const oldServer = newServer(), other = newServer();
       const d = device();
       for (const id of ["p1", "p2", "p3"]) createPage(d.store, id);
       await client(d, oldServer, { baseURL: "https://old.test" }).syncOnce();
-      // Der andere Server hat eigene, niedrig nummerierte Änderungen und hat schon Tombstones abgeräumt
-      // (oldestSeq über dem Cursor dieses Geräts) – ohne Bindung wäre das ein Voll-Pull, der p1–p3 löscht.
+      createPage(d.store, "unpushed");
+      const seed = device();
+      createPage(seed.store, "theirs");
+      await client(seed, other).syncOnce();
+      other.oldestSeq = 1_000; // ohne Schutz: Voll-Pull gegen den falschen Server
+      const cursors = [d.persistence.metaInt(PUSHED_KEY), d.persistence.metaInt(PULLED_KEY)];
+      const before = other.requests.length;
+      const statuses: string[] = [];
+      const changes: unknown[] = [];
+      const c = client(d, other, { baseURL: "https://other.test", onStatus: (s) => statuses.push(s), onServerChange: (ch) => changes.push(ch) });
+      expect(pendingServerChange(d.persistence, "https://other.test")).toEqual({ from: "https://old.test", to: "https://other.test", reason: "address" });
+      await expect(c.syncOnce()).rejects.toBeInstanceOf(SyncServerChangeError);
+      await c.syncNow();
+      // Nur `info` wurde gefragt – kein Push, kein Pull.
+      expect(other.requests.slice(before).filter((r) => !r.endsWith("/sync/v2/info"))).toEqual([]);
+      expect(other.keys()).not.toContain("block:p1");
+      expect(pageIDs(d.store, ["p1", "p2", "p3", "unpushed", "theirs"])).toEqual(["p1", "p2", "p3", "unpushed"]);
+      expect([d.persistence.metaInt(PUSHED_KEY), d.persistence.metaInt(PULLED_KEY)]).toEqual(cursors);
+      expect(d.persistence.meta(SERVER_KEY)).toBe("https://old.test");
+      expect(statuses.at(-1)).toBe(SERVER_CHANGE_PAUSED);
+      expect(c.serverChange).toEqual({ from: "https://old.test", to: "https://other.test", reason: "address" });
+      expect(changes.at(-1)).toEqual(c.serverChange);
+      // Ablehnen heißt: zurück zum alten Server. Dort geht es weiter, als wäre nichts gewesen.
+      const back = await client(d, oldServer, { baseURL: "https://old.test" }).syncOnce();
+      expect(back.pushed).toBe(1);
+      expect(oldServer.keys()).toContain("block:unpushed");
+    });
+
+    it("Serverwechsel mit Zustimmung: gilt genau für diese Adresse und genau einmal; dann wird zusammengeführt, nichts gelöscht", async () => {
+      const oldServer = newServer(), other = newServer(), third = newServer();
+      const d = device();
+      for (const id of ["p1", "p2", "p3"]) createPage(d.store, id);
+      await client(d, oldServer, { baseURL: "https://old.test" }).syncOnce();
       const seed = device();
       createPage(seed.store, "theirs");
       await client(seed, other).syncOnce();
       other.oldestSeq = 1_000;
+      // Zustimmung für eine andere Adresse zählt nicht.
+      approveServerChange(d.persistence, "https://third.test");
+      await expect(client(d, other, { baseURL: "https://other.test" }).syncOnce()).rejects.toBeInstanceOf(SyncServerChangeError);
+      approveServerChange(d.persistence, "https://other.test/");
       const r = await client(d, other, { baseURL: "https://other.test" }).syncOnce();
       expect(r.fullPull).toBe(false);
       expect(pageIDs(d.store, ["p1", "p2", "p3", "theirs"])).toEqual(["p1", "p2", "p3", "theirs"]);
       expect(other.keys()).toEqual(expect.arrayContaining(["block:p1", "block:p2", "block:p3"]));
+      expect(d.persistence.meta(SERVER_KEY)).toBe("https://other.test");
+      expect(d.persistence.meta(SERVER_CONSENT_KEY)).toBeUndefined(); // verbraucht
       // Gegenbeispiel: derselbe Server noch einmal – die Cursor bleiben, nichts wird neu gepusht.
       expect((await client(d, other, { baseURL: "https://other.test/" }).syncOnce()).pushed).toBe(0);
+      // Der nächste Wechsel fragt wieder.
+      await expect(client(d, third, { baseURL: "https://third.test" }).syncOnce()).rejects.toBeInstanceOf(SyncServerChangeError);
+      expect(third.keys()).not.toContain("block:p1");
+    });
+
+    it("erste Verbindung überhaupt und Dateien von vor dieser Regel: keine Rückfrage", async () => {
+      const server = newServer();
+      const fresh = device();
+      createPage(fresh.store, "p");
+      expect(pendingServerChange(fresh.persistence, "https://first.test")).toBeUndefined();
+      await client(fresh, server, { baseURL: "https://first.test" }).syncOnce();
+      expect(fresh.persistence.meta(SERVER_KEY)).toBe("https://first.test");
+      // Eine Datei, die schon synchronisiert hat, aber noch keine Bindung kennt: übernimmt die Adresse, Cursor bleiben.
+      const old = device();
+      createPage(old.store, "q");
+      await client(old, server, { baseURL: "https://first.test" }).syncOnce();
+      old.persistence.setMeta(SERVER_KEY, undefined);
+      const cursor = old.persistence.metaInt(PULLED_KEY);
+      expect((await client(old, server, { baseURL: "https://first.test" }).syncOnce()).pushed).toBe(0);
+      expect(old.persistence.metaInt(PULLED_KEY)).toBe(cursor);
     });
 
     it("start() nach stop(): genau eine Lauschschleife, die Sitzung synct wieder", async () => {
@@ -538,19 +599,222 @@ describe.each([
       expect(b.store.blocks.get("p4")).toBeDefined();
     });
 
-    it("Server steht hinter dem Cursor (aus einer Sicherung zurückgespielt): Cursor zurück, alles Eigene geht erneut hin", async () => {
+    it("Server steht hinter dem Cursor (aus einer Sicherung zurückgespielt): erst nach Zustimmung geht alles Eigene erneut hin", async () => {
       const server = newServer();
       const d = device();
       for (const id of ["p1", "p2", "p3"]) createPage(d.store, id);
       await client(d, server, { baseURL: "https://same.test" }).syncOnce();
       // Derselbe Server (gleiche Adresse), aber mit einem älteren, leeren Stand.
       const restored = newServer();
-      const r = await client(d, restored, { baseURL: "https://same.test" }).syncOnce();
-      expect(r.pushed).toBe(3);
-      expect(restored.keys()).toEqual(expect.arrayContaining(["block:p1", "block:p2", "block:p3"]));
+      const c = client(d, restored, { baseURL: "https://same.test" });
+      await expect(c.syncOnce()).rejects.toBeInstanceOf(SyncServerChangeError);
+      expect(c.serverChange).toMatchObject({ to: "https://same.test", reason: "behind" });
+      expect(restored.keys()).not.toContain("block:p1");
       expect(pageIDs(d.store, ["p1", "p2", "p3"])).toEqual(["p1", "p2", "p3"]);
-      // Gegenbeispiel: danach ist Ruhe.
+      c.approveServerChange();
+      const r = await c.syncOnce();
+      expect(r.pushed).toBe(3);
+      expect(c.serverChange).toBeUndefined();
+      expect(restored.keys()).toEqual(expect.arrayContaining(["block:p1", "block:p2", "block:p3"]));
+      // Gegenbeispiel: danach ist Ruhe, und eine liegen gebliebene Zustimmung gibt es nicht.
       expect((await client(d, restored, { baseURL: "https://same.test" }).syncOnce()).pushed).toBe(0);
+      expect(d.persistence.meta(SERVER_CONSENT_KEY)).toBeUndefined();
+    });
+
+    it("eine Zustimmung, die nicht gebraucht wurde, verfällt (sie erlaubt keinen späteren Wechsel)", async () => {
+      const server = newServer();
+      const d = device();
+      createPage(d.store, "p");
+      await client(d, server, { baseURL: "https://same.test" }).syncOnce();
+      approveServerChange(d.persistence, "https://same.test");
+      await client(d, server, { baseURL: "https://same.test" }).syncOnce();
+      expect(d.persistence.meta(SERVER_CONSENT_KEY)).toBeUndefined();
+    });
+  });
+
+  describe("6 · im Pull Unlesbares nachholen", () => {
+    const ranges = (d: Device) => JSON.parse(d.persistence.meta(PULL_SKIPPED_KEY) ?? "[]") as { after: number; next: number }[];
+    const pulls = (server: FakeServer) => server.requests.filter((r) => r === "GET /sync/v2/pull").length;
+    /** Ein Gerät, das `p2` vom Server nur in einer Form bekommt, die es (noch) nicht lesen kann. */
+    async function skipped() {
+      const server = newServer();
+      const a = device(), b = device();
+      createPage(a.store, "p1");
+      await client(a, server).syncOnce();
+      await client(b, server).syncOnce();
+      createPage(a.store, "p2", "from the newer app");
+      createPage(a.store, "p3");
+      await client(a, server).syncOnce();
+      const future = tamper(server, (path, reply) => {
+        if (path !== "/sync/v2/pull") return;
+        const page = reply.body as { records: { kind: string; data: { id: string } }[] };
+        page.records = page.records.map((r) => (r.data.id === "p2" ? { kind: "block", data: { id: "p2", type: 7 } as never } : r));
+      });
+      return { server, a, b, future };
+    }
+
+    it("übersprungen heißt gemerkt: nach dem Update (neue Sitzung) kommt der Record an, ohne dass er sich ändern muss", async () => {
+      const { server, b, future } = await skipped();
+      const old = client(b, server, { fetch: future });
+      await old.syncOnce();
+      expect(pageIDs(b.store, ["p1", "p2", "p3"])).toEqual(["p1", "p3"]);
+      expect(ranges(b)).toHaveLength(1);
+      // Dieselbe Sitzung fragt nicht in jeder Runde nach.
+      const n = pulls(server);
+      await old.syncOnce();
+      await old.syncOnce();
+      expect(pulls(server)).toBe(n + 2);
+      // Update: neue Sitzung, die Antwort ist lesbar.
+      const r = await client(b, server).syncOnce();
+      expect(b.store.blocks.get("p2")?.text).toBe("from the newer app");
+      expect(r.received).toBeGreaterThan(0);
+      expect(ranges(b)).toEqual([]);
+      const m = pulls(server);
+      await client(b, server).syncOnce();
+      expect(pulls(server)).toBe(m + 1); // nichts mehr nachzuholen
+    });
+
+    it("bleibt der Record unlesbar, bleibt er gemerkt: ein Versuch je Sitzung, auch über einen Neustart der Datei", async () => {
+      const { server, b, future } = await skipped();
+      await client(b, server, { fetch: future }).syncOnce();
+      const first = ranges(b);
+      const again = device(b.db);
+      const c = client(again, server, { fetch: future });
+      const n = pulls(server);
+      await c.syncOnce();
+      expect(pulls(server)).toBe(n + 2); // der normale Pull und einmal der gemerkte Bereich
+      await c.syncOnce();
+      expect(pulls(server)).toBe(n + 3);
+      expect(ranges(again)).toEqual(first);
+      expect(again.store.blocks.get("p2")).toBeUndefined();
+    });
+
+    it("Nachholen überschreibt nichts Neueres: eine lokale Änderung an einem Nachbarn im selben Bereich bleibt", async () => {
+      const { server, b, future } = await skipped();
+      await client(b, server, { fetch: future }).syncOnce();
+      b.store.setText("p3", "edited here afterwards");
+      await client(b, server).syncOnce();
+      expect(b.store.blocks.get("p2")).toBeDefined();
+      expect(b.store.blocks.get("p3")?.text).toBe("edited here afterwards");
+      expect(server.store.blocks.get("p3")?.text).toBe("edited here afterwards");
+    });
+
+    it("der Server meldet selbst Unlesbares (`unreadable`, `incomplete`): gemerkt und später nachgeholt", async () => {
+      for (const field of ["unreadable", "incomplete"]) {
+        const server = newServer();
+        const a = device(), b = device();
+        createPage(a.store, "p1");
+        await client(a, server).syncOnce();
+        await client(b, server).syncOnce();
+        createPage(a.store, "p2");
+        await client(a, server).syncOnce();
+        // Der Server kann p2 (noch) nicht lesen: er lässt es aus und sagt das dazu.
+        const serverCannot = tamper(server, (path, reply) => {
+          if (path !== "/sync/v2/pull") return;
+          const page = reply.body as Record<string, unknown> & { records: { data: { id: string } }[] };
+          const had = page.records.length;
+          page.records = page.records.filter((r) => r.data.id !== "p2");
+          if (page.records.length === had) return;
+          if (field === "unreadable") page.unreadable = [{ kind: "block", id: "p2" }];
+          else page.incomplete = true;
+        });
+        await client(b, server, { fetch: serverCannot }).syncOnce();
+        expect(b.store.blocks.get("p2"), field).toBeUndefined();
+        expect(ranges(b), field).toHaveLength(1);
+        await client(b, server).syncOnce(); // der Server ist aktualisiert
+        expect(b.store.blocks.get("p2"), field).toBeDefined();
+        expect(ranges(b), field).toEqual([]);
+      }
+    });
+
+    it("Voll-Pull: vom Server gemeldete Schlüssel schützen die lokale Kopie, `incomplete` verhindert jede Löschung", async () => {
+      for (const field of ["unreadable", "incomplete"]) {
+        const { server, b } = await behindCompaction();
+        const serverCannot = tamper(server, (path, reply) => {
+          if (path !== "/sync/v2/pull") return;
+          const page = reply.body as Record<string, unknown> & { records: { data: { id: string } }[] };
+          const had = page.records.length;
+          page.records = page.records.filter((r) => r.data.id !== "p1");
+          if (page.records.length === had) return;
+          if (field === "unreadable") page.unreadable = [{ kind: "block", id: "p1" }];
+          else page.incomplete = true;
+        });
+        const r = await client(b, server, { fetch: serverCannot }).syncOnce();
+        expect(r.fullPull).toBe(true);
+        expect(pageIDs(b.store, ["p1", "p2", "p3", "p4"]), field).toEqual(field === "unreadable" ? ["p1", "p3", "p4"] : ["p1", "p2", "p3", "p4"]);
+        expect(b.persistence.meta(FULL_PULL_OWED_KEY), field).toBe("1");
+      }
+    });
+  });
+
+  describe("7 · lokal unlesbare, ungepushte Zeile gegen den Stand des Servers", () => {
+    const raw = (d: Device, id: string) => new TextDecoder().decode(d.db.all("SELECT data FROM records WHERE kind = 'block' AND id = ?", [id])[0]!.data as Uint8Array);
+    /** Eine lokale, ungepushte Änderung in einer Form, die diese Version nicht lesen kann; `millis`: ihr Stempel. */
+    const addFuture = (d: Device, id: string, millis: number | undefined) => {
+      const data = { id, type: 7, text: "written by the newer app", ...(millis === undefined ? {} : { stamp: { millis, counter: 0, node: "newer" } }) };
+      d.db.run("INSERT INTO records VALUES('block', ?, ?)", [id, new TextEncoder().encode(JSON.stringify(data))]);
+      d.db.run("INSERT INTO changes(kind, id, deleted, local) VALUES('block', ?, 0, 1)", [id]);
+    };
+    /** Ein anderes Gerät hat denselben Schlüssel mit Stempel `millis` zum Server gebracht. */
+    async function serverHas(server: FakeServer, id: string, millis: number) {
+      const other = device();
+      other.store.applyRemote([block(id, "server version", millis)]);
+      other.db.run("UPDATE changes SET local = 1 WHERE id = ?", [id]);
+      await client(other, server).syncOnce();
+      expect(server.store.blocks.get(id)?.text).toBe("server version");
+    }
+
+    it("der Server hat einen älteren Stand: die lokale Zeile bleibt unangetastet und gewinnt nach dem Update", async () => {
+      const server = newServer();
+      let d = device();
+      addFuture(d, "x", 5_000);
+      d = device(d.db);
+      const before = raw(d, "x");
+      await serverHas(server, "x", 1_000);
+      await client(d, server).syncOnce();
+      expect(raw(d, "x")).toBe(before);
+      expect(d.persistence.change("block:x" as RecordKeyString)?.local).toBe(true);
+      // Update: die Zeile ist lesbar (hier: in die heutige Form gebracht, Stempel unverändert) und geht hinaus.
+      d.db.run("UPDATE records SET data = ? WHERE id = 'x'", [new TextEncoder().encode(JSON.stringify({ ...block("x", "written by the newer app", 5_000).data }))]);
+      d = device(d.db);
+      await client(d, server).syncOnce();
+      expect(server.store.blocks.get("x")?.text).toBe("written by the newer app");
+      expect(d.store.blocks.get("x")?.text).toBe("written by the newer app");
+    });
+
+    it("Stempel der lokalen Zeile nicht erkennbar: im Zweifel bleibt sie, der Server-Stand wird später nachgeholt", async () => {
+      const server = newServer();
+      let d = device();
+      addFuture(d, "x", undefined);
+      d = device(d.db);
+      const before = raw(d, "x");
+      await serverHas(server, "x", 1_000);
+      await client(d, server).syncOnce();
+      expect(raw(d, "x")).toBe(before);
+      expect(JSON.parse(d.persistence.meta(PULL_SKIPPED_KEY) ?? "[]")).toHaveLength(1);
+    });
+
+    it("Gegenbeispiel: der Server hat einen neueren Stand – er gewinnt wie zwischen zwei Geräten", async () => {
+      const server = newServer();
+      let d = device();
+      addFuture(d, "x", 1_000);
+      d = device(d.db);
+      await serverHas(server, "x", 9_000);
+      await client(d, server).syncOnce();
+      expect(d.store.blocks.get("x")?.text).toBe("server version");
+      await client(d, server).syncOnce();
+      expect(d.persistence.meta(PUSH_DEFERRED_KEY)).toBeUndefined();
+    });
+
+    it("Gegenbeispiel: eine unlesbare Zeile ohne eigene Änderung (vom Server empfangen) wird vom Server-Stand ersetzt", async () => {
+      const server = newServer();
+      let d = device();
+      d.db.run("INSERT INTO records VALUES('block', 'x', ?)", [new TextEncoder().encode(JSON.stringify({ id: "x", type: 7, stamp: { millis: 5_000, counter: 0, node: "n" } }))]);
+      d.db.run("INSERT INTO changes(kind, id, deleted, local) VALUES('block', 'x', 0, 0)");
+      d = device(d.db);
+      await serverHas(server, "x", 1_000);
+      await client(d, server).syncOnce();
+      expect(d.store.blocks.get("x")?.text).toBe("server version");
     });
   });
 

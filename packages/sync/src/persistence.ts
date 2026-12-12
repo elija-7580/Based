@@ -439,6 +439,28 @@ export class SqlitePersistence implements Persistence {
     });
   }
 
+  /**
+   * Die Zeile eines Records, wie sie in der Datei steht, ohne sie zu prüfen: `undefined`, wenn es keine gibt; sonst
+   * ihr Stempel, soweit er erkennbar ist. Für Zeilen, die diese Version nicht lesen kann (`store.record` kennt sie
+   * nicht): Es gibt sie trotzdem, und ihr Stempel entscheidet, ob ein Stand des Servers sie ersetzen darf.
+   */
+  rawStamp(key: RecordKeyString): { stamp: Stamp | undefined } | undefined {
+    const i = key.indexOf(":");
+    return this.guard("read record", () => {
+      const r = first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [key.slice(0, i), key.slice(i + 1)]);
+      if (!r) return undefined;
+      try {
+        const s = (JSON.parse(asText(r.data) ?? "") as { stamp?: Partial<Stamp> } | null)?.stamp;
+        if (s && typeof s === "object" && typeof s.millis === "number" && Number.isFinite(s.millis) && typeof s.counter === "number" && Number.isFinite(s.counter) && typeof s.node === "string") {
+          return { stamp: { millis: s.millis, counter: s.counter, node: s.node } };
+        }
+      } catch {
+        // kein JSON: die Zeile gibt es, ihr Stempel ist unbekannt
+      }
+      return { stamp: undefined };
+    });
+  }
+
   /** BSD-220: abgeleitete Änderungen, die der Server noch nicht bestätigt hat (sein Record ersetzt den Eintrag). */
   derivedKeys(): RecordKeyString[] {
     return this.guard("read change log", () =>

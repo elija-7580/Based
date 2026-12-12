@@ -54,7 +54,8 @@ describe("Sync-Fähigkeiten", () => {
       baseURL: "http://server", token: server.token,
       fetch: async (input, init) => {
         const url = String(input);
-        if (url.endsWith("/sync/v2/info")) return new Response(JSON.stringify({ protocol: 2, seq: 0, oldestSeq: 0, sync: { gzip: true } }), { status: 200 });
+        // Der echte Stand des Servers (ein `seq` unter dem Cursor des Geräts hieße: Server zurückgesetzt), dazu gzip.
+        if (url.endsWith("/sync/v2/info")) return new Response(JSON.stringify({ ...((await (await server.fetch(input, init)).json()) as object), protocol: 2, sync: { gzip: true } }), { status: 200 });
         if (url.endsWith("/sync/v2/push")) {
           const enc = new Headers(init?.headers).get("content-encoding");
           pushes.push(enc);
