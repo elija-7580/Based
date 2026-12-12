@@ -377,6 +377,23 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+// Polish 12.12.: Wer nach „n“ sofort tippt, war schneller als das Namensfeld – aus „Angebot“ wurde „gebot“, und das „n“
+// legte eine zweite, leere Aufgabe an. Jetzt gehen die ersten Zeichen in den Namen.
+test("Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe", async ({ page }) => {
+  await page.setViewportSize(SIZES[0]!);
+  await open(page);
+  const tracker = page.getByTestId("tasks-tracker");
+  await expect(tracker.getByRole("grid")).toBeFocused();
+  for (const title of ["Steuer abgeben", "Angebot an Kunde schicken"]) {
+    await page.keyboard.press("n");
+    await page.keyboard.type(title);
+    await page.keyboard.press("Enter");
+    await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+});
+
 test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await open(page);
