@@ -5,13 +5,16 @@
 // Übersicht und Verträge: docs/architecture/domain-commands.md.
 import { execute, fail, type AnyCommand, type CommandContext, type CommandResult } from "./command.js";
 import { TASK_COMMANDS } from "./taskCommands.js";
+import { PROJECT_COMMANDS } from "./projectCommands.js";
 
 export * from "./command.js";
 export * from "./tasks.js";
 export * from "./taskCommands.js";
+export * from "./projects.js";
+export * from "./projectCommands.js";
 
 /** Alle Befehle nach Name. */
-export const DOMAIN_COMMANDS: ReadonlyMap<string, AnyCommand> = new Map(TASK_COMMANDS.map((c) => [c.name, c]));
+export const DOMAIN_COMMANDS: ReadonlyMap<string, AnyCommand> = new Map([...TASK_COMMANDS, ...PROJECT_COMMANDS].map((c) => [c.name, c as AnyCommand]));
 
 /** Befehl nach Name ausführen (Adapter, die Namen aus MCP/CLI bekommen). Unbekannter Name → `not-found`. */
 export function runCommand(ctx: CommandContext, name: string, input: unknown): CommandResult<unknown> {

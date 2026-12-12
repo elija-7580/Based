@@ -113,6 +113,11 @@ export interface ProjectData {
   connections?: string[];
   /** Agenten-Graph, Kontext-Paket (11.12.2026): Seiten, die jeder Lauf im Projekt als Kontext bekommt (IDs, Reihenfolge zählt). */
   contextPages?: string[];
+  /**
+   * 12.12.2026 (domain/projects.ts, additiv): Optionen „Project“ in Aufgaben-Trackern, die ausdrücklich zu diesem
+   * Projekt gehören. Nur durch Bestätigung eines Menschen gesetzt, nie über gleiche Namen.
+   */
+  trackerOptions?: { databaseID: string; optionID: string }[];
   [key: string]: unknown;
 }
 

@@ -40,7 +40,7 @@ const readOnly = (store: WorkspaceStore) => Object.defineProperty(store, "isRead
 describe("Befehle beschreiben sich selbst", () => {
   it("jeder Befehl hat Name, Berechtigung, Außenwirkung, Wiederholungsregel und ein JSON-Schema", () => {
     const names = [...DOMAIN_COMMANDS.keys()].sort();
-    expect(names).toEqual(["task.addComment", "task.assign", "task.changeStatus", "task.complete", "task.get", "task.list", "task.reopen"]);
+    expect(names).toEqual(["project.link", "project.list", "project.proposeLinks", "project.unlink", "task.addComment", "task.assign", "task.changeStatus", "task.complete", "task.get", "task.list", "task.reopen"]);
     for (const c of DOMAIN_COMMANDS.values()) {
       const info = describeCommand(c);
       expect(info.inputSchema).toMatchObject({ type: "object" });

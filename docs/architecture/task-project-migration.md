@@ -63,3 +63,44 @@ Offen und bewusst nicht gebaut:
 - `retryRun` setzt einen Lauf auf „queued“ zurück und überschreibt sein Ergebnis. Die Historie eines Fehlversuchs geht
   dabei verloren. Additiv lösbar mit einem neuen Lauf (`parentID` = alter Lauf) statt Zurücksetzen; betrifft die
   Oberfläche „Retry“ (Codex).
+
+## Teil 2 · Projekte
+
+### Befund
+
+| Art | Wo | Was darauf zeigt |
+|---|---|---|
+| Agenten-Projekt | Record `agentProject` (`ProjectData`: Status, Ziel, `pageID`, `contextPages`, Budget, Regeln, Connections) | `projectID` an Läufen, Requests, Routinen, Plänen |
+| Tracker-Projekt | Option der Auswahl „Project“ in jedem Aufgaben-Tracker (`createTaskTracker`) | Zeilen über den Auswahlwert; Projektfilter in Tasks (`projectScope`) |
+
+Die beiden wissen nichts voneinander. Ein Fund am Rand: Die Aktion „file into project“ des Hauptagenten
+(`executor.ts`) sucht ein Agenten-Projekt über den Namen (Groß/klein egal) und legt sonst eines an. Das bleibt
+unverändert, ist aber der einzige Ort mit Namensabgleich.
+
+### Leseschnittstelle
+
+```ts
+domain.listProjects(store)          // ProjectView[]: beide Arten, Zähler, Seiten, ausdrückliche Verbindungen
+domain.proposeProjectLinks(store)   // LinkProposal[] je Tracker-Option: linked | suggested | ambiguous | unmatched
+domain.linkProjectOption(store, projectID, { databaseID, optionID })    // nur nach Bestätigung
+domain.unlinkProjectOption(store, projectID, { databaseID, optionID })
+```
+
+Als Befehle: `project.list`, `project.proposeLinks` (tasks.read), `project.link`, `project.unlink` (tasks.write,
+idempotent).
+
+### Migrationsvorschlag (additiv, ohne automatische Schritte)
+
+1. **Neues optionales Feld** `ProjectData.trackerOptions: { databaseID, optionID }[]`. Ältere Apps lassen es stehen
+   (ADR 0002). Es wird nur geschrieben, wenn ein Mensch eine Verbindung bestätigt. Eine Option gehört höchstens zu
+   einem Projekt (`conflict` sonst). In `docs/data-format.md` fehlt der Eintrag noch (Datei liegt außerhalb dieses
+   Branches).
+2. **Vorschläge zeigen, nicht anwenden.** `suggested` nur bei genau einem Agenten-Projekt und genau einer Option mit
+   gleichem normalisiertem Namen (NFKC, Leerraum, Groß/klein). Mehrere Kandidaten auf einer der beiden Seiten:
+   `ambiguous`, die Oberfläche zeigt beide und fragt. Kein Lauf verbindet etwas im Hintergrund.
+3. **Lesen über die Verbindung.** Ein verbundenes Agenten-Projekt zählt die Zeilen seiner Optionen mit; Läufe,
+   Requests, Routinen und Pläne zählen wie bisher über `projectID`. Dokumente: `pageID` und `contextPages`.
+4. **Später, eigene Entscheidung:** Zeilen bekommen eine Relation auf eine Projekt-Datenbank statt der Auswahl. Das
+   wäre eine Änderung am Tracker-Schema und an `projectScope` in der Web-App; nicht Teil dieses Branches.
+
+Nicht gemacht: Projekte aus Tracker-Optionen anlegen oder umgekehrt, Optionen umbenennen, Zeilen umschreiben.
