@@ -98,7 +98,8 @@ build_mac() {
   conf="$CACHE/tauri.local.json"
   printf '{"version":"%s","bundle":{"createUpdaterArtifacts":false}}\n' "$v" > "$conf"
   # Gestrippte Proc-Macro-Bibliotheken lädt dyld auf neuem macOS nicht („mis-aligned LINKEDIT string pool“).
-  (cd "$SRC/apps/desktop" && CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false \
+  # /usr/bin zuerst: ein xattr aus pip kennt das „-cr“ nicht, mit dem Tauri das Bundle säubert.
+  (cd "$SRC/apps/desktop" && PATH="/usr/bin:$PATH" CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false \
     pnpm exec tauri build --bundles app --config "$conf") > "$CACHE/build-mac.log" 2>&1 \
     || { tail -n 30 "$CACHE/build-mac.log" >&2; die "Build der Mac-App fehlgeschlagen"; }
 }
