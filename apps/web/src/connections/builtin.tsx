@@ -107,7 +107,7 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
     <ConnectionForm submit="Connect" busy={busy} disabled={!name.trim() || !url.trim() || Boolean(problem) || (entry?.auth === "token" && !token.trim())} onSubmit={add} onCancel={onCancel}>
       <p className="t-desc">
         {entry ? `${entry.purpose} ` : "Any MCP server with a Streamable HTTP address. "}
-        Its tools show up in the chat and for your agents. Tools that change something ask first unless you let Based work freely.
+        Tools are available in chat. Choose “Let agents use it” in Connections to share them with agents.
       </p>
       <BasedField label="Name" value={name} onChange={setName} placeholder="For example Tracker" required {...(entry ? {} : { autoFocus: true })} />
       {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required {...(problem ? { error: problem } : {})} />}
@@ -154,7 +154,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
     <ConnectionForm submit={busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && hasClient === undefined) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
       <p className="t-desc">
         {entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there; changes ask you first unless you let Based work freely." : "Based's AI can read there."}
-        {" "}A {provider} window opens to sign in. The sign-in stays encrypted on this device.
+        {" "}A {provider} window opens to sign in. The sign-in stays encrypted on this device. Only chat has access until you choose “Let agents use it”.
       </p>
       {needClient ? (
         <>
@@ -235,7 +235,7 @@ const iconFor = (e: CatalogEntry | undefined): IconName => (e && ICONS[e.id]) ||
 /** Reihenfolge der Abschnitte im Marktplatz. */
 export const MARKET_ORDER: readonly string[] = CATALOG_CATEGORIES;
 
-const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
+const hostOf = (url: string) => { try { return new URL(url).host; } catch { return "Unknown server"; } };
 
 // MARK: KI-Anbieter
 
@@ -256,7 +256,7 @@ function ProviderForm({ config, kind, onDone, onCancel }: { config: AiConfig; ki
       config.setProvider(kind, { models: list, baseURL: baseURL.trim() });
       if (key.trim()) await config.setKey(kind, key);
       if (!config.models().some((m) => m.ref === config.getState().settings.model && m.usable)) config.setModel(`${kind}/${list[0]}`);
-    })().then(() => onDone(`${info.name} is connected.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+    })().then(() => onDone(`${info.name} settings saved.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   if (info.viaServer) {
     return (

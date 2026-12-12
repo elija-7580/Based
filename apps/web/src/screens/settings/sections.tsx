@@ -18,6 +18,8 @@ import { SYNC_LABEL } from "../../components/Sidebar.js";
 import { appIdentity, checkForUpdates, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { validateSyncForm } from "../../shell/settings.js";
+import { redeemPairing } from "../../shell/join.js";
+import { PairDevice } from "../../desktop/TailnetGroup.js";
 import { parsePairingLink } from "../../desktop/localServer.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
 import { autoUpdatePref, deviceNode, fallbackHomePage, homeStaysEmpty, lazyStoreSetting, meetingAutoStopPref, meetingDetectPref, meetingTranscribePref, newPageFormat, propertyRecordsSetting, spellCheckPref, startPage, syncConfig, weekStartPref } from "../../shell/storage.js";
@@ -93,14 +95,33 @@ function SyncSection({ client, state }: SettingsSectionProps) {
   const [collab, setCollab] = useState(saved?.collab === true);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [error, setError] = useState<string | undefined>();
+  const [code, setCode] = useState("");
+  const [saving, setSaving] = useState(false);
+  const apply = async (value: ReturnType<typeof syncConfig.get>) => {
+    if (saving) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      if (value?.token.startsWith("bdp_")) {
+        const device = await redeemPairing(value, setCode, AbortSignal.timeout(120000));
+        value = { ...value, token: device.token };
+        setToken(device.token);
+      }
+      await syncConfig.save(value);
+      setConnected(!!value);
+      await client.setSync(value);
+    } catch {
+      setCollab(syncConfig.get()?.collab === true);
+      setError(value?.token.startsWith("bdp_") ? "Pairing failed. Check the address and create a fresh pairing link." : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
+    } finally { setSaving(false); setCode(""); }
+  };
   // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
   const changeCollab = (on: boolean) => {
     setCollab(on);
     const cur = syncConfig.get();
     if (!cur) return;
     const next = { url: cur.url, token: cur.token, ...(on ? { collab: true } : {}) };
-    syncConfig.set(next);
-    void syncConfig.flush().then(() => client.setSync(next));
+    void apply(next);
   };
   const connect = () => {
     const r = validateSyncForm({ url, token });
@@ -109,20 +130,13 @@ function SyncSection({ client, state }: SettingsSectionProps) {
     setURL(r.config.url);
     setToken(r.config.token);
     const config = collab ? { ...r.config, collab: true } : r.config;
-    syncConfig.set(config);
-    setConnected(true);
-    // erst gespeichert, dann verbunden: der Status in der Seitenleiste heißt dann auch „übersteht Neuladen“
-    void syncConfig.flush().then(() => client.setSync(config));
+    void apply(config);
   };
   const [convert, setConvert] = useState(false);
   // ADR 0017 A3: im Browser sagen, ob der Speicher vor dem Aufräumen des Browsers geschützt ist (nicht in der Mac-App).
   const keepState = useSyncExternalStore(browserKeep.subscribe, browserKeep.get);
   const keep = !isTauri() && status.persistent ? keepRow(keepState, connected) : undefined;
-  const disconnect = () => {
-    syncConfig.set(undefined);
-    setConnected(false);
-    void syncConfig.flush().then(() => client.setSync(undefined));
-  };
+  const disconnect = () => void apply(undefined);
   // BSD-235: als Gast kein Server-Formular (Adresse/Token sind der geteilte Link; „Disconnect“ beendete den Gast-Modus)
   if (isGuest()) {
     let host = saved?.url ?? "";
@@ -154,28 +168,31 @@ function SyncSection({ client, state }: SettingsSectionProps) {
       ) : null}
       <form onSubmit={(e) => { e.preventDefault(); connect(); }} noValidate>
         <VStack gap={4}>
-          <BasedField label="Server URL" type="url" placeholder="https://based.example.com" value={url} disabled={connected} onChange={(v) => {
+          <BasedField label="Server URL" type="url" placeholder="https://based.example.com" value={url} disabled={saving || connected} onChange={(v) => {
             // Kopplungs-Link vom Mac („Pair a device“, based://pair?…): Adresse und Token in einem Schritt.
             const pair = parsePairingLink(v);
-            if (pair) setToken(pair.token);
+            if (pair || token.startsWith("bdp_")) setToken(pair?.token ?? "");
             setURL(pair ? pair.url : v);
             setError(undefined);
           }} {...(error ? { error } : {})} hint="Connect a based-server to use this workspace on your other devices. You can paste a pairing link from your Mac here." />
-          <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={connected} onChange={setToken} />
+          {code ? <p role="status">Enter <strong>{code}</strong> on the device that created the link.</p> : null}
+          <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving || connected} onChange={setToken} />
           <HStack gap={2}>
             {connected ? (
               <>
                 <BasedButton label="Sync now" onClick={() => void client.syncNow()} />
-                <BasedButton label="Disconnect" variant="ghost" onClick={disconnect} />
+                <BasedButton label="Disconnect" variant="ghost" disabled={saving} onClick={disconnect} />
               </>
             ) : (
-              <BasedButton label="Connect" variant="primary" type="submit" disabled={!url.trim()} />
+              <BasedButton label="Connect" variant="primary" type="submit" disabled={saving || !url.trim()} />
             )}
           </HStack>
           {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge edits to the same paragraph from your devices instead of keeping only the latest. Applies to pages you open next."
             value={collab} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
         </VStack>
       </form>
+      {connected && saved && !/^bd[omul]_/.test(saved.token) && saved.url.startsWith("https://") ?
+        <PairDevice key={saved.url} address={saved.url} access={async () => saved} /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Each column is stored and synced on its own. Two devices can change different columns of the same database at the same time. Older versions of Based can't open this workspace any more."
         : "Columns are stored together with their database. If two devices change different columns at the same time, one change is lost."}>

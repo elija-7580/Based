@@ -112,7 +112,7 @@ export function parsePairingLink(link: string): { url: string; token: string } |
   if (!m) return undefined;
   const q = new URLSearchParams(m[1]!);
   const url = q.get("url"), token = q.get("token");
-  return url && token && /^https?:\/\//.test(url) && token.startsWith("bdo_") ? { url, token } : undefined;
+  return url && token && /^https?:\/\//.test(url) && (token.startsWith("bdo_") || token.startsWith("bdp_")) ? { url, token } : undefined;
 }
 
 /** Ausgabe von `command -v node && node --version` deuten. */
@@ -392,16 +392,6 @@ class LocalServer {
 
   /** BSD-334: Stand des Ordner-Syncs im lokalen Server. */
   folderSync() { return this.call<{ dir: string; device: string; lastRound: number | null; error: string | null }>("GET", "/folder-sync"); }
-
-  /** BSD-315: Gerät koppeln – eigenes Token beim lokalen Server anlegen (mit dem Haupt-Token dieser App). */
-  async addDevice(name: string): Promise<{ id: string; token: string; link: string | undefined }> {
-    if (!this.state.url) throw new Error("The local server isn't running.");
-    const r = await fetch(`${this.state.url}/devices`, { method: "POST", headers: { Authorization: `Bearer ${await this.token()}`, "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
-    if (!r.ok) throw new Error(`The local server answered ${r.status}.`);
-    const v = (await r.json()) as { device: { id: string }; token: string };
-    const at = this.state.tailnetUrls?.[0];
-    return { id: v.device.id, token: v.token, link: at ? pairingLink(at, v.token) : undefined };
-  }
 
   async devices(): Promise<{ id: string; name: string; createdAt: number; lastSeenAt?: number }[]> {
     if (!this.state.url) return [];

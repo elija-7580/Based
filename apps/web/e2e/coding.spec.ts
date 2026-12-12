@@ -130,7 +130,7 @@ test("BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich 
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   // ohne Server: im Browser kein Angebot und keine leere Gruppe
-  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Chat" }).click();
+  await page.evaluate(() => { location.hash = "#chat"; });
   await expect(page.getByTestId("chat-page")).toBeVisible();
   await expect(page.getByTestId("cli-chats")).toHaveCount(0);
   await expect(page.getByTestId("cli-chats-offer")).toHaveCount(0);
@@ -142,7 +142,7 @@ test("BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich 
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
 
-  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Chat" }).click();
+  await page.evaluate(() => { location.hash = "#chat"; });
   const group = page.getByTestId("cli-chats");
   await expect(group.getByText("Claude Code & Codex")).toBeVisible({ timeout: 15_000 });
   // neuestes zuerst: Codex (2.11.) vor Claude Code (1.11.)
@@ -188,7 +188,7 @@ test("BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich 
       await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Chat" }).click();
+      await page.evaluate(() => { location.hash = "#chat"; });
       await page.getByTestId("cli-chats").getByText("Fix the login bug").click();
       await expect(page.getByTestId("cli-chat-messages").getByText("The token expired.")).toBeVisible();
       // Zustand „Live“ mitfotografieren: das CLI schreibt gerade

@@ -314,7 +314,10 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .composer { position: relative; background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-1); }
 .composer-field { background: var(--bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line); padding: var(--space-3) var(--space-4) var(--space-2); }
 .composer-field input { width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--size-body); outline: none; padding: var(--space-1) 0 var(--space-3); }
-.composer-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+/* eine Zeile: bei knapper Breite werden die Auswahl-Pillen schmaler statt dass Senden umbricht (polish.spec 900 × 600) */
+.composer-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: nowrap; min-width: 0; }
+.composer-bar > .pill { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-bar > .icon-btn { flex: none; }
 /* 11.12.2026: lagen in chat/chat.css, das erst mit dem Chat lädt. Auf Home war das Feld deshalb 195 px schmal, mit
    Ziehgriff und abgeschnittenem Platzhalter („it be…“), bis man einmal den Chat geöffnet hatte. */
 .composer-input {
@@ -699,6 +702,8 @@ button.row:hover, a.row:hover { background: var(--bg); }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   :root, * { scroll-behavior: auto !important; }
 }
+/* mit Text braucht die Zeile Platz, sonst nimmt ihn die einzeilige Leiste ganz den Pillen (smoke: „planner auto · …“) */
+.composer-bar .details:not(:empty) { min-width: calc(var(--space-8) * 3); }
 .composer-bar .details { flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer-bar .details + .send { margin-left: 0; }
 

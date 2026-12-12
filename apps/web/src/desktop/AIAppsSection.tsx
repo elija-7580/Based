@@ -15,7 +15,7 @@ import { AI_APP_CLIENTS, macSetup, serverSetup, serverTarget, tokenName, whereTo
 import { localServer, PLACES } from "./localServer.js";
 import { SemanticSearchSetup } from "./SemanticSearchSetup.js";
 
-interface ServerToken { id: string; name: string; createdAt: number; lastSeenAt?: number }
+interface ServerToken { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt?: number }
 
 const TARGETS = [{ id: "mac", label: "This Mac" }, { id: "server", label: "Server" }] as const;
 
@@ -25,6 +25,7 @@ async function serverCall<T>(target: { url: string; token: string }, method: "GE
     headers: { Authorization: `Bearer ${target.token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
+  if (route === "/devices/mcp" && (r.status === 404 || r.status === 405)) throw new Error("Update your Based server to create MCP-only app tokens.");
   if (r.status === 403) throw new Error("This server only lets its owner add apps. Sign in with the owner token under Sync & server.");
   if (!r.ok) throw new Error(`The server answered ${r.status}. Check the connection under Sync & server.`);
   return (await r.json()) as T;
@@ -160,21 +161,22 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
   }
   const command = s.cli.target ?? PLACES.cliName;
   const make = async (c: AIAppClient) => {
-    const r = await serverCall<{ token: string }>(target, "POST", "/devices", { name: tokenName(c, tokens.map((t) => t.name)) });
+    const r = await serverCall<{ token: string }>(target, "POST", "/devices/mcp", { name: tokenName(c, tokens.map((t) => t.name)) });
     load();
+    if (!r.token?.startsWith("bdm_")) throw new Error("The server did not issue an MCP-only token.");
     return serverSetup(c, target.url, r.token, command);
   };
   return (
     <Lines gap={4}>
       <Row label="Server"><Value testID="ai-apps-server-url">{target.url}</Value></Row>
       <CopyAddress label="MCP address" hint="For apps that connect over HTTP. Each app sends its own token, which Copy setup creates below." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
-      <Note>Each app gets its own token, shown once in the setup you copy. Revoke it here when you stop using the app. With end-to-end encryption, the server only serves areas that are open to agents.</Note>
+      <Note>New app tokens can use the server’s MCP tools, including tools that make changes. They cannot sync the workspace or administer the server. Replace older app tokens marked “Owner access”.</Note>
       <ClientRows disabled={false} make={make} />
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>
           {tokens.map((t) => (
-            <Row key={t.id} label={t.name} hint={t.lastSeenAt ? `Last used ${relative(new Date(t.lastSeenAt))}` : `Added ${relative(new Date(t.createdAt))}`}>
+            <Row key={t.id} label={t.name} hint={(t.scope === "mcp" ? "MCP only · " : "Owner access · ") + (t.lastSeenAt ? `Last used ${relative(new Date(t.lastSeenAt))}` : `Added ${relative(new Date(t.createdAt))}`)}>
               <BasedButton label="Revoke" variant="ghost" ariaLabel={`Revoke ${t.name}`} onClick={() => {
                 setError(undefined);
                 serverCall(target, "DELETE", `/devices/${encodeURIComponent(t.id)}`).then(load, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));

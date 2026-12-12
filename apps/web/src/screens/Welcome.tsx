@@ -6,6 +6,7 @@
 // Vorlage oben unter Private an (dazu die Anleitungsseiten) und öffnet sie.
 // BSD-551: davor der Einstieg in Schritten (WelcomeTour.tsx); die Wahl hier ist dessen letzter Schritt „start“. Die
 // Zeile „Meeting notes“ steht jetzt im Schritt „Meeting notes“.
+import { commandVisible } from "../shell/beta.js";
 import { AI_OPTION } from "../shell/ai.js";
 import { BasedButton } from "@based/ui/astryx";
 import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
@@ -112,7 +113,15 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
           </div>
         </section>
 
-        {AI_OPTION ? (
+        {commandVisible("connections") ? (
+          <section className="welcome-ai" aria-label="Optional setup">
+            <span className="welcome-choice-text">
+              <strong>Connect your accounts</strong>
+              <span className="t-desc">Set up mail, calendars and optional AI. You can skip any step and come back from Connections.</span>
+            </span>
+            <BasedButton label="Set up connections" disabled={busy} onClick={() => onNavigate({ name: "connections", setup: "welcome" })} />
+          </section>
+        ) : AI_OPTION ? (
         <section className="welcome-ai" aria-labelledby="welcome-ai-title">
           <span className="welcome-choice-text">
             <strong id="welcome-ai-title">AI stays off</strong>

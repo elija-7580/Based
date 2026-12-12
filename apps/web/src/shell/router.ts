@@ -25,11 +25,11 @@ export type Route =
   /** Firmen, Personen, Pipelines; `view` = people | pipeline-<id>; `customer` = eine Firma oder Person. */
   | { name: "customers"; view?: string }
   | { name: "customer"; id: string }
-  | { name: "connections" }
+  | { name: "connections"; setup?: "welcome" | "guided" }
   | { name: "mail"; thread?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
   | { name: "foryou" }
-  | { name: "notifications" }
+  | { name: "notifications"; request?: string }
   /** Drive (11.12.2026): Dateien und Ordner; Adressen in drive/route.ts. */
   | DriveRoute
   /** Coding-Agenten auf dem Server (BSD-223). */
@@ -56,10 +56,10 @@ export function routeToHash(r: Route): string {
     case "call": return "call-" + r.id;
     case "customers": return r.view ? "customers-" + r.view : "customers";
     case "customer": return "customer-" + r.id;
-    case "connections": return "connections";
+    case "connections": return r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
     case "mail": return r.thread ? "mail/" + encodeURIComponent(r.thread) : "mail";
     case "foryou": return "foryou";
-    case "notifications": return "notifications";
+    case "notifications": return r.request ? "notifications/" + encodeURIComponent(r.request) : "notifications";
     case "drive": return driveRouteToHash(r);
     case "coding": return "coding";
     case "agent": return "agent-" + r.id;
@@ -73,6 +73,10 @@ export function routeFromHash(hash: string): Route {
   if (h.startsWith("page-") && h.length > 5) {
     const [id, block] = h.slice(5).split("/");
     return { name: "page", id: decodeURIComponent(id!), ...(block ? { block: decodeURIComponent(block) } : {}) };
+  }
+  if (h.startsWith("notifications/") && h.length > 14) {
+    try { return { name: "notifications", request: decodeURIComponent(h.slice(14)) }; }
+    catch { return { name: "notifications" }; }
   }
   if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: decodeURIComponent(h.slice(6)) };
   if (h.startsWith("team-plan-") && h.length > 10) return { name: "team", plan: decodeURIComponent(h.slice(10)) };
@@ -97,6 +101,8 @@ export function routeFromHash(hash: string): Route {
     case "calendar": return { name: "calendar" };
     case "calls": return { name: "calls" };
     case "customers": return { name: "customers" };
+    case "connections/setup": return { name: "connections", setup: "guided" };
+    case "connections/welcome": return { name: "connections", setup: "welcome" };
     case "connections": return { name: "connections" };
     case "mail": return { name: "mail" };
     case "foryou": return { name: "foryou" };

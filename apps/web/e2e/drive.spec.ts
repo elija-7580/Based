@@ -84,7 +84,7 @@ for (const theme of ["light", "dark"] as const) {
     // leer: ein ruhiger Einstieg, die Leiste führt hierher
     await expect(page.getByTestId("drive-empty")).toContainText("Your Drive is ready");
     await expect(page.getByTestId("drive-count")).toHaveText("0 items");
-    await expect(page.getByTestId("rail").getByRole("button", { name: "Drive", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("rail").getByRole("button", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
     await shots(page, "empty", theme, browserName);
     await fits(page);
 

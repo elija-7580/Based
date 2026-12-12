@@ -58,8 +58,21 @@ test("BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes To
   await page.getByRole("button", { name: "Pair…" }).click();
   const pairing = page.getByTestId("tailnet-pairing");
   await expect(pairing.getByRole("img", { name: "Pairing code for your phone" })).toBeVisible();
-  const token = (await pairing.getByText(/^bdo_/).textContent())!.trim();
-  expect(token).not.toContain(TOKEN);
+  await expect(pairing).not.toContainText("bdo_");
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+    writeText: async (value: string) => { (window as unknown as { pairing: string }).pairing = value; },
+  } }));
+  await pairing.getByRole("button", { name: "Copy pairing link" }).click();
+  const link = await page.evaluate(() => (window as unknown as { pairing: string }).pairing);
+  const ticket = new URL(link).searchParams.get("token");
+  expect(ticket).toMatch(/^bdp_/);
+  const post = (action: string, value: unknown) => fetch(serverURL + "/pairing/" + action, { method: "POST", body: JSON.stringify(value) });
+  const { code, receipt } = await (await post("claim", { ticket })).json();
+  await pairing.getByLabel("Code from new device").fill(code);
+  await pairing.getByRole("button", { name: "Approve device" }).click();
+  await expect(pairing).toHaveCount(0);
+  const { token } = await (await post("redeem", { receipt })).json();
+  expect(token).toMatch(/^bdo_/);
   // das Geräte-Token gilt beim Server, darf aber keine Geräte anlegen
   expect((await fetch(`${serverURL}/sync/v2/info`, { headers: { Authorization: `Bearer ${token}` } })).status).toBe(200);
   expect((await fetch(`${serverURL}/devices`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: "{}" })).status).toBe(403);

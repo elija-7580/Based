@@ -10,6 +10,7 @@ import { makeRecordID, type WorkspaceStore } from "@based/core";
 import { getRecord, isRunFinished, listRecords, MAIN_AGENT_ID, putRecord, toMs, updateRecord, type Rec, type RunData, type RunStatus } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { taskRowBrief, taskRowDatabase } from "./taskRows.js";
+import { assignTask } from "./taskAssignment.js";
 
 export const COMMENT_TYPE = "taskComment";
 export const COMMENT_MAX = 8000;
@@ -60,21 +61,29 @@ export function mentions(body: string, agents: AgentStore): Mention[] {
   return out;
 }
 
-/** Kommentar anlegen; jede @Erwähnung startet einen Lauf für die Aufgabe. */
-export function addTaskComment(agents: AgentStore, rowID: string, body: string, id = makeRecordID()): { comment: Rec<CommentData>; runs: Rec<RunData>[] } {
+/**
+ * Kommentar anlegen; jede @Erwähnung startet einen Lauf für die Aufgabe. `opts` (12.12.2026, domain/tasks): `author`
+ * für Kommentare von Agenten/MCP (Standard „me“), `mentions: false` speichert den Kommentar, ohne Läufe zu starten.
+ */
+export function addTaskComment(agents: AgentStore, rowID: string, body: string, id = makeRecordID(), opts: { author?: string; mentions?: boolean } = {}): { comment: Rec<CommentData>; runs: Rec<RunData>[] } {
   const store = agents.store;
   const text = body.trim().slice(0, COMMENT_MAX);
   if (!text) throw new Error("Write a comment first.");
   const row = store.blocks.get(rowID);
   const db = taskRowDatabase(store, row);
   if (!row || !db) throw new Error("This task no longer exists.");
-  const data: CommentData = { v: 1, rowID, author: "me", body: text };
+  const data: CommentData = { v: 1, rowID, author: opts.author ?? "me", body: text };
   store.transact("Comment", (tx) => putRecord(store, tx, COMMENT_TYPE, id, "", data), { undoable: false });
   const runs: Rec<RunData>[] = [];
-  const who = mentions(text, agents);
+  const who = opts.mentions === false ? [] : mentions(text, agents);
   if (who.length) {
     const brief = `${taskRowBrief(store, row, db)}\n\nA comment on this task mentions you:\n\n${text}\n\nAnswer the comment. Your reply is posted as a comment on the task.`;
-    for (const m of who) runs.push(agents.assign(m.to, brief, { taskRowID: rowID, assignee: COMMENT_ASSIGNEE + m.value }));
+    for (const m of who) {
+      // Gemeinsamer Befehl (taskAssignment.ts); jede Erwähnung ist eine eigene Bitte, also nie „duplicate“.
+      const r = assignTask(store, agents, { type: "assignTask", rowID, assignee: m.value, source: { kind: "comment" }, brief: () => brief });
+      if (r.status === "rejected") throw new Error(r.message);
+      runs.push(r.run);
+    }
     store.transact("Comment", (tx) => updateRecord<CommentData>(tx, COMMENT_TYPE, id, (d) => { d.runIDs = runs.map((r) => r.id); }), { undoable: false });
   }
   return { comment: getRecord<CommentData>(store, COMMENT_TYPE, id)!, runs };

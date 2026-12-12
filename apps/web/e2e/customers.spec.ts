@@ -59,7 +59,8 @@ for (const theme of ["light", "dark"] as const) {
 
     // leer: ein Satz und der nächste Schritt, in allen drei Listen; die Leiste führt hierher
     await page.goto("/#home");
-    await page.getByTestId("rail").getByRole("button", { name: "Customers" }).click();
+    await page.getByTestId("rail").getByRole("button", { name: "Library" }).click();
+    await page.getByTestId("library").getByRole("button", { name: "Customers" }).click();
     await expect(screen(page)).toBeVisible();
     await expect(page.getByTestId("customers-count")).toHaveText("0 companies");
     await expect(page.getByTestId("customers-empty")).toContainText("No customers yet");

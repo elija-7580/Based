@@ -39,3 +39,6 @@
 .conn-row .conn-how { display: block; }
 .conn-form .conn-error { color: var(--danger); }
 .conn-form .t-desc a { color: var(--ink); text-decoration: underline; text-underline-offset: 0.15em; }
+
+.setup-options { max-height: 36vh; overflow-y: auto; }
+.setup-description { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }

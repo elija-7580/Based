@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { randomBytes, randomInt } from "node:crypto";
+import type { OwnerDevices } from "./devices.js";
+import { error, json, tokenEquals, type Router } from "./router.js";
+
+const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
+interface Pending {
+  name: string;
+  ticket: string;
+  deadline: number;
+  claim?: { receipt: string; code: string; approved: boolean };
+}
+
+// One outstanding invitation per server. No database entry until the approved device redeems it.
+export function registerPairing(router: Router, devices: OwnerDevices, now = Date.now) {
+  let pending: Pending | undefined;
+  const current = () => {
+    if (pending && pending.deadline <= now()) pending = undefined;
+    return pending;
+  };
+  const invalid = () => error("Pairing expired or cancelled", 410);
+  const parse = (body: Buffer): Record<string, unknown> => {
+    try { return JSON.parse(body.toString("utf8")) ?? {}; } catch { return {}; }
+  };
+  const options = { access: "public" as const, bodyLimit: 1024 };
+  router.add("POST", "/pairing/start", ({ caller, body }) => {
+    if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
+    const { name } = parse(body);
+    if (typeof name !== "string" || !name.trim()) return error("Device name required", 400);
+    pending = { name: name.trim().slice(0, 80), ticket: secret("bdp_"), deadline: now() + 120000 };
+    return json({ ticket: pending.ticket, expiresIn: 120 }, 201);
+  }, { bodyLimit: 1024 });
+  router.add("POST", "/pairing/claim", ({ body }) => {
+    const { ticket } = parse(body);
+    const p = current();
+    if (!p || p.claim || typeof ticket !== "string" || !tokenEquals(ticket, p.ticket)) return invalid();
+    const receipt = secret("bdr_");
+    const code = String(randomInt(100000, 1000000));
+    p.claim = { receipt, code, approved: false };
+    return json({ receipt, code });
+  }, options);
+  router.add("POST", "/pairing/approve", ({ caller, body }) => {
+    if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
+    const { ticket, code } = parse(body);
+    const p = current();
+    if (!p || typeof ticket !== "string" || !tokenEquals(ticket, p.ticket)) return invalid();
+    if (!p.claim || typeof code !== "string" || !tokenEquals(code, p.claim.code)) return error("Check the code on the new device", 400);
+    p.claim.approved = true;
+    return json({ ok: true });
+  }, { bodyLimit: 1024 });
+  router.add("POST", "/pairing/cancel", ({ caller, body }) => {
+    if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
+    const { ticket } = parse(body);
+    if (pending && ticket === pending.ticket) pending = undefined;
+    return json({ ok: true });
+  }, { bodyLimit: 1024 });
+  router.add("POST", "/pairing/redeem", ({ body }) => {
+    const { receipt } = parse(body);
+    const p = current();
+    if (!p?.claim || typeof receipt !== "string" || !tokenEquals(receipt, p.claim.receipt)) return invalid();
+    if (!p.claim.approved) return json({ pending: true }, 202);
+    pending = undefined;
+    const issued = devices.add(p.name);
+    router.config.log.info("device paired", { device: issued.device.id });
+    return json(issued, 201);
+  }, options);
+}

@@ -17,9 +17,10 @@ import {
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import { COMMENT_ASSIGNEE, replyFromRun } from "./taskComments.js";
-import { handlerAssignee, parseWorkflowAssignee, readWorkflow, workflowAssignee, WORKFLOW_ASSIGNEE } from "./taskWorkflow.js";
+import { parseWorkflowAssignee, readWorkflow, WORKFLOW_ASSIGNEE } from "./taskWorkflow.js";
+import { AssignLookup, assignTask, type AssignTaskCommand } from "./taskAssignment.js";
 import { isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData } from "./records.js";
-import type { AgentStore, Assignee } from "./store.js";
+import type { AgentStore } from "./store.js";
 
 /** Höchstens so viel Text der Aufgabe geht in den Auftrag. */
 export const TASK_ROW_TEXT_MAX = 4000;
@@ -169,24 +170,22 @@ export class TaskRowAgents {
     const row = store.blocks.get(rowID);
     const db = taskRowDatabase(store, row);
     if (!row || !db || !plainText(row.text).trim()) return [];
-    const flow = this.workflowRun(row, db);
+    // einmal lesen für alle Zuweisungen dieser Zeile (Läufe, Agenten, Squads)
+    const lookup = new AssignLookup(this.agents);
+    const flow = this.workflowRun(row, db, lookup);
     const wanted = rowAgents(row, db);
     if (wanted.length === 0) return flow;
-    const status = statusProperty(db);
-    const group = status ? statusGroup(row, status) : undefined;
-    if (status && group !== undefined && group === (status.statusGroups?.length ?? 0) - 1) return [];
-    const have = new Set(this.agents.runs().filter((r) => r.data.taskRowID === rowID).map((r) => r.data.assignee));
     const out: Rec<RunData>[] = [];
     let brief: string | undefined;
     for (const value of wanted) {
-      if (have.has(value)) continue;
-      const ref = personRef(value)!;
-      const to: Assignee = ref.kind === "agent" ? { agentID: ref.id } : { squadID: ref.id };
-      brief ??= taskRowBrief(store, row, db);
-      // Gelöschter Agent: die Zeile behält den Wert, es entsteht kein Lauf.
-      try { out.push(this.agents.assign(to, brief, { taskRowID: rowID, assignee: value })); } catch (e) { this.opts.onError?.(e); }
+      // Gemeinsamer Befehl (taskAssignment.ts): prüft Aufgabe, Zuständigen und Doppelung; schreibt nicht in die Zeile.
+      const r = this.assign({ type: "assignTask", rowID, assignee: value, source: { kind: "field" }, brief: (t) => (brief ??= taskRowBrief(store, t.row, t.db)) }, lookup);
+      if (r) out.push(r);
     }
     out.push(...flow);
+    // Die Aufgabe (nicht der Befehl) wechselt auf „In progress“, sobald eine neue Ausführung über das Feld entstand.
+    const status = statusProperty(db);
+    const group = status ? statusGroup(row, status) : undefined;
     if (out.length > flow.length && status && (group === undefined || group === 0)) {
       const next = optionNamed(status, "In progress") ?? status.statusGroups?.[1]?.optionIDs[0];
       if (next) setValue(store, rowID, status.id, pv("status", next));
@@ -194,8 +193,18 @@ export class TaskRowAgents {
     return out;
   }
 
+  /** Befehl ausführen; neue Läufe zurück, gelöschte Agenten/Squads und Store-Fehler an `onError` (wie bisher). */
+  private assign(cmd: AssignTaskCommand, lookup?: AssignLookup): Rec<RunData> | undefined {
+    try {
+      const r = assignTask(this.store, this.agents, cmd, lookup);
+      if (r.status === "assigned") return r.run;
+      if (r.status === "rejected" && (r.reason === "unknown-agent" || r.reason === "unknown-squad")) this.opts.onError?.(new Error(r.message));
+    } catch (e) { this.opts.onError?.(e); }
+    return undefined;
+  }
+
   /** Workflow (taskWorkflow.ts): Wechselt die Zeile in einen Status mit Zuständigem, bekommt der einen Lauf. */
-  private workflowRun(row: Block, db: Database): Rec<RunData>[] {
+  private workflowRun(row: Block, db: Database, lookup?: AssignLookup): Rec<RunData>[] {
     const status = statusProperty(db);
     const cur = status ? valueCase(row.values?.[status.id])?.[1] : undefined;
     const now = typeof cur === "string" ? cur : undefined;
@@ -203,16 +212,15 @@ export class TaskRowAgents {
     this.seen.set(row.id, now);
     if (!now || (had && before === now)) return [];
     const step = readWorkflow(this.store, db)?.steps.find((x) => x.statusID === now);
-    const to = step && handlerAssignee(step.handler);
-    if (!step || !to) return [];
-    const value = workflowAssignee(step.statusID, step.handler);
-    const runs = this.agents.runs().filter((r) => r.data.taskRowID === row.id && r.data.assignee === value);
-    // schon in Arbeit, oder (erstmals gesehen) schon einmal für diesen Status gelaufen: nichts Neues
-    if (runs.some((r) => !isRunFinished(r.data.status)) || (!had && runs.length)) return [];
+    if (!step) return [];
     const name = status?.options?.find((o) => o.id === step.statusID)?.name ?? "this step";
     const next = step.nextStatusID ? status?.options?.find((o) => o.id === step.nextStatusID)?.name : undefined;
-    const brief = [taskRowBrief(this.store, row, db), `Workflow step "${name}":`, step.instructions ?? "Do what this step needs.", next ? `When you are done, Based moves the task to "${next}".` : ""].filter(Boolean).join("\n\n");
-    try { return [this.agents.assign(to, brief, { taskRowID: row.id, assignee: value })]; } catch (e) { this.opts.onError?.(e); return []; }
+    // schon in Arbeit, oder (erstmals gesehen, z. B. nach Neustart) schon einmal für diesen Status gelaufen: nichts Neues
+    const run = this.assign({
+      type: "assignTask", rowID: row.id, assignee: step.handler, source: { kind: "workflow", statusID: step.statusID, firstSeen: !had },
+      brief: (t) => [taskRowBrief(this.store, t.row, t.db), `Workflow step "${name}":`, step.instructions ?? "Do what this step needs.", next ? `When you are done, Based moves the task to "${next}".` : ""].filter(Boolean).join("\n\n"),
+    }, lookup);
+    return run ? [run] : [];
   }
 
   /** Ergebnis eines fertigen Laufs in die Aufgabe schreiben (einmal) und sie auf „In review“ stellen. */

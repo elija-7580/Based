@@ -10,13 +10,17 @@ import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
 import { Icon } from "../icons.js";
+import { syncConfig } from "../shell/storage.js";
+import { isGuest } from "../shell/guest.js";
+import type { Route } from "../shell/router.js";
 import { aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
 import { MARKET_ORDER, registerBuiltinConnections } from "./builtin.js";
 import { registerServerAgentConnections } from "./serverAgents.js";
-import { ACCESS_LABEL, grouped, listKey, marketplace, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { serverLabel, ACCESS_LABEL, grouped, listKey, marketplace, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
+import { SetupDialog } from "./SetupDialog.js";
 import "./connections.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -30,9 +34,11 @@ export interface ConnectionsScreenProps {
   client: StoreClient;
   /** In den Einstellungen: die Seite dort hat schon Titel und Rand. */
   embedded?: boolean;
+  setup?: "welcome" | "guided";
+  navigate?: (route: Route) => void;
 }
 
-export function ConnectionsScreen({ client, embedded = false }: ConnectionsScreenProps) {
+export function ConnectionsScreen({ client, embedded = false, setup, navigate }: ConnectionsScreenProps) {
   registerBuiltinConnections(client);
   registerServerAgentConnections();
   const version = useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);
@@ -158,20 +164,28 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
     options={[{ id: "all", label: "All" }, ...sections.map((g) => ({ id: g.id, label: g.title }))]} />
   );
 
+  const status = useSyncExternalStore(client.subscribe, () => client.getState().status);
+  const target = syncConfig.get();
   const body = (
     <>
-      {embedded ? <div className="conn-bar">{search}{categoryPicker}<span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span></div> : (
-        <>
-          <header className="trash-head">
-            <div className="trash-title">
-              <h1 className="t-heading">Connections</h1>
-              <p className="t-meta" data-head-count="" data-testid="connections-count">{summary(visible)}</p>
-            </div>
-          </header>
-          <div className="conn-bar">{search}{categoryPicker}</div>
-        </>
-      )}
-
+      {!embedded ? (
+        <header className="trash-head">
+          <div className="trash-title">
+            <h1 className="t-heading">Connections</h1>
+            <p className="t-meta" data-head-count="" data-testid="connections-count">{summary(visible)}</p>
+          </div>
+        </header>
+      ) : null}
+      {navigate && !isGuest() ? <div className="conn-bar" data-testid="connection-host">
+        <span className="t-desc">Workspace · {target ? serverLabel(target.url) : "This device"} · {status.sync ?? status.state}</span>
+        <BasedButton label="Guided setup" onClick={() => navigate({ name: "connections", setup: "guided" })} />
+        <BasedButton label="Sync & server" variant="ghost" onClick={() => navigate({ name: "settings", page: "sync" })} />
+        <BasedButton label="Apps with access" variant="ghost" onClick={() => navigate({ name: "settings", page: "ai-apps" })} />
+      </div> : null}
+      <div className="conn-bar">
+        {search}{categoryPicker}
+        {embedded ? <span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span> : null}
+      </div>
       <BasedHints testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
       {visible.length === 0 && !searching ? (
@@ -237,6 +251,8 @@ export function ConnectionsScreen({ client, embedded = false }: ConnectionsScree
         <p className="t-desc conn-empty" data-testid="connections-no-results">Nothing matches “{query.trim()}”.{ai ? " You can connect any other tool as a custom MCP server." : ""}</p>
       ) : null}
 
+      {setup && navigate && !isGuest() && !open ? <SetupDialog items={all} offers={offers} ai={ai}
+        onClose={() => navigate(setup === "welcome" ? { name: "home" } : { name: "connections" })} /> : null}
       {open?.kind === "add" ? (
         <BasedDialog open onClose={() => setOpen(undefined)} title={`Connect ${open.offer.name}`} form width={480} testID="connection-dialog">
           {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt.

@@ -90,4 +90,49 @@ describe("Token-Speicher", () => {
     await syncConfig.flush();
     expect(await new SecretStore(kv).getSync()).toEqual({ url: "https://flush", token: "t" });
   });
+
+  it("keeps the previous sync target on failed writes and allows retry", async () => {
+    const kv = memoryKV();
+    syncConfig._use(new SecretStore(kv));
+    const a = { url: "https://a.example", token: "a" };
+    const b = { url: "https://b.example", token: "b" };
+    await syncConfig.save(a);
+    const set = kv.set;
+    kv.set = async () => { throw new Error("storage full"); };
+    await expect(syncConfig.save(b)).rejects.toThrow("storage full");
+    expect(syncConfig.get()).toEqual(a);
+    expect(await syncConfig.load()).toEqual(a);
+    kv.set = set;
+    await syncConfig.save(b);
+    expect(await syncConfig.load()).toEqual(b);
+    await syncConfig.save(undefined);
+  });
+
+  it("uses one key across simultaneous first writes and authenticates each destination", async () => {
+    const kv = memoryKV();
+    const a = new SecretStore(kv);
+    const b = new SecretStore(kv);
+    const sync = { url: "https://one.example", token: "sample" };
+    await Promise.all([a.setSync(sync), b.setSecret("model", "key")]);
+    expect(await b.getSync()).toEqual(sync);
+    expect(await a.getSecret("model")).toBe("key");
+    kv.map.set("secret:other", kv.map.get("secret:model"));
+    expect(await a.getSecret("other")).toBeUndefined();
+    Object.assign(kv.map.get("sync") as object, { url: "https://two.example" });
+    expect((await b.getSync())?.token).toBe("");
+  });
+
+  it("reads legacy v1 credentials until their next write", async () => {
+    const kv = memoryKV();
+    const store = new SecretStore(kv);
+    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode("old"));
+    kv.map.set("key", key);
+    kv.map.set("sync", { v: 1, url: "https://one.example", iv, data });
+    const sync = await store.getSync();
+    expect(sync?.token).toBe("old");
+    await store.setSync(sync);
+    expect(kv.map.get("sync")).toMatchObject({ v: 2 });
+  });
 });

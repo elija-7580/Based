@@ -8,6 +8,7 @@
 import { guessMailSettings, hasSignature, invalidAddresses, mailPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState, type ReactNode } from "react";
+import { serverLabel } from "../connections/model.js";
 import { errorField, mailStore } from "./store.js";
 
 export interface AccountFormProps {
@@ -39,6 +40,7 @@ function readServer(s: ServerText, what: string): { value?: MailServerSettings; 
 
 export function AccountForm({ account, onDone, onCancel, onSignature, extraActions }: AccountFormProps) {
   const editing = !!account;
+  const [target] = useState(() => mailStore().serverURL());
   const [email, setEmail] = useState(account?.email ?? "");
   const [password, setPassword] = useState("");
   const [senderName, setSenderName] = useState(account?.senderName ?? "");
@@ -94,6 +96,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
     setBusy(true);
     setErrors({});
     try {
+      if (target !== mailStore().serverURL()) throw new Error("The mail server changed. Reopen this form before saving.");
       if (account) {
         const patch: MailAccountPatch = { senderName: senderName.trim() || undefined, user: user.trim() || account.email, imap: i.value, smtp: s.value, ...(password ? { password } : {}) };
         await mailStore().updateAccount(account.id, patch);
@@ -123,6 +126,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
   return (
     <div className="mail-form" data-testid="mail-account-form">
       <div className="mail-form-fields">
+      {target ? <p className="t-desc">Mail and credentials are stored on {serverLabel(target)}.</p> : null}
       {account?.state === "reconnect" ? <p className="mail-form-alert" role="alert">{account.stateText ?? "This account cannot connect."} Check the password and the server settings.</p> : null}
       {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu. */}
       <div onBlur={() => { if (!editing && step === 2 && validEmail(email.trim())) applyEmail(); }}>

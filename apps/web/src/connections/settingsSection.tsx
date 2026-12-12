@@ -6,8 +6,8 @@
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { ConnectionsScreen } from "./ConnectionsScreen.js";
 
-function ConnectionsSection({ client }: SettingsSectionProps) {
-  return <ConnectionsScreen client={client} embedded />;
+function ConnectionsSection({ client, navigate }: SettingsSectionProps) {
+  return <ConnectionsScreen client={client} navigate={navigate} embedded />;
 }
 
 registerSettingsSection({ id: "connections", page: "connections", title: "Connections", order: 10, component: ConnectionsSection,

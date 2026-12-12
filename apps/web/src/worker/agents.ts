@@ -3,6 +3,7 @@
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
 import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
+import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   addConnection, addTaskComment, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
@@ -29,6 +30,8 @@ export type AgentAction =
   | { op: "updateRun"; id: string; patch: RunPatch }
   | { op: "claimRun"; id: string; owner: string }
   /** Rückfrage eines Werkzeugs beantworten (Allow/Deny in der Inbox); nur der Mensch in Based löst das aus. */
+  | { op: "pendingReviews" }
+  | { op: "reviewRequest"; id: string; revision: string; ok: boolean }
   | { op: "resolveRequest"; id: string; ok: boolean }
   /**
    * BSD-609: dasselbe ohne Agenten-Werkzeuge (Based Notes Beta lädt sie nicht, BSD-595): Ablehnen schließt die
@@ -177,6 +180,17 @@ export class AgentHost {
       case "createRun": return s.createRun(a.data);
       case "updateRun": return s.updateRun(a.id, a.patch);
       case "claimRun": return s.claimRun(a.id, a.owner);
+      case "pendingReviews": return pendingReviews(s.runs());
+      case "reviewRequest": return this.tools().then((tools) => {
+        // Check after lazy loading. No await between the comparison and resolution.
+        if (this.store.isReadOnly) throw new Error("This workspace is read-only.");
+        const run = s.run(a.id);
+        const current = run && pendingReviews([run])[0];
+        if (!current || current.revision !== a.revision) throw new Error("Request changed or already answered.");
+        const result = this.checked(() => tools.resolveRequest(a.id, a.ok));
+        if (result.isError) throw new Error("Could not resolve request.");
+        return s.run(a.id)?.data.status;
+      });
       case "resolveRequest": return this.tools().then((t) => this.checked(() => t.resolveRequest(a.id, a.ok)));
       case "answerRequest": return this.checked(() => answerToolRequest(this.store, a.id, a.ok));
       case "main": return s.main();

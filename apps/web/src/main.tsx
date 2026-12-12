@@ -13,7 +13,7 @@ import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, 
 import { fetchGuestMe, guestIDFromSearch, guestStartPage, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { GuestRevoked } from "./shell/GuestRevoked.js";
-import { firstRun } from "./shell/firstRun.js";
+import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
 import { ANY_APP, isPromptWindow } from "./meeting/detect.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
@@ -102,7 +102,7 @@ if (handleOAuthReturn()) {
   );
 } else {
   const id = guestIDFromSearch(location.search);
-  if (!id) start(undefined);
+  if (!id) void startOwner();
   else {
     void loadGuest(secretVault(), id).then(async (config) => {
       if (!config) {
@@ -123,6 +123,22 @@ if (handleOAuthReturn()) {
       start({ id, config, me, start: guestStartPage(config, me) });
     });
   }
+}
+
+// Choose the server before creating the worker, its first page or its protocol-specific file.
+async function startOwner() {
+  if (!welcomeAllowed() || isPageWindow() || deviceNode.get() || firstRun.get() || await syncConfig.load()) return start(undefined);
+  const element = document.getElementById("root")!;
+  const { WorkspaceStart } = await import("./screens/WorkspaceStart.js");
+  const root = createRoot(element);
+  const appearance = appearanceStore.get();
+  const begin = () => {
+    root.unmount();
+    start(undefined);
+  };
+  root.render(<Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
+    <WorkspaceStart begin={begin} />
+  </Theme>);
 }
 
 async function showMeetingPrompt() {

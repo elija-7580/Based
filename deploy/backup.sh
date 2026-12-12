@@ -9,7 +9,14 @@
 # (`age -d -i key.txt based-<tag>.tar.age | tar -x`). Klartext entsteht nur kurz im Arbeitsspeicher (tmpfs /work).
 # age: https://age-encryption.org (BSD-3-Clause), Alpine-Paket `age`.
 set -u
+umask 077
+# Alpine ash can report errors from tar and find, not just the last pipeline command.
+set -o pipefail
 RECIPIENT=${BASED_BACKUP_AGE_RECIPIENT:-}
+if [ "${BASED_REQUIRE_ENCRYPTED_BACKUP:-0}" = 1 ] && [ -z "$RECIPIENT" ]; then
+  echo "backup: encrypted backups required but no age recipient configured" >&2
+  exit 1
+fi
 pkgs="sqlite"
 [ -n "$RECIPIENT" ] && pkgs="sqlite age tar"
 # sqlite3 (und age) kommen per apk. Ohne Netz beim Start jede Minute neu versuchen, statt einen Tag lang nichts zu sichern.
@@ -33,13 +40,15 @@ encrypted_day() {
   ok=0
   sqlite3 -readonly /data/based.sqlite ".backup $work/based.sqlite" || ok=1
   if [ $ok -eq 0 ]; then
-    [ -f /data/based.collab.sqlite ] && { sqlite3 -readonly /data/based.collab.sqlite ".backup $work/based.collab.sqlite" || echo "backup of real-time text failed $day" >&2; }
-    [ -f /data/based.mail.sqlite ] && { sqlite3 -readonly /data/based.mail.sqlite ".backup $work/based.mail.sqlite" || echo "backup of mail failed $day" >&2; }
+    [ -f /data/based.collab.sqlite ] && { sqlite3 -readonly /data/based.collab.sqlite ".backup $work/based.collab.sqlite" || ok=1; }
+    [ -f /data/based.mail.sqlite ] && { sqlite3 -readonly /data/based.mail.sqlite ".backup $work/based.mail.sqlite" || ok=1; }
     for f in based.caldav.json based.caldav.key based.mail.key; do
-      [ -f "/data/$f" ] && cp "/data/$f" "$work/$f"
+      if [ -f "/data/$f" ]; then cp "/data/$f" "$work/$f" || ok=1; fi
     done
-    if tar -C /work -cf - "based-$day" | age -r "$RECIPIENT" -o "/backup/based-$day.tar.age.tmp"; then
-      mv "/backup/based-$day.tar.age.tmp" "/backup/based-$day.tar.age"
+    if [ -f "$work/based.caldav.json" ] && [ ! -s "$work/based.caldav.key" ]; then ok=1; fi
+    if [ -f "$work/based.mail.sqlite" ] && [ ! -s "$work/based.mail.key" ]; then ok=1; fi
+    if [ $ok -eq 0 ] && tar -C /work -cf - "based-$day" | age -r "$RECIPIENT" -o "/backup/based-$day.tar.age.tmp"; then
+      mv "/backup/based-$day.tar.age.tmp" "/backup/based-$day.tar.age" || ok=1
     else
       rm -f "/backup/based-$day.tar.age.tmp"; ok=1
     fi
@@ -51,13 +60,13 @@ encrypted_day() {
 # Dateien heißen nach ihrem SHA-256 und ändern sich nie: nur neue verschlüsseln, vorhandene bleiben.
 encrypted_assets() {
   [ -d /data/based.assets ] || return 0
-  mkdir -p /backup/based.assets.age
+  mkdir -p /backup/based.assets.age || return 1
   find /data/based.assets -type f ! -path '*/partial/*' | while read -r src; do
     rel=${src#/data/based.assets/}
     dst="/backup/based.assets.age/$rel.age"
     [ -f "$dst" ] && continue
-    mkdir -p "$(dirname "$dst")"
-    age -r "$RECIPIENT" -o "$dst.tmp" "$src" && mv "$dst.tmp" "$dst" || { rm -f "$dst.tmp"; echo "backup of file $rel failed" >&2; }
+    mkdir -p "$(dirname "$dst")" || exit 1
+    age -r "$RECIPIENT" -o "$dst.tmp" "$src" && mv "$dst.tmp" "$dst" || { rm -f "$dst.tmp"; echo "asset backup failed" >&2; exit 1; }
   done
 }
 
@@ -65,9 +74,8 @@ while true; do
   day=$(date +%F)
   wait=86400
   if [ -n "$RECIPIENT" ]; then
-    if encrypted_day "$day"; then
+    if encrypted_day "$day" && encrypted_assets; then
       echo "backup ok $day (encrypted)"
-      encrypted_assets
     else
       echo "backup failed $day, trying again in 10 min" >&2
       wait=600
@@ -92,12 +100,15 @@ while true; do
     echo "backup failed $day, trying again in 10 min" >&2
     wait=600
   fi
+  # Never retire the previous recovery point after a failed run.
+  if [ "$wait" = 600 ]; then sleep "$wait"; continue; fi
   # Ältere als 7 Tage entfernen (nur unsere eigenen Dateien im Backup-Ordner).
   for f in /backup/based-*.sqlite /backup/collab-*.sqlite /backup/based-*.tar.age; do
     [ -f "$f" ] || continue
     name=$(basename "$f"); name=${name%.tar.age}; name=${name%.sqlite}
     d=${name#based-}; d=${d#collab-}
-    if [ "$(date -d "$d" +%s 2>/dev/null || echo 0)" -lt "$(( $(date +%s) - 7 * 86400 ))" ]; then rm "$f"; fi
+    stamp=$(date -d "$d" +%s 2>/dev/null) || continue
+    if [ "$stamp" -lt "$(( $(date +%s) - 7 * 86400 ))" ]; then rm "$f"; fi
   done
   sleep $wait
 done

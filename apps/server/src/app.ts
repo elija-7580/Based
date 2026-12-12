@@ -11,7 +11,8 @@ import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
-import { createMcpServer, mcpToolList } from "./mcp.js";
+import { EffectLedger } from "./effect-ledger.js";
+import { createMcpServer, mcpRuleRefusal, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
@@ -24,6 +25,7 @@ import { createMailService, registerMailRoutes, type MailAppOptions, type MailSe
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import type { ServerProviderStatus } from "./agent-engine.js";
 import { TerminalSockets } from "./terminal-ws.js";
+import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
@@ -166,8 +168,9 @@ export function createApp(opts: AppOptions): App {
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
   const devices = new OwnerDevices(db);
+  const ledger = new EffectLedger(db, opts.nowMillis);
   const ownerToken = (t: string) => tokenEquals(t, opts.token) || devices.check(t) !== undefined;
-  const router = new Router({ token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id });
+  const router = new Router({ token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
   const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
@@ -199,7 +202,10 @@ export function createApp(opts: AppOptions): App {
     try { pages.tools({ assets }).runApprovedRequests(); } catch (e) { log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }); }
     if (mcpExtra && !hostRequests) {
       hostRequests = true;
-      void runApprovedHostRequests(sync.store, mcpExtra)
+      void runApprovedHostRequests(sync.store, mcpExtra, {
+        claim: (id, name, args) => !mcpRuleRefusal(sync.store, name, args) && ledger.claim(id, name, args),
+        finish: (id, result) => ledger.finish(id, result),
+      })
         .catch((e: unknown) => log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }))
         .finally(() => { hostRequests = false; });
     }
@@ -388,9 +394,27 @@ export function createApp(opts: AppOptions): App {
     router.add("POST", "/backups/:name/restore", async ({ params }) => nameOK(params.name!) ? json(await backups.restore(params.name!)) : error("not a backup", 400));
   }
 
+  const revision = process.env.BASED_BUILD ?? "";
+  router.add("GET", "/server/info", () => json({
+    build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
+    protocol: sync.protocol,
+    capabilities: { pairing: 1, mcpTokens: 1, effectLedger: 1, mail: opts.mail !== false, caldav: opts.caldav !== false },
+  }));
+  registerPairing(router, devices, opts.nowMillis);
+
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token, nicht mit einem Geräte-Token.
   const mainOnly = (caller: Caller<unknown> | undefined) => caller?.kind === "owner" && caller.device === undefined;
   router.add("GET", "/devices", ({ caller }) => json({ devices: devices.list(), current: caller?.kind === "owner" ? caller.device : undefined }));
+  // A separate endpoint prevents older servers from silently issuing an owner token.
+  router.add("POST", "/devices/mcp", ({ caller, body }) => {
+    if (!mainOnly(caller)) return error("only the owner can add apps", 403);
+    let name: unknown;
+    try { name = JSON.parse(body.toString("utf8"))?.name; } catch { return error("invalid request", 400); }
+    if (typeof name !== "string" || !name.trim()) return error("app name required", 400);
+    const r = devices.add(name, "mcp");
+    log.info("MCP access granted", { device: r.device.id });
+    return json(r, 201);
+  });
   router.add("POST", "/devices", ({ caller, body }) => {
     if (!mainOnly(caller)) return error("devices can only be added with the main token", 403);
     let name = "";
@@ -401,7 +425,9 @@ export function createApp(opts: AppOptions): App {
   });
   router.add("DELETE", "/devices/:id", ({ caller, params }) => {
     if (!mainOnly(caller)) return error("devices can only be removed with the main token", 403);
-    return devices.remove(params.id!) ? json({ ok: true }) : error("device not found", 404);
+    if (!devices.remove(params.id!)) return error("device not found", 404);
+    log.info("access revoked", { device: params.id });
+    return json({ ok: true });
   });
 
   // MARK: Sync v1 (nur für sehr alte Apps)
@@ -430,14 +456,21 @@ export function createApp(opts: AppOptions): App {
   router.add(
     "POST",
     "/mcp",
-    async ({ req, res, body, url }) => {
+    async ({ req, res, body, url, caller }) => {
       let parsed: unknown;
       try {
         parsed = JSON.parse(body.toString("utf8"));
       } catch {
         return json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, 400);
       }
-      const server = createMcpServer(pages, { assets, toolList: mcpToolList(url.searchParams.get("tools")), extra: await mcpTools() });
+      const device = caller?.kind === "shared" ? undefined : caller?.device;
+      const app = device && devices.list().find((d) => d.id === device);
+      if (device && !app) return error("Access revoked", 401);
+      const server = createMcpServer(pages, {
+        assets, toolList: mcpToolList(url.searchParams.get("tools")), extra: await mcpTools(),
+        appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
+        registerEffect: (id, name, input) => ledger.record(id, device, name, input),
+      });
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // ohne sessionIdGenerator: zustandslos;
       res.on("close", () => {
         void transport.close();

@@ -72,7 +72,7 @@ test("BSD-581: This Mac – ohne Mac-App ein Hinweis, mit lokalem Server Schnips
   const setup = dialog.getByTestId("ai-apps-setup-claude-desktop");
   const text = (await setup.locator(".settings-snippet").textContent())!;
   expect(JSON.parse(text)).toEqual({ mcpServers: { based: { command: "/Users/tester/.local/bin/based", args: ["mcp"] } } });
-  expect(text).not.toMatch(/token|bdo_/i);
+  expect(text).not.toMatch(/token|bd[om]_/i);
   if (browserName === "chromium") {
     await expect(setup).toContainText("Copied. Paste it into Claude Desktop.");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
@@ -98,10 +98,10 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   const dialog = await openDialog(page);
   await dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" }).click();
   await expect(dialog.getByTestId("ai-apps-server-url")).toHaveText(serverURL);
-  await expect(dialog).toContainText("only serves areas that are open to agents");
+  await expect(dialog).toContainText("They cannot sync the workspace or administer the server.");
   await dialog.getByRole("button", { name: "Copy setup for Claude Code" }).click();
   const snippet = (await dialog.getByTestId("ai-apps-setup-claude-code").locator(".settings-snippet").textContent())!;
-  const token = /Bearer (bdo_[\w-]+)/.exec(snippet)?.[1];
+  const token = /Bearer (bdm_[\w-]+)/.exec(snippet)?.[1];
   expect(token, snippet).toBeTruthy();
   expect(snippet).toContain(`--transport http based ${serverURL}/mcp`);
   expect(snippet).not.toContain(TOKEN);
@@ -109,6 +109,8 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } } };
   const mcp = (t: string) => fetch(`${serverURL}/mcp`, { method: "POST", headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify(init) });
   expect((await mcp(token!)).status).toBe(200);
+  const admin = await fetch(`${serverURL}/devices`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(admin.status).toBe(403);
   const tokens = dialog.getByTestId("ai-apps-tokens");
   await expect(tokens.getByText("Claude Code", { exact: true })).toBeVisible();
   // eine zweite App bekommt ein zweites Token mit eigenem Namen

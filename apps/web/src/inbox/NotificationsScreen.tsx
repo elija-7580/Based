@@ -17,6 +17,7 @@ import { desktopAlerts } from "./alerts.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
+import { ApprovalDialog } from "./ApprovalDialog.js";
 import "./inbox.css";
 
 type Status = "all" | "unread";
@@ -25,7 +26,7 @@ const STATUS: readonly { id: Status; label: string }[] = [{ id: "all", label: "A
 const TYPES = [{ id: ALL, label: "All types" }, ...INBOX_CATEGORIES];
 const full = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export function NotificationsScreen({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
+export function NotificationsScreen({ client, state, onNavigate, showSuggestions, request }: { request?: string; showSuggestions: boolean; client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
   const snap = state.agents;
   const now = useNow(30_000);
   const [status, setStatus] = useState<Status>("all");
@@ -35,6 +36,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
   /** In diesem Besuch gelesen: bleibt unter „Unread“ stehen, bis man den Bereich verlässt. */
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<{ ids: string[]; text: string }>();
+  const [review, setReview] = useState(false);
   const [settings, setSettings] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -74,9 +76,14 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
   }, [selected]);
 
   const open = useCallback((row: InboxRow) => {
-    const route = targetRoute(row.head.target);
+    const target = row.head.target;
+    if (row.head.kind === "needsYou" && target?.type === "run" && snap?.runs.some(r => r.id === target.id && r.data.kind === "request")) {
+      onNavigate({ name: "notifications", request: target.id });
+      return;
+    }
+    const route = targetRoute(target);
     if (route) onNavigate(route);
-  }, [onNavigate]);
+  }, [onNavigate, snap]);
 
   const done = useCallback((row: InboxRow) => {
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
@@ -131,10 +138,11 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
     <div className="inbox" data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
       <header className="trash-head">
         <div className="trash-title">
-          <h1 className="t-heading">Notifications</h1>
+          <h1 className="t-heading">Inbox</h1>
           <p className="t-meta" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>
         </div>
         <div className="actions">
+          {showSuggestions ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
           <BasedMenu label="Clear" align="end" items={[
             { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
             { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
@@ -144,6 +152,7 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
       </header>
       <div className="inbox-bar">
         <BasedSwitcher label="Show" value={status} onChange={(v) => setStatus(v === "unread" ? "unread" : "all")} items={[...STATUS]} />
+        <BasedButton label="AI requests" variant="ghost" onClick={() => setReview(true)} />
         <BasedPicker label="Type" options={TYPES} value={type} onChange={setType} defaultValue={ALL} testID="notifications-type" />
       </div>
       <div className="inbox-panes">
@@ -177,6 +186,10 @@ export function NotificationsScreen({ client, state, onNavigate }: { client: Sto
       </div>
       {total > 0 ? <BasedHints testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "U", label: "undo" }, { keys: "1 / 2", label: "all or unread" }]} /> : null}
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
+      {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
+        setReview(false);
+        if (request) onNavigate({ name: "notifications" });
+      }} /> : null}
       {settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
     </div>
   );

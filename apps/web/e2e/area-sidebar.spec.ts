@@ -35,6 +35,9 @@ test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async
   await page.keyboard.press("ArrowRight");
   await expect(area.getByRole("button", { name: "All calendars" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  // seit eb3aa4f steht „Calls“ (Meetings) zwischen den Kalendern und den Konten
+  await expect(area.getByRole("button", { name: "Calls" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Connect a calendar" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#prefs-my-connections$/);

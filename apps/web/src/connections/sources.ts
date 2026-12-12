@@ -20,7 +20,7 @@ export type ConnectionGroup = "accounts" | "tools" | "models";
  * abgelaufen, Adresse falsch, Schlüssel fehlt); connecting = wird gerade aufgebaut; unavailable = geht auf diesem
  * Gerät nicht (z. B. lokaler Befehl im Browser).
  */
-export type ConnectionState = "connected" | "paused" | "reconnect" | "connecting" | "unavailable";
+export type ConnectionState = "configured" | "connected" | "paused" | "reconnect" | "connecting" | "unavailable";
 
 export interface ConnectionAction {
   id: string;

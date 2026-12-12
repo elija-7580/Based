@@ -67,6 +67,8 @@ export function mcpActor(server: McpServer): Author {
 export const mcpToolList = (v: string | null | undefined): "compact" | "all" => (v?.trim().toLowerCase() === "all" ? "all" : "compact");
 
 export interface McpServerOptions {
+  appActor?: Author | undefined;
+  registerEffect?: ((id: string, name: string, input: unknown) => void) | undefined;
   /** Dateispeicher: Agenten wählen Dateien aus (Maße, PDF-Seiten aus den Bytes) und laden welche hoch. */
   assets?: AssetStore | undefined;
   /** stdio: der Client läuft auf diesem Rechner – upload_file darf lokale Pfade lesen. */
@@ -138,7 +140,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
         if (refused) return fail(refused);
       }
       if (mustAsk(name) !== undefined) {
-        return text(createToolRequest(pages.store, { name, input: args, actor: mcpActor(server), title: externalRequestTitle(name, args), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
+        return text(createToolRequest(pages.store, { name, input: args, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, args), title: externalRequestTitle(name, args), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
       try {
         const r = await extra.call(name, args);
@@ -153,7 +155,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
       if (refused) return fail(refused);
     }
     // BSD-522: alles, was ein MCP-Client schreibt, gilt als von einem Agenten (Seite „ai“ bzw. „mixed“, Autor je Block).
-    const r = await tools.call(name, args, undefined, mcpActor(server));
+    const r = await tools.call(name, args, undefined, opts.appActor ?? mcpActor(server));
     return r.isError ? fail(r.text) : text(r.text);
   });
 

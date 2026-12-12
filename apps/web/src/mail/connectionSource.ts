@@ -1,46 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Mail auf der Seite „Connections“: je Konto ein Eintrag (Pause/Resume, Sync now, Remove; Bearbeiten = das
-// Formular) und das Angebot „Email (IMAP)“. Die Seite entsteht in einem anderen Zweig
-// (apps/web/src/connections/sources.ts) – deshalb stehen die abgesprochenen Formen hier als Kopie, und angemeldet wird
-// dort mit `registerConnectionSource(mailConnectionSource)`, sobald die Datei auf main liegt.
+// Mail shares the same registry contract as calendars, models and tools.
+import { serverLabel } from "../connections/model.js";
+import type { ConnectionItem, ConnectionSource } from "../connections/sources.js";
 import type { MailAccount } from "@based/brain/mail";
 import { createElement, type ComponentType } from "react";
-import type { IconName } from "../icons.js";
 import { AccountForm } from "./AccountForm.js";
 import { mailStore, type MailStore } from "./store.js";
-
-export type ConnectionGroup = "accounts" | "tools" | "models";
-export interface ConnectionAction { id: string; label: string; run(): Promise<void> | void; danger?: boolean }
-export interface ConnectionItem {
-  id: string;
-  group: ConnectionGroup;
-  name: string;
-  detail?: string;
-  /** Name aus icons.tsx. */
-  icon: IconName;
-  state: "connected" | "paused" | "reconnect" | "connecting";
-  stateText?: string;
-  actions: ConnectionAction[];
-  Edit?: ComponentType<{ onDone(message?: string): void }>;
-}
-export interface ConnectionOffer {
-  id: string;
-  group: ConnectionGroup;
-  name: string;
-  purpose: string;
-  icon: IconName;
-  keywords?: string[];
-  Form: ComponentType<{ onDone(message?: string): void; onCancel(): void }>;
-}
-export interface ConnectionSource {
-  id: string;
-  subscribe(fn: () => void): () => void;
-  getVersion(): number;
-  items(): ConnectionItem[];
-  offers(): ConnectionOffer[];
-}
 
 function AddMailAccount(props: { onDone(message?: string): void; onCancel(): void }) {
   return createElement(AccountForm, props);
@@ -80,7 +47,7 @@ export function createMailConnectionSource(store: () => MailStore = mailStore): 
         id: `mail:${a.id}`,
         group: "accounts",
         name: a.name,
-        ...(a.email !== a.name ? { detail: a.email } : {}),
+        detail: [a.email !== a.name ? a.email : "", s.serverURL?.() ? serverLabel(s.serverURL()) : ""].filter(Boolean).join(" · "),
         icon: "mail",
         state: a.state,
         ...(a.stateText ? { stateText: a.stateText } : {}),

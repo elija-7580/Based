@@ -172,7 +172,7 @@ describe("Connections als Records", () => {
     const s = store();
     const gh = addConnection(s, connectionFromCatalog(catalogEntry("github")!));
     expect(gh.name).toBe("GitHub");
-    expect(gh.data).toMatchObject({ transport: "http", url: "https://api.githubcopilot.com/mcp/", enabled: true, exposeToAgents: true, catalogID: "github", secretRef: secretRefFor(gh.id) });
+    expect(gh.data).toMatchObject({ transport: "http", url: "https://api.githubcopilot.com/mcp/", enabled: true, exposeToAgents: false, catalogID: "github", secretRef: secretRefFor(gh.id) });
     const own = addConnection(s, { name: "Mein Server", transport: "http", url: "http://localhost:3000/mcp" });
     expect(own.data.secretRef).toBeUndefined();
     expect(listConnections(s).map((c) => c.name)).toEqual(["GitHub", "Mein Server"]);
@@ -194,7 +194,7 @@ describe("Connections als Records", () => {
 
   it("welche Connections ein Lauf nutzen darf (Chat, Agent, Projekt)", () => {
     const s = store();
-    const a = addConnection(s, { name: "A", transport: "http", url: "https://a.example/mcp" });
+    const a = addConnection(s, { name: "A", transport: "http", url: "https://a.example/mcp", exposeToAgents: true });
     const b = addConnection(s, { name: "B", transport: "http", url: "https://b.example/mcp", exposeToAgents: false });
     const c = addConnection(s, { name: "C", transport: "http", url: "https://c.example/mcp" });
     updateConnection(s, c.id, { enabled: false });

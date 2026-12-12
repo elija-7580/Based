@@ -29,6 +29,9 @@ async function fresh(playwright: Parameters<Parameters<typeof test>[2]>[0]["play
   // BSD-632: Nie einen echten Bericht an basednotes.app (Tests, die senden, leiten per page.route auf einen lokalen Dienst um).
   await ctx.route("https://basednotes.app/**", (r) => r.abort());
   const page = ctx.pages()[0] ?? (await ctx.newPage());
+  await page.addLocatorHandler(page.getByTestId("workspace-start"), async () => {
+    await page.getByRole("button", { name: "Start on this device" }).click();
+  });
   return { page, close: async () => { await ctx.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 

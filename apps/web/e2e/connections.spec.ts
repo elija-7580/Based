@@ -64,9 +64,9 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByLabel("Models").fill("model-a, model-b");
     await shoot(page, browserName, `dialog-${theme}-1280`);
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByTestId("connections-message")).toHaveText("Anthropic is connected.");
+    await expect(page.getByTestId("connections-message")).toHaveText("Anthropic settings saved.");
     const anthropic = page.getByTestId("connections-models").getByRole("listitem", { name: "Anthropic" });
-    await expect(anthropic.getByTestId("connection-state")).toHaveText("Connected");
+    await expect(anthropic.getByTestId("connection-state")).toHaveText("Configured");
     await expect(anthropic.getByTestId("connection-detail")).toHaveText("api.anthropic.com · 2 models · in use");
     // Der Schlüssel steht nirgends; der Anbieter ist nicht mehr unter „Add a connection“
     await expect(list.getByText("sk-test-key")).toHaveCount(0);
@@ -157,7 +157,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize(SIZES[0]!);
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await page.getByTestId("rail").getByRole("button", { name: "Connections", exact: true }).click();
+    await page.getByTestId("rail").getByRole("button", { name: "Home" }).focus();
+    await page.keyboard.press("g");
+    await page.keyboard.press("o");
     await expect(page).toHaveURL(/#connections$/);
     const screen = page.getByTestId("connections-screen");
     await expect(screen.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();

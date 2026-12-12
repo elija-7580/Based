@@ -22,15 +22,20 @@ export function agentsWorkFreely(store: WorkspaceStore): boolean {
 }
 
 /** Rückfrage anlegen. Gibt die Antwort an den Agenten zurück. */
-export function createToolRequest(store: WorkspaceStore, o: { name: string; input: JSONValue; actor: Author; title: string; place?: string }): string {
+export function createToolRequest(store: WorkspaceStore, o: { name: string; input: JSONValue; actor: Author; title: string; place?: string; onCreated?: ((id: string) => void) | undefined }): string {
   const agents = new AgentStore(store);
-  const same = agents.runs().find((r) => r.data.kind === REQUEST_KIND && r.data.status === "needsYou" && r.data.approval?.name === o.name && JSON.stringify(r.data.approval.arguments) === JSON.stringify(o.input));
+  const same = agents.runs().find((r) => r.data.kind === REQUEST_KIND && r.data.status === "needsYou" && r.data.agentID === o.actor.name && r.data.approval?.name === o.name && JSON.stringify(r.data.approval.arguments) === JSON.stringify(o.input));
   if (same) return `Already asked (request ${same.id}); the user hasn't answered yet. Nothing was changed.`;
   const run = agents.createRun({
     kind: REQUEST_KIND, status: "needsYou", agentID: o.actor.name, title: o.title,
     approval: { callID: "request", name: o.name, arguments: o.input },
     requestedBy: { kind: o.actor.kind, name: o.actor.name, ...(o.actor.model ? { model: o.actor.model } : {}) },
   } as unknown as Parameters<AgentStore["createRun"]>[0]);
+  try { o.onCreated?.(run.id); }
+  catch {
+    agents.updateRun(run.id, { status: "failed", result: "Could not register this request.", approval: null });
+    throw new ToolError("Could not register this request.");
+  }
   // BSD-609: der Satz sagt der KI-App, dass die Anfrage in Based wartet und wo (Beta: Settings → Connect AI apps).
   return `Asked the user in ${o.place ?? "Based's inbox"} (request ${run.id}): “${o.title}”. The request waits there until they answer. Nothing was changed yet; it runs when the user allows it. Check with get_run.`;
 }
@@ -85,13 +90,22 @@ export function runApprovedRequests(store: WorkspaceStore, run: Run, has: (name:
  * `WorkspaceTools`). Jede Rückfrage wird vor dem Aufruf auf „running“ gesetzt, damit sie nur einmal läuft – auch wenn
  * der Store während des Aufrufs wieder meldet. Gibt zurück, wie viele liefen.
  */
-export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolHost): Promise<number> {
+export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolHost, gate?: {
+  claim(id: string, name: string, args: unknown): boolean;
+  finish(id: string, result: "done" | "uncertain"): void;
+}): Promise<number> {
   const agents = new AgentStore(store);
   const names = new Set(host.specs.map((s) => s.name));
   let n = 0;
   for (const r of agents.runs()) {
     const res = r.data.resume;
     if (!isToolRequest(r.data) || r.data.status !== "queued" || !res?.ok || !names.has(res.name)) continue;
+    const fresh = getRecord<RunData>(store, RUN_TYPE, r.id)?.data;
+    if (!fresh || fresh.status !== "queued" || !isToolRequest(fresh) || JSON.stringify(fresh.resume) !== JSON.stringify(res)) continue;
+    if (gate && !gate.claim(r.id, res.name, res.arguments)) {
+      agents.updateRun(r.id, { status: "failed", result: "Approval invalid, expired or already used. Check the outcome before requesting again.", resume: null });
+      continue;
+    }
     agents.updateRun(r.id, { status: "running" });
     let out: { text: string; isError: boolean };
     try {
@@ -99,6 +113,7 @@ export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolH
     } catch (e) {
       out = { text: `Tool ${res.name} failed: ${e instanceof Error ? e.message : String(e)}`, isError: true };
     }
+    gate?.finish(r.id, out.isError ? "uncertain" : "done");
     agents.updateRun(r.id, { status: out.isError ? "failed" : "done", result: out.text, approval: null, lease: null, resume: null } as Parameters<AgentStore["updateRun"]>[1]);
     n++;
   }

@@ -158,6 +158,7 @@ export class MailStore {
   constructor(private readonly opts: MailStoreOptions = {}) {}
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  serverURL = () => this.server?.url;
   getState = (): MailState => this.state;
 
   private set(patch: Partial<MailState>) {
