@@ -1,61 +1,61 @@
-failure 781f3a08055f0997f90e9526ccf4e4550ef0d31a
-  ✓  292 [chromium] › e2e/polish.spec.ts:967:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (704ms)
-  ✓  293 [chromium] › e2e/polish.spec.ts:982:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (1.7s)
-  ✓  294 [chromium] › e2e/polish.spec.ts:1007:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (699ms)
-  ✓  295 [chromium] › e2e/polish.spec.ts:1035:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (1.6s)
-  ✓  296 [chromium] › e2e/polish.spec.ts:1048:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (1.6s)
-  ✓  297 [chromium] › e2e/polish.spec.ts:1063:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (632ms)
-  ✓  298 [chromium] › e2e/polish.spec.ts:1070:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (871ms)
-  ✓  299 [chromium] › e2e/polish.spec.ts:1092:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (789ms)
-  ✓  300 [chromium] › e2e/polish.spec.ts:1105:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (1.6s)
-  ✓  301 [chromium] › e2e/polish.spec.ts:1115:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (1.9s)
-  ✓  302 [chromium] › e2e/polish.spec.ts:1129:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (748ms)
-  ✓  303 [chromium] › e2e/polish.spec.ts:1147:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (1.0s)
-  ✓  304 [chromium] › e2e/polish.spec.ts:1165:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (816ms)
-  ✘  305 [chromium] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (662ms)
-  ✘  306 [chromium] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (retry #1) (760ms)
+success e3bb728ae3937dd36a5e545550965d0f15e8d9e4
+  ✓  249 [chromium] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (5.2s)
+  ✓  251 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (4.0s)
+  ✓  252 [chromium] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (3.5s)
+  ✓  253 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.7s)
+  ✓  254 [chromium] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (light) (1.9s)
+  ✓  255 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.3s)
+  ✓  256 [chromium] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (dark) (1.8s)
+  ✓  257 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.8s)
+  ✓  259 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.4s)
+  ✓  258 [chromium] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) (5.6s)
+  ✓  260 [chromium] › e2e/polish.spec.ts:14:1 › Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz sichtbar (3.5s)
+  ✓  262 [chromium] › e2e/polish.spec.ts:29:1 › Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus (1.6s)
+  ✓  263 [chromium] › e2e/polish.spec.ts:41:1 › Slash-Menü: Überfahren färbt die Zeile wie das Seitenmenü, nicht mit dem Blau der Bibliothek (1.9s)
+  ✓  261 [chromium] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) (6.0s)
+  ✓  264 [chromium] › e2e/polish.spec.ts:62:1 › Seitenleiste: im ruhigen Zustand nur der Punkt, Text nur wenn etwas Aufmerksamkeit braucht – und nie gekürzt (BSD-308) (1.7s)
+  ✓  266 [chromium] › e2e/polish.spec.ts:90:1 › Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Icon-Leiste und überdeckt nichts (2.7s)
+  ✓  265 [chromium] › e2e/plans.spec.ts:199:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (light) (6.1s)
+  ✓  267 [chromium] › e2e/polish.spec.ts:139:1 › Gliederung: die Markierung folgt dem Scrollen; am Seitenende gilt die letzte Überschrift (3.6s)
+  ✓  269 [chromium] › e2e/polish.spec.ts:216:1 › Fokusrahmen und Textauswahl neutral, unabhängig vom Marker (2.3s)
+  ✓  270 [chromium] › e2e/polish.spec.ts:247:1 › Icon-Auswahl: kein seitliches Rollen, Raster passt zur Breite (2.6s)
+  ✓  268 [chromium] › e2e/plans.spec.ts:199:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (dark) (6.5s)
+  ✓  271 [chromium] › e2e/polish.spec.ts:269:1 › Icon-Auswahl: Rasterzellen überlappen sich nicht (1.8s)
+  ✓  272 [chromium] › e2e/polish.spec.ts:286:1 › Icon-Auswahl: Phosphor-Icon mit Farbe als Seiten-Icon (2.2s)
+  ✓  273 [chromium] › e2e/polish.spec.ts:314:1 › Unterseite, Erwähnung und Datei ohne Icon: Linien-Icon statt Emoji (2.3s)
+  ✓  274 [chromium] › e2e/polish.spec.ts:357:1 › Luft unter der letzten Zeile nur auf langen Seiten (2.2s)
+  ✓  275 [chromium] › e2e/polish.spec.ts:404:1 › Sync-Status: Karte beim Überfahren und mit der Tastatur, Klick öffnet die Sync-Einstellungen (1.5s)
+  ✓  276 [chromium] › e2e/polish.spec.ts:448:1 › Synced Block: Griff und Plus der Kinder schneiden die Randlinie nicht (2.8s)
+  ✓  277 [chromium] › e2e/polish.spec.ts:487:1 › Datei-Block: Vorschau für Text und CSV (2.0s)
+  ✓  278 [chromium] › e2e/polish.spec.ts:532:1 › Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern (2.3s)
+  ✓  279 [chromium] › e2e/polish.spec.ts:563:1 › Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenster (6.0s)
+  ✓  280 [chromium] › e2e/polish.spec.ts:617:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (758ms)
+  ✓  281 [chromium] › e2e/polish.spec.ts:647:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (1.7s)
+  ✓  282 [chromium] › e2e/polish.spec.ts:734:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (2.5s)
+  ✓  283 [chromium] › e2e/polish.spec.ts:769:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (3.0s)
+  ✓  284 [chromium] › e2e/polish.spec.ts:823:1 › Leerzustand: Trash, Calendar und Agents zeigen denselben Baustein mit Icon-Kachel, Titel und Satz (3.8s)
+  ✓  285 [chromium] › e2e/polish.spec.ts:845:1 › Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffnet denselben Dialog (1.3s)
+  ✓  286 [chromium] › e2e/polish.spec.ts:856:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (4.9s)
+  ✓  287 [chromium] › e2e/polish.spec.ts:874:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (1.3s)
+  ✓  288 [chromium] › e2e/polish.spec.ts:891:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (991ms)
+  ✓  289 [chromium] › e2e/polish.spec.ts:908:1 › Notifications: Einstellungen als benannter Knopf statt Sinnbild (1.3s)
+  ✓  290 [chromium] › e2e/polish.spec.ts:916:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (1.5s)
+  ✓  291 [chromium] › e2e/polish.spec.ts:938:1 › Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf (1.5s)
+  ✓  292 [chromium] › e2e/polish.spec.ts:954:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (1.3s)
+  ✓  293 [chromium] › e2e/polish.spec.ts:967:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (1.4s)
+  ✓  294 [chromium] › e2e/polish.spec.ts:982:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (2.0s)
+  ✓  295 [chromium] › e2e/polish.spec.ts:1007:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (1.0s)
+  ✓  296 [chromium] › e2e/polish.spec.ts:1035:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (1.9s)
+  ✓  297 [chromium] › e2e/polish.spec.ts:1048:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (1.9s)
+  ✓  298 [chromium] › e2e/polish.spec.ts:1063:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.3s)
+  ✓  299 [chromium] › e2e/polish.spec.ts:1070:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (2.5s)
+  ✓  300 [chromium] › e2e/polish.spec.ts:1092:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (1.9s)
+  ✓  301 [chromium] › e2e/polish.spec.ts:1105:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (1.9s)
+  ✓  302 [chromium] › e2e/polish.spec.ts:1115:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (2.6s)
+  ✓  303 [chromium] › e2e/polish.spec.ts:1129:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.4s)
+  ✓  304 [chromium] › e2e/polish.spec.ts:1147:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (1.5s)
+  ✓  305 [chromium] › e2e/polish.spec.ts:1165:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (1.6s)
+  ✓  306 [chromium] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (1.6s)
 
-
-  1) [chromium] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an 
-
-    Error: expect(received).toBeLessThan(expected)
-
-    Expected: < 6
-    Received:   48
-
-      1186 |   await expect(model).toBeVisible();
-      1187 |   const [s, m] = [(await send.boundingBox())!, (await model.boundingBox())!];
-    > 1188 |   expect(Math.abs((s.y + s.height / 2) - (m.y + m.height / 2))).toBeLessThan(6);
-           |                                                                 ^
-      1189 |   await expect(page.getByText("no model set up", { exact: true })).toHaveCount(0);
-      1190 |
-      1191 |   await page.goto("/#customers");
-        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1188:65
-
-    Error Context: test-results/polish-900-×-600-Chat-Eing-4a1e4-ve-bietet-„Google-Drive“-an-chromium/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBeLessThan(expected)
-
-    Expected: < 6
-    Received:   48
-
-      1186 |   await expect(model).toBeVisible();
-      1187 |   const [s, m] = [(await send.boundingBox())!, (await model.boundingBox())!];
-    > 1188 |   expect(Math.abs((s.y + s.height / 2) - (m.y + m.height / 2))).toBeLessThan(6);
-           |                                                                 ^
-      1189 |   await expect(page.getByText("no model set up", { exact: true })).toHaveCount(0);
-      1190 |
-      1191 |   await page.goto("/#customers");
-        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1188:65
-
-    Error Context: test-results/polish-900-×-600-Chat-Eing-4a1e4-ve-bietet-„Google-Drive“-an-chromium-retry1/error-context.md
-
-  1 failed
-    [chromium] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an 
   4 skipped
-  300 passed (7.3m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf
+  302 passed (10.0m)
