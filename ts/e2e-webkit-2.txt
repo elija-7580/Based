@@ -1,61 +1,61 @@
-failure acb6e8074b70a479830e628a1ef61e97a905d9bc
-      147 |   const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
-      148 |   await expect(finished).toBeVisible({ timeout: 10_000 });
-        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:145:95
+success c41863c70017ce87a0929fc98b191a59d4317986
+  ✓  198 [webkit] › e2e/motion.spec.ts:34:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen (5.1s)
+  ✓  200 [webkit] › e2e/native-free.spec.ts:26:1 › Rechtsklick auf freie Fläche: Based-Menü mit den Wegen der App, kein Systemmenü @smoke (2.5s)
+  ✓  202 [webkit] › e2e/native-free.spec.ts:42:1 › Rechtsklick an vielen Stellen: überall unterdrückt, Escape und Klick daneben schließen (2.4s)
+  ✓  203 [webkit] › e2e/native-free.spec.ts:65:1 › Rechtsklick im Text: Ausschneiden, Kopieren, Einfügen, Alles auswählen – Auswahl und Fokus bleiben (2.7s)
+  ✓  204 [webkit] › e2e/native-free.spec.ts:86:1 › Bausteine mit eigenem Menü behalten es (Seitenleiste), ohne zweites Menü darüber (1.5s)
+  ✓  205 [webkit] › e2e/native-free.spec.ts:93:1 › Auswahlfeld: Klick öffnet die Based-Liste; Maus, Pfeile und Tippen wählen @smoke (2.9s)
+  ✓  206 [webkit] › e2e/native-free.spec.ts:132:1 › Tooltips: kein title mehr im Dokument, Based-Tooltip beim Überfahren, Name bleibt zugänglich (2.7s)
+  ✓  207 [webkit] › e2e/native-free.spec.ts:152:1 › Keine Systemauswahl für Datum und Uhrzeit in der App (2.8s)
+  ✓  208 [webkit] › e2e/native-free.spec.ts:170:1 › Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschoben (2.9s)
+  ✓  209 [webkit] › e2e/native-free.spec.ts:188:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (3.3s)
+  ✓  210 [webkit] › e2e/native-free.spec.ts:219:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (1.7s)
+  ✓  201 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (26.4s)
+  ✓  211 [webkit] › e2e/native-free.spec.ts:242:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (2.5s)
+  ✓  213 [webkit] › e2e/native-free.spec.ts:267:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (3.4s)
+  ✓  212 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (5.6s)
+  ✓  214 [webkit] › e2e/native-free.spec.ts:267:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (2.6s)
+  ✓  216 [webkit] › e2e/native-free.spec.ts:325:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (2.3s)
+  ✓  217 [webkit] › e2e/native-free.spec.ts:325:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (1.3s)
+  ✓  218 [webkit] › e2e/old-webkit-esc.spec.ts:31:1 › WebKit ohne :popover-open: Esc schließt den Side Peek ohne Fehler (2.0s)
+  ✓  219 [webkit] › e2e/old-webkit-esc.spec.ts:50:1 › WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne Fehler (1.3s)
+  ✓  220 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (5.6s)
+  ✓  221 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (3.1s)
+  ✓  215 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (18.0s)
+  ✓  223 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (9.8s)
+  ✓  224 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (3.3s)
+  -  225 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
+  ✓  222 [webkit] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (19.9s)
+  ✓  226 [webkit] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (12.0s)
+  ✓  228 [webkit] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (3.1s)
+  ✓  229 [webkit] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (2.5s)
+  -  230 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light)
+  -  231 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark)
+  ✓  232 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (6.3s)
+  ✓  227 [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (20.7s)
+  ✓  233 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (3.5s)
+  ✓  234 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (3.6s)
+  ✓  235 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (4.6s)
+  ✓  237 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (3.5s)
+  ✓  238 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (5.1s)
+  ✓  236 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.3s)
+  ✓  239 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.3s)
+  ✓  241 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.3s)
+  ✓  240 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (3.8s)
+  ✓  243 [webkit] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (3.5s)
+  ✓  242 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (7.4s)
+  ✓  244 [webkit] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.0s)
+  ✓  245 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (5.7s)
+  ✓  247 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (2.8s)
+  ✓  246 [webkit] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.3s)
+  ✓  248 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.4s)
+  ✓  249 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (8.5s)
+  ✓  251 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (1.8s)
+  ✓  250 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (8.6s)
+  ✓  252 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.7s)
+  ✓  253 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (1.6s)
+  ✓  254 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.3s)
+  ✓  255 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (1.8s)
 
-    Error Context: test-results/home-Needs-you-in-der-List-9fb01-low-Ergebnis-unter-Finished-webkit-retry1/error-context.md
-
-  2) [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung 
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 3
-
-    - Array []
-    + Array [
-    +   "page 1728×1000: auf fast nichts gekürzt: span.spacer „Edited just now“ (22 px)",
-    + ]
-
-      112 |     { name: "home", hash: "#home", primary: HOME_COMPOSER }, { name: "library", hash: "#library", primary: LIBRARY_SEARCH },
-      113 |   ], "extreme", browserName);
-    > 114 |   expect(found).toEqual([]);
-          |                 ^
-      115 | });
-      116 |
-      117 | // BSD-324: Die Gliederung rechts lag bei 900 px Breite (Seitenleiste offen) über dem Text. Jetzt blendet sie sich aus,
-        at /home/runner/work/Based/Based/apps/web/e2e/overflow.spec.ts:114:17
-
-    Error Context: test-results/overflow-Extrem-Workspace--b57f7--Wort-tiefe-Verschachtelung-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 3
-
-    - Array []
-    + Array [
-    +   "page 1728×1000: auf fast nichts gekürzt: span.spacer „Edited just now“ (22 px)",
-    + ]
-
-      112 |     { name: "home", hash: "#home", primary: HOME_COMPOSER }, { name: "library", hash: "#library", primary: LIBRARY_SEARCH },
-      113 |   ], "extreme", browserName);
-    > 114 |   expect(found).toEqual([]);
-          |                 ^
-      115 | });
-      116 |
-      117 | // BSD-324: Die Gliederung rechts lag bei 900 px Breite (Seitenleiste offen) über dem Text. Jetzt blendet sie sich aus,
-        at /home/runner/work/Based/Based/apps/web/e2e/overflow.spec.ts:114:17
-
-    Error Context: test-results/overflow-Extrem-Workspace--b57f7--Wort-tiefe-Verschachtelung-webkit-retry1/error-context.md
-
-  2 failed
-    [webkit] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
-    [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung 
-  28 skipped
-  242 passed (12.3m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/3 --grep-invert @perf
+  26 skipped
+  229 passed (11.0m)

@@ -1,61 +1,61 @@
-success acb6e8074b70a479830e628a1ef61e97a905d9bc
-  ✓  211 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (6.0s)
-  ✓  214 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.6s)
-  -  215 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
-  -  216 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
-  ✓  213 [webkit] › e2e/tasks-area.spec.ts:185:3 › Tasks: eigene Leiste mit Ansichten und Projekten (light) (6.0s)
-  ✓  218 [webkit] › e2e/tasks-area.spec.ts:185:3 › Tasks: eigene Leiste mit Ansichten und Projekten (dark) (3.2s)
-  ✓  219 [webkit] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (9.5s)
-  ✓  217 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (15.0s)
-  ✓  220 [webkit] › e2e/tasks-area.spec.ts:218:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (5.5s)
-  ✓  221 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (8.6s)
-  ✓  222 [webkit] › e2e/tasks-area.spec.ts:292:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (6.4s)
-  ✓  224 [webkit] › e2e/tasks-area.spec.ts:292:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.1s)
-  ✓  223 [webkit] › e2e/team.spec.ts:163:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (14.6s)
-  ✓  225 [webkit] › e2e/tasks-area.spec.ts:336:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (9.2s)
-  ✓  227 [webkit] › e2e/tasks-area.spec.ts:336:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.7s)
-  ✓  226 [webkit] › e2e/team.spec.ts:163:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (9.3s)
-  ✓  228 [webkit] › e2e/tasks-area.spec.ts:380:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (7.5s)
-  ✓  230 [webkit] › e2e/tasks-area.spec.ts:405:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (2.4s)
-  ✓  229 [webkit] › e2e/team.spec.ts:266:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.1s)
-  ✓  231 [webkit] › e2e/tasks-area.spec.ts:432:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (3.6s)
-  ✓  233 [webkit] › e2e/tasks-area.spec.ts:452:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.7s)
-  ✓  232 [webkit] › e2e/team.spec.ts:266:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.2s)
-  ✓  235 [webkit] › e2e/team.spec.ts:301:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.6s)
-  ✓  236 [webkit] › e2e/team.spec.ts:315:1 › Team: Agent mit festen Skills und Verbindungen (2.9s)
-  ✓  234 [webkit] › e2e/tasks-area.spec.ts:477:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (6.3s)
-  ✓  237 [webkit] › e2e/team.spec.ts:328:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.9s)
-  ✓  238 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (4.9s)
-  ✓  239 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.7s)
-  ✓  240 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (3.4s)
-  ✓  241 [webkit] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (3.7s)
-  ✓  242 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (4.0s)
-  ✓  244 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme dark bei System light (2.1s)
-  ✓  245 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme light bei System dark (2.1s)
-  ✓  246 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (2.9s)
-  ✓  243 [webkit] › e2e/welcome.spec.ts:35:1 › Frischer Speicher → Einstieg in Schritten → Turn on agents → Start empty → Anleitungsseiten, danach Home @smoke (10.5s)
-  ✓  247 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (3.5s)
-  ✓  248 [webkit] › e2e/welcome.spec.ts:98:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (4.6s)
-  ✓  249 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (3.1s)
-  ✓  250 [webkit] › e2e/welcome.spec.ts:123:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.4s)
-  ✓  251 [webkit] › e2e/theme.spec.ts:191:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.1s)
-  ✓  252 [webkit] › e2e/welcome.spec.ts:135:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Turn on agents“ ohne Scrollen sichtbar, nichts gekürzt (3.0s)
-  -  254 [webkit] › e2e/welcome.spec.ts:164:1 › Willkommen: Bildschirmfotos
-  ✓  253 [webkit] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.2s)
-  ✓  256 [webkit] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.4s)
-  ✓  257 [webkit] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.0s)
-  ✓  258 [webkit] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.3s)
-  ✓  255 [webkit] › e2e/welcome.spec.ts:207:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (8.8s)
-  ✓  259 [webkit] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.8s)
-  ✓  260 [webkit] › e2e/welcome.spec.ts:242:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.5s)
-  ✓  261 [webkit] › e2e/welcome.spec.ts:281:1 › Vorlagen auch später über ⌘N: Journal (2.0s)
-  ✓  262 [webkit] › e2e/welcome.spec.ts:296:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (5.9s)
-  ✓  263 [webkit] › e2e/welcome.spec.ts:324:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (5.9s)
-  ✓  264 [webkit] › e2e/welcome.spec.ts:353:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.6s)
-  ✓  265 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.6s)
-  ✓  266 [webkit] › e2e/welcome.spec.ts:421:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.3s)
-  -  267 [webkit] › e2e/welcome.spec.ts:443:1 › Einstieg: Bildschirmfotos
-  ✓  268 [webkit] › e2e/welcome.spec.ts:494:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (4.0s)
+success c41863c70017ce87a0929fc98b191a59d4317986
+    Error Context: test-results/report-Wiedergabe-Haken-im-a0a86-nwenden-Schreibmarke-setzen-webkit/error-context.md
 
+  2) [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) ──────────────────
+
+    Error: expect(page).not.toHaveURL(expected) failed
+
+    Expected pattern: not /1ceac3d2-5231-4b25-b877-0cc5b1ca38a0/
+    Received string: "http://localhost:4173/#agent-1ceac3d2-5231-4b25-b877-0cc5b1ca38a0"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "not toHaveURL" with timeout 5000ms
+        14 × locator resolved to <html lang="en" data-theme="dark" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
+           - unexpected value "http://localhost:4173/#agent-1ceac3d2-5231-4b25-b877-0cc5b1ca38a0"
+
+
+      47 |     await box.getByRole("textbox", { name: "Next step" }).press("ControlOrMeta+Enter");
+      48 |     // der neue Lauf öffnet sich; ohne Modell scheitert er, sein Auftrag trägt den Zusammenhang
+    > 49 |     await expect(page).not.toHaveURL(new RegExp(done));
+         |                            ^
+      50 |     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now write a short summary for the team");
+      51 |     const newID = page.url().split("#agent-")[1]!;
+      52 |     const data = await page.evaluate(async (id) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:49:28
+
+    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-dark--webkit/error-context.md
+
+  3) [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  getByTestId('task-card').filter({ hasText: 'electricity bill' }).getByTestId('task-state')
+    Expected: "Done"
+    Received: "Received"
+    Timeout:  10000ms
+
+    Call log:
+      - Expect "toHaveText" getByTestId('task-card').filter({ hasText: 'electricity bill' }).getByTestId('task-state') with timeout 10000ms
+      - waiting for getByTestId('task-card').filter({ hasText: 'electricity bill' }).getByTestId('task-state')
+        24 × locator resolved to <span data-type="label" data-color="primary" data-testid="task-state" class="astryx-text x1tgivj0 xcr08ib x1kq96og xmhvcl5 xt0psk2 xh015us">Received</span>
+           - unexpected value "Received"
+
+
+      110 |     await expect(bill).toContainText("waiting: offline");
+      111 |     await call(page, "setOnline", true);
+    > 112 |     await expect(bill.getByTestId("task-state")).toHaveText("Done", { timeout: 10_000 });
+          |                                                  ^
+      113 |   } finally {
+      114 |     await ctx.close();
+      115 |     rmSync(dir, { recursive: true, force: true });
+        at /home/runner/work/Based/Based/apps/web/e2e/tasks.spec.ts:112:50
+
+    Error Context: test-results/tasks-Eingabe-→-Received-→-ff99d-t-→-Undo-Rückfrage-Neuladen-webkit/error-context.md
+
+  3 flaky
+    [webkit] › e2e/report.spec.ts:231:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen 
+    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) ───────────────────
+    [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen 
   36 skipped
-  232 passed (10.7m)
+  233 passed (12.5m)

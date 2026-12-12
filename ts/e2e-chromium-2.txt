@@ -1,61 +1,61 @@
-failure acb6e8074b70a479830e628a1ef61e97a905d9bc
-  -  264 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
-  ✓  265 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (3.2s)
-  ✓  266 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (892ms)
-  ✓  267 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (993ms)
-  ✓  268 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (867ms)
-  ✓  263 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (8.1s)
-  ✓  269 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (1.1s)
-  ✓  270 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (1.1s)
-  ✓  271 [chromium] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (997ms)
-  ✓  272 [chromium] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (4.0s)
-  ✓  273 [chromium] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (2.8s)
+success c41863c70017ce87a0929fc98b191a59d4317986
+  ✓  221 [chromium] › e2e/old-webkit-esc.spec.ts:31:1 › WebKit ohne :popover-open: Esc schließt den Side Peek ohne Fehler (2.0s)
+  ✓  222 [chromium] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (3.8s)
+  ✓  223 [chromium] › e2e/old-webkit-esc.spec.ts:50:1 › WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne Fehler (2.0s)
+  ✓  224 [chromium] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (2.4s)
+  ✓  226 [chromium] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (2.1s)
+  ✓  227 [chromium] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (2.6s)
+  ✓  228 [chromium] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (1.6s)
+  ✓  229 [chromium] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (2.2s)
+  ✓  230 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light) (2.8s)
+  ✓  231 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark) (3.2s)
+  ✓  225 [chromium] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (17.3s)
+  ✓  232 [chromium] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (3.2s)
+  ✓  234 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (2.5s)
+  ✓  235 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (2.9s)
+  ✓  236 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (2.8s)
+  ✓  237 [chromium] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (3.5s)
+  ✓  238 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (958ms)
+  ✓  233 [chromium] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (16.6s)
+  ✓  239 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.4s)
+  ✓  240 [chromium] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (1.7s)
+  ✓  241 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (4.4s)
+  ✓  243 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (2.9s)
+  ✓  244 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (2.2s)
+  ✓  242 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (8.4s)
+  ✓  246 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (1.5s)
+  ✓  245 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (2.8s)
+  ✓  247 [chromium] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.2s)
+  ✓  248 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (3.9s)
+  -  250 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  249 [chromium] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (5.0s)
+  ✓  251 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (3.9s)
+  ✓  253 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.7s)
+  ✓  252 [chromium] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (3.3s)
+  ✓  254 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.0s)
+  ✓  255 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.6s)
+  ✓  256 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.2s)
 
 
-  1) [chromium] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
+  1) [chromium] › e2e/graph-drag.spec.ts:14:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen 
 
-    Test timeout of 30000ms exceeded.
+    Error: expect(received).toBeGreaterThan(expected)
 
-    Error: locator.click: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByTestId('home-approval').getByRole('button', { name: 'Allow', exact: true })
+    Expected: > 5
+    Received:   1.9799480731556751
 
+      54 |   // der Knoten bleibt, wo er abgelegt wurde; der Nachbar ist gefolgt; weit Entferntes hat sich nicht bewegt
+      55 |   expect(Math.hypot(after.tip.x - target.x, after.tip.y - target.y)).toBeLessThan(1.5);
+    > 56 |   expect(Math.hypot(after.next.x - before.next.x, after.next.y - before.next.y)).toBeGreaterThan(5);
+         |                                                                                  ^
+      57 |   expect(Math.hypot(after.far.x - before.far.x, after.far.y - before.far.y)).toBeLessThan(0.01);
+      58 |   // die Seite ohne Verbindung ebenso – außer der Knoten wurde in ihre Nähe gelegt (dann darf sie ausweichen)
+      59 |   const near = (p: { x: number; y: number }) => Math.hypot(before.lonely.x - p.x, before.lonely.y - p.y) < 130;
+        at /home/runner/work/Based/Based/apps/web/e2e/graph-drag.spec.ts:56:82
 
-      143 |   // Allow in der Vorschau → Lauf endet, der Eintrag wandert nach „Finished“, der Composer ist zurück
-      144 |   await asking.click();
-    > 145 |   await page.getByTestId("home-approval").getByRole("button", { name: "Allow", exact: true }).click();
-          |                                                                                               ^
-      146 |   await expect(group(page, "needs")).toHaveCount(0);
-      147 |   const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
-      148 |   await expect(finished).toBeVisible({ timeout: 10_000 });
-        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:145:95
+    Error Context: test-results/graph-drag-Knoten-ziehen-U-31ade-en-der-Knoten-bleibt-liegen-chromium/error-context.md
 
-    Error Context: test-results/home-Needs-you-in-der-List-9fb01-low-Ergebnis-unter-Finished-chromium/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Test timeout of 30000ms exceeded.
-
-    Error: locator.click: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByTestId('home-approval').getByRole('button', { name: 'Allow', exact: true })
-
-
-      143 |   // Allow in der Vorschau → Lauf endet, der Eintrag wandert nach „Finished“, der Composer ist zurück
-      144 |   await asking.click();
-    > 145 |   await page.getByTestId("home-approval").getByRole("button", { name: "Allow", exact: true }).click();
-          |                                                                                               ^
-      146 |   await expect(group(page, "needs")).toHaveCount(0);
-      147 |   const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
-      148 |   await expect(finished).toBeVisible({ timeout: 10_000 });
-        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:145:95
-
-    Error Context: test-results/home-Needs-you-in-der-List-9fb01-low-Ergebnis-unter-Finished-chromium-retry1/error-context.md
-
-  1 failed
-    [chromium] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
-  5 skipped
-  266 passed (7.2m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf
+  1 flaky
+    [chromium] › e2e/graph-drag.spec.ts:14:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen 
+  4 skipped
+  250 passed (8.3m)
