@@ -45,7 +45,7 @@ export const deleteMarker = (session: string) => tx("readwrite", (s) => s.delete
 
 // MARK: OPFS
 
-const DIR = "based-diagnostics";
+export const DIAGNOSTICS_DIR = "based-diagnostics";
 const EMPTY_KEEP_MS = 2 * 24 * 3600_000;
 const fileName = (session: string) => `hang-${session.replace(/[^\w-]/g, "")}.json`;
 
@@ -55,7 +55,7 @@ interface SyncHandle { truncate(n: number): void; write(b: Uint8Array, o?: { at:
 export async function openMarkerFile(session: string): Promise<{ write(m: HangMarker): void; clear(): void } | undefined> {
   try {
     const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle(DIR, { create: true });
+    const dir = await root.getDirectoryHandle(DIAGNOSTICS_DIR, { create: true });
     const file = await dir.getFileHandle(fileName(session), { create: true }) as FileSystemFileHandle & { createSyncAccessHandle?: () => Promise<SyncHandle> };
     if (!file.createSyncAccessHandle) return undefined;
     const h = await file.createSyncAccessHandle();
@@ -71,7 +71,7 @@ export async function openMarkerFile(session: string): Promise<{ write(m: HangMa
 
 async function opfsDir(): Promise<FileSystemDirectoryHandle | undefined> {
   try {
-    return await (await navigator.storage.getDirectory()).getDirectoryHandle(DIR, { create: true });
+    return await (await navigator.storage.getDirectory()).getDirectoryHandle(DIAGNOSTICS_DIR, { create: true });
   } catch {
     return undefined;
   }

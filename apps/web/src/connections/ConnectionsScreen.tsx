@@ -166,23 +166,23 @@ export function ConnectionsScreen({ client, embedded = false, navigate }: Connec
   const target = syncConfig.get();
   const body = (
     <>
-      {embedded ? <div className="conn-bar">{search}{categoryPicker}<span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span></div> : (
-        <>
-          <header className="trash-head">
-            <div className="trash-title">
-              <h1 className="t-heading">Connections</h1>
-              <p className="t-meta" data-head-count="" data-testid="connections-count">{summary(visible)}</p>
-            </div>
-          </header>
-          <div className="conn-bar">{search}{categoryPicker}</div>
-        </>
-      )}
-
+      {!embedded ? (
+        <header className="trash-head">
+          <div className="trash-title">
+            <h1 className="t-heading">Connections</h1>
+            <p className="t-meta" data-head-count="" data-testid="connections-count">{summary(visible)}</p>
+          </div>
+        </header>
+      ) : null}
       {navigate && !isGuest() ? <div className="conn-bar" data-testid="connection-host">
         <span className="t-desc">Workspace · {target ? serverLabel(target.url) : "This device"} · {status.sync ?? status.state}</span>
         <BasedButton label="Sync & server" variant="ghost" onClick={() => navigate({ name: "settings", page: "sync" })} />
         <BasedButton label="Apps with access" variant="ghost" onClick={() => navigate({ name: "settings", page: "ai-apps" })} />
       </div> : null}
+      <div className="conn-bar">
+        {search}{categoryPicker}
+        {embedded ? <span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span> : null}
+      </div>
       <BasedHints testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
       {visible.length === 0 && !searching ? (
