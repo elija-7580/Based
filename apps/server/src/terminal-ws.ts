@@ -62,7 +62,14 @@ export class TerminalSockets {
         const view = this.coding.get(sessionId);
         if (!view) return fail("session not found", 4404);
         if (view.state === "closed" || view.state === "failed") return fail(`session is ${view.state}`, 4409);
-        link = this.terminals.attach(sessionId, view.cwd, { send }, { cols: auth.cols as number, rows: auth.rows as number });
+        // Mac-Test 12.12.2026: node-pty wirft synchron (z. B. „posix_spawnp failed“, falsche Shell). Ungefangen riss
+        // das den ganzen Server mit; jetzt endet nur dieses Terminal, mit dem Grund.
+        try {
+          link = this.terminals.attach(sessionId, view.cwd, { send }, { cols: auth.cols as number, rows: auth.rows as number });
+        } catch (e) {
+          this.log.warning("terminal failed to start", { session: sessionId, error: e instanceof Error ? e.message : String(e) });
+          return fail(`Could not start the shell: ${e instanceof Error ? e.message : String(e)}`, 4500);
+        }
         this.log.info("terminal attached", { session: sessionId });
         return;
       }

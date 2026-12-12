@@ -75,6 +75,19 @@ describe("Terminal (BSD-314)", () => {
     await new Promise<void>((r) => { other.on("error", () => r()); other.on("close", () => r()); });
   });
 
+  it("Shell startet nicht (node-pty wirft): nur dieses Terminal endet mit Grund, der Server läuft weiter", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "term-")));
+    const coding = new CodingSessions({ agents: () => [fake], roots: [root], connect: (agent, cwd, roots, permissions) => spawnAgent(agent, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }) });
+    const app = await startApp({ coding, ptySpawn: () => { throw new Error("posix_spawnp failed."); } });
+    apps.push(app);
+    const id = (await post(`${app.url}/coding/sessions`, { agent: "fake", cwd: root })).body!.id as string;
+    const t = open(app.url, id);
+    await t.ready;
+    await expect.poll(t.closed, { timeout: 5000 }).toBe(4500);
+    expect(t.msgs.find((m) => m.type === "error")?.message).toContain("posix_spawnp failed");
+    expect((await post(`${app.url}/coding/sessions`, { agent: "fake", cwd: root })).body?.id).toBeTruthy();
+  });
+
   it("Nachrichten werden geprüft, Größe begrenzt; Puffer bleibt begrenzt", () => {
     expect(parseTerminalMessage("x")).toBeUndefined();
     expect(parseTerminalMessage(JSON.stringify({ type: "resize", cols: 99999, rows: -3 }))).toEqual({ type: "resize", cols: 500, rows: 2 });

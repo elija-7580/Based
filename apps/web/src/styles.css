@@ -117,6 +117,11 @@ input::placeholder { color: var(--muted); }
 }
 [data-sidebar="rail"] .titlebar-drag-sidebar { width: var(--rail-width); }
 [data-shell="desktop"][data-sidebar="rail"] .tabbar { padding-left: var(--space-6); }
+/* Mac-Test 12.12.2026: Nur die Icon-Leiste ist schmaler als die Ampel (Schließen/Ausblenden/Vergrößern). Ohne Tabs
+   lag die Ampel deshalb über der linken oberen Ecke der Seite. Wie bei ausgeblendeter Leiste bekommt die Seite eine
+   eigene Zeile darüber, die zugleich Zugfläche fürs Fenster ist. */
+[data-shell="desktop"][data-sidebar="rail"] .main:not(:has(> .tabbar)) { padding-top: var(--titlebar-row); }
+[data-shell="desktop"][data-sidebar="rail"]:not(:has(.main > .tabbar)) .titlebar-drag-top { height: var(--titlebar-row); }
 /* Leiste eines Bereichs (shell/areaSidebar.tsx) an der Stelle des Seitenbaums: Abschnitte mit Überschrift, darunter
    Zeilen wie im Baum (BasedNavRow). */
 .area-slot { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
