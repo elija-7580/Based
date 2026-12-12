@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Plan „Based benutzbar machen“, Etappe 2b (12.12.2026): eine KI-Laufzeit. Mac-Test: Connections zeigte Claude,
+// ChatGPT und Gemini als verbunden (auf dem Server), Routinen und Agenten scheiterten trotzdem mit „No model is set up“,
+// weil die App sie selbst ausführte, mit ihrer eigenen, leeren Modellwahl, und nur solange sie offen war. Regel jetzt:
+// Führt der verbundene Server Läufe aus (`executes`) und ist dort ein Anbieter bereit, gehören Hintergrund-Läufe
+// (Unteragenten, Zeitpläne, Routinen) dem Server. Die App legt sie nur an und zeigt sie; sie beansprucht keine.
+// Ohne Server bleibt alles wie bisher in der App.
+import { aiConfig } from "./aiConfig.js";
+
+export interface ServerRuntimeState {
+  /** Der Server führt wartende Läufe selbst aus (Scheduler mit Engine). */
+  executes: boolean;
+  /** Mindestens ein Anbieter dort kann jetzt Läufe ausführen. */
+  ready: boolean;
+  /** Ein Server hat geantwortet (sonst: keiner verbunden, zu alt oder nicht erreichbar). */
+  reachable: boolean;
+  /** Zuletzt gefragt (ms); fehlt, solange keine Antwort da ist. */
+  checkedAt?: number;
+}
+
+type Server = { url: string; token: string };
+type Providers = { executes?: boolean; providers?: { ready?: boolean }[] };
+
+/** Hintergrund-Läufe gehören dem Server, wenn er sie ausführt und dort ein Anbieter bereit ist. */
+export const runsOnServer = (s: ServerRuntimeState): boolean => s.executes && s.ready;
+
+export class ServerRuntime {
+  private state: ServerRuntimeState = { executes: false, ready: false, reachable: false };
+  private readonly listeners = new Set<() => void>();
+  private asked = 0;
+  private timer: ReturnType<typeof setInterval> | undefined;
+
+  constructor(private readonly o: { server: () => Server | undefined; fetch?: typeof fetch; now?: () => number }) {}
+
+  getState = (): ServerRuntimeState => this.state;
+  subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  /** Gehören Hintergrund-Läufe gerade dem Server? */
+  owns = (): boolean => runsOnServer(this.state);
+
+  /** Antwort von `GET /agents/v1/providers` übernehmen (auch aus Connections, die dieselbe Liste holt). */
+  note(body: Providers | undefined) {
+    const next: ServerRuntimeState = { executes: body?.executes === true, ready: (body?.providers ?? []).some((p) => p.ready === true), reachable: body !== undefined, checkedAt: (this.o.now ?? Date.now)() };
+    const same = next.executes === this.state.executes && next.ready === this.state.ready && next.reachable === this.state.reachable && this.state.checkedAt !== undefined;
+    this.state = next;
+    if (same) return;
+    for (const fn of this.listeners) fn();
+  }
+
+  /** Den verbundenen Server fragen. Ohne Server, bei altem Server oder Netzfehler: die App führt aus. */
+  async refresh(): Promise<void> {
+    const s = this.o.server();
+    const mine = ++this.asked;
+    if (!s) { this.note(undefined); return; }
+    const body = await (this.o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}/agents/v1/providers`, { headers: { Authorization: `Bearer ${s.token}` } })
+      .then(async (r) => (r.ok ? ((await r.json()) as Providers) : undefined), () => undefined);
+    if (mine === this.asked) this.note(body);
+  }
+
+  /** Alle fünf Minuten nachfragen (eine Anmeldung auf dem Server kann sich ändern). */
+  start(everyMs = 5 * 60_000) {
+    if (this.timer) return;
+    void this.refresh();
+    this.timer = setInterval(() => void this.refresh(), everyMs);
+  }
+}
+
+let shared: ServerRuntime | undefined;
+/** Die eine Instanz der App: Server aus den KI-Einstellungen (Sync-Server, sonst der lokale der Mac-App). */
+export function serverRuntime(): ServerRuntime {
+  if (shared) return shared;
+  const config = aiConfig();
+  const rt = new ServerRuntime({ server: () => config.codingClient()?.opts });
+  let last = "";
+  config.subscribe(() => {
+    const s = config.codingClient()?.opts;
+    const key = s ? `${s.url}\n${s.token}` : "";
+    if (key !== last) { last = key; void rt.refresh(); }
+  });
+  shared = rt;
+  return rt;
+}

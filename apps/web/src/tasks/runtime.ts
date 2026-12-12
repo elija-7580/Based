@@ -1,6 +1,7 @@
 // BSD-195/196/160: der Hauptagent im Hauptthread. Aufträge und Runs liegen als Records im Store-Worker
 // (worker/agents.ts); hier laufen Planer (TaskRunner) und Unteragenten/Zeitpläne (AgentRunner), weil Engine und
-// API-Schlüssel nur im Hauptthread leben. Zeitpläne laufen nur, solange die App offen ist.
+// API-Schlüssel nur im Hauptthread leben. Ohne Server laufen Zeitpläne nur, solange die App offen ist; führt der
+// verbundene Server Läufe aus, gehören sie ihm (Etappe 2b, chat/serverRuntime.ts).
 // Haken für Tests/E2E (`globalThis.__basedTasks`): Scripted-Planer (Regeln) und Skripte für Unteragenten statt echter
 // Modelle – deterministisch, ohne Netz.
 import {
@@ -12,6 +13,7 @@ import type { StoreClient } from "../worker/client.js";
 import { calendarStore } from "../calendar/store.js";
 import { mailStore } from "../mail/store.js";
 import { mcpRuntime } from "../chat/mcp.js";
+import { serverRuntime, type ServerRuntime } from "../chat/serverRuntime.js";
 import type { ToolCatalog } from "../worker/chat.js";
 
 export function clientTaskBackend(client: StoreClient): TaskBackend {
@@ -74,7 +76,7 @@ export class TasksRuntime {
   private timer: ReturnType<typeof setInterval> | undefined;
   private started = false;
 
-  constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig()) {
+  constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime()) {
     const online = () => this.onlineOverride ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
     const owner = tabOwner();
     this.runner = new TaskRunner({ backend: clientTaskBackend(client), engine: () => this.plannerEngine(), online, owner, onError: (e) => console.warn("main agent:", e) });
@@ -114,11 +116,16 @@ export class TasksRuntime {
     this.started = true;
     void this.client.agentSnapshot().catch(() => undefined);
     void this.runner.resume();
-    void this.agents.tick();
+    // Etappe 2b: führt der verbundene Server Läufe aus, gehören Unteragenten, Zeitpläne und Routinen ihm
+    // (chat/serverRuntime.ts). Die App legt sie an und zeigt sie, beansprucht aber keinen.
+    const rt = this.server();
+    rt?.start();
+    rt?.subscribe(() => { if (!rt.owns()) void this.agentsTick(); });
+    void this.agentsTick();
     // abgelaufene Leases (anderer Tab geschlossen) und fällige Zeitpläne
     this.timer = setInterval(() => {
       void this.routinesTick();
-      void this.agents.tick();
+      void this.agentsTick();
       void this.runner.resume();
     }, 30_000);
     if (typeof window !== "undefined") window.addEventListener("online", () => void this.runner.resume());
@@ -126,9 +133,15 @@ export class TasksRuntime {
     let queued = "";
     this.client.subscribe(() => {
       const ids = (this.client.getState().agents?.runs ?? []).filter((r) => r.data.status === "queued").map((r) => r.id).join(",");
-      if (ids && ids !== queued) void this.agents.tick();
+      if (ids && ids !== queued) void this.agentsTick();
       queued = ids;
     });
+  }
+
+  /** Unteragenten und Zeitpläne in diesem Tab ausführen, außer der Server tut es (Etappe 2b). */
+  agentsTick(): Promise<void> {
+    if (this.server()?.owns()) return Promise.resolve();
+    return this.agents.tick();
   }
 
   /**
@@ -231,7 +244,7 @@ export class TasksRuntime {
       flushRoutines: async (aheadMs = 0) => {
         await this.client.agents({ op: "routinesFlush", nowMs: Date.now() + aheadMs });
         await this.routinesTick(Date.now() + aheadMs);
-        await this.agents.tick();
+        await this.agentsTick();
       },
       useModel: () => {
         this.plannerOverride = undefined;
