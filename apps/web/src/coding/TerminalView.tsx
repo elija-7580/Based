@@ -38,7 +38,14 @@ export function TerminalView({ model, sessionId }: { model: CodingModel; session
         else if (m.type === "exit") setEnded(true);
         else if (m.type === "error") setError(m.message ?? "Terminal error");
       };
-      ws.onclose = (e) => { if (e.code !== 1000 && e.code !== 1005 && !disposed) setEnded(true); };
+      // Mac-Test 12.12.2026: Ohne Grund stand bei jedem Fehler nur „Terminal ended“. Der Server schickt ihn als
+      // close-reason (4401, 4404, 4500 …); ohne Verbindung (1006) sagen wir das.
+      ws.onclose = (e) => {
+        if (e.code === 1000 || e.code === 1005 || disposed) return;
+        if (e.code >= 4000) setError(e.reason || `The server closed the terminal (${e.code}).`);
+        else if (e.code === 1006) setError("Could not reach the terminal on the server. Is the local server running (Settings → Sync & server)?");
+        else setEnded(true);
+      };
       const input = term.onData((data) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "input", data })); });
       const resize = term.onResize(({ cols, rows }) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "resize", cols, rows })); });
       const ro = new ResizeObserver(() => { try { fit.fit(); } catch { /* unsichtbar */ } });
