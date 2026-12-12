@@ -1066,3 +1066,25 @@ test("Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“", async ({ 
   await expect(page.getByTestId("tasks-tracker")).toBeVisible();
   await expect(page.getByTestId("tasks-tracker")).toContainText("No tasks yet.");
 });
+
+test("Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  await expect(tracker.getByRole("grid")).toBeFocused();
+  await page.keyboard.press("n");
+  await page.keyboard.type("Angebot an Kunde schicken");
+  await page.keyboard.press("Enter");
+  await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" })).toBeVisible();
+  await page.evaluate(() => { location.hash = "#home"; });
+  const group = page.locator("[data-testid='home-group'][data-group='open']");
+  const row = group.getByTestId("home-row").filter({ hasText: "Angebot an Kunde schicken" });
+  await expect(row).toBeVisible();
+  await expect(group).toContainText("No date");
+  await row.click();
+  await expect(page.getByTestId("home-preview")).toContainText("no date");
+  await page.keyboard.press("e");
+  await expect(row).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#tasks"; });
+  await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" })).toContainText("Completed");
+});

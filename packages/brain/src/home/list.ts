@@ -11,12 +11,12 @@ import type { DueItem } from "./due.js";
 import type { InboxRow } from "../inbox/notifications.js";
 import type { ArcCard, HomeModel, NeedsYou, RingCard } from "./model.js";
 
-export type HomeGroupID = "needs" | "running" | "overdue" | "today" | "tomorrow" | "week" | "finished" | "earlier";
+export type HomeGroupID = "needs" | "running" | "overdue" | "today" | "tomorrow" | "week" | "open" | "finished" | "earlier";
 
 export const HOME_GROUP_LABEL: Record<HomeGroupID, string> = {
-  needs: "Needs you", running: "Running", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", finished: "Finished", earlier: "Earlier",
+  needs: "Needs you", running: "Running", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", open: "No date", finished: "Finished", earlier: "Earlier",
 };
-const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "tomorrow", "week", "finished", "earlier"];
+const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "tomorrow", "week", "open", "finished", "earlier"];
 
 /** So weit zurück steht Fertiges in der Liste. */
 export const HOME_FINISHED_MS = 24 * 3_600_000;
@@ -79,6 +79,8 @@ export interface HomeListInput {
   model?: Pick<HomeModel, "needsYou" | "running" | "done"> | undefined;
   /** Offene Zeilen mit Datum (überfällig bis Tag 7). */
   due?: readonly DueItem[];
+  /** Offene Aufgaben ohne Datum (`openTasks`), Gruppe „No date“. */
+  open?: readonly DueItem[];
   events?: readonly CalendarEvent[];
   /** Offene Benachrichtigungen als Zeilen je Entität (`inboxRows`). Was schon als Eintrag in der Liste steht (derselbe
    *  Lauf, Auftrag, dieselbe Zeile, derselbe Termin), bekommt sie angehängt; der Rest erscheint als eigener Eintrag. */
@@ -175,6 +177,9 @@ export function homeList(i: HomeListInput): HomeList {
     if (d.allDay) it.allDay = true;
     all.push(it);
   }
+  for (const d of i.open ?? []) {
+    all.push({ key: `open:${d.rowID}`, kind: "due", group: "open", title: d.title, context: d.databaseTitle, atMs: 0, allDay: true, canDone: true, pageID: d.rowID, due: d });
+  }
   const today = dayStart(nowMs);
   for (const e of i.events ?? []) {
     // vorbei ist vorbei: ein Termin braucht nur Aufmerksamkeit, solange er läuft oder bevorsteht
@@ -200,7 +205,7 @@ export function homeList(i: HomeListInput): HomeList {
     if (!items.length) continue;
     // ganztägig zuerst, dann nach Uhrzeit; Fertiges neueste zuerst
     if (id === "finished" || id === "earlier") items.sort((a, b) => b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
-    else if (id !== "needs") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0) || a.atMs - b.atMs || (a.key < b.key ? -1 : 1));
+    else if (id !== "needs" && id !== "open") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0) || a.atMs - b.atMs || (a.key < b.key ? -1 : 1));
     groups.push({ id, label: HOME_GROUP_LABEL[id], items });
   }
   const items = groups.flatMap((g) => g.items);
@@ -234,7 +239,7 @@ export function homeListSummary(l: HomeList): string {
 
 /** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri 12 Dec“; ganztägig ohne Uhrzeit. */
 export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "kind">, nowMs: number): string {
-  if (it.group === "needs") return "";
+  if (it.group === "needs" || it.group === "open") return "";
   const d = new Date(it.atMs);
   const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   if (it.group === "running") {

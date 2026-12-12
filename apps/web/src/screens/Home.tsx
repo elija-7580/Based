@@ -86,14 +86,18 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
   // Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen. `dueRev`: nach „e“ und Undo neu holen.
   const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; capped: boolean }>({ items: [], capped: false });
   const [dueRev, setDueRev] = useState(0);
+  // Offene Aufgaben ohne Datum aus Tasks (Gruppe „No date“), mit denselben Auslösern neu geholt wie das Fällige
+  const [openTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
   const minute = Math.floor(now / 60_000);
   const hour = Math.floor(now / 3_600_000);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     const w = briefWindow(Date.now());
-    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs)]).then(([a, b]) => {
-      if (live) setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
+    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks()]).then(([a, b, o]) => {
+      if (!live) return;
+      setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
+      setOpenTasks(o);
     }, () => undefined);
     return () => { live = false; };
   }, [state.ready, client, hour, state.titles, state.outline, dueRev]);
@@ -123,8 +127,8 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
     return out;
   }, [composer.id, snap]);
   const list = useMemo(
-    () => homeList({ nowMs: now, model, due: briefDue.items, events: cal.loaded ? cal.events : [], inbox, held, hidden }),
-    [now, model, briefDue, cal.loaded, cal.events, inbox, held, hidden],
+    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, events: cal.loaded ? cal.events : [], inbox, held, hidden }),
+    [now, model, briefDue, openTasks, cal.loaded, cal.events, inbox, held, hidden],
   );
 
   // Erledigte Karte nach der Haltezeit pünktlich wegschicken
