@@ -49,6 +49,7 @@ export type AgentAction =
   | { op: "createPlan"; input: PlanInput; id?: string }
   | { op: "startPlan" | "cancelPlan"; id: string }
   | { op: "retryRun"; id: string }
+  | { op: "followUp"; id: string; text: string }
   /** Plans im Bereich Agents (11.12.2026): aus einer Vorlage anlegen, Name/Ziel/Budget ändern, löschen. */
   | { op: "createPlanFromTemplate"; templateID: string; input: { name: string; goal: string; projectID?: string; budgetEUR?: number } }
   | { op: "updatePlan"; id: string; patch: Partial<PlanInput> }
@@ -92,6 +93,7 @@ export type AgentAction =
   | { op: "inboxSeen" | "inboxDone" | "inboxUndo"; ids: string[] }
   | { op: "inboxClear"; scope?: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: InboxCategory[] } }
   | { op: "inboxMute"; categories: InboxCategory[] }
+  | { op: "inboxMuteAgent"; agentID: string; muted: boolean }
   | { op: "suggestionRun" | "suggestionStop" | "suggestionTurnOn" | "suggestionOpened" | "suggestionUndo"; id: string }
   | { op: "suggestionSettle"; id: string; as: "done" | "dismissed" }
   | { op: "suggestionsRefresh" };
@@ -196,6 +198,7 @@ export class AgentHost {
       case "startPlan": return this.checked(() => s.startPlan(a.id));
       case "cancelPlan": return this.checked(() => s.cancelPlan(a.id));
       case "retryRun": return this.checked(() => s.retryRun(a.id));
+      case "followUp": return this.checked(() => s.followUp(a.id, a.text));
       case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
       case "deletePlan": return this.checked(() => s.deletePlan(a.id));
@@ -234,6 +237,7 @@ export class AgentHost {
       case "inboxUndo": return this.checked(() => this.inbox.undo(a.ids));
       case "inboxClear": return this.checked(() => this.inbox.clear(a.scope ?? {}));
       case "inboxMute": return this.checked(() => this.inbox.setMuted(a.categories));
+      case "inboxMuteAgent": return this.checked(() => this.inbox.setAgentMuted(a.agentID, a.muted));
       case "suggestionRun": return this.checked(() => this.inbox.runSuggestion(a.id));
       case "suggestionStop": return this.checked(() => this.inbox.stopSuggestion(a.id));
       case "suggestionTurnOn": return this.checked(() => this.inbox.turnOn(a.id));

@@ -21,6 +21,13 @@ import {
 } from "./suggestions.js";
 
 export const INBOX_PREFS_TYPE = "inboxPrefs";
+
+/** Meldungen, die ein stumm geschalteter Agent nicht auslöst: beendet oder gescheitert (Läufe und Routinen). */
+const QUIET_KINDS = new Set(["runFinished", "runFailed", "routineFinished", "routineFailed"]);
+export function agentMuted(n: Pick<NotificationData, "kind" | "actor">, mutedAgents: ReadonlySet<string>): boolean {
+  if (!mutedAgents.size || !QUIET_KINDS.has(n.kind) || n.actor?.kind !== "agent") return false;
+  return mutedAgents.has(n.actor.id ?? MAIN_AGENT_ID);
+}
 /** Feste ID je Workspace: zwei Geräte legen denselben Record an, Sync führt zusammen. */
 export const INBOX_PREFS_ID = "00000000-0000-4000-8000-0000001b0c57";
 
@@ -28,6 +35,11 @@ export interface InboxPrefs {
   v: 1;
   /** Gruppen, für die keine Benachrichtigung entsteht. */
   muted?: InboxCategory[];
+  /**
+   * Agenten, deren „fertig“ und „gescheitert“ sich nicht melden (11.12.2026, Vorbild Orca: Stumm je Arbeitsbereich).
+   * „Braucht dich“ meldet sich trotzdem – eine Freigabe darf nie still liegen bleiben.
+   */
+  mutedAgents?: string[];
   /** Wann zuletzt Vorschläge von einem Agenten angefordert wurden (Swift-Sekunden). */
   refreshedAt?: number;
   /** Der Lauf dazu. */
@@ -138,6 +150,7 @@ export class InboxStore {
     const now = this.nowMs(), nowSwift = fromMs(now);
     const { notifications, suggestions } = this.scan();
     const muted = new Set(this.prefs().muted ?? []);
+    const quiet = new Set(this.prefs().mutedAgents ?? []);
     const runs = this.agents.runs(), tasks = this.agents.tasks(), schedules = this.agents.schedules();
     const agentName = (id: string) => this.agents.agentName(id);
     const window = dueNotifyWindow(now);
@@ -151,7 +164,7 @@ export class InboxStore {
     ];
     const wanted = new Set(drafts.map((d) => d.id));
     const have = new Map(notifications.map((n) => [n.id, n]));
-    const create = drafts.filter((d) => !have.has(d.id) && !this.store.blocks.has(d.id) && !muted.has(inboxCategory(d.data.kind)));
+    const create = drafts.filter((d) => !have.has(d.id) && !this.store.blocks.has(d.id) && !muted.has(inboxCategory(d.data.kind)) && !agentMuted(d.data, quiet));
     const resolve = notifications.filter((n) => n.data.state !== "done" && (
       (STANDING_KINDS.has(n.data.kind) && !wanted.has(n.id)) || (n.data.until !== undefined && n.data.until < nowSwift)
     ));
@@ -243,6 +256,16 @@ export class InboxStore {
     this.savePrefs((d) => {
       if (categories.length) d.muted = [...new Set(categories)];
       else delete d.muted;
+    });
+  }
+
+  /** Einen Agenten stumm schalten oder wieder hören (nur „fertig“/„gescheitert“, siehe `mutedAgents`). */
+  setAgentMuted(agentID: string, muted: boolean) {
+    this.savePrefs((d) => {
+      const next = new Set(d.mutedAgents ?? []);
+      if (muted) next.add(agentID); else next.delete(agentID);
+      if (next.size) d.mutedAgents = [...next].sort();
+      else delete d.mutedAgents;
     });
   }
 

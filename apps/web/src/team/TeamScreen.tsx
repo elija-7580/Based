@@ -24,6 +24,8 @@ import { RoutineDialog } from "./RoutineDialog.js";
 import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
+import { RunsBoard } from "./RunsBoard.js";
+import { TAB_KEYS, TABS, type Tab } from "./tabs.js";
 import { NewPlanDialog } from "./PlanDialogs.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
@@ -31,9 +33,7 @@ import { useTeamKeys } from "./keys.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import "./team.css";
 
-type Tab = "agents" | "squads" | "routines" | "analytics" | "plans" | "runtimes";
-const TABS: readonly { id: Tab; label: string }[] = [{ id: "agents", label: "Agents" }, { id: "squads", label: "Squads" }, { id: "routines", label: "Routines" }, { id: "analytics", label: "Analytics" }, { id: "plans", label: "Plans" }, { id: "runtimes", label: "Runtimes" }];
-const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database", plans: "graph", runtimes: "settings" } as const;
+const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database", plans: "graph", runtimes: "settings", runs: "board" } as const;
 const TAB_IDS: readonly string[] = TABS.map((t) => t.id);
 type Editing =
   | { kind: "agent"; id?: string }
@@ -71,6 +71,8 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
   const work = useMemo(() => (snap ? workRows(snap) : []), [snap]);
   const working = workingCount(agents);
+  // Agents → Runs: Zahl an der Leiste = offene Läufe (wartet auf dich, läuft, eingereiht)
+  const openRunCount = useMemo(() => (snap ? snap.runs.filter((r) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true && (r.data.status === "needsYou" || r.data.status === "running" || r.data.status === "queued")).length : 0), [snap]);
   const [period, setPeriod] = useState("14");
   const [metric, setMetric] = useState<Metric>("runs");
   const stats = useMemo(() => (snap ? analytics(snap, now, PERIODS.find((p) => p.id === period)?.days) : undefined), [snap, now, period]);
@@ -96,7 +98,7 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
         <AreaSection label="Agents">
           {TABS.map((t) => (
             <BasedNavRow key={t.id} label={t.label} icon={<Icon name={TAB_ICON[t.id]} size={16} />} current={tab === t.id} onClick={() => setTab(t.id)} testID={`team-tab-${t.id}`}
-              {...(t.id === "agents" ? { count: agents.length } : t.id === "squads" ? { count: squads.length } : t.id === "routines" ? { count: snap?.schedules.length ?? 0 } : t.id === "plans" ? { count: snap?.plans?.length ?? 0 } : {})} />
+              {...(t.id === "agents" ? { count: agents.length } : t.id === "squads" ? { count: squads.length } : t.id === "routines" ? { count: snap?.schedules.length ?? 0 } : t.id === "plans" ? { count: snap?.plans?.length ?? 0 } : t.id === "runs" ? { count: openRunCount } : {})} />
           ))}
         </AreaSection>
       </AreaSidebar>
@@ -142,6 +144,8 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
           <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
           <RuntimesView rows={runtimes} now={now} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
+        ) : tab === "runs" ? (
+          <RunsBoard client={client} snap={snap} now={now} onNavigate={onNavigate} onAssign={() => setEditing({ kind: "assign", to: { agentID: MAIN_AGENT_ID }, name: "Main agent" })} tabKeys={TAB_KEYS} />
         ) : tab === "plans" ? (
           <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (
@@ -169,7 +173,7 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
         )}
         {tab === "squads" && snap ? squads.map((q) => <SquadMap key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
-        {tab === "analytics" || tab === "plans" || tab === "runtimes" ? null : <section className="team-work" aria-label="Recent tasks">
+        {tab === "analytics" || tab === "plans" || tab === "runtimes" || tab === "runs" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
           {work.length === 0 ? (
             <BasedEmpty icon={<Icon name="tasks" />} title="Nothing assigned yet" description="Give an agent or a squad a task. It runs in the background and the result lands here." testID="team-work-empty"
@@ -189,13 +193,13 @@ export function TeamScreen({ client, state, onNavigate, planID }: { client: Stor
             </ul>
           )}
         </section>}
-        {tab === "plans"
-          ? null /* PlansView zeigt die Tasten, die für den gewählten Plan gelten */
+        {tab === "plans" || tab === "runs"
+          ? null /* PlansView und RunsBoard zeigen die Tasten, die für die Auswahl gelten */
           : tab === "runtimes"
-          ? <BasedHints testID="team-keys" hints={[{ keys: "1–6", label: "switch tab" }]} />
+          ? <BasedHints testID="team-keys" hints={[{ keys: TAB_KEYS, label: "switch tab" }]} />
           : tab === "analytics"
-          ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: "1–6", label: "switch tab" }]} />
-          : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: "1–6", label: "switch tab" }]} />}
+          ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: TAB_KEYS, label: "switch tab" }]} />
+          : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />}
       </div>
 
       {editing?.kind === "agent" && snap ? <AgentDialog client={client} snap={snap} id={editing.id} onClose={() => setEditing(undefined)} /> : null}

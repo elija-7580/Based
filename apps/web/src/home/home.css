@@ -232,3 +232,15 @@
 .run-step[data-running] .run-step-mark { background: var(--marker-strong); }
 .run-step-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-step-time, .run-step-dur { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Ergebnis prüfen (11.12.2026, Vorbild Orca): Zeilen des Ergebnisses mit „Note“ beim Überfahren; Notizen auf `surface-raised`. */
+.result-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-half); }
+.result-part { display: flex; flex-direction: column; gap: var(--space-1); border-radius: var(--radius-md); }
+.result-part-line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-2); border-radius: var(--radius-md); }
+.result-part-line:hover, .result-part-line:focus-within, .result-part[data-noted] .result-part-line { background: var(--surface-raised); }
+.result-part-text { flex: 1 1 auto; min-width: 0; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.result-part-line .astryx-button, .result-part-line button { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.result-part-line:hover button, .result-part-line:focus-within button, .result-part[data-noted] .result-part-line button { opacity: 1; }
+.result-note { display: flex; align-items: center; gap: var(--space-2); margin-left: var(--space-4); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
+.result-note-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
+.result-note-edit { display: flex; flex-direction: column; gap: var(--space-2); margin-left: var(--space-4); }
+@media (hover: none) { .result-part-line button { opacity: 1; } }
