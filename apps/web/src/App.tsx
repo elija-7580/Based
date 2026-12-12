@@ -444,6 +444,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   goKeys.current = (a) => {
     if (a.kind === "create") { setQuickFind(false); setPalette(true); }
     else if (a.kind === "search") setQuickFind(true);
+    else if (a.kind === "shortcuts") setSheet(true);
     else if (a.kind === "closeSplit") history.closeSplit();
     else if (a.kind === "otherPane") { const sp = history.split; if (sp) { const to = sp.active === "left" ? "right" : "left"; history.activate(sp[to].id); document.querySelector<HTMLElement>(`.panel[data-pane=${to}]`)?.focus(); } }
     else if (a.id === "search") setQuickFind(true);

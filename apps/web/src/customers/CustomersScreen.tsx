@@ -6,7 +6,7 @@
 // Pipeline das Board der Datenbank-Ansicht und „Sales“: Prognose je Pipeline, Deals, die einen Schritt brauchen, und
 // Personen, bei denen es Zeit für einen Kontakt ist – alles gerechnet, nichts davon gespeichert.
 import type { WorkspaceStore } from "@based/core";
-import { BasedButton, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -291,19 +291,13 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
         <BasedButton label={`Show visible ${noun}`} onClick={() => setArchived(false)} />
       </div>
     );
+    // Leerer Bereich: derselbe Baustein wie in Calendar, Drive, Mail (Polish 12.12.).
     return at.list === "people" ? (
-      <div className="cust-empty" data-testid="customers-empty">
-        <p className="t-desc">No people yet. Add a contact; a work address links them to their company.</p>
-        <BasedButton label="Add contact" onClick={() => setEditing({ kind: "contact" })} />
-      </div>
+      <BasedEmpty testID="customers-empty" icon={<Icon name="agent" />} title="No people yet" description="Add a contact; a work address links them to their company."
+        action={{ label: "Add contact", onClick: () => setEditing({ kind: "contact" }) }} />
     ) : (
-      <div className="cust-empty" data-testid="customers-empty">
-        <p className="t-desc">No customers yet. Add a company, or import a list of companies from a CSV file.</p>
-        <span className="cust-actions">
-          <BasedButton label="Add company" onClick={() => setEditing({ kind: "company" })} />
-          <BasedButton label="Import CSV" variant="ghost" onClick={() => pickFile("companies")} />
-        </span>
-      </div>
+      <BasedEmpty testID="customers-empty" icon={<Icon name="buildings" />} title="No customers yet" description="Add a company, or import a list of companies from a CSV file."
+        action={{ label: "Add company", onClick: () => setEditing({ kind: "company" }) }} secondary={{ label: "Import CSV", onClick: () => pickFile("companies") }} />
     );
   };
 

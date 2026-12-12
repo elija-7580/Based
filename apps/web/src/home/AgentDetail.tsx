@@ -140,7 +140,7 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
         </Breadcrumbs>
         <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           <span className="t-meta" data-testid="agent-status" style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>
-            <span className={r.status === "running" || r.status === "queued" ? "pulse" : r.status === "needsYou" ? "pulse needs" : "dot"} aria-hidden="true" />
+            <span className={r.status === "running" || r.status === "queued" ? "pulse" : r.status === "needsYou" ? "pulse needs" : r.status === "failed" ? "dot error-dot" : r.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
             {r.status === "running" && here ? "running in this tab" : d.status}
           </span>
           <Heading level={1}>{d.title}</Heading>
@@ -211,7 +211,7 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
               <ul className="plain-list who-tree">
                 {d.tree.map((n) => (
                   <li key={n.id} style={{ ["--depth" as string]: n.depth }}>
-                    <span className={n.status === "running" ? "pulse" : n.status === "needsYou" ? "pulse needs" : "dot"} aria-hidden="true" />
+                    <span className={n.status === "running" ? "pulse" : n.status === "needsYou" ? "pulse needs" : n.status === "failed" ? "dot error-dot" : n.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
                     <span className="grow">{n.id === runID ? <strong>{n.label}</strong> : <button type="button" className="arc-link" onClick={() => onNavigate({ name: "agent", id: n.id })}>{n.label}</button>}</span>
                   </li>
                 ))}

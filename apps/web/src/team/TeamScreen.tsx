@@ -188,7 +188,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
             <ul className="group" data-testid="team-work">
               {work.map((w) => (
                 <li key={w.runID} className="row" aria-label={w.title} data-status={w.status}>
-                  <span className={`dot${w.status === "running" ? " agent" : w.status === "failed" ? " error-dot" : w.status === "done" ? " synced-dot" : ""}`} aria-hidden="true" />
+                  <span className={`dot${w.status === "running" ? " agent" : w.status === "failed" || w.status === "needsYou" ? " error-dot" : w.status === "done" ? " synced-dot" : ""}`} aria-hidden="true" />
                   <span className="grow team-text">
                     <strong>{w.title}</strong>
                     <span className="t-desc">{w.who} · {w.label}{w.result ? ` · ${w.result}` : ""}</span>

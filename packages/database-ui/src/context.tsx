@@ -30,6 +30,9 @@ export interface RowActions {
 
 export const DBContext = createContext<DBContextValue | null>(null);
 
+/** Wie die Zeilen dieser Ansicht heißen (Einzahl, Mehrzahl), z. B. „task“/„tasks“ im Bereich Tasks. Standard „page“. */
+export const RowNoun = createContext<readonly [string, string] | undefined>(undefined);
+
 /** Was die Shell für die Formular-Ansicht bekommt (gerendert im DBContext der Datenbank). */
 export interface FormRenderProps {
   store: WorkspaceStore;

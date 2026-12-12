@@ -4,7 +4,7 @@
 // Bereich „Calls“ (Elija 11.12.2026, Aufbau nach Vorbild Macro): alle Aufnahmen – Meetings und Sprachnotizen – in
 // einer Liste nach Datum, mit Suche in Titeln und Transkripten. Eine Aufnahme ist ein Meeting-Block; die Zeile führt
 // auf ihre Call-Seite (CallScreen.tsx). Lokal: aufgenommen wird auf diesem Gerät, es gibt keine Anrufe über Based.
-import { BasedButton, BasedField, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedField, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { timecode } from "@based/core";
 import { meetingHost } from "../editorSlot.js";
@@ -147,10 +147,8 @@ export function CallsScreen({ client, state, onNavigate }: { client: StoreClient
         {!calls ? (
           <p className="t-desc" aria-busy="true">Loading calls…</p>
         ) : total === 0 ? (
-          <p className="t-desc calls-empty" data-testid="calls-empty">
-            No calls yet. Record a meeting or a voice note and it appears here with its transcript and summary.{" "}
-            {canRecord ? <BasedButton label="Record a meeting" variant="ghost" onClick={() => void create(false, true)} /> : <BasedButton label="Import a recording" variant="ghost" onClick={() => picker.current?.click()} />}
-          </p>
+          <BasedEmpty testID="calls-empty" icon={<Icon name="phone" />} title="No calls yet" description="Record a meeting or a voice note and it appears here with its transcript and summary."
+            action={canRecord ? { label: "Record a meeting", onClick: () => void create(false, true) } : { label: "Import a recording", onClick: () => picker.current?.click() }} />
         ) : rows.length === 0 && !pending ? (
           <p className="t-desc calls-empty" data-testid="calls-none">
             {searching ? <>No calls match “{q}”. The search looks at names and transcripts.</> : filter === "voice" ? "No voice notes yet." : "No meetings yet."}{" "}

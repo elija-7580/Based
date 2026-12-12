@@ -1013,3 +1013,115 @@ test("Neue Datenbank: leer, „0 pages“, Knopf „New“", async ({ page }) =>
   await expect(db.getByLabel("Pages in view")).toHaveText("0");
   await expect(db.locator(".dbui-new-row").first()).toBeVisible();
 });
+
+// Durchgang 12.12. („wirklich nutzbar“): Status muss man auf einen Blick sehen, Zahlen gehören an ihr Symbol.
+async function seedRuns(page: Page) {
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await page.evaluate(async () => {
+    type Client = { agents: (a: unknown) => Promise<{ id: string }> };
+    const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
+    const MAIN = "00000000-0000-4000-8000-0000000a6e17";
+    const run = async (task: string, status: string, result: string) => {
+      const r = await c.agents({ op: "assign", to: { agentID: MAIN }, task });
+      await c.agents({ op: "updateRun", id: r.id, patch: { status, result } });
+    };
+    await run("Draft the launch plan", "done", "The plan is on the page.");
+    await run("Compare competitor pricing", "failed", "No model is set up.");
+    const w = await c.agents({ op: "assign", to: { agentID: MAIN }, task: "Clean up the wiki" });
+    await c.agents({ op: "updateRun", id: w.id, patch: { status: "needsYou", approval: { callID: "c1", name: "trash_page", arguments: {} } } });
+  });
+}
+
+test("Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await seedRuns(page);
+  const failed = page.getByTestId("home-row").filter({ hasText: "Compare competitor pricing" });
+  await expect(failed).toHaveAttribute("data-failed", "");
+  await expect(failed).toContainText("Failed · No model is set up.");
+  await expect(page.getByTestId("home-row").filter({ hasText: "Draft the launch plan" })).not.toHaveAttribute("data-failed", "");
+  await page.evaluate(() => { location.hash = "#team"; });
+  const needs = page.locator("li.row[data-status='needsYou'] .dot");
+  await expect(needs).toHaveClass(/error-dot/);
+});
+
+test("Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await seedRuns(page);
+  const btn = page.getByTestId("rail").getByRole("button", { name: /^Notifications/ });
+  const badge = btn.locator(".nav-icon-badge");
+  await expect(badge).toBeVisible();
+  const b = (await badge.boundingBox())!, k = (await btn.boundingBox())!;
+  // höchstens ein Viertel der Zahl ragt über die Kante des Knopfs
+  expect(b.x + b.width).toBeLessThanOrEqual(k.x + k.width + b.width / 3);
+  expect(b.y).toBeGreaterThanOrEqual(k.y - b.height / 3);
+  const [bg, rail] = await Promise.all([badge.evaluate((el) => getComputedStyle(el).backgroundColor), page.getByTestId("rail").evaluate((el) => getComputedStyle(el).backgroundColor)]);
+  expect(bg).not.toBe(rail);
+});
+
+test("Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("tasks-tracker")).toBeVisible();
+  await expect(page.getByTestId("tasks-tracker")).toContainText("No tasks yet.");
+});
+
+test("Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  await expect(tracker.getByRole("grid")).toBeFocused();
+  await page.keyboard.press("n");
+  await page.keyboard.type("Angebot an Kunde schicken");
+  await page.keyboard.press("Enter");
+  await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" })).toBeVisible();
+  await page.evaluate(() => { location.hash = "#home"; });
+  const group = page.locator("[data-testid='home-group'][data-group='open']");
+  const row = group.getByTestId("home-row").filter({ hasText: "Angebot an Kunde schicken" });
+  await expect(row).toBeVisible();
+  await expect(group).toContainText("No date");
+  await row.click();
+  await expect(page.getByTestId("home-preview")).toContainText("no date");
+  await page.keyboard.press("e");
+  await expect(row).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#tasks"; });
+  await expect(tracker.getByRole("row").filter({ hasText: "Angebot an Kunde schicken" })).toContainText("Completed");
+});
+
+test("Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.keyboard.press("?");
+  await expect(page.getByTestId("shortcut-sheet")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("shortcut-sheet")).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#team"; });
+  await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("Agents in 900 × 600: der Name des Agenten bleibt lesbar", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await fresh(page);
+  await seedRuns(page);
+  await page.evaluate(() => { location.hash = "#team"; });
+  const name = page.getByTestId("team-agents").locator("li.row strong").first();
+  await expect(name).toHaveText("Main agent");
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+test("Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<unknown> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Reading list" }));
+  await page.evaluate(() => { location.hash = "#library"; });
+  const list = page.getByRole("list", { name: "Library items" });
+  await expect(list.getByText("Reading list", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Type: Pages and databases/ })).toBeVisible();
+  await expect(list.getByText("Row", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Type:/ }).click();
+  await page.getByRole("menuitem", { name: "All types" }).click();
+  await expect(list.getByText("Row", { exact: true })).toHaveCount(3);
+});
