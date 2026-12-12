@@ -72,11 +72,12 @@ describe("Seitenleisten-Zeilen", () => {
 
 describe("Routen und Verlauf", () => {
   it("Hash hin und zurück", () => {
-    const rs: Route[] = [{ name: "home" }, { name: "graph" }, { name: "library" }, { name: "settings" }, { name: "trash" }, { name: "calendar" }, { name: "team" }, { name: "team", plan: "plan-1" }, { name: "foryou" }, { name: "notifications" }, { name: "page", id: "ABC-1" }, { name: "agent", id: "run-1" }, { name: "project", id: "p-1" }];
+    const rs: Route[] = [{ name: "home" }, { name: "graph" }, { name: "library" }, { name: "settings" }, { name: "trash" }, { name: "calendar" }, { name: "team" }, { name: "team", plan: "plan-1" }, { name: "team", tab: "runs" }, { name: "foryou" }, { name: "notifications" }, { name: "page", id: "ABC-1" }, { name: "agent", id: "run-1" }, { name: "project", id: "p-1" }];
     for (const r of rs) expect(routeFromHash("#" + routeToHash(r))).toEqual(r);
     expect(routeToHash({ name: "calendar" })).toBe("calendar");
     expect(routeFromHash("#calendar")).toEqual({ name: "calendar" });
     expect(routeFromHash("#lecture")).toEqual({ name: "home" });
+    expect(routeToHash({ name: "team", tab: "agents" })).toBe("team");
   });
 
   it("Vor und Zurück", () => {
@@ -107,6 +108,20 @@ describe("Routen und Verlauf", () => {
     h.back();
     h.navigate({ name: "graph" });
     expect(h.canForward).toBe(false);
+  });
+
+  it("Reiter im Bereich Agents sind ein Halt: Zurück aus einem Lauf führt auf den Reiter, von dem er kam", () => {
+    const { win } = fakeWindow();
+    const h = new History(win, undefined);
+    h.navigate({ name: "home" });
+    h.navigate({ name: "team" });
+    h.navigate({ name: "team", tab: "plans" });
+    h.navigate({ name: "team", tab: "runs" });
+    h.navigate({ name: "agent", id: "run-1" });
+    h.back();
+    expect(h.route).toEqual({ name: "team", tab: "runs" });
+    h.back();
+    expect(h.route).toEqual({ name: "home" });
   });
 
   it("Einstellungen sind ein Halt im Verlauf: Zurück führt zur Seite davor, nicht durch die Einstellungs-Seiten", () => {

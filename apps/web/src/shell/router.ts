@@ -15,8 +15,8 @@ export type Route =
   | { name: "chat" }
   /** Aufträge des Hauptagenten (BSD-195). */
   | { name: "tasks" }
-  /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph). */
-  | { name: "team"; plan?: string }
+  /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph); `tab`: offener Reiter (#team-runs), fehlt für „Agents“. */
+  | { name: "team"; plan?: string; tab?: string }
   /** Termine aller verbundenen Kalender als eigener Bereich. */
   | { name: "calendar" }
   /** Aufnahmen (Meetings, Sprachnotizen) als eigener Bereich; `call` = eine Aufnahme (ID des Meeting-Blocks). */
@@ -50,7 +50,7 @@ export function routeToHash(r: Route): string {
     case "trash": return "trash";
     case "chat": return "chat";
     case "tasks": return "tasks";
-    case "team": return r.plan ? "team-plan-" + r.plan : "team";
+    case "team": return r.plan ? "team-plan-" + r.plan : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
     case "calendar": return "calendar";
     case "calls": return "calls";
     case "call": return "call-" + r.id;
@@ -76,6 +76,7 @@ export function routeFromHash(hash: string): Route {
   }
   if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: decodeURIComponent(h.slice(6)) };
   if (h.startsWith("team-plan-") && h.length > 10) return { name: "team", plan: decodeURIComponent(h.slice(10)) };
+  if (/^team-[a-z]+$/.test(h)) return { name: "team", tab: h.slice(5) };
   if (h.startsWith("project-") && h.length > 8) return { name: "project", id: decodeURIComponent(h.slice(8)) };
   if (h.startsWith("call-") && h.length > 5) return { name: "call", id: decodeURIComponent(h.slice(5)) };
   if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: decodeURIComponent(h.slice(10)) };
@@ -112,7 +113,9 @@ export const sameRoute = (a: Route, b: Route) => routeToHash(a) === routeToHash(
  * scheinbar zufällige Seiten – es lief durch jede angeklickte Einstellungs-Seite). Der Wechsel zwischen ihren Seiten
  * ersetzt den Eintrag; „Zurück“ führt dorthin, wo man vor den Einstellungen war.
  */
-const sameStop = (a: Route, b: Route) => a.name === "settings" && b.name === "settings";
+const sameStop = (a: Route, b: Route) => (a.name === "settings" && b.name === "settings")
+  // Reiter im Bereich Agents (12.12.2026): ein Halt, „Zurück“ aus einem Lauf führt auf den Reiter, von dem er kam
+  || (a.name === "team" && b.name === "team");
 
 /** Gespeicherte Verläufe aus der Zeit davor: aufeinanderfolgende Einstellungs-Einträge zu einem zusammenziehen. */
 function mergeStops(entries: Route[], index: number): { entries: Route[]; index: number } {

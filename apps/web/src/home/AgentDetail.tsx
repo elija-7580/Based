@@ -8,11 +8,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { isRunFinished, toMs, type StoredChatEvent } from "@based/brain";
 import { agentDetail, runLanes } from "@based/brain/home";
-import { BasedButton, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { BasedButton, BasedHints, BasedTextArea } from "@based/ui/astryx";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import type { Route } from "../shell/router.js";
+import { ownsPlainKeys } from "../shell/goKeys.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { clock, useNow } from "./hooks.js";
@@ -61,6 +62,26 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
     return () => { live = false; if (timer) clearInterval(timer); };
   }, [client, chatID, finished]);
 
+  // Tasten der Lauf-Seite (12.12.2026, sichtbar in der Leiste unter den Knöpfen): R noch einmal, ⇧⌫ anhalten,
+  // F schreibt die Nachfrage, Esc führt dorthin zurück, wo der Lauf herkommt. A/D an der Freigabe macht BasedApproval.
+  const root = useRef<HTMLDivElement>(null);
+  const keys = useRef<{ retry?: () => void; stop?: () => void; ask?: () => void; back?: () => void }>({});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (e.key === "Escape" && e.target instanceof HTMLTextAreaElement && root.current?.contains(e.target)) { e.target.blur(); return; }
+      if (ownsPlainKeys(e.target)) return;
+      const k = keys.current;
+      const run = (f: (() => void) | undefined) => { if (f) { e.preventDefault(); f(); } };
+      if (!e.shiftKey && e.key === "r") run(k.retry);
+      else if (e.shiftKey && e.key === "Backspace") run(k.stop);
+      else if (!e.shiftKey && e.key === "f") run(k.ask);
+      else if (e.key === "Escape") run(k.back);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
   if (!snap) return <div className="detail"><p className="t-desc">Loading…</p></div>;
   if (!d) {
     return (
@@ -99,12 +120,19 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
   };
   const canFollowUp = finished && (r.kind === "subagent" || r.kind === "schedule");
+  // Läufe aus Home (Auftragskarte, Chat) kommen aus Home zurück, alle anderen vom Lauf-Board (Agents → Runs)
+  const fromHome = r.kind === "chat" || r.kind === "request";
+  const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" });
+  const retry = () => act(() => client.agents({ op: "retryRun", id: runID }));
+  const stop = () => act(async () => { rt.agents.cancel(runID); await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } }); });
+  const askFocus = () => root.current?.querySelector<HTMLTextAreaElement>("[data-testid=agent-follow-up] textarea")?.focus();
+  keys.current = { back, ...(retryable ? { retry } : {}), ...(!finished ? { stop } : {}), ...(canFollowUp ? { ask: askFocus } : {}) };
 
   return (
-    <div className="detail" data-testid="agent-detail">
+    <div className="detail" data-testid="agent-detail" ref={root}>
       <div className="detail-inner">
         <Breadcrumbs label="Agent location">
-          <BreadcrumbItem onClick={() => onNavigate({ name: "home" })}>Home</BreadcrumbItem>
+          <BreadcrumbItem onClick={back}>{fromHome ? "Home" : "Runs"}</BreadcrumbItem>
           {d.project ? <BreadcrumbItem onClick={() => onNavigate({ name: "project", id: d.project!.id })}>{d.project.name}</BreadcrumbItem> : null}
           <BreadcrumbItem isCurrent>{d.title}</BreadcrumbItem>
         </Breadcrumbs>
@@ -123,9 +151,16 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
           <span className="task-actions">
             {r.chatID && finished ? <Button variant="secondary" label="Open transcript" onClick={() => openChat(r.chatID!)} /> : null}
             {r.planID ? <BasedButton label="Open plan" ariaLabel="Open the plan this step belongs to" icon={<Icon name="graph" size={16} />} onClick={() => onNavigate({ name: "team", plan: r.planID! })} /> : null}
-            {retryable ? <BasedButton label="Retry" onClick={() => act(() => client.agents({ op: "retryRun", id: runID }))} /> : null}
-            {!finished ? <Button variant="secondary" label="Stop" onClick={() => act(async () => { rt.agents.cancel(runID); await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } }); })} /> : null}
+            {retryable ? <BasedButton label="Retry" keys="R" onClick={retry} /> : null}
+            {!finished ? <BasedButton label="Stop" keys="Shift+Backspace" onClick={stop} /> : null}
           </span>
+          <BasedHints testID="agent-keys" hints={[
+            ...(approvals.length ? [{ keys: "A / D", label: "allow or deny" }] : []),
+            ...(retryable ? [{ keys: "R", label: "retry" }] : []),
+            ...(!finished ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
+            ...(canFollowUp ? [{ keys: "F", label: "follow up" }] : []),
+            { keys: "Esc", label: fromHome ? "back to Home" : "back to Runs" },
+          ]} />
           {error ? <p className="t-desc" role="alert" style={{ color: "var(--danger)", margin: 0 }}>{error}</p> : null}
         </section>
 

@@ -158,8 +158,25 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#agent-/);
 
-    // nichts läuft waagrecht über
+    // Lauf-Seite (12.12.): Tasten sichtbar, Brotkrumen und Esc führen zurück auf Runs; der Reiter steht in der Adresse
+    await expect(page.getByTestId("agent-keys")).toContainText("retry");
+    await expect(page.getByTestId("agent-keys")).toContainText("back to Runs");
+    await expect(page.getByRole("navigation", { name: "Agent location" })).toContainText("Runs");
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/#team-runs$/);
+    await expect(col("failed")).toBeVisible();
+    await col("failed").locator(".runs-card").first().focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#agent-/);
     await page.goBack();
+    await expect(page).toHaveURL(/#team-runs$/);
+    await page.reload();
+    await expect(page.getByTestId("team-tab-runs")).toHaveAttribute("aria-current", /.+/);
+    await page.keyboard.press("1");
+    await expect(page).toHaveURL(/#team$/);
+
+    // nichts läuft waagrecht über
+    await page.keyboard.press("7");
     for (const size of [{ width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(150);

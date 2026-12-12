@@ -46,15 +46,20 @@ const SAME = "same";
 const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function TeamScreen({ client, state, onNavigate, planID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined }) {
+export function TeamScreen({ client, state, onNavigate, planID, tabID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined; /** Offener Reiter aus der Adresse (#team-runs). */ tabID?: string | undefined }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
-  const [tab, setTab] = useState<Tab>(planID ? "plans" : "agents");
-  // Ein Link auf einen Plan öffnet den Reiter „Plans“ (auch wenn der Bereich schon offen ist)
-  useEffect(() => { if (planID) setTab("plans"); }, [planID]);
+  const fromRoute: Tab = planID ? "plans" : TABS.find((t) => t.id === tabID)?.id ?? "agents";
+  const [tab, setTabState] = useState<Tab>(fromRoute);
+  // Ein Link auf einen Plan oder Reiter öffnet ihn (auch wenn der Bereich schon offen ist)
+  useEffect(() => { setTabState(fromRoute); }, [fromRoute]);
+  // Der Reiter steht in der Adresse (#team-runs): „Zurück“ aus einem Lauf und Neuladen landen wieder hier
+  const nav = useRef(onNavigate);
+  nav.current = onNavigate;
+  const setTab = useCallback((t: Tab) => { setTabState(t); nav.current(t === "agents" ? { name: "team" } : { name: "team", tab: t }); }, []);
   const root = useRef<HTMLDivElement>(null);
-  useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), []) });
+  useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
   // „Assign a task to …“ aus ⌘K öffnet hier den Dialog
   useEffect(() => {
