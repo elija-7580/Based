@@ -1493,7 +1493,9 @@ export class StoreHost {
       baseURL: cfg.url,
       token: cfg.token,
       ...(this.opts.fetch ? { fetch: this.opts.fetch } : {}),
-      onStatus: (s) => this.onSyncStatus(s),
+      // Nur die aktuelle Sitzung meldet Status: nach einem Serverwechsel darf eine verspätete Antwort der alten
+      // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
+      onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
       // Dateien vor den Records, die sie nennen (soweit das Netz mitspielt).
       beforePush: async () => {
