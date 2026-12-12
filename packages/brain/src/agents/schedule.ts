@@ -23,14 +23,67 @@ function hm(t: string | undefined): [number, number] | undefined {
   return h < 24 && min < 60 ? [h, min] : undefined;
 }
 
-export function parseSchedule(raw: string): Schedule | undefined {
+// MARK: Zeitzonen (12.12.2026, docs/architecture/automation-reliability.md)
+//
+// „daily 07:00“ heißt 07:00 dort, wo der Mensch die Routine angelegt hat – nicht dort, wo sie gerade ausgeführt wird
+// (der Server läuft in UTC). Deshalb steht die Zeitzone im Record (`ScheduleData.timeZone`, additiv; ohne Feld gilt wie
+// bisher die Zeitzone des Geräts). Umrechnung nur mit Intl, ohne Bibliothek.
+
+/** IANA-Zeitzone dieses Geräts („Europe/Berlin“); `undefined`, wenn Intl sie nicht kennt. */
+export function deviceTimeZone(): string | undefined {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; }
+}
+
+/** Gültige IANA-Zeitzone? */
+export function isTimeZone(tz: unknown): tz is string {
+  if (typeof tz !== "string" || !tz || tz.length > 64) return false;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; }
+}
+
+const fmtCache = new Map<string, Intl.DateTimeFormat>();
+function zonedParts(ms: number, tz: string): { y: number; mo: number; d: number; h: number; mi: number; s: number } {
+  let f = fmtCache.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+    fmtCache.set(tz, f);
+  }
+  const p: Record<string, number> = {};
+  for (const x of f.formatToParts(ms)) if (x.type !== "literal") p[x.type] = Number(x.value);
+  return { y: p.year!, mo: p.month! - 1, d: p.day!, h: p.hour! % 24, mi: p.minute!, s: p.second! };
+}
+
+/** Abstand der Zeitzone zu UTC in ms zum Zeitpunkt `ms`. */
+function offsetAt(ms: number, tz: string): number {
+  const z = zonedParts(ms, tz);
+  return Date.UTC(z.y, z.mo, z.d, z.h, z.mi, z.s) - Math.floor(ms / 1000) * 1000;
+}
+
+/**
+ * Wanduhrzeit in einer Zeitzone → ms. Gibt es die Uhrzeit nicht (Sommerzeit-Lücke, 02:30 im März), liegt das Ergebnis
+ * eine Stunde später; gibt es sie zweimal (Oktober), gilt die erste.
+ */
+export function zonedTime(y: number, mo: number, d: number, h: number, mi: number, tz: string): number {
+  const wall = Date.UTC(y, mo, d, h, mi);
+  // Abstand kurz davor und kurz danach: verschieden nur rund um eine Umstellung
+  const cands = [...new Set([wall - offsetAt(wall - 3 * 3_600_000, tz), wall - offsetAt(wall + 3 * 3_600_000, tz)])];
+  const hits = cands.filter((t) => { const z = zonedParts(t, tz); return z.h === h && z.mi === mi; });
+  return hits.length ? Math.min(...hits) : Math.max(...cands);
+}
+
+export function parseSchedule(raw: string, timeZone?: string): Schedule | undefined {
   const source = raw.trim();
   const s = source.toLowerCase().replace(/\s+/g, " ");
   if (!s) return undefined;
   const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[ t](\d{1,2}):(\d{2}))?$/.exec(s);
   if (iso) {
-    const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), iso[4] ? Number(iso[4]) : 9, iso[5] ? Number(iso[5]) : 0);
-    return Number.isNaN(d.getTime()) || d.getMonth() !== Number(iso[2]) - 1 ? undefined : { source, rule: { kind: "once", at: d.getTime() } };
+    const y = Number(iso[1]), mo = Number(iso[2]) - 1, d = Number(iso[3]), h = iso[4] ? Number(iso[4]) : 9, mi = iso[5] ? Number(iso[5]) : 0;
+    if (timeZone && isTimeZone(timeZone)) {
+      const check = new Date(Date.UTC(y, mo, d));
+      if (h > 23 || mi > 59 || check.getUTCMonth() !== mo || check.getUTCDate() !== d) return undefined;
+      return { source, rule: { kind: "once", at: zonedTime(y, mo, d, h, mi, timeZone) } };
+    }
+    const date = new Date(y, mo, d, h, mi);
+    return Number.isNaN(date.getTime()) || date.getMonth() !== mo ? undefined : { source, rule: { kind: "once", at: date.getTime() } };
   }
   const parts = s.split(" ");
   switch (parts[0]) {
@@ -65,9 +118,13 @@ export function parseSchedule(raw: string): Schedule | undefined {
   return undefined;
 }
 
-/** Nächster Termin nach `after` (ms). `undefined`: einmaliger Termin liegt davor. */
-export function nextFire(s: Schedule, after: number): number | undefined {
+/**
+ * Nächster Termin nach `after` (ms). `undefined`: einmaliger Termin liegt davor. Mit `timeZone` (IANA) gelten Uhrzeit,
+ * Wochentag und Monatstag in dieser Zone, sonst in der des Geräts (wie bisher).
+ */
+export function nextFire(s: Schedule, after: number, timeZone?: string): number | undefined {
   const r = s.rule;
+  if (timeZone && isTimeZone(timeZone) && (r.kind === "daily" || r.kind === "monthly")) return nextFireIn(r, after, timeZone);
   switch (r.kind) {
     case "once": return r.at > after ? r.at : undefined;
     case "every": return after + r.ms;
@@ -92,6 +149,27 @@ export function nextFire(s: Schedule, after: number): number | undefined {
       return undefined;
     }
   }
+}
+
+function nextFireIn(r: Extract<ScheduleKind, { kind: "daily" | "monthly" }>, after: number, tz: string): number | undefined {
+  const z = zonedParts(after, tz);
+  if (r.kind === "daily") {
+    for (let i = 0; i < 9; i++) {
+      const day = new Date(Date.UTC(z.y, z.mo, z.d + i));
+      if (r.weekdays && !r.weekdays.includes(day.getUTCDay())) continue;
+      const t = zonedTime(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), r.hour, r.minute, tz);
+      if (t > after) return t;
+    }
+    return undefined;
+  }
+  for (let i = 0; i < 24; i++) {
+    const m = new Date(Date.UTC(z.y, z.mo + i, 1));
+    const last = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 0)).getUTCDate();
+    if (r.day > last) continue; // 31. in kurzen Monaten: überspringen
+    const t = zonedTime(m.getUTCFullYear(), m.getUTCMonth(), r.day, r.hour, r.minute, tz);
+    if (t > after) return t;
+  }
+  return undefined;
 }
 
 /** „23:00“, „Mon 09:00“, „12 Nov 09:00“ für Pillen. */

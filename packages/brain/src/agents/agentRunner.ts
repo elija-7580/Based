@@ -32,6 +32,11 @@ export interface AgentRunBackend {
   projects(): Promise<Rec<ProjectData>[]>;
   schedules(): Promise<Rec<ScheduleData>[]>;
   claimSchedule(id: string, nowMs: number): Promise<boolean>;
+  /**
+   * 12.12.2026, optional: übernimmt und legt an in einem Schritt mit fester Lauf-ID (`AgentStore.fireDueSchedule`).
+   * Wer es anbietet, schützt auch über Geräte vor Doppel-Läufen; sonst gilt der bisherige Weg claim + createRun.
+   */
+  fireDueSchedule?(id: string, nowMs: number): Promise<Rec<RunData> | undefined>;
   chatCreate(title: string): Promise<{ id: string }>;
   chatSave(id: string, base: number, events: StoredChatEvent[]): Promise<unknown>;
   /** BSD-168: Transkript eines Laufs lesen, um nach einer Freigabe über einen Neustart hinweg fortzusetzen. */
@@ -211,6 +216,10 @@ export class AgentRunner {
     let fired = 0;
     for (const s of await this.o.backend.schedules()) {
       if (!s.data.enabled || s.data.nextAt === undefined) continue;
+      if (this.o.backend.fireDueSchedule) {
+        if (await this.o.backend.fireDueSchedule(s.id, now)) fired += 1;
+        continue;
+      }
       if (!(await this.o.backend.claimSchedule(s.id, now))) continue;
       await this.o.backend.createRun(scheduledRun(s, await this.o.backend.main(), await this.o.backend.runs(), now));
       fired += 1;

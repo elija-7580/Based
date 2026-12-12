@@ -178,6 +178,11 @@ export interface ScheduleData {
   trigger?: unknown;
   /** Ja/Nein-Bedingung in Worten; der Agent prüft sie zuerst und hört auf, wenn sie nicht gilt. */
   condition?: string;
+  /**
+   * 12.12.2026: IANA-Zeitzone, in der `when` gilt („daily 07:00“ in Europe/Berlin, auch wenn der Server in UTC
+   * rechnet). Fehlt sie (ältere Routinen), gilt die Zeitzone des ausführenden Geräts wie bisher.
+   */
+  timeZone?: string;
   [key: string]: unknown;
 }
 
