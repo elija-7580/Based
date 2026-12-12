@@ -83,8 +83,12 @@ export class AssetError extends Error {
 export interface QueuedUpload {
   hash: string;
   size: number;
-  /** Endgültig gescheitert (wird nicht erneut versucht, bleibt sichtbar). */
-  failed?: "too-large" | "rejected";
+  /**
+   * Endgültig gescheitert (wird nicht erneut versucht, bleibt sichtbar). `missing`: die Bytes liegen nicht mehr auf
+   * diesem Gerät – nichts hochzuladen, aber ein Record nennt die Datei vielleicht noch. Neu einstellen (`configure`,
+   * also auch jeder Start) oder erneutes Hinzufügen versucht es wieder.
+   */
+  failed?: "too-large" | "rejected" | "missing";
 }
 
 export interface AssetSyncStatus {
@@ -138,6 +142,8 @@ export class AssetSync {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay: number;
   private stopped = false;
+  /** Zählt mit jedem `configure` hoch: Antworten des vorigen Servers gelten nicht für den neuen. */
+  private generation = 0;
   private limits: ServerLimits | null | undefined; // null = Server kennt keine Assets
   private readonly downloads = new Map<string, Promise<Uint8Array>>();
   /** Angefangene Downloads (Stücke im Speicher): der nächste Versuch setzt dort fort. */
@@ -204,6 +210,7 @@ export class AssetSync {
   /** Server wechseln oder abschalten. Die Warteschlange bleibt; abgelehnte Uploads werden neu versucht. */
   configure(server: AssetServer | undefined) {
     this.server = server ? { baseURL: server.baseURL.replace(/\/+$/, ""), token: server.token } : undefined;
+    this.generation += 1;
     this.limits = undefined;
     this.lastError = undefined;
     this.partial.clear();
@@ -244,12 +251,15 @@ export class AssetSync {
   /** Grenzen aus /sync/v2/info; `null`, wenn der Server keine Assets kennt. */
   private async serverLimits(): Promise<ServerLimits | null> {
     if (this.limits !== undefined) return this.limits;
+    const generation = this.generation;
     const res = await this.http("GET", "sync/v2/info");
     if (!res.ok) throw new AssetError("http", `HTTP ${res.status} on sync/v2/info`, res.status);
-    const info = (await res.json()) as { assets?: { maxBytes?: unknown; chunkBytes?: unknown } };
-    const a = info.assets;
-    this.limits = a && typeof a.maxBytes === "number" && typeof a.chunkBytes === "number" ? { maxBytes: a.maxBytes, chunkBytes: a.chunkBytes } : null;
-    return this.limits;
+    const info = (await res.json()) as { assets?: { maxBytes?: unknown; chunkBytes?: unknown } } | null;
+    const a = info?.assets;
+    const limits = a && typeof a.maxBytes === "number" && typeof a.chunkBytes === "number" ? { maxBytes: a.maxBytes, chunkBytes: a.chunkBytes } : null;
+    // Nur merken, wenn die Antwort vom jetzt eingestellten Server stammt.
+    if (generation === this.generation) this.limits = limits;
+    return limits;
   }
 
   // MARK: Hochladen
@@ -327,12 +337,22 @@ export class AssetSync {
 
   private async flushOnce() {
     if (!this.server || this.queue.every((q) => q.failed)) return;
+    // Wechselt der Server während des Durchlaufs, gehört jedes Ergebnis dem alten: nichts davon in die Warteschlange
+    // schreiben (ein „fertig“ des alten Servers ließe die Datei auf dem neuen für immer fehlen), neu anfangen.
+    const generation = this.generation;
+    const switched = () => {
+      if (generation === this.generation) return false;
+      this.again = true;
+      return true;
+    };
     try {
       const limits = await this.serverLimits();
+      if (switched()) return;
       if (limits === null) throw new AssetError("unsupported", "This sync server doesn't store files");
       for (const item of [...this.queue]) {
         if (item.failed) continue;
         const outcome = await this.upload(item, limits);
+        if (switched()) return;
         if (outcome === "done") this.queue = this.queue.filter((q) => q.hash !== item.hash);
         else item.failed = outcome;
         this.uploadedBytes = 0;
@@ -342,6 +362,7 @@ export class AssetSync {
       this.lastError = undefined;
       this.retryDelay = this.backoff.minMs;
     } catch (e) {
+      if (switched()) return;
       const code = e instanceof AssetError ? e.code : "http";
       this.lastError = code;
       this.opts.log?.(code === "offline" ? "info" : "warning", `Assets: upload paused (${code})`);
@@ -354,11 +375,12 @@ export class AssetSync {
     this.emit();
   }
 
-  private async upload(item: QueuedUpload, limits: ServerLimits): Promise<"done" | "too-large" | "rejected"> {
+  private async upload(item: QueuedUpload, limits: ServerLimits): Promise<"done" | "too-large" | "rejected" | "missing"> {
     const bytes = await this.blobs.get(item.hash);
     if (!bytes) {
-      this.opts.log?.("warning", "Assets: a queued file is no longer on this device; skipped");
-      return "done";
+      // Nicht still aus der Warteschlange nehmen: ein Record nennt die Datei vielleicht, und kein Gerät hat sie mehr.
+      this.opts.log?.("warning", "Assets: a queued file is no longer on this device; marked as failed");
+      return "missing";
     }
     if (bytes.length > limits.maxBytes) return "too-large";
     const path = `sync/v2/asset/${item.hash}`;
@@ -377,8 +399,12 @@ export class AssetSync {
       const reply = (await res.json().catch(() => ({}))) as { complete?: boolean; received?: number };
       if (res.ok) {
         if (reply.complete) return "done";
-        offset = typeof reply.received === "number" ? reply.received : offset + chunk.length;
-        if (offset >= bytes.length) throw new AssetError("http", "asset upload did not complete");
+        const next = typeof reply.received === "number" ? reply.received : offset + chunk.length;
+        if (next >= bytes.length) throw new AssetError("http", "asset upload did not complete");
+        // Ein Server, der Stücke annimmt, ohne voranzukommen, darf den Upload nicht endlos kreisen lassen: Fehler,
+        // die Datei bleibt vorgemerkt und wird mit wachsendem Abstand erneut versucht.
+        if (!Number.isFinite(next) || next <= offset) throw new AssetError("http", "asset upload did not advance");
+        offset = next;
         continue;
       }
       if (res.status === 413) return "too-large";
