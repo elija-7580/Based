@@ -43,7 +43,7 @@ import { driveTools } from "./tools/drive-tools.js";
 export { PAGE_URI, ToolError, putMarkdownBlocks, checkArgs, type Args, type ToolDef, type ToolGroup, type ToolRunContext } from "./tools/base.js";
 export type { ToolCtx } from "./tools/context.js";
 export type { HistoryHost } from "./tools/history.js";
-export { agentsWorkFreely, answerToolRequest, openToolRequests, requestEffect, type OpenToolRequest } from "./tools/requests.js";
+export { agentsWorkFreely, answerToolRequest, createToolRequest, isToolRequest, openToolRequests, requestEffect, runApprovedHostRequests, type OpenToolRequest } from "./tools/requests.js";
 export { Databases, type ViewArgs } from "./tools/databases.js";
 export { GUIDE } from "./tools/guide.js";
 export * from "./tools/runs.js";

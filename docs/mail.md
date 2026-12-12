@@ -236,7 +236,7 @@ Werkzeuge (`packages/brain/src/mail/tool.ts`):
 | `mail_send` | senden – **fragt immer**, in jedem Modus und gegen jede Erlauben-Regel (`mustAsk` in `agents/permissions.ts`); Läufe auf dem Server können nicht fragen und senden deshalb nie |
 
 Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
-Über MCP nach außen (`/mcp`) sind die Mail-Werkzeuge nicht angeboten.
+Über MCP nach außen (`POST /mcp`) sind die Mail-Werkzeuge angeboten, sobald ein Konto verbunden ist; `mail_send` wird dort eine Rückfrage im Eingang und läuft nach „Allow“ am Server (docs/mcp.md, „Email and calendar“).
 
 **Läufe auf dem Server** (Zeitpläne, Routinen wie „When mail arrives“): `createApp` gibt `app.mail` an
 `agentEngine(store, { mail })` weiter (nicht mit `mail: false`), `ServerAgents` (`apps/server/src/agent-engine.ts`)

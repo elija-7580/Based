@@ -17,7 +17,8 @@ import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from 
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
-import type { MailApi } from "@based/brain/mail";
+import { mailToolHost, type MailApi } from "@based/brain/mail";
+import { combineToolHosts, runApprovedHostRequests } from "@based/brain";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
@@ -180,9 +181,28 @@ export function createApp(opts: AppOptions): App {
   // Agenten-Werkzeuge zum Teilen; zugestimmte Rückfragen (Inbox in der App), die nur der Server ausführen kann.
   pages.shareTools = shareTools(share);
   let requestTimer: ReturnType<typeof setTimeout> | undefined;
+  // Mail und Kalender für MCP-Clients (docs/mcp.md „Email and calendar“); Senden/Einladen/Löschen nach „Allow“ im Eingang.
+  // `mcpExtra` führt zugestimmte Rückfragen aus; die Liste für einen Client zeigt nur, was verbunden ist (`mcpTools`).
+  const mailTools = opts.mail === false ? undefined : mailToolHost(mail);
+  const calendarTools = opts.caldav === false ? undefined : caldav.tools;
+  const hostTools: ToolHost[] = [...(mailTools ? [mailTools] : []), ...(calendarTools ? [calendarTools] : [])];
+  const mcpExtra = hostTools.length ? combineToolHosts(...hostTools) : undefined;
+  const mcpTools = async (): Promise<ToolHost | undefined> => {
+    const on: ToolHost[] = [];
+    if (mailTools && (await mail.accounts()).length) on.push(mailTools);
+    if (calendarTools && caldav.accounts().length) on.push(calendarTools);
+    return on.length ? combineToolHosts(...on) : undefined;
+  };
+  let hostRequests = false;
   const runRequests = () => {
     requestTimer = undefined;
     try { pages.tools({ assets }).runApprovedRequests(); } catch (e) { log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }); }
+    if (mcpExtra && !hostRequests) {
+      hostRequests = true;
+      void runApprovedHostRequests(sync.store, mcpExtra)
+        .catch((e: unknown) => log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }))
+        .finally(() => { hostRequests = false; });
+    }
   };
   const unobserveRequests = sync.store.observe(() => {
     requestTimer ??= setTimeout(runRequests, 50);
@@ -417,7 +437,7 @@ export function createApp(opts: AppOptions): App {
       } catch {
         return json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, 400);
       }
-      const server = createMcpServer(pages, { assets, toolList: mcpToolList(url.searchParams.get("tools")) });
+      const server = createMcpServer(pages, { assets, toolList: mcpToolList(url.searchParams.get("tools")), extra: await mcpTools() });
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // ohne sessionIdGenerator: zustandslos;
       res.on("close", () => {
         void transport.close();

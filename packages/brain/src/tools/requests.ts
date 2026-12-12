@@ -9,6 +9,7 @@ import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, RUN_TYPE, toMs } from "../agents/records.js";
 import type { AgentData, Rec, RunData } from "../agents/records.js";
 import { ToolError } from "./base.js";
+import type { ToolHost } from "../engine.js";
 
 export const REQUEST_KIND = "request" as const;
 
@@ -79,6 +80,31 @@ export function runApprovedRequests(store: WorkspaceStore, run: Run, has: (name:
   return n;
 }
 
+/**
+ * Zugestimmte Rückfragen für Werkzeuge eines anderen Hosts (Mail, CalDAV am Server: asynchron, nicht in
+ * `WorkspaceTools`). Jede Rückfrage wird vor dem Aufruf auf „running“ gesetzt, damit sie nur einmal läuft – auch wenn
+ * der Store während des Aufrufs wieder meldet. Gibt zurück, wie viele liefen.
+ */
+export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolHost): Promise<number> {
+  const agents = new AgentStore(store);
+  const names = new Set(host.specs.map((s) => s.name));
+  let n = 0;
+  for (const r of agents.runs()) {
+    const res = r.data.resume;
+    if (!isToolRequest(r.data) || r.data.status !== "queued" || !res?.ok || !names.has(res.name)) continue;
+    agents.updateRun(r.id, { status: "running" });
+    let out: { text: string; isError: boolean };
+    try {
+      out = await host.call(res.name, res.arguments as JSONValue);
+    } catch (e) {
+      out = { text: `Tool ${res.name} failed: ${e instanceof Error ? e.message : String(e)}`, isError: true };
+    }
+    agents.updateRun(r.id, { status: out.isError ? "failed" : "done", result: out.text, approval: null, lease: null, resume: null } as Parameters<AgentStore["updateRun"]>[1]);
+    n++;
+  }
+  return n;
+}
+
 /** BSD-609: Eine offene Rückfrage, wie die Liste in Based Notes Beta sie zeigt (Frage, App, was passiert). */
 export interface OpenToolRequest {
   id: string;
@@ -96,6 +122,9 @@ const EFFECTS: Readonly<Record<string, string>> = {
   delete_forever: "Allowing deletes it for good. It can't be restored from the Trash.",
   empty_trash: "Allowing deletes every page in the Trash for good. They can't be restored.",
   share_page: "Allowing gives people outside this workspace access to the page.",
+  mail_send: "Allowing sends this email from your account. It can't be taken back.",
+  calendar_invite: "Allowing sends calendar invitations to the guests.",
+  calendar_delete_event: "Allowing deletes the event from your calendar.",
 };
 
 /** Was beim Erlauben passiert (ein Satz für Menschen). */
