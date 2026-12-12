@@ -121,8 +121,8 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
   };
   const canFollowUp = finished && (r.kind === "subagent" || r.kind === "schedule");
-  // Läufe aus Home (Auftragskarte, Chat) kommen aus Home zurück, alle anderen vom Lauf-Board (Agents → Runs)
-  const fromHome = r.kind === "chat" || r.kind === "request";
+  // Läufe aus Home (mit Auftragskarte, Chat) kommen aus Home zurück, alle anderen vom Lauf-Board (Agents → Runs)
+  const fromHome = !!d.task || r.kind === "chat" || r.kind === "request";
   const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" });
   const retry = () => act(() => client.agents({ op: "retryRun", id: runID }));
   const stop = () => act(async () => { rt.agents.cancel(runID); await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } }); });
