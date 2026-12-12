@@ -22,6 +22,8 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
 | 5 | Ungültiger, rückwärts laufender oder stehender Pull-Cursor | bestätigt, behoben; die Seite wurde bisher sogar angewendet, bevor `next` geprüft wurde | „5 · Pull-Cursor“ |
 | 5b | Voll-Pull in jeder Runde, wenn die jüngste Server-Änderung ein abgeräumter Tombstone war (`next` < `oldestSeq`; der Long-Poll antwortet dann sofort) | beim Prüfen gefunden, behoben | ebenda |
 
+| 6 | Uhr-Korrektur (BSD-286) erzeugte Stempel mit halben Millisekunden, wenn die Laufzeit der Messung ungerade war. Solche Records sind ungültig: der Server lehnt den ganzen Push ab (400), und nach dem Neustart kann das Gerät die eigene Zeile nicht mehr lesen. Betrifft nur Geräte, deren Uhr mehr als zwei Minuten abweicht | beim Schreiben der Tests gefunden, behoben: Korrektur in ganzen Millisekunden; vorhandene Zeilen werden mit gerundetem Stempel gelesen und nachgereicht | `clock-skew.test.ts` |
+
 ## Bewertung der Architektur (P2)
 
 - **`SyncClient`** (rund 700 Zeilen): Eine Runde ist eine lange Methode mit Push- und Pull-Teil. Das ist lesbar,
@@ -63,6 +65,8 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
 6. **Datei-Uploads:** Schon hochgeladene Bytes eines abgebrochenen Imports bleiben auf dem Server (kein Löschweg,
    bekannt). `failed: "missing"` bleibt sichtbar, bis die Datei wieder auf dem Gerät liegt; einen Weg, den Eintrag zu
    verwerfen, gibt es in der Oberfläche nicht.
+8. **`StampClock.now()`** (`packages/core/src/hlc.ts`, außerhalb dieses Auftrags) übernimmt jede Zahl der Geräte-Uhr
+   ungeprüft. Der Sync rundet jetzt selbst; ein `Math.floor` dort wäre der zweite Riegel gegen Uhren mit Bruchteilen.
 7. **Swift-Server und Swift-App** (`legacy/`) sind nicht geprüft und nicht geändert; die neuen Regeln gelten nur im
    TypeScript-Client. `packages/sync/test/swift-server.test.ts` läuft nur mit `BASED_SERVER_BIN`.
 

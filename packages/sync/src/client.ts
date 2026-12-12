@@ -269,12 +269,14 @@ export class SyncClient {
   private noteServerDate(header: string | null, sentAt: number, receivedAt: number) {
     const diff = clockSkewFrom(header, sentAt, receivedAt);
     if (diff === undefined) return;
-    const skew = Math.abs(diff) > CLOCK_SKEW_LIMIT_MS ? diff : undefined;
+    // Ganze Millisekunden: die Mitte der Anfrage ist bei ungerader Laufzeit ein halber Wert, und ein Stempel mit
+    // Bruchteil ist kein gültiger Record (der Server lehnt den Push ab, die Zeile ist nach dem Neustart unlesbar).
+    const skew = Math.abs(diff) > CLOCK_SKEW_LIMIT_MS ? Math.round(diff) : undefined;
     if (skew === undefined && this.clockSkew === undefined) return;
     if (skew !== undefined && this.clockSkew !== undefined && Math.abs(skew - this.clockSkew) < 5_000) return;
     this.clockSkew = skew;
     const device = this.deviceClock;
-    this.store.clock.wallClock = skew === undefined ? device : () => device() + skew;
+    this.store.clock.wallClock = skew === undefined ? device : () => Math.round(device() + skew);
     if (skew !== undefined) this.opts.log?.("warning", `Sync: this device's clock is off by ${Math.round(skew / 1000)} s; using the server's time`);
     this.opts.onClockSkew?.(skew);
   }

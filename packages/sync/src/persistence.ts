@@ -80,6 +80,18 @@ export function decodeStamp(text: string | undefined): Stamp | undefined {
   return undefined;
 }
 
+/**
+ * Ein Stempel mit halben Millisekunden macht den Record ungültig. Solche Zeilen schrieb ein Gerät, dessen Uhr der
+ * Sync korrigierte (BSD-286), bevor die Korrektur auf ganze Millisekunden gerundet wurde. Sie werden mit gerundetem
+ * Stempel gelesen statt als unlesbar liegen zu bleiben; die Datei ändert sich erst, wenn der Record ohnehin
+ * geschrieben wird. `undefined`, wenn der Stempel nicht der Grund ist.
+ */
+function withWholeStamp(data: unknown): unknown {
+  const stamp = (data as { stamp?: { millis?: unknown } } | null)?.stamp;
+  if (!stamp || typeof stamp !== "object" || typeof stamp.millis !== "number" || !Number.isFinite(stamp.millis) || Number.isInteger(stamp.millis)) return undefined;
+  return { ...(data as object), stamp: { ...stamp, millis: Math.round(stamp.millis) } };
+}
+
 export class SqlitePersistence implements Persistence {
   /** Zeilen, die diese Version nicht lesen kann: bleiben unangetastet in der Datei und werden nie gepusht (BSD-16). */
   undecodable: UndecodableRow[] = [];
@@ -103,8 +115,12 @@ export class SqlitePersistence implements Persistence {
     };
     if (!KINDS.has(kind)) return fail(`unknown record kind ${kind}`);
     try {
-      const parsed = safeParseRecord({ kind, data: JSON.parse(asText(row.data) ?? "") });
-      return parsed.ok ? parsed.record : fail(parsed.error.message);
+      const data = JSON.parse(asText(row.data) ?? "") as unknown;
+      const parsed = safeParseRecord({ kind, data });
+      if (parsed.ok) return parsed.record;
+      const repaired = withWholeStamp(data);
+      const again = repaired === undefined ? undefined : safeParseRecord({ kind, data: repaired });
+      return again?.ok ? again.record : fail(parsed.error.message);
     } catch (e) {
       return fail(String(e));
     }
@@ -122,7 +138,10 @@ export class SqlitePersistence implements Persistence {
     };
     if (!KINDS.has(kind)) return fail(`unknown record kind ${kind}`);
     const parsed = safeParseRecordOfKind(kind, data);
-    return parsed.ok ? parsed.record : fail(parsed.error.message);
+    if (parsed.ok) return parsed.record;
+    const repaired = withWholeStamp(data);
+    const again = repaired === undefined ? undefined : safeParseRecordOfKind(kind, repaired);
+    return again?.ok ? again.record : fail(parsed.error.message);
   }
 
   /**
