@@ -35,10 +35,30 @@ fn webview_configuration_without_writing_tools() -> objc2::rc::Retained<objc2_we
     config
 }
 
+/// Elija 12. 12.: „die Links gehen nicht“. Links mit `target="_blank"` (Anleitungen in Connections, Links in Seiten,
+/// Datenbank-Zellen, Chat und Mail) und `window.open` fragen die WebView nach einem neuen Fenster; ohne Antwort darauf
+/// tut WKWebView nichts. Web-Adressen und mailto gehen deshalb in den Standardbrowser bzw. das Mail-Programm, die
+/// App selbst öffnet kein fremdes Fenster. Andere Schemata (file:, javascript:, data:, blob:) bleiben gesperrt.
+fn opens_outside(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "https" | "mailto" => true,
+        // http nur nach außen, nicht die App selbst (tauri.localhost) oder den lokalen Server.
+        "http" => !matches!(url.host_str(), None | Some("tauri.localhost" | "localhost" | "127.0.0.1" | "[::1]")),
+        _ => false,
+    }
+}
+
 /// Hauptfenster aus tauri.conf.json („create“: false), auf dem Mac mit eigener WebView-Konfiguration (BSD-390).
 fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else { return Ok(()) };
-    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?;
+    let handle = app.handle().clone();
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.on_new_window(move |url, _features| {
+        use tauri_plugin_opener::OpenerExt;
+        if opens_outside(&url) {
+            let _ = handle.opener().open_url(url.as_str(), None::<&str>);
+        }
+        tauri::webview::NewWindowResponse::Deny
+    });
     #[cfg(target_os = "macos")]
     let builder = builder.with_webview_configuration(webview_configuration_without_writing_tools());
     builder.build()?;
@@ -335,6 +355,34 @@ fn spell_ignore(word: String) {
     spelling::ignore(&word);
     #[cfg(not(target_os = "macos"))]
     let _ = word;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opens_outside;
+
+    fn outside(s: &str) -> bool {
+        opens_outside(&tauri::Url::parse(s).unwrap())
+    }
+
+    #[test]
+    fn web_links_and_mail_open_outside() {
+        assert!(outside("https://developers.google.com/workspace/guides/configure-mcp-servers"));
+        assert!(outside("https://github.com/elija-7580/Based"));
+        assert!(outside("http://example.com/a"));
+        assert!(outside("mailto:someone@example.com"));
+    }
+
+    #[test]
+    fn app_local_and_other_schemes_stay_closed() {
+        assert!(!outside("http://tauri.localhost/index.html"));
+        assert!(!outside("http://localhost:5173/"));
+        assert!(!outside("http://127.0.0.1:8447/"));
+        assert!(!outside("tauri://localhost/"));
+        assert!(!outside("file:///etc/passwd"));
+        assert!(!outside("javascript:alert(1)"));
+        assert!(!outside("data:text/html,hi"));
+    }
 }
 
 pub fn run() {
