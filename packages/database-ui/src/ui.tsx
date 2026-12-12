@@ -86,12 +86,23 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     // Neuer Inhalt im offenen Popover: es bleibt, wo es ist, und rückt nur so weit hoch, dass es ins Fenster passt
     // (kein Sprung über den Anker).
     const was = placed.current;
+    // 12. 12.: Passt es weder unter noch über den Anker, kommt es auf die Seite mit mehr Platz und scrollt dort –
+    // statt den Anker (und die Werkzeugleiste) zu verdecken.
+    let maxHeight: number | undefined;
     if (was && was.anchor === anchor) top = Math.max(m, Math.min(was.top, vh - m - h));
-    else if (top + h > vh - m) top = Math.max(m, cover ? vh - m - h : r.top - 4 - h);
+    else if (top + h > vh - m) {
+      const below = vh - m - top, above = r.top - 4 - m;
+      if (cover) top = Math.max(m, vh - m - h);
+      else if (above >= h) top = r.top - 4 - h;
+      else if (below >= above) maxHeight = below;
+      else { maxHeight = above; top = m; }
+    }
+    // 12. 12.: Ragt es rechts hinaus, schließt es bündig mit der rechten Kante des Ankers ab (wie Notion), statt am
+    // Fensterrand zu kleben und über die Karte zu ragen.
     let left = r.left;
-    if (left + w > vw - m) left = Math.max(m, vw - m - w);
+    if (left + w > vw - m) left = r.right - w >= m ? r.right - w : Math.max(m, vw - m - w);
     placed.current = { anchor, top };
-    setStyle({ top, left, ...(matchWidth ? { minWidth: Math.max(r.width, 200) } : {}) });
+    setStyle({ top, left, ...(maxHeight !== undefined ? { maxHeight } : {}), ...(matchWidth ? { minWidth: Math.max(r.width, 200) } : {}) });
   }, [anchor, cover, matchWidth, host, layoutKey]);
 
   useEffect(() => {

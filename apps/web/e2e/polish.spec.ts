@@ -1143,3 +1143,21 @@ test("Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, d
   expect(box!.x + box!.width).toBeLessThanOrEqual(bar!.x + bar!.width + 1);
   await expect(tabs).not.toHaveAttribute("data-more-right", "");
 });
+
+test("Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht", async ({ page }) => {
+  for (const [width, height] of [[1280, 820], [900, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await page.waitForFunction(() => "__based" in globalThis);
+    const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", title: "Props" }));
+    await page.goto("/#page-" + id);
+    const add = page.getByRole("button", { name: "Add property" }).first();
+    await add.click();
+    const menu = page.getByRole("dialog", { name: "New property" });
+    await expect(menu).toBeVisible();
+    const [a, m] = [(await add.boundingBox())!, (await menu.boundingBox())!];
+    expect(Math.abs(m.x + m.width - (a.x + a.width))).toBeLessThan(2);
+    expect(m.y + m.height <= a.y || m.y >= a.y + a.height).toBe(true);
+    await page.keyboard.press("Escape");
+  }
+});
