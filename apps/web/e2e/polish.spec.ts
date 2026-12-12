@@ -1161,3 +1161,19 @@ test("Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt e
     await page.keyboard.press("Escape");
   }
 });
+
+test("Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Books" }));
+  await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+  const row = page.locator("[role=row]").nth(1);
+  await row.hover();
+  await row.getByRole("button", { name: "Open" }).first().click();
+  const title = page.getByTestId("row-peek").getByLabel("Row title");
+  await expect(title).toBeFocused();
+  await page.keyboard.type("Shape Up");
+  await expect(title).toHaveValue("Shape Up");
+  await expect(page.getByRole("dialog", { name: /create|new/i })).toHaveCount(0);
+});
