@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test } from "@playwright/test";
 
-test("a server switch waits for keyboard approval and Escape leaves the device disconnected", async ({ page, context }) => {
+test("a server switch waits for keyboard approval and Escape leaves the device disconnected", async ({ page, context, browserName }) => {
   const requests: string[] = [];
   await context.route(/^https:\/\/(old|new)\.example\//, async (route) => {
     const url = new URL(route.request().url());
@@ -27,7 +27,8 @@ test("a server switch waits for keyboard approval and Escape leaves the device d
   await expect(dialog).not.toContainText("token-for-test");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await page.reload();
+  // WebKit hat im flüchtigen Testprofil kein OPFS: nach dem Neuladen gäbe es keinen Workspace, der den alten Server kennt.
+  if (browserName !== "webkit") await page.reload();
   await expect(page.getByLabel("Server URL")).toBeEnabled();
   await connect("https://new.example");
   await expect(dialog).toBeVisible();
