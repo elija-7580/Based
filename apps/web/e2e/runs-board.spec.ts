@@ -162,6 +162,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("agent-keys")).toContainText("retry");
     await expect(page.getByTestId("agent-keys")).toContainText("back to Runs");
     await expect(page.getByRole("navigation", { name: "Agent location" })).toContainText("Runs");
+    await expect(page.getByTestId("team-tab-runs")).toHaveAttribute("aria-current", /.+/);
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/#team-runs$/);
     await expect(col("failed")).toBeVisible();

@@ -14,6 +14,7 @@ import { Icon } from "../icons.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import type { Route } from "../shell/router.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
+import { TeamSidebar } from "../team/TeamSidebar.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { clock, useNow } from "./hooks.js";
@@ -130,6 +131,7 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
 
   return (
     <div className="detail" data-testid="agent-detail" ref={root}>
+      {fromHome ? null : <TeamSidebar snap={snap} now={now} current="runs" onTab={(t) => onNavigate(t === "agents" ? { name: "team" } : { name: "team", tab: t })} />}
       <div className="detail-inner">
         <Breadcrumbs label="Agent location">
           <BreadcrumbItem onClick={back}>{fromHome ? "Home" : "Runs"}</BreadcrumbItem>
