@@ -6,13 +6,14 @@
 // erledigen, Altes nach 30 Tagen entfernen) – jede App und der Server dürfen das beliebig oft tun: derselbe Anlass
 // hat dieselbe ID, nichts entsteht doppelt. Jede Methode schreibt in höchstens einer Transaktion, ohne Undo-Schritt.
 import type { WorkspaceStore } from "@based/core";
-import { makeRecordID } from "@based/core";
+import { makeRecordID, plainText } from "@based/core";
+import { COMMENT_TYPE, type CommentData } from "../agents/taskComments.js";
 import type { CalendarEvent } from "../calendar/ics.js";
 import { dueItems } from "../home/due.js";
 import { dataOf, fromMs, getRecord, MAIN_AGENT_ID, putRecord, recOf, removeRecord, RUN_TYPE, toMs, updateRecord, type Rec, type RunData } from "../agents/records.js";
 import type { AgentStore } from "../agents/store.js";
 import {
-  inboxCategory, dueNotifications, dueNotifyWindow, eventNotifications, NOTIFICATION_BODY_MAX, NOTIFICATION_RETENTION_MS, NOTIFICATION_TYPE, runNotifications, STANDING_KINDS, taskNotifications,
+  inboxCategory, dueNotifications, dueNotifyWindow, eventNotifications, mentionNotifications, NOTIFICATION_BODY_MAX, NOTIFICATION_RETENTION_MS, NOTIFICATION_TYPE, runNotifications, STANDING_KINDS, taskNotifications,
   type InboxCategory, type NotificationData, type NotificationDraft,
 } from "./notifications.js";
 import {
@@ -100,17 +101,19 @@ export class InboxStore {
 
   // MARK: Lesen
 
-  private scan(): { notifications: Rec<NotificationData>[]; suggestions: Rec<SuggestionData>[] } {
-    const notifications: Rec<NotificationData>[] = [], suggestions: Rec<SuggestionData>[] = [];
+  private scan(): { notifications: Rec<NotificationData>[]; suggestions: Rec<SuggestionData>[]; replies: Rec<CommentData>[] } {
+    const notifications: Rec<NotificationData>[] = [], suggestions: Rec<SuggestionData>[] = [], replies: Rec<CommentData>[] = [];
     for (const id of this.store.children("w")) {
       const b = this.store.blocks.get(id);
       if (!b) continue;
       if (b.type === NOTIFICATION_TYPE) { const d = dataOf<NotificationData>(b, NOTIFICATION_TYPE); if (d) notifications.push(recOf(b, d)); }
       else if (b.type === SUGGESTION_TYPE) { const d = dataOf<SuggestionData>(b, SUGGESTION_TYPE); if (d) suggestions.push(recOf(b, d)); }
+      // Antworten von Agenten auf @Erwähnungen (gleicher Durchgang, kein zweiter Scan der Wurzel)
+      else if (b.type === COMMENT_TYPE) { const d = dataOf<CommentData>(b, COMMENT_TYPE); if (d && typeof d.runID === "string" && d.author !== "me") replies.push(recOf(b, d)); }
     }
     notifications.sort((a, b) => b.data.at - a.data.at || (a.id < b.id ? -1 : 1));
     suggestions.sort((a, b) => b.data.importance - a.data.importance || b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1));
-    return { notifications, suggestions };
+    return { notifications, suggestions, replies };
   }
 
   notifications(): Rec<NotificationData>[] { return this.scan().notifications; }
@@ -148,7 +151,7 @@ export class InboxStore {
    */
   sync(extra: InboxSyncExtra = {}): { created: Rec<NotificationData>[] } {
     const now = this.nowMs(), nowSwift = fromMs(now);
-    const { notifications, suggestions } = this.scan();
+    const { notifications, suggestions, replies } = this.scan();
     const muted = new Set(this.prefs().muted ?? []);
     const quiet = new Set(this.prefs().mutedAgents ?? []);
     const runs = this.agents.runs(), tasks = this.agents.tasks(), schedules = this.agents.schedules();
@@ -160,6 +163,11 @@ export class InboxStore {
       ...runNotifications({ runs, agentName, routineName: (id) => schedules.find((s) => s.id === id)?.name || undefined }, now),
       ...taskNotifications(tasks),
       ...dueNotifications(due, now),
+      ...mentionNotifications(replies.map((c) => ({
+        id: c.id, rowID: c.data.rowID, author: c.data.author, runID: c.data.runID!, at: c.createdAt, body: c.data.body,
+        authorName: c.data.author.startsWith("squad:") ? this.agents.squads().find((q) => q.id === c.data.author.slice(6))?.name ?? "Removed squad" : agentName(c.data.author.replace(/^agent:/, "")),
+        taskTitle: plainText(this.store.blocks.get(c.data.rowID)?.text),
+      })), now),
       ...(extra.events ? eventNotifications(extra.events, now) : []),
     ];
     const wanted = new Set(drafts.map((d) => d.id));

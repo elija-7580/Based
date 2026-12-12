@@ -12,6 +12,8 @@ export * from "./tasks.js";
 export * from "./taskCommands.js";
 export * from "./projects.js";
 export * from "./projectCommands.js";
+// Gemeinsamer Eingang (inbox-contract.md). Hier statt in inbox/index.ts: `InboxItem` gibt es oben schon (ACP).
+export * from "../inbox/unified.js";
 
 /** Alle Befehle nach Name. */
 export const DOMAIN_COMMANDS: ReadonlyMap<string, AnyCommand> = new Map([...TASK_COMMANDS, ...PROJECT_COMMANDS].map((c) => [c.name, c as AnyCommand]));
