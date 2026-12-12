@@ -72,10 +72,13 @@ describe("McpRuntime", () => {
     const { rt, secrets } = setup();
     const c = await rt.add({ name: "Tracker", transport: "http", url: "https://mcp.example/mcp" }, "good");
     await rt.ready();
-    await rt.update(c.id, { exposeToAgents: false });
     const agent = { v: 1 as const, kind: "main" as const, permissions: { mode: "ask" as const, rules: "" } };
     expect(rt.tools({ agent })).toBeUndefined();
     expect(rt.tools()?.specs).toHaveLength(2);
+    await rt.update(c.id, { exposeToAgents: true });
+    expect(rt.tools({ agent })?.specs).toHaveLength(2);
+    await rt.update(c.id, { exposeToAgents: false });
+    expect(rt.tools({ agent })).toBeUndefined();
     await rt.update(c.id, { enabled: false });
     expect(rt.getState().status[c.id]!.status).toBe("disabled");
     expect(rt.tools()).toBeUndefined();

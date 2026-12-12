@@ -110,7 +110,7 @@ export function addConnection(store: WorkspaceStore, input: NewConnection, id = 
     v: 1,
     transport: input.transport,
     enabled: true,
-    exposeToAgents: input.exposeToAgents ?? true,
+    exposeToAgents: input.exposeToAgents === true,
     ...(input.transport === "http" ? { url: input.url!.trim() } : { command: input.command!.trim(), args: input.args ?? [] }),
     ...(input.catalogID ? { catalogID: input.catalogID } : {}),
     ...(input.withSecret ? { secretRef: secretRefFor(id) } : {}),
