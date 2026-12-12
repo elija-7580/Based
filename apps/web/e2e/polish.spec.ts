@@ -1111,3 +1111,17 @@ test("Agents in 900 × 600: der Name des Agenten bleibt lesbar", async ({ page }
   await expect(name).toHaveText("Main agent");
   expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
+
+test("Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<unknown> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Reading list" }));
+  await page.evaluate(() => { location.hash = "#library"; });
+  const list = page.getByRole("list", { name: "Library items" });
+  await expect(list.getByText("Reading list", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Type: Pages and databases/ })).toBeVisible();
+  await expect(list.getByText("Row", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Type:/ }).click();
+  await page.getByRole("menuitem", { name: "All types" }).click();
+  await expect(list.getByText("Row", { exact: true })).toHaveCount(3);
+});
