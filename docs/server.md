@@ -246,6 +246,14 @@ nicht (die CLI meldet nur Tokens), Budgets in € greifen dort also nicht.
 Zustand für die Oberfläche: `GET /agents/v1/providers` (Owner) → `{ executes, providers: [{ id, name, kind: "plan" |
 "key", ready, summary, fix, isDefault }] }`; nennt nie einen Schlüssel.
 
+Abo-Verbrauch (12.12.2026, Vorbild Orca): `GET /agents/v1/usage` (Owner) → `{ usage: [{ id: "claude" | "chatgpt",
+name, state: "ok" | "signedOut" | "expired" | "error", plan?, note?, windows: [{ label, usedPercent, resetsAt? }] }] }`.
+Der Server liest die Anmeldung der CLIs (`~/.claude/.credentials.json`, `$CODEX_HOME/auth.json` bzw. `~/.codex`) und
+fragt `api.anthropic.com/api/oauth/usage` bzw. `chatgpt.com/backend-api/wham/usage`; Ergebnis 2 Minuten gehalten.
+Abgelaufene Tokens erneuert er nicht (das macht die CLI beim nächsten Lauf); nach außen gehen nur Prozente und Zeiten.
+Die App warnt in Agents ab 80 % und zeigt die Balken unter Agents → Runtimes (`apps/server/src/plan-usage.ts`,
+`apps/web/src/team/planUsage.ts`).
+
 Aufbau nach Orca (stablyai/orca, MIT): Agenten sind die CLIs der Anbieter mit der Anmeldung ihres Besitzers. Grenzen
 der Anbieter (Stand 11.12.2026): Das Abo ist für die eigene Nutzung einer Person gedacht. Anthropic erlaubt Claude Code
 und `claude -p` mit dem eigenen Abo, verbietet aber Diensten, Anfragen über Verbraucher-Abos zu leiten oder selbst

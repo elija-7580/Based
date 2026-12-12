@@ -25,6 +25,7 @@ import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
 import { RunsBoard } from "./RunsBoard.js";
 import { TeamSidebar } from "./TeamSidebar.js";
+import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
 import { TAB_KEYS, TABS, type Tab } from "./tabs.js";
 import { NewPlanDialog } from "./PlanDialogs.js";
 import type { RoutinePreset } from "./routines.js";
@@ -79,6 +80,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
   const [period, setPeriod] = useState("14");
   const [metric, setMetric] = useState<Metric>("runs");
   const stats = useMemo(() => (snap ? analytics(snap, now, PERIODS.find((p) => p.id === period)?.days) : undefined), [snap, now, period]);
+  const usage = usePlanUsage();
+  const usageWarn = usageWarnings(usage);
   const runtimes = useMemo(() => (tab === "runtimes" ? runtimeRows(aiConfig().models(), snap, now) : []), [tab, snap, now]);
   const heat = useMemo(() => (snap && tab === "analytics" ? heatmap(snap, now) : undefined), [snap, now, tab]);
   // Analytics per Tastatur: T wechselt den Zeitraum, M die Größe (Runs, Cost, Tokens, Run time)
@@ -116,6 +119,13 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
             <BasedButton label="Set up a model" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
           </p>
         ) : null}
+        {usageWarn.length ? (
+          <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
+            <span className="dot error-dot" aria-hidden="true" />
+            <span>{usageWarn.map((w) => warningText(w, now)).join(" · ")}</span>
+            {tab === "runtimes" ? null : <BasedButton label="See usage" variant="ghost" onClick={() => setTab("runtimes")} />}
+          </p>
+        ) : null}
 
         {tab === "agents" ? (
           <ul className="group" aria-label="Agents" data-testid="team-agents">
@@ -139,7 +149,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         ) : tab === "routines" ? (
           <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
-          <RuntimesView rows={runtimes} now={now} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
+          <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
           <RunsBoard client={client} snap={snap} now={now} onNavigate={onNavigate} onAssign={() => setEditing({ kind: "assign", to: { agentID: MAIN_AGENT_ID }, name: "Main agent" })} tabKeys={TAB_KEYS} />
         ) : tab === "plans" ? (

@@ -4,6 +4,7 @@
 // Konfiguration auch über BASED_TOKEN, BASED_DB, BASED_PORT, BASED_HOST, BASED_NODE, BASED_PUBLIC_URL,
 // BASED_LOG_LEVEL, BASED_CODING_ROOTS (Ordner mit „:“ getrennt), BASED_CODING_ENV, BASED_CHANNEL (beta: Discovery-Datei
 // der Based Beta, BSD-455). Ohne Token startet der HTTP-Server nicht (Exit-Code 2).
+import { planUsage } from "./plan-usage.js";
 import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
 import { CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type AgentDefinition, type ToolHost } from "@based/brain";
@@ -330,6 +331,8 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
     ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined }) => serverAgents(store, ctx.mail, ctx.calendar).engine() } : {}),
     agentProviders: (store: WorkspaceStore) => { const a = serverAgents(store); return () => a.status(); },
+    // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token
+    planUsage: planUsage({ home: process.env.HOME ?? homedir(), codexHome: process.env.CODEX_HOME }),
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),
     brain: { modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db), ...(process.env.BASED_EMBED_THREADS ? { threads: Number(process.env.BASED_EMBED_THREADS) || 1 } : {}) },
     ...(opts.assetsDir ? { assetsDir: opts.assetsDir } : {}),

@@ -202,3 +202,12 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .runs-col-new { color: var(--ink); }
 /* Mehrfachauswahl (Vorbild Orca): gewählte Karten `selected`, die Leiste darunter wirkt auf alle. */
 .runs-card[data-picked] { background: var(--selected); box-shadow: none; }
+
+/* Abo-Verbrauch (12.12.2026, Vorbild Orca): Balken je Fenster in Agents → Runtimes, ab 80 % in danger; Hinweis oben im Bereich */
+.team-usage { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); max-width: 28rem; }
+.team-usage-row { display: grid; grid-template-columns: 6.5rem minmax(4rem, 1fr) auto; align-items: center; gap: var(--space-2); }
+.team-usage-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.team-usage-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.team-usage-row[data-warn] .team-rank-bar { background: var(--danger); }
+.team-usage-row[data-warn] .team-usage-value { color: var(--danger); }
+.team-usage-warning { color: var(--ink); }
