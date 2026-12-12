@@ -1202,3 +1202,16 @@ test("900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die v
   await page.goto("/#drive");
   await expect(page.getByTestId("drive-nav-google")).toHaveText("Google Drive");
 });
+
+// Mac-Test 12.12.2026: In der Mac-App mit nur der Icon-Leiste lag die Ampel (Schließen, Ausblenden, Vergrößern) über
+// der linken oberen Ecke der Seite. Wie bei ausgeblendeter Leiste steht die Seite jetzt unter einer eigenen Zeile.
+test("Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.evaluate(() => { document.documentElement.dataset.shell = "desktop"; });
+  await page.keyboard.press("Control+Backslash");
+  await expect(page.locator("html")).toHaveAttribute("data-sidebar", "rail");
+  const top = (await page.locator(".panel").first().boundingBox())!.y;
+  // Ampel in tauri.conf.json: y 26 (Mitte), Knöpfe 12 px hoch → bis etwa 32 px
+  expect(top).toBeGreaterThanOrEqual(36);
+});
