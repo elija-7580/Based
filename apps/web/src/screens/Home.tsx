@@ -152,8 +152,13 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
     return true;
   };
 
+  const isRequest = (id?: string) => snap?.runs.some(r => r.id === id && r.data.kind === "request");
   const approve = (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") =>
     act(async () => {
+      if (isRequest(n.runID)) {
+        onNavigate({ name: "notifications", request: n.runID });
+        return;
+      }
       if (how === "always" && snap) {
         const rules = snap.main.permissions.rules.trim();
         await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${n.tool}` } });
@@ -211,7 +216,8 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const closeToast = useCallback(() => setToast(undefined), []);
 
   const open = (it: HomeItem) => {
-    if (it.pageID) onOpenPage(it.pageID);
+    if (it.kind === "approval" && isRequest(it.runID)) onNavigate({ name: "notifications", request: it.runID });
+    else if (it.pageID) onOpenPage(it.pageID);
     else if (it.runID) onNavigate({ name: "agent", id: it.runID });
   };
 
@@ -339,7 +345,7 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
       <aside className="home-side" aria-label={selected ? "Preview" : "Ask Based"}>
         {selected ? (
-          <HomePreview item={selected} client={client} onClose={() => setSelectedKey(undefined)} onOpen={open} onDone={done} onApprove={approve}
+          <HomePreview reviewInInbox={isRequest(selected.runID)} item={selected} client={client} onClose={() => setSelectedKey(undefined)} onOpen={open} onDone={done} onApprove={approve}
             onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
         ) : (
           <>

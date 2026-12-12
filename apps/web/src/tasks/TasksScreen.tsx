@@ -31,7 +31,7 @@ const TAB_KEY = "based.tasks.tab";
 const VIEW_ICON: Record<string, IconName> = { table: "database", board: "board", calendar: "calendar", timeline: "width" };
 const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
 
-export function TasksScreen({ client, state }: { client: StoreClient; state: ShellState }) {
+export function TasksScreen({ client, state, onReview }: { onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   const [tab, setTab] = useState<Tab>(savedTab);
   const [count, setCount] = useState<string>();
   const [nav, setNav] = useState<TrackerNav>();
@@ -99,7 +99,7 @@ export function TasksScreen({ client, state }: { client: StoreClient; state: She
           </header>
           {tab === "tasks"
             ? <TaskTracker client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
-            : <div className="tasks-requests"><Requests client={client} state={state} /></div>}
+            : <div className="tasks-requests"><Requests client={client} state={state} onReview={onReview} /></div>}
         </div>
       </article>
       {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
@@ -118,7 +118,7 @@ const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutr
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
 
-function Requests({ client, state }: { client: StoreClient; state: ShellState }) {
+function Requests({ client, state, onReview }: { onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const [text, setText] = useState("");
@@ -184,8 +184,10 @@ function Requests({ client, state }: { client: StoreClient; state: ShellState })
                 <Card key={a.runID + a.callID} data-testid="run-approval">
                   <VStack gap={2}>
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
-                    <BasedApproval always={false} text={`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} wants to use ${a.name.replace(/_/g, " ")}.`}
-                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />
+                    {snap?.runs.find(r => r.id === a.runID)?.data.kind === "request"
+                      ? <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} />
+                      : <BasedApproval always={false} text={`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} wants to use ${a.name.replace(/_/g, " ")}.`}
+                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />}
                   </VStack>
                 </Card>
               ))}

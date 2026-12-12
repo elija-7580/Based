@@ -360,6 +360,8 @@ test("Elija 17.11.: Einstellungen – Modell wählen, laden mit Fortschritt, ber
   await page.getByLabel("Server URL").fill("http://127.0.0.1:58231/");
   await page.getByLabel("Token").fill("secret");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
+  // The URL is disabled while IndexedDB is still saving. Wait for the committed state.
+  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeEnabled();
   await expect(page.getByLabel("Server URL")).toBeDisabled();
   await page.goto("/#prefs-meetings");
   const section = page.getByTestId("settings-section-meetings");

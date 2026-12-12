@@ -245,3 +245,26 @@ test("Notifications: ⌥↩ öffnet daneben, g-Tasten gehen auch aus der Liste",
   await page.keyboard.press("l");
   await expect(page).toHaveURL(/#library$/);
 });
+
+test("Inbox reviews MCP details before a one-time decision, even after clearing alerts", async ({ page }) => {
+  await open(page, "notifications", "light");
+  await page.evaluate(async () => {
+    type Client = { agents: (a: unknown) => Promise<unknown> };
+    const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
+    await c.agents({ op: "createRun", data: {
+      kind: "request", status: "needsYou", title: "Send test", agentID: "test",
+      approval: { name: "mail_send", callID: "request", arguments: { to: "sample@example.invalid" } },
+    } });
+    await c.agents({ op: "inboxSync" });
+    await c.agents({ op: "inboxClear", scope: {} });
+  });
+  await page.getByRole("button", { name: "AI requests" }).click();
+  const dialog = page.getByTestId("inbox-requests");
+  await dialog.getByRole("button", { name: "Review: Send test" }).click();
+  await expect(dialog).toContainText("sample@example.invalid");
+  await expect(dialog.getByRole("button", { name: "Allow once" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Always allow" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Decline" }).click();
+  await expect(dialog).toContainText("Request declined.");
+  await expect(dialog).toContainText("No pending requests.");
+});

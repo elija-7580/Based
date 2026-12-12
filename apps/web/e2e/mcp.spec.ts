@@ -68,7 +68,7 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   await dialog.getByLabel("Token").fill("good");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(row.getByTestId("connection-state")).toHaveText("Connected");
-  await expect(row.getByTestId("connection-detail")).toHaveText("mcp.test · 2 tools");
+  await expect(row.getByTestId("connection-detail")).toHaveText("mcp.test · 2 tools · chat only");
 
   // Chat: das Skript ruft das schreibende Werkzeug; „Ask before edits“ fragt.
   await page.waitForFunction(() => "__basedChat" in globalThis);

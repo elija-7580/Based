@@ -36,6 +36,9 @@ it("exchanges a ticket for a device token without putting secrets in the URL", a
 it("avoids a first-run merge when local files remain or storage cannot be checked", async () => {
   const directory = (...names: string[]) => async () => ({ async *keys() { yield* names; } });
   await expect(assertEmptyDevice(directory())).resolves.toBeUndefined();
+  await expect(assertEmptyDevice(directory("based-diagnostics"))).resolves.toBeUndefined();
+  await expect(assertEmptyDevice(directory("based-diagnostics", "pool"))).rejects.toThrow("local data");
+  await expect(assertEmptyDevice(directory("based-diagnostics-old"))).rejects.toThrow("local data");
   await expect(assertEmptyDevice(directory("pool"))).rejects.toThrow("local data");
   await expect(assertEmptyDevice(async () => { throw new Error("blocked"); })).rejects.toThrow("local data");
 });

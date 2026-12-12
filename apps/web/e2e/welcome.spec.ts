@@ -10,12 +10,12 @@ import { join } from "node:path";
 
 const SHOTS = "../../docs/design/screens/";
 
-async function fresh(playwright: Record<"chromium" | "webkit" | "firefox", BrowserType>, browserName: "chromium" | "webkit" | "firefox", baseURL: string, force = true) {
+async function fresh(playwright: Record<"chromium" | "webkit" | "firefox", BrowserType>, browserName: "chromium" | "webkit" | "firefox", baseURL: string, force = true, autoLocal = true) {
   const dir = mkdtempSync(join(tmpdir(), "based-welcome-"));
   const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { baseURL, viewport: { width: 1280, height: 820 } });
   if (force) await ctx.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
-  await page.addLocatorHandler(page.getByTestId("workspace-start"), async () => {
+  if (autoLocal) await page.addLocatorHandler(page.getByTestId("workspace-start"), async () => {
     await page.getByRole("button", { name: "Start on this device" }).click();
   });
   return { page, close: async () => { await ctx.close(); rmSync(dir, { recursive: true, force: true }); } };
@@ -35,7 +35,7 @@ async function toStart(page: Page) {
   await expect(step(page)).toHaveAttribute("data-step", "start");
 }
 
-test("Frischer Speicher → Einstieg in Schritten → Turn on agents → Start empty → Anleitungsseiten, danach Home", { tag: "@smoke" }, async ({ playwright, browserName, baseURL }) => {
+test("Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home", { tag: "@smoke" }, async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await page.goto("/");
@@ -74,10 +74,15 @@ test("Frischer Speicher → Einstieg in Schritten → Turn on agents → Start e
     await ready(page);
     await expect(welcome(page)).toBeVisible();
 
-    // AI erst auf Wunsch: führt zu Einstellungen → Agents, Willkommen bleibt offen
-    await welcome(page).getByRole("button", { name: "Turn on agents" }).click();
-    await expect(page).toHaveURL(/#prefs-agents$/);
-    await page.getByRole("button", { name: "Home" }).click();
+    // Optional setup reuses the connection forms and returns to the pending welcome choice.
+    await welcome(page).getByRole("button", { name: "Set up connections" }).click();
+    const setup = page.getByTestId("connections-setup");
+    await expect(setup).toContainText("Mail · 1 of 3");
+    await setup.getByRole("button", { name: /^(Skip|Next)$/ }).click();
+    await expect(setup).toContainText("Calendar · 2 of 3");
+    await setup.getByRole("button", { name: /^(Skip|Next)$/ }).click();
+    await expect(setup).toContainText("AI models · 3 of 3");
+    await setup.getByRole("button", { name: "Finish" }).click();
     await expect(welcome(page)).toBeVisible();
 
     await welcome(page).getByRole("button", { name: /Start empty/ }).click();
@@ -135,7 +140,7 @@ test("Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs)
   }
 });
 
-test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Turn on agents“ ohne Scrollen sichtbar, nichts gekürzt", async ({ playwright, browserName, baseURL }) => {
+test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt", async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await page.setViewportSize({ width: 900, height: 600 });
@@ -153,7 +158,7 @@ test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Turn
     }
     await expect(step(page)).toHaveAttribute("data-step", "start");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    for (const name of [/Import from Notion/, /Start empty/, /^Tasks$/, /^Notes$/, /^Journal$/, /^Wiki$/, /Turn on agents/]) await expect(welcome(page).getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    for (const name of [/Import from Notion/, /Start empty/, /^Tasks$/, /^Notes$/, /^Journal$/, /^Wiki$/, /Set up connections/]) await expect(welcome(page).getByRole("button", { name })).toBeInViewport({ ratio: 1 });
     // Beschriftungen der Wege laufen nicht heraus
     const clipped = await welcome(page).locator(".welcome-choice strong, .welcome-ai strong").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length);
     expect(clipped).toBe(0);
@@ -533,18 +538,29 @@ test("Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon", async 
   }
 });
 
-test("choosing an existing workspace starts no worker before credentials are checked", async ({ page }) => {
-  await page.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
-  await page.route("https://sync.example/**", (r) => r.fulfill({ status: 401, headers: { "Access-Control-Allow-Origin": "*" } }));
-  await page.goto("/");
-  await page.getByRole("button", { name: "Open an existing workspace" }).click();
-  await page.getByLabel("Server address or pairing link").fill("https://sync.example");
-  await page.getByLabel("Device token").fill("bdo_test");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Access denied");
-  expect(await page.evaluate(() => localStorage.getItem("based.device"))).toBeNull();
-  await expect(page.getByTestId("based-root")).toHaveCount(0);
-  await page.getByRole("button", { name: "Back" }).click();
-  await page.getByRole("button", { name: "Start on this device" }).click();
-  await ready(page);
+test("choosing an existing workspace starts no worker before credentials are checked", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!, true, false);
+  try {
+    let checked = false;
+    await page.route("https://sync.example/**", async route => {
+      const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization", "Access-Control-Allow-Methods": "GET, OPTIONS" };
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      checked = route.request().headers().authorization === "Bearer bdo_test";
+      return route.fulfill({ status: 401, headers });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open an existing workspace" }).click();
+    await page.getByLabel("Server address or pairing link").fill("https://sync.example");
+    await page.getByLabel("Device token").fill("bdo_test");
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Access denied");
+    expect(checked).toBe(true);
+    expect(await page.evaluate(() => localStorage.getItem("based.device"))).toBeNull();
+    await expect(page.getByTestId("based-root")).toHaveCount(0);
+    await page.getByRole("button", { name: "Back" }).click();
+    await page.getByRole("button", { name: "Start on this device" }).click();
+    await ready(page);
+  } finally {
+    await close();
+  }
 });

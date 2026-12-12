@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { DIAGNOSTICS_DIR } from "./hangMarkers.js";
 import { validateSyncForm } from "./settings.js";
 import type { SyncConfig } from "../worker/protocol.js";
 
@@ -62,7 +63,10 @@ export async function assertEmptyDevice(
     await navigator.storage.getDirectory() as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> },
 ): Promise<void> {
   const empty = async () => {
-    for await (const _name of (await open()).keys()) return false;
+    // The hang monitor starts before the workspace picker and creates its own directory.
+    for await (const name of (await open()).keys()) {
+      if (name !== DIAGNOSTICS_DIR) return false;
+    }
     return true;
   };
   if (!await empty().catch(() => false)) {
