@@ -170,7 +170,10 @@ build_and_start() {
     tail -n 20 "$blog" >&2
     rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
     docker tag "$repo:prev" "$repo:latest"
-    die "Build fehlgeschlagen – der alte Server läuft unverändert weiter"
+    # Ein abgebrochener Build lässt Cache und halbe Schichten liegen; bei voller Platte leiden sonst andere Dienste.
+    docker builder prune -af >/dev/null 2>&1 || true
+    docker image prune -f >/dev/null 2>&1 || true
+    die "Build fehlgeschlagen ($(free_gb) GB frei) – der alte Server läuft unverändert weiter"
   fi
   dc up -d based backup
   if ! verify_running; then
@@ -206,14 +209,14 @@ cmd_update() {
   build_and_start "$repo" "$old"
 
   install_web
-  # Aufräumen: ältere Quellen, fehlgeschlagene Stände, das vorletzte Image und den Build-Cache.
+  # Aufräumen: ältere Quellen, fehlgeschlagene Stände, das vorletzte Image und bei Platzmangel den Build-Cache.
   find "$DIR" -maxdepth 1 -name 'src.old-*' ! -name "src.old-$old" -exec rm -rf {} +
   rm -rf "$DIR/src.failed"
   if [ -n "$prev_id" ] && [ "$prev_id" != "$(docker image inspect -f '{{.Id}}' "$repo:prev")" ]; then
     docker rmi "$prev_id" >/dev/null 2>&1 || true
   fi
-  # Der Build-Cache belegt nach jedem Build einige GB; die Platte ist knapp, also immer leeren.
-  docker builder prune -af >/dev/null && log "Build-Cache geleert"
+  # Der Build-Cache macht das nächste Update schnell (die Agenten-CLIs bleiben gebaut); nur bei Platzmangel leeren.
+  if [ "$(free_gb)" -lt "$MIN_FREE_GB" ]; then docker builder prune -af >/dev/null && log "Build-Cache geleert"; fi
   write_state "$old"
   log "fertig: $COMMIT läuft ($(free_gb) GB frei)"
 }
