@@ -52,6 +52,8 @@ test("BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, In
   await page.getByLabel("Server URL").fill(`${SERVER}/`);
   await page.getByLabel("Token").fill("secret");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
+  // The URL is disabled while IndexedDB is still saving. Wait for the committed state.
+  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeEnabled();
   await expect(page.getByLabel("Server URL")).toBeDisabled();
   await page.goto("/#prefs-ai-apps");
   await expect(row).toContainText("Off. Connected apps find pages by shared words.");
