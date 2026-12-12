@@ -26,6 +26,11 @@
 .chat-body { flex: 1; min-height: 0; display: flex; }
 .chat-side { width: calc(var(--sidebar-width) + var(--space-5)); flex: none; overflow: auto; padding: 0 var(--space-3) var(--space-4); border-right: 1px solid var(--line); }
 .chat-history-empty { padding: var(--space-3); }
+/* 12. 12.: Im schmalen Fenster (900 px mit Seitenleiste) wird die Chat-Liste schmaler, damit die Eingabe Platz behält. */
+.chat-body { container: chat-body / inline-size; }
+@container chat-body (max-width: 44rem) {
+  .chat-side { width: calc(var(--space-8) * 3); padding-inline: var(--space-2); }
+}
 .chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .chat-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--space-2) var(--space-5) var(--space-4); }
 .chat-page .chat-scroll, .chat-page .chat-composer, .chat-page .chat-queue { width: 100%; max-width: calc(var(--page-measure) + var(--space-7) * 2); margin-inline: auto; }

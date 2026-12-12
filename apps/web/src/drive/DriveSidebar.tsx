@@ -42,8 +42,8 @@ export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google 
         {data && data.folders.length === 0 ? <p className="t-desc area-section-note">No folders yet</p> : null}
       </AreaSection>
       {google ? (
-        <AreaSection label="Connected">
-          <BasedNavRow label={google.connected ? "Google Drive" : "Connect Google Drive"} icon={<Icon name="driveLight" size={16} />} onClick={google.onOpen} testID="drive-nav-google" />
+        <AreaSection label={google.connected ? "Connected" : "Connect"}>
+          <BasedNavRow label="Google Drive" icon={<Icon name={google.connected ? "drive" : "plus"} size={16} />} onClick={google.onOpen} testID="drive-nav-google" />
         </AreaSection>
       ) : null}
     </AreaSidebar>

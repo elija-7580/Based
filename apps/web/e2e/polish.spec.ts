@@ -1177,3 +1177,23 @@ test("Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tipp
   await expect(title).toHaveValue("Shape Up");
   await expect(page.getByRole("dialog", { name: /create|new/i })).toHaveCount(0);
 });
+
+test("900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto("/#chat");
+  const send = page.getByRole("button", { name: /send/i }).last();
+  const model = page.getByRole("button", { name: /No model/ }).last();
+  await expect(model).toBeVisible();
+  const [s, m] = [(await send.boundingBox())!, (await model.boundingBox())!];
+  expect(Math.abs((s.y + s.height / 2) - (m.y + m.height / 2))).toBeLessThan(6);
+  await expect(page.getByText("no model set up", { exact: true })).toHaveCount(0);
+
+  await page.goto("/#customers");
+  await expect(page.getByRole("searchbox", { name: "Search companies" })).toBeVisible();
+  const [q, l] = [(await page.locator(".cust-search").boundingBox())!, (await page.locator(".cust-bar").boundingBox())!];
+  expect(Math.abs(q.x - l.x)).toBeLessThan(2);
+  expect(Math.abs(q.width - l.width)).toBeLessThan(2);
+
+  await page.goto("/#drive");
+  await expect(page.getByTestId("drive-nav-google")).toHaveText("Google Drive");
+});
