@@ -32,6 +32,8 @@ const TYPE_FILTERS: { id: string; label: string; kinds: LibraryKind[] }[] = [
   { id: "rows", label: "Rows", kinds: ["row"] },
   { id: "containers", label: "Pages and databases", kinds: ["page", "database"] },
 ];
+/** Polish 12.12.2026: ohne Filter ruhig – Datenbankzeilen („Untitled · Row“) fluteten die Liste. Zeilen über „Rows“/„All types“. */
+const DEFAULT_TYPE = "containers";
 const SORTS: { id: LibrarySort; label: string }[] = [
   { id: "edited", label: "Last edited" },
   { id: "created", label: "Created" },
@@ -61,7 +63,7 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
   const [items, setItems] = useState<LibraryItem[] | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [text, setText] = useState("");
-  const [type, setType] = useState("all");
+  const [type, setType] = useState(DEFAULT_TYPE);
   const [section, setSection] = useState<string | undefined>();
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [sameTitle, setSameTitle] = useState(false);
@@ -106,7 +108,7 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
   const selectedRows = useMemo(() => rows.filter((r) => selected.has(r.id)), [rows, selected]);
   const ids = useMemo(() => [...selected], [selected]);
   const allVisible = rows.length > 0 && selectedRows.length === rows.length;
-  const filtered = text.trim() !== "" || type !== "all" || activeSection !== undefined || favoritesOnly || sameTitle;
+  const filtered = text.trim() !== "" || type !== DEFAULT_TYPE || activeSection !== undefined || favoritesOnly || sameTitle;
 
   const toggle = useCallback((id: string, range: boolean) => {
     setSelected((prev) => {
@@ -127,7 +129,7 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
   }, [rows]);
 
   const clearFilters = () => {
-    setType("all");
+    setType(DEFAULT_TYPE);
     setSection(undefined);
     setFavoritesOnly(false);
     setSameTitle(false);
