@@ -172,7 +172,7 @@ build_and_start() {
     docker tag "$repo:prev" "$repo:latest"
     # Ein abgebrochener Build lässt Cache und halbe Schichten liegen; bei voller Platte leiden sonst andere Dienste.
     docker builder prune -af >/dev/null 2>&1 || true
-    docker image prune -f >/dev/null 2>&1 || true
+    docker image prune -f --filter label=com.docker.compose.project="$(basename "$repo" -based)" >/dev/null 2>&1 || true
     die "Build fehlgeschlagen ($(free_gb) GB frei) – der alte Server läuft unverändert weiter"
   fi
   dc up -d based backup
