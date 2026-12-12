@@ -14,6 +14,9 @@ function outline() {
   return { o: buildOutline(s), a, b, c, d, t };
 }
 
+// Passing undefined selects browserTabsStorage(), shared across tests on Node with Web Storage.
+const isolatedTabs: TabsStorage = { load: () => undefined, save: () => undefined };
+
 describe("Seitenleisten-Zeilen", () => {
   it("zugeklappt: Abschnitte und oberste Seiten", () => {
     const { o, a, b, d } = outline();
@@ -95,7 +98,7 @@ describe("Routen und Verlauf", () => {
       },
       addEventListener: (_: string, f: () => void) => listeners.push(f),
     } as unknown as Window;
-    const h = new History(win);
+    const h = new History(win, isolatedTabs);
     expect(h.canBack).toBe(false);
     h.navigate({ name: "page", id: "x" });
     h.navigate({ name: "trash" });
@@ -112,7 +115,7 @@ describe("Routen und Verlauf", () => {
 
   it("Reiter im Bereich Agents sind ein Halt: Zurück aus einem Lauf führt auf den Reiter, von dem er kam", () => {
     const { win } = fakeWindow();
-    const h = new History(win, undefined);
+    const h = new History(win, isolatedTabs);
     h.navigate({ name: "home" });
     h.navigate({ name: "team" });
     h.navigate({ name: "team", tab: "plans" });
@@ -126,7 +129,7 @@ describe("Routen und Verlauf", () => {
 
   it("Einstellungen sind ein Halt im Verlauf: Zurück führt zur Seite davor, nicht durch die Einstellungs-Seiten", () => {
     const { win, entries } = fakeWindow();
-    const h = new History(win, undefined);
+    const h = new History(win, isolatedTabs);
     const page: Route = { name: "page", id: "x" };
     h.navigate(page);
     h.navigate({ name: "settings" });
@@ -147,7 +150,7 @@ describe("Routen und Verlauf", () => {
   });
 
   it("Einstellungen verlassen ohne Seite davor: Startseite; alte gespeicherte Verläufe werden zusammengezogen", () => {
-    const direct = new History(fakeWindow("#prefs-sync").win, undefined);
+    const direct = new History(fakeWindow("#prefs-sync").win, isolatedTabs);
     direct.leaveSettings();
     expect(direct.route).toEqual({ name: "home" });
 
@@ -228,7 +231,7 @@ describe("Routen und Verlauf", () => {
 
   it("Browser-Zurück geht im aktiven Tab zurück", () => {
     const { win, popTo } = fakeWindow();
-    const h = new History(win, undefined);
+    const h = new History(win, isolatedTabs);
     h.navigate({ name: "page", id: "a" });
     h.navigate({ name: "page", id: "b" });
     popTo(1);
@@ -241,7 +244,7 @@ describe("Routen und Verlauf", () => {
 describe("Startseite", () => {
   it("neuer Tab, App-Start und Schließen des letzten Tabs führen zur gewählten Startseite", () => {
     const start: Route = { name: "page", id: "start" };
-    const h = new History(fakeWindow().win, undefined, () => start);
+    const h = new History(fakeWindow().win, isolatedTabs, () => start);
     expect(h.route).toEqual(start);
     h.navigate({ name: "graph" });
     h.openTab();
@@ -253,7 +256,7 @@ describe("Startseite", () => {
   });
 
   it("ein Link (Hash) beim Start gewinnt über die Startseite", () => {
-    const h = new History(fakeWindow("#graph").win, undefined, () => ({ name: "page", id: "start" }));
+    const h = new History(fakeWindow("#graph").win, isolatedTabs, () => ({ name: "page", id: "start" }));
     expect(h.route).toEqual({ name: "graph" });
   });
 });
