@@ -97,7 +97,9 @@ build_mac() {
   say "baue $APP_NAME $v (${commit:0:8}) – dauert einige Minuten, Protokoll: $CACHE/build-mac.log"
   conf="$CACHE/tauri.local.json"
   printf '{"version":"%s","bundle":{"createUpdaterArtifacts":false}}\n' "$v" > "$conf"
-  (cd "$SRC/apps/desktop" && pnpm exec tauri build --bundles app --config "$conf") > "$CACHE/build-mac.log" 2>&1 \
+  # Gestrippte Proc-Macro-Bibliotheken lädt dyld auf neuem macOS nicht („mis-aligned LINKEDIT string pool“).
+  (cd "$SRC/apps/desktop" && CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false \
+    pnpm exec tauri build --bundles app --config "$conf") > "$CACHE/build-mac.log" 2>&1 \
     || { tail -n 30 "$CACHE/build-mac.log" >&2; die "Build der Mac-App fehlgeschlagen"; }
 }
 
