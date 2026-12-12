@@ -24,6 +24,11 @@ interface Props extends PeekRenderProps {
   onOpenPage: (id: string) => void;
 }
 
+/** 12. 12.: Zeile ohne Titel – beim Öffnen gehört der Fokus dem Titel (die Hülle des Peeks fokussiert `[data-autofocus]`). */
+function titleFirst(p: Props): boolean {
+  return !p.readOnly && !p.locked && !!p.row && !plainText(p.row.text);
+}
+
 function Title({ p }: { p: Props }) {
   const stored = p.row ? plainText(p.row.text) : "";
   const [value, setValue] = useState(stored);
@@ -32,6 +37,7 @@ function Title({ p }: { p: Props }) {
   return (
     <h1 className="t-title row-peek-title">
       <input className="title-input" aria-label="Row title" placeholder="Untitled" value={value} readOnly={p.readOnly || p.locked}
+        data-autofocus={titleFirst(p) ? "" : undefined}
         onFocus={() => (focused.current = true)} onBlur={() => (focused.current = false)}
         onChange={(e) => { setValue(e.target.value); p.store.setText(p.rowID, e.target.value); }}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
@@ -59,7 +65,10 @@ function Body({ p }: { p: Props }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const a = document.activeElement;
-    if (!a || a === document.body || a.getAttribute("role") === "grid") bodyRef.current?.focus({ preventScroll: true });
+    if (a && a !== document.body && a.getAttribute("role") !== "grid") return;
+    // Ohne Titel der Titel (`data-autofocus` dort), sonst der Peek selbst.
+    const el = bodyRef.current;
+    (el?.hasAttribute("data-autofocus") ? el : el?.querySelector<HTMLElement>("[data-autofocus]"))?.focus({ preventScroll: true });
   }, []);
   if (!p.row || p.row.trashedAt !== undefined) return <p className="t-desc row-peek-gone" role="status">This page was deleted.</p>;
   const Editor = slots.PageEditor;
@@ -67,7 +76,7 @@ function Body({ p }: { p: Props }) {
   const readOnly = p.readOnly || p.locked;
   return (
     <InPeek.Provider value={true}>
-      <div ref={bodyRef} className="row-peek-body" data-testid="row-peek" data-row-id={p.rowID} data-mode={p.mode} tabIndex={-1} data-autofocus="">
+      <div ref={bodyRef} className="row-peek-body" data-testid="row-peek" data-row-id={p.rowID} data-mode={p.mode} tabIndex={-1} data-autofocus={titleFirst(p) ? undefined : ""}>
         <Title p={p} />
         <RowProperties rowID={p.rowID} />
         <div className="row-peek-content" data-testid="row-peek-content">
