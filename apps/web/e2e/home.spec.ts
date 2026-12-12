@@ -142,7 +142,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
 
   // Allow in der Vorschau → Lauf endet, der Eintrag wandert nach „Finished“, der Composer ist zurück
   await asking.click();
-  await page.getByTestId("home-approval").getByRole("button", { name: "Allow", exact: true }).click();
+  await page.getByTestId("home-approval").getByRole("button", { name: /^Allow( A)?$/ }).click();
   await expect(group(page, "needs")).toHaveCount(0);
   const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
   await expect(finished).toBeVisible({ timeout: 10_000 });

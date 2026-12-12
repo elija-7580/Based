@@ -478,11 +478,12 @@ button.row:hover, a.row:hover { background: var(--bg); }
 
 /* Seite */
 /* BSD-345: Kopfzeile bleibt einzeilig, auch in 900 × 600 und auf tiefen Seiten. Platz gibt zuerst „Edited …“ ab
-   (kürzt mit „…“), dann der Breadcrumb (kürzt pro Teil); Knöpfe behalten ihre Größe. */
+   (kürzt mit „…“, behält aber etwas Breite: WebKit gab bei langem Titel sonst alles dem Breadcrumb), dann der
+   Breadcrumb (kürzt pro Teil); Knöpfe behalten ihre Größe. */
 .topbar { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-8); padding: 0 var(--space-5); flex-wrap: nowrap; position: sticky; top: 0; z-index: 5; background: var(--bg); flex: none; }
 .topbar > * { flex: none; }
 .topbar > .breadcrumb { flex: 0 1 auto; }
-.topbar .spacer { flex: 1 1 0; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .spacer { flex: 1 1 0; min-width: min(6rem, 12%); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Schmale Kopfzeile (900 × 600 mit Seitenleiste): Vorfahren nur als Icon (Name im Tooltip), damit die Teile nicht auf
    wenige Pixel schrumpfen; die aktuelle Seite behält ihren Namen. */
 .topbar { container: topbar / inline-size; }
@@ -490,6 +491,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
   .crumb-link > .crumb-label { display: none; }
   .crumb:has(> .crumb-link) { flex: none; }
   .crumb-link { overflow: visible; }
+  .topbar .spacer { min-width: 0; }
 }
 .history-buttons { display: flex; gap: 1px; margin-left: calc(-1 * var(--space-2)); }
 .breadcrumb { display: flex; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; }
