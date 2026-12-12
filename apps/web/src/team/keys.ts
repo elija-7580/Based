@@ -71,10 +71,16 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
         return;
       }
       // Enter auf einem Knopf drückt den Knopf selbst; nur auf der Zeile öffnet es sie
-      if (!row || (e.key === "Enter" && doc.activeElement !== row)) return;
-      const buttons = [...row.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-      const label = rowAction(e.key, buttons.map((b) => b.textContent?.trim() ?? ""));
-      const button = label ? buttons.find((b) => b.textContent?.trim() === label) : undefined;
+      if (e.key === "Enter" && (!row || doc.activeElement !== row)) return;
+      const actionIn = (r: HTMLElement) => {
+        const buttons = [...r.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+        const label = rowAction(e.key, buttons.map((b) => b.textContent?.trim() ?? ""));
+        return label ? buttons.find((b) => b.textContent?.trim() === label) : undefined;
+      };
+      // Ohne Auswahl gilt die Taste der ersten Zeile, die sie kennt (Polish 12.12.: „A assign task“ in der Tastenleiste
+      // tat sonst nichts, bis man mit j eine Zeile gewählt hatte).
+      // Nur Tasten, die etwas öffnen (Dialog, Ansicht) – nie „Run now“ oder „Pause“ an einer Zeile, die man nicht gewählt hat.
+      const button = row ? actionIn(row) : e.key === "a" || e.key === "w" ? rows.map(actionIn).find(Boolean) : undefined;
       if (!button) return;
       e.preventDefault();
       button.click();

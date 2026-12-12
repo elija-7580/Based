@@ -19,6 +19,7 @@ describe("Tasten der Hülle (g, c, /, s)", () => {
   it("c = Create, / = Suche, s s = andere Hälfte, s c = Teilung schließen; sonst nichts", () => {
     expect(goKeyStep({}, "c").action).toEqual({ kind: "create" });
     expect(goKeyStep({}, "/").action).toEqual({ kind: "search" });
+    expect(goKeyStep({}, "?").action).toEqual({ kind: "shortcuts" });
     const s = goKeyStep({}, "s").state;
     expect(goKeyStep(s, "s").action).toEqual({ kind: "otherPane" });
     expect(goKeyStep(s, "c").action).toEqual({ kind: "closeSplit" });

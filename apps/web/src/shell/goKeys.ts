@@ -3,7 +3,7 @@
 //
 // Tastatur ohne Maus (Elija 11.12.2026: „all das soll tastaturbasiert sein“): einfache Tasten für die Hülle, wenn kein
 // Textfeld den Fokus hat. `g` + Buchstabe springt in einen Bereich (Buchstabe = Feld `jump` in NAV, sidebarNav.ts),
-// `c` öffnet Create, `/` die Suche, `s` + Taste steuert die geteilte Ansicht. Diese vier Tasten gehören der Hülle;
+// `c` öffnet Create, `/` die Suche, `?` die Tastenkürzel, `s` + Taste steuert die geteilte Ansicht. Diese vier Tasten gehören der Hülle;
 // Bereiche belegen sie nicht. Listen in den Bereichen nutzen shell/listKeys.ts. Rein bis auf installGoKeys.
 import { NAV, type NavID } from "./sidebarNav.js";
 
@@ -11,6 +11,7 @@ export type GoAction =
   | { kind: "jump"; id: NavID }
   | { kind: "create" }
   | { kind: "search" }
+  | { kind: "shortcuts" }
   | { kind: "otherPane" }
   | { kind: "closeSplit" };
 
@@ -35,6 +36,8 @@ export function goKeyStep(state: GoState, key: string, visible: (id: NavID) => b
   if (key === "g" || key === "s") return { state: { prefix: key }, taken: true };
   if (key === "c") return { state: {}, action: { kind: "create" }, taken: true };
   if (key === "/") return { state: {}, action: { kind: "search" }, taken: true };
+  // „?“ wie in Linear und Gmail: Übersicht der Tastenkürzel (sonst nur ⇧⌘/)
+  if (key === "?") return { state: {}, action: { kind: "shortcuts" }, taken: true };
   return { state: {}, taken: false };
 }
 
