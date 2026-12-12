@@ -14,7 +14,7 @@ export type RouteAccess = "public" | "owner" | "shared";
 
 /** Wer anfragt. `owner` = BASED_TOKEN; sonst ein geteilter Principal (Gerät eines Gasts, Access-Link). */
 /** `device`: Besitzer über ein eigenes Geräte-Token (BSD-315), sonst das Haupt-Token. */
-export type Caller<P> = { kind: "owner"; device?: string } | { kind: "shared"; principal: P };
+export type Caller<P> = { kind: "mcp"; device: string } | { kind: "owner"; device?: string } | { kind: "shared"; principal: P };
 
 export interface RouteContext {
   req: IncomingMessage;
@@ -106,6 +106,7 @@ export interface RouterConfig {
   /** Geteilte Principals aus einem Token (Geräte-Token `bdu_…`, Link-Geheimnis `bdl_…`); ohne: nur der Owner. */
   sharedPrincipal?: ((token: string) => unknown) | undefined;
   /** BSD-315: Geräte-Token des Besitzers (`bdo_…`) → Geräte-ID; gilt wie der Besitzer. */
+  mcpClient?: ((token: string) => string | undefined) | undefined;
   ownerDevice?: ((token: string) => string | undefined) | undefined;
 }
 
@@ -176,7 +177,10 @@ export class Router {
     const token = bearer(req);
     let caller: Caller<unknown> | undefined;
     if (token && tokenEquals(token, this.config.token)) caller = { kind: "owner" };
-    else if (token && route.access !== "public" && token.startsWith("bdo_") && this.config.ownerDevice) {
+    else if (token?.startsWith("bdm_") && route.access !== "public") {
+      const device = this.config.mcpClient?.(token);
+      if (device) caller = { kind: "mcp", device };
+    } else if (token && route.access !== "public" && token.startsWith("bdo_") && this.config.ownerDevice) {
       const device = this.config.ownerDevice(token);
       if (device) caller = { kind: "owner", device };
     } else if (token && route.access !== "public") {
@@ -186,7 +190,9 @@ export class Router {
     if (route.access !== "public") {
       if (!caller) return error("unauthorized", 401);
       // Ein gültiger Gast-Token reicht nicht für Owner-Routen (MCP, Assets-GC, Sandbox …).
-      if (route.access === "owner" && caller.kind !== "owner") return error("forbidden", 403);
+      if (caller.kind === "mcp") {
+        if (route.path !== "/mcp" || method !== "POST") return error("forbidden", 403);
+      } else if (route.access === "owner" && caller.kind !== "owner") return error("forbidden", 403);
     }
     let body: Buffer;
     try {

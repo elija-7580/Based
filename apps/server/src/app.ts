@@ -167,7 +167,7 @@ export function createApp(opts: AppOptions): App {
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
   const devices = new OwnerDevices(db);
   const ownerToken = (t: string) => tokenEquals(t, opts.token) || devices.check(t) !== undefined;
-  const router = new Router({ token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id });
+  const router = new Router({ token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
   const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
@@ -391,6 +391,16 @@ export function createApp(opts: AppOptions): App {
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token, nicht mit einem Geräte-Token.
   const mainOnly = (caller: Caller<unknown> | undefined) => caller?.kind === "owner" && caller.device === undefined;
   router.add("GET", "/devices", ({ caller }) => json({ devices: devices.list(), current: caller?.kind === "owner" ? caller.device : undefined }));
+  // A separate endpoint prevents older servers from silently issuing an owner token.
+  router.add("POST", "/devices/mcp", ({ caller, body }) => {
+    if (!mainOnly(caller)) return error("only the owner can add apps", 403);
+    let name: unknown;
+    try { name = JSON.parse(body.toString("utf8"))?.name; } catch { return error("invalid request", 400); }
+    if (typeof name !== "string" || !name.trim()) return error("app name required", 400);
+    const r = devices.add(name, "mcp");
+    log.info("MCP access granted", { device: r.device.id });
+    return json(r, 201);
+  });
   router.add("POST", "/devices", ({ caller, body }) => {
     if (!mainOnly(caller)) return error("devices can only be added with the main token", 403);
     let name = "";
@@ -401,7 +411,9 @@ export function createApp(opts: AppOptions): App {
   });
   router.add("DELETE", "/devices/:id", ({ caller, params }) => {
     if (!mainOnly(caller)) return error("devices can only be removed with the main token", 403);
-    return devices.remove(params.id!) ? json({ ok: true }) : error("device not found", 404);
+    if (!devices.remove(params.id!)) return error("device not found", 404);
+    log.info("access revoked", { device: params.id });
+    return json({ ok: true });
   });
 
   // MARK: Sync v1 (nur für sehr alte Apps)

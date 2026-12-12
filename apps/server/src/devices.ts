@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { SqlDatabase } from "@based/sync";
 
-export interface OwnerDevice { id: string; name: string; createdAt: number; lastSeenAt: number | undefined }
+export interface OwnerDevice { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt: number | undefined }
 
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -15,16 +15,18 @@ export class OwnerDevices {
   }
 
   /** Neues Gerät; das Token gibt es nur hier, einmal. */
-  add(name: string): { device: OwnerDevice; token: string } {
+  // Separate namespaces keep app tokens unusable even on a downgraded server.
+  add(name: string, scope: "device" | "mcp" = "device"): { device: OwnerDevice; token: string } {
     const clean = name.trim().slice(0, 80) || "Device";
-    const token = "bdo_" + randomBytes(32).toString("base64url");
-    const device: OwnerDevice = { id: randomUUID(), name: clean, createdAt: this.now(), lastSeenAt: undefined };
+    const token = (scope === "mcp" ? "bdm_" : "bdo_") + randomBytes(32).toString("base64url");
+    const device: OwnerDevice = { ...(scope === "mcp" ? { scope, id: "mcp-" + randomUUID() } : { id: randomUUID() }), name: clean, createdAt: this.now(), lastSeenAt: undefined };
     this.db.run("INSERT INTO owner_devices(id, name, hash, created, last_seen) VALUES(?, ?, ?, ?, NULL)", [device.id, clean, hash(token), device.createdAt]);
     return { device, token };
   }
 
   list(): OwnerDevice[] {
     return this.db.all("SELECT id, name, created, last_seen FROM owner_devices ORDER BY created").map((r) => ({
+      ...(String(r.id).startsWith("mcp-") ? { scope: "mcp" as const } : {}),
       id: String(r.id), name: String(r.name), createdAt: Number(r.created), lastSeenAt: this.seen.get(String(r.id)) ?? (r.last_seen == null ? undefined : Number(r.last_seen)),
     }));
   }
@@ -37,14 +39,15 @@ export class OwnerDevices {
   }
 
   /** Gerät zu einem Token (oder `undefined`); merkt sich „zuletzt gesehen“ (höchstens einmal pro Minute auf Platte). */
-  check(token: string): OwnerDevice | undefined {
-    if (!token.startsWith("bdo_")) return undefined;
+  check(token: string, scope: "device" | "mcp" = "device"): OwnerDevice | undefined {
+    if (!token.startsWith(scope === "mcp" ? "bdm_" : "bdo_")) return undefined;
     const r = this.db.all("SELECT id, name, created, last_seen FROM owner_devices WHERE hash = ?", [hash(token)])[0];
     if (!r) return undefined;
     const id = String(r.id), now = this.now();
+    if (id.startsWith("mcp-") !== (scope === "mcp")) return undefined;
     const last = this.seen.get(id) ?? (r.last_seen == null ? 0 : Number(r.last_seen));
     this.seen.set(id, now);
     if (now - last > 60_000) this.db.run("UPDATE owner_devices SET last_seen = ? WHERE id = ?", [now, id]);
-    return { id, name: String(r.name), createdAt: Number(r.created), lastSeenAt: now };
+    return { ...(scope === "mcp" ? { scope } : {}), id, name: String(r.name), createdAt: Number(r.created), lastSeenAt: now };
   }
 }

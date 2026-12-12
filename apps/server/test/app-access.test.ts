@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { EventEmitter } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+import { expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { silentLogger } from "../src/log.js";
+import { TOKEN } from "./helpers.js";
+
+it("isolates app credentials from sync, direct actions and administration without opening a socket", async () => {
+  const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, db: ":memory:" });
+  const call = async (method: string, url: string, token: string, data = "") => {
+    const req = Object.assign(Readable.from([Buffer.from(data)]), { method, url, headers: { authorization: "Bearer " + token } });
+    let status = 0, body = "";
+    const res = Object.assign(new EventEmitter(), {
+      writeHead(code: number) { status = code; },
+      end(value: Buffer) { body = value?.toString() ?? ""; },
+    });
+    await app.router.handle(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+    return { status, body };
+  };
+  try {
+    const issued = await call("POST", "/devices/mcp", TOKEN, JSON.stringify({ name: "Test app" }));
+    expect(issued.status).toBe(201);
+    const { token, device } = JSON.parse(issued.body) as { token: string; device: { id: string; scope: string } };
+    expect(token).toMatch(/^bdm_/);
+    expect(device.scope).toBe("mcp");
+    const list = await call("GET", "/devices", TOKEN);
+    expect(list.body).toContain(device.id);
+    expect(list.body).not.toContain(token);
+    for (const [method, path] of [["GET", "/devices"], ["POST", "/devices/mcp"], ["GET", "/sync/v2/info"], ["POST", "/mail/v1/send"], ["POST", "/calendar/v1/tool"]] as const) {
+      expect((await call(method, path, token)).status, path).toBe(403);
+    }
+    // A parse error comes from the real MCP handler after authentication.
+    expect((await call("POST", "/mcp?tools=all", token, "{")).status).toBe(400);
+    expect((await call("DELETE", "/devices/" + device.id, TOKEN)).status).toBe(200);
+    expect((await call("POST", "/mcp", token, "{")).status).toBe(401);
+  } finally {
+    await app.close();
+  }
+});

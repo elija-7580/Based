@@ -72,7 +72,7 @@ test("BSD-581: This Mac – ohne Mac-App ein Hinweis, mit lokalem Server Schnips
   const setup = dialog.getByTestId("ai-apps-setup-claude-desktop");
   const text = (await setup.locator(".settings-snippet").textContent())!;
   expect(JSON.parse(text)).toEqual({ mcpServers: { based: { command: "/Users/tester/.local/bin/based", args: ["mcp"] } } });
-  expect(text).not.toMatch(/token|bdo_/i);
+  expect(text).not.toMatch(/token|bd[om]_/i);
   if (browserName === "chromium") {
     await expect(setup).toContainText("Copied. Paste it into Claude Desktop.");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
@@ -101,7 +101,7 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   await expect(dialog).toContainText("only serves areas that are open to agents");
   await dialog.getByRole("button", { name: "Copy setup for Claude Code" }).click();
   const snippet = (await dialog.getByTestId("ai-apps-setup-claude-code").locator(".settings-snippet").textContent())!;
-  const token = /Bearer (bdo_[\w-]+)/.exec(snippet)?.[1];
+  const token = /Bearer (bdm_[\w-]+)/.exec(snippet)?.[1];
   expect(token, snippet).toBeTruthy();
   expect(snippet).toContain(`--transport http based ${serverURL}/mcp`);
   expect(snippet).not.toContain(TOKEN);
