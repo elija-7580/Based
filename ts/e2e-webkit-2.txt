@@ -1,24 +1,4 @@
-failure 55d3fd8f9faf6d4d9703ad59c3c1f3ae4e415f10
-  ✓  292 [webkit] › e2e/polish.spec.ts:967:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (1.8s)
-  ✓  293 [webkit] › e2e/polish.spec.ts:982:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (2.6s)
-  ✓  294 [webkit] › e2e/polish.spec.ts:1007:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (1.9s)
-  ✓  295 [webkit] › e2e/polish.spec.ts:1035:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (1.9s)
-  ✓  296 [webkit] › e2e/polish.spec.ts:1048:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (2.5s)
-  ✓  297 [webkit] › e2e/polish.spec.ts:1063:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.2s)
-  ✓  298 [webkit] › e2e/polish.spec.ts:1070:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (3.2s)
-  ✓  299 [webkit] › e2e/polish.spec.ts:1092:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (2.2s)
-  ✓  300 [webkit] › e2e/polish.spec.ts:1105:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (1.8s)
-  ✓  301 [webkit] › e2e/polish.spec.ts:1115:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (3.6s)
-  ✓  302 [webkit] › e2e/polish.spec.ts:1129:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.4s)
-  ✓  303 [webkit] › e2e/polish.spec.ts:1147:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (2.4s)
-  ✓  304 [webkit] › e2e/polish.spec.ts:1165:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (1.9s)
-  ✘  305 [webkit] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (1.3s)
-  ✘  306 [webkit] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (retry #1) (1.3s)
-
-
-  1) [webkit] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an 
-
-    Error: expect(received).toBeLessThan(expected)
+failure e3d149faaadacd5279a62754816c43e070c532ee
 
     Expected: < 6
     Received:   48
@@ -52,10 +32,30 @@ failure 55d3fd8f9faf6d4d9703ad59c3c1f3ae4e415f10
 
     Error Context: test-results/polish-900-×-600-Chat-Eing-4a1e4-ve-bietet-„Google-Drive“-an-webkit-retry1/error-context.md
 
+  2) [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen 
+
+    Error: expect(received).toBeLessThan(expected)
+
+    Expected: < 12
+    Received:   58
+
+      391 |     });
+      392 |     expect(look.bg).toBe(look.ink2);
+    > 393 |     expect(Math.abs(look.top - a.y)).toBeLessThan(12);
+          |                                      ^
+      394 |     if (SHOTS && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-editor-drag-${theme}.png` });
+      395 |     await page.mouse.up();
+      396 |     await expect.poll(() => editor(page).locator("[data-editable-id]").allInnerTexts()).toEqual(["Gamma", "Alpha", "Beta"]);
+        at /home/runner/work/Based/Based/apps/web/e2e/editor-polish.spec.ts:393:38
+
+    Error Context: test-results/editor-polish-Ziehen-Einfü-96a0c-eisterbild-mitten-im-Ziehen-webkit/error-context.md
+
   1 failed
     [webkit] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an 
+  1 flaky
+    [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen 
   26 skipped
-  278 passed (19.5m)
+  277 passed (12.4m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/3 --grep-invert @perf
