@@ -10,6 +10,7 @@ import { makeRecordID, type WorkspaceStore } from "@based/core";
 import { getRecord, isRunFinished, listRecords, MAIN_AGENT_ID, putRecord, toMs, updateRecord, type Rec, type RunData, type RunStatus } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { taskRowBrief, taskRowDatabase } from "./taskRows.js";
+import { assignTask } from "./taskAssignment.js";
 
 export const COMMENT_TYPE = "taskComment";
 export const COMMENT_MAX = 8000;
@@ -74,7 +75,12 @@ export function addTaskComment(agents: AgentStore, rowID: string, body: string, 
   const who = mentions(text, agents);
   if (who.length) {
     const brief = `${taskRowBrief(store, row, db)}\n\nA comment on this task mentions you:\n\n${text}\n\nAnswer the comment. Your reply is posted as a comment on the task.`;
-    for (const m of who) runs.push(agents.assign(m.to, brief, { taskRowID: rowID, assignee: COMMENT_ASSIGNEE + m.value }));
+    for (const m of who) {
+      // Gemeinsamer Befehl (taskAssignment.ts); jede Erwähnung ist eine eigene Bitte, also nie „duplicate“.
+      const r = assignTask(store, agents, { type: "assignTask", rowID, assignee: m.value, source: { kind: "comment" }, brief: () => brief });
+      if (r.status === "rejected") throw new Error(r.message);
+      runs.push(r.run);
+    }
     store.transact("Comment", (tx) => updateRecord<CommentData>(tx, COMMENT_TYPE, id, (d) => { d.runIDs = runs.map((r) => r.id); }), { undoable: false });
   }
   return { comment: getRecord<CommentData>(store, COMMENT_TYPE, id)!, runs };
