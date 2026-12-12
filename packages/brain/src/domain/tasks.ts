@@ -8,6 +8,10 @@
 //   Auftrag    – Eingabe an den Hauptagenten (`agentTask`, task.ts), in Tasks unter „Requests“   → TaskRef { kind: "request" }
 //   Ausführung – Lauf (`agentRun`), zeigt über `taskRowID` bzw. `taskID` auf Aufgabe oder Auftrag → ExecutionView
 //
+// Dazu ein dritter Auftrag ohne eigenen Record: „Assign task“ im Bereich Agents legt direkt einen Lauf an (ohne Zeile,
+// ohne `agentTask`). Der oberste solche Lauf steht für den Auftrag (TaskRef { kind: "assignment", id: Lauf-ID }),
+// Nachfragen und Weitergaben darunter (`parentID`) sind weitere Ausführungen desselben Auftrags.
+//
 // Eine Aufgabe kann beliebig viele Läufe haben (Feld, Workflow-Schritte, @Erwähnungen, Wiederholungen); alle bleiben
 // als Verlauf an ihr sichtbar. Kein neues Feld, kein neuer Record-Typ: gelesen wird, was heute gespeichert ist. Ohne
 // Titelvergleich: Zeile und Auftrag mit gleichem Text sind zwei Dinge.
@@ -19,7 +23,7 @@ import { statusProperty, taskResultBlockID, taskRowDatabase } from "../agents/ta
 import { COMMENT_ASSIGNEE } from "../agents/taskComments.js";
 import { parseWorkflowAssignee, WORKFLOW_ASSIGNEE } from "../agents/taskWorkflow.js";
 
-export type TaskRef = { kind: "row"; id: string } | { kind: "request"; id: string };
+export type TaskRef = { kind: "row"; id: string } | { kind: "request"; id: string } | { kind: "assignment"; id: string };
 
 /** Einheitlicher Stand für Filter und Anzeige. Der echte Status (Option, Zustand des Auftrags) steht daneben. */
 export type TaskPhase = "open" | "active" | "waiting" | "review" | "done" | "cancelled" | "failed";
@@ -35,7 +39,7 @@ export interface AssigneeView {
 }
 
 /** Wie der Lauf zur Aufgabe kam. */
-export type ExecutionVia = "field" | "workflow" | "comment" | "request" | "other";
+export type ExecutionVia = "field" | "workflow" | "comment" | "request" | "assignment" | "followUp" | "other";
 
 export interface ExecutionView {
   runID: string;
@@ -92,6 +96,10 @@ const clip = (s: string) => (s.length > RESULT_PREVIEW ? s.slice(0, RESULT_PREVI
 export class TaskIndex {
   readonly runsByRow = new Map<string, Rec<RunData>[]>();
   readonly runsByRequest = new Map<string, Rec<RunData>[]>();
+  readonly runsByID = new Map<string, Rec<RunData>>();
+  readonly children = new Map<string, Rec<RunData>[]>();
+  /** Oberste Läufe ohne Aufgabe und Auftrag: „Assign task“ im Bereich Agents. */
+  readonly assignments: Rec<RunData>[] = [];
   readonly agents = new Map<string, string>();
   readonly squads = new Map<string, string>();
   readonly requests: Rec<TaskData>[];
@@ -102,6 +110,9 @@ export class TaskIndex {
       const row = run.data.taskRowID, req = run.data.taskID;
       if (typeof row === "string") push(this.runsByRow, row, run);
       if (typeof req === "string") push(this.runsByRequest, req, run);
+      this.runsByID.set(run.id, run);
+      if (typeof run.data.parentID === "string") push(this.children, run.data.parentID, run);
+      else if (isAssignmentRoot(run.data)) this.assignments.push(run);
     }
     for (const a of r[AGENT_TYPE] as Rec<AgentData>[]) this.agents.set(a.id, a.name);
     for (const q of r[SQUAD_TYPE] as Rec<SquadData>[]) this.squads.set(q.id, q.name);
@@ -112,6 +123,10 @@ export class TaskIndex {
     return id === MAIN_AGENT_ID ? "Main agent" : this.agents.get(id);
   }
 }
+
+/** Oberster Lauf von „Assign task“: Unteragent ohne Aufgabe, Auftrag, Routine, Plan oder Elternlauf. */
+export const isAssignmentRoot = (d: RunData) =>
+  d.kind === "subagent" && d.taskRowID === undefined && d.taskID === undefined && d.parentID === undefined && d.scheduleID === undefined && d.planID === undefined && d.external !== true;
 
 function push<K, V>(m: Map<K, V[]>, k: K, v: V) {
   const a = m.get(k);
@@ -127,10 +142,10 @@ function assigneeView(ix: TaskIndex, value: string): AssigneeView {
   return { value, kind: ref.kind, id: ref.id, name: name ?? (ref.kind === "agent" ? "Removed agent" : "Removed squad"), ...(name === undefined ? { missing: true as const } : {}) };
 }
 
-function execution(store: WorkspaceStore, run: Rec<RunData>, request: boolean): ExecutionView {
+function execution(store: WorkspaceStore, run: Rec<RunData>, request: boolean, forced?: ExecutionVia): ExecutionView {
   const a = typeof run.data.assignee === "string" ? run.data.assignee : "";
   const flow = parseWorkflowAssignee(a);
-  const via: ExecutionVia = request ? "request" : a.startsWith(COMMENT_ASSIGNEE) ? "comment" : a.startsWith(WORKFLOW_ASSIGNEE) ? "workflow" : personRef(a) ? "field" : "other";
+  const via: ExecutionVia = forced ?? (request ? "request" : a.startsWith(COMMENT_ASSIGNEE) ? "comment" : a.startsWith(WORKFLOW_ASSIGNEE) ? "workflow" : personRef(a) ? "field" : "other");
   const resultBlock = taskResultBlockID(run.id);
   return {
     runID: run.id, status: run.data.status, agentID: run.data.agentID, via, title: run.data.title || run.name, startedAtMs: toMs(run.data.startedAt),
@@ -208,12 +223,63 @@ export function requestView(ix: TaskIndex, t: Rec<TaskData>): TaskView {
   };
 }
 
+/** Lauf und alle Läufe darunter (`parentID`), ohne Zyklen. */
+function subtree(ix: TaskIndex, root: Rec<RunData>): Rec<RunData>[] {
+  const out: Rec<RunData>[] = [];
+  const seen = new Set<string>();
+  const stack = [root];
+  while (stack.length) {
+    const r = stack.pop()!;
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    out.push(r);
+    stack.push(...(ix.children.get(r.id) ?? []));
+  }
+  return out;
+}
+
+export function assignmentView(ix: TaskIndex, root: Rec<RunData>): TaskView {
+  const runs = subtree(ix, root);
+  const latest = runs.reduce((a, b) => (b.data.startedAt > a.data.startedAt ? b : a), root);
+  const st = latest.data.status;
+  const phase: TaskPhase = st === "queued" ? "open" : st === "running" ? "active" : st === "needsYou" ? "waiting" : st === "done" ? "done" : st === "failed" ? "failed" : "cancelled";
+  const who = root.data.squadID && root.data.assignee === `squad:${root.data.squadID}` ? `squad:${root.data.squadID}` : `agent:${root.data.agentID}`;
+  return {
+    ref: { kind: "assignment", id: root.id }, title: (root.data.title || root.name).trim(), phase, status: { id: st, name: st },
+    assignees: [assigneeView(ix, who)],
+    ...(root.data.projectID ? { agentProjectID: root.data.projectID } : {}),
+    executions: runs.map((r) => execution(ix.store, r, false, r.id === root.id ? "assignment" : "followUp")).sort(byNewest),
+    createdAtMs: toMs(root.data.startedAt), updatedAtMs: Math.max(...runs.map((r) => toMs(r.data.endedAt ?? r.data.startedAt))),
+  };
+}
+
+/**
+ * Zu welcher Aufgabe oder welchem Auftrag gehört ein Lauf? Folgt `parentID` nach oben (Nachfragen, Weitergaben im
+ * Squad). `undefined`: Chat, Routine, Plan, externer Lauf, Rückfrage – Ausführungen ohne Aufgabe.
+ */
+export function taskOfRun(ix: TaskIndex, runID: string): TaskRef | undefined {
+  const seen = new Set<string>();
+  let r = ix.runsByID.get(runID);
+  while (r && !seen.has(r.id)) {
+    seen.add(r.id);
+    if (typeof r.data.taskRowID === "string") return { kind: "row", id: r.data.taskRowID };
+    if (typeof r.data.taskID === "string") return { kind: "request", id: r.data.taskID };
+    if (typeof r.data.parentID !== "string") return isAssignmentRoot(r.data) ? { kind: "assignment", id: r.id } : undefined;
+    r = ix.runsByID.get(r.data.parentID);
+  }
+  return undefined;
+}
+
 /** Eine Aufgabe oder ein Auftrag; `undefined`, wenn es sie nicht (mehr) gibt. */
 export function getTask(store: WorkspaceStore, ref: TaskRef, ix = new TaskIndex(store)): TaskView | undefined {
   if (ref.kind === "row") {
     const row = store.blocks.get(ref.id);
     const db = taskRowDatabase(store, row);
     return row && db ? rowView(ix, row, db) : undefined;
+  }
+  if (ref.kind === "assignment") {
+    const r = ix.runsByID.get(ref.id);
+    return r && isAssignmentRoot(r.data) ? assignmentView(ix, r) : undefined;
   }
   const t = ix.requests.find((x) => x.id === ref.id);
   return t ? requestView(ix, t) : undefined;
@@ -230,7 +296,7 @@ export function taskTrackers(store: WorkspaceStore): Database[] {
 }
 
 export interface TaskQuery {
-  /** Welche Arten; Standard beide. */
+  /** Welche Arten; Standard alle drei. */
   kinds?: readonly TaskRef["kind"][];
   /** Nur dieser Tracker. */
   databaseID?: string;
@@ -254,7 +320,7 @@ export interface TaskList {
  * Tracker; keine Zeile fremder Datenbanken.
  */
 export function listTasks(store: WorkspaceStore, q: TaskQuery = {}, ix = new TaskIndex(store)): TaskList {
-  const kinds = new Set(q.kinds ?? ["row", "request"]);
+  const kinds = new Set(q.kinds ?? ["row", "request", "assignment"]);
   const phases = q.phases ? new Set(q.phases) : undefined;
   const limit = Math.max(1, Math.min(q.limit ?? 200, 1000));
   const out: TaskView[] = [];
@@ -276,6 +342,14 @@ export function listTasks(store: WorkspaceStore, q: TaskQuery = {}, ix = new Tas
       const v = requestView(ix, t);
       if (phases && !phases.has(v.phase)) continue;
       if (q.assignee && q.assignee !== `agent:${MAIN_AGENT_ID}`) continue;
+      out.push(v);
+    }
+  }
+  if (kinds.has("assignment") && !q.databaseID && !q.projectOptionID) {
+    for (const r of ix.assignments) {
+      const v = assignmentView(ix, r);
+      if (phases && !phases.has(v.phase)) continue;
+      if (q.assignee && !v.assignees.some((a) => a.value === q.assignee)) continue;
       out.push(v);
     }
   }

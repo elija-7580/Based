@@ -54,7 +54,7 @@ export const taskGet = defineCommand({
   name: "task.get",
   summary: "Read one task (tracker row) or request with its assignees, status and every run.",
   permission: "tasks.read", effect: "none", repeat: "safe",
-  input: z.strictObject({ taskID: id, kind: z.enum(["row", "request"]).default("row") }),
+  input: z.strictObject({ taskID: id, kind: z.enum(["row", "request", "assignment"]).default("row") }),
   run: (ctx, input) => {
     const t = getTask(ctx.store, { kind: input.kind, id: input.taskID });
     return t ? ok(t, false) : fail("not-found", input.kind === "row" ? "This task no longer exists." : "This request no longer exists.");
@@ -68,7 +68,7 @@ export const taskList = defineCommand({
   summary: "List tasks and requests, most recently changed first. Filters: kinds, tracker, phases, assignee, project option.",
   permission: "tasks.read", effect: "none", repeat: "safe",
   input: z.strictObject({
-    kinds: z.array(z.enum(["row", "request"])).min(1).optional(),
+    kinds: z.array(z.enum(["row", "request", "assignment"])).min(1).optional(),
     databaseID: id.optional(),
     phases: z.array(z.enum(PHASES)).min(1).optional(),
     assignee: z.string().trim().min(1).max(200).optional(),
