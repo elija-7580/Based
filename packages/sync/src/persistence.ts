@@ -409,6 +409,17 @@ export class SqlitePersistence implements Persistence {
     );
   }
 
+  /** Der Log-Eintrag eines Records (seine neueste Änderung), falls es einen gibt. */
+  change(key: RecordKeyString): ChangeEntry | undefined {
+    const i = key.indexOf(":");
+    return this.guard("read change log", () => {
+      const r = first(this.db, "SELECT seq, deleted, local, deleted_stamp FROM changes WHERE kind = ? AND id = ?", [key.slice(0, i), key.slice(i + 1)]);
+      if (!r) return undefined;
+      const local = asInt(r.local);
+      return { seq: asInt(r.seq), key, deleted: asInt(r.deleted) !== 0, local: local !== 0 && local !== LOCAL_DERIVED, derived: local === LOCAL_DERIVED, deletedStamp: decodeStamp(asText(r.deleted_stamp)) };
+    });
+  }
+
   /** BSD-220: abgeleitete Änderungen, die der Server noch nicht bestätigt hat (sein Record ersetzt den Eintrag). */
   derivedKeys(): RecordKeyString[] {
     return this.guard("read change log", () =>
