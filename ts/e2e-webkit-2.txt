@@ -1,4 +1,4 @@
-failure 5c1f3b645146f52f0673f5b1f6f1b9784c5b379f
+failure acb6e8074b70a479830e628a1ef61e97a905d9bc
       147 |   const finished = group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" });
       148 |   await expect(finished).toBeVisible({ timeout: 10_000 });
         at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:145:95
@@ -55,7 +55,7 @@ failure 5c1f3b645146f52f0673f5b1f6f1b9784c5b379f
     [webkit] › e2e/home.spec.ts:114:1 › Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allow; Ergebnis unter Finished 
     [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung 
   28 skipped
-  242 passed (19.1m)
+  242 passed (12.3m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/3 --grep-invert @perf
