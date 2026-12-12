@@ -1125,3 +1125,21 @@ test("Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Ty
   await page.getByRole("menuitem", { name: "All types" }).click();
   await expect(list.getByText("Row", { exact: true })).toHaveCount(3);
 });
+
+test("Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto("/#tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  await expect(tracker.getByRole("tab").first()).toBeVisible();
+  const tabs = tracker.getByRole("tablist", { name: "Views" });
+  const add = tracker.getByRole("button", { name: "Add view" });
+  const [list, plus] = [await tabs.boundingBox(), await add.boundingBox()];
+  expect(Math.abs((plus!.y + plus!.height / 2) - (list!.y + list!.height / 2))).toBeLessThan(4);
+  expect(plus!.x + plus!.width).toBeLessThanOrEqual((await tracker.boundingBox())!.x + (await tracker.boundingBox())!.width + 1);
+  const last = tracker.getByRole("tab").last();
+  await page.keyboard.press(String(await tracker.getByRole("tab").count()));
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  const [box, bar] = [await last.boundingBox(), await tabs.boundingBox()];
+  expect(box!.x + box!.width).toBeLessThanOrEqual(bar!.x + bar!.width + 1);
+  await expect(tabs).not.toHaveAttribute("data-more-right", "");
+});

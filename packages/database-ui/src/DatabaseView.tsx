@@ -17,6 +17,7 @@ import { groupProperty, newRowValues } from "./layouts/shared.js";
 import { Icon, MenuItem, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
 import { scoped } from "./logic/filters.js";
 import { useQuery, ViewBody } from "./ViewBody.js";
+import { useScrollEdges } from "./scrollEdges.js";
 
 /** Was die Hülle eines Peeks (Drawer/Dialog der Shell) braucht. Gerendert wird im DBContext der Datenbank. */
 export interface PeekRenderProps {
@@ -130,10 +131,17 @@ function Tabs({ views, active, onSelect, blockID, inline, onEdit }: { views: Vie
   const [menu, setMenu] = useState<{ view: View; anchor: Anchor } | null>(null);
   // Inline mit nur einer Ansicht: kein einzelner Tab („Table“) – wie Notion; „+“ bleibt beim Überfahren erreichbar.
   const single = inline && views.length === 1;
+  // 12. 12.: ganzseitig scrollen die Ansichten seitlich („+“ bleibt daneben stehen); die Kante blendet aus, die aktive bleibt im Blick.
+  const barRef = useRef<HTMLDivElement>(null);
+  const more = useScrollEdges(barRef, 4);
+  useEffect(() => {
+    if (inline) return;
+    barRef.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active.id, inline]);
   return (
     <div className={"dbui-tabs" + (single ? " single" : "")}>
       {/* BSD-444: nur die Tabs im Tablist; „Add view“ steht daneben (display: contents hält das Layout) */}
-      {!single && <div className="dbui-contents" role="tablist" aria-label="Views">{views.map((v) => (
+      {!single && <div ref={barRef} className="dbui-contents" role="tablist" aria-label="Views" data-more-left={!inline && more.left ? "" : undefined} data-more-right={!inline && more.right ? "" : undefined}>{views.map((v) => (
         <button key={v.id} type="button" role="tab" className="dbui-tab" aria-selected={v.id === active.id} aria-haspopup="menu" data-view-id={v.id}
           onClick={(e) => { if (v.id === active.id) setMenu({ view: v, anchor: e.currentTarget }); else onSelect(v.id); }}
           onContextMenu={(e) => { e.preventDefault(); onSelect(v.id); setMenu({ view: v, anchor: e.currentTarget }); }}>
