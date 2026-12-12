@@ -4,6 +4,7 @@
 // Seite einer Aufnahme (Bereich „Calls“, Aufbau nach Vorbild Macro): Titel, Sprecher und Zeit, Wiedergabe, die
 // Zusammenfassung und das Transkript, in dem ein Klick an die Stelle springt. Gelesen wird der Meeting-Block auf
 // seiner Seite (dieselben Records wie der Block im Editor); Notizen stehen weiter auf der Seite („Open notes“).
+import { Backlinks } from "../components/Backlinks.js";
 import {
   findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, plainText, speakerName, splitCitations, timecode, transcriptParagraphs, transcriptText,
   type MeetingTrack, type WorkspaceStore,
@@ -332,6 +333,7 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
               </dl>
               <p className="call-note"><BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} /></p>
             </section>
+            <Backlinks client={client} pageID={id} onOpenPage={onOpenPage} mentioned />
           </div>
         ) : null}
         {wide || view === "transcript" ? transcriptSection : null}

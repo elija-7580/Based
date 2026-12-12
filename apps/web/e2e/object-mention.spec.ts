@@ -65,5 +65,12 @@ for (const theme of ["light", "dark"] as const) {
     // Klick öffnet die Person an ihrer Heimat
     await chip.click();
     await expect(page.getByTestId("customer-name")).toHaveText("Lena Haddad");
+
+    // …und dort steht, wo sie erwähnt ist (derselbe Index wie Backlinks von Seiten); ein Klick führt zurück
+    const mentioned = page.getByTestId("mentioned-in");
+    await expect(mentioned).toContainText("Mentioned in");
+    await shots(page, "mentioned-in", theme, browserName);
+    await mentioned.getByRole("button", { name: "Meeting prep" }).click();
+    await expect(fields(page).first()).toContainText("Lena Haddad");
   });
 }

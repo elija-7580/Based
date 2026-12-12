@@ -29,7 +29,11 @@ function useSettled(deps: readonly unknown[]): number {
   return n;
 }
 
-export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient; pageID: string; onOpenPage: (id: string) => void }) {
+/**
+ * `mentioned`: dieselbe Liste an der Heimat eines Dings (Person, Call, Datei – Objekt-Vertrag, Etappe 3): Überschrift
+ * „Mentioned in“, ohne unverlinkte Erwähnungen (deren „Link“ setzte eine Seiten-Erwähnung, keine des Dings).
+ */
+export function Backlinks({ client, pageID, onOpenPage, mentioned = false }: { client: StoreClient; pageID: string; onOpenPage: (id: string) => void; mentioned?: boolean }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [links, setLinks] = useState<PageInfo[]>([]);
   // BSD-90: unverlinkte Erwähnungen (eingeklappt wie in Obsidian; „Link“ macht die Stelle zur Erwähnung)
@@ -60,19 +64,20 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
     };
   }, [client, pageID, tick, linksSettled]);
   useEffect(() => {
+    if (mentioned) return;
     let alive = true;
     void client.unlinkedMentions(pageID).then((r) => alive && setUnlinked(r), () => undefined);
     return () => {
       alive = false;
     };
-  }, [client, pageID, tick, unlinkedSettled]);
+  }, [client, pageID, tick, unlinkedSettled, mentioned]);
   if (links.length === 0 && unlinked.length === 0) return null;
   const link = (m: UnlinkedMentionInfo) => {
     void client.command({ op: "linkMention", blockID: m.blockID, start: m.start, length: m.length, pageID }).then(() => setTick((n) => n + 1), () => undefined);
   };
   return (
-    <section className="backlinks" aria-label="Backlinks" data-testid="backlinks">
-      {links.length > 0 ? <h2 className="t-meta backlinks-head">{links.length} {links.length === 1 ? "backlink" : "backlinks"}</h2> : null}
+    <section className={mentioned ? "backlinks-mentioned" : "backlinks"} aria-label={mentioned ? "Mentioned in" : "Backlinks"} data-testid={mentioned ? "mentioned-in" : "backlinks"}>
+      {mentioned ? <h2 className="t-section">Mentioned in</h2> : links.length > 0 ? <h2 className="t-meta backlinks-head">{links.length} {links.length === 1 ? "backlink" : "backlinks"}</h2> : null}
       <ul className="backlinks-list">
         {links.map((p) => (
           <li key={p.id}>

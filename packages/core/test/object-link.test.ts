@@ -30,3 +30,16 @@ describe("pageIDOfLink", () => {
     expect(pageIDOfLink("https://example.com/page-abc")).toBeUndefined();
   });
 });
+
+describe("backlinks to things (Etappe 3)", () => {
+  it("a mention of based://<kind>/<id> counts as a link to that thing", async () => {
+    const { mentionedPages } = await import("../src/store/links.js");
+    const found = mentionedPages([
+      { t: "Lena", mention: { link: { _0: "based://person/c1" } } },
+      { t: "x", m: { link: "based://call/k%2F1" } },
+      { t: "p", m: { link: "based://page/A" } },
+      { t: "w", m: { link: "https://example.com" } },
+    ] as never);
+    expect([...found].sort()).toEqual(["A", "c1", "k/1"]);
+  });
+});
