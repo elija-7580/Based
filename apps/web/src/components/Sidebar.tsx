@@ -33,6 +33,8 @@ import { HybridImportPill } from "./NotionHybrid.js";
 import { movedToTrash } from "../shell/trashUndo.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
+import { linkOf } from "../shell/objects.js";
+import { copyText } from "../shell/copyText.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
 const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell"]);
@@ -1056,10 +1058,13 @@ function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, on
   );
 }
 
-/** BSD-288: Links auf Seiten (eine pro Zeile) in die Zwischenablage – dieselbe Adresse wie in der Adressleiste. */
+/**
+ * BSD-288: Links auf Seiten (eine pro Zeile) in die Zwischenablage. Seit Etappe 1 (12.12.2026) die eine Adresse
+ * `based://page/<id>` statt der Fensteradresse (in der Mac-App `tauri://localhost/#…`, außerhalb nicht zu öffnen):
+ * App, Editor, ⌘K und der MCP-Server lösen sie auf. Zum Teilen mit anderen gibt es den Link im Share-Panel.
+ */
 function copyPageLinks(ids: string[]): Promise<void> {
-  const text = ids.map((id) => { const u = new URL(location.href); u.hash = routeToHash({ name: "page", id }); return u.toString(); }).join("\n");
-  return navigator.clipboard?.writeText(text).catch(() => undefined) ?? Promise.resolve();
+  return copyText(ids.map((id) => linkOf({ type: "page", id })).join("\n")).then(() => undefined);
 }
 
 function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {

@@ -29,7 +29,8 @@ test("Rechtsklick auf freie Fläche: Based-Menü mit den Wegen der App, kein Sys
   expect(await rightClickSuppressed(page, panel.x + panel.width - 24, panel.y + panel.height - 24)).toBe(true);
   const menu = page.getByRole("menu", { name: "Context menu" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Search…/, /^New page/, /^Back/, /^Forward/, /^Settings/]);
+  // Etappe 1 (12.12.2026): auf freier Fläche nur, was dort passt (Apple HIG); Zurück/Vor/Settings stehen im Kopf.
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Search…/, /^New page/]);
   // Das Menü bleibt im Fenster.
   const box = (await menu.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(1280);

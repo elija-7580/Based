@@ -336,3 +336,18 @@ test("Team: Runtimes zeigt, wo Agenten laufen können", async ({ page }) => {
   await expect(page.getByTestId("team-keys")).toContainText("switch tab");
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-team-runtimes-light-1280.png" });
 });
+
+// Mac-Test 12.12.2026: Ein groß gezogenes Textfeld schob „Cancel“ und „Create squad“ aus dem Dialog (der Dialog ist
+// höchstens 75dvh hoch und schnitt ab). Der Inhalt scrollt jetzt, die Aktionen bleiben als Fußzeile sichtbar.
+test("Dialog mit groß gezogenem Textfeld: Aktionen bleiben sichtbar, der Inhalt scrollt", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await open(page);
+  await page.getByTestId("team-tab-squads").click();
+  await page.getByRole("button", { name: "New squad" }).click();
+  const dialog = page.getByRole("dialog");
+  const area = dialog.getByRole("textbox", { name: /How this squad works/ });
+  await area.evaluate((el) => { (el as HTMLElement).style.height = "900px"; });
+  for (const name of ["Cancel", "Create squad"]) await expect(dialog.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+  const box = await dialog.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(600);
+});

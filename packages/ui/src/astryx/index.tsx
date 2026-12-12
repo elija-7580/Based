@@ -133,10 +133,13 @@ export function BasedDialog({ open, onClose, title, subtitle, children, actions,
   return (
     <Dialog isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form })} {...(testID ? { "data-testid": testID } : {})}>
       <DialogHeader title={title} {...(subtitle ? { subtitle } : {})} hasDivider={false} {...(busy ? {} : { onOpenChange: change })} />
-      <VStack gap={4} style={{ paddingInline: "var(--spacing-4)" }}>
+      {/* Mac-Test 12.12.2026: Der Dialog ist höchstens 75dvh hoch und schneidet ab, was darüber hinausgeht. Zog man ein
+          Textfeld groß (New squad, Routine), verschwanden „Cancel“ und „Create“. Deshalb scrollt nur der Inhalt, die
+          Aktionen stehen als feste Fußzeile darunter – für jeden Dialog an dieser einen Stelle. */}
+      <VStack gap={4} style={{ paddingInline: "var(--spacing-4)", paddingBlock: "var(--spacing-1)", flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
         {children}
-        {actions ? <HStack gap={2} hAlign="end">{actions}</HStack> : null}
       </VStack>
+      {actions ? <HStack gap={2} hAlign="end" style={{ flex: "none", paddingInline: "var(--spacing-4)", paddingBlockStart: "var(--spacing-3)" }}>{actions}</HStack> : null}
     </Dialog>
   );
 }

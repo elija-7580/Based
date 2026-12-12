@@ -13,6 +13,7 @@ import { DATE_OPTIONS, SORT_OPTIONS, toSearchFilters, type QuickFindFilters } fr
 import type { RecentEntry } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import type { QuickFindHit } from "../worker/protocol.js";
+import { linkOf, OBJECT_NOUN, objectFromLink, routeOfObject } from "../shell/objects.js";
 
 interface Props {
   client: StoreClient;
@@ -30,6 +31,9 @@ interface Props {
  * Review 20.11.: Muss Enter auf die Treffer warten? Ja, wenn die Auswahl auf einer Seite steht (nicht auf einem Befehl –
  * die passen immer zur Eingabe) und die gezeigten Seiten noch nicht zur aktuellen Eingabe gehören.
  */
+/** Befehls-ID „diesen Link öffnen“ (der Link folgt dahinter, App.tsx löst ihn auf). */
+export const OPEN_LINK = "open-link:";
+
 export function enterWaits(cur: number, commandCount: number, hitsCurrent: boolean): boolean {
   return cur >= commandCount && !hitsCurrent;
 }
@@ -94,7 +98,10 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
-  const commands: NavCommand[] = (onCommand ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (hits !== undefined && hits.length === 0));
+  // Etappe 1 (12.12.2026): ein eingefügter Link (`based://…`, App-Adresse mit `#…`) öffnet das Ding direkt.
+  const linked = onCommand ? objectFromLink(query) : undefined;
+  const linkCommand: NavCommand[] = linked && routeOfObject(linked) ? [{ id: OPEN_LINK + linkOf(linked), label: `Open linked ${OBJECT_NOUN[linked.type] ?? "item"}`, keywords: [] }] : [];
+  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (hits !== undefined && hits.length === 0))];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
   const items: (QuickFindHit | { command: NavCommand })[] = [...commands.map((c) => ({ command: c })), ...pages];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.

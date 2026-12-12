@@ -55,7 +55,12 @@ export function serverAgentSource(o: { server?: () => { url: string; token: stri
     void (o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}/agents/v1/providers`, { headers: { Authorization: `Bearer ${s.token}` } })
       .then(async (r) => (r.ok ? ((await r.json()) as { providers?: ServerProvider[] }).providers ?? [] : []))
       .catch(() => [] as ServerProvider[])
-      .then((list) => { if (mine === asked) set(Array.isArray(list) ? list : []); });
+      .then((list) => {
+        if (mine !== asked) return;
+        const ok = Array.isArray(list) ? list : [];
+        config?.adoptServerPlan(ok);
+        set(ok);
+      });
   };
   return {
     id: "server-agents",

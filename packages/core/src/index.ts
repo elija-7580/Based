@@ -261,3 +261,6 @@ export { calendarDayStart, localDay, normalizeDate, resolveDate, stampDay, withC
 // Drive (11.12.2026): Dateien und Ordner als Records auf dem Dateispeicher des Syncs.
 export { DRIVE_DEPTH_MAX, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, DRIVE_NAME_MAX, DRIVE_RECORD_TYPES, DriveStore, driveDescendants, driveIndex, driveName, driveParent, drivePath, driveTrashed, splitExtension } from "./drive/drive.js";
 export type { DriveFile, DriveFileData, DriveFolder, DriveFolderData, DriveIndex, DriveItem, DriveSnapshot } from "./drive/drive.js";
+// Plan „Based benutzbar machen“, Etappe 1 (12.12.2026): eine Adresse für jedes Ding.
+export { OBJECT_TYPES, objectLink, pageIDOfLink, parseObjectLink } from "./model/objectLink.js";
+export type { KnownObjectType, ObjectLinkRef } from "./model/objectLink.js";

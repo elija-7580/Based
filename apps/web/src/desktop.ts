@@ -168,6 +168,14 @@ export async function startDesktop(tabs?: { close: () => void; count: () => numb
   const win = getCurrentWebviewWindow();
   const main = win.label === "main";
   if (main) await win.listen("desktop://check-updates", () => void checkForUpdates({ interactive: true }));
+  // Etappe 1 (12.12.2026): based://-Links von außen (lib.rs merkt sie, bis wir fragen) – beim Start und danach.
+  if (main) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const { pushOpenLinks } = await import("./shell/openLinks.js");
+    const take = async () => pushOpenLinks(await invoke<string[]>("take_open_links").catch(() => []));
+    await win.listen("desktop://open-link", () => void take());
+    void take();
+  }
   // BSD-138: lokaler Server (falls eingeschaltet) und „Install Command Line Tool…“ – nur im Hauptfenster.
   if (main) {
     const { localServer } = await import("./desktop/localServer.js");
