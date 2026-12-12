@@ -130,6 +130,8 @@ test("Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen base
   // Die Hülle meldet ihren lokalen Server (im Browser über den Test-Haken)
   await page.evaluate((p) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest(p), { status: "running", url: serverURL, token: TOKEN });
   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
-  await section.getByRole("button", { name: "Use Claude plan" }).click();
+  // Noch kein Modell eingerichtet: das auf dem Server angemeldete Abo wird von selbst übernommen (AiConfig.adoptServerPlan),
+  // ohne „Use Claude plan“ (Mac-Test 12.12.: „Claude plan … connected“, aber „No model is set up“).
   await expect(section.getByText("In use")).toBeVisible();
+  await expect(section.getByRole("button", { name: "Use Claude plan" })).toHaveCount(0);
 });
