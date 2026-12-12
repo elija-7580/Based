@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MailError, type MailAccount, type MailApi, type MailChanges, type MailEvent, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { describe, expect, it } from "vitest";
-import { draftHasText, MailStore, NEW_DRAFT, PAGE_SIZE, queryFor } from "./store.js";
+import { draftHasText, MailStore, NEW_DRAFT, PAGE_SIZE, pickServer, queryFor } from "./store.js";
 
 const account: MailAccount = { id: "a", name: "Work", email: "ann@work.example", user: "ann@work.example", imap: { host: "imap", port: 993, secure: true }, smtp: { host: "smtp", port: 465, secure: true }, state: "connected", unread: 0 };
 
@@ -100,6 +100,19 @@ async function ready(f: ReturnType<typeof fake>, opts: ConstructorParameters<typ
   await store.init();
   return store;
 }
+
+describe("pickServer", () => {
+  const sync = { url: "https://based.tailnet.ts.net:8447", token: "s" };
+  const local = { url: "http://127.0.0.1:8787", token: "l" };
+  it("nimmt den eingestellten Sync-Server, auch wenn der lokale Server der Mac-App läuft", () => {
+    expect(pickServer(sync, local)).toEqual(sync);
+  });
+  it("fällt ohne Sync-Server auf den lokalen zurück, ohne beide auf keinen", () => {
+    expect(pickServer(undefined, local)).toEqual(local);
+    expect(pickServer({ url: "", token: "" }, local)).toEqual(local);
+    expect(pickServer(undefined, undefined)).toBeUndefined();
+  });
+});
 
 describe("MailStore", () => {
   it("lädt Konten, Ordner und die Liste des Posteingangs", async () => {

@@ -89,10 +89,20 @@ const WAIT_SECONDS = 25;
 type TestHook = { __based?: { mailApi?: MailApi; mailDownload?: (messageId: string, attachmentId: string) => Promise<Blob> } };
 type Server = { url: string; token: string };
 
-export async function serverAccess(): Promise<Server | undefined> {
-  const local = await localServer().syncConfig().catch(() => undefined);
-  const s = local ?? syncConfig.get();
+/**
+ * Welcher Server Mail- und Kalenderkonten hält: der eingestellte Sync-Server, sonst der lokale Server der Mac-App.
+ * Vorher galt der lokale zuerst; dann landeten Konten in der Mac-App auf dem Mac, obwohl sie mit dem eigenen Server
+ * synchronisiert, und Agenten auf dem Server sahen sie nie (Befund 12.12.2026).
+ */
+export function pickServer(sync: Server | undefined, local: Server | undefined): Server | undefined {
+  const s = sync?.url ? sync : local;
   return s?.url ? { url: s.url, token: s.token } : undefined;
+}
+
+export async function serverAccess(): Promise<Server | undefined> {
+  const sync = syncConfig.get();
+  if (sync?.url) return pickServer(sync, undefined);
+  return pickServer(undefined, await localServer().syncConfig().catch(() => undefined));
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));

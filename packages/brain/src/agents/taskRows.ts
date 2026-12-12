@@ -243,6 +243,15 @@ export class TaskRowAgents {
       putMarkdownBlocks(store, tx, items, "b:" + row.id, sortKeys(store, "b:" + row.id, { kind: "end" }, items.length), first);
     }, { undoable: false });
     const status = statusProperty(db);
+    // Gescheitert (z. B. ohne Modell): niemand arbeitet mehr daran, also nicht in „In progress“ stehen lassen, sondern
+    // zurück auf den ersten offenen Status. Nur für Läufe aus dem Feld; Workflow-Schritte hängen am Status selbst.
+    if (!done && status && !parseWorkflowAssignee(run.data.assignee)) {
+      const cur = valueCase(store.blocks.get(row.id)!.values?.[status.id])?.[1];
+      const working = optionNamed(status, "In progress") ?? status.statusGroups?.[1]?.optionIDs[0];
+      const back = status.statusGroups?.[0]?.optionIDs[0];
+      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status));
+      if (cur && cur === working && back && !others) setValue(store, row.id, status.id, pv("status", back));
+    }
     if (done && status && statusGroup(store.blocks.get(row.id)!, status) !== (status.statusGroups?.length ?? 0) - 1) {
       // Arbeiten noch andere an der Aufgabe, bleibt sie in Arbeit.
       const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status) && !r.data.assignee?.startsWith(COMMENT_ASSIGNEE) && !r.data.assignee?.startsWith(WORKFLOW_ASSIGNEE));

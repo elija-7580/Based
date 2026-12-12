@@ -45,9 +45,11 @@ export const CALENDAR_MAX = 12;
 type Fetcher = (url: string) => Promise<string>;
 type TestHook = { __based?: { calendarICS?: Fetcher } };
 
+// Wie Mail und CalDAV (mail/store.ts `serverAccess`): der eingestellte Sync-Server zuerst, sonst der lokale.
 async function serverAccess(): Promise<{ url: string; token: string } | undefined> {
-  const local = await localServer().syncConfig().catch(() => undefined);
-  return local ?? syncConfig.get();
+  const sync = syncConfig.get();
+  if (sync?.url) return sync;
+  return localServer().syncConfig().catch(() => undefined);
 }
 
 /** Holer für .ics-Adressen oder der Grund, warum es hier nicht geht. */

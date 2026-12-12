@@ -77,7 +77,9 @@ describe("Agent als Zuständiger", () => {
     agents.updateRun(taskRuns(agents, other)[0]!.id, { status: "failed", result: "No model set up." });
     await tick();
     expect(plainText(store.blocks.get(store.children("b:" + other)[0]!)!.text)).toBe("Main agent could not finish");
-    expect(statusName(store, tracker, other)).toBe("In progress");
+    // niemand arbeitet mehr daran: zurück auf den ersten offenen Status, und daraus entsteht kein neuer Lauf
+    expect(statusName(store, tracker, other)).toBe("Not started");
+    expect(taskRuns(agents, other)).toHaveLength(1);
   });
 
   it("Squad: Lauf der Leitung; abgeschlossene Aufgaben, Zeilen ohne Titel, gelöschte Agenten und andere Datenbanken lösen nichts aus", async () => {
