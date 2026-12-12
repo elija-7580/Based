@@ -35,10 +35,83 @@ fn webview_configuration_without_writing_tools() -> objc2::rc::Retained<objc2_we
     config
 }
 
+/// Elija 12. 12.: „die Links gehen nicht“. Links mit `target="_blank"` (Anleitungen in Connections, Links in Seiten,
+/// Datenbank-Zellen, Chat und Mail) und `window.open` fragen die WebView nach einem neuen Fenster; ohne Antwort darauf
+/// tut WKWebView nichts. Web-Adressen und mailto gehen deshalb in den Standardbrowser bzw. das Mail-Programm, die
+/// App selbst öffnet kein fremdes Fenster. Andere Schemata (file:, javascript:, data:, blob:) bleiben gesperrt.
+fn opens_outside(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "https" | "mailto" => true,
+        // http nur nach außen, nicht die App selbst (tauri.localhost) oder den lokalen Server.
+        "http" => !matches!(url.host_str(), None | Some("tauri.localhost" | "localhost" | "127.0.0.1" | "[::1]")),
+        _ => false,
+    }
+}
+
+/// Elija 12. 12. (Absturzbericht 0.1.396): Klicks auf Links mit `target="_blank"` fängt das Shell-Plugin per eigenem
+/// Skript (Klick-Listener auf body) ab und ruft `plugin:shell|open` – das ist für die Fenster bewusst nicht freigegeben
+/// (Test in apps/desktop/test/config.test.mjs), also „not allowed by ACL“, und der Klick ist verschluckt. Dieses Skript
+/// nimmt dem Link vor dem Shell-Skript kurz das `target` (Capture-Phase, danach zurück), damit es ihn übergeht. Hat die
+/// Oberfläche den Klick nicht selbst behandelt (`defaultPrevented`), öffnet `open_external` die Adresse – nur was
+/// `opens_outside` erlaubt. React-Handler laufen unverändert. Gilt für alle Fenster.
+const LINKS_JS: &str = r#"(function () {
+  if (window.__basedLinks) return;
+  window.__basedLinks = true;
+  var pending = null;
+  function anchorOf(e) {
+    var path = e.composedPath ? e.composedPath() : [];
+    for (var i = 0; i < path.length; i++) {
+      var n = path[i];
+      if (n && n.nodeName && n.nodeName.toUpperCase() === "A") return n;
+    }
+    return null;
+  }
+  window.addEventListener("click", function (e) {
+    pending = null;
+    if (e.defaultPrevented || e.button !== 0) return;
+    var a = anchorOf(e);
+    if (!a || !a.href || a.getAttribute("target") !== "_blank") return;
+    var url;
+    try { url = new URL(a.href); } catch (_) { return; }
+    if (["http:", "https:", "mailto:"].indexOf(url.protocol) < 0) return;
+    a.removeAttribute("target");
+    setTimeout(function () { a.setAttribute("target", "_blank"); }, 0);
+    pending = { anchor: a, url: url.href };
+  }, true);
+  window.addEventListener("click", function (e) {
+    var p = pending;
+    pending = null;
+    if (!p || e.defaultPrevented) {
+      if (p) e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    window.__TAURI_INTERNALS__.invoke("open_external", { url: p.url }).catch(function () {});
+  });
+})();"#;
+
+/// Öffnet eine Web- oder mailto-Adresse im Standardbrowser bzw. Mail-Programm (nur was `opens_outside` erlaubt).
+#[tauri::command]
+fn open_external(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let parsed = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !opens_outside(&parsed) {
+        return Err("Address not allowed".into());
+    }
+    app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| e.to_string())
+}
+
 /// Hauptfenster aus tauri.conf.json („create“: false), auf dem Mac mit eigener WebView-Konfiguration (BSD-390).
 fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else { return Ok(()) };
-    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?;
+    let handle = app.handle().clone();
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.on_new_window(move |url, _features| {
+        use tauri_plugin_opener::OpenerExt;
+        if opens_outside(&url) {
+            let _ = handle.opener().open_url(url.as_str(), None::<&str>);
+        }
+        tauri::webview::NewWindowResponse::Deny
+    });
     #[cfg(target_os = "macos")]
     let builder = builder.with_webview_configuration(webview_configuration_without_writing_tools());
     builder.build()?;
@@ -337,6 +410,34 @@ fn spell_ignore(word: String) {
     let _ = word;
 }
 
+#[cfg(test)]
+mod tests {
+    use super::opens_outside;
+
+    fn outside(s: &str) -> bool {
+        opens_outside(&tauri::Url::parse(s).unwrap())
+    }
+
+    #[test]
+    fn web_links_and_mail_open_outside() {
+        assert!(outside("https://developers.google.com/workspace/guides/configure-mcp-servers"));
+        assert!(outside("https://github.com/elija-7580/Based"));
+        assert!(outside("http://example.com/a"));
+        assert!(outside("mailto:someone@example.com"));
+    }
+
+    #[test]
+    fn app_local_and_other_schemes_stay_closed() {
+        assert!(!outside("http://tauri.localhost/index.html"));
+        assert!(!outside("http://localhost:5173/"));
+        assert!(!outside("http://127.0.0.1:8447/"));
+        assert!(!outside("tauri://localhost/"));
+        assert!(!outside("file:///etc/passwd"));
+        assert!(!outside("javascript:alert(1)"));
+        assert!(!outside("data:text/html,hi"));
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(FrontWindow(Mutex::new("main".to_string())))
@@ -348,9 +449,11 @@ pub fn run() {
         // BSD-319: Fehlerberichte nach ~/.config/based/reports (Rechte nur dort, capabilities/default.json) und im Finder zeigen.
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
+        // Links mit target="_blank" über open_external statt über das gesperrte shell|open (LINKS_JS).
+        .plugin(tauri::plugin::Builder::<tauri::Wry, ()>::new("based-links").js_init_script(LINKS_JS.to_string()).build())
         // BSD-449: „Change folder…“ für Backups (Ordnerdialog, nur im Hauptfenster erlaubt)
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore])
+        .invoke_handler(tauri::generate_handler![open_external, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore])
         .setup(|app| {
             create_main_window(app)?;
             Ok(())

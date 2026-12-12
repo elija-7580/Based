@@ -61,18 +61,21 @@ export function mentions(body: string, agents: AgentStore): Mention[] {
   return out;
 }
 
-/** Kommentar anlegen; jede @Erwähnung startet einen Lauf für die Aufgabe. */
-export function addTaskComment(agents: AgentStore, rowID: string, body: string, id = makeRecordID()): { comment: Rec<CommentData>; runs: Rec<RunData>[] } {
+/**
+ * Kommentar anlegen; jede @Erwähnung startet einen Lauf für die Aufgabe. `opts` (12.12.2026, domain/tasks): `author`
+ * für Kommentare von Agenten/MCP (Standard „me“), `mentions: false` speichert den Kommentar, ohne Läufe zu starten.
+ */
+export function addTaskComment(agents: AgentStore, rowID: string, body: string, id = makeRecordID(), opts: { author?: string; mentions?: boolean } = {}): { comment: Rec<CommentData>; runs: Rec<RunData>[] } {
   const store = agents.store;
   const text = body.trim().slice(0, COMMENT_MAX);
   if (!text) throw new Error("Write a comment first.");
   const row = store.blocks.get(rowID);
   const db = taskRowDatabase(store, row);
   if (!row || !db) throw new Error("This task no longer exists.");
-  const data: CommentData = { v: 1, rowID, author: "me", body: text };
+  const data: CommentData = { v: 1, rowID, author: opts.author ?? "me", body: text };
   store.transact("Comment", (tx) => putRecord(store, tx, COMMENT_TYPE, id, "", data), { undoable: false });
   const runs: Rec<RunData>[] = [];
-  const who = mentions(text, agents);
+  const who = opts.mentions === false ? [] : mentions(text, agents);
   if (who.length) {
     const brief = `${taskRowBrief(store, row, db)}\n\nA comment on this task mentions you:\n\n${text}\n\nAnswer the comment. Your reply is posted as a comment on the task.`;
     for (const m of who) {

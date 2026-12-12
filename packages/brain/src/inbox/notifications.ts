@@ -20,9 +20,10 @@ export const NOTIFICATION_TYPE = "notification";
  * runFinished/runFailed – ein Agent hat eine Aufgabe beendet; needsYou – ein Lauf wartet auf eine Freigabe;
  * taskQuestion – der Hauptagent fragt nach oder schlägt einen Plan vor; routineFinished/routineFailed – Lauf einer
  * Routine; due – eine Zeile ist heute fällig oder überfällig; event – ein Termin beginnt gleich; ping – ein Agent
- * meldet sich von selbst (Werkzeug `notify_user`).
+ * meldet sich von selbst (Werkzeug `notify_user`); mention – ein Agent hat auf eine @Erwähnung an einer Aufgabe
+ * geantwortet (12.12.2026).
  */
-export type NotificationKind = "runFinished" | "runFailed" | "needsYou" | "taskQuestion" | "routineFinished" | "routineFailed" | "due" | "event" | "ping";
+export type NotificationKind = "runFinished" | "runFailed" | "needsYou" | "taskQuestion" | "routineFinished" | "routineFailed" | "due" | "event" | "ping" | "mention";
 /** unseen → seen → done; „done“ räumt die Benachrichtigung aus dem Eingang (Undo stellt den Stand davor her). */
 export type NotificationState = "unseen" | "seen" | "done";
 
@@ -153,6 +154,42 @@ export function taskNotifications(tasks: readonly TaskSource[]): NotificationDra
   return out;
 }
 
+/** Antwort eines Agenten auf einen Kommentar an einer Aufgabe (taskComments.ts, `replyFromRun`). */
+export interface MentionSource {
+  /** Kennung des Antwort-Kommentars. */
+  id: string;
+  rowID: string;
+  /** `agent:<id>` / `squad:<id>`. */
+  author: string;
+  authorName: string;
+  body: string;
+  /** Lauf, dessen Ergebnis die Antwort ist. */
+  runID: string;
+  /** Anlage des Kommentars (Swift-Sekunden). */
+  at: number;
+  /** Titel der Aufgabe. */
+  taskTitle?: string;
+}
+
+/**
+ * 12.12.2026 (gemeinsamer Eingang, docs/architecture/inbox-contract.md): ein Agent hat auf eine @Erwähnung
+ * geantwortet. Neue Art „mention“ (offene Aufzählung; ältere Apps zeigen sie als „Update“). Nur Antworten der letzten
+ * zwei Tage, damit ein erster Abgleich keinen alten Verlauf in den Eingang kippt. Die Kennung kommt aus der des
+ * Kommentars: auf jedem Gerät dieselbe.
+ */
+export function mentionNotifications(items: readonly MentionSource[], nowMs: number): NotificationDraft[] {
+  const out: NotificationDraft[] = [];
+  for (const m of items) {
+    if (toMs(m.at) < nowMs - RUN_NOTIFY_WINDOW_MS) continue;
+    const ref = m.author.startsWith("agent:") ? m.author.slice(6) : undefined;
+    out.push(draft(["mention", m.id], {
+      kind: "mention", at: m.at, key: `row:${m.rowID}`, title: `${m.authorName} replied`, subject: clip(m.taskTitle, 120), body: clip(m.body),
+      actor: { kind: "agent", ...(ref ? { id: ref } : {}), name: m.authorName }, target: { type: "row", id: m.rowID }, commentID: m.id, runID: m.runID,
+    }));
+  }
+  return out;
+}
+
 const dayKey = (ms: number) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -234,6 +271,7 @@ export function kindLabel(kind: string): string {
     case "due": return "Task";
     case "event": return "Event";
     case "ping": return "Ping";
+    case "mention": return "Reply";
     default: return "Update";
   }
 }

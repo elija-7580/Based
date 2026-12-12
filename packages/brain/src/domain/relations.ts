@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Beziehungen zwischen Objekten, nur lesend (Elija 12.12.2026, docs/architecture/object-relations.md). Grundlage für
+// eine spätere „Connected“-Ansicht an jedem Objekt. Es wird nichts gespeichert und nichts verdoppelt: alle Kanten
+// stehen schon in den Records (taskRowID, projectID, parentID, Personen- und Relationswerte …) und werden hier nur
+// gesammelt. Drei Arten:
+//
+//   reference – A nennt B (Projekt, Zuständiger, Kontext-Seite, Relation, Erwähnung)
+//   trigger   – A hat B ausgelöst (Zeile → Lauf, Routine → Lauf, Kommentar → Lauf, Lauf → Nachfrage)
+//   result    – A hat B hervorgebracht (Lauf → Ergebnis in der Aufgabe, Lauf → Antwort-Kommentar)
+//
+// Kosten: Der Index liest die Workspace-Wurzel und die Zeilen der Aufgaben-Tracker einmal und wird erst nach einer
+// Änderung an diesen Records neu gebaut (`RelationIndex.attach`), nicht bei jedem Render. Relationen beliebiger
+// Datenbankzeilen werden nur am gefragten Objekt selbst gelesen (`relationsOf`), Seiten-Erwähnungen über den
+// LinkIndex der App, wenn er übergeben wird.
+import { databaseOfRow, isTaskTracker, parseKey, personRef, rowsOf, valueCase, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, type Block, type LinkIndex, type StoreChange, type WorkspaceStore } from "@based/core";
+import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, PROJECT_TYPE, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, type ProjectData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
+import { TASK_TYPE, type TaskData } from "../agents/task.js";
+import { PLAN_TYPE, type AgentPlanData } from "../agents/graph.js";
+import { COMMENT_TYPE, replyCommentID, type CommentData } from "../agents/taskComments.js";
+import { taskResultBlockID } from "../agents/taskRows.js";
+import { COMPANIES_DB_ID, PEOPLE_DB_ID } from "../crm/customers.js";
+
+export type ObjectType = "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder";
+
+export interface ObjectRef { type: ObjectType; id: string }
+
+export type RelationKind = "reference" | "trigger" | "result";
+
+export interface Relation {
+  kind: RelationKind;
+  /** Was die Kante bedeutet: assignee, project, context, page, depends on, parent, relation:<Name>, mention … */
+  label: string;
+  from: ObjectRef;
+  to: ObjectRef;
+}
+
+const RECORD_TYPES: Record<string, ObjectType> = {
+  [RUN_TYPE]: "run", [TASK_TYPE]: "request", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SQUAD_TYPE]: "squad",
+  [SCHEDULE_TYPE]: "routine", [PLAN_TYPE]: "plan", [COMMENT_TYPE]: "comment", [DRIVE_FILE_TYPE]: "file", [DRIVE_FOLDER_TYPE]: "folder",
+};
+const INDEXED = [RUN_TYPE, TASK_TYPE, PROJECT_TYPE, SCHEDULE_TYPE, PLAN_TYPE, COMMENT_TYPE, SQUAD_TYPE];
+
+/** Welche Art Objekt ist das? Zeilen: Aufgabe (Tracker), Person, Firma oder einfache Zeile. `undefined`: gibt es nicht. */
+export function objectRefOf(store: WorkspaceStore, id: string): ObjectRef | undefined {
+  const b = store.blocks.get(id);
+  if (!b || b.trashedAt !== undefined) return undefined;
+  const t = RECORD_TYPES[b.type];
+  if (t) return { type: t, id };
+  if (b.parent.startsWith("d:")) {
+    const dbID = b.parent.slice(2);
+    if (dbID === PEOPLE_DB_ID) return { type: "person", id };
+    if (dbID === COMPANIES_DB_ID) return { type: "company", id };
+    const db = store.databases.get(dbID);
+    return { type: db && isTaskTracker(store.blocks.get(db.blockID)) ? "task" : "row", id };
+  }
+  return { type: "page", id };
+}
+
+const key = (r: ObjectRef) => `${r.type}:${r.id}`;
+const personTarget = (v: string): ObjectRef | undefined => {
+  const p = personRef(v);
+  return p ? { type: p.kind, id: p.id } : undefined;
+};
+
+/** Kanten aus den Records unter „w“ und aus den Zeilen der Aufgaben-Tracker. */
+export class RelationIndex {
+  private out = new Map<string, Relation[]>();
+  private in = new Map<string, Relation[]>();
+  private dirty = true;
+  private detach: (() => void) | undefined;
+  /** Wie oft gebaut wurde (für Tests und Messungen). */
+  builds = 0;
+
+  constructor(readonly store: WorkspaceStore) {}
+
+  /**
+   * Am Store anmelden: nur Änderungen an indizierten Records oder Tracker-Zeilen machen den Index ungültig. Tippen in
+   * einer Seite baut ihn nicht neu. Gibt die Abmeldung zurück.
+   */
+  attach(): () => void {
+    this.detach?.();
+    const off = this.store.observe((c) => this.noteChange(c));
+    this.detach = off;
+    return () => { off(); this.detach = undefined; };
+  }
+
+  noteChange(change: StoreChange) {
+    if (this.dirty) return;
+    for (const k of change.keys) {
+      const { kind, id } = parseKey(k);
+      if (kind === "database") { this.dirty = true; return; }
+      if (kind !== "block") continue;
+      const b = this.store.blocks.get(id);
+      // gelöscht: nur relevant, wenn der Index den Record kannte
+      if (!b) { if (this.known.has(id)) { this.dirty = true; return; } continue; }
+      if (INDEXED.includes(b.type) || (b.parent.startsWith("d:") && this.isTrackerRow(b))) { this.dirty = true; return; }
+    }
+  }
+
+  /** Kennungen, die im Index vorkommen (damit das Löschen eines Records ihn ungültig macht). */
+  private known = new Set<string>();
+
+  private isTrackerRow(b: Block): boolean {
+    const db = this.store.databases.get(b.parent.slice(2));
+    return !!db && isTaskTracker(this.store.blocks.get(db.blockID));
+  }
+
+  private add(kind: RelationKind, label: string, from: ObjectRef, to: ObjectRef) {
+    const r: Relation = { kind, label, from, to };
+    const a = this.out.get(key(from)); if (a) a.push(r); else this.out.set(key(from), [r]);
+    const b = this.in.get(key(to)); if (b) b.push(r); else this.in.set(key(to), [r]);
+    this.known.add(from.id).add(to.id);
+  }
+
+  private build() {
+    this.out.clear(); this.in.clear(); this.known.clear();
+    this.builds += 1;
+    const store = this.store;
+    const r = listRecordsOf(store, INDEXED);
+    const run = (id: string): ObjectRef => ({ type: "run", id });
+    for (const x of r[RUN_TYPE] as Rec<RunData>[]) {
+      const d = x.data, me = run(x.id);
+      if (typeof d.taskRowID === "string") {
+        this.add("trigger", "task", { type: "task", id: d.taskRowID }, me);
+        if (store.blocks.has(taskResultBlockID(x.id))) this.add("result", "result in task", me, { type: "task", id: d.taskRowID });
+      }
+      if (typeof d.taskID === "string") this.add("trigger", "request", { type: "request", id: d.taskID }, me);
+      if (typeof d.parentID === "string") this.add("trigger", "follow-up", run(d.parentID), me);
+      if (typeof d.scheduleID === "string") this.add("trigger", "routine", { type: "routine", id: d.scheduleID }, me);
+      if (typeof d.planID === "string") this.add("trigger", "plan", { type: "plan", id: d.planID }, me);
+      for (const dep of Array.isArray(d.dependsOn) ? d.dependsOn : []) if (typeof dep === "string") this.add("reference", "depends on", me, run(dep));
+      if (typeof d.projectID === "string") this.add("reference", "project", me, { type: "project", id: d.projectID });
+      if (typeof d.agentID === "string") this.add("reference", "agent", me, { type: "agent", id: d.agentID });
+      if (typeof d.squadID === "string") this.add("reference", "squad", me, { type: "squad", id: d.squadID });
+      const cause = d.trigger as { kind?: unknown; subjectID?: unknown } | undefined;
+      if (cause?.kind === "event" && typeof cause.subjectID === "string") {
+        const subj = objectRefOf(store, cause.subjectID);
+        if (subj) this.add("trigger", "event", subj, me);
+      }
+    }
+    for (const x of r[TASK_TYPE] as Rec<TaskData>[]) {
+      const me: ObjectRef = { type: "request", id: x.id };
+      if (x.data.projectID) this.add("reference", "project", me, { type: "project", id: x.data.projectID });
+      if (x.data.noteID) this.add("result", "note", me, { type: "page", id: x.data.noteID });
+      for (const id of Object.values(x.data.targets ?? {})) {
+        const t = typeof id === "string" ? objectRefOf(store, id) : undefined;
+        if (t) this.add("result", "created", me, t);
+      }
+    }
+    for (const x of r[PROJECT_TYPE] as Rec<ProjectData>[]) {
+      const me: ObjectRef = { type: "project", id: x.id };
+      if (typeof x.data.pageID === "string") this.add("reference", "project page", me, { type: "page", id: x.data.pageID });
+      for (const p of x.data.contextPages ?? []) if (typeof p === "string") this.add("reference", "context", me, { type: "page", id: p });
+    }
+    for (const x of r[SCHEDULE_TYPE] as Rec<ScheduleData>[]) {
+      const me: ObjectRef = { type: "routine", id: x.id };
+      if (x.data.agentID) this.add("reference", "agent", me, { type: "agent", id: x.data.agentID });
+      if (x.data.projectID) this.add("reference", "project", me, { type: "project", id: x.data.projectID });
+    }
+    for (const x of r[PLAN_TYPE] as Rec<AgentPlanData>[]) {
+      const me: ObjectRef = { type: "plan", id: x.id };
+      if (x.data.projectID) this.add("reference", "project", me, { type: "project", id: x.data.projectID });
+      if (x.data.taskID) this.add("trigger", "plan", { type: "request", id: x.data.taskID }, me);
+      if (x.data.runID) this.add("trigger", "plan", run(x.data.runID), me);
+    }
+    for (const x of r[COMMENT_TYPE] as Rec<CommentData>[]) {
+      const me: ObjectRef = { type: "comment", id: x.id };
+      this.add("reference", "comment on", me, { type: "task", id: x.data.rowID });
+      for (const id of x.data.runIDs ?? []) this.add("trigger", "mention", me, run(id));
+      if (x.data.runID && replyCommentID(x.data.runID) === x.id) this.add("result", "reply", run(x.data.runID), me);
+    }
+    for (const x of r[SQUAD_TYPE] as Rec<SquadData>[]) {
+      const me: ObjectRef = { type: "squad", id: x.id };
+      if (x.data.leaderID) this.add("reference", "leader", me, { type: "agent", id: x.data.leaderID });
+      for (const m of x.data.memberIDs ?? []) this.add("reference", "member", me, { type: "agent", id: m });
+    }
+    // Zuständige in Aufgaben-Trackern (Personen-Werte agent:/squad:)
+    for (const db of store.databases.values()) {
+      if (!isTaskTracker(store.blocks.get(db.blockID))) continue;
+      const people = db.properties.filter((p) => p.type === "person");
+      if (!people.length) continue;
+      for (const row of rowsOf(store, db.id)) {
+        if (row.trashedAt !== undefined) continue;
+        this.known.add(row.id);
+        for (const p of people) {
+          const c = valueCase(row.values?.[p.id]);
+          if (c?.[0] !== "person" || !Array.isArray(c[1])) continue;
+          for (const v of c[1] as unknown[]) { const t = typeof v === "string" ? personTarget(v) : undefined; if (t) this.add("reference", "assignee", { type: "task", id: row.id }, t); }
+        }
+      }
+    }
+    this.dirty = false;
+  }
+
+  private ensure() {
+    if (this.dirty) this.build();
+  }
+
+  outgoing(ref: ObjectRef): Relation[] { this.ensure(); return this.out.get(key(ref)) ?? []; }
+  incoming(ref: ObjectRef): Relation[] { this.ensure(); return this.in.get(key(ref)) ?? []; }
+}
+
+/** Relationswerte einer Zeile selbst (jede Datenbank), ohne andere Zeilen zu lesen. */
+function rowRelations(store: WorkspaceStore, ref: ObjectRef): Relation[] {
+  const b = store.blocks.get(ref.id);
+  if (!b?.parent.startsWith("d:")) return [];
+  const db = databaseOfRow(store, b.id);
+  if (!db) return [];
+  const out: Relation[] = [];
+  for (const p of db.properties) {
+    if (p.type !== "relation") continue;
+    const c = valueCase(b.values?.[p.id]);
+    if (c?.[0] !== "relation" || !Array.isArray(c[1])) continue;
+    for (const id of c[1] as unknown[]) {
+      const t = typeof id === "string" ? objectRefOf(store, id) : undefined;
+      if (t) out.push({ kind: "reference", label: `relation:${p.name}`, from: ref, to: t });
+    }
+  }
+  return out;
+}
+
+export interface Connected {
+  object: ObjectRef;
+  /** Was dieses Objekt nennt bzw. ausgelöst/hervorgebracht hat. */
+  outgoing: Relation[];
+  /** Was auf dieses Objekt zeigt. */
+  incoming: Relation[];
+}
+
+/**
+ * Alle bekannten Beziehungen eines Objekts. `links`: der LinkIndex der App für Seiten-Erwähnungen (ohne ihn fehlen
+ * sie, statt dass hier alle Blöcke gelesen werden). Objekte, die es nicht mehr gibt, fallen weg.
+ */
+export function relationsOf(ix: RelationIndex, ref: ObjectRef, opts: { links?: LinkIndex } = {}): Connected {
+  const store = ix.store;
+  const alive = (r: ObjectRef) => (r.type === "agent" && r.id === MAIN_AGENT_ID) || (store.blocks.has(r.id) && store.blocks.get(r.id)!.trashedAt === undefined);
+  // Aufgaben und einfache Zeilen teilen sich die Kennung; Aufrufer dürfen „row“ für eine Aufgabe sagen.
+  const asTask = ref.type === "row" ? [ref, { type: "task" as const, id: ref.id }] : [ref];
+  const outgoing = [...asTask.flatMap((r) => ix.outgoing(r)), ...rowRelations(store, ref)];
+  const incoming = asTask.flatMap((r) => ix.incoming(r));
+  if (opts.links && (ref.type === "page" || ref.type === "row" || ref.type === "task" || ref.type === "person" || ref.type === "company")) {
+    for (const from of opts.links.backlinks(store, ref.id)) {
+      const f = objectRefOf(store, from);
+      if (f) incoming.push({ kind: "reference", label: "mention", from: f, to: ref });
+    }
+  }
+  return { object: ref, outgoing: outgoing.filter((r) => alive(r.to)), incoming: incoming.filter((r) => alive(r.from)) };
+}

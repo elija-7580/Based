@@ -15,7 +15,8 @@ import {
   type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
 } from "./records.js";
 import { cleanTrigger, causeOf, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
-import { nextFire, parseSchedule } from "./schedule.js";
+import { deviceTimeZone, isTimeZone, nextFire, parseSchedule } from "./schedule.js";
+import { scheduledRun } from "./agentRunner.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
 import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
@@ -141,6 +142,8 @@ export interface RoutineOptions {
   /** Hauptagent (Standard) oder ein eigener Agent. */
   agentID?: string;
   condition?: string;
+  /** IANA-Zeitzone für Uhrzeiten („daily 07:00“); Standard: die des Geräts (12.12.2026). */
+  timeZone?: string;
 }
 
 export interface PlanningContext {
@@ -767,16 +770,17 @@ export class AgentStore {
    */
   createSchedule(name: string, when: string, prompt: string, opts: RoutineOptions = {}): Rec<ScheduleData> {
     const trigger = opts.trigger ? cleanTrigger(opts.trigger) : undefined;
-    const parsed = trigger ? undefined : parseSchedule(when);
+    const tz = trigger ? undefined : zoneFor(opts.timeZone);
+    const parsed = trigger ? undefined : parseSchedule(when, tz);
     if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.`);
-    const next = parsed ? nextFire(parsed, this.nowMs()) : undefined;
+    const next = parsed ? nextFire(parsed, this.nowMs(), tz) : undefined;
     const agentID = this.routineAgent(opts.agentID);
     const condition = opts.condition?.trim().slice(0, ROUTINE_CONDITION_MAX);
     const id = makeRecordID();
     const data: ScheduleData = {
       v: 1, when: trigger ? "" : when, prompt, agentID, enabled: opts.enabled ?? true,
       ...(next !== undefined ? { nextAt: fromMs(next) } : {}), ...(opts.projectID ? { projectID: opts.projectID } : {}),
-      ...(trigger ? { trigger } : {}), ...(condition ? { condition } : {}),
+      ...(trigger ? { trigger } : {}), ...(condition ? { condition } : {}), ...(tz ? { timeZone: tz } : {}),
     };
     this.store.transact("New schedule", (tx) => putRecord(this.store, tx, SCHEDULE_TYPE, id, name, data), { undoable: false });
     return getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id)!;
@@ -790,14 +794,17 @@ export class AgentStore {
   }
 
   /** `trigger: null` macht aus einer Ereignis-Routine wieder einen Zeitplan (dann braucht es `when`). */
-  updateSchedule(id: string, patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string }) {
+  updateSchedule(id: string, patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string }) {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     if (!s) throw new Error("This schedule no longer exists.");
     const trigger = patch.trigger === null ? undefined : patch.trigger ? cleanTrigger(patch.trigger) : triggerOf(s.data);
     const when = trigger ? "" : patch.when ?? s.data.when;
-    const parsed = trigger ? undefined : parseSchedule(when);
+    // Zeitzone nur festhalten, wenn sich die Uhrzeit ändert (kein Umschreiben bestehender Routinen, data-format.md)
+    const retime = patch.when !== undefined || patch.trigger !== undefined || patch.timeZone !== undefined;
+    const tz = trigger ? undefined : retime ? zoneFor(patch.timeZone ?? (isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined)) : isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined;
+    const parsed = trigger ? undefined : parseSchedule(when, tz);
     if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.`);
-    const next = parsed ? nextFire(parsed, this.nowMs()) : undefined;
+    const next = parsed ? nextFire(parsed, this.nowMs(), tz) : undefined;
     const agentID = patch.agentID !== undefined ? this.routineAgent(patch.agentID) : undefined;
     const name = patch.name?.trim();
     if (patch.name !== undefined && !name) throw new Error("Give the routine a name.");
@@ -815,6 +822,10 @@ export class AgentStore {
         else delete d.trigger;
       }
       d.when = when;
+      if (retime) {
+        if (tz) d.timeZone = tz;
+        else delete d.timeZone;
+      }
       if (next !== undefined) d.nextAt = fromMs(next);
       else delete d.nextAt;
     }, name), { undoable: false });
@@ -834,19 +845,53 @@ export class AgentStore {
     }
     const runs = this.runs();
     const base = { kind: "schedule" as const, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}) };
+    // 12.12.2026: je Ereignis eine feste Lauf-ID – zwei Geräte, die dasselbe Ereignis sehen, legen denselben Record an.
+    const runID = cause.kind !== "manual" && cause.key ? routineRunID(id, cause.key) : makeRecordID();
     if (cause.kind !== "manual") {
       if (!s.data.enabled) return undefined;
-      if (cause.key && runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === cause.key)) return undefined;
+      if (cause.key && (this.store.blocks.has(runID) || runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === cause.key))) return undefined;
       if (runsLastHour(runs, id, nowMs) >= ROUTINE_MAX_RUNS_PER_HOUR) {
         if (loopGuardNoted(runs, id, nowMs)) return undefined;
         return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: this routine already ran ${ROUTINE_MAX_RUNS_PER_HOUR} times in the last hour. It starts again when that drops.` });
       }
+      // Routinen, die einander anstoßen: alle Ereignis-Läufe zusammen höchstens ROUTINE_MAX_EVENT_RUNS_PER_HOUR je Stunde
+      if (cause.kind === "event" && eventRunsLastHour(runs, nowMs) >= ROUTINE_MAX_EVENT_RUNS_PER_HOUR) {
+        if (loopGuardNoted(runs, id, nowMs)) return undefined;
+        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: routines started ${ROUTINE_MAX_EVENT_RUNS_PER_HOUR} runs from events in the last hour. They may be triggering each other.` });
+      }
+    }
+    // Agent gelöscht (z. B. auf einem anderen Gerät, noch nicht abgeglichen): nicht still als Hauptagent laufen
+    if (!this.agentExists(s.data.agentID)) {
+      if (cause.kind === "manual") throw new Error("The agent of this routine no longer exists.");
+      return this.createRun({ ...base, status: "cancelled", trigger: cause, result: "Skipped: the agent of this routine no longer exists." }, runID);
     }
     const stop = cause.kind === "manual" ? undefined : scheduleBudgetStop(this.main(), runs, s.data.agentID, nowMs);
     return this.createRun({
       ...base, status: stop ? "cancelled" : "queued", instructions: routineInstructions(s.data.prompt, s.data.condition, cause), trigger: cause,
       ...(stop ? { result: `Skipped: ${stop}` } : {}),
-    });
+    }, runID);
+  }
+
+  private agentExists(id: string): boolean {
+    return id === MAIN_AGENT_ID || this.agents().some((a) => a.id === id);
+  }
+
+  /**
+   * Fälligen Zeitplan übernehmen und seinen Lauf anlegen, in einem Schritt (12.12.2026). Wie `claimSchedule` +
+   * `createRun(scheduledRun(…))`, aber mit einer Lauf-ID aus Routine und Termin: übernehmen zwei Geräte denselben
+   * Termin, bevor sie abgeglichen haben, entsteht derselbe Record statt zwei Läufen. Gibt es den Agenten nicht mehr,
+   * entsteht ein abgebrochener Lauf mit Grund (nie still als Hauptagent). `undefined`: nichts fällig.
+   */
+  fireDueSchedule(id: string, nowMs = this.nowMs()): Rec<RunData> | undefined {
+    const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
+    const slot = s?.data.nextAt;
+    if (!s || slot === undefined || !this.claimSchedule(id, nowMs)) return undefined;
+    const runID = scheduleRunID(id, slot);
+    if (this.store.blocks.has(runID)) return undefined;
+    if (!this.agentExists(s.data.agentID)) {
+      return this.createRun({ kind: "schedule", status: "cancelled", agentID: s.data.agentID, title: s.name, scheduleID: s.id, trigger: { kind: "schedule" }, result: "Skipped: the agent of this routine no longer exists." }, runID);
+    }
+    return this.createRun(scheduledRun(s, this.main(), this.runs(), nowMs), runID);
   }
 
   deleteSchedule(id: string) {
@@ -860,8 +905,9 @@ export class AgentStore {
   claimSchedule(id: string, nowMs = this.nowMs()): boolean {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     if (!s || !s.data.enabled || s.data.nextAt === undefined || toMs(s.data.nextAt) > nowMs) return false;
-    const parsed = parseSchedule(s.data.when);
-    const next = parsed ? nextFire(parsed, nowMs) : undefined;
+    const tz = isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined;
+    const parsed = parseSchedule(s.data.when, tz);
+    const next = parsed ? nextFire(parsed, nowMs, tz) : undefined;
     this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, (d) => {
       d.lastAt = fromMs(nowMs);
       if (next !== undefined) d.nextAt = fromMs(next);
@@ -875,6 +921,21 @@ export class AgentStore {
     return { tasks: this.tasks(), runs: runs.slice(0, 200), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans() };
   }
 }
+
+/** Zeitzone für eine neue Uhrzeit: die angegebene, sonst die des Geräts; ungültige fallen weg. */
+const zoneFor = (tz: string | undefined): string | undefined => (isTimeZone(tz) ? tz : isTimeZone(deviceTimeZone()) ? deviceTimeZone() : undefined);
+
+/** Feste Lauf-ID für einen Termin eines Zeitplans (zwei Geräte → derselbe Record). */
+export const scheduleRunID = (scheduleID: string, nextAt: number) => derivedID("scheduleRun", scheduleID, String(nextAt));
+/** Feste Lauf-ID für ein Ereignis einer Routine (`RunCause.key`). */
+export const routineRunID = (routineID: string, key: string) => derivedID("routineRun", routineID, key);
+
+/** Alle Ereignis-Läufe von Routinen in der letzten Stunde (ohne Vermerke des Schleifenschutzes). */
+export function eventRunsLastHour(runs: readonly Rec<RunData>[], nowMs: number): number {
+  return runs.filter((r) => r.data.kind === "schedule" && !r.data.loopGuard && causeOf(r.data)?.kind === "event" && toMs(r.data.startedAt) > nowMs - 3_600_000).length;
+}
+/** Obergrenze für Ereignis-Läufe aller Routinen zusammen je Stunde (gegen Routinen, die einander auslösen). */
+export const ROUTINE_MAX_EVENT_RUNS_PER_HOUR = 60;
 
 /** Gehört ein Block-Typ zu den Agenten-Records? (für das Beobachten von Änderungen) */
 export const AGENT_RECORD_TYPES: ReadonlySet<string> = new Set([TASK_TYPE, RUN_TYPE, PROJECT_TYPE, AGENT_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, "taskComment", PLAN_TYPE]);

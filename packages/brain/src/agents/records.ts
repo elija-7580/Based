@@ -113,6 +113,11 @@ export interface ProjectData {
   connections?: string[];
   /** Agenten-Graph, Kontext-Paket (11.12.2026): Seiten, die jeder Lauf im Projekt als Kontext bekommt (IDs, Reihenfolge zählt). */
   contextPages?: string[];
+  /**
+   * 12.12.2026 (domain/projects.ts, additiv): Optionen „Project“ in Aufgaben-Trackern, die ausdrücklich zu diesem
+   * Projekt gehören. Nur durch Bestätigung eines Menschen gesetzt, nie über gleiche Namen.
+   */
+  trackerOptions?: { databaseID: string; optionID: string }[];
   [key: string]: unknown;
 }
 
@@ -173,6 +178,11 @@ export interface ScheduleData {
   trigger?: unknown;
   /** Ja/Nein-Bedingung in Worten; der Agent prüft sie zuerst und hört auf, wenn sie nicht gilt. */
   condition?: string;
+  /**
+   * 12.12.2026: IANA-Zeitzone, in der `when` gilt („daily 07:00“ in Europe/Berlin, auch wenn der Server in UTC
+   * rechnet). Fehlt sie (ältere Routinen), gilt die Zeitzone des ausführenden Geräts wie bisher.
+   */
+  timeZone?: string;
   [key: string]: unknown;
 }
 
@@ -208,6 +218,23 @@ export function listRecords<T>(store: WorkspaceStore, type: string): Rec<T>[] {
     if (b && d) out.push(recOf(b, d));
   }
   return out.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
+}
+
+/**
+ * Mehrere Record-Typen in einem Durchgang über die Workspace-Wurzel (12.12.2026, Auftrag 7): wer Läufe, Agenten und
+ * Squads zusammen braucht, liest „w“ einmal statt je Typ einmal. Gleiche Reihenfolge wie `listRecords`.
+ */
+export function listRecordsOf(store: WorkspaceStore, types: readonly string[]): Record<string, Rec<unknown>[]> {
+  const out: Record<string, Rec<unknown>[]> = {};
+  for (const t of types) out[t] = [];
+  for (const id of store.children("w")) {
+    const b = store.blocks.get(id);
+    if (!b || !Object.hasOwn(out, b.type)) continue;
+    const d = dataOf<unknown>(b, b.type);
+    if (d) out[b.type]!.push(recOf(b, d));
+  }
+  for (const t of types) out[t]!.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
+  return out;
 }
 
 export function getRecord<T>(store: WorkspaceStore, type: string, id: string): Rec<T> | undefined {

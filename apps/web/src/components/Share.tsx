@@ -54,8 +54,12 @@ export function ShareButton({ pageID, title, onNavigate }: Props) {
 
 async function copy(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
+    // Ohne Fokus oder bei offener Berechtigungsfrage kann writeText hängen bleiben: dann nach kurzer Zeit „nicht kopiert“
+    // melden, statt dass die Statuszeile nie etwas sagt (sharing.spec in der CI, 12.12.2026).
+    return await Promise.race([
+      navigator.clipboard.writeText(text).then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1500)),
+    ]);
   } catch {
     return false;
   }

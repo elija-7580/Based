@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// Gemeinsamer Eingang (docs/architecture/inbox-contract.md): ein InboxItem je Ereignis, Deduplizierung über Quell-IDs,
+// gelesen/erledigt/archiviert getrennt, und vor allem: erledigt entscheidet nie über eine Freigabe.
+import { addRow, agentPerson, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
+import { describe, expect, it } from "vitest";
+import { addTaskComment, AgentStore, domain, fromMs, InboxStore, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
+import { createToolRequest } from "../src/tools/requests.js";
+
+const { inboxItems, inboxTargets, queryInbox } = domain;
+const T0 = Date.UTC(2026, 11, 12, 9);
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+
+function setup(persistence = new MemoryPersistence()) {
+  let now = T0;
+  let t = fromMs(T0);
+  const store = new WorkspaceStore({ node: "t", persistence, now: () => (t += 0.001) });
+  const agents = new AgentStore(store, () => now);
+  const inbox = new InboxStore(store, agents, () => now);
+  return { store, agents, inbox, persistence, now: () => now, advance: (ms: number) => { now += ms; t = Math.max(t, fromMs(now)); } };
+}
+
+const list = (s: ReturnType<typeof setup>, q?: domain.InboxQuery) => queryInbox(inboxItems(s.store, s.now()), q);
+
+describe("Freigaben", () => {
+  it("eine Rückfrage ist ein Eintrag (Lauf + Benachrichtigung gefaltet); erledigt räumt nur die Erinnerung", () => {
+    const s = setup();
+    createToolRequest(s.store, { name: "trash_page", input: { id: "p1" }, actor: { kind: "agent", name: "claude-code" }, title: "Delete “Old notes”" });
+    s.inbox.sync();
+    const items = list(s).items;
+    expect(items).toHaveLength(1);
+    const a = items[0]!;
+    expect(a).toMatchObject({ kind: "approval", group: "decide", read: false, done: false, decision: { pending: true, tool: "trash_page", requestedBy: "claude-code" } });
+    expect(a.sources.notificationIDs).toHaveLength(1);
+    expect(a.actions).toEqual(expect.arrayContaining(["approve", "deny", "done"]));
+
+    // „Erledigt“ über die Benachrichtigungen des Eintrags
+    const run = s.agents.run(a.decision!.runID)!;
+    const before = JSON.stringify(run.data);
+    s.inbox.done(inboxTargets(a).notificationIDs);
+    const after = s.agents.run(run.id)!;
+    expect(JSON.stringify(after.data)).toBe(before);
+    expect(after.data).toMatchObject({ status: "needsYou", approval: { name: "trash_page" } });
+    // weiter sichtbar und zählt als offen, weil die Entscheidung aussteht
+    const again = list(s);
+    expect(again.items.map((x) => x.id)).toEqual([a.id]);
+    expect(again.items[0]).toMatchObject({ done: true, decision: { pending: true } });
+    expect(again.counts.decide).toBe(1);
+    // nach einem weiteren Abgleich bleibt es bei einem Eintrag
+    s.inbox.sync();
+    expect(list(s).items).toHaveLength(1);
+  });
+
+  it("entschiedene Freigabe verschwindet; die Benachrichtigung wird nicht zum zweiten Eintrag", () => {
+    const s = setup();
+    const r = s.agents.assign({ agentID: MAIN_AGENT_ID }, "Clean up the wiki");
+    s.agents.updateRun(r.id, { status: "needsYou", approval: { callID: "c1", name: "trash_page", arguments: {} } });
+    s.inbox.sync();
+    expect(list(s).items.map((x) => x.kind)).toEqual(["approval"]);
+    s.agents.updateRun(r.id, { status: "running", approval: null });
+    s.inbox.sync();
+    expect(list(s).items).toEqual([]);
+  });
+
+  it("stabile ID je Ereignis auf zwei Geräten", () => {
+    const a = setup(), b = setup();
+    const r = a.agents.assign({ agentID: MAIN_AGENT_ID }, "X");
+    a.agents.updateRun(r.id, { status: "needsYou", approval: { callID: "c9", name: "send_mail", arguments: {} } });
+    b.agents.createRun({ ...a.agents.run(r.id)!.data }, r.id);
+    a.inbox.sync();
+    b.inbox.sync();
+    expect(list(a).items.map((x) => [x.id, x.sources.notificationIDs])).toEqual(list(b).items.map((x) => [x.id, x.sources.notificationIDs]));
+    expect(list(a).items[0]!.id).toBe(`approval:${r.id}:c9`);
+  });
+});
+
+describe("Deduplizierung und Quellen", () => {
+  it("fehlgeschlagener Lauf: ein Eintrag mit seiner Benachrichtigung, Vorschlag dazu bleibt eigener Eintrag", () => {
+    const s = setup();
+    const r = s.agents.assign({ agentID: MAIN_AGENT_ID }, "Research competitors");
+    s.agents.updateRun(r.id, { status: "failed", result: "No model is set up." });
+    s.inbox.sync();
+    const items = list(s).items;
+    const failed = items.filter((x) => x.kind === "agentError");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ id: `failed:${r.id}`, target: { type: "run", id: r.id } });
+    expect(failed[0]!.sources.notificationIDs).toHaveLength(1);
+    expect(items.filter((x) => x.id.startsWith("notification:"))).toEqual([]);
+  });
+
+  it("Aufgabe in Prüfung faltet „fertig“ ihrer Läufe; Antwort auf Erwähnung wird eine eigene Meldung", async () => {
+    const s = setup();
+    const link = new TaskRowAgents(s.store, s.agents, { remoteDelayMs: () => 0 });
+    s.store.observe((c) => link.noteChange(c));
+    const a = s.agents.createAgent({ name: "Researcher" });
+    const c = createTaskTracker(s.store, { parent: "w" });
+    const row = addRow(s.store, c.databaseID)!;
+    s.store.setText(row, "Compare calendar APIs");
+    setValue(s.store, row, c.properties.assignee, pv("person", [agentPerson(a.id)]));
+    await tick();
+    const run = s.agents.runs().find((x) => x.data.taskRowID === row)!;
+    s.agents.updateRun(run.id, { status: "done", result: "CalDAV." });
+    await tick();
+    link.flush();
+    const { runs } = addTaskComment(s.agents, row, "@Researcher why?");
+    s.agents.updateRun(runs[0]!.id, { status: "done", result: "Because it is open." });
+    replyFromRun(s.agents, s.agents.run(runs[0]!.id)!);
+    s.inbox.sync();
+    const items = list(s).items;
+    const review = items.find((x) => x.kind === "review")!;
+    expect(review).toMatchObject({ id: `review:${row}`, target: { type: "row", id: row } });
+    expect(review.sources.notificationIDs).toHaveLength(2);
+    const mention = items.find((x) => x.kind === "mention")!;
+    expect(mention).toMatchObject({ title: "Researcher replied", body: "Because it is open.", target: { type: "row", id: row } });
+    expect(items.filter((x) => x.kind === "done")).toEqual([]);
+    expect(queryInbox(inboxItems(s.store, s.now()), { target: { type: "row", id: row } }).items.map((x) => x.kind).sort()).toEqual(["mention", "review"]);
+  });
+});
+
+describe("Fälligkeiten", () => {
+  it("fällige Zeile: Meldung und Regel-Vorschlag derselben Zeile ergeben einen Eintrag", () => {
+    const s = setup();
+    const c = createTaskTracker(s.store, { parent: "w" });
+    const row = addRow(s.store, c.databaseID)!;
+    s.store.setText(row, "Send invoice");
+    setValue(s.store, row, c.properties.due, pv("date", { start: fromMs(T0 - 2 * 86_400_000), includeTime: false } as never));
+    s.inbox.sync();
+    expect(s.inbox.suggestions().some((x) => x.data.about?.[0]?.id === row)).toBe(true);
+    const items = list(s).items.filter((x) => x.target?.id === row);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: "due", group: "attention" });
+    expect(items[0]!.sources.suggestionID).toBeDefined();
+  });
+});
+
+describe("gelesen, erledigt, archiviert", () => {
+  it("Vorschlag verworfen = archiviert, erledigt = done; Standard zeigt beide nicht", () => {
+    const s = setup();
+    const r = s.agents.assign({ agentID: MAIN_AGENT_ID }, "Research competitors");
+    s.agents.updateRun(r.id, { status: "failed" });
+    s.inbox.sync();
+    const sug = s.inbox.suggestions()[0]!;
+    s.inbox.settleSuggestion(sug.id, "dismissed");
+    expect(list(s).items.find((x) => x.kind === "suggestion")).toBeUndefined();
+    expect(list(s, { includeArchived: true }).items.find((x) => x.kind === "suggestion")).toMatchObject({ archived: true, done: false, actions: ["open", "undo"] });
+    const err = list(s).items.find((x) => x.kind === "agentError")!;
+    s.inbox.seen(err.sources.notificationIDs);
+    expect(list(s).items.find((x) => x.kind === "agentError")).toMatchObject({ read: true, done: false });
+    expect(list(s, { unreadOnly: true }).items.find((x) => x.kind === "agentError")).toBeUndefined();
+    s.inbox.done(err.sources.notificationIDs);
+    expect(list(s).items.find((x) => x.kind === "agentError")).toBeUndefined();
+    expect(list(s, { includeDone: true }).items.find((x) => x.kind === "agentError")).toMatchObject({ done: true });
+  });
+});
+
+describe("Neustart und Schreibschutz", () => {
+  it("gleiche Einträge nach Neustart; schreibgeschützt lesbar", () => {
+    const persistence = new MemoryPersistence();
+    const s = setup(persistence);
+    const r = s.agents.assign({ agentID: MAIN_AGENT_ID }, "X");
+    s.agents.updateRun(r.id, { status: "failed" });
+    s.agents.createTask("Ask me");
+    s.inbox.sync();
+    const before = JSON.stringify(list(s));
+    const s2 = setup(persistence);
+    Object.defineProperty(s2.store, "isReadOnly", { get: () => true });
+    expect(JSON.stringify(list(s2))).toBe(before);
+  });
+});

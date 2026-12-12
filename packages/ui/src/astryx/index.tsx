@@ -117,8 +117,18 @@ export function BasedDialog({ open, onClose, title, subtitle, children, actions,
       e.preventDefault();
       submit.current?.();
     };
+    // Auf einem Knopf gehört ⌘↩ trotzdem dem Dialog: Knöpfe verbrauchen Enter selbst (preventDefault beim Drücken),
+    // dann käme die Taste oben nie an (Teilen: nach der Wahl „Anyone with the link“ kopierte ⌘↩ nichts, 12.12.2026).
+    const onButton = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.isComposing) return;
+      if (!(e.target instanceof HTMLButtonElement)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      submit.current?.();
+    };
+    window.addEventListener("keydown", onButton, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onButton, true); window.removeEventListener("keydown", onKey); };
   }, [open, !onSubmit]);
   return (
     <Dialog isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form })} {...(testID ? { "data-testid": testID } : {})}>
