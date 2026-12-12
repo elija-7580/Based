@@ -5,13 +5,14 @@ import { useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { parsePairingLink } from "../desktop/localServer.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
-import { inspectWorkspace } from "../shell/join.js";
+import { inspectWorkspace, redeemPairing } from "../shell/join.js";
 import "./welcome.css";
 
 export function WorkspaceStart({ begin }: { begin: () => void }) {
   const [join, setJoin] = useState(false);
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const connect = async () => {
@@ -19,7 +20,9 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     setBusy(true);
     setError("");
     try {
-      const target = await inspectWorkspace({ url, token });
+      const target = token.startsWith("bdp_")
+        ? await redeemPairing({ url, token }, setCode, AbortSignal.timeout(120000))
+        : await inspectWorkspace({ url, token });
       if (deviceNode.get() || await syncConfig.load()) {
         setError("Another tab started Based. Reload before connecting.");
         return;
@@ -29,7 +32,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       begin();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not connect.");
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setCode(""); }
   };
   return <main className="content welcome" data-testid="workspace-start">
     <div className="column">
@@ -45,6 +48,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
           setError("");
         }} />
         <BasedField label="Device token" type="password" autoComplete="off" disabled={busy} value={token} onChange={setToken} />
+        {code ? <p role="status">Enter <strong>{code}</strong> on the device that created the link. Keep this window open.</p> : null}
         {error ? <p role="alert" className="t-desc">{error}</p> : null}
         <footer className="tour-actions">
           <BasedButton label="Back" type="button" variant="ghost" disabled={busy} onClick={() => { setJoin(false); setToken(""); setUrl(""); setError(""); }} />

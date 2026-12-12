@@ -10,7 +10,8 @@ import { silentLogger } from "../src/log.js";
 import { TOKEN } from "./helpers.js";
 
 it("isolates app credentials from sync, direct actions and administration without opening a socket", async () => {
-  const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, db: ":memory:" });
+  let now = 1000000;
+  const app = createApp({ nowMillis: () => now, token: TOKEN, log: silentLogger, compactEvery: false, db: ":memory:" });
   const call = async (method: string, url: string, token: string, data = "") => {
     const req = Object.assign(Readable.from([Buffer.from(data)]), { method, url, headers: { authorization: "Bearer " + token } });
     let status = 0, body = "";
@@ -22,6 +23,24 @@ it("isolates app credentials from sync, direct actions and administration withou
     return { status, body };
   };
   try {
+    const start = () => call("POST", "/pairing/start", TOKEN, JSON.stringify({ name: "Phone" }));
+    const ticket = JSON.parse((await start()).body).ticket;
+    const claim = () => call("POST", "/pairing/claim", "", JSON.stringify({ ticket }));
+    const { receipt, code } = JSON.parse((await claim()).body);
+    expect((await claim()).status).toBe(410);
+    const redeem = () => call("POST", "/pairing/redeem", "", JSON.stringify({ receipt }));
+    expect((await redeem()).status).toBe(202);
+    const approve = (value: string, token = TOKEN) => call("POST", "/pairing/approve", token, JSON.stringify({ ticket, code: value }));
+    expect((await approve("000000")).status).toBe(400);
+    expect((await approve(code, "unknown")).status).toBe(401);
+    expect((await approve(code)).status).toBe(200);
+    const paired = JSON.parse((await redeem()).body);
+    expect(paired.token).toMatch(/^bdo_/);
+    expect((await redeem()).status).toBe(410);
+    expect((await approve(code, paired.token)).status).toBe(403);
+    const expired = JSON.parse((await start()).body);
+    now += 120001;
+    expect((await call("POST", "/pairing/claim", "", JSON.stringify(expired))).status).toBe(410);
     const issued = await call("POST", "/devices/mcp", TOKEN, JSON.stringify({ name: "Test app" }));
     expect(issued.status).toBe(201);
     const { token, device } = JSON.parse(issued.body) as { token: string; device: { id: string; scope: string } };

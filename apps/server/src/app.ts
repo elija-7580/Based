@@ -24,6 +24,7 @@ import { createMailService, registerMailRoutes, type MailAppOptions, type MailSe
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import type { ServerProviderStatus } from "./agent-engine.js";
 import { TerminalSockets } from "./terminal-ws.js";
+import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
@@ -387,6 +388,8 @@ export function createApp(opts: AppOptions): App {
     router.add("GET", "/backups/:name/preview", async ({ params }) => nameOK(params.name!) ? json(await backups.preview(params.name!)) : error("not a backup", 400));
     router.add("POST", "/backups/:name/restore", async ({ params }) => nameOK(params.name!) ? json(await backups.restore(params.name!)) : error("not a backup", 400));
   }
+
+  registerPairing(router, devices, opts.nowMillis);
 
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token, nicht mit einem Geräte-Token.
   const mainOnly = (caller: Caller<unknown> | undefined) => caller?.kind === "owner" && caller.device === undefined;

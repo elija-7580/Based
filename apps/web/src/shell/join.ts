@@ -28,3 +28,29 @@ export async function inspectWorkspace(input: SyncConfig, request = fetch): Prom
   if (![2, 3].includes(data?.protocol) || !Number.isSafeInteger(data?.seq)) throw new Error("This server does not support a compatible Based workspace.");
   return config;
 }
+
+export async function redeemPairing(input: SyncConfig, showCode: (code: string) => void, signal: AbortSignal, request = fetch): Promise<SyncConfig> {
+  const { url, token } = joinTarget(input);
+  const post = async (path: string, value: Record<string, string>) => {
+    const response = await request(url + "/pairing/" + path, {
+      method: "POST", redirect: "error", cache: "no-store", credentials: "omit", signal,
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(value),
+    });
+    if (!response.ok) throw new Error("Pairing expired or cancelled. Create a new link.");
+    return response;
+  };
+  const { receipt, code } = await (await post("claim", { ticket: token })).json();
+  if (typeof receipt !== "string" || !receipt.startsWith("bdr_") || typeof code !== "string" || !/^\d{6}$/.test(code)) throw new Error("Invalid pairing response.");
+  showCode(code);
+  for (;;) {
+    signal.throwIfAborted();
+    const response = await post("redeem", { receipt });
+    if (response.status === 202) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      continue;
+    }
+    const result = await response.json();
+    if (typeof result.token !== "string" || !result.token.startsWith("bdo_")) throw new Error("Invalid device token.");
+    return { url, token: result.token };
+  }
+}

@@ -21,3 +21,14 @@ it("checks read access without following redirects or uploading records", async 
     await expect(inspectWorkspace(input, async () => response)).rejects.toThrow();
   }
 });
+
+it("exchanges a ticket for a device token without putting secrets in the URL", async () => {
+  const { redeemPairing } = await import("./join.js");
+  const code = vi.fn();
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ receipt: "bdr_test", code: "123456" }))
+    .mockResolvedValueOnce(Response.json({ token: "bdo_ready" }, { status: 201 }));
+  const target = await redeemPairing({ url: "https://s.test", token: "bdp_ticket" }, code, AbortSignal.timeout(2000), request);
+  expect(target.token).toBe("bdo_ready");
+  expect(code).toHaveBeenCalledWith("123456");
+  expect(request.mock.calls.map(([url]) => url)).toEqual(["https://s.test/pairing/claim", "https://s.test/pairing/redeem"]);
+});

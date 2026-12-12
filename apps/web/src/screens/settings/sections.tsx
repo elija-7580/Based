@@ -18,6 +18,8 @@ import { SYNC_LABEL } from "../../components/Sidebar.js";
 import { appIdentity, checkForUpdates, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { validateSyncForm } from "../../shell/settings.js";
+import { redeemPairing } from "../../shell/join.js";
+import { PairDevice } from "../../desktop/TailnetGroup.js";
 import { parsePairingLink } from "../../desktop/localServer.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
 import { autoUpdatePref, deviceNode, fallbackHomePage, homeStaysEmpty, lazyStoreSetting, meetingAutoStopPref, meetingDetectPref, meetingTranscribePref, newPageFormat, propertyRecordsSetting, spellCheckPref, startPage, syncConfig, weekStartPref } from "../../shell/storage.js";
@@ -93,19 +95,25 @@ function SyncSection({ client, state }: SettingsSectionProps) {
   const [collab, setCollab] = useState(saved?.collab === true);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [error, setError] = useState<string | undefined>();
+  const [code, setCode] = useState("");
   const [saving, setSaving] = useState(false);
   const apply = async (value: ReturnType<typeof syncConfig.get>) => {
     if (saving) return;
     setSaving(true);
     setError(undefined);
     try {
+      if (value?.token.startsWith("bdp_")) {
+        const device = await redeemPairing(value, setCode, AbortSignal.timeout(120000));
+        value = { ...value, token: device.token };
+        setToken(device.token);
+      }
       await syncConfig.save(value);
       setConnected(!!value);
       await client.setSync(value);
     } catch {
       setCollab(syncConfig.get()?.collab === true);
-      setError("Could not apply sync settings. Check device storage and reload to see the saved connection.");
-    } finally { setSaving(false); }
+      setError(value?.token.startsWith("bdp_") ? "Pairing failed. Check the address and create a fresh pairing link." : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
+    } finally { setSaving(false); setCode(""); }
   };
   // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
   const changeCollab = (on: boolean) => {
@@ -163,10 +171,11 @@ function SyncSection({ client, state }: SettingsSectionProps) {
           <BasedField label="Server URL" type="url" placeholder="https://based.example.com" value={url} disabled={saving || connected} onChange={(v) => {
             // Kopplungs-Link vom Mac („Pair a device“, based://pair?…): Adresse und Token in einem Schritt.
             const pair = parsePairingLink(v);
-            if (pair) setToken(pair.token);
+            if (pair || token.startsWith("bdp_")) setToken(pair?.token ?? "");
             setURL(pair ? pair.url : v);
             setError(undefined);
           }} {...(error ? { error } : {})} hint="Connect a based-server to use this workspace on your other devices. You can paste a pairing link from your Mac here." />
+          {code ? <p role="status">Enter <strong>{code}</strong> on the device that created the link.</p> : null}
           <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving || connected} onChange={setToken} />
           <HStack gap={2}>
             {connected ? (
@@ -182,6 +191,8 @@ function SyncSection({ client, state }: SettingsSectionProps) {
             value={collab} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
         </VStack>
       </form>
+      {connected && saved && !saved.token.startsWith("bd") && saved.url.startsWith("https://") ?
+        <PairDevice key={saved.url} address={saved.url} access={async () => saved} /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Each column is stored and synced on its own. Two devices can change different columns of the same database at the same time. Older versions of Based can't open this workspace any more."
         : "Columns are stored together with their database. If two devices change different columns at the same time, one change is lost."}>
