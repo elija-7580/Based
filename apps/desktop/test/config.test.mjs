@@ -422,3 +422,14 @@ test("BSD-433: Entitlements nur so weit wie nötig, Signierplan, Server startet 
   }
 });
 
+
+test("Elija 12. 12.: Links mit target=_blank gehen über open_external, nicht über das gesperrte shell|open", () => {
+  const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  assert.match(lib, /a\.removeAttribute\("target"\)/);
+  assert.match(lib, /invoke\("open_external", \{ url: p\.url \}\)/);
+  assert.match(lib, /generate_handler!\[open_external,/);
+  assert.match(lib, /js_init_script\(LINKS_JS/);
+  assert.match(lib, /\.on_new_window\(/);
+  const def = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
+  assert.ok(!JSON.stringify(def).includes("shell:"));
+});
