@@ -107,4 +107,32 @@ describe("Token-Speicher", () => {
     expect(await syncConfig.load()).toEqual(b);
     await syncConfig.save(undefined);
   });
+
+  it("uses one key across simultaneous first writes and authenticates each destination", async () => {
+    const kv = memoryKV();
+    const a = new SecretStore(kv);
+    const b = new SecretStore(kv);
+    const sync = { url: "https://one.example", token: "sample" };
+    await Promise.all([a.setSync(sync), b.setSecret("model", "key")]);
+    expect(await b.getSync()).toEqual(sync);
+    expect(await a.getSecret("model")).toBe("key");
+    kv.map.set("secret:other", kv.map.get("secret:model"));
+    expect(await a.getSecret("other")).toBeUndefined();
+    Object.assign(kv.map.get("sync") as object, { url: "https://two.example" });
+    expect((await b.getSync())?.token).toBe("");
+  });
+
+  it("reads legacy v1 credentials until their next write", async () => {
+    const kv = memoryKV();
+    const store = new SecretStore(kv);
+    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode("old"));
+    kv.map.set("key", key);
+    kv.map.set("sync", { v: 1, url: "https://one.example", iv, data });
+    const sync = await store.getSync();
+    expect(sync?.token).toBe("old");
+    await store.setSync(sync);
+    expect(kv.map.get("sync")).toMatchObject({ v: 2 });
+  });
 });

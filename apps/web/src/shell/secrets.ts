@@ -23,12 +23,13 @@ import type { SyncConfig } from "../worker/protocol.js";
 /** Minimaler Schlüssel-Wert-Speicher (IndexedDB im Browser, Map in Tests). */
 export interface SecretKV {
   get(key: string): Promise<unknown>;
+  add(key: string, value: unknown): Promise<void>;
   set(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<void>;
 }
 
 interface Sealed {
-  v: 1;
+  v: 1 | 2;
   url: string;
   iv: Uint8Array<ArrayBuffer>;
   data: ArrayBuffer;
@@ -37,7 +38,7 @@ interface Sealed {
 }
 
 interface SealedSecret {
-  v: 1;
+  v: 1 | 2;
   iv: Uint8Array<ArrayBuffer>;
   data: ArrayBuffer;
 }
@@ -47,6 +48,13 @@ const KEY = "key";
 const SYNC = "sync";
 /** Alter Klartext-Eintrag (bis zu dieser Fassung). */
 export const LEGACY_SYNC_KEY = "based.sync";
+
+// Only legacy records lack authenticated metadata. Never retry a failed v2 read without it.
+function cipher(iv: Uint8Array<ArrayBuffer>, version: number, slot: string, url?: string): AesGcmParams {
+  if (version === 1) return { name: "AES-GCM", iv };
+  if (version !== 2) throw new Error("Unsupported credential version");
+  return { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(JSON.stringify([version, slot, url])) };
+}
 
 export class SecretStore {
   constructor(
@@ -59,8 +67,15 @@ export class SecretStore {
     if (existing && typeof existing === "object") return existing as CryptoKey;
     if (!create) return undefined;
     const key = await this.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-    await this.kv.set(KEY, key);
-    return key;
+    // Two tabs may generate their first key simultaneously. Never replace the winner.
+    try {
+      await this.kv.add(KEY, key);
+      return key;
+    } catch (error) {
+      const winner = await this.kv.get(KEY);
+      if (!winner) throw error;
+      return winner as CryptoKey;
+    }
   }
 
   async getSync(): Promise<SyncConfig | undefined> {
@@ -70,7 +85,7 @@ export class SecretStore {
     const extra = sealed.collab ? { collab: true } : {};
     if (!key) return { url: sealed.url, token: "", ...extra };
     try {
-      const plain = await this.subtle.decrypt({ name: "AES-GCM", iv: sealed.iv }, key, sealed.data);
+      const plain = await this.subtle.decrypt(cipher(sealed.iv, sealed.v, SYNC, sealed.url), key, sealed.data);
       return { url: sealed.url, token: new TextDecoder().decode(plain), ...extra };
     } catch {
       // Schlüssel weg/anders (Profil teilweise zurückgesetzt): Server behalten, Token neu eingeben lassen
@@ -85,8 +100,8 @@ export class SecretStore {
     }
     const key = (await this.key(true))!;
     const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-    const data = await this.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(c.token));
-    const sealed: Sealed = { v: 1, url: c.url, iv, data };
+    const data = await this.subtle.encrypt(cipher(iv, 2, SYNC, c.url), key, new TextEncoder().encode(c.token));
+    const sealed: Sealed = { v: 2, url: c.url, iv, data };
     if (c.collab) sealed.collab = true;
     await this.kv.set(SYNC, sealed);
   }
@@ -103,7 +118,7 @@ export class SecretStore {
     const key = await this.key(false);
     if (!key) return undefined;
     try {
-      return new TextDecoder().decode(await this.subtle.decrypt({ name: "AES-GCM", iv: sealed.iv }, key, sealed.data));
+      return new TextDecoder().decode(await this.subtle.decrypt(cipher(sealed.iv, sealed.v, SECRET_PREFIX + name), key, sealed.data));
     } catch {
       return undefined;
     }
@@ -117,8 +132,8 @@ export class SecretStore {
     }
     const key = (await this.key(true))!;
     const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-    const data = await this.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(value));
-    await this.kv.set(SECRET_PREFIX + name, { v: 1, iv, data } satisfies SealedSecret);
+    const data = await this.subtle.encrypt(cipher(iv, 2, SECRET_PREFIX + name), key, new TextEncoder().encode(value));
+    await this.kv.set(SECRET_PREFIX + name, { v: 2, iv, data } satisfies SealedSecret);
   }
 
   /** Ist ein Geheimnis abgelegt? (ohne es zu entschlüsseln) */
@@ -150,6 +165,10 @@ export function memoryKV(): SecretKV & { map: Map<string, unknown> } {
   return {
     map,
     get: async (k) => map.get(k),
+    add: async (k, v) => {
+      if (map.has(k)) throw new Error("Already exists");
+      map.set(k, v);
+    },
     set: async (k, v) => void map.set(k, v),
     delete: async (k) => void map.delete(k),
   };
@@ -177,6 +196,7 @@ export function indexedDBKV(name = "based-secrets"): SecretKV {
   };
   return {
     get: (k) => run("readonly", (s) => s.get(k)),
+    add: async (k, v) => void (await run("readwrite", (s) => s.add(v, k))),
     set: async (k, v) => void (await run("readwrite", (s) => s.put(v, k))),
     delete: async (k) => void (await run("readwrite", (s) => s.delete(k))),
   };
