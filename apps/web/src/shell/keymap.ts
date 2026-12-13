@@ -201,6 +201,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.search", label: "Search mail", keys: "/", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.selectAll", label: "Select all loaded conversations (then E, #, U, L act on all)", keys: "Mod+A", scope: "area", area: "Mail", group: "Mail" },
 
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },
