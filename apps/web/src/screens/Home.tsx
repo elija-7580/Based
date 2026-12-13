@@ -146,9 +146,11 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
-  const submit = (text: string) => {
+  // F26: der Entwurf bleibt im Feld, bis die Karte geschrieben ist; scheitert es, sagt das Feld warum
+  const submit = async (text: string) => {
     if (!state.ready) return false;
-    act(() => rt.submit(text));
+    setError(undefined);
+    await rt.submit(text);
     return true;
   };
 

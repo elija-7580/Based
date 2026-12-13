@@ -41,8 +41,12 @@ const MENUS: Menu[] = [
 
 export interface ComposerProps {
   showDetails: boolean;
-  /** Senden (macht das Feld zum echten Chat-Eingabefeld). Gibt `false` zurück, wenn nicht gesendet wurde. */
-  onSubmit?: (text: string) => boolean | void;
+  /**
+   * Senden (macht das Feld zum echten Chat-Eingabefeld). Gibt `false` zurück, wenn nicht gesendet wurde. Ein Promise
+   * hält den Entwurf, bis das Schreiben bestätigt ist; scheitert es, bleibt der Text stehen und der Grund erscheint
+   * unter dem Feld (Codex-Review F26).
+   */
+  onSubmit?: (text: string) => boolean | void | Promise<boolean | void>;
   /** Eine Antwort läuft: Stop-Knopf neben Senden (Senden reiht ein). */
   busy?: boolean;
   onStop?: () => void;
@@ -83,13 +87,26 @@ export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled
   const ref = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
-  const menus = MENUS.filter((m) => !hide.includes(m.key)).map((m) => ({ ...m, options: options?.[m.key] ?? m.options, foot: foot?.[m.key] ?? m.foot }));
+  // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
+  // änderten sonst nur das Label und gingen nie mit.
+  const menus = MENUS.filter((m) => !hide.includes(m.key) && (!live || (options?.[m.key]?.length ?? 0) > 0)).map((m) => ({ ...m, options: options?.[m.key] ?? m.options, foot: foot?.[m.key] ?? m.foot }));
 
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const submit = () => {
-    if (!onSubmit || disabled || !text.trim()) return;
-    if (onSubmit(text) === false) return;
-    setText("");
-    field.current?.focus();
+    if (!onSubmit || disabled || sending || !text.trim()) return;
+    setFailed(undefined);
+    const sent = text;
+    const done = (ok: boolean | void) => {
+      if (ok === false) return;
+      // Nur leeren, wenn inzwischen nichts Neues getippt wurde
+      setTextState((now) => { if (now === sent) { onDraftChange?.(""); return ""; } return now; });
+      field.current?.focus();
+    };
+    const result = onSubmit(sent);
+    if (!(result instanceof Promise)) { done(result); return; }
+    setSending(true);
+    result.then(done, (e: unknown) => setFailed(`Not sent. ${e instanceof Error ? e.message : String(e)}`)).finally(() => setSending(false));
   };
 
   const lastRequest = useRef(submitRequest);
@@ -167,11 +184,12 @@ export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled
               <Icon name="stop" size={16} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} disabled={live && (disabled || !text.trim())}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sending || !text.trim())}>
             <Icon name="send" size={18} />
           </button>
         </div>
       </form>
+      {failed ? <p className="t-desc composer-error" role="alert" data-testid="composer-error">{failed}</p> : null}
       {menu ? (
         <div className="popover" role="listbox" aria-label={menu.title} style={{ left: `calc(var(--space-8) * ${menus.indexOf(menu) * 2 + 1})` }}>
           <div className="popover-head">

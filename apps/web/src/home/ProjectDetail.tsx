@@ -156,7 +156,7 @@ export function ProjectDetailScreen({ client, state, projectID, showDetails, onN
             </section>
             <section ref={ask} aria-label={`Ask about ${p.name}`} style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
               <Composer showDetails={showDetails} hide={["agent", "compute", "permission"]} label={`Tell Based about ${p.name}`} inputID="project-ask" placeholder={`Something for ${p.name}…`}
-                onSubmit={(text) => { void rt.submit(`For ${p.name}: ${text}`, { projectID: p.id }).then(() => setSent(text)); return true; }} />
+                onSubmit={async (text) => { await rt.submit(`For ${p.name}: ${text}`, { projectID: p.id }); setSent(text); }} />
               {sent ? <span className="t-meta" role="status">{`Sent — the card is on Home.`}</span> : null}
             </section>
           </aside>
