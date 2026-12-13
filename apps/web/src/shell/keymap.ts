@@ -295,9 +295,23 @@ const SCOPE_TITLE: Record<KeyScope, string> = {
   database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", area: "In this area",
 };
 
+/**
+ * Codex-Review F10 (13.12.2026): was eine Liste wirklich kann, sagt sie selbst in `data-list-keys` (Wörter aus
+ * „open beside done select“; bewegen geht immer). Ohne Angabe gilt nur „open“. Die Kurzanzeige zeigt nur das.
+ */
+export type ListAction = "open" | "beside" | "done" | "select";
+const LIST_NEEDS: Record<string, ListAction> = { "list.open": "open", "list.beside": "beside", "list.done": "done", "list.select": "select", "list.clear": "select" };
+export function listSupport(el: ScopeTarget | null | undefined): ReadonlySet<ListAction> | undefined {
+  const host = el?.closest("[data-list-keys]") as (ScopeTarget & { getAttribute?(n: string): string | null }) | null | undefined;
+  if (!host) return undefined;
+  const raw = host.getAttribute?.("data-list-keys")?.trim() ?? "";
+  return new Set((raw ? raw.split(/\s+/) : ["open"]) as ListAction[]);
+}
+
 /** Kurzanzeige: die wichtigsten Tasten der Stelle, dazu (außer in Menüs) die wichtigsten von überall. */
-export function hudFor(scope: KeyScope, opts: { ai: boolean }): { title: string; entries: KeyEntry[] }[] {
-  const pick = (s: KeyScope) => visibleEntries(opts).filter((e) => e.scope === s && e.hud);
+export function hudFor(scope: KeyScope, opts: { ai: boolean; list?: ReadonlySet<ListAction> | undefined }): { title: string; entries: KeyEntry[] }[] {
+  const supported = (e: KeyEntry) => !(e.id in LIST_NEEDS) || !opts.list || opts.list.has(LIST_NEEDS[e.id]!);
+  const pick = (s: KeyScope) => visibleEntries(opts).filter((e) => e.scope === s && e.hud && supported(e));
   const here = { title: SCOPE_TITLE[scope], entries: pick(scope) };
   if (scope === "global") return [here];
   return scope === "menu" ? [here] : [here, { title: SCOPE_TITLE.global, entries: pick("global") }];

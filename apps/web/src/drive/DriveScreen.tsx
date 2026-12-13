@@ -414,7 +414,7 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle }: { clien
               {header("modified", inTrash ? "Deleted" : "Modified", "drive-c-modified")}
               <span className="drive-c-actions" role="columnheader" aria-label="Actions" />
             </div>
-            <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="" data-arrow-nav="off" data-testid="drive-rows">
+            <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="open select" data-arrow-nav="off" data-testid="drive-rows">
               {rows.map((r) => (
                 <Row key={r.item.id} row={r} showLocation={listing.showLocation} inTrash={inTrash} selected={selected.has(r.item.id)} dropping={dropTarget === r.item.id}
                   onClick={onRowClick} onMenu={menuFor} onStar={(it) => void star([it.id], !it.starred)} onRestore={(it) => void restore([it.id])} onDragStart={onDragStart}

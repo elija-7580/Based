@@ -287,7 +287,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
   return (
     <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} ref={root}>
       <MailSidebar s={s} store={store} />
-      <div className="mail-main" data-list-keys="">
+      <div className="mail-main" data-list-keys="open done select">
         <ThreadList s={s} store={store} act={act} compact={compact} tabs={!sideShown} />
         {s.openId ? <Reader s={s} store={store} act={act} /> : null}
       </div>
@@ -544,7 +544,7 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
       ) : (
         <>
           <div className="mail-rows-wrap" onMouseLeave={() => setHover(undefined)}>
-            <VirtualList className="mail-rows" role="grid" data-list-keys="" data-arrow-nav="off" aria-label={`${label}, ${s.threads.length} conversations`} count={items.length} rowHeight={height} rowKey={(i) => { const it = items[i]!; return it.kind === "group" ? `group-${it.label}` : it.thread.id; }}
+            <VirtualList className="mail-rows" role="grid" data-list-keys="open done select" data-arrow-nav="off" aria-label={`${label}, ${s.threads.length} conversations`} count={items.length} rowHeight={height} rowKey={(i) => { const it = items[i]!; return it.kind === "group" ? `group-${it.label}` : it.thread.id; }}
               revealIndex={cursorAt} onRangeChange={onRange} renderRow={item} />
           </div>
           <footer className="mail-foot">
