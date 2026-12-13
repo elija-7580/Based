@@ -10,10 +10,11 @@ import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee, type Rec, type RunData } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea, BasedIconButton } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
+import "../components/backlinks.css";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -358,25 +359,64 @@ function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
 }
 
 // Der wartende Lauf startet von selbst: tasks/runtime.ts beobachtet neue „queued“-Läufe (ein zweiter Anstoß von hier ließe ihn doppelt laufen).
+// Elijá 13.12.2026 (Codex-Review F16/F23): eine Aufgabe an einen Agenten ist immer auch eine Aufgabe in Tasks – neu
+// angelegt oder eine bestehende gewählt. Das Ergebnis landet dort, das Projekt reist als Kennung (brain delegate.ts).
+type TaskHit = { id: string; title: string; status?: string };
 function AssignDialog({ client, snap, to, name, onClose }: { client: StoreClient; snap: AgentSnapshot; to: Assignee; name: string; onClose: () => void }) {
+  const [mode, setMode] = useState<"new" | "existing">("new");
   const [task, setTask] = useState("");
   const [projectID, setProjectID] = useState(NONE);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<TaskHit[]>([]);
+  const [picked, setPicked] = useState<string>();
+  const listID = useId();
   const projects = snap.projects.filter((p) => p.data.status === "active");
+  useEffect(() => {
+    if (mode !== "existing") return;
+    let alive = true;
+    const t = setTimeout(() => void client.agents<TaskHit[]>({ op: "searchTasks", q, limit: 8 }).then((r) => {
+      if (!alive) return;
+      setHits(r);
+      setPicked((cur) => (cur && r.some((h) => h.id === cur) ? cur : r[0]?.id));
+    }, () => undefined), q ? 120 : 0);
+    return () => { alive = false; clearTimeout(t); };
+  }, [client, mode, q]);
   const send = () => {
-    if (!task.trim()) return setError("Say what should be done.");
+    if (mode === "new" && !task.trim()) return setError("Say what should be done.");
+    if (mode === "existing" && !picked) return setError("Choose a task.");
     setBusy(true);
-    client.agents<Rec<RunData>>({ op: "assign", to, task, ...(projectID !== NONE ? { projectID } : {}) }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
+    client.agents<{ status: string; message?: string }>({ op: "delegate", to, text: task, ...(mode === "existing" && picked ? { rowID: picked } : {}), ...(projectID !== NONE ? { projectID } : {}) })
+      .then((r) => { if (r.status === "rejected") { setBusy(false); setError(r.message ?? "Couldn't assign the task."); } else onClose(); }, (e: unknown) => { setBusy(false); setError(message(e)); });
+  };
+  const move = (d: 1 | -1) => {
+    const i = hits.findIndex((h) => h.id === picked);
+    const next = hits[Math.max(0, Math.min(hits.length - 1, i + d))];
+    if (next) setPicked(next.id);
   };
   return (
     <BasedDialog open onClose={onClose} title={`Assign a task to ${name}`} form busy={busy} width={480} testID="team-assign-dialog" onSubmit={send}
-      subtitle={"squadID" in to ? "The lead splits it and hands the parts to the members." : "It runs in the background. You find it under Recent tasks and on Home."}
+      subtitle={"squadID" in to ? "The lead splits it and hands the parts to the members. The task and its result stay in Tasks." : "It runs in the background. The task and its result stay in Tasks."}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Assign task" variant="primary" onClick={send} busy={busy} keys="Mod+Enter" />
       </>}>
-      <BasedTextArea label="Task" value={task} onChange={(v) => { setTask(v); setError(undefined); }} rows={5} autoFocus required placeholder="What should be done, and what does a good result look like?" {...(error ? { error } : {})} />
+      <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode} onChange={(v) => { setMode(v as "new" | "existing"); setError(undefined); }} testID="team-assign-mode" />
+      {mode === "new" ? (
+        <BasedTextArea label="Task" value={task} onChange={(v) => { setTask(v); setError(undefined); }} rows={5} autoFocus required placeholder={"First line is the title.\nThen what should be done, and what a good result looks like."} {...(error ? { error } : {})} />
+      ) : (
+        <>
+          <BasedField label="Find a task" type="search" value={q} onChange={setQ} autoFocus placeholder="Open tasks by title"
+            onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); } }} {...(error ? { error } : {})} />
+          {hits.length ? (
+            <div className="backlinks-list object-picker-list" role="listbox" id={listID} aria-label="Open tasks" data-testid="team-assign-tasks">
+              {hits.map((h) => <BasedLinkRow key={h.id} option selected={h.id === picked} label={h.title} {...(h.status ? { meta: h.status } : {})} icon={<Icon name="tasks" size={18} />} onClick={() => setPicked(h.id)} />)}
+            </div>
+          ) : <p className="t-desc">{q.trim() ? "No open task with that title." : "No open tasks yet. Switch to New task."}</p>}
+          <BasedTextArea label="Also (optional)" value={task} onChange={setTask} rows={3} placeholder="Anything the agent should know beyond the task itself" />
+        </>
+      )}
       {projects.length ? (
         <BasedPicker label="Project" options={[{ id: NONE, label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} value={projectID} onChange={setProjectID} defaultValue={NONE} testID="team-assign-project" />
       ) : null}

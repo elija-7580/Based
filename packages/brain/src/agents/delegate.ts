@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// „Assign task“ legt immer eine Aufgabe an (Elijá, Entscheidung 13.12.2026; Codex-Review F16/F23). Vorher wurde aus
+// dem Dialog in Agents nur ein einzelner Lauf, der in Tasks nirgends stand, und das Projekt reiste als Name im Text.
+// Jetzt: entweder eine bestehende Aufgabe wählen oder eine neue im Tracker des Bereichs „Tasks“ anlegen; der Agent
+// oder Squad kommt in ihr Feld „Assignee“, der Lauf entsteht über denselben Befehl wie beim Feld (`assignTask`,
+// Quelle „field“) und trägt `taskRowID` und die Projekt-Kennung. Das Ergebnis landet wie immer in der Aufgabe
+// (TaskRowAgents), die Aufgabe geht auf „In progress“.
+//
+// Projekt: Die Aufgabe bekommt die Option „Project“ des Trackers, die zum Agenten-Projekt gehört. Gibt es keine, wird
+// eine gleichnamige freie Option genommen oder angelegt und ausdrücklich verbunden (`trackerOptions`, projects.ts).
+// Datenformat: keine neue Form – Zeile, Personen-Wert, Auswahl-Option und Lauf gab es schon.
+import { addOption, addRow, agentPerson, ensureWorkspaceTasks, makeBlock, makeRecordID, plainText, sortKeys, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
+import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
+import { statusGroup, statusProperty, taskRowBrief, taskRowDatabase } from "./taskRows.js";
+import { getRecord, PROJECT_TYPE, type ProjectData, type Rec, type RunData } from "./records.js";
+import type { AgentStore, Assignee } from "./store.js";
+import { linkProjectOption, trackerLinks } from "../domain/projects.js";
+
+export interface DelegateInput {
+  to: Assignee;
+  /** Neue Aufgabe: erste Zeile = Titel, der Rest steht in der Aufgabe. Bestehende Aufgabe: zusätzliche Anweisung (optional). */
+  text: string;
+  /** Bestehende Aufgabe (Zeile eines Aufgaben-Trackers). */
+  rowID?: string;
+  projectID?: string;
+}
+
+export type DelegateResult =
+  | { status: "assigned" | "duplicate"; rowID: string; run: Rec<RunData> }
+  | { status: "rejected"; reason: AssignTaskRejection | "empty" | "no-tracker" | "unknown-project"; message: string };
+
+const TITLE_MAX = 120;
+
+/** Titel und Rest aus freiem Text: erste nicht leere Zeile (gekürzt), alles danach als Notiz. */
+export function splitTaskText(text: string): { title: string; body: string } {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const first = lines.findIndex((l) => l.trim());
+  if (first < 0) return { title: "", body: "" };
+  const head = lines[first]!.trim();
+  const title = head.length > TITLE_MAX ? head.slice(0, TITLE_MAX - 1).trimEnd() + "…" : head;
+  const rest = [...(head.length > TITLE_MAX ? [head] : []), ...lines.slice(first + 1)].join("\n").trim();
+  return { title, body: rest };
+}
+
+export function delegateTask(store: WorkspaceStore, agents: AgentStore, input: DelegateInput): DelegateResult {
+  if (store.isReadOnly) return { status: "rejected", reason: "read-only", message: "This workspace is read-only." };
+  const project = input.projectID ? getRecord<ProjectData>(store, PROJECT_TYPE, input.projectID) : undefined;
+  if (input.projectID && !project) return { status: "rejected", reason: "unknown-project", message: "This project no longer exists." };
+  const note = input.text.trim();
+  let rowID = input.rowID;
+  if (!rowID) {
+    const { title, body } = splitTaskText(note);
+    if (!title) return { status: "rejected", reason: "empty", message: "Say what should be done." };
+    const tracker = ensureWorkspaceTasks(store);
+    if (!tracker) return { status: "rejected", reason: "no-tracker", message: "The Tasks area isn't set up on this device yet." };
+    rowID = store.atomic("New task", () => {
+      const id = addRow(store, tracker.databaseID, { title });
+      // Der Rest des Textes steht in der Aufgabe, ein Absatz je Zeile
+      const lines = body.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (id && lines.length) {
+        const keys = sortKeys(store, "b:" + id, { kind: "end" }, lines.length);
+        store.transact("Task notes", (tx) => lines.forEach((text, i) => tx.put({ kind: "block", data: makeBlock({ id: makeRecordID(), type: "text", parent: "b:" + id, sk: keys[i]!, text }, store.now()) })));
+      }
+      return id;
+    });
+    if (!rowID) return { status: "rejected", reason: "no-tracker", message: "The Tasks area isn't set up on this device yet." };
+  }
+  const row = store.blocks.get(rowID);
+  const db = taskRowDatabase(store, row);
+  if (!row || !db) return { status: "rejected", reason: "not-a-task", message: "This task no longer exists." };
+  if (project) setProjectOption(store, db, rowID, project);
+  const value = "agentID" in input.to ? agentPerson(input.to.agentID) : squadPerson(input.to.squadID);
+  addAssignee(store, db, rowID, value);
+  const extra = input.rowID && note ? note : "";
+  const r = assignTask(store, agents, {
+    type: "assignTask", rowID, assignee: value, source: { kind: "field" },
+    brief: (t) => [taskRowBrief(store, t.row, t.db), extra ? `Also:\n${extra}` : ""].filter(Boolean).join("\n\n"),
+    ...(project ? { projectID: project.id } : {}),
+  }, new AssignLookup(agents));
+  if (r.status === "rejected") return { status: "rejected", reason: r.reason, message: r.message };
+  // Wie beim Feld: eine neue Ausführung setzt eine offene Aufgabe auf „In progress“
+  const status = statusProperty(db);
+  if (r.status === "assigned" && status) {
+    const g = statusGroup(store.blocks.get(rowID)!, status);
+    if (g === undefined || g === 0) {
+      const next = status.options?.find((o) => o.name.toLowerCase() === "in progress")?.id ?? status.statusGroups?.[1]?.optionIDs[0];
+      if (next) setValue(store, rowID, status.id, pv("status", next));
+    }
+  }
+  return { status: r.status, rowID, run: r.run };
+}
+
+/** Personen-Wert ergänzen (vorhandene Zuständige bleiben). */
+function addAssignee(store: WorkspaceStore, db: Database, rowID: string, value: string) {
+  const p = db.properties.find((x) => x.type === "person" && /assignee|zuständig/i.test(x.name)) ?? db.properties.find((x) => x.type === "person");
+  if (!p) return;
+  const c = valueCase(store.blocks.get(rowID)?.values?.[p.id]);
+  const cur = c?.[0] === "person" && Array.isArray(c[1]) ? (c[1] as unknown[]).filter((v): v is string => typeof v === "string") : [];
+  if (cur.includes(value)) return;
+  setValue(store, rowID, p.id, pv("person", [...cur, value]));
+}
+
+/** Option „Project“ der Aufgabe auf das Agenten-Projekt setzen (verbundene, gleichnamige freie oder neue Option). */
+function setProjectOption(store: WorkspaceStore, db: Database, rowID: string, project: Rec<ProjectData>) {
+  const prop = db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
+  if (!prop) return;
+  let optionID = trackerLinks(project.data).find((l) => l.databaseID === db.id && prop.options?.some((o) => o.id === l.optionID))?.optionID;
+  if (!optionID) {
+    const name = plainText(project.name).trim() || "Project";
+    optionID = prop.options?.find((o) => o.name.trim().toLowerCase() === name.toLowerCase())?.id ?? addOption(store, db.id, prop.id, name);
+    if (!optionID) return;
+    try { linkProjectOption(store, project.id, { databaseID: db.id, optionID }); } catch { /* gehört einem anderen Projekt: nur die Option setzen */ }
+  }
+  setValue(store, rowID, prop.id, pv("select", optionID));
+}

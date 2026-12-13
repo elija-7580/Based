@@ -6,7 +6,7 @@ import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, addTaskComment, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -26,6 +26,10 @@ export type AgentAction =
   | { op: "addExample"; example: PlannerExample }
   | { op: "clearExamples" }
   | { op: "runs" }
+  /** Elijá 13.12.: „Assign task“ legt immer eine Aufgabe an oder nimmt eine bestehende (Antwort: DelegateResult). */
+  | { op: "delegate"; to: Assignee; text: string; rowID?: string; projectID?: string }
+  /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
+  | { op: "searchTasks"; q: string; limit?: number }
   /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
   | { op: "searchRuns"; q: string; limit?: number }
   | { op: "createRun"; data: NewRun }
@@ -179,6 +183,12 @@ export class AgentHost {
       case "addExample": return s.addExample(a.example);
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
+      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "searchTasks": {
+        const q = a.q.trim().toLowerCase();
+        const open = domain.listTasks(this.store, { kinds: ["row"], phases: ["open", "active", "waiting", "review"], limit: 1000 }).items;
+        return open.filter((t) => !q || t.title.toLowerCase().includes(q)).slice(0, a.limit ?? 12).map((t) => ({ id: t.ref.id, title: t.title || "Untitled", status: t.status?.name }));
+      }
       case "searchRuns": {
         const q = a.q.trim().toLowerCase();
         if (!q) return [];
