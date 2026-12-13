@@ -5,9 +5,10 @@
 // die Seite „Connections“). Zuerst die Adresse; kennt Based den Anbieter, sind die Serverdaten gesetzt und bleiben
 // zugeklappt. Gmail und iCloud nehmen nur ein App-Passwort – das steht dann in einem Satz dabei, mit dem Link dorthin.
 // Geprüft wird die Anmeldung vom Server (`addAccount`); lehnt er ab, steht der Grund am betroffenen Feld.
-import { guessMailSettings, hasSignature, invalidAddresses, mailPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
+import { accountPlan, guessMailSettings, hasSignature, invalidAddresses, mailPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState, type ReactNode } from "react";
+import { addAccount, addedMessage } from "../connections/linkedAccounts.js";
 import { serverLabel } from "../connections/model.js";
 import { errorField, mailStore } from "./store.js";
 
@@ -102,6 +103,14 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
         await mailStore().updateAccount(account.id, patch);
         onDone(`Saved ${account.name}.`);
       } else {
+        // iCloud, Fastmail: derselbe Login öffnet auch den Kalender. Mit den vorgeschlagenen Serverdaten geht das Konto
+        // denselben Weg wie in Connections (eine Anmeldung für Mail und Kalender, F19); eigene Angaben bleiben bei Mail allein.
+        const plan = accountPlan(email.trim());
+        const same = (a: MailServerSettings, b: MailServerSettings) => a.host === b.host && a.port === b.port && a.secure === b.secure;
+        if (plan?.calendar && same(i.value, plan.mail.imap) && same(s.value, plan.mail.smtp) && !user.trim() && !senderName.trim()) {
+          onDone(addedMessage(await addAccount({ email: email.trim(), password, provider: "auto" })));
+          return;
+        }
         const input: MailAccountInput = { email: email.trim(), password, imap: i.value, smtp: s.value, ...(senderName.trim() ? { senderName: senderName.trim() } : {}), ...(user.trim() ? { user: user.trim() } : {}) };
         const added = await mailStore().addAccount(input);
         onDone(`Connected ${added.email}.`);
@@ -123,6 +132,8 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
     </div>
   );
 
+  /** Kalender, den dieselbe Anmeldung mit verbindet (iCloud, Fastmail) – nur beim Anlegen. */
+  const linkedCalendar = !editing && step === 2 ? accountPlan(email.trim())?.calendar : undefined;
   return (
     <div className="mail-form" data-testid="mail-account-form">
       <div className="mail-form-fields">
@@ -138,6 +149,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
             <p className="t-desc mail-form-note" data-testid="mail-preset-note">
               {preset.appPassword && !/app(?:lication)?[- ](?:specific )?password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password. ` : null}
               {preset.note ? `${preset.note} ` : null}
+              {linkedCalendar ? `The same sign-in also connects your ${linkedCalendar.name} calendars. ` : null}
               {preset.appPassword ? <a href={preset.appPassword.url} target="_blank" rel="noreferrer noopener">{preset.appPassword.label}</a> : null}
               {!preset.appPassword && !preset.note ? `Server settings for ${preset.provider} are filled in.` : null}
             </p>
