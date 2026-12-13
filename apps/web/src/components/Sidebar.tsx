@@ -470,6 +470,10 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     if (entries[child].active && !direct(child)) entries[parent].active = true;
   }
   if (route.name === "meetings") entries.library.active = true;
+  // 13.12.2026: Auf einer Seite oder Datenbank war kein Eintrag der Icon-Leiste markiert – man wusste nicht, in welchem
+  // Bereich man ist. Seiten gehören zur Library (die Startseite zu Home), Agenten-Projekte (wie Läufe) zu Agents.
+  if (route.name === "page" && !entries.home.active) entries.library.active = true;
+  if (route.name === "project") entries.team.active = true;
   // Kleine Fensterhöhe oder viele Bereiche: was oben nicht passt, steht hinter „More“; Trash und Settings bleiben unten.
   const railRef = useRef<HTMLDivElement>(null);
   // Ohne Messung zählt die Fensterhöhe (vorher: alles oben, bis der erste ResizeObserver-Rückruf kam – in WebKit ragte

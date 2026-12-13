@@ -81,10 +81,10 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "list", theme, browserName);
 
     // Filter nach Art
-    await screen.getByRole("radio", { name: "Voice notes" }).click();
+    await page.getByTestId("calls-view-voice").click();
     await expect(screen.getByTestId("calls-row")).toHaveCount(3);
     await expect(screen.getByTestId("calls-row").first()).toContainText("Voice note");
-    await screen.getByRole("radio", { name: "All" }).click();
+    await page.getByTestId("calls-view-all").click();
 
     // ⌘F ins Suchfeld; Suche im Transkript zeigt Sprecher, Zeit und Ausschnitt
     await page.keyboard.press("ControlOrMeta+f");

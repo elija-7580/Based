@@ -72,3 +72,33 @@ test("Geteilte Ansicht: es gilt die Leiste der aktiven Hälfte", async ({ page }
   await expect(page.getByTestId("area-sidebar")).toHaveCount(0);
   await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
 });
+
+// 13.12.2026 („die UI ist so weird aufgebaut“): Die Seitenleiste hat je Bereich eine feste Bedeutung, und die Icon-Leiste
+// zeigt immer, wo man ist. Inbox hat eine Leiste für Notifications und For you; auf einer Seite oder Datenbank ist
+// Library markiert; was die Leiste als Ort zeigt, steht nicht noch einmal als Umschalter im Kopf.
+test("Aufbau: eine Leiste je Bereich, Icon-Leiste zeigt den Ort, kein Ziel doppelt", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize(SIZES[0]!);
+  await ready(page, "#notifications");
+  const area = page.getByTestId("area-sidebar");
+  const rail = page.getByTestId("rail");
+  await expect(area).toHaveAttribute("aria-label", "Inbox");
+  await expect(area.getByTestId("inbox-nav-notifications")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("notifications-screen").getByRole("button", { name: "For you" })).toHaveCount(0);
+  await area.getByTestId("inbox-nav-foryou").click();
+  await expect(page).toHaveURL(/#foryou/);
+  await expect(rail.getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
+
+  // eine Seite gehört zur Library
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 2, title: "Projects" }));
+  await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+  await expect(page.getByTestId("database-view").first()).toBeVisible();
+  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+
+  // Customers und Calls: Orte nur in der Leiste; ohne Leiste (⌘\) kommt der Umschalter im Kopf zurück
+  await page.evaluate(() => { location.hash = "customers"; });
+  await expect(page.getByTestId("customers-nav-companies")).toBeVisible();
+  await expect(page.getByTestId("customers-lists")).toHaveCount(0);
+  await page.getByTestId("sidebar-hide").click();
+  await expect(page.getByTestId("customers-lists")).toBeVisible();
+});

@@ -7,9 +7,8 @@
 // Ist die Leiste nicht zu sehen (⌘\, schmales Fenster, nicht aktive Hälfte), zeigt `MailScreen` Reiter und Konto-Menü.
 import type { MailFolder } from "@based/brain/mail";
 import { BasedNavRow } from "@based/ui/astryx";
-import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { Icon, type IconName } from "../icons.js";
-import { ActivePane, AreaSection, AreaSidebar, areaSlot } from "../shell/areaSidebar.js";
+import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { MailState, MailStore } from "./store.js";
 
 export const MAIL_VIEWS: readonly { id: string; label: string; icon: IconName }[] = [
@@ -39,24 +38,8 @@ export function viewCount(folders: readonly MailFolder[], view: string, accountI
   return mine.reduce((n, f) => n + (view === "drafts" ? f.total : f.unread), 0);
 }
 
-/**
- * Ist die Leiste des Bereichs gerade zu sehen? Nein, wenn sie mit ⌘\ ausgeblendet ist, im schmalen Fenster (die Hülle
- * schreibt beides als `data-sidebar` auf <html>, shell/sidebarSize.ts) oder in der nicht aktiven Hälfte.
- */
-export function useAreaSidebarShown(): boolean {
-  const active = useContext(ActivePane);
-  const slot = useSyncExternalStore(areaSlot.subscribe, areaSlot.element, () => null);
-  const [folded, setFolded] = useState(() => typeof document !== "undefined" && !!document.documentElement.dataset.sidebar);
-  useEffect(() => {
-    const root = document.documentElement;
-    const read = () => setFolded(!!root.dataset.sidebar);
-    read();
-    const mo = new MutationObserver(read);
-    mo.observe(root, { attributes: true, attributeFilter: ["data-sidebar"] });
-    return () => mo.disconnect();
-  }, []);
-  return active && !!slot && !folded;
-}
+/** Seit 13.12.2026 in shell/areaSidebar.tsx (gilt für alle Bereiche); hier weiter angeboten für bestehende Importe. */
+export { useAreaSidebarShown } from "../shell/areaSidebar.js";
 
 export function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
   const sel = s.selection;

@@ -270,8 +270,8 @@ for (const theme of ["light", "dark"] as const) {
     await customers(page, { op: "saveDeal", rowID: sales.attention[1]!.rowID, patch: { outcome: "Won" } });
     await customers(page, { op: "saveDeal", rowID: sales.attention[2]!.rowID, patch: { next: "Call back", nextMs: Date.now() + 5 * 86_400_000 } });
 
-    await list(page).getByTestId("customers-lists").getByRole("radio", { name: "People" }).click();
-    await list(page).getByTestId("customers-lists").getByRole("radio", { name: "Sales" }).click();
+    await page.getByTestId("customers-nav-people").click();
+    await page.getByTestId("customers-nav-sales").click();
 
     // Kopf zählt, was ansteht; überfällige Schritte zuerst
     const steps = page.getByTestId("sales-attention");
@@ -305,7 +305,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(steps.locator("li a.row").nth(1)).toBeFocused();
     await pipeline.getByRole("button", { name: "Open the Sales board" }).click();
     await expect(page.getByTestId("customers-pipeline")).toBeVisible();
-    await expect(list(page).getByTestId("customers-lists")).toContainText("Sales");
+    await expect(page.getByTestId("area-sidebar").getByRole("button", { name: /^Sales/ })).toHaveAttribute("aria-current", "page");
   });
 }
 

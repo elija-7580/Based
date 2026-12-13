@@ -21,6 +21,7 @@ import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./cs
 import { contactsFromVCard } from "./vcard.js";
 import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
+import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import "./customers.css";
@@ -218,6 +219,8 @@ function SortHead({ label, column, sort, onSort }: { label: string; column: Sort
 
 export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const { data, failed, reload } = useOverview(client, state);
+  // Steht die Leiste des Bereichs (Companies, People, Follow-ups, Pipelines), fällt derselbe Umschalter im Kopf weg.
+  const sideShown = useAreaSidebarShown();
   // Etappe 4b: eigene Personen-Datenbank verknüpfen
   const [peopleDB, setPeopleDB] = useState(false);
   // Telefonregister fürs iPhone (CardDAV vom Server)
@@ -370,7 +373,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
           </span>
         </header>
         <div className="cust-bar">
-          <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />
+          {sideShown ? null : <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
           {at.list === "pipelines" ? (
             pipeline ? (
               <>

@@ -66,13 +66,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customers-empty")).toContainText("No customers yet");
     await expect(page.getByTestId("customers-empty").getByRole("button", { name: "Add company" })).toBeVisible();
     await shots(page, "empty", theme, browserName);
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "People" }).click();
+    await page.getByTestId("customers-nav-people").click();
     await expect(page).toHaveURL(/#customers-people$/);
     await expect(page.getByTestId("customers-empty")).toContainText("No people yet");
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Pipelines" }).click();
+    await page.getByTestId("customers-nav-pipelines").click();
     await expect(page.getByTestId("customers-empty")).toContainText("No pipelines yet");
     // Lesen legt nichts an: kein Eintrag im Seitenbaum, nichts in der Datenbank-Liste
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Companies" }).click();
+    await page.getByTestId("customers-nav-companies").click();
 
     // Firma anlegen: ungültige Domain wird abgelehnt
     await screen(page).getByRole("button", { name: "New", exact: true }).click();
@@ -232,13 +232,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(list.getByRole("listitem").first()).toContainText("Acme 2");
     await screen(page).getByRole("button", { name: "Sort by customer, A to Z" }).click();
     await expect(list.getByRole("listitem").first()).toContainText("Zorg 60");
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "People" }).click();
+    await page.getByTestId("customers-nav-people").click();
     await expect(screen(page).getByRole("button", { name: "Sort by person, Z to A" })).toBeVisible();
     await expect(page.getByTestId("customers-count")).toHaveText("59 people");
     await shots(page, "people", theme, browserName);
     await fits(page, "customers-screen");
     await screen(page).getByRole("button", { name: /^Sort by last contacted/ }).click();
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Companies" }).click();
+    await page.getByTestId("customers-nav-companies").click();
 
     // suchen: Name, eingefügte Adresse, nichts gefunden
     const search = screen(page).getByRole("searchbox", { name: "Search companies" });
