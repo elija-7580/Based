@@ -8,7 +8,8 @@
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
 import { BasedButton, BasedEmpty, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -243,7 +244,10 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
   useEffect(() => { setShown(PAGE); }, [at.list, query, archived, sort]);
 
   // ⌘F / Strg-F: ins Suchfeld der Liste.
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && searchRef.current) {
         e.preventDefault();
@@ -253,7 +257,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
 
   const companies = useMemo(() => (data ? sortCompanies(filterCompanies(data.companies, { query, archived }), sort) : []), [data, query, archived, sort]);
   const people = useMemo(() => (data ? sortPeople(filterPeople(data.people, { query, archived }), sort) : []), [data, query, archived, sort]);

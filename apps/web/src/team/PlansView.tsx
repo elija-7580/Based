@@ -9,7 +9,8 @@
 // „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanDialogs.tsx).
 import type { AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedConfirm, BasedEmpty, BasedHints } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useListKeys } from "../shell/listKeys.js";
@@ -145,7 +146,10 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const keyState = { start, ask: () => setCancelling(true), retryAll, askBudget, askDelete: () => setDeleting(true), askSteps: () => setStepping(true), canStart, canCancel, canDelete, canEdit, hasPlan: !!plan, retry: retry.length };
   const ref = useRef(keyState);
   ref.current = keyState;
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || ownsPlainKeys(e.target)) return;
       const o = ref.current;
@@ -159,7 +163,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
 
   const onGraphKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;

@@ -9,7 +9,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { isRunFinished, toMs, type StoredChatEvent } from "@based/brain";
 import { agentDetail, runLanes } from "@based/brain/home";
 import { BasedButton, BasedHints, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import type { Route } from "../shell/router.js";
@@ -68,7 +69,10 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
   // F schreibt die Nachfrage, Esc führt dorthin zurück, wo der Lauf herkommt. A/D an der Freigabe macht BasedApproval.
   const root = useRef<HTMLDivElement>(null);
   const keys = useRef<{ retry?: () => void; stop?: () => void; ask?: () => void; back?: () => void }>({});
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
       if (e.key === "Escape" && e.target instanceof HTMLTextAreaElement && root.current?.contains(e.target)) { e.target.blur(); return; }
@@ -82,7 +86,7 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
 
   if (!snap) return <div className="detail"><p className="t-desc">Loading…</p></div>;
   if (!d) {

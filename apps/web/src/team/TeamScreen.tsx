@@ -11,7 +11,8 @@ import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
 import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
 import "../components/backlinks.css";
@@ -105,7 +106,10 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const runtimes = useMemo(() => (tab === "runtimes" ? runtimeRows(aiConfig().models(), snap, now) : []), [tab, snap, now]);
   const heat = useMemo(() => (snap && tab === "analytics" ? heatmap(snap, now) : undefined), [snap, now, tab]);
   // Analytics per Tastatur: T wechselt den Zeitraum, M die Größe (Runs, Cost, Tokens, Run time)
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     if (tab !== "analytics") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target)) return;
@@ -115,7 +119,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [tab]);
+  }, [tab, paneActive]);
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
   return (

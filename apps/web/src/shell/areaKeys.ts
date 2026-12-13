@@ -5,7 +5,8 @@
 // j/k und die Pfeile durch die Zeilen (der Fokus liegt auf der Zeile, Enter öffnet sie), Esc verlässt das
 // Suchfeld („/“, g, c und s gehören der Hülle; ins Suchfeld des Bereichs führt ⌘F). Auf einer Detailseite führt Esc zurück zur Liste. Nichts davon greift, solange ein Dialog oder Menü
 // offen ist oder getippt wird.
-import { useEffect, type RefObject } from "react";
+import { useContext, useEffect, type RefObject } from "react";
+import { ActivePane } from "./areaSidebar.js";
 
 const typingIn = (el: Element | null) => {
   const t = el as HTMLElement | null;
@@ -31,7 +32,10 @@ export function nextRow(key: string, at: number, count: number, typing: boolean)
 
 /** Tasten einer Liste: `rows` = CSS-Auswahl der fokussierbaren Zeilen innerhalb von `root`. */
 export function useListKeys(root: RefObject<HTMLElement | null>, rows: string) {
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const active = useContext(ActivePane);
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || !root.current || overlayOpen()) return;
       const active = document.activeElement;
@@ -55,12 +59,14 @@ export function useListKeys(root: RefObject<HTMLElement | null>, rows: string) {
     // In der Fangphase: die Pfeil-Navigation der Hülle (shell/arrowNav.ts) und das Suchfeld verbrauchen Tasten sonst vorher.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [root, rows]);
+  }, [root, rows, active]);
 }
 
 /** Tasten einer Detailseite: Esc führt zurück; `keys` sind weitere Tasten ohne Zusatztaste (z. B. Leertaste = Abspielen). */
 export function useDetailKeys(onBack: () => void, keys?: Readonly<Record<string, () => void>>) {
+  const activePane = useContext(ActivePane);
   useEffect(() => {
+    if (!activePane) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || overlayOpen()) return;
       const active = document.activeElement as HTMLElement | null;
@@ -76,5 +82,5 @@ export function useDetailKeys(onBack: () => void, keys?: Readonly<Record<string,
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onBack, keys]);
+  }, [onBack, keys, activePane]);
 }

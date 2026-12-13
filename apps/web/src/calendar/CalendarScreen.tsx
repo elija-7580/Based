@@ -4,7 +4,8 @@
 // Bereich „Calendar“ (Elija 11.12.2026: Aufbau wie Macro, ein Eintrag je Bereich in der Leiste): die Termine aller
 // verbundenen Kalender für heute und die nächsten Tage, ungekürzt. Dieselbe Liste wie auf der Startseite
 // (Agenda.tsx); verbunden wird unter Einstellungen → Connected accounts.
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { BasedButton, BasedEmpty, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -32,7 +33,10 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
   const [sel, setSel] = useState<string | undefined>();
   const [notice, showToast] = useState<string | undefined>();
   const editable = useMemo(() => s.events.filter((e) => e.ref && !e.locked && e.endMs >= Date.now()), [s.events]);
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const on = (e: KeyboardEvent) => {
       if (dialog || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -46,7 +50,7 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [dialog, canWrite, editable, sel]);
+  }, [dialog, canWrite, editable, sel, paneActive]);
   const pick = (ev: CalendarEvent) => {
     setSel(ev.id);
     if (ev.locked) showToast("This event has guests or repeats. Change it in your calendar app.");

@@ -8,7 +8,8 @@
 // Agenten oder Squad ein, übernimmt der die Aufgabe (packages/brain agents/taskRows.ts).
 import { isTaskTracker, pv, setValue, valueCase, type FilterGroup, type WorkspaceStore } from "@based/core";
 import { BasedButton, BasedHints } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
 import { slots } from "../slots.js";
 import { AgentBadges } from "./AgentBadges.js";
@@ -263,12 +264,15 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
   useEffect(() => () => onNav?.(undefined), [onNav]);
 
   const readOnly = state.status.state === "readonly";
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     if (!store || !databaseID) return;
     const on = (e: KeyboardEvent) => { if (body.current) trackerKeys(e, body.current, store, databaseID, readOnly); };
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
-  }, [store, databaseID, readOnly]);
+  }, [store, databaseID, readOnly, paneActive]);
 
   if (failed) return <p className="t-desc" role="alert">Couldn't open your tasks: {failed}</p>;
   if (tracker === null) return <p className="t-desc">Tasks can't be set up in this workspace.</p>;

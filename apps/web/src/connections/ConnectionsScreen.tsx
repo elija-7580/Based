@@ -8,7 +8,8 @@
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { syncConfig } from "../shell/storage.js";
 import { isGuest } from "../shell/guest.js";
@@ -100,7 +101,10 @@ export function ConnectionsScreen({ client, embedded = false, setup, navigate }:
   };
   const act = useRef({ run, pick, select, setOpen });
   act.current = { run, pick, select, setOpen };
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       const cmd = listKey(e);
       const { rows, current, busy } = live.current;
@@ -138,7 +142,7 @@ export function ConnectionsScreen({ client, embedded = false, setup, navigate }:
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
   // Aus der Suche: ↓ oder Enter geht in die Liste, Esc leert erst das Feld und gibt es dann frei.
   const onSearchKey = (e: FieldKey<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "Enter") {

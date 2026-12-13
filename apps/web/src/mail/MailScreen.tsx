@@ -13,7 +13,8 @@
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedKeys, BasedMenu, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
 import { listKeyAction } from "../shell/listKeys.js";
 import type { Route } from "../shell/router.js";
@@ -191,7 +192,10 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
     };
   }, [store]);
 
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     if (!ready) return;
     const onKey = (e: KeyboardEvent) => {
       const el = root.current;
@@ -265,7 +269,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
     // Vor der Pfeil-Navigation der App (shell/arrowNav.ts): die Liste hat ihre eigenen Pfeile.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ready, store, act, focusRow]);
+  }, [ready, store, act, focusRow, paneActive]);
 
   const toast = <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;

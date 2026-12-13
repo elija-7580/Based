@@ -86,7 +86,9 @@ export function routeFromHash(hash: string): Route {
     return { name: "page", id: dec(id!), ...(block ? { block: dec(block) } : {}) };
   }
   if (h.startsWith("notifications/") && h.length > 14) {
-    return { name: "notifications", request: dec(h.slice(14)) };
+    // Eine Anfrage-ID ist nie „ungefähr“: kaputt heißt Eingang ohne Auswahl (approval.test.ts)
+    try { return { name: "notifications", request: decodeURIComponent(h.slice(14)) }; }
+    catch { return { name: "notifications" }; }
   }
   if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: dec(h.slice(6)) };
   if (h.startsWith("team-plan-") && h.length > 10) return { name: "team", plan: dec(h.slice(10)) };

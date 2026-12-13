@@ -8,7 +8,8 @@
 // Karte, Enter öffnet den Lauf, R startet einen gescheiterten neu, ⇧⌫ hält einen offenen an. Gerechnet in ./board.ts.
 import type { AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedEmpty, BasedField, BasedHints, BasedPicker } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { routeToHash, type Route } from "../shell/router.js";
@@ -112,7 +113,10 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
   const keyState = { selected, retry, stop, toggleMute, filtered: agentID !== ALL, bulk, picking: picked.size > 0, retryAll, stopAll, togglePick, clearPicks: () => setPicked(new Set()) };
   const ref = useRef(keyState);
   ref.current = keyState;
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); search.current?.focus(); search.current?.select(); return; }
@@ -132,7 +136,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
 
   const onBoardKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !at) return;

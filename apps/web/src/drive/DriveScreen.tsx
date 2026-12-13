@@ -10,7 +10,8 @@ import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { aiSetting } from "../shell/ai.js";
 import { Icon } from "../icons.js";
@@ -268,12 +269,15 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle }: { clien
       case "e": case "Delete": case "Backspace": done(); if (inTrash) setConfirm({ ids }); else void trash(ids); return;
     }
   };
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: globalThis.KeyboardEvent) => keys.current(e);
     // In der Einfangphase: vor den Tasten der Hülle (⌘A, Pfeile), aber nie unter Menü, Dialog oder im Textfeld.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [paneActive]);
 
   // MARK: Ziehen und Ablegen
 

@@ -8,7 +8,8 @@
 import { driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewFile, previewKind, splitExtension, type DriveFile, type DriveSnapshot, type FilePreview } from "@based/core";
 import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedMediaPlayer, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { fromSwift, longDate } from "../shell/format.js";
 import type { StoreClient } from "../worker/client.js";
@@ -51,11 +52,14 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
   // Tasten der Dateiansicht: Esc zurück, ← / → vorige und nächste Datei im selben Ordner, b, r, m, d, ., e.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   const more = useRef<HTMLSpanElement>(null);
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => keys.current(e);
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [paneActive]);
 
   if (!snap || !ix) return <div className="screen-loading" role="status" aria-label="Loading" />;
   if (!file) {
