@@ -80,6 +80,14 @@ function buildScene(graph: PageGraph, previous: GraphLayout | undefined): Scene 
   return { graph, layout, neighbors: adj.neighbors, index: adj.index, links: adj.links, radius, byDegree };
 }
 
+/** Gleiche Knoten in gleicher Reihenfolge und gleiche Kanten: das Layout kann bleiben, nur Titel sind neu. */
+export function sameShape(scene: Pick<Scene, "graph" | "links">, next: PageGraph): boolean {
+  const a = scene.graph.nodes, b = next.nodes;
+  if (a.length !== b.length || a.some((n, i) => n.id !== b[i]!.id || n.kind !== b[i]!.kind || n.top !== b[i]!.top)) return false;
+  const links = graphAdjacency(next).links;
+  return links.length === scene.links.length && links.every((l, i) => l[0] === scene.links[i]![0] && l[1] === scene.links[i]![1]);
+}
+
 export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const [result, setResult] = useState<GraphResult | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
@@ -96,6 +104,9 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const scene = useRef<Scene | undefined>(undefined);
+  const drag = useRef<{ kind: "pan" | "node"; node: number; sx: number; sy: number; vx: number; vy: number; moved: boolean } | undefined>(undefined);
+  /** Während des Ziehens angekommener Graph: erst beim Loslassen übernehmen. */
+  const pending = useRef<GraphResult | undefined>(undefined);
   const view = useRef<View>({ k: 1, x: 0, y: 0 });
   const autoFit = useRef(true);
   const dirty = useRef(true);
@@ -135,17 +146,31 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   }, [client, filter, state.outline, state.titles]);
 
   // Neuer Graph: Layout mit den bisherigen Plätzen fortsetzen.
-  useEffect(() => {
-    if (!result) return;
-    const prev = scene.current?.layout;
-    scene.current = buildScene(result.graph, prev);
+  // Mac-Test 12.12.2026 („extrem langsam, Ziehen buggy“): Jede Titeländerung im Workspace (Tippen, Agenten, Sync)
+  // baute Szene und Layout neu – auch mitten im Ziehen; das Bild lief wieder an und der gezogene Index zeigte auf
+  // einen anderen Knoten. Jetzt: während des Ziehens wartet der neue Graph bis zum Loslassen, und bleiben Knoten und
+  // Kanten gleich (nur Titel geändert), läuft das Layout einfach weiter.
+  const apply = useCallback((r: GraphResult) => {
+    const cur = scene.current;
+    if (cur && sameShape(cur, r.graph)) {
+      scene.current = { ...cur, graph: r.graph };
+      dirty.current = true;
+      return;
+    }
+    const prev = cur?.layout;
+    scene.current = buildScene(r.graph, prev);
     prev?.dispose();
     hover.current = -1;
     setHovered(undefined);
     settledRef.current = scene.current.layout.settled;
     setSettled(settledRef.current);
     dirty.current = true;
-  }, [result]);
+  }, []);
+  useEffect(() => {
+    if (!result) return;
+    if (drag.current?.kind === "node") { pending.current = result; return; }
+    apply(result);
+  }, [result, apply]);
 
   const graph = result?.graph;
   const matches = useMemo(() => {
@@ -295,7 +320,6 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   }, [fit]);
 
   // Zeiger: Überfahren, Ziehen (Knoten oder Fläche), Klick öffnet.
-  const drag = useRef<{ kind: "pan" | "node"; node: number; sx: number; sy: number; vx: number; vy: number; moved: boolean } | undefined>(undefined);
   const local = (e: { clientX: number; clientY: number }) => {
     const r = canvasRef.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -340,6 +364,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     drag.current = undefined;
     const s = scene.current;
     if (s && d?.kind === "node" && d.moved) s.layout.pin(-1, 0, 0);
+    if (pending.current) { const r = pending.current; pending.current = undefined; apply(r); }
     if (!d || d.moved || d.kind !== "node" || !s) return;
     const node = s.graph.nodes[d.node];
     if (node && e.type === "pointerup") onOpenPage(node.id);

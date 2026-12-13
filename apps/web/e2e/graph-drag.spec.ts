@@ -70,3 +70,37 @@ test("Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt l
   const again = (await layoutPos(page, tip))!;
   expect(Math.hypot(again.x - kept.x, again.y - kept.y)).toBeLessThan(0.5);
 });
+
+// Mac-Test 12.12.2026: Jede Titeländerung im Workspace baute Szene und Layout neu, auch mitten im Ziehen – das Bild
+// lief wieder an und ein anderer Knoten sprang. Ein Umbenennen während des Ziehens darf daran nichts ändern.
+test("Umbenennen während des Ziehens: der gezogene Knoten bleibt unter dem Zeiger, weit Entferntes steht", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const chain: string[] = [];
+  for (let i = 0; i < 6; i++) chain.push(await command<string>(page, { op: "createPage", title: "Link " + i, ...(i > 0 ? { parent: chain[i - 1] } : {}) }));
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
+  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Graph" }).click();
+  const canvas = page.getByTestId("graph-canvas");
+  await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 20_000 });
+  const tip = chain[5]!, far = chain[0]!;
+  const box = (await canvas.boundingBox())!;
+  const start = (await screenPos(page, tip))!, farScreen = (await screenPos(page, far))!;
+  const farBefore = (await layoutPos(page, far))!;
+  const away = Math.hypot(start.x - farScreen.x, start.y - farScreen.y) || 1;
+  const ux = (start.x - farScreen.x) / away, uy = (start.y - farScreen.y) / away;
+  await page.mouse.move(box.x + start.x, box.y + start.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 24; i++) {
+    if (i === 6) for (let k = 0; k < 3; k++) await command(page, { op: "rename", id: chain[2]!, title: "Renamed " + k });
+    await page.mouse.move(box.x + start.x + ux * i * 5, box.y + start.y + uy * i * 5);
+    await page.waitForTimeout(40);
+  }
+  await page.waitForTimeout(500);
+  const held = (await screenPos(page, tip))!;
+  expect(Math.hypot(held.x - (start.x + ux * 120), held.y - (start.y + uy * 120))).toBeLessThan(1.5);
+  const farNow = (await layoutPos(page, far))!;
+  expect(Math.hypot(farNow.x - farBefore.x, farNow.y - farBefore.y)).toBeLessThan(0.01);
+  await page.mouse.up();
+  await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 4000 });
+});

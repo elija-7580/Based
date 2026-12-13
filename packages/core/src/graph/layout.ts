@@ -149,7 +149,10 @@ export class ForceLayout {
   drag(index: number, px: number, py: number) {
     if (index < 0 || index >= this.ids.length || !Number.isFinite(px) || !Number.isFinite(py)) return;
     if (this.dragging !== index) {
-      if (this.settled || this.mobility) this.mobility = this.reach(index);
+      // Mac-Test 12.12.2026: Wer zog, solange das Bild noch auslief (erstes Öffnen, nach neuen Knoten), schüttelte das
+      // ganze Bild – alle Knoten frei, alpha bei jeder Bewegung wieder hoch. Läuft es nur noch aus, bewegt sich wie im
+      // Ruhezustand nur die Umgebung.
+      if (this.settled || this.mobility || this.frozen || this.alpha < ForceLayout.DRAG_ALPHA) this.mobility = this.reach(index);
       this.frozen = undefined;
       this.dragging = index;
       this.pinned = index;
