@@ -261,7 +261,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                     const hint = "domains" in d ? d.domains[0] : [d.email, d.companyName].filter(Boolean).join(" · ");
                     return (
                       <li key={d.id} className="cust-pair">
-                        <RowLink to={{ name: "customer", id: d.id }} onNavigate={onNavigate} label={label}>
+                        <RowLink to={{ name: "customer", id: d.id, ...("domains" in d ? { kind: "company" as const } : {}) }} onNavigate={onNavigate} label={label}>
                           <Tile name={d.name} fallback={"domains" in d ? d.domains[0] ?? "" : d.email ?? ""} />
                           <span className="grow cust-text"><strong>{label}</strong><span className="t-desc">{hint || "Same name"}</span></span>
                         </RowLink>

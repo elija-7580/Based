@@ -29,7 +29,8 @@ export interface ObjectContext {
 export function routeOfObject(ref: ObjectRef): Route | undefined {
   switch (ref.type) {
     case "page": case "task": return { name: "page", id: ref.id, ...(ref.block ? { block: ref.block } : {}) };
-    case "person": case "company": return { name: "customer", id: ref.id };
+    case "person": return { name: "customer", id: ref.id };
+    case "company": return { name: "customer", id: ref.id, kind: "company" };
     case "call": return { name: "call", id: ref.id };
     case "mail": return { name: "mail", thread: ref.id };
     case "file": return { name: "drive", file: ref.id };
@@ -51,7 +52,7 @@ export function routeOfObject(ref: ObjectRef): Route | undefined {
 export function objectOfRoute(r: Route): ObjectRef | undefined {
   switch (r.name) {
     case "page": return { type: "page", id: r.id, ...(r.block ? { block: r.block } : {}) };
-    case "customer": return { type: "person", id: r.id };
+    case "customer": return { type: r.kind === "company" ? "company" : "person", id: r.id };
     case "call": return { type: "call", id: r.id };
     case "mail": return r.thread ? { type: "mail", id: r.thread } : undefined;
     case "drive": return r.file ? { type: "file", id: r.file } : r.folder ? { type: "folder", id: r.folder } : undefined;

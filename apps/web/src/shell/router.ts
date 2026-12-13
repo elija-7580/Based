@@ -25,7 +25,8 @@ export type Route =
   | { name: "call"; id: string }
   /** Firmen, Personen, Pipelines; `view` = people | pipeline-<id>; `customer` = eine Firma oder Person. */
   | { name: "customers"; view?: string }
-  | { name: "customer"; id: string }
+  /** Codex-Review F14: `kind: "company"` gibt Firmen eine eigene Adresse (`#company-<id>`), Personen bleiben `#customer-<id>`. */
+  | { name: "customer"; id: string; kind?: "company" }
   | { name: "connections"; setup?: "welcome" | "guided" }
   | { name: "mail"; thread?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
@@ -66,7 +67,7 @@ export function routeToHash(r: Route): string {
     case "calls": return "calls";
     case "call": return "call-" + enc(r.id);
     case "customers": return r.view ? "customers-" + enc(r.view) : "customers";
-    case "customer": return "customer-" + enc(r.id);
+    case "customer": return (r.kind === "company" ? "company-" : "customer-") + enc(r.id);
     case "connections": return r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
     case "mail": return r.thread ? "mail/" + enc(r.thread) : "mail";
     case "foryou": return "foryou";
@@ -99,6 +100,7 @@ export function routeFromHash(hash: string): Route {
   if (h.startsWith("call-") && h.length > 5) return { name: "call", id: dec(h.slice(5)) };
   if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: dec(h.slice(10)) };
   if (h.startsWith("customer-") && h.length > 9) return { name: "customer", id: dec(h.slice(9)) };
+  if (h.startsWith("company-") && h.length > 8) return { name: "customer", id: dec(h.slice(8)), kind: "company" };
   if (h.startsWith("mail/") && h.length > 5) return { name: "mail", thread: dec(h.slice(5)) };
   if (h.startsWith("prefs-") && h.length > 6) return { name: "settings", page: dec(h.slice(6)) };
   const drive = driveRouteFromHash(h);

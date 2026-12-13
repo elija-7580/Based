@@ -321,7 +321,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
 
   const companyRow = (c: CompanyItem) => (
     <li key={c.id}>
-      <RowLink to={{ name: "customer", id: c.id }} onNavigate={onNavigate} label={companyLabel(c)}>
+      <RowLink to={{ name: "customer", id: c.id, kind: "company" }} onNavigate={onNavigate} label={companyLabel(c)}>
         <Tile name={c.name} fallback={c.domains[0] ?? ""} />
         <span className="grow cust-text">
           <span className="cust-name"><strong>{companyLabel(c)}</strong>{c.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
@@ -432,7 +432,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
 
       {phone ? <PhoneDirectoryDialog onClose={() => setPhone(false)} /> : null}
       {peopleDB ? <PeopleDatabaseDialog client={client} onClose={() => setPeopleDB(false)} onDone={() => { setPeopleDB(false); reload(); }} /> : null}
-      {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
+      {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
       {editing?.kind === "contact" ? <NewContactDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
       {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
       {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}

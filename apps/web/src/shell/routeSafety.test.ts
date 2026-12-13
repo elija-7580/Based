@@ -24,6 +24,7 @@ describe("Adressen", () => {
       { name: "project", id: "p%1" },
       { name: "call", id: "c/1" },
       { name: "customer", id: "c%2F" },
+      { name: "customer", id: "co/1", kind: "company" },
       { name: "mail", thread: "<id@host>/x" },
     ];
     for (const r of routes) expect(routeFromHash("#" + routeToHash(r))).toEqual(r);
@@ -33,6 +34,16 @@ describe("Adressen", () => {
     const inner = encodeURIComponent("https://s.example/s/%E2%8");
     expect(() => parseShareFragment("#/share/" + inner)).not.toThrow();
     expect(parseShareFragment("#/share/" + inner)).toBeUndefined();
+  });
+});
+
+describe("Firmen haben eine eigene Adresse (F14)", async () => {
+  const { routeOfObject, objectOfRoute } = await import("./objects.js");
+  it("Firma bleibt Firma, Person bleibt Person", () => {
+    for (const ref of [{ type: "company", id: "co1" }, { type: "person", id: "pe1" }]) {
+      expect(objectOfRoute(routeFromHash("#" + routeToHash(routeOfObject(ref)!)))).toEqual(ref);
+    }
+    expect(routeToHash(routeOfObject({ type: "company", id: "co1" })!)).toBe("company-co1");
   });
 });
 
