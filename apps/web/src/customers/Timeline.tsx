@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Verlauf einer Person oder Firma (Etappe 5, 12.12.2026): was im Workspace steht (Calls, Deals, Beziehungen, Kontakt)
+// und was die Gesprächsschicht aus Mail und Kalender holt, in einer Liste, neueste zuerst, mit Kanal je Zeile.
+import { parseObjectLink } from "@based/core";
+import { useEffect, useState } from "react";
+import { Icon, type IconName } from "../icons.js";
+import type { Route } from "../shell/router.js";
+import type { TimelineEvent } from "../worker/customers.js";
+import { conversationsWith, type Conversation } from "./conversations.js";
+import { dateLabel, fullDate } from "./model.js";
+import { RowLink } from "./parts.js";
+
+const EVENT_ICON: Record<TimelineEvent["kind"], IconName> = { call: "phone", deal: "board", relation: "teamspace", contact: "chat", added: "plus" };
+const CHANNEL_ICON: Record<string, IconName> = { mail: "mail", calendar: "calendar" };
+const CHANNEL_LABEL: Record<string, string> = { mail: "Mail", calendar: "Calendar" };
+
+export interface TimelineRow {
+  key: string;
+  atMs: number;
+  icon: IconName;
+  title: string;
+  detail?: string | undefined;
+  to?: Route | undefined;
+}
+
+const eventRoute = (e: TimelineEvent): Route | undefined =>
+  e.target?.kind === "call" ? { name: "call", id: e.target.id } : e.target?.kind === "page" ? { name: "page", id: e.target.id } : e.target?.kind === "customer" ? { name: "customer", id: e.target.id } : undefined;
+
+function talkRoute(c: Conversation): Route | undefined {
+  if (c.channel === "calendar") return { name: "calendar" };
+  const ref = c.link ? parseObjectLink(c.link) : undefined;
+  return ref?.type === "mail" ? { name: "mail", thread: ref.id } : undefined;
+}
+
+/** Workspace-Ereignisse und Gespräche zu einer Liste; Termine in der Zukunft gehören nicht in den Verlauf. */
+export function timelineRows(events: readonly TimelineEvent[], talks: readonly Conversation[], now: number): TimelineRow[] {
+  const rows: TimelineRow[] = events.map((e, i) => ({ key: `e${i}`, atMs: e.atMs, icon: EVENT_ICON[e.kind], title: e.title, detail: [e.who, e.detail].filter(Boolean).join(" · ") || undefined, to: eventRoute(e) }));
+  talks.forEach((c, i) => {
+    if (c.upcoming || c.atMs > now) return;
+    rows.push({ key: `c${i}`, atMs: c.atMs, icon: CHANNEL_ICON[c.channel] ?? "chat", title: c.title, detail: [CHANNEL_LABEL[c.channel] ?? c.channel, c.detail].filter(Boolean).join(" · "), to: talkRoute(c) });
+  });
+  return rows.sort((a, b) => b.atMs - a.atMs);
+}
+
+export function Timeline({ events, emails, name, now, onNavigate }: { events: readonly TimelineEvent[] | undefined; emails: readonly string[]; name: string; now: number; onNavigate: (r: Route) => void }) {
+  const [talks, setTalks] = useState<{ items: Conversation[]; failed: string[] }>();
+  const key = emails.join(",");
+  useEffect(() => {
+    let live = true;
+    void conversationsWith({ emails: [...emails], names: name ? [name] : [] }).then((r) => { if (live) setTalks(r); });
+    return () => { live = false; };
+    // `key` steht für die Adressen (neues Array bei jedem Render)
+  }, [key, name]);
+  if (!events) return <p className="t-desc" aria-busy="true">Loading…</p>;
+  const rows = timelineRows(events, talks?.items ?? [], now);
+  return (
+    <>
+      <ul className="group" data-testid="customer-timeline-list">
+        {rows.map((r) => {
+          const body = (
+            <>
+              <span className="tile"><Icon name={r.icon} /></span>
+              <span className="grow cust-text">
+                <strong>{r.title}</strong>
+                {r.detail ? <span className="t-desc">{r.detail}</span> : null}
+              </span>
+              <time className="t-meta cust-col-time" dateTime={new Date(r.atMs).toISOString()} title={fullDate(r.atMs)}>{dateLabel(r.atMs, now)}</time>
+            </>
+          );
+          return <li key={r.key}>{r.to ? <RowLink to={r.to} onNavigate={onNavigate} label={r.title}>{body}</RowLink> : <span className="row cust-static">{body}</span>}</li>;
+        })}
+      </ul>
+      <p className="t-desc">
+        Calls, deals, relationships, logged contact, mail and calendar, newest first. Nothing is copied: mail and events are looked up by email address when you open this.
+        {talks === undefined ? " Looking up mail and calendar…" : talks.failed.length ? ` ${talks.failed.join(" and ")} could not be reached.` : ""}
+      </p>
+    </>
+  );
+}

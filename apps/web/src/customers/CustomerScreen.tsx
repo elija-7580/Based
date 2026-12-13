@@ -19,12 +19,14 @@ import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem } from "../worker/calls.js";
-import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch, TimelineEvent } from "../worker/customers.js";
+import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch } from "../worker/customers.js";
 import { normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
 import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
 import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
 import { NetworkView } from "./Network.js";
+import { PrivateNote } from "./PrivateNote.js";
+import { Timeline } from "./Timeline.js";
 import "./customers.css";
 
 type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
@@ -32,10 +34,6 @@ type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
 const DAY_MS = 86_400_000;
 const NO_RHYTHM = "off";
 const RHYTHM_OPTIONS = [{ id: NO_RHYTHM, label: "Off" }, ...RHYTHMS.map((r) => ({ id: r.id, label: r.name }))];
-const EVENT_ICON: Record<TimelineEvent["kind"], "phone" | "board" | "teamspace" | "chat" | "plus"> = { call: "phone", deal: "board", relation: "teamspace", contact: "chat", added: "plus" };
-const eventRoute = (e: TimelineEvent): Route | undefined =>
-  e.target?.kind === "call" ? { name: "call", id: e.target.id } : e.target?.kind === "page" ? { name: "page", id: e.target.id } : e.target?.kind === "customer" ? { name: "customer", id: e.target.id } : undefined;
-
 interface Draft { name: string; domains: string; description: string; email: string; phone: string; linkedin: string; company: string; title: string }
 
 function draftOf(d: RecordDetail): Draft {
@@ -298,6 +296,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
               </section>
             ) : null}
             <Connected client={client} id={recordID} />
+            {detail.kind === "person" ? <PrivateNote client={client} personID={recordID} name={title} /> : null}
             <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">
               <h2 className="t-section">Pipelines</h2>
               {detail.entries.length ? (
@@ -376,25 +375,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
         ) : tab === "timeline" ? (
           <section className="cust-section cust-list" aria-label="Timeline" data-testid="customer-timeline">
             <h2 className="t-section">Timeline</h2>
-            {!extras ? <p className="t-desc" aria-busy="true">Loading…</p> : (
-              <ul className="group">
-                {extras.timeline.map((e, i) => {
-                  const to = eventRoute(e);
-                  const body = (
-                    <>
-                      <span className="tile"><Icon name={EVENT_ICON[e.kind]} /></span>
-                      <span className="grow cust-text">
-                        <strong>{e.title}</strong>
-                        {e.detail || e.who ? <span className="t-desc">{[e.who, e.detail].filter(Boolean).join(" · ")}</span> : null}
-                      </span>
-                      <time className="t-meta cust-col-time" dateTime={new Date(e.atMs).toISOString()} title={fullDate(e.atMs)}>{dateLabel(e.atMs, now)}</time>
-                    </>
-                  );
-                  return <li key={i}>{to ? <RowLink to={to} onNavigate={onNavigate} label={e.title}>{body}</RowLink> : <span className="row cust-static">{body}</span>}</li>;
-                })}
-              </ul>
-            )}
-            <p className="t-desc">Calls, deals, relationships and logged contact, newest first. Nothing is copied: the timeline is put together from what is already in Based.</p>
+            <Timeline events={extras?.timeline} emails={emails} name={title} now={now} onNavigate={onNavigate} />
           </section>
         ) : tab === "calls" ? (
           <section className="cust-section cust-list" aria-label="Calls" data-testid="customer-calls">

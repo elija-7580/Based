@@ -8,6 +8,8 @@ import {
   ATTENTION_MAX, COMPANIES_DB_ID, PEOPLE_DB_ID, RELATION_CHOICES, RHYTHMS, createCompany, createContact, deals, duplicatesOf, hasSpace, link, listPipelines, merge, overview,
   reconnects, recordDetail, relationsOf, salesSummary, saveDeal, timeline, unlink, updateRecord, type DealItem, type DealPatch, type RecordPatch,
 } from "../crm/index.js";
+import { backlinksTo } from "@based/core";
+import { privateNote } from "../crm/notes.js";
 import { needStr, obj, optNum, optStr, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 
@@ -38,7 +40,7 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
     if (!r) throw new ToolError(`stay_in_touch must be one of: ${RHYTHMS.map((x) => x.name).join(", ")}, or off.`);
     return r.id;
   };
-  return [
+  const defs: ToolDef[] = [
     {
       group: "databases", write: false,
       spec: {
@@ -252,4 +254,41 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
       },
     },
   ];
+  defs.push(personContextTool(ctx, defs.find((d) => d.spec.name === "crm_get")!));
+  return defs;
 }
+
+/**
+ * Etappe 5 (12.12.2026): alles für „Bereite mein Treffen mit Anna vor“ in einem Aufruf – wer, wann zuletzt, was
+ * (Verlauf, Deals, Beziehungen aus crm_get), wo erwähnt, und die private Notiz nur, wenn der Mensch sie für Agenten
+ * freigegeben hat. Mail und Kalender liegen auf dem Server: der Text nennt die Adressen für mail_search/calendar.
+ */
+function personContextTool(ctx: ToolCtx, crmGet: ToolDef): ToolDef {
+  const { store } = ctx;
+  return {
+    group: "databases", write: false,
+    spec: {
+      name: "person_context",
+      description: "Everything Based knows about one person before you talk to them or act for them: who they are, company, relationships, deals, timeline (calls, contact), the pages that mention them, and the user's private note if the user allowed agents to read it. Then search mail and calendar with the email addresses it lists. Accepts an id or a name.",
+      inputSchema: obj({ person: str("Person id (from crm_search) or name") }, ["person"]),
+    },
+    run: async (a, run) => {
+      const q = needStr(a, "person").trim();
+      const o = overview(store);
+      const lower = q.toLowerCase();
+      const p = o.people.find((x) => x.id === q) ?? o.people.find((x) => x.name.trim().toLowerCase() === lower) ?? o.people.find((x) => x.email?.toLowerCase() === lower);
+      if (!p) {
+        const near = o.people.filter((x) => x.name.toLowerCase().includes(lower)).slice(0, 5);
+        throw new ToolError(near.length ? `Several or no exact match for “${q}”. Did you mean: ${near.map((x) => `${x.name} (id: ${x.id})`).join(", ")}?` : `No person “${q}” in Customers (crm_search finds people).`);
+      }
+      const lines = [String(await crmGet.run({ id: p.id, events: 15 }, run))];
+      const note = privateNote(store, p.id);
+      if (note.body.trim()) lines.push("", note.agents ? `Private note from the user (shared with agents):\n${note.body.trim()}` : "The user keeps a private note about this person but has not shared it with agents. Don't ask for it.");
+      const from = backlinksTo(store, p.id);
+      if (from.length) lines.push("", "Mentioned in:", ...from.slice(0, MAX).map(ctx.line));
+      if (p.email) lines.push("", `Mail and calendar are on the server: search them for ${p.email}.`);
+      return lines.join("\n");
+    },
+  };
+}
+

@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Gesprächsschicht (Plan „Based benutzbar machen“, Etappe 5, Entscheidung 4 vom 12.12.2026): Was mit einer Person
+// gesprochen wurde, kommt aus Adaptern – je Quelle einer. Nichts wird kopiert: jeder Adapter fragt seine Quelle nach
+// den Adressen der Person und liefert Einträge mit Kanal, Zeit und Ziel (`based://…`). Reihenfolge der Quellen laut
+// Entscheidung: zuerst die sauberen, live angebundenen (Mail, Kalender, Calls im Workspace), danach Exporte
+// (WhatsApp, LinkedIn, Meta, Telegram) über eigene Adapter, nie über inoffizielle Clients.
+import { objectLink } from "@based/core";
+import { calendarStore } from "../calendar/store.js";
+
+export type Channel = "mail" | "calendar" | (string & {});
+
+export interface Conversation {
+  atMs: number;
+  channel: Channel;
+  title: string;
+  detail?: string | undefined;
+  /** Adresse des Dings (`based://mail/<thread>`); ohne: nur Anzeige. */
+  link?: string | undefined;
+  /** Liegt in der Zukunft (Termin). */
+  upcoming?: boolean;
+}
+
+/** Wer: alle Adressen und Namen einer Person (bei einer Firma: ihrer Personen). */
+export interface Who {
+  emails: string[];
+  names: string[];
+}
+
+export interface ConversationAdapter {
+  channel: Channel;
+  /** Kanal in Worten („Mail“, „Calendar“). */
+  label: string;
+  load: (who: Who) => Promise<Conversation[]>;
+}
+
+const adapters = new Map<Channel, ConversationAdapter>();
+
+/** Einen Adapter anmelden (je Kanal einer). Liefert die Abmeldung. */
+export function registerConversationAdapter(a: ConversationAdapter): () => void {
+  adapters.set(a.channel, a);
+  return () => { if (adapters.get(a.channel) === a) adapters.delete(a.channel); };
+}
+
+export const conversationChannels = (): ConversationAdapter[] => [...adapters.values()];
+
+/** Alle Gespräche mit einer Person, neueste zuerst; ein Adapter, der scheitert (offline, kein Konto), fehlt einfach. */
+export async function conversationsWith(who: Who): Promise<{ items: Conversation[]; failed: string[] }> {
+  if (!who.emails.length && !who.names.length) return { items: [], failed: [] };
+  const failed: string[] = [];
+  const all = await Promise.all([...adapters.values()].map((a) => a.load(who).catch(() => { failed.push(a.label); return [] as Conversation[]; })));
+  return { items: all.flat().sort((x, y) => y.atMs - x.atMs), failed };
+}
+
+const lower = (who: Who) => new Set(who.emails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+
+/** Termine, bei denen die Person eingeladen ist oder einlädt (Kalender des Servers bzw. dieses Geräts). */
+export const calendarAdapter: ConversationAdapter = {
+  channel: "calendar",
+  label: "Calendar",
+  load: async (who) => {
+    const addresses = lower(who);
+    if (!addresses.size) return [];
+    const store = calendarStore();
+    await store.refresh().catch(() => undefined);
+    const now = Date.now();
+    return store.getState().events
+      .filter((e) => e.people?.some((p) => addresses.has(p.email.toLowerCase())))
+      .map((e) => ({ atMs: e.startMs, channel: "calendar", title: e.title || "Event", ...(e.location ? { detail: e.location } : {}), ...(e.startMs > now ? { upcoming: true } : {}) }));
+  },
+};
+
+/** Mail-Unterhaltungen mit einer Adresse der Person (Suche auf dem Server, je Adresse höchstens 20). */
+export const mailAdapter: ConversationAdapter = {
+  channel: "mail",
+  label: "Mail",
+  load: async (who) => {
+    const addresses = lower(who);
+    if (!addresses.size) return [];
+    const { mailStore } = await import("../mail/store.js");
+    const api = await Promise.race([mailStore().mailApi(), new Promise<undefined>((r) => setTimeout(() => r(undefined), 2000))]);
+    if (!api) return [];
+    const seen = new Set<string>();
+    const out: Conversation[] = [];
+    // Eingang, Gesendet und Archiv: auch Gespräche, die nur von dir ausgingen oder schon abgelegt sind
+    const pages = await Promise.all([...addresses].slice(0, 5).flatMap((address) => (["inbox", "sent", "archive"] as const).map(async (folder) => ({ address, folder, threads: (await api.threads({ q: address, folder, limit: 20 }).catch(() => ({ threads: [] }))).threads }))));
+    for (const { address, folder, threads } of pages) {
+      for (const t of threads) {
+        // Absender stehen in `participants`; in „Gesendet“ ist das man selbst, dort reicht der Treffer der Suche
+        if (seen.has(t.id) || (folder !== "sent" && !t.participants.some((p) => p.address.toLowerCase() === address))) continue;
+        seen.add(t.id);
+        out.push({ atMs: t.date, channel: "mail", title: t.subject || "(no subject)", detail: t.snippet, link: objectLink({ type: "mail", id: t.id }) });
+      }
+    }
+    return out;
+  },
+};
+
+registerConversationAdapter(mailAdapter);
+registerConversationAdapter(calendarAdapter);

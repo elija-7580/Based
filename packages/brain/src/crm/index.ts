@@ -8,10 +8,12 @@ import type { WorkspaceStore } from "@based/core";
 import { baseRequest, type BaseQuery } from "./customers.js";
 import { duplicatesOf, link, merge, network, reconnects, relationsOf, suggestContacts, timeline, touch, unlink, type Encounter } from "./relations.js";
 import { salesSummary, saveDeal, type DealPatch } from "./sales.js";
+import { privateNote, setPrivateNote } from "./notes.js";
 
 export * from "./customers.js";
 export * from "./relations.js";
 export * from "./sales.js";
+export * from "./notes.js";
 
 export type CustomersQuery =
   | BaseQuery
@@ -27,7 +29,10 @@ export type CustomersQuery =
   /** Deal ändern: Stage, Ergebnis, Betrag, Abschluss, nächster Schritt (Antwort: SaveDealResult). */
   | { op: "saveDeal"; rowID: string; patch: DealPatch }
   /** Prognose, nächste Schritte, fällige Kontakte (Antwort: SalesOverview). */
-  | { op: "sales" };
+  | { op: "sales" }
+  /** Etappe 5: private Notiz einer Person (Antwort: PrivateNote); `saveNote` ändert Text oder Erlaubnis für Agenten. */
+  | { op: "note"; id: string }
+  | { op: "saveNote"; id: string; body?: string; agents?: boolean };
 
 export interface RecordExtras {
   relations: ReturnType<typeof relationsOf>;
@@ -51,6 +56,8 @@ export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unkn
     case "suggest": return suggestContacts(store, q.seen);
     case "saveDeal": return saveDeal(store, { rowID: q.rowID }, q.patch);
     case "sales": return { ...salesSummary(store, Date.now()), reconnects: reconnects(store, Date.now()) } satisfies SalesOverview;
+    case "note": return privateNote(store, q.id);
+    case "saveNote": return setPrivateNote(store, q.id, { ...(q.body !== undefined ? { body: q.body } : {}), ...(q.agents !== undefined ? { agents: q.agents } : {}) });
     default: return baseRequest(store, q);
   }
 }
