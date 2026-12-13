@@ -1,61 +1,61 @@
-failure 342de6dea733c48b891a775613105ab5456dfb6f
-    -   "Last week",
-        "November",
-      ]
+success 8f1fa3a95ebf754cdbec2f60183328321d4c992e
+  ✓  262 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (5.0s)
+  ✓  263 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (3.3s)
+  ✓  264 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.7s)
+  ✓  265 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (3.8s)
+  ✓  266 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (light) (3.8s)
+  ✓  267 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (3.3s)
+  ✓  268 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (dark) (2.7s)
+  ✓  269 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.9s)
+  ✓  271 [webkit] › e2e/polish.spec.ts:14:1 › Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz sichtbar (7.2s)
+  ✓  270 [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) (10.9s)
+  ✓  272 [webkit] › e2e/polish.spec.ts:29:1 › Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus (5.6s)
+  ✓  273 [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) (7.5s)
+  ✓  274 [webkit] › e2e/polish.spec.ts:41:1 › Slash-Menü: Überfahren färbt die Zeile wie das Seitenmenü, nicht mit dem Blau der Bibliothek (6.2s)
+  ✓  276 [webkit] › e2e/polish.spec.ts:62:1 › Seitenleiste: im ruhigen Zustand nur der Punkt, Text nur wenn etwas Aufmerksamkeit braucht – und nie gekürzt (BSD-308) (3.4s)
+  ✓  275 [webkit] › e2e/plans.spec.ts:199:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (light) (10.0s)
+  ✓  277 [webkit] › e2e/polish.spec.ts:90:1 › Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Icon-Leiste und überdeckt nichts (10.6s)
+  ✓  278 [webkit] › e2e/plans.spec.ts:199:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (dark) (7.7s)
+  ✓  279 [webkit] › e2e/polish.spec.ts:139:1 › Gliederung: die Markierung folgt dem Scrollen; am Seitenende gilt die letzte Überschrift (7.4s)
+  ✓  280 [webkit] › e2e/polish.spec.ts:216:1 › Fokusrahmen und Textauswahl neutral, unabhängig vom Marker (3.0s)
+  ✓  281 [webkit] › e2e/polish.spec.ts:247:1 › Icon-Auswahl: kein seitliches Rollen, Raster passt zur Breite (5.9s)
+  ✓  282 [webkit] › e2e/polish.spec.ts:269:1 › Icon-Auswahl: Rasterzellen überlappen sich nicht (3.4s)
+  ✓  283 [webkit] › e2e/polish.spec.ts:286:1 › Icon-Auswahl: Phosphor-Icon mit Farbe als Seiten-Icon (4.6s)
+  ✓  284 [webkit] › e2e/polish.spec.ts:314:1 › Unterseite, Erwähnung und Datei ohne Icon: Linien-Icon statt Emoji (2.8s)
+  ✓  285 [webkit] › e2e/polish.spec.ts:357:1 › Luft unter der letzten Zeile nur auf langen Seiten (3.3s)
+  ✓  286 [webkit] › e2e/polish.spec.ts:404:1 › Sync-Status: Karte beim Überfahren und mit der Tastatur, Klick öffnet die Sync-Einstellungen (2.1s)
+  ✓  287 [webkit] › e2e/polish.spec.ts:448:1 › Synced Block: Griff und Plus der Kinder schneiden die Randlinie nicht (9.9s)
+  ✓  288 [webkit] › e2e/polish.spec.ts:487:1 › Datei-Block: Vorschau für Text und CSV (4.7s)
+  ✓  289 [webkit] › e2e/polish.spec.ts:532:1 › Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern (2.7s)
+  ✓  290 [webkit] › e2e/polish.spec.ts:563:1 › Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenster (6.8s)
+  ✓  291 [webkit] › e2e/polish.spec.ts:617:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (1.3s)
+  ✓  292 [webkit] › e2e/polish.spec.ts:647:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (2.0s)
+  ✓  293 [webkit] › e2e/polish.spec.ts:734:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (5.8s)
+  ✓  294 [webkit] › e2e/polish.spec.ts:769:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (4.1s)
+  ✓  295 [webkit] › e2e/polish.spec.ts:823:1 › Leerzustand: Trash, Calendar und Agents zeigen denselben Baustein mit Icon-Kachel, Titel und Satz (2.4s)
+  ✓  296 [webkit] › e2e/polish.spec.ts:845:1 › Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffnet denselben Dialog (1.5s)
+  ✓  297 [webkit] › e2e/polish.spec.ts:856:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (4.4s)
+  ✓  298 [webkit] › e2e/polish.spec.ts:874:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (2.2s)
+  ✓  299 [webkit] › e2e/polish.spec.ts:891:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (1.9s)
+  ✓  300 [webkit] › e2e/polish.spec.ts:908:1 › Notifications: Einstellungen als benannter Knopf statt Sinnbild (1.6s)
+  ✓  301 [webkit] › e2e/polish.spec.ts:916:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (2.4s)
+  ✓  302 [webkit] › e2e/polish.spec.ts:938:1 › Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf (1.9s)
+  ✓  303 [webkit] › e2e/polish.spec.ts:954:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (1.7s)
+  ✓  304 [webkit] › e2e/polish.spec.ts:967:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (1.5s)
+  ✓  305 [webkit] › e2e/polish.spec.ts:982:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (2.7s)
+  ✓  306 [webkit] › e2e/polish.spec.ts:1007:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (2.0s)
+  ✓  307 [webkit] › e2e/polish.spec.ts:1035:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (2.1s)
+  ✓  308 [webkit] › e2e/polish.spec.ts:1048:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (2.0s)
+  ✓  309 [webkit] › e2e/polish.spec.ts:1063:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.3s)
+  ✓  310 [webkit] › e2e/polish.spec.ts:1070:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (3.3s)
+  ✓  311 [webkit] › e2e/polish.spec.ts:1092:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (2.3s)
+  ✓  312 [webkit] › e2e/polish.spec.ts:1105:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (1.8s)
+  ✓  313 [webkit] › e2e/polish.spec.ts:1115:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (3.7s)
+  ✓  314 [webkit] › e2e/polish.spec.ts:1129:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.6s)
+  ✓  315 [webkit] › e2e/polish.spec.ts:1147:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (3.0s)
+  ✓  316 [webkit] › e2e/polish.spec.ts:1165:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (2.1s)
+  ✓  317 [webkit] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (2.2s)
+  ✓  318 [webkit] › e2e/polish.spec.ts:1208:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.0s)
 
-      1171 |     await page.waitForTimeout(150);
-      1172 |   }
-    > 1173 |   expect(seen).toEqual(["Today", "Yesterday", "This week", "Last week", "November"]);
-           |                ^
-      1174 |   const local = (iso: string) => new Date(iso);
-      1175 |   expect([...under.Today!]).toEqual(["2026-12-11"]);
-      1176 |   expect([...under.Yesterday!]).toEqual(["2026-12-10"]);
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1173:16
-
-    Error Context: test-results/mail-Mail-Liste-Datumsgrup-ebb9b-ek-Last-week-dann-der-Monat-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-      1177 |   for (const d of under["This week"]!) { expect(local(d) >= local("2026-12-07")).toBe(true); expect(local(d) <= local("2026-12-09")).toBe(true); }
-      1178 |   for (const d of under["Last week"]!) { expect(local(d) >= local("2026-11-30")).toBe(true); expect(local(d) <= local("2026-12-06")).toBe(true); }
-    > 1179 |   for (const d of under.November!) expect(d < "2026-11-30").toBe(true);
-           |                                                             ^
-      1180 |   // j/k überspringen die Überschriften
-      1181 |   await page.locator(".mail-rows").evaluate((el) => { el.scrollTop = 0; });
-      1182 |   // warten, bis die Liste wieder oben steht (WebKit zeichnet die Zeilen nach dem Rollen später)
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1179:61
-
-    Error Context: test-results/mail-Mail-Liste-Datumsgrup-ebb9b-ek-Last-week-dann-der-Monat-webkit-retry1/error-context.md
-
-  2) [webkit] › e2e/keyboard-everywhere.spec.ts:42:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: "treeitem"
-    Received: null
-
-      94 |   await page.getByTestId("sync-status").focus();
-      95 |   await page.keyboard.press("ArrowUp");
-    > 96 |   expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("treeitem");
-         |                                                                                   ^
-      97 |
-      98 |   // Enter öffnet die Seite, Esc geht in die Seite zurück
-      99 |   await page.getByRole("treeitem", { name: /Welcome/ }).focus();
-        at /home/runner/work/Based/Based/apps/web/e2e/keyboard-everywhere.spec.ts:96:83
-
-    Error Context: test-results/keyboard-everywhere-Seiten-873f7-net-Esc-zurück-in-die-Seite-webkit/error-context.md
-
-  1 failed
-    [webkit] › e2e/mail.spec.ts:1149:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
-  1 flaky
-    [webkit] › e2e/keyboard-everywhere.spec.ts:42:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke 
   26 skipped
-  284 passed (15.3m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/3 --grep-invert @perf
+  292 passed (21.4m)
