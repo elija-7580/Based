@@ -57,9 +57,12 @@ export function AreaTopbar({ route, history, onNavigate }: { route: Route; histo
       <nav aria-label="Breadcrumb" className="breadcrumb">
         {(c.place ? [{ label: c.area, route: c.root }, ...(c.mid ? [c.mid] : [])] : []).map((l) => (
           <span key={l.label} className="crumb">
-            <a className="crumb-link" href={"#" + routeToHash(l.route)} onClick={(e) => { e.preventDefault(); onNavigate(l.route); }}>
-              <span className="crumb-label">{l.label}</span>
-            </a>
+            {/* Führt der Teil dorthin, wo man schon ist (Library → Pages), ist er Text statt eines toten Links. */}
+            {routeToHash(l.route) === routeToHash(route) ? <span className="crumb-label">{l.label}</span> : (
+              <a className="crumb-link" href={"#" + routeToHash(l.route)} onClick={(e) => { e.preventDefault(); onNavigate(l.route); }}>
+                <span className="crumb-label">{l.label}</span>
+              </a>
+            )}
             <span aria-hidden="true">/</span>
           </span>
         ))}

@@ -1,9 +1,10 @@
 // Quick Find (⌘K): sucht im Store-Worker über den Volltextindex (Titel, Inhalt mit Snippet, Zeilen). Jede Eingabe bricht die vorige
 // Suche ab; ohne Eingabe stehen die zuletzt geöffneten Seiten da. Pfeiltasten wählen, Enter öffnet, Esc schließt.
 // BSD-206: Filter wie in Notion – nur Titel, in der aktuellen Seite, Zeitraum, Sortierung (shell/quickFindFilters.ts).
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BasedButton, BasedChip, BasedKeys } from "@based/ui/astryx";
-import { fold, typoBudget, typoDistance } from "@based/core";
+import { fold, parseObjectLink, typoBudget, typoDistance } from "@based/core";
+import type { ObjectMentionRef } from "@based/editor";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { Icon, type IconName } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
@@ -13,7 +14,8 @@ import { DATE_OPTIONS, SORT_OPTIONS, toSearchFilters, type QuickFindFilters } fr
 import type { RecentEntry } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import type { QuickFindHit } from "../worker/protocol.js";
-import { linkOf, OBJECT_NOUN, objectFromLink, routeOfObject } from "../shell/objects.js";
+import { linkOf, OBJECT_NOUN, objectAttr, objectFromLink, objectMenu, routeOfObject, type ObjectAction, type ObjectContext, type ObjectRef } from "../shell/objects.js";
+import { objectDirectory } from "../shell/objectDirectory.js";
 
 interface Props {
   client: StoreClient;
@@ -25,6 +27,12 @@ interface Props {
   onClose: () => void;
   /** BSD-281: Befehle („All tasks“, „Graph“, „Settings“ …) – alles bleibt über ⌘K erreichbar. */
   onCommand?: (id: string) => void;
+  /**
+   * Elijá 13.12.2026 („Art und Aktionen“): ⌘K findet jede Art (Personen, Firmen, Calls, Dateien, Projekte, Läufe,
+   * Mails – das Objekt-Verzeichnis) und zeigt bei jedem Treffer die Art. → zeigt die Aktionen des Treffers (dieselben
+   * wie im Rechtsklick, `objectMenu`), ⌘Enter öffnet in neuem Tab, ⌥Enter daneben. Ohne: nur Seiten (Link-Auswahl).
+   */
+  objects?: ObjectContext | undefined;
 }
 
 /**
@@ -38,12 +46,31 @@ export function enterWaits(cur: number, commandCount: number, hitsCurrent: boole
   return cur >= commandCount && !hitsCurrent;
 }
 
-export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose, onCommand }: Props) {
+type Item = QuickFindHit | { command: NavCommand } | { object: ObjectMentionRef };
+type Entry = ObjectAction | { separator: true };
+
+const KIND_NOUN: Record<QuickFindHit["kind"], string> = { page: "Page", database: "Database", row: "Row" };
+const OBJECT_ICON: Record<string, IconName> = {
+  person: "person", company: "buildings", call: "phone", mail: "mail", file: "page", folder: "folder", project: "flag",
+  agent: "agent", squad: "teamspace", run: "agent", plan: "graph", event: "calendar", routine: "sync", chat: "chat",
+};
+
+/** Das Ding hinter einem Treffer (Seiten und Zeilen sind Seiten; Befehle haben keins). */
+export function refOfItem(it: Item): ObjectRef | undefined {
+  if ("command" in it) return undefined;
+  if ("object" in it) return parseObjectLink(it.object.link);
+  return { type: "page", id: it.pageID };
+}
+
+export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose, onCommand, objects }: Props) {
   const [filters, setFilters] = useState<QuickFindFilters>({ titleOnly: false, inPage: false, date: "any", sort: "bestMatch" });
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<QuickFindHit[] | undefined>();
   const [took, setTook] = useState<number | undefined>();
   const [selected, setSelected] = useState(0);
+  const [found, setFound] = useState<{ q: string; refs: ObjectMentionRef[] }>();
+  const [actions, setActions] = useState<{ title: string; entries: Entry[]; at: number }>();
+  const directory = useMemo(() => (objects ? objectDirectory(() => undefined) : undefined), [objects]);
   const listID = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -94,6 +121,16 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
     };
   }, [client, query, filters, currentPage?.id]);
 
+  // Andere Arten aus dem Objekt-Verzeichnis (nicht bei „In this page“: das gilt nur für Seiten).
+  const q = query.trim();
+  useEffect(() => {
+    if (!directory || !q || filters.inPage) { setFound(undefined); return; }
+    let alive = true;
+    void directory.search(q).then((refs) => { if (alive) setFound({ q, refs: refs.filter((r) => !!routeOfObject(parseObjectLink(r.link) ?? { type: "", id: "" })) }); }, () => undefined);
+    return () => { alive = false; };
+  }, [directory, q, filters.inPage]);
+  const others = found && found.q === q ? found.refs : [];
+
   const pages: QuickFindHit[] = hits ?? recent.filter((r) => titles.has(r.id)).slice(0, 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: "page" }));
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
@@ -103,7 +140,7 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
   const linkCommand: NavCommand[] = linked && routeOfObject(linked) ? [{ id: OPEN_LINK + linkOf(linked), label: `Open linked ${OBJECT_NOUN[linked.type] ?? "item"}`, keywords: [] }] : [];
   const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (hits !== undefined && hits.length === 0))];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
-  const items: (QuickFindHit | { command: NavCommand })[] = [...commands.map((c) => ({ command: c })), ...pages];
+  const items: Item[] = [...commands.map((c) => ({ command: c })), ...pages, ...others.map((o) => ({ object: o }))];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
   const cur = Math.min(selected, Math.max(0, items.length - 1));
   // Die Auswahl bleibt sichtbar, wenn man mit den Pfeiltasten über den Rand der Liste hinausgeht.
@@ -115,13 +152,41 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
     setFilters((f) => ({ ...f, ...next }));
     input.current?.focus(); // nach „Clear filters“ weitertippen können
   };
-  const open = (i: number) => {
+  const open = (i: number, how?: "tab" | "split") => {
     const it = items[i];
     if (!it) return;
     opened.current = true;
-    if ("command" in it) onCommand?.(it.command.id);
-    else onOpen(it.pageID);
+    if ("command" in it) { onCommand?.(it.command.id); return; }
+    const ref = refOfItem(it);
+    const route = ref && routeOfObject(ref);
+    if (objects && route && (how || "object" in it)) { onClose(); objects.open(route, how); return; }
+    if (!("object" in it)) onOpen(it.pageID);
   };
+  /** → : Aktionen des Treffers (wie im Rechtsklick), Enter führt aus, ← oder Esc zurück zur Liste. */
+  const showActions = (i: number) => {
+    const it = items[i];
+    const ref = it && refOfItem(it);
+    const el = list.current?.querySelector<HTMLElement>(`#${CSS.escape(`${listID}-${i}`)}`);
+    if (!objects || !it || !ref || !el) return false;
+    const entries = objectMenu(ref, el, objects);
+    setActions({ title: "command" in it ? "" : "object" in it ? it.object.title : it.title, entries, at: entries.findIndex((e) => !("separator" in e)) });
+    return true;
+  };
+  const runAction = (e: Entry | undefined) => {
+    if (!e || "separator" in e) return;
+    opened.current = true;
+    onClose();
+    e.run();
+  };
+  const moveAction = (d: number) => setActions((a) => {
+    if (!a) return a;
+    let at = a.at;
+    for (let n = 0; n < a.entries.length; n++) {
+      at = Math.max(0, Math.min(a.entries.length - 1, at + d));
+      if (!("separator" in a.entries[at]!)) break;
+    }
+    return { ...a, at };
+  });
   const enter = () => {
     if (enterWaits(cur, commands.length, shownFor.current === searchKey)) pendingEnter.current = cur;
     else open(cur);
@@ -137,7 +202,7 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Quick Find" className="qf" onKeyDown={(e) => {
-        if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+        if (e.key === "Escape") { e.preventDefault(); if (actions) { setActions(undefined); input.current?.focus(); } else onClose(); return; }
         // BSD-304: Tab bleibt im Dialog (aria-modal) – vom letzten Element zurück zum ersten und umgekehrt.
         if (e.key === "Tab") {
           const focusables = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button, [href], select, textarea, [tabindex]:not([tabindex='-1'])")]
@@ -155,12 +220,25 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
             role="combobox"
             aria-expanded="true"
             aria-controls={listID}
-            aria-activedescendant={items[cur] ? `${listID}-${cur}` : undefined}
+            aria-activedescendant={actions ? `${listID}-act-${actions.at}` : items[cur] ? `${listID}-${cur}` : undefined}
             aria-label="Search pages"
             placeholder="Search pages and content…"
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setSelected(0); pendingEnter.current = undefined; }}
+            onChange={(e) => { setQuery(e.target.value); setSelected(0); setActions(undefined); pendingEnter.current = undefined; }}
             onKeyDown={(e) => {
+              if (actions) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); moveAction(e.key === "ArrowDown" ? 1 : -1); }
+                else if (e.key === "Enter") { e.preventDefault(); runAction(actions.entries[actions.at]); }
+                else if (e.key === "ArrowLeft" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setActions(undefined); }
+                return;
+              }
+              const atEnd = e.currentTarget.selectionStart === e.currentTarget.value.length && e.currentTarget.selectionEnd === e.currentTarget.value.length;
+              if (e.key === "ArrowRight" && atEnd && !e.shiftKey && showActions(cur)) { e.preventDefault(); return; }
+              if (e.key === "Enter" && objects && (e.metaKey || e.ctrlKey || e.altKey) && items[cur] && refOfItem(items[cur]!)) {
+                e.preventDefault();
+                open(cur, e.altKey ? "split" : "tab");
+                return;
+              }
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setSelected(Math.min(items.length - 1, cur + 1));
@@ -202,17 +280,39 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
             <Icon name="chevron" size={14} />
           </label>
         </div> : null}
-        <div className="qf-head t-meta" data-testid="qf-head">{hits ? (items.length ? (hits.length > 0 && hits.every((h) => h.approx) ? "Closest matches" : "Best matches") : "") : pages.length ? "Recent" : ""}</div>
-        <ul ref={list} id={listID} role="listbox" aria-label="Results" className="qf-list" data-took={took === undefined ? undefined : took.toFixed(1)}>
+        <div className="qf-head t-meta" data-testid="qf-head">{actions ? `Actions · ${actions.title || "Untitled"}` : hits ? (items.length ? (hits.length > 0 && hits.every((h) => h.approx) ? "Closest matches" : "Best matches") : "") : pages.length ? "Recent" : ""}</div>
+        {actions ? (
+          <ul id={listID} role="listbox" aria-label="Actions" className="qf-list" data-testid="qf-actions">
+            {actions.entries.map((a, i) => "separator" in a ? <li key={"sep" + i} role="separator" className="qf-sep" /> : (
+              <li key={a.label} id={`${listID}-act-${i}`} role="option" aria-selected={i === actions.at} className="qf-item" data-danger={a.destructive ? "" : undefined}
+                onMouseMove={() => setActions((s) => (s ? { ...s, at: i } : s))} onClick={() => runAction(a)}>
+                <span className="tile"><Icon name={(a.icon as IconName | undefined) ?? "right"} size={18} /></span>
+                <span className="grow"><strong>{a.label}</strong></span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <ul ref={list} id={listID} role="listbox" aria-label="Results" className="qf-list" hidden={!!actions} data-took={took === undefined ? undefined : took.toFixed(1)}>
           {items.map((h, i) => "command" in h ? (
             <li key={"cmd:" + h.command.id} id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-command"
               onMouseMove={() => setSelected(i)} onClick={() => open(i)}>
               <span className="tile"><Icon name={COMMAND_ICON[h.command.id] ?? "right"} size={18} /></span>
               <span className="grow"><strong>{h.command.label}</strong><span className="t-desc qf-path"> — {h.command.id === "meeting" ? "Command" : "Go to"}</span></span>
             </li>
+          ) : "object" in h ? (
+            <li key={h.object.link} id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-object" data-object={h.object.link}
+              onMouseMove={() => setSelected(i)} onClick={() => open(i)}>
+              <span className="tile"><Icon name={OBJECT_ICON[parseObjectLink(h.object.link)?.type ?? ""] ?? "right"} size={18} /></span>
+              <span className="grow">
+                <strong><Highlight text={h.object.title} query={query} /></strong>
+                {h.object.detail ? <span className="t-desc qf-path"> — {h.object.detail}</span> : null}
+              </span>
+              <span className="t-desc qf-kind">{h.object.noun}</span>
+            </li>
           ) : (
             <li
               key={h.pageID}
+              data-object={objects ? objectAttr("page", h.pageID) : undefined}
               id={`${listID}-${i}`}
               role="option"
               aria-selected={i === cur}
@@ -226,9 +326,10 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
                 {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
                 {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} /></span> : null}
               </span>
+              {objects ? <span className="t-desc qf-kind">{KIND_NOUN[h.kind]}</span> : null}
             </li>
           ))}
-          {hits && hits.length === 0 && commands.length === 0 ? (
+          {hits && hits.length === 0 && commands.length === 0 && others.length === 0 ? (
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
               <span className="t-desc">{filtered ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
@@ -238,8 +339,15 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
         </ul>
         <div className="qf-foot t-meta" aria-hidden="true">
           <span><BasedKeys keys="ArrowUp / ArrowDown" /> Select</span>
-          <span><BasedKeys keys="Enter" /> Open</span>
-          <span><BasedKeys keys="Escape" /> Close</span>
+          {actions ? <>
+            <span><BasedKeys keys="Enter" /> Run</span>
+            <span><BasedKeys keys="ArrowLeft" /> Back</span>
+          </> : <>
+            <span><BasedKeys keys="Enter" /> Open</span>
+            {objects ? <span><BasedKeys keys="ArrowRight" /> Actions</span> : null}
+            {objects ? <span><BasedKeys keys="Mod+Enter" /> New tab</span> : null}
+            <span><BasedKeys keys="Escape" /> Close</span>
+          </>}
         </div>
       </div>
     </div>

@@ -456,6 +456,10 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .qf-item[aria-selected="true"] .tile { background: var(--bg); }
 .qf-item .grow { flex: 1; min-width: 0; }
 .qf-item .qf-key { color: var(--muted); }
+/* Art des Treffers rechts (Elijá 13.12.2026: „Art und Aktionen“), Aktionen-Liste nach → */
+.qf-item .qf-kind { flex: none; color: var(--muted); font-size: var(--type-ui-size); }
+.qf-item[data-danger] strong { color: var(--danger); }
+.qf-sep { height: 1px; margin: var(--space-1) var(--space-3); background: var(--line); }
 .qf-snippet { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qf-none { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-3); }
 .qf-none button { margin-top: var(--space-2); }

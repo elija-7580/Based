@@ -1,7 +1,7 @@
 // BSD-153: die Shell auf echten Daten – Seitenleiste (Struktur aus dem Store-Worker), Quick Find, Seiten, Papierkorb,
 // Einstellungen. Home ist die Startseite nach Mockup v10 (Zeitbogen, Auftragskarten; BSD-162/197) mit Agent- und
 // Projekt-Detail (BSD-133).
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
@@ -28,7 +28,7 @@ import { ActivePane } from "./shell/areaSidebar.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
-import { objectAt, objectFromLink, objectMenu, routeOfObject } from "./shell/objects.js";
+import { objectAt, objectFromLink, objectMenu, routeOfObject, type ObjectContext } from "./shell/objects.js";
 import { copyText } from "./shell/copyText.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
@@ -336,6 +336,11 @@ export function App({ client, history }: { client: StoreClient; history: History
     const r = ref ? routeOfObject(ref) : undefined;
     if (r) history.navigate(r);
   }), [history]);
+  // Öffnen und Link kopieren für Objekt-Befehle: Rechtsklick und Aktionen in ⌘K (gleiche Liste, shell/objects.ts).
+  const objectCtx = useMemo<ObjectContext>(() => ({
+    open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
+    copy: (text: string) => void copyText(text),
+  }), [history]);
   // Rechtsklick (Plan „Based benutzbar machen“, Etappe 1): auf einem Ding (Zeile mit `data-object`) dessen Befehle,
   // gleich in jedem Bereich; auf freier Fläche nur, was dort passt (Apple HIG: Kontextmenüs zeigen nur Passendes –
   // Zurück/Vor/Einstellungen stehen im Kopf und im Menü „Go“). In Textfeldern stehen nur die Text-Einträge.
@@ -345,11 +350,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     if (info.target.closest(".wb-root")) return [];
     const hit = objectAt(info.target);
     if (hit) {
-      const ctx = {
-        open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
-        copy: (text: string) => void copyText(text),
-      };
-      return objectMenu(hit.ref, hit.el, ctx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
+      return objectMenu(hit.ref, hit.el, objectCtx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
     }
     const mod = shortcutLabel;
     const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -357,7 +358,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       { label: "Search…", icon: "search", hint: mod("K", { apple }), run: () => setQuickFind(true) },
       { label: "New page", icon: "page", hint: apple ? "⌥⌘N" : "Ctrl+Alt+N", run: () => void newPage() },
     ];
-  }), [history, newPage]);
+  }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
   const [palette, setPalette] = useState(false);
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
@@ -597,7 +598,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <TrashUndo client={client} onOpenPage={openPage} />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)}
+      {quickFind ? <QuickFind client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx}
         onCommand={(id) => {
           setQuickFind(false);
           const team = parseTeamCommand(id, state.agents);

@@ -50,11 +50,14 @@ export function libraryItems(store: WorkspaceStore): LibraryItem[] {
   const favorites = new Set(store.workspace.favorites);
   const teamspaces = new Map((store.workspace.teamspaces ?? []).map((t) => [t.id, t.name]));
   // Je Block: im Papierkorb? Abschnitt? (über die Elternkette, gemerkt)
-  const info = new Map<string, { trashed: boolean; section: string }>();
-  const resolve = (b: Block): { trashed: boolean; section: string } => {
+  // Elijá 13.12.2026: Listen eines Bereichs (Kontakte, Firmen, Pipelines unter dem Block „crm“) wohnen nur in ihrem
+  // Bereich (People), nicht zusätzlich lose in der Library.
+  type Where = { trashed: boolean; section: string; area?: true };
+  const info = new Map<string, Where>();
+  const resolve = (b: Block): Where => {
     const chain: Block[] = [];
     let cur: Block | undefined = b;
-    let base: { trashed: boolean; section: string } | undefined;
+    let base: Where | undefined;
     for (let n = 0; cur && n < 10_000; n++) {
       const known = info.get(cur.id);
       if (known) { base = known; break; }
@@ -70,10 +73,10 @@ export function libraryItems(store: WorkspaceStore): LibraryItem[] {
       // Elternteil fehlt: wie im Papierkorb (nicht erreichbar)
       if (!cur) base = { trashed: true, section: PRIVATE_SECTION };
     }
-    let state = base ?? { trashed: true, section: PRIVATE_SECTION };
+    let state: Where = base ?? { trashed: true, section: PRIVATE_SECTION };
     for (let i = chain.length - 1; i >= 0; i--) {
       const c = chain[i]!;
-      state = { trashed: state.trashed || c.trashedAt !== undefined, section: state.section };
+      state = { trashed: state.trashed || c.trashedAt !== undefined, section: state.section, ...(state.area || AREA_BLOCKS.has(c.type) ? { area: true as const } : {}) };
       info.set(c.id, state);
     }
     return info.get(b.id) ?? state;
@@ -103,7 +106,7 @@ export function libraryItems(store: WorkspaceStore): LibraryItem[] {
     } else if (b.type === "page") kind = b.parent.startsWith("d:") ? "row" : "page";
     else continue;
     const st = resolve(b);
-    if (st.trashed) continue;
+    if (st.trashed || st.area) continue;
     const parentID = b.parent === "w" ? undefined : container(b);
     const location = b.parent === "w" ? (st.section === PRIVATE_SECTION ? "Private" : (teamspaces.get(st.section) ?? "Private")) : parentID ? titleOf(store, parentID) : "—";
     const item: LibraryItem = { id: b.id, title: titleOf(store, b.id), kind, location, section: st.section, created: b.createdAt, edited: b.updatedAt, favorite: favorites.has(b.id) };
@@ -115,6 +118,9 @@ export function libraryItems(store: WorkspaceStore): LibraryItem[] {
   }
   return out;
 }
+
+/** Blockarten, deren Inhalt ein Bereich der App zeigt (nicht die Library). */
+const AREA_BLOCKS: ReadonlySet<string> = new Set(["crm"]);
 
 const ownsDatabase = (store: WorkspaceStore, b: Block) => b.props?.databaseID !== undefined && store.databases.get(b.props.databaseID)?.blockID === b.id;
 

@@ -120,6 +120,19 @@ describe("Library", () => {
     expect(by.get(x.row)).toMatchObject({ kind: "row", location: "Tasks", parentID: x.db.blockID });
   });
 
+  it("Listen eines Bereichs (unter dem Block „crm“) stehen nicht in der Library (Elijá 13.12.2026)", () => {
+    const x = sample();
+    const crm = crypto.randomUUID().toUpperCase();
+    x.s.transact("t", (tx) => tx.put({ kind: "block", data: { id: crm, type: "crm", parent: "w", sk: x.s.endKey("w"), text: "Customers", createdAt: x.s.now(), updatedAt: x.s.now() } } as never));
+    const inside = put(x.s, crm, "page", "People list");
+    const below = put(x.s, inside, "page", "Jane");
+    // Gegenprobe: dieselbe Kette unter einer gewöhnlichen Seite erscheint
+    const visible = put(x.s, x.notes, "page", "Visible");
+    expect(ids(libraryItems(x.s))).toContain(visible);
+    const have = new Set(ids(libraryItems(x.s)));
+    expect(have.has(inside) || have.has(below)).toBe(false);
+  });
+
   it("filtert nach Text, Art, Teamspace, Favorit und gleichem Titel", () => {
     const x = sample();
     const items = libraryItems(x.s);

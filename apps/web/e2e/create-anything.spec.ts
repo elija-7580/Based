@@ -60,3 +60,45 @@ test("⌘N → Upload a file: Drive öffnet die Dateiauswahl; New event öffnet 
   await create(page, "New event");
   await expect(page.getByTestId("calendar-screen")).toBeVisible();
 });
+
+// ⌘K zeigt bei jedem Treffer die Art (Page, Person …) und findet auch Personen; → zeigt die Aktionen (wie Rechtsklick),
+// ← zurück, Enter führt aus (Elijá 13.12.2026, „Art und Aktionen“).
+test("⌘K: Art bei jedem Treffer, Personen werden gefunden, → zeigt Aktionen", async ({ page }) => {
+  await ready(page);
+  await create(page, "New person");
+  const dialog = page.getByTestId("customers-new-contact");
+  await dialog.getByLabel("Name").fill("Quentin Quickfind");
+  await dialog.getByLabel("Email").fill("quentin@example.com");
+  await dialog.getByRole("button", { name: "Create contact" }).click();
+  await expect(page).toHaveURL(/#customer-/);
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+
+  await page.keyboard.press("ControlOrMeta+k");
+  const field = page.getByRole("combobox", { name: "Search pages" });
+  await field.click();
+  await field.pressSequentially("Quentin");
+  const person = page.getByTestId("qf-object").filter({ hasText: "Quentin Quickfind" });
+  await expect(person).toBeVisible();
+  await expect(person.locator(".qf-kind")).toHaveText("Person");
+  // Auswahl auf die Person, → zeigt ihre Aktionen
+  while (await person.getAttribute("aria-selected") !== "true") await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  const actions = page.getByTestId("qf-actions");
+  await expect(actions.getByRole("option", { name: "Open" })).toBeVisible();
+  await expect(actions.getByRole("option", { name: "Copy link" })).toBeVisible();
+  await expect(page.getByTestId("qf-head")).toHaveText("Actions · Quentin Quickfind");
+  await page.keyboard.press("ArrowLeft");
+  await expect(actions).toBeHidden();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#customer-/);
+  await expect(page.getByRole("heading", { name: "Quentin Quickfind" }).first()).toBeVisible();
+});
+
+test("⌘K: Seiten-Treffer tragen „Page“", async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  const hit = page.getByRole("listbox", { name: "Results" }).getByRole("option").filter({ hasText: "Welcome to Based" }).first();
+  await expect(hit.locator(".qf-kind")).toHaveText("Page");
+});
