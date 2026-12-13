@@ -204,10 +204,12 @@ export class AgentStore {
   }
 
   /** Auftrag ZUERST speichern – vor jedem Modellaufruf. `id` darf der Aufrufer vergeben (Idempotenz beim Wiederholen). */
-  createTask(input: string, opts: { id?: string; source?: string } = {}): TaskView {
+  createTask(input: string, opts: { id?: string; source?: string; projectID?: string } = {}): TaskView {
     const id = opts.id ?? makeRecordID();
     if (this.taskView(id)) return this.task(id);
     const data = newTask(input, this.store.now(), opts.source);
+    // Codex-Review F23: aus einem Projekt heraus gestellt – die Kennung reist mit, nicht nur der Name im Text
+    if (opts.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) data.projectID = opts.projectID;
     this.store.transact("New task", (tx) => putRecord(this.store, tx, TASK_TYPE, id, taskTitle(input), data), { undoable: false });
     return this.task(id);
   }

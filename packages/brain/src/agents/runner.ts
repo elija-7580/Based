@@ -16,7 +16,7 @@ import { MAX_PLAN_ATTEMPTS, needsWork, type TaskEvent } from "./task.js";
 
 /** Was der Runner vom Speicher braucht (Store-Worker über den Client; in Tests `localBackend(AgentStore)`). */
 export interface TaskBackend {
-  createTask(input: string, opts?: { id?: string; source?: string }): Promise<TaskView>;
+  createTask(input: string, opts?: { id?: string; source?: string; projectID?: string }): Promise<TaskView>;
   tasks(): Promise<TaskView[]>;
   task(id: string): Promise<TaskView>;
   apply(id: string, event: TaskEvent): Promise<TaskView>;
@@ -32,7 +32,7 @@ export interface TaskBackend {
 
 /** Synchrones AgentStore-Objekt als Backend (Tests, Server). */
 export function localBackend(s: {
-  createTask(input: string, opts?: { id?: string; source?: string }): TaskView; tasks(): TaskView[]; task(id: string): TaskView; apply(id: string, e: TaskEvent): TaskView;
+  createTask(input: string, opts?: { id?: string; source?: string; projectID?: string }): TaskView; tasks(): TaskView[]; task(id: string): TaskView; apply(id: string, e: TaskEvent): TaskView;
   claim(id: string, owner: string, ttl?: number): boolean; release(id: string, owner: string): void; addTaskUsage(id: string, u: { inputTokens: number; outputTokens: number; costUSD: number }, model?: string): void;
   execute(id: string, confirmed?: boolean): TaskView; undo(id: string): TaskView; fileNote(id: string, reason: string, dismiss?: boolean): TaskView; planningContext(): PlanningContext; addExample(e: PlannerExample): void;
 }): TaskBackend {
@@ -75,8 +75,8 @@ export class TaskRunner {
   }
 
   /** Eingabe → Auftrag (zuerst gespeichert, auch offline) → im Hintergrund planen. */
-  async submit(input: string, opts: { source?: string } = {}): Promise<TaskView> {
-    const t = await this.o.backend.createTask(input.trim(), opts.source ? { source: opts.source } : {});
+  async submit(input: string, opts: { source?: string; projectID?: string } = {}): Promise<TaskView> {
+    const t = await this.o.backend.createTask(input.trim(), { ...(opts.source ? { source: opts.source } : {}), ...(opts.projectID ? { projectID: opts.projectID } : {}) });
     this.kick(t.id);
     return t;
   }

@@ -11,7 +11,7 @@ import {
 
 export type AgentAction =
   | { op: "snapshot" }
-  | { op: "createTask"; input: string; id?: string; source?: string }
+  | { op: "createTask"; input: string; id?: string; source?: string; projectID?: string }
   | { op: "tasks" }
   | { op: "task"; id: string }
   | { op: "apply"; id: string; event: TaskEvent }
@@ -168,7 +168,7 @@ export class AgentHost {
     const s = this.agents;
     switch (a.op) {
       case "snapshot": return this.primed(this.snapshot());
-      case "createTask": return this.checked(() => s.createTask(a.input, { ...(a.id ? { id: a.id } : {}), ...(a.source ? { source: a.source } : {}) }));
+      case "createTask": return this.checked(() => s.createTask(a.input, { ...(a.id ? { id: a.id } : {}), ...(a.source ? { source: a.source } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
       case "tasks": return s.tasks();
       case "task": return s.task(a.id);
       case "apply": return this.checked(() => s.apply(a.id, a.event));

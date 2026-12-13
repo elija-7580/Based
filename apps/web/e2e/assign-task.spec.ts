@@ -39,3 +39,23 @@ test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten 
   expect(onTask).toHaveLength(2);
   expect(new Set(onTask.map((r) => r.data.taskRowID)).size).toBe(1);
 });
+
+// Codex-Review F22: Ziel, Stand und Budget eines Projekts direkt in der Projektseite ändern (Taste E)
+test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeichert", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const p = await agents<{ id: string }>(page, { op: "createProject", name: "Spring launch" });
+  await page.goto(`/#project-${p.id}`);
+  await expect(page.getByTestId("project-detail")).toContainText("No goal yet");
+  await page.keyboard.press("e");
+  const dialog = page.getByTestId("project-edit-dialog");
+  await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await dialog.getByRole("textbox", { name: "Goal" }).fill("Ship the beta to 50 testers");
+  await dialog.getByRole("radio", { name: "Paused" }).click();
+  await dialog.getByRole("textbox", { name: /Budget/ }).fill("abc");
+  await expect(dialog).toContainText("Enter an amount");
+  await dialog.getByRole("textbox", { name: /Budget/ }).fill("20");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("project-detail")).toContainText("paused · Ship the beta to 50 testers");
+});
