@@ -48,7 +48,7 @@ const SAME = "same";
 const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function TeamScreen({ client, state, onNavigate, planID, tabID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined; /** Offener Reiter aus der Adresse (#team-runs). */ tabID?: string | undefined }) {
+export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined; /** Offener Reiter aus der Adresse (#team-runs). */ tabID?: string | undefined; /** Agent, Squad oder Routine aus einem Link (#team-squads/<id>). */ itemID?: string | undefined }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
@@ -61,6 +61,22 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
   nav.current = onNavigate;
   const setTab = useCallback((t: Tab) => { setTabState(t); nav.current(t === "agents" ? { name: "team" } : { name: "team", tab: t }); }, []);
   const root = useRef<HTMLDivElement>(null);
+  // Link auf einen Agenten, Squad oder eine Routine: deren Zeile wird sichtbar, bekommt den Fokus und ist markiert
+  const [target, setTarget] = useState<string | undefined>(itemID);
+  useEffect(() => { setTarget(itemID); }, [itemID]);
+  useEffect(() => {
+    if (!target) return;
+    let tries = 0;
+    let frame = 0;
+    const find = () => {
+      const el = root.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(target)}"]`);
+      if (!el) { if (tries++ < 60) frame = requestAnimationFrame(find); return; }
+      el.scrollIntoView({ block: "nearest" });
+      el.focus({ preventScroll: true });
+    };
+    find();
+    return () => cancelAnimationFrame(frame);
+  }, [target, tab, snap]);
   useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
   // Etappe 7: Reiter „Memory“ auf einen Agenten beschränkt (Knopf „Memory“ an seiner Zeile)
@@ -134,7 +150,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         {tab === "agents" ? (
           <ul className="group" aria-label="Agents" data-testid="team-agents">
             {agents.map((a) => (
-              <li key={a.id} className="row" aria-label={a.name} data-presence={a.presence}>
+              <li key={a.id} className="row" aria-label={a.name} data-presence={a.presence} data-item={a.id} data-object={`agent:${a.id}`} data-target={target === a.id ? "" : undefined} tabIndex={target === a.id ? -1 : undefined}>
                 <span className="tile team-avatar"><Icon name="agent" /><PresenceDot presence={a.presence} /></span>
                 <span className="grow team-text">
                   <strong>{a.name}</strong>
@@ -155,7 +171,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
         ) : tab === "routines" ? (
-          <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
+          <RoutinesView target={target} client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
           <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
@@ -169,7 +185,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         ) : (
           <ul className="group" aria-label="Squads" data-testid="team-squads">
             {squads.map((q) => (
-              <li key={q.id} className="row" aria-label={q.name}>
+              <li key={q.id} className="row" aria-label={q.name} data-item={q.id} data-object={`squad:${q.id}`} data-target={target === q.id ? "" : undefined} tabIndex={target === q.id ? -1 : undefined}>
                 <span className="tile"><Icon name="teamspace" /></span>
                 <span className="grow team-text">
                   <strong>{q.name}</strong>

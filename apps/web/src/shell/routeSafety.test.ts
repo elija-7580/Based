@@ -35,3 +35,14 @@ describe("Adressen", () => {
     expect(parseShareFragment("#/share/" + inner)).toBeUndefined();
   });
 });
+
+describe("Agenten, Squads, Routinen (F04–F06)", async () => {
+  const { routeOfObject, objectOfRoute } = await import("./objects.js");
+  it("der Link behält Art und ID, auch über die Adresse", () => {
+    for (const ref of [{ type: "agent", id: "a/1" }, { type: "squad", id: "s1" }, { type: "routine", id: "r%1" }]) {
+      const route = routeOfObject(ref)!;
+      expect(route).toMatchObject({ name: "team", item: ref.id });
+      expect(objectOfRoute(routeFromHash("#" + routeToHash(route)))).toEqual(ref);
+    }
+  });
+});

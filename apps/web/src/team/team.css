@@ -227,3 +227,5 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .plan-step-edit legend { float: left; padding: 0; margin-bottom: var(--space-1); }
 .plan-step-deps { display: flex; flex-direction: column; gap: var(--space-1); }
 .plan-step-remove { display: flex; justify-content: flex-end; }
+/* Codex-Review F04–F06: Ziel eines Links auf Agent, Squad oder Routine */
+.team-routines .row[data-target], [data-testid=team-agents] .row[data-target], [data-testid=team-squads] .row[data-target] { background: var(--selected); }

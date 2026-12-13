@@ -16,7 +16,8 @@ export type Route =
   /** Aufträge des Hauptagenten (BSD-195). */
   | { name: "tasks" }
   /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph); `tab`: offener Reiter (#team-runs), fehlt für „Agents“. */
-  | { name: "team"; plan?: string; tab?: string }
+  /** `item`: Agent, Squad oder Routine, die im Reiter gewählt und sichtbar werden (Codex-Review F04–F06). */
+  | { name: "team"; plan?: string; tab?: string; item?: string }
   /** Termine aller verbundenen Kalender als eigener Bereich. */
   | { name: "calendar" }
   /** Aufnahmen (Meetings, Sprachnotizen) als eigener Bereich; `call` = eine Aufnahme (ID des Meeting-Blocks). */
@@ -60,7 +61,7 @@ export function routeToHash(r: Route): string {
     case "trash": return "trash";
     case "chat": return "chat";
     case "tasks": return "tasks";
-    case "team": return r.plan ? "team-plan-" + enc(r.plan) : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
+    case "team": return r.plan ? "team-plan-" + enc(r.plan) : r.item ? `team-${r.tab ?? "agents"}/${enc(r.item)}` : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
     case "calendar": return "calendar";
     case "calls": return "calls";
     case "call": return "call-" + enc(r.id);
@@ -90,6 +91,8 @@ export function routeFromHash(hash: string): Route {
   if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: dec(h.slice(6)) };
   if (h.startsWith("team-plan-") && h.length > 10) return { name: "team", plan: dec(h.slice(10)) };
   if (/^team-[a-z]+$/.test(h)) return { name: "team", tab: h.slice(5) };
+  const teamItem = /^team-([a-z]+)\/(.+)$/.exec(h);
+  if (teamItem) return { name: "team", tab: teamItem[1]!, item: dec(teamItem[2]!) };
   if (h.startsWith("project-") && h.length > 8) return { name: "project", id: dec(h.slice(8)) };
   if (h.startsWith("call-") && h.length > 5) return { name: "call", id: dec(h.slice(5)) };
   if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: dec(h.slice(10)) };

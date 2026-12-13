@@ -37,7 +37,10 @@ export function routeOfObject(ref: ObjectRef): Route | undefined {
     case "run": return { name: "agent", id: ref.id };
     case "project": return { name: "project", id: ref.id };
     case "plan": return { name: "team", plan: ref.id };
-    case "agent": case "squad": return { name: "team" };
+    // Codex-Review F04–F06: der Link wählt genau dieses Ding im passenden Reiter
+    case "agent": return { name: "team", tab: "agents", item: ref.id };
+    case "squad": return { name: "team", tab: "squads", item: ref.id };
+    case "routine": return { name: "team", tab: "routines", item: ref.id };
     case "event": return { name: "calendar" };
     case "chat": return { name: "chat" };
     default: return undefined;
@@ -54,7 +57,7 @@ export function objectOfRoute(r: Route): ObjectRef | undefined {
     case "drive": return r.file ? { type: "file", id: r.file } : r.folder ? { type: "folder", id: r.folder } : undefined;
     case "agent": return { type: "run", id: r.id };
     case "project": return { type: "project", id: r.id };
-    case "team": return r.plan ? { type: "plan", id: r.plan } : undefined;
+    case "team": return r.plan ? { type: "plan", id: r.plan } : r.item ? { type: r.tab === "squads" ? "squad" : r.tab === "routines" ? "routine" : "agent", id: r.item } : undefined;
     default: return undefined;
   }
 }
