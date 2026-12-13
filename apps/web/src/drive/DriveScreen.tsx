@@ -24,6 +24,7 @@ import { driveKeyFree } from "./keys.js";
 import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
+import { useCreateIntent } from "../shell/createIntent.js";
 
 const FileView = lazy(() => import("./FileView.js").then((m) => ({ default: m.FileView })));
 
@@ -89,6 +90,8 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
   // Was es nicht mehr gibt (gelöscht, anderer Ordner), fällt aus der Auswahl.
   const picked = useMemo(() => order.filter((id) => selected.has(id)), [order, selected]);
   const inTrash = tab === "trash";
+  // „Neu… → File“ aus der Hülle (shell/createIntent.ts): Dateiauswahl wie „Upload files“.
+  useCreateIntent("file", () => picker.current?.click(), !inTrash);
   const folderID = tab === "drive" && !listing?.missing ? route.folder : undefined;
 
   // Suche im Inhalt (PDF, Text): über das ganze Drive, nicht nur den offenen Ordner; läuft Datei für Datei.

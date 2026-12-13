@@ -25,6 +25,7 @@ import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import "./customers.css";
+import { useCreateIntent } from "../shell/createIntent.js";
 
 const LISTS: readonly { id: ListName; label: string }[] = [{ id: "people", label: "People" }, { id: "companies", label: "Companies" }, { id: "pipelines", label: "Pipelines" }, { id: "sales", label: "Sales" }];
 const VISIBILITY = [{ id: "visible", label: "Visible" }, { id: "archived", label: "Archived" }] as const;
@@ -231,6 +232,9 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
   const [sort, setSortState] = useState<Sort>(keptSort);
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<Editing>();
+  // „Neu… → Person / Company“ aus der Hülle (shell/createIntent.ts)
+  useCreateIntent("person", () => setEditing({ kind: "contact" }));
+  useCreateIntent("company", () => setEditing({ kind: "company" }));
   const [notice, setNotice] = useState<string>();
   const [followUps, setFollowUps] = useState<number>();
   const now = useNow(60_000);
