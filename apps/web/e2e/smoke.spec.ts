@@ -21,10 +21,10 @@ test("Shell mit Seitenleiste und Home", { tag: "@smoke" }, async ({ page }) => {
   await expect(page.getByRole("treeitem", { name: "Welcome to Based" })).toHaveAttribute("aria-selected", "true");
 });
 
-test("Composer-Picker öffnen ein Menü und übernehmen die Wahl", { tag: "@smoke" }, async ({ page }) => {
-  await page.getByRole("button", { name: /Compute: Auto/ }).click();
-  await page.getByRole("option", { name: /Deep/ }).click();
-  await expect(page.getByRole("button", { name: /Compute: Deep/ })).toBeVisible();
+// Codex-Review F25: Home bietet keine Wahl an, die beim Senden nicht mitgeht (früher Demo-Knöpfe „Compute“ u. a.)
+test("Composer zeigt nur Wahlen, die etwas bewirken", { tag: "@smoke" }, async ({ page }) => {
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/Good (morning|afternoon|evening|night)/);
+  await expect(page.getByRole("button", { name: /Compute:/ })).toHaveCount(0);
 });
 
 test("Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute", { tag: "@smoke" }, async ({ page }) => {
