@@ -47,8 +47,9 @@ function AccountForm({ provider, onDone, onCancel }: { provider: "icloud" | "fas
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  // Ohne Adresse: was der Anbieter grundsätzlich öffnet (eigene Domains gehören ebenso dazu).
-  const plan = accountPlan(email.includes("@") ? email : `you@${provider === "icloud" ? "icloud.com" : "fastmail.com"}`, provider)!;
+  // Ohne vollständige Adresse (auch mitten im Tippen, „name@“): was der Anbieter grundsätzlich öffnet (eigene Domains
+  // gehören ebenso dazu). `accountPlan` gibt für „name@“ nichts zurück – ohne Rückfall fiel die Seite beim Tippen leer.
+  const plan = accountPlan(email, provider) ?? accountPlan(`you@${provider === "icloud" ? "icloud.com" : "fastmail.com"}`, provider)!;
   const save = () => {
     setBusy(true); setError(undefined);
     addAccount({ email, password, provider }).then((r) => onDone(addedMessage(r)), (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
