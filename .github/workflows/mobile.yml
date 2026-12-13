@@ -99,11 +99,38 @@ jobs:
           # Team-ID steht in Klammern am Ende der Signatur-Identität.
           export APPLE_DEVELOPMENT_TEAM="$(printf '%s' "$APPLE_SIGNING_IDENTITY" | sed -n 's/.*(\([A-Z0-9]*\))$/\1/p')"
           [ -n "$APPLE_DEVELOPMENT_TEAM" ] || { echo "::error::Team-ID nicht in APPLE_SIGNING_IDENTITY gefunden."; exit 1; }
-          pnpm exec tauri ios build --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci
-          IPA="$(ls src-tauri/gen/apple/build/arm64/*.ipa | head -1)"
-          # Signatur vor dem Upload zeigen und prüfen: hilft, wenn Apple „Invalid Signature“ meldet.
+          # Archiv ohne Signatur bauen (Tauri überspringt sie, sobald der API-Schlüssel gesetzt ist) und selbst
+          # exportieren. Tauris eigener Export signiert vorher mit einem selbst erzeugten Zertifikat; dessen
+          # „designated requirement“ bleibt beim Export stehen, und Apple lehnt den Bau als „Invalid Signature“ ab
+          # (Lauf vom 13.12.). Hier bekommt die Platzhalter-Signatur nur die Kennung als Requirement.
+          pnpm exec tauri ios build --archive-only --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci
+          ARCHIVE="$(ls -d src-tauri/gen/apple/build/*.xcarchive | head -1)"
+          APP="$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)"
+          BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+          ENTITLEMENTS="$(ls src-tauri/gen/apple/*_iOS/*_iOS.entitlements | head -1)"
+          [ -z "$(find "$APP" -mindepth 2 \( -name '*.appex' -o -name '*.app' \) -print -quit)" ] \
+            || { echo "::error::Eingebettete Bundles im Archiv: die müssen hier zuerst signiert werden."; exit 1; }
+          codesign --force --sign - --entitlements "$ENTITLEMENTS" \
+            -r="designated => identifier \"$BUNDLE_ID\"" "$APP"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_DEVELOPMENT_TEAM</string>
+          </dict></plist>
+          PLIST
+          EXPORT="$RUNNER_TEMP/export"; rm -rf "$EXPORT"
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$EXPORT" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$APPLE_API_KEY_PATH" -authenticationKeyID "$APPLE_API_KEY" \
+            -authenticationKeyIssuerID "$APPLE_API_ISSUER"
+          IPA="$(ls "$EXPORT"/*.ipa | head -1)"
+          # Signatur vor dem Upload zeigen und prüfen, damit ein Fehler hier auffällt und nicht erst bei Apple.
           CHECK="$RUNNER_TEMP/ipa-check"; rm -rf "$CHECK"; mkdir -p "$CHECK"; unzip -q "$IPA" -d "$CHECK"
-          codesign -dvv "$CHECK"/Payload/*.app 2>&1 | grep -E "Identifier|Authority|TeamIdentifier" || true
+          codesign -d -r- -vv "$CHECK"/Payload/*.app 2>&1 | grep -E "Identifier|Authority|TeamIdentifier|designated" || true
           codesign --verify --deep --strict --verbose=2 "$CHECK"/Payload/*.app
           xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
           rm -f "$APPLE_API_KEY_PATH"
