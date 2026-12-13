@@ -40,31 +40,41 @@ export type Route =
   /** BSD-101: `block` = Sprungziel auf der Seite („Copy link to block“). */
   | { name: "page"; id: string; block?: string };
 
+/**
+ * Codex-Review F01/F03 (13.12.2026): jede Kennung wird für sich kodiert und beim Lesen nachsichtig dekodiert. Eine
+ * ID mit „/“, „%“ oder „@“ kommt so unverändert zurück, und eine abgeschnittene Adresse („%E2%8“) bricht den Start
+ * nicht mehr ab (URIError), sie gilt dann wörtlich.
+ */
+export const enc = (s: string) => encodeURIComponent(s);
+export function dec(s: string): string {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
 export function routeToHash(r: Route): string {
   switch (r.name) {
     case "home": return "home";
     case "graph": return "graph";
     case "library": return "library";
     case "meetings": return "meetings";
-    case "settings": return r.page ? "prefs-" + r.page : "appearance";
+    case "settings": return r.page ? "prefs-" + enc(r.page) : "appearance";
     case "trash": return "trash";
     case "chat": return "chat";
     case "tasks": return "tasks";
-    case "team": return r.plan ? "team-plan-" + r.plan : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
+    case "team": return r.plan ? "team-plan-" + enc(r.plan) : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
     case "calendar": return "calendar";
     case "calls": return "calls";
-    case "call": return "call-" + r.id;
-    case "customers": return r.view ? "customers-" + r.view : "customers";
-    case "customer": return "customer-" + r.id;
+    case "call": return "call-" + enc(r.id);
+    case "customers": return r.view ? "customers-" + enc(r.view) : "customers";
+    case "customer": return "customer-" + enc(r.id);
     case "connections": return r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
-    case "mail": return r.thread ? "mail/" + encodeURIComponent(r.thread) : "mail";
+    case "mail": return r.thread ? "mail/" + enc(r.thread) : "mail";
     case "foryou": return "foryou";
-    case "notifications": return r.request ? "notifications/" + encodeURIComponent(r.request) : "notifications";
+    case "notifications": return r.request ? "notifications/" + enc(r.request) : "notifications";
     case "drive": return driveRouteToHash(r);
     case "coding": return "coding";
-    case "agent": return "agent-" + r.id;
-    case "project": return "project-" + r.id;
-    case "page": return "page-" + r.id + (r.block ? "/" + r.block : "");
+    case "agent": return "agent-" + enc(r.id);
+    case "project": return "project-" + enc(r.id);
+    case "page": return "page-" + enc(r.id) + (r.block ? "/" + enc(r.block) : "");
   }
 }
 
@@ -72,21 +82,20 @@ export function routeFromHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
   if (h.startsWith("page-") && h.length > 5) {
     const [id, block] = h.slice(5).split("/");
-    return { name: "page", id: decodeURIComponent(id!), ...(block ? { block: decodeURIComponent(block) } : {}) };
+    return { name: "page", id: dec(id!), ...(block ? { block: dec(block) } : {}) };
   }
   if (h.startsWith("notifications/") && h.length > 14) {
-    try { return { name: "notifications", request: decodeURIComponent(h.slice(14)) }; }
-    catch { return { name: "notifications" }; }
+    return { name: "notifications", request: dec(h.slice(14)) };
   }
-  if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: decodeURIComponent(h.slice(6)) };
-  if (h.startsWith("team-plan-") && h.length > 10) return { name: "team", plan: decodeURIComponent(h.slice(10)) };
+  if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: dec(h.slice(6)) };
+  if (h.startsWith("team-plan-") && h.length > 10) return { name: "team", plan: dec(h.slice(10)) };
   if (/^team-[a-z]+$/.test(h)) return { name: "team", tab: h.slice(5) };
-  if (h.startsWith("project-") && h.length > 8) return { name: "project", id: decodeURIComponent(h.slice(8)) };
-  if (h.startsWith("call-") && h.length > 5) return { name: "call", id: decodeURIComponent(h.slice(5)) };
-  if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: decodeURIComponent(h.slice(10)) };
-  if (h.startsWith("customer-") && h.length > 9) return { name: "customer", id: decodeURIComponent(h.slice(9)) };
-  if (h.startsWith("mail/") && h.length > 5) return { name: "mail", thread: decodeURIComponent(h.slice(5)) };
-  if (h.startsWith("prefs-") && h.length > 6) return { name: "settings", page: decodeURIComponent(h.slice(6)) };
+  if (h.startsWith("project-") && h.length > 8) return { name: "project", id: dec(h.slice(8)) };
+  if (h.startsWith("call-") && h.length > 5) return { name: "call", id: dec(h.slice(5)) };
+  if (h.startsWith("customers-") && h.length > 10) return { name: "customers", view: dec(h.slice(10)) };
+  if (h.startsWith("customer-") && h.length > 9) return { name: "customer", id: dec(h.slice(9)) };
+  if (h.startsWith("mail/") && h.length > 5) return { name: "mail", thread: dec(h.slice(5)) };
+  if (h.startsWith("prefs-") && h.length > 6) return { name: "settings", page: dec(h.slice(6)) };
   const drive = driveRouteFromHash(h);
   if (drive) return drive;
   switch (h) {

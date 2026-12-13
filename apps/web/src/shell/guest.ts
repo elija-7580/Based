@@ -26,9 +26,14 @@ export function parseShareFragment(hash: string): GuestConfig | undefined {
   if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
   const p = /^(.*)\/s\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url.pathname);
   if (!p || !p[2]) return undefined;
-  const cfg: GuestConfig = { server: url.origin + p[1], secret: decodeURIComponent(p[2]) };
-  if (p[3]) cfg.page = decodeURIComponent(p[3]);
-  return cfg;
+  // Codex-Review F02: ein kaputtes Zeichen im inneren Teil wirft sonst vor dem Start; die Einladung gilt dann als ungültig.
+  try {
+    const cfg: GuestConfig = { server: url.origin + p[1], secret: decodeURIComponent(p[2]) };
+    if (p[3]) cfg.page = decodeURIComponent(p[3]);
+    return cfg;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Kennung eines Gast-Zugangs: die ersten 16 Hex-Zeichen von SHA-256(Server, Geheimnis) – verrät das Geheimnis nicht. */

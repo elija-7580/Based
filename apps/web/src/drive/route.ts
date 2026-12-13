@@ -13,9 +13,14 @@ export interface DriveRoute {
   page?: number;
 }
 
+/** Nachsichtig dekodieren (Codex-Review F01/F03): eine kaputte Adresse gilt wörtlich, statt den Start abzubrechen. */
+function dec(s: string): string {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
 export function driveRouteToHash(r: DriveRoute): string {
-  if (r.file) return "drive-file-" + r.file + (r.page && r.page > 1 ? "@" + r.page : "");
-  if (r.folder) return "drive-folder-" + r.folder;
+  if (r.file) return "drive-file-" + encodeURIComponent(r.file) + (r.page && r.page > 1 ? "@" + r.page : "");
+  if (r.folder) return "drive-folder-" + encodeURIComponent(r.folder);
   return r.view ? "drive-" + r.view : "drive";
 }
 
@@ -25,8 +30,8 @@ export function driveRouteFromHash(h: string): DriveRoute | undefined {
   if (h === "drive-recent" || h === "drive-starred" || h === "drive-trash") return { name: "drive", view: h.slice(6) as DriveRouteView };
   if (h.startsWith("drive-file-") && h.length > 11) {
     const m = /^(.+)@(\d{1,5})$/.exec(h.slice(11));
-    return m ? { name: "drive", file: decodeURIComponent(m[1]!), page: Number(m[2]) } : { name: "drive", file: decodeURIComponent(h.slice(11)) };
+    return m ? { name: "drive", file: dec(m[1]!), page: Number(m[2]) } : { name: "drive", file: dec(h.slice(11)) };
   }
-  if (h.startsWith("drive-folder-") && h.length > 13) return { name: "drive", folder: decodeURIComponent(h.slice(13)) };
+  if (h.startsWith("drive-folder-") && h.length > 13) return { name: "drive", folder: dec(h.slice(13)) };
   return undefined;
 }
