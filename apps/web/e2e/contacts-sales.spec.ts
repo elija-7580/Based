@@ -226,8 +226,8 @@ for (const theme of ["light", "dark"] as const) {
     // in allen drei Größen: jede Pille liegt ganz in der Fläche, keine zwei überdecken sich
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
-      await page.waitForTimeout(150);
-      const clash = await net.evaluate((el) => {
+      // Das Netz legt sich nach der neuen Breite neu aus (WebKit braucht dafür mitunter länger als einen Frame).
+      await expect.poll(() => net.evaluate((el) => {
         const area = el.getBoundingClientRect();
         const boxes = [...el.querySelectorAll(".cust-node")].map((n) => n.getBoundingClientRect());
         const outside = boxes.filter((b) => b.left < area.left - 1 || b.right > area.right + 1 || b.top < area.top - 1 || b.bottom > area.bottom + 1).length;
@@ -237,8 +237,7 @@ for (const theme of ["light", "dark"] as const) {
           if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) over += 1;
         }
         return { outside, over };
-      });
-      expect(clash, `Netz bei ${size.width}`).toEqual({ outside: 0, over: 0 });
+      }), { message: `Netz bei ${size.width}`, timeout: 3000 }).toEqual({ outside: 0, over: 0 });
     }
     await page.setViewportSize({ width: 1280, height: 820 });
     await fits(page, "customer-screen");

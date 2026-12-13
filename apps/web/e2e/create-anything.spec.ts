@@ -34,7 +34,8 @@ test("⌘N → New task: Tasks öffnet mit einer neuen Zeile zum Tippen", async 
   await create(page, "New task");
   const tracker = page.getByTestId("tasks-tracker");
   await expect(tracker).toBeVisible();
-  await expect(page.locator(":focus")).toBeEditable();
+  // Wie Taste n im Bereich (tasks-area.spec.ts): erst tippen, wenn das Namensfeld den Fokus hat
+  await page.waitForFunction(() => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
   await page.keyboard.type("Aus dem Plus");
   await page.keyboard.press("Enter");
   await expect(tracker.getByRole("row").filter({ hasText: "Aus dem Plus" })).toBeVisible();
