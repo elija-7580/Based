@@ -58,7 +58,8 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByLabel("Email address").fill("me@icloud.com");
     await dialog.getByLabel("App password").fill("wrong");
     await dialog.getByRole("button", { name: "Connect account" }).click();
-    await expect(dialog.getByText("The password was rejected.")).toBeVisible();
+    // der Dialog sagt den Fehler zusätzlich für Screenreader an (Live-Region): einmal sichtbar im Formular
+    await expect(dialog.locator("form").getByText("The password was rejected.")).toBeVisible();
     await dialog.getByLabel("App password").fill("app-pw");
     await dialog.getByRole("button", { name: "Connect account" }).click();
     await expect(dialog).toHaveCount(0);
