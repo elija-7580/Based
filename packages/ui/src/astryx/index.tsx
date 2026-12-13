@@ -122,7 +122,9 @@ export function BasedDialog({ open, onClose, title, subtitle, children, actions,
     // dann käme die Taste oben nie an (Teilen: nach der Wahl „Anyone with the link“ kopierte ⌘↩ nichts, 12.12.2026).
     const onButton = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.isComposing) return;
-      if (!(e.target instanceof HTMLButtonElement)) return;
+      // Ankreuzfelder und Umschalter verbrauchen Enter ebenso (Codex-Review F17: ⌘↵ nach dem Ankreuzen speicherte nicht)
+      const t = e.target;
+      if (!(t instanceof HTMLButtonElement || (t instanceof HTMLInputElement && (t.type === "checkbox" || t.type === "radio")))) return;
       e.preventDefault();
       e.stopPropagation();
       submit.current?.();

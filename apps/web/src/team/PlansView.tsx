@@ -16,7 +16,7 @@ import { useListKeys } from "../shell/listKeys.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
-import { BudgetDialog } from "./PlanDialogs.js";
+import { BudgetDialog, PlanStepsDialog } from "./PlanDialogs.js";
 import { TAB_KEYS } from "./tabs.js";
 import { GRID, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanTile, type TileTone } from "./planGraph.js";
 
@@ -54,6 +54,8 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const [deleting, setDeleting] = useState(false);
   /** Budget-Dialog: Vorbelegung (bei „Raise budget“ ein Vorschlag). */
   const [budgeting, setBudgeting] = useState<{ initial: number | undefined }>();
+  /** Schritte eines Entwurfs bearbeiten (E, Codex-Review F17). */
+  const [stepping, setStepping] = useState(false);
   /** Der Graph hat den Fokus: die Tastenleiste zeigt seine Tasten. */
   const [inGraph, setInGraph] = useState(false);
 
@@ -139,7 +141,8 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const retryAll = () => { if (retry.length) act(async () => { for (const t of retry) await client.agents({ op: "retryRun", id: t.runID! }); }); };
 
   // Tasten des Plans, solange der Reiter offen ist und niemand tippt: ⌘↵ Start, ⇧⌫ Cancel, ⇧R Retry, B Budget, ⌘⌫ Delete
-  const keyState = { start, ask: () => setCancelling(true), retryAll, askBudget, askDelete: () => setDeleting(true), canStart, canCancel, canDelete, hasPlan: !!plan, retry: retry.length };
+  const canEdit = plan?.data.status === "draft";
+  const keyState = { start, ask: () => setCancelling(true), retryAll, askBudget, askDelete: () => setDeleting(true), askSteps: () => setStepping(true), canStart, canCancel, canDelete, canEdit, hasPlan: !!plan, retry: retry.length };
   const ref = useRef(keyState);
   ref.current = keyState;
   useEffect(() => {
@@ -151,6 +154,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       else if (!mod && e.shiftKey && e.key === "Backspace" && o.canCancel) { e.preventDefault(); o.ask(); }
       else if (!mod && e.shiftKey && (e.key === "R" || e.key === "r") && o.retry) { e.preventDefault(); o.retryAll(); }
       else if (!mod && !e.shiftKey && e.key === "b" && o.hasPlan) { e.preventDefault(); o.askBudget(); }
+      else if (!mod && !e.shiftKey && e.key === "e" && o.canEdit) { e.preventDefault(); o.askSteps(); }
       else if (mod && !e.shiftKey && e.key === "Backspace" && o.canDelete) { e.preventDefault(); o.askDelete(); }
     };
     document.addEventListener("keydown", onKey);
@@ -209,6 +213,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
             </span>
             <span className="plan-actions">
               {canDelete ? <BasedButton label="Delete plan" variant="danger" keys="Mod+Backspace" onClick={() => setDeleting(true)} disabled={busy} /> : null}
+              {canEdit ? <BasedButton label="Edit steps" keys="E" onClick={() => setStepping(true)} disabled={busy} /> : null}
               {budget?.notice === "stop" ? null /* „Raise budget“ im Hinweis trägt B */ : <BasedButton label="Set budget" keys="B" onClick={askBudget} disabled={busy} />}
               {retry.length ? <BasedButton label={retry.length === 1 ? "Retry" : `Retry ${retry.length}`} keys="Shift+R" onClick={retryAll} disabled={busy} /> : null}
               {canCancel ? <BasedButton label="Cancel plan" variant="danger" keys="Shift+Backspace" onClick={() => setCancelling(true)} disabled={busy} /> : null}
@@ -282,7 +287,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
         ...(inGraph
           ? [{ keys: "H / L", label: "waves" }, { keys: "J / K", label: "steps" }, { keys: "Enter", label: "open run" }, { keys: "Esc", label: "back to plans" }]
           : [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "graph" }]),
-        ...(canStart ? [{ keys: "Mod+Enter", label: "start" }]
+        ...(canStart ? [{ keys: "Mod+Enter", label: "start" }, ...(inGraph ? [] : [{ keys: "E", label: "edit steps" }])]
           : budget?.notice === "stop" ? [{ keys: "B", label: "raise budget" }]
           : retry.length ? [{ keys: "Shift+R", label: "retry" }]
           : canCancel ? [{ keys: "Shift+Backspace", label: "cancel" }]
@@ -296,6 +301,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title={`Delete ${row?.name ?? "plan"}?`}
         description={row?.status === "draft" ? "The draft and its steps go away. This can't be undone." : "The plan goes away. Its runs and their results stay under Recent tasks."} actionLabel="Delete plan"
         onConfirm={remove} />
+      {stepping && plan && snap ? <PlanStepsDialog client={client} snap={snap} plan={{ ...plan, name: row?.name ?? plan.name }} onClose={() => { setStepping(false); focusListSoon(); }} /> : null}
       {budgeting && plan && budget ? (
         <BudgetDialog client={client} planID={plan.id} planName={row?.name ?? "plan"} spentEUR={budget.spentEUR} initialEUR={budgeting.initial}
           started={plan.data.status === "started"} onClose={() => { setBudgeting(undefined); focusListSoon(); }} />
