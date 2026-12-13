@@ -19,6 +19,8 @@ export interface MemoryRecord {
   status?: MemoryStatus;
   /** Seiten, um die es geht (Zeile „About:“ im Rumpf). */
   about?: string[];
+  /** Etappe 7: der Agent, der sie gemerkt hat (Zeile „Saved by:“ im Rumpf); fehlt = du oder der Chat. */
+  by?: string;
 }
 
 export interface MemorySuggestion {

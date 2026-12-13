@@ -5,13 +5,17 @@
 // customers.ts: Firmen, Personen, Pipelines. relations.ts: Beziehungen, Verlauf, In Kontakt bleiben, Dubletten.
 // sales.ts: Deals, Prognose, nächste Schritte.
 import type { WorkspaceStore } from "@based/core";
-import { baseRequest, type BaseQuery } from "./customers.js";
+import { baseRequest, listPipelines, type BaseQuery } from "./customers.js";
 import { duplicatesOf, link, merge, network, reconnects, relationsOf, suggestContacts, timeline, touch, unlink, type Encounter } from "./relations.js";
 import { salesSummary, saveDeal, type DealPatch } from "./sales.js";
+import { privateNote, setPrivateNote } from "./notes.js";
+import { peopleSourceChoices, peopleSource, setPeopleSource, type PeopleSource, type PeopleSourceChoice } from "./peopleSource.js";
 
 export * from "./customers.js";
 export * from "./relations.js";
 export * from "./sales.js";
+export * from "./notes.js";
+export * from "./peopleSource.js";
 
 export type CustomersQuery =
   | BaseQuery
@@ -27,7 +31,19 @@ export type CustomersQuery =
   /** Deal ändern: Stage, Ergebnis, Betrag, Abschluss, nächster Schritt (Antwort: SaveDealResult). */
   | { op: "saveDeal"; rowID: string; patch: DealPatch }
   /** Prognose, nächste Schritte, fällige Kontakte (Antwort: SalesOverview). */
-  | { op: "sales" };
+  | { op: "sales" }
+  /** Etappe 5: private Notiz einer Person (Antwort: PrivateNote); `saveNote` ändert Text oder Erlaubnis für Agenten. */
+  | { op: "note"; id: string }
+  | { op: "saveNote"; id: string; body?: string; agents?: boolean }
+  /** Etappe 4b: deine Personen-Datenbank (Antwort: PeopleSourceState); `setPeopleSource` ohne `source` = keine. */
+  | { op: "peopleSource" }
+  | { op: "setPeopleSource"; source?: PeopleSource };
+
+export interface PeopleSourceState {
+  source?: PeopleSource;
+  /** Datenbanken zur Wahl, mit vorgeschlagener Zuordnung. */
+  choices: PeopleSourceChoice[];
+}
 
 export interface RecordExtras {
   relations: ReturnType<typeof relationsOf>;
@@ -51,6 +67,10 @@ export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unkn
     case "suggest": return suggestContacts(store, q.seen);
     case "saveDeal": return saveDeal(store, { rowID: q.rowID }, q.patch);
     case "sales": return { ...salesSummary(store, Date.now()), reconnects: reconnects(store, Date.now()) } satisfies SalesOverview;
+    case "note": return privateNote(store, q.id);
+    case "peopleSource": { const source = peopleSource(store); return { ...(source ? { source } : {}), choices: peopleSourceChoices(store, new Set(listPipelines(store).map((p) => p.id))) } satisfies PeopleSourceState; }
+    case "setPeopleSource": return setPeopleSource(store, q.source) ?? null;
+    case "saveNote": return setPrivateNote(store, q.id, { ...(q.body !== undefined ? { body: q.body } : {}), ...(q.agents !== undefined ? { agents: q.agents } : {}) });
     default: return baseRequest(store, q);
   }
 }

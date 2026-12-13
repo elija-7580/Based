@@ -217,3 +217,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .team-usage-row[data-warn] .team-rank-bar { background: var(--danger); }
 .team-usage-row[data-warn] .team-usage-value { color: var(--danger); }
 .team-usage-warning { color: var(--ink); }
+
+/* Etappe 7: Kopf einer Agenten-Gruppe im Reiter „Memory“ – „Show all agents“ rechts in derselben Zeile */
+.team-memory-head { display: flex; align-items: center; gap: var(--space-1); }
+.team-memory-head > :last-child:not(.t-meta) { margin-left: auto; }

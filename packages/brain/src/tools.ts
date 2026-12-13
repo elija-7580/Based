@@ -317,7 +317,7 @@ export class WorkspaceTools implements ToolHost {
    */
   private openLinkTool(): ToolDef {
     const READERS: Record<string, [tool: string, arg: string]> = {
-      page: ["read_page", "id"], task: ["read_page", "id"], person: ["crm_get", "id"], company: ["crm_get", "id"],
+      page: ["read_page", "id"], task: ["read_page", "id"], person: ["person_context", "person"], company: ["crm_get", "id"],
       call: ["read_meeting", "id"], run: ["get_run", "run_id"], project: ["get_project", "project_id"], plan: ["read_plan", "id"],
       file: ["drive_read", "id"], mail: ["mail_read", "id"],
     };

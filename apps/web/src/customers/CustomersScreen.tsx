@@ -14,6 +14,8 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
+import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
+import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
 import type { CompanyItem, ContactSuggestion, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
 import { contactsFromVCard } from "./vcard.js";
@@ -216,6 +218,10 @@ function SortHead({ label, column, sort, onSort }: { label: string; column: Sort
 
 export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const { data, failed, reload } = useOverview(client, state);
+  // Etappe 4b: eigene Personen-Datenbank verknüpfen
+  const [peopleDB, setPeopleDB] = useState(false);
+  // Telefonregister fürs iPhone (CardDAV vom Server)
+  const [phone, setPhone] = useState(false);
   const at = parseView(view);
   const [query, setQuery] = useState("");
   const [archived, setArchived] = useState(false);
@@ -350,6 +356,8 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
             <BasedMenu label="Import and export" variant="ghost" align="end" items={[
               { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
               { label: "Import contacts…", description: "vCard from iCloud or Google Contacts, or CSV", onSelect: () => pickFile("contacts") },
+              { label: "Your people database…", description: "Use a database of your own for people", onSelect: () => setPeopleDB(true) },
+              { label: "Contacts on your iPhone…", description: "Keep people with their numbers on your phone", onSelect: () => setPhone(true) },
               {},
               { label: "Export companies", description: "All companies as CSV", onSelect: () => saveFile("companies.csv", companiesCSV(data?.companies ?? [])), disabled: !data?.companies.length },
               { label: "Export people", description: "All people as CSV", onSelect: () => saveFile("people.csv", peopleCSV(data?.people ?? [])), disabled: !data?.people.length },
@@ -418,6 +426,8 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
       <input ref={fileRef} type="file" accept=".csv,.vcf,text/csv,text/vcard,text/plain" hidden aria-hidden="true" tabIndex={-1} data-testid="customers-file"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void onFile(f); }} />
 
+      {phone ? <PhoneDirectoryDialog onClose={() => setPhone(false)} /> : null}
+      {peopleDB ? <PeopleDatabaseDialog client={client} onClose={() => setPeopleDB(false)} onDone={() => { setPeopleDB(false); reload(); }} /> : null}
       {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
       {editing?.kind === "contact" ? <NewContactDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
       {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}

@@ -11,7 +11,7 @@ import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { agentRows, squadRows } from "./model.js";
 import { TABS, type Tab } from "./tabs.js";
 
-const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database", plans: "graph", runtimes: "settings", runs: "board" } as const;
+const TAB_ICON = { agents: "agent", squads: "teamspace", routines: "history", analytics: "database", plans: "graph", runtimes: "settings", runs: "board", memory: "bulb" } as const;
 
 /** Offene Läufe (wie im Board): braucht dich, läuft, eingereiht; ohne Chat-Läufe und Aufträge aus Home. */
 export function openRunCount(snap: AgentSnapshot): number {

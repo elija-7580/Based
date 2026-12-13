@@ -102,6 +102,9 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
     }
   }, [api, pageID]);
   useEffect(() => void load(), [load]);
+  // Etappe 6: hat der Server ein öffentliches Tor, gehen Links über dessen Adresse – für alle, auch ohne Tailscale
+  const [publicURL, setPublicURL] = useState<string>();
+  useEffect(() => { if (api) void api.me().then((m) => setPublicURL(m.shareURL), () => undefined); }, [api]);
 
   const act = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -128,7 +131,7 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
   }
 
   const server = config.url;
-  const full = (path: string) => shareURL(server, path);
+  const full = (path: string) => shareURL(publicURL ?? server, path);
   /** Neuer Link: Geheimnis merken (der Server zeigt es nur jetzt) und die volle URL zurück. */
   const create = async (kind: "access" | "invite", role: ShareRole, opts: { label?: string; uses?: number } = {}): Promise<string> => {
     const l = await api.createLink(pageID, kind, role, opts);
@@ -200,9 +203,11 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
   });
 
   const tailnet = isTailnetURL(server), local = isLocalURL(server);
-  const reach = local
-    ? "This server runs on this computer only, so links won't open anywhere else."
-    : tailnet ? "Your server is only in your Tailscale network. Links open only on devices in that network." : undefined;
+  const reach = publicURL
+    ? `Links open for anyone you send them to, through ${new URL(publicURL).host}. Everything else on your server stays private.`
+    : local
+      ? "This server runs on this computer only, so links won't open anywhere else."
+      : tailnet ? "Your server is only in your Tailscale network. Links open only on devices in that network. To share with anyone, turn on the public share gate (see the server guide)." : undefined;
 
   const roleItems = (set: (r: ShareRole) => void, roles: readonly ShareRole[] = ["full", ...LINK_ROLES]) =>
     roles.map((r) => ({ label: SHARE_ROLE_LABEL[r], description: ROLE_HINT[r], onSelect: () => set(r) }));
@@ -305,7 +310,7 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
   );
 
   return (
-    <BasedDialog open onClose={onClose} title={heading} subtitle={`Through ${new URL(server).host}`} width={540} busy={busy} onSubmit={copyLink} testID="share-panel"
+    <BasedDialog open onClose={onClose} title={heading} subtitle={`Through ${new URL(publicURL ?? server).host}`} width={540} busy={busy} onSubmit={copyLink} testID="share-panel"
       actions={<>
         <span className="share-foot" role="status" data-testid="share-status">
           {status ? <Text type="supporting" color="secondary">{status}</Text> : <BasedHints hints={[{ keys: "Enter", label: "invite" }, { keys: "Escape", label: "close" }]} />}

@@ -37,6 +37,8 @@ import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
 import { Scheduler } from "./scheduler.js";
 import { shareTools } from "./share-tools.js";
+import { CardDav } from "./carddav.js";
+import { registerContactRoutes } from "./contacts-routes.js";
 import { principalOf, registerShareRoutes } from "./share-routes.js";
 import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
@@ -80,6 +82,8 @@ export interface AppOptions extends SyncServiceOptions {
   ptySpawn?: PtyFactory | null;
   /** BSD-235: Adresse des Web-Clients; Access-Links bieten dann „Open in Based“ (Gast-Modus) an. */
   webURL?: string | undefined;
+  /** Etappe 6: öffentliche Adresse des Tors (BASED_SHARE_URL); Teilen-Links und /share/v1/me nennen sie. */
+  shareURL?: string | undefined;
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
@@ -129,6 +133,8 @@ export interface App {
   log: Logger;
   /** Lauscht auf `port` (0 = frei wählen); gibt die Adresse zurück. */
   listen(port: number, host?: string): Promise<{ port: number; url: string }>;
+  /** Etappe 6: das öffentliche Tor (nur Teilen), gedacht für Tailscale Funnel; siehe Router.handlePublic. */
+  listenPublic(port: number, host?: string): Promise<{ port: number }>;
   /** BSD-315: zusätzlich auf einer weiteren Adresse lauschen (Tailscale), gleicher Port, gleiche Routen. */
   listenAlso(port: number, host: string): Promise<void>;
   close(): Promise<void>;
@@ -345,7 +351,10 @@ export function createApp(opts: AppOptions): App {
   );
 
   // MARK: Teilen (docs/sharing.md)
-  registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL });
+  registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL, serverURL: opts.shareURL });
+  // Telefonregister fürs iPhone (13.12.2026): Personen als CardDAV-Adressbuch, nur im Tailnet (carddav.ts)
+  const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token });
+  registerContactRoutes(router, carddav);
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
@@ -489,7 +498,11 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/mcp", noSSE);
   router.add("DELETE", "/mcp", noSSE);
 
-  const makeServer = () => createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => void router.handle(req, res));
+  const makeServer = () => createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => {
+    // CardDAV spricht eigene Methoden (PROPFIND, REPORT) und Basic-Anmeldung; das öffentliche Tor kennt diese Pfade nicht
+    if (CardDav.handles(new URL(req.url ?? "/", "http://localhost").pathname)) { carddav.handle(req, res).catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } }); return; }
+    void router.handle(req, res);
+  });
   const server = makeServer();
   const extraServers: ReturnType<typeof makeServer>[] = [];
   // Long-Polls dauern bis 55 s; alles andere bricht nach requestTimeout ab.
@@ -541,6 +554,19 @@ export function createApp(opts: AppOptions): App {
           const addr = server.address();
           const p = typeof addr === "object" && addr ? addr.port : port;
           resolve({ port: p, url: `http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${p}` });
+        });
+      });
+    },
+    listenPublic(port, host = "127.0.0.1") {
+      // Kein Collab-WebSocket und kein Terminal: das Tor spricht nur HTTP für Teilen
+      const gate = createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => void router.handlePublic(req, res));
+      gate.timeout = 0;
+      extraServers.push(gate);
+      return new Promise((resolve, reject) => {
+        gate.once("error", reject);
+        gate.listen(port, host, () => {
+          const addr = gate.address();
+          resolve({ port: typeof addr === "object" && addr ? addr.port : port });
         });
       });
     },

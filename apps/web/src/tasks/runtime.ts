@@ -5,7 +5,7 @@
 // Haken für Tests/E2E (`globalThis.__basedTasks`): Scripted-Planer (Regeln) und Skripte für Unteragenten statt echter
 // Modelle – deterministisch, ohne Netz.
 import {
-  AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  AgentRunner, attributeMemories, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
@@ -205,7 +205,8 @@ export class TasksRuntime {
     const calendar = calendarStore().tools();
     // Mail (mail/store.ts): Agenten sortieren und fassen zusammen; `mail_send` fragt immer (agents/permissions.ts).
     await mailStore().ready();
-    const tools = combineToolHosts(...[base, extra, calendar, mailStore().tools()].filter((h) => h !== undefined));
+    // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
+    const tools = attributeMemories(combineToolHosts(...[base, extra, calendar, mailStore().tools()].filter((h) => h !== undefined)), { id: req.agentID ?? MAIN_AGENT_ID, name: own?.name ?? "Main agent" });
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
     return this.modelEngine(ref, { tools, policy: req.policy });

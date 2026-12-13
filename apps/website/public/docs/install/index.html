@@ -72,9 +72,18 @@ curl https://myserver.tail1234.ts.net/health</code></pre>
 <li>If port 443 is already taken by another <code>tailscale serve</code>, pick another one, for example <code>--https=8447</code>, and put the port into the address everywhere: <code>BASED_DOMAIN=myserver.tail1234.ts.net:8447</code>. That is how my own server runs.</li>
 <li>If something else on the machine uses port 8787, change the left side of <code>127.0.0.1:8787:8787</code> in <code>docker-compose.yml</code> and use that port in the <code>tailscale serve</code> line.</li>
 <li>A device with Tailscale switched off can't even resolve the name. Check that first when a device does not connect.</li>
-<li>Don't use <code>tailscale funnel</code>. That puts the server on the public internet.</li>
+<li>Don't point <code>tailscale funnel</code> at port 8787. That puts the whole server on the public internet. Only the share gate on port 8788 is meant for Funnel (see below).</li>
 <li>To take it down again: <code>sudo tailscale serve --https=443 off</code>.</li>
 </ul>
+
+<h2>Share links with anyone</h2>
+<p>With Tailscale, share links only open for people in your tailnet. To send a page to someone outside, turn on the share gate. It is a second port that lets through nothing but share links and published pages. Your notes, the token, the terminal and everything else stay in the tailnet.</p>
+<pre><code>sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8788
+tailscale funnel status       # should list port 8443 as open to the internet</code></pre>
+<p>Then add the address to <code>.env</code> and restart the server:</p>
+<pre><code>BASED_SHARE_URL=https://myserver.tail1234.ts.net:8443
+docker compose up -d based</code></pre>
+<p>The Share panel in the app now says that links open for anyone, and the links it copies use that address. Funnel only allows the ports 443, 8443 and 10000, and your tailnet policy must allow Funnel for this machine. To turn it off again: <code>sudo tailscale funnel --https=8443 off</code>.</p>
 
 <h2>With your own domain</h2>
 <p>Point a DNS A record for your domain at the machine first. Caddy fetches the certificate on the first start and needs the domain to resolve.</p>

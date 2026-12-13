@@ -69,7 +69,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(col("done")).toContainText("Done · just now");
     await expect(col("failed")).toContainText("The mail account is not connected.");
     await expect(page.getByTestId("team-tab-runs")).toContainText("3");
-    await expect(page.getByTestId("team-keys")).toContainText("1–7");
+    await expect(page.getByTestId("team-keys")).toContainText("1–8");
 
     // Tastatur: die erste Karte, die dich braucht, hat den Fokus; L/H/J wandern
     await expect(col("needsYou").locator(".runs-card")).toBeFocused();

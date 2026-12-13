@@ -11,3 +11,4 @@ export * from "../semantic/text.js";
 export * from "../semantic/index.js";
 export * from "./store.js";
 export * from "./tools.js";
+export * from "../memory/attribution.js";

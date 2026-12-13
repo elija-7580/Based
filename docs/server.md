@@ -278,6 +278,26 @@ noch fehlt; der Treiber für Claude Code im Container ist nicht gebaut. Docker s
 gemocktem Prozess); die lokale Variante läuft in den Tests mit echtem `tar`. Die Docker-Engine-API (statt CLI) ist
 nicht umgesetzt.
 
+## Öffentliches Tor fürs Teilen (Etappe 6, 12.12.2026)
+
+Der Server bleibt im Tailnet. `BASED_SHARE_PORT` (`--share-port`) öffnet einen zweiten Port an `BASED_SHARE_HOST`
+(Standard 127.0.0.1), der nur `/p/…`, `/s/…`, `/share/v1/…` und `/sync/v2/…` mit Link- oder Gast-Zugang durchlässt
+(`Router.handlePublic`, `isPublicGateRoute`): keine Besitzer-Route, kein Owner-Token (403), kein Terminal, kein
+Collab-WebSocket, kein MCP. Öffentlich wird er erst mit `tailscale funnel --bg --https=8443 http://127.0.0.1:8788`.
+`BASED_SHARE_URL` (`--share-url`) ist die Adresse davor: Teilen-Links nutzen sie, `/share/v1/me` meldet sie als
+`shareURL`, das Share-Panel sagt dann „Links open for anyone“. Getrennt von `BASED_PUBLIC_URL`, das in Docker die
+Tailnet-Adresse ist. Test: `test/public-gate.test.ts`, E2E `apps/web/e2e/share-gate.spec.ts`.
+
+## Telefonregister fürs iPhone (CardDAV, 13.12.2026)
+
+`carddav.ts`: die Personen aus Customers (CRM-Liste und eigene Personen-Datenbank, `allPeople`) mit Telefon oder
+E-Mail als CardDAV-Adressbuch (RFC 6352, nur Lesen) unter `/carddav/` (`/.well-known/carddav` → 301). Anmeldung HTTP
+Basic, Benutzer `based`, Passwort `HMAC(owner token, "based-carddav-v1")` (öffnet nur das Adressbuch). Läuft vor dem
+Router (eigene Methoden PROPFIND/REPORT), nie am öffentlichen Tor. Einrichtung: `GET /contacts/v1/phone` (Besitzer)
+liefert Server, Benutzer, Passwort und den Profil-Link `/contacts/v1/profile/<passwort>.mobileconfig` (Apple-Profil
+`com.apple.carddav.account`); in der App unter Customers → „Contacts on your iPhone…“ als QR-Code. Änderungen holt iOS
+über den CTag. Test: `test/carddav.test.ts`, E2E `apps/web/e2e/phone-contacts.spec.ts`.
+
 ## Betrieb und Härtung (BSD-75)
 
 - Long-Poll (`/sync/v2/wait`, `/coding/…`) ist ereignisgesteuert: jede gespeicherte Änderung weckt die Wartenden,

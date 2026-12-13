@@ -35,6 +35,8 @@ export interface RememberInput {
   replaces?: string | undefined;
   /** Mehr Text zur Tatsache (Markdown). */
   detail?: string | undefined;
+  /** Etappe 7: der Agent, dessen Lauf sie merkt (Zeile „Saved by:“, Reiter „Memory“ am Agenten). */
+  by?: { id: string; name: string } | undefined;
   /** Als „To review“ ablegen (heikle Inhalte von Agenten). */
   review?: boolean | undefined;
 }
@@ -48,6 +50,18 @@ export interface RememberResult {
 }
 
 export class RememberError extends Error {}
+
+/** Adresse eines Agenten in „Saved by:“ (wie objectLink in core, hier ohne Abhängigkeit vom Web). */
+export const AGENT_LINK = "based://agent/";
+
+/** Etappe 7: Agent aus der Zeile „Saved by: [Name](based://agent/<id>)“ eines Memory-Rumpfs. */
+export function savedByID(body: string): string | undefined {
+  for (const line of body.split("\n")) {
+    const m = /^Saved by:.*\(based:\/\/agent\/([^)\s]+)\)/.exec(line.trim());
+    if (m) return decodeURIComponent(m[1]!);
+  }
+  return undefined;
+}
 
 /** Seiten-IDs aus den Zeilen „About: …“ eines Memory-Rumpfs. */
 export function aboutIDs(body: string): string[] {
@@ -511,7 +525,8 @@ export class AgentBrain {
       if (name && (MEMORY_KINDS as readonly string[]).includes(name)) kind = name as MemoryKind;
       const body = this.linkedBody(row.id);
       const about = aboutIDs(body);
-      return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), updatedAt: row.updatedAt };
+      const by = savedByID(body);
+      return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), ...(by ? { by } : {}), updatedAt: row.updatedAt };
     }).sort((a, b) => b.updatedAt - a.updatedAt).map(({ updatedAt: _u, ...m }) => m);
   }
 
@@ -598,6 +613,7 @@ export class AgentBrain {
       about.length ? `About: ${about.map(link).join(", ")}` : "",
       input.source ? `Source: ${link(input.source)}` : "",
       input.replaces ? `Replaces: ${link(input.replaces)}` : "",
+      input.by ? `Saved by: [${input.by.name.replace(/[[\]]/g, "") || "Agent"}](${AGENT_LINK}${encodeURIComponent(input.by.id)})` : "",
     ].filter(Boolean);
     const id = addRow(this.store, db, { title, values })!;
     if (lines.length) this.store.transact("New memory", (tx) => this.putMarkdown(tx, id, lines.join("\n\n"), "end", true));

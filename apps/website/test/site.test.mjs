@@ -540,6 +540,9 @@ test("docs (11.12.2026): server wiki with links between its pages, the commands 
   assert.match(compose, /^ {2}based:/m); assert.match(compose, /^ {2}backup:/m); assert.match(compose, /^ {2}caddy:/m);
   assert.match(compose, /"127\.0\.0\.1:8787:8787"/);
   assert.match(install, /tailscale serve --bg --https=443 http:\/\/127\.0\.0\.1:8787/);
+  // Etappe 6: das Tor fürs Teilen hat seinen eigenen Port; Funnel zeigt nur darauf.
+  assert.match(compose, /"127\.0\.0\.1:8788:8788"/); assert.match(install, /tailscale funnel --bg --https=8443 http:\/\/127\.0\.0\.1:8788/);
+  assert.ok(install.includes("BASED_SHARE_URL") && compose.includes("BASED_SHARE_URL") && example.includes("BASED_SHARE_URL"));
   const dockerfile = readFileSync(join(ROOT, "..", "..", "deploy", "Dockerfile"), "utf8");
   for (const arg of ["BASED_AGENT_CLIS", "BASED_EXTRA_CLIS"]) assert.ok(install.includes(arg) && dockerfile.includes("ARG " + arg), arg);
   const backups = readFileSync(join(out, "docs", "backups", "index.html"), "utf8");

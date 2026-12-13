@@ -110,6 +110,15 @@ export interface RouterConfig {
   ownerDevice?: ((token: string) => string | undefined) | undefined;
 }
 
+/** Pfade des öffentlichen Tors: Teilen-Links, veröffentlichte Seiten, Teilen-API und Sync für Gäste. */
+export const PUBLIC_GATE_PREFIXES = ["/p/", "/s/", "/share/v1/", "/sync/v2/"] as const;
+
+/** Darf diese Route durchs öffentliche Tor? Nie, was nur der Besitzer darf. */
+export function isPublicGateRoute(route: Pick<Route, "access" | "path">, path: string): boolean {
+  if (route.access === "owner") return false;
+  return path === "/health" || PUBLIC_GATE_PREFIXES.some((p) => path.startsWith(p));
+}
+
 export class Router {
   readonly routes: Route[] = [];
   constructor(readonly config: RouterConfig) {
@@ -119,6 +128,29 @@ export class Router {
   add(method: string, path: string, handler: Route["handler"], opts: { access?: RouteAccess; bodyLimit?: number } = {}) {
     this.routes.push({ method, path, handler, access: opts.access ?? "owner", bodyLimit: opts.bodyLimit ?? DEFAULT_BODY_LIMIT });
   }
+
+  /**
+   * Öffentliches Tor (Plan „Based benutzbar machen“, Etappe 6, Entscheidung 3 vom 12.12.2026): Der Server bleibt im
+   * Tailnet; ein zweiter Port – nur über Tailscale Funnel erreichbar – lässt allein das Teilen durch: Leseansichten
+   * von Links und veröffentlichten Seiten, Einladungen annehmen und den Sync eingeladener Gäste. Alles, was nur der
+   * Besitzer darf (Routen mit `access: "owner"`), und jede Anfrage mit dem Owner-Token antworten hier 404 bzw. 403.
+   */
+  readonly handlePublic = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+    const method = req.method ?? "GET";
+    const route = method === "OPTIONS" ? this.routes.find((r) => matchPath(r.path, path)) : this.routes.find((r) => (r.method === method || (method === "HEAD" && r.method === "GET")) && matchPath(r.path, path));
+    if (!route || !isPublicGateRoute(route, path)) {
+      send(res, error("not found", 404)!, method === "HEAD", false);
+      return;
+    }
+    const token = bearer(req);
+    if (token && tokenEquals(token, this.config.token)) {
+      send(res, error("the owner token is not accepted here; use your tailnet address", 403)!, method === "HEAD", false);
+      return;
+    }
+    return this.handle(req, res);
+  };
 
   /** Node-`request`-Handler. */
   readonly handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {

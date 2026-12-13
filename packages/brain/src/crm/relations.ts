@@ -13,7 +13,7 @@
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
 import { FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
-import {
+import { allPeople,
   COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveRows,
   personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
 } from "./customers.js";
@@ -254,8 +254,9 @@ const SYSTEM_DOMAIN = /(^|\.)(calendar\.google\.com|resource\.calendar\.google\.
 export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[], limit = SUGGESTIONS_MAX): ContactSuggestion[] {
   const known = new Set<string>();
   const companies = new Map<string, string>();
+  // Etappe 4b: auch wer in deiner eigenen Personen-Datenbank steht, ist bekannt
+  for (const p of allPeople(store)) if (p.email) known.add(p.email.toLowerCase());
   if (hasSpace(store)) {
-    for (const b of liveRows(store, PEOPLE_DB_ID)) { const e = textOf(b, P.email).toLowerCase(); if (e) known.add(e); }
     for (const b of liveRows(store, COMPANIES_DB_ID)) for (const d of parseDomains(textOf(b, P.domain))) if (!companies.has(d)) companies.set(d, plainText(b.text ?? "").trim() || companyNameFromDomain(d));
   }
   const byEmail = new Map<string, ContactSuggestion>();

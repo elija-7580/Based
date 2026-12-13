@@ -19,12 +19,14 @@ import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem } from "../worker/calls.js";
-import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch, TimelineEvent } from "../worker/customers.js";
+import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch } from "../worker/customers.js";
 import { normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
 import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
 import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
 import { NetworkView } from "./Network.js";
+import { PrivateNote } from "./PrivateNote.js";
+import { Timeline } from "./Timeline.js";
 import "./customers.css";
 
 type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
@@ -32,10 +34,6 @@ type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
 const DAY_MS = 86_400_000;
 const NO_RHYTHM = "off";
 const RHYTHM_OPTIONS = [{ id: NO_RHYTHM, label: "Off" }, ...RHYTHMS.map((r) => ({ id: r.id, label: r.name }))];
-const EVENT_ICON: Record<TimelineEvent["kind"], "phone" | "board" | "teamspace" | "chat" | "plus"> = { call: "phone", deal: "board", relation: "teamspace", contact: "chat", added: "plus" };
-const eventRoute = (e: TimelineEvent): Route | undefined =>
-  e.target?.kind === "call" ? { name: "call", id: e.target.id } : e.target?.kind === "page" ? { name: "page", id: e.target.id } : e.target?.kind === "customer" ? { name: "customer", id: e.target.id } : undefined;
-
 interface Draft { name: string; domains: string; description: string; email: string; phone: string; linkedin: string; company: string; title: string }
 
 function draftOf(d: RecordDetail): Draft {
@@ -98,6 +96,8 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
 
   // Tastatur: Esc führt zurück zur Liste.
   const person = detail?.kind === "person";
+  // Etappe 4b: Zeile deiner eigenen Personen-Datenbank – Deals, Beziehungen und „In Kontakt bleiben“ gehören zur CRM-Liste
+  const fromDB = detail?.kind === "person" ? detail.person.source : undefined;
   const goBack = useCallback(() => onNavigate({ name: "customers", ...(person ? { view: "people" } : {}) }), [onNavigate, person]);
   useDetailKeys(goBack);
 
@@ -223,6 +223,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
             {subtitle ? <p className="t-desc">{subtitle}</p> : null}
             <p className="t-meta">
               {item.archived ? "Archived · " : ""}
+              {fromDB ? <span data-testid="customer-source">From <a href={`#page-${recordID}`} onClick={(e) => { e.preventDefault(); onNavigate({ name: "page", id: recordID }); }}>{fromDB}</a> · </span> : null}
               {item.lastMs !== undefined ? <span title={fullDate(item.lastMs)}>{company ? "Last interacted" : "Last contacted"} {relativeTime(item.lastMs, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}</span> : company ? "No interaction yet" : "Not contacted yet"}
               {next ? <span data-testid="customer-next-event" title={fullDate(next.startMs)}> · Next: {next.title}, {dateLabel(next.startMs, now)}</span> : null}
               {due !== undefined ? <span data-testid="customer-due" title={fullDate(due)}> · Stay in touch: {dueLabel(due, now)}</span> : null}
@@ -232,8 +233,8 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
         <div className="cust-actions" aria-label="Actions" role="group">
           <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
             onClick={() => { window.location.href = "mailto:" + emails.map(encodeURIComponent).join(","); }} />
-          {company ? null : <BasedButton label="Log contact" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
-          <BasedMenu label="Add to pipeline" items={pipelineItems} />
+          {company || fromDB ? null : <BasedButton label="Log contact" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
+          {fromDB ? null : <BasedMenu label="Add to pipeline" items={pipelineItems} />}
           {aiEnabled() ? <BasedButton label="Ask Based" onClick={ask} /> : null}
           {item.archived ? <BasedButton label="Restore" onClick={() => void update({ archived: false })} /> : null}
           <BasedMenu label="More" variant="ghost" items={[
@@ -271,7 +272,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                 </ul>
               </section>
             ) : null}
-            {detail.kind === "person" ? (
+            {detail.kind === "person" && !fromDB ? (
               <section className="cust-section cust-list" aria-label="Relationships" data-testid="customer-relations">
                 <div className="cust-section-head">
                   <h2 className="t-section">Relationships</h2>
@@ -298,7 +299,8 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
               </section>
             ) : null}
             <Connected client={client} id={recordID} />
-            <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">
+            {detail.kind === "person" ? <PrivateNote client={client} personID={recordID} name={title} /> : null}
+            {fromDB ? null : <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">
               <h2 className="t-section">Pipelines</h2>
               {detail.entries.length ? (
                 <ul className="group">
@@ -315,7 +317,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                   ))}
                 </ul>
               ) : <p className="t-desc">Not in a pipeline yet. Use “Add to pipeline” to track {company ? "a deal with this company" : "this person"} through stages.</p>}
-            </section>
+            </section>}
             <section className="cust-section" aria-label="Record details" data-testid="customer-details">
               <h2 className="t-section">Record details</h2>
               <div className="cust-form">
@@ -333,11 +335,11 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                     <BasedField label="LinkedIn" type="url" value={draft.linkedin} onChange={set("linkedin")} placeholder="linkedin.com/in/name" onEnter={() => void save()} />
                     <BasedField label="Company" value={draft.company} onChange={set("company")} placeholder="Name or domain" hint="A company you don't have yet is created. Leave empty for no company." onEnter={() => void save()} />
                     <BasedField label="Job title" value={draft.title} onChange={set("title")} placeholder="Head of Sales" onEnter={() => void save()} />
-                    <span className="cust-actions">
+                    {fromDB ? null : <span className="cust-actions">
                       <BasedPicker label="Stay in touch" options={RHYTHM_OPTIONS} value={detail.person.rhythm ?? NO_RHYTHM} defaultValue={NO_RHYTHM} testID="customer-rhythm"
                         onChange={(v) => void update({ rhythm: v === NO_RHYTHM ? null : v })} />
                       <span className="t-desc">{rhythm ? "Based reminds you in Customers under Sales when it's time." : "Pick how often you want to be in touch."}</span>
-                    </span>
+                    </span>}
                   </>
                 )}
                 {error ? <p className="t-desc" role="alert">{error}</p> : null}
@@ -376,25 +378,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
         ) : tab === "timeline" ? (
           <section className="cust-section cust-list" aria-label="Timeline" data-testid="customer-timeline">
             <h2 className="t-section">Timeline</h2>
-            {!extras ? <p className="t-desc" aria-busy="true">Loading…</p> : (
-              <ul className="group">
-                {extras.timeline.map((e, i) => {
-                  const to = eventRoute(e);
-                  const body = (
-                    <>
-                      <span className="tile"><Icon name={EVENT_ICON[e.kind]} /></span>
-                      <span className="grow cust-text">
-                        <strong>{e.title}</strong>
-                        {e.detail || e.who ? <span className="t-desc">{[e.who, e.detail].filter(Boolean).join(" · ")}</span> : null}
-                      </span>
-                      <time className="t-meta cust-col-time" dateTime={new Date(e.atMs).toISOString()} title={fullDate(e.atMs)}>{dateLabel(e.atMs, now)}</time>
-                    </>
-                  );
-                  return <li key={i}>{to ? <RowLink to={to} onNavigate={onNavigate} label={e.title}>{body}</RowLink> : <span className="row cust-static">{body}</span>}</li>;
-                })}
-              </ul>
-            )}
-            <p className="t-desc">Calls, deals, relationships and logged contact, newest first. Nothing is copied: the timeline is put together from what is already in Based.</p>
+            <Timeline events={extras?.timeline} emails={emails} name={title} now={now} onNavigate={onNavigate} />
           </section>
         ) : tab === "calls" ? (
           <section className="cust-section cust-list" aria-label="Calls" data-testid="customer-calls">
