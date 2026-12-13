@@ -10,7 +10,7 @@ import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee, type Rec, type RunData } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea, BasedIconButton } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
@@ -142,7 +142,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
                 <Spark a={a} />
                 {open(a.open)}
                 {a.now ? <BasedButton label="Watch" variant="ghost" ariaLabel={`Open what ${a.name} is working on`} onClick={() => onNavigate({ name: "agent", id: a.now!.runID })} /> : null}
-                <BasedButton label="Memory" variant="ghost" ariaLabel={`What ${a.name} remembers`} onClick={() => { setMemoryOf(a.id); setTab("memory"); }} />
+                {/* als Symbol: die Zeile hat in 900 × 600 keinen Platz für einen weiteren Textknopf (polish.spec) */}
+                <BasedIconButton label={`What ${a.name} remembers`} tooltip="Memory" icon={<Icon name="bulb" size={16} />} onClick={() => { setMemoryOf(a.id); setTab("memory"); }} />
                 <BasedButton label="Assign task" ariaLabel={`Assign a task to ${a.name}`} onClick={() => setEditing({ kind: "assign", to: { agentID: a.id }, name: a.name })} />
                 {a.main
                   ? <BasedButton label="Settings" variant="ghost" ariaLabel="Main agent settings" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
