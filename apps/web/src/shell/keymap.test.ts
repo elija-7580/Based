@@ -67,12 +67,15 @@ describe("Tastatur-Register", () => {
     expect(scopeOf(el("[role=grid]", "[data-testid=block-editor]"))).toBe("database");
     expect(scopeOf(el(".bx2-cell", "[data-testid=block-editor]"))).toBe("table");
     expect(scopeOf(el("[role=menu]", "[role=grid]"))).toBe("menu");
+    // Codex-Review F24: die Fläche des Graphen hat eigene Tasten in Übersicht und Kurzanzeige
+    expect(scopeOf(el("[data-testid=graph-canvas]"))).toBe("graph");
+    expect(hudFor("graph", { ai: false })[0]!.entries.map((e) => e.id)).toContain("graph.fit");
   });
 
   it("Kurzanzeige: erst die Stelle, dann das Wichtigste von überall; kurz genug für eine Leiste", () => {
     const hud = hudFor("database", { ai: true });
     expect(hud.map((g) => g.title)).toEqual(["In a database table", "Everywhere"]);
-    for (const scope of ["global", "sidebar", "editor", "blocks", "database", "table", "menu"] as const) {
+    for (const scope of ["global", "sidebar", "editor", "blocks", "database", "table", "menu", "graph"] as const) {
       const groups = hudFor(scope, { ai: true });
       expect(groups[0]!.entries.length, scope).toBeGreaterThan(0);
       expect(groups.reduce((n, g) => n + g.entries.length, 0), scope).toBeLessThanOrEqual(14);

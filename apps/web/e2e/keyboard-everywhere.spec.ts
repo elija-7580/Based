@@ -218,3 +218,18 @@ test("Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:
   await send("back");
   await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toHaveCount(0);
 });
+
+// Codex-Review F24: die Tasten der Graph-Fläche stehen in der Kurzanzeige (⌘ halten) und in der Übersicht
+test("Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten", async ({ page }) => {
+  await ready(page);
+  const a = await newPage(page, "Hub");
+  await page.evaluate(async (p) => {
+    const b = (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based;
+    await b.client.command({ op: "createPage", title: "Leaf", parent: p });
+  }, a);
+  await page.goto("/#graph");
+  const canvas = page.getByTestId("graph-canvas");
+  await expect(canvas).toBeVisible();
+  await canvas.focus();
+  expect(await holdMod(page)).toContain("On the graph");
+});

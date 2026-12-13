@@ -9,7 +9,7 @@
 
 import { TABS as TEAM_TABS } from "../team/tabs.js";
 
-export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "area";
+export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "graph" | "area";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -205,6 +205,13 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.selectAll", label: "Select all loaded conversations (then E, #, U, L act on all)", keys: "Mod+A", scope: "area", area: "Mail", group: "Mail" },
 
+  // MARK: Graph (screens/Graph.tsx, Fläche mit Fokus; Codex-Review F24)
+  { id: "graph.move", label: "Move to the nearest page", keys: "Arrows", scope: "graph", group: "Graph", hud: true },
+  { id: "graph.open", label: "Open the selected page", keys: "Enter", scope: "graph", group: "Graph", hud: true },
+  { id: "graph.zoom", label: "Zoom in or out", keys: "+ / -", scope: "graph", group: "Graph", hud: true },
+  { id: "graph.fit", label: "Fit the whole graph", keys: "0", scope: "graph", group: "Graph", hud: true },
+  { id: "graph.clear", label: "Clear the selection", keys: "Escape", scope: "graph", group: "Graph", hud: true },
+
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
@@ -259,7 +266,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Graph", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
@@ -290,12 +297,13 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
+  if (el.closest("[data-testid=graph-canvas]")) return "graph";
   return "global";
 }
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
   global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
-  database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", area: "In this area",
+  database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", graph: "On the graph", area: "In this area",
 };
 
 /**
