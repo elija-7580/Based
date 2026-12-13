@@ -229,6 +229,49 @@ test("Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar", async 
   await expect(page.getByTestId("foryou-screen")).toBeVisible();
 });
 
+// Codex-Review F21: Vorschläge im Eingang selbst abarbeiten, ohne nach For you zu wechseln
+test("Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen", async ({ page, browserName }) => {
+  await open(page, "notifications", "light");
+  await seed(page);
+  const screen = page.getByTestId("notifications-screen");
+  await screen.getByRole("radio", { name: "Suggestions" }).click();
+  const queue = page.getByTestId("inbox-suggestions");
+  const row = queue.locator(".foryou-row", { hasText: "waiting for your approval" });
+  await expect(row).toBeVisible();
+  await expect(page).toHaveURL(/#notifications$/);
+  if (shots(browserName)) {
+    for (const theme of ["light", "dark"] as const) {
+      // open() setzt das Aussehen bei jedem Laden; ein späteres Init-Skript gewinnt
+      await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+      await page.reload();
+      await page.getByTestId("notifications-screen").getByRole("radio", { name: "Suggestions" }).click();
+      await expect(row).toBeVisible();
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        expect(await overflows(page), `${theme} ${size.width}`).toEqual([]);
+        await page.screenshot({ path: `../../docs/design/screens/web-inbox-suggestions-${theme}-${size.width}.png` });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+  }
+  // Tasten wie in For you: D verwirft, U holt zurück
+  await row.focus();
+  await page.keyboard.press("d");
+  await expect(page.getByTestId("inbox-suggestions-toast")).toContainText("Dismissed");
+  await expect(row).toHaveAttribute("data-settled", "");
+  await page.keyboard.press("u");
+  await expect(row).not.toHaveAttribute("data-settled", "");
+  // Enter öffnet den Vorschlag als Dialog, auch hier
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("foryou-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  // 1 führt zurück zu allen Benachrichtigungen
+  await page.keyboard.press("1");
+  await expect(page.getByTestId("inbox-suggestions")).toHaveCount(0);
+  await expect(page.getByTestId("notifications-list")).toBeVisible();
+});
+
 // 11.12.2026: In der Liste von Notifications liefen die Sprungtasten (g l …) ins Leere, weil die Liste als fremde
 // Listbox galt; ⌥↩ öffnete nichts daneben.
 test("Notifications: ⌥↩ öffnet daneben, g-Tasten gehen auch aus der Liste", async ({ page }) => {
