@@ -82,6 +82,8 @@ export const objectAttr = (type: string, id: string) => `${type}:${id}`;
 
 export function readObjectAttr(value: string | null | undefined): ObjectRef | undefined {
   if (!value) return undefined;
+  // Erwähnungen im Editor tragen die ganze Adresse (Etappe 3)
+  if (value.startsWith("based://")) return parseObjectLink(value);
   const at = value.indexOf(":");
   if (at <= 0 || at === value.length - 1) return undefined;
   return { type: value.slice(0, at), id: value.slice(at + 1) };

@@ -11,6 +11,7 @@ import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedSwi
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDetailKeys } from "../shell/areaKeys.js";
 import { loadChatRuntime } from "../chat/load.js";
+import { Connected } from "../components/Connected.js";
 import { EmbeddedPage } from "../components/Embedded.js";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -296,6 +297,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                 ) : <p className="t-desc">No relationships yet. Note who {title} knows, reports to or was introduced by, so you and Based see the connection later.</p>}
               </section>
             ) : null}
+            <Connected client={client} id={recordID} />
             <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">
               <h2 className="t-section">Pipelines</h2>
               {detail.entries.length ? (

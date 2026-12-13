@@ -14,7 +14,7 @@
 // Änderung an diesen Records neu gebaut (`RelationIndex.attach`), nicht bei jedem Render. Relationen beliebiger
 // Datenbankzeilen werden nur am gefragten Objekt selbst gelesen (`relationsOf`), Seiten-Erwähnungen über den
 // LinkIndex der App, wenn er übergeben wird.
-import { databaseOfRow, isTaskTracker, parseKey, personRef, rowsOf, valueCase, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, type Block, type LinkIndex, type StoreChange, type WorkspaceStore } from "@based/core";
+import { databaseOfRow, isTaskTracker, plainText, titleOf, parseKey, personRef, rowsOf, valueCase, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, type Block, type LinkIndex, type StoreChange, type WorkspaceStore } from "@based/core";
 import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, PROJECT_TYPE, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, type ProjectData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
 import { TASK_TYPE, type TaskData } from "../agents/task.js";
 import { PLAN_TYPE, type AgentPlanData } from "../agents/graph.js";
@@ -22,7 +22,7 @@ import { COMMENT_TYPE, replyCommentID, type CommentData } from "../agents/taskCo
 import { taskResultBlockID } from "../agents/taskRows.js";
 import { COMPANIES_DB_ID, PEOPLE_DB_ID } from "../crm/customers.js";
 
-export type ObjectType = "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder";
+export type ObjectType = "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder" | "call";
 
 export interface ObjectRef { type: ObjectType; id: string }
 
@@ -48,6 +48,8 @@ export function objectRefOf(store: WorkspaceStore, id: string): ObjectRef | unde
   if (!b || b.trashedAt !== undefined) return undefined;
   const t = RECORD_TYPES[b.type];
   if (t) return { type: t, id };
+  // Objekt-Vertrag (Etappe 4): ein Call ist ein Meeting-Block auf einer Seite
+  if (b.type === "meeting") return { type: "call", id };
   if (b.parent.startsWith("d:")) {
     const dbID = b.parent.slice(2);
     if (dbID === PEOPLE_DB_ID) return { type: "person", id };
@@ -240,11 +242,21 @@ export function relationsOf(ix: RelationIndex, ref: ObjectRef, opts: { links?: L
   const asTask = ref.type === "row" ? [ref, { type: "task" as const, id: ref.id }] : [ref];
   const outgoing = [...asTask.flatMap((r) => ix.outgoing(r)), ...rowRelations(store, ref)];
   const incoming = asTask.flatMap((r) => ix.incoming(r));
-  if (opts.links && (ref.type === "page" || ref.type === "row" || ref.type === "task" || ref.type === "person" || ref.type === "company")) {
+  // Seit Etappe 3 zählt der LinkIndex jede Adresse based://<art>/<id>: Erwähnungen gibt es für jede Art
+  if (opts.links) {
     for (const from of opts.links.backlinks(store, ref.id)) {
       const f = objectRefOf(store, from);
       if (f) incoming.push({ kind: "reference", label: "mention", from: f, to: ref });
     }
   }
   return { object: ref, outgoing: outgoing.filter((r) => alive(r.to)), incoming: incoming.filter((r) => alive(r.from)) };
+}
+
+/** Titel eines Objekts, wie Listen ihn zeigen (Seiten und Zeilen: Titel; Records, Calls, Dateien: ihr Text). */
+export function objectTitle(store: WorkspaceStore, ref: ObjectRef): string {
+  if (ref.type === "agent" && ref.id === MAIN_AGENT_ID) return "Based";
+  const b = store.blocks.get(ref.id);
+  if (!b) return "";
+  if (ref.type === "page" || ref.type === "row" || ref.type === "task" || ref.type === "person" || ref.type === "company") return titleOf(store, ref.id);
+  return plainText(b.text ?? "").trim();
 }

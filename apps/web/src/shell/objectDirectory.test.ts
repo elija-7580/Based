@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { OBJECT_TYPES } from "@based/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { matchScore, objectDirectory, objectSourceTypes, registerObjectSource, resetObjectDirectory } from "./objectDirectory.js";
+import { OBJECTS_WITHOUT_SOURCE, registerBuiltinObjectSources } from "./objectSources.js";
+import { readObjectAttr } from "./objects.js";
+import type { StoreClient } from "../worker/client.js";
+
+afterEach(() => resetObjectDirectory());
+
+describe("object contract (Etappe 3)", () => {
+  it("every kind of thing is either findable with @ or says why not", () => {
+    const off = registerBuiltinObjectSources({} as StoreClient);
+    const covered = new Set([...objectSourceTypes(), ...Object.keys(OBJECTS_WITHOUT_SOURCE)]);
+    expect(OBJECT_TYPES.filter((t) => !covered.has(t))).toEqual([]);
+    expect(objectSourceTypes().filter((t) => t in OBJECTS_WITHOUT_SOURCE)).toEqual([]);
+    off();
+  });
+
+  it("finds things of every kind and mentions them by their one address", async () => {
+    registerObjectSource({ type: "person", list: async () => [{ id: "c1", title: "Anna Berg", detail: "Acme" }, { id: "c2", title: "Ben Kurz" }] });
+    registerObjectSource({ type: "call", list: async () => [{ id: "k1", title: "Weekly with Anna" }] });
+    const dir = objectDirectory(() => undefined);
+    const hits = await dir.search("anna");
+    expect(hits.map((h) => h.link)).toEqual(["based://person/c1", "based://call/k1"]);
+    expect(hits[0]).toMatchObject({ title: "Anna Berg", noun: "Person", detail: "Acme" });
+    expect(dir.get("based://person/c1")?.title).toBe("Anna Berg");
+  });
+
+  it("shows one thing of each kind before typing", async () => {
+    registerObjectSource({ type: "person", list: async () => [{ id: "c1", title: "Anna" }, { id: "c2", title: "Ben" }] });
+    registerObjectSource({ type: "file", list: async () => [{ id: "f1", title: "Offer.pdf" }] });
+    const hits = await objectDirectory(() => undefined).search("");
+    expect(hits.map((h) => h.link)).toEqual(["based://person/c1", "based://file/f1"]);
+  });
+
+  it("loads an unknown title in the background and tells the editor", async () => {
+    const list = vi.fn(async () => [{ id: "k1", title: "Kickoff" }]);
+    registerObjectSource({ type: "call", list });
+    const dir = objectDirectory(() => undefined);
+    const changed = vi.fn();
+    dir.subscribe!(changed);
+    expect(dir.get("based://call/k1")).toBeUndefined();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(dir.get("based://call/k1")?.title).toBe("Kickoff");
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("large sources search themselves and only from two letters", async () => {
+    const search = vi.fn(async (q: string) => [{ id: "<m1>", title: `Re: ${q}` }]);
+    registerObjectSource({ type: "mail", search });
+    const dir = objectDirectory(() => undefined);
+    expect(await dir.search("a")).toEqual([]);
+    expect((await dir.search("offer")).map((h) => h.link)).toEqual(["based://mail/%3Cm1%3E"]);
+  });
+
+  it("a failing source does not hide the others", async () => {
+    registerObjectSource({ type: "person", list: async () => { throw new Error("offline"); } });
+    registerObjectSource({ type: "file", list: async () => [{ id: "f1", title: "Plan" }] });
+    expect((await objectDirectory(() => undefined).search("pl")).map((h) => h.title)).toEqual(["Plan"]);
+  });
+
+  it("ranks title starts before word starts before anywhere", () => {
+    expect(matchScore({ id: "1", title: "Anna" }, "an")).toBe(4);
+    expect(matchScore({ id: "1", title: "Call with Anna" }, "an")).toBe(3);
+    expect(matchScore({ id: "1", title: "Joanna" }, "an")).toBe(2);
+    expect(matchScore({ id: "1", title: "X", detail: "Acme Anna" }, "an")).toBe(1);
+  });
+
+  it("a mention chip carries the full address and gets the menu of its kind", () => {
+    expect(readObjectAttr("based://person/c1")).toEqual({ type: "person", id: "c1" });
+  });
+});

@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+// Plan „Based benutzbar machen“, Etappe 2 (12.12.2026): ein Konto je Anbieter. iCloud mit einem App-Passwort verbinden
+// legt Mail und Kalender an; Connections zeigt beides als eine Zeile, Remove nimmt beides weg. Der Server ist eine
+// Attrappe hinter page.route (die echten Routen prüft apps/server/test/accounts.test.ts).
+// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-connections-account-<theme>-<breite>.png.
+
+const SERVER = "http://based-server.test";
+const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
+
+function fakeServer(page: Page) {
+  const state = { mail: [] as Record<string, unknown>[], calendars: [] as Record<string, unknown>[], posted: [] as unknown[] };
+  const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  void page.route(`${SERVER}/**`, async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const method = req.method();
+    if (method === "POST" && path === "/accounts/v1") {
+      const body = req.postDataJSON() as { email: string; password: string };
+      state.posted.push(body);
+      if (body.password !== "app-pw") return json(route, { provider: "iCloud", mail: { ok: false, error: "The password was rejected." }, calendar: { ok: false, error: "Use an app-specific password." }, error: "The password was rejected." }, 422);
+      state.mail.push({ id: "m1", name: "iCloud", email: body.email, user: body.email, state: "connected", unread: 0, imap: { host: "imap.mail.me.com", port: 993, secure: true }, smtp: { host: "smtp.mail.me.com", port: 587, secure: false } });
+      state.calendars.push({ id: "c1", name: "iCloud", user: body.email, server: "https://caldav.icloud.com/" });
+      return json(route, { provider: "iCloud", mail: { ok: true, id: "m1" }, calendar: { ok: true, id: "c1" } }, 201);
+    }
+    if (method === "GET" && path === "/mail/v1/accounts") return json(route, { accounts: state.mail });
+    if (method === "DELETE" && path.startsWith("/mail/v1/accounts/")) { state.mail = []; return json(route, { ok: true }); }
+    if (method === "GET" && path === "/calendar/v1/accounts") return json(route, { accounts: state.calendars });
+    if (method === "DELETE" && path.startsWith("/calendar/v1/accounts/")) { state.calendars = []; return json(route, { ok: true }); }
+    if (method === "GET" && path === "/calendar/v1/events") return json(route, { calendars: [], events: [] });
+    if (method === "GET" && path === "/mail/v1/folders") return json(route, { folders: [] });
+    if (method === "GET" && path === "/mail/v1/threads") return json(route, { threads: [], total: 0 });
+    if (method === "GET" && path === "/mail/v1/wait") { await new Promise((r) => setTimeout(r, 1000)); return json(route, { changed: false }); }
+    return json(route, { error: "not here" }, 404);
+  });
+  return state;
+}
+
+async function open(page: Page, theme: "light" | "dark") {
+  await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.goto("/#prefs-connections");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.evaluate((url) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({ status: "running", url, token: "t" }), SERVER);
+  await expect(page.getByTestId("connections")).toBeVisible();
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`iCloud: ein App-Passwort für Mail und Kalender, eine Zeile, Remove nimmt beides (${theme})`, async ({ page, browserName }) => {
+    const server = fakeServer(page);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page, theme);
+    await page.getByRole("button", { name: "Connect iCloud", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("One sign-in connects your mail and your calendars.", { exact: false })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: /app-specific password/i })).toBeVisible();
+    await dialog.getByLabel("Email address").fill("me@icloud.com");
+    await dialog.getByLabel("App password").fill("wrong");
+    await dialog.getByRole("button", { name: "Connect account" }).click();
+    await expect(dialog.getByText("The password was rejected.")).toBeVisible();
+    await dialog.getByLabel("App password").fill("app-pw");
+    await dialog.getByRole("button", { name: "Connect account" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("Connected iCloud mail and calendar.")).toBeVisible();
+    expect(server.posted).toHaveLength(2);
+
+    // Eine Zeile für beide Dienste
+    const rows = page.getByTestId("connection").filter({ hasText: "me@icloud.com" });
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Mail and Calendar");
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `../../docs/design/screens/web-connections-account-${theme}-${size.width}.png` });
+      }
+      await page.setViewportSize(SIZES[0]!);
+    }
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    }
+    await page.setViewportSize(SIZES[0]!);
+
+    // Remove nimmt Mail und Kalender weg (nach Rückfrage)
+    await rows.first().hover();
+    await rows.first().getByRole("button", { name: "Manage" }).click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
+    await page.getByRole("alertdialog", { name: "Remove iCloud?" }).getByRole("button", { name: "Remove" }).click();
+    await expect(page.getByTestId("connection").filter({ hasText: "me@icloud.com" })).toHaveCount(0);
+    expect(server.mail).toEqual([]);
+    expect(server.calendars).toEqual([]);
+  });
+}

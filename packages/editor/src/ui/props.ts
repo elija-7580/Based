@@ -3,7 +3,7 @@ import type { BookmarkMeta, WorkspaceStore } from "@based/core";
 import type { ReactNode } from "react";
 import type { BoardEmbed } from "../whiteboard/BoardView.js";
 import type { CollabSource } from "../yjs/collab.js";
-import type { DatabaseRenderProps, EquationRenderProps, PageDirectory, Person } from "./env.js";
+import type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, PageDirectory, Person } from "./env.js";
 import type { MeetingHost } from "./meetingHost.js";
 import type { DatabaseSource } from "./MovePicker.js";
 import type { EditorAI } from "./ai.js";
@@ -31,6 +31,12 @@ export interface PageEditorProps {
   people?: readonly Person[];
   /** Alle Seiten des Workspaces (Suche im @-Menü, Titel/Icon/Papierkorb von Erwähnungen). Ohne: nur der Store. */
   pages?: PageDirectory;
+  /**
+   * Plan „Based benutzbar machen“, Etappe 3 (12.12.2026): alle anderen Dinge der App (Aufgaben, Personen, Calls,
+   * Mails, Dateien, Agenten, Läufe …) im @-Menü. Erwähnt wird mit der Adresse `based://<art>/<id>` als
+   * Link-Erwähnung (`mention: { link }`, gibt es im Datenformat schon). Ohne: nur Seiten und Daten.
+   */
+  objects?: ObjectDirectory;
   /**
    * Einen Synced Block von einer anderen Seite in den Store holen (Seiten-Repliken kennen nur ihre Seite).
    * Liefert `false`, wenn es ihn nicht gibt. Ohne: der Store muss ihn schon enthalten.

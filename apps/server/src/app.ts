@@ -21,6 +21,7 @@ import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { combineToolHosts, runApprovedHostRequests } from "@based/brain";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
+import { registerAccountRoutes } from "./accounts-routes.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import type { ServerProviderStatus } from "./agent-engine.js";
@@ -353,6 +354,8 @@ export function createApp(opts: AppOptions): App {
   registerOAuthRoutes(router);
   // MARK: Kalender mit Schreibrecht (CalDAV)
   if (opts.caldav !== false) registerCalDavRoutes(router, caldav);
+  // MARK: Ein Konto je Anbieter (Etappe 2): Mail und Kalender mit einer Anmeldung
+  registerAccountRoutes(router, { ...(opts.mail === false ? {} : { mail }), ...(opts.caldav === false ? {} : { caldav }) });
 
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {

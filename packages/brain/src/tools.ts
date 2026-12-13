@@ -10,7 +10,7 @@
 // - `undo_last` nimmt den letzten eigenen Schreib-Aufruf zurück (genau diesen Schritt, auch wenn danach der Mensch
 //   weitergeschrieben hat; was seither geändert wurde, bleibt).
 import {
-  attachSearchIndex, isPageLike, isTrashed, MarkdownExporter, MarkdownImporter, markdownWithDateMentions, pageFormat, titleOf,
+  attachSearchIndex, backlinksTo, isPageLike, parseObjectLink, isTrashed, MarkdownExporter, MarkdownImporter, markdownWithDateMentions, pageFormat, titleOf,
   type Author, type Block, type BoardFileInfo, type BookmarkMeta, type JSONValue, type SearchFilters, type SearchIndex, type WorkspaceStore,
 } from "@based/core";
 import type { ToolHost, ToolResult } from "./engine.js";
@@ -53,7 +53,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = ["pages", "blocks", "boards", "
 /** Was in der kurzen Werkzeugliste steht: suchen, lesen, Seiten schreiben, Zeilen, Gedächtnis, Undo. */
 const CORE_TOOLS: ReadonlySet<string> = new Set([
   "based_guide", "search", "read_page", "list_pages", "create_page", "append_markdown", "update_page", "read_blocks", "edit_blocks",
-  "list_databases", "database_schema", "query_database", "add_row", "update_row", "recall", "remember", "undo_last",
+  "list_databases", "database_schema", "query_database", "add_row", "update_row", "recall", "remember", "undo_last", "open_link",
 ]);
 
 export interface WorkspaceToolsOptions {
@@ -121,7 +121,7 @@ export class WorkspaceTools implements ToolHost {
   constructor(readonly store: WorkspaceStore, private readonly opts: WorkspaceToolsOptions = {}) {
     this.ctx = this.context();
     const groups = opts.groups ? new Set(opts.groups) : undefined;
-    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...(opts.extra?.(this.ctx) ?? []), this.undoTool()];
+    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...(opts.extra?.(this.ctx) ?? []), this.undoTool(), this.openLinkTool()];
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);
@@ -306,6 +306,41 @@ export class WorkspaceTools implements ToolHost {
         if (r.name === null) throw new ToolError(`Your last change (${last.tool}) can't be undone any more.`);
         if (r.applied === 0) throw new ToolError(`Your last change (${last.tool}) was not undone: everything it touched has been edited since.`);
         return `Undid ${last.tool} (${r.applied} record${r.applied === 1 ? "" : "s"} restored${r.skipped ? `, ${r.skipped} left as edited since` : ""}).`;
+      },
+    };
+  }
+
+  /**
+   * Objekt-Vertrag, Etappe 3 (12.12.2026): ein Werkzeug für jede Adresse `based://<art>/<id>`, die ein Mensch kopiert
+   * oder in einer Seite erwähnt hat. Es liest das Ding mit dem Werkzeug seiner Art und hängt an, wo es erwähnt ist –
+   * die KI muss nicht wissen, welches Werkzeug zu welcher Art gehört.
+   */
+  private openLinkTool(): ToolDef {
+    const READERS: Record<string, [tool: string, arg: string]> = {
+      page: ["read_page", "id"], task: ["read_page", "id"], person: ["crm_get", "id"], company: ["crm_get", "id"],
+      call: ["read_meeting", "id"], run: ["get_run", "run_id"], project: ["get_project", "project_id"], plan: ["read_plan", "id"],
+      file: ["drive_read", "id"], mail: ["mail_read", "id"],
+    };
+    return {
+      group: "pages", write: false,
+      spec: {
+        name: "open_link",
+        description: "Read whatever a Based link points to: based://page/…, based://person/…, based://call/…, based://mail/…, based://file/…, based://run/… and so on (links the user copied or mentioned). Returns the thing and the pages that mention it.",
+        inputSchema: obj({ link: { type: "string", description: "A based://<kind>/<id> link" } }, ["link"]),
+      },
+      run: async (a, ctx) => {
+        const link = String(a.link ?? "");
+        const ref = parseObjectLink(link);
+        if (!ref) throw new ToolError(`Not a Based link: ${link}. Links look like based://<kind>/<id>.`);
+        const reader = READERS[ref.type];
+        if (!reader) throw new ToolError(`Based links of kind “${ref.type}” have nothing to read; open the ${ref.type} in the app.`);
+        const [tool, arg] = reader;
+        const def = this.defs.get(tool);
+        // Mail und Dateiinhalte leben in eigenen Werkzeug-Hosts (Server, Drive): die KI ruft sie selbst
+        if (!def) return `This is a ${ref.type}. Read it with ${tool} {"${arg}": ${JSON.stringify(ref.id)}}.`;
+        const body = await def.run(checkArgs(def, { [arg]: ref.id }), ctx);
+        const from = backlinksTo(this.store, ref.id);
+        return from.length ? `${body}\n\nMentioned in:\n${from.slice(0, 20).map(this.ctx.line).join("\n")}` : body;
       },
     };
   }

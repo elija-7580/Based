@@ -114,3 +114,22 @@ describe("Kosten", () => {
     expect(relationsOf(ix, { type: "project", id: p.id }).incoming).toHaveLength(1);
   });
 });
+
+describe("Etappe 4: Connected für jede Art", () => {
+  it("a call is its own kind and a mention of it via based:// shows up as incoming", async () => {
+    const { MemoryPersistence, WorkspaceStore, createPage, makeBlock, LinkIndex } = await import("@based/core");
+    const { domain } = await import("../src/index.js");
+    const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+    const notes = createPage(store, { title: "Call notes" });
+    const prep = createPage(store, { title: "Prep" });
+    store.transact("x", (tx) => {
+      tx.put({ kind: "block", data: makeBlock({ id: "call1", type: "meeting", parent: "b:" + notes, sk: "a0", text: [{ t: "Weekly" }] as never }, store.now()) });
+      tx.put({ kind: "block", data: makeBlock({ id: "m1", type: "text", parent: "b:" + prep, sk: "a0", text: [{ t: "Weekly", mention: { link: { _0: "based://call/call1" } } }] as never }, store.now()) });
+    });
+    const ref = domain.objectRefOf(store, "call1");
+    expect(ref).toEqual({ type: "call", id: "call1" });
+    const c = domain.relationsOf(new domain.RelationIndex(store), ref!, { links: LinkIndex.fromStore(store) });
+    expect(c.incoming.map((r) => [r.label, r.from.id])).toEqual([["mention", prep]]);
+    expect(domain.objectTitle(store, ref!)).toBe("Weekly");
+  });
+});

@@ -21,7 +21,7 @@ export const INSTRUCTIONS = `Based is a Notion-like workspace (pages, blocks, da
 - Start with \`recall\` when you need context: one call returns what Based remembers about the user, matching pages with a passage, and how they are connected. \`about_me\` gives the user's profile; \`related\` lists a page's neighbours.
 - Skills are the user's reusable instructions: \`list_skills\`, then \`load_skill\` before following one (they are also offered as prompts).
 - When the user tells you something durable about themselves, their projects or people, save it with \`remember\` (one fact per call, link the pages it is about).
-- Find pages with \`search\` or \`list_pages\`, read them with \`read_page\` (ids are UUIDs; links look like based://page/<id>).
+- Find pages with \`search\` or \`list_pages\`, read them with \`read_page\` (ids are UUIDs; links look like based://page/<id>). Any based://<kind>/<id> link the user gives you (person, call, mail, file, run …) is read with \`open_link\`.
 - Create with \`create_page\`, add content with \`append_markdown\`; use \`replace_page_content\` only when the user wants a rewrite.
 - To change single blocks (insert at a place, move, columns, colours, turn into, images, tables): \`read_blocks\` gives every block a short handle, \`edit_blocks\` takes a short script.
 - Every writing call is one step; \`undo_last\` takes your last one back.

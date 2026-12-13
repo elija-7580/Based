@@ -45,6 +45,7 @@ export function createMailConnectionSource(store: () => MailStore = mailStore): 
       const s = store();
       return s.getState().accounts.map((a): ConnectionItem => ({
         id: `mail:${a.id}`,
+        account: a.user.toLowerCase(),
         group: "accounts",
         name: a.name,
         detail: [a.email !== a.name ? a.email : "", s.serverURL?.() ? serverLabel(s.serverURL()) : ""].filter(Boolean).join(" · "),

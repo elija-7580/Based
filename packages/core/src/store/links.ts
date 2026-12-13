@@ -4,18 +4,25 @@
 import { isTrashed, titleOf } from "../query/engine.js";
 import type { Block, RichText } from "../model/records.js";
 import { pageIDFromLink } from "../interop/html.js";
+import { parseObjectLink } from "../model/objectLink.js";
 import { isPageLike } from "./pages.js";
 import { parseKey, type RecordKeyString, type WorkspaceStore } from "./store.js";
 
-/** Seiten, die ein Text erwähnt (Seiten-Erwähnungen und `based://page/<id>`-Links). */
+/**
+ * Seiten und Dinge, die ein Text erwähnt: Seiten-Erwähnungen, `based://page/<id>`-Links und (Objekt-Vertrag, Etappe 3,
+ * 12.12.2026) jede Adresse `based://<art>/<id>` – als Link oder als Link-Erwähnung. Personen, Calls, Dateien und
+ * Agenten sind Blöcke; so findet „Erwähnt in“ sie mit demselben Index wie Seiten.
+ */
 export function mentionedPages(t: RichText | undefined, into: Set<string> = new Set()): Set<string> {
   if (t === undefined || typeof t === "string") return into;
   for (const run of t) {
-    const m = run.mention as { page?: { _0?: unknown } } | undefined;
+    const m = run.mention as { page?: { _0?: unknown }; link?: { _0?: unknown } } | undefined;
     if (m?.page && typeof m.page._0 === "string") into.add(m.page._0);
-    const link = run.m?.link;
-    if (typeof link === "string" && link.startsWith("based:")) {
-      const id = pageIDFromLink(link);
+    for (const link of [run.m?.link, m?.link?._0]) {
+      if (typeof link !== "string" || !link.startsWith("based:")) continue;
+      // Seiten-Links wie bisher (alte Formen, Notion-IDs ohne Striche); andere Arten mit ihrer ID
+      const obj = parseObjectLink(link);
+      const id = obj && obj.type !== "page" ? obj.id : pageIDFromLink(link);
       if (id) into.add(id);
     }
   }

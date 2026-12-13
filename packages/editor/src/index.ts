@@ -5,7 +5,7 @@ export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor } from "./blocks/slash.js";
 export type { MeetingHost, MeetingHostState, MeetingPlayback } from "./ui/meetingHost.js";
 export type { PageEditorProps } from "./ui/props.js";
-export type { DatabaseRenderProps, EquationRenderProps, PageDirectory, PageRef, Person } from "./ui/env.js";
+export type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, ObjectMentionRef, PageDirectory, PageRef, Person } from "./ui/env.js";
 export { isEmojiIcon, storePageDirectory } from "./ui/env.js";
 export { EmojiPicker } from "./ui/EmojiPicker.js";
 export { IconView, isDrawableIcon, loadPhosphor, PhosphorGlyph } from "./ui/phosphor.js";

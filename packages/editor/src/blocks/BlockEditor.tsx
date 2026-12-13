@@ -7,7 +7,7 @@ import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockComma
 import { mermaidPreview } from "./mermaid.js";
 import { appearanceKey, watchAppearance } from "./hostAppearance.js";
 import { HTML_DOCUMENT_HEIGHT, HTML_PREVIEW_HEIGHT, htmlPreviewDoc, htmlPreviewHeight, htmlThemeAt, hostFontFaces, hostScheme, isHtmlDocument, rememberHeight, rememberedHeight } from "./htmlPreview.js";
-import { isEmojiIcon, type PageRef } from "../ui/env.js";
+import { isEmojiIcon, type ObjectMentionRef, type PageRef } from "../ui/env.js";
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { PageEditorProps } from "../ui/props.js";
 import { ASSET_URL_PREFIX, SYNC_CLIPBOARD_PREFIX, syncSourceFromClipboard } from "./prefixes.js";
@@ -24,7 +24,7 @@ import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer } from "@ba
 import { comboLabel } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { EditorController, scrollParent, type Caret } from "./controller.js";
-import { caretOnEdgeLine, caretX, fillMention, offsetOf, renderRich, selectionIn, type MentionInfo } from "./dom.js";
+import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, objectMenuIcon, offsetOf, renderRich, selectionIn, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
 import { SELECTION_ACTIONS, type EditorAI } from "../ui/ai.js";
@@ -253,9 +253,9 @@ export function BlockEditor(props: PageEditorProps) {
       if (frame) return;
       frame = requestAnimationFrame(() => { frame = 0; refreshMentions(rootRef.current, propsRef.current); });
     };
-    const offs = [onPhosphorLoaded(refresh), props.pages?.subscribe(refresh)];
+    const offs = [onPhosphorLoaded(refresh), props.pages?.subscribe(refresh), props.objects?.subscribe?.(refresh)];
     return () => { cancelAnimationFrame(frame); for (const off of offs) off?.(); };
-  }, [props.pages]);
+  }, [props.pages, props.objects]);
 
   // BSD-101: zu einem Block springen
   useEffect(() => {
@@ -663,10 +663,16 @@ export function BlockEditor(props: PageEditorProps) {
     void searchMention(st);
   };
   const searchMention = async (st: MentionState) => {
-    const found = await (props.pages?.search(st.query) ?? Promise.resolve([] as PageRef[])).catch(() => [] as PageRef[]);
+    const [found, things] = await Promise.all([
+      (props.pages?.search(st.query) ?? Promise.resolve([] as PageRef[])).catch(() => [] as PageRef[]),
+      // Etappe 3: Aufgaben, Personen, Calls, Mails, Dateien, Agenten … (nur hinter „@“, nicht in „[[“)
+      st.trigger === "@" && props.objects ? props.objects.search(st.query).catch(() => [] as ObjectMentionRef[]) : Promise.resolve([] as ObjectMentionRef[]),
+    ]);
     // wie im alten Editor: die eigene Seite, Papierkorb und gelöschte Seiten werden nicht vorgeschlagen
-    const pages = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing).slice(0, 8);
-    const items: MentionItem[] = [...pages.map((ref) => ({ kind: "page" as const, ref })), ...(st.trigger === "[[" ? [] : mentionDates(st.query, new Date()))];
+    // Ein Ding, das zugleich eine Datenbankzeile ist (Person, Firma), steht nur einmal da: als Ding, das an seiner Heimat öffnet
+    const typed = new Set(things.map((t) => decodeURIComponent(t.link.slice(t.link.lastIndexOf("/") + 1))));
+    const pages = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id)).slice(0, 8);
+    const items: MentionItem[] = [...pages.map((ref) => ({ kind: "page" as const, ref })), ...groupByKind(things.slice(0, 8)).map((ref) => ({ kind: "object" as const, ref })), ...(st.trigger === "[[" ? [] : mentionDates(st.query, new Date()))];
     // BSD-407 Teil 6.4: „New page“ legt eine Unterseite dieser Seite an und erwähnt sie (wie im alten Editor)
     const title = st.query.trim();
     if (editable && title && !/^remind\b/i.test(title)) items.push({ kind: "new", title });
@@ -714,6 +720,7 @@ export function BlockEditor(props: PageEditorProps) {
     if (s.trigger === "[[" && text.slice(to, to + 2) === "]]") to += 2; // automatisch geschlossene Klammern mitnehmen
     const range = { blockId: s.id, from: s.at, to };
     if (item.kind === "page") run(cmd.insertMention(store, range, { page: { _0: item.ref.id } }, item.ref.title || "Untitled"));
+    else if (item.kind === "object") run(cmd.insertMention(store, range, { link: { _0: item.ref.link } }, item.ref.title || "Untitled"));
     else if (item.kind === "new") {
       let id: string | undefined;
       store.transact("New page", (tx) => { id = insertPage(store, tx, { parent: pageID, title: item.title }); });
@@ -1100,6 +1107,13 @@ export function BlockEditor(props: PageEditorProps) {
     if (field && mention && !e.shiftKey && props.onOpenPage) {
       e.preventDefault();
       if (mention.dataset.missing !== "true") props.onOpenPage(mention.dataset.page!);
+      return;
+    }
+    // Etappe 3: Erwähnung eines Dings (Aufgabe, Person, Call …) öffnet es in der App
+    const thing = t.closest<HTMLElement>(".bx2-mention[data-object]");
+    if (field && thing && !e.shiftKey && props.objects) {
+      e.preventDefault();
+      props.objects.open(thing.dataset.object!);
       return;
     }
     const dateAtom = t.closest<HTMLElement>(".bx2-mention[data-date]");
@@ -2981,6 +2995,7 @@ function labelOf(b: Block | undefined): string {
 const atomRenderer = (props: PageEditorProps) => ({
   pageTitle: (id: string) => props.pages?.get(id)?.title,
   page: (id: string): MentionInfo | undefined => mentionInfo(props, id),
+  object: (link: string) => props.objects?.get(link),
   ...(props.renderEquationHTML ? { equationHTML: (tex: string) => props.renderEquationHTML!(tex, () => refreshEquations(props)) } : {}),
 });
 
@@ -3008,6 +3023,7 @@ function refreshMentions(root: HTMLElement | null, props: PageEditorProps) {
   if (!root) return;
   const atoms = atomRenderer(props);
   for (const el of root.querySelectorAll<HTMLElement>(".bx2-mention[data-page]")) fillMention(el, atoms);
+  for (const el of root.querySelectorAll<HTMLElement>(".bx2-mention[data-object]")) fillObjectMention(el, atoms);
 }
 
 // KaTeX kam nach: alle Inline-Gleichungen der Editoren neu zeichnen (nur das Innere der Atome, die Länge bleibt).
@@ -3399,7 +3415,14 @@ function FormatBar({ x, y, caret, onMark, onColor, onAI, onLink, onEquation, onT
   );
 }
 
-type MentionItem = { kind: "page"; ref: PageRef } | { kind: "date"; label: string; date: Date; remind?: boolean } | { kind: "new"; title: string };
+/** Etappe 3: Treffer im @-Menü nach Art gruppiert (Reihenfolge der Arten nach ihrem besten Treffer). */
+function groupByKind(refs: ObjectMentionRef[]): ObjectMentionRef[] {
+  const order: string[] = [];
+  for (const r of refs) if (!order.includes(r.noun)) order.push(r.noun);
+  return order.flatMap((n) => refs.filter((r) => r.noun === n));
+}
+
+type MentionItem = { kind: "page"; ref: PageRef } | { kind: "object"; ref: ObjectMentionRef } | { kind: "date"; label: string; date: Date; remind?: boolean } | { kind: "new"; title: string };
 
 /**
  * Datumsvorschläge hinter „@“ (BSD-407 Teil 6.4, wie im alten Editor): Today/Tomorrow, Wochentage, getippte Daten; „remind
@@ -3480,7 +3503,8 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
     <div ref={ref} className="bx2-menu bx2-slash" role="listbox" aria-label="Mention a page" data-testid="mention-menu" style={{ left: state.x, top: state.y }} onPointerDown={(e) => e.preventDefault()}>
       {state.items.length && state.items[0]!.kind === "page" ? <div className="bx2-menu-label">Link to page</div> : null}
       {state.items.map((it, i) => (
-        <Fragment key={it.kind === "page" ? it.ref.id : it.kind === "new" ? "new" : "d" + it.label}>
+        <Fragment key={it.kind === "page" ? it.ref.id : it.kind === "object" ? it.ref.link : it.kind === "new" ? "new" : "d" + it.label}>
+          {it.kind === "object" && (i === 0 || state.items[i - 1]!.kind !== "object" || (state.items[i - 1] as { ref: ObjectMentionRef }).ref.noun !== it.ref.noun) ? <div className="bx2-menu-label">{it.ref.group ?? it.ref.noun}</div> : null}
           {i === firstDate ? <div className="bx2-menu-label">Date</div> : null}
           {it.kind === "new" ? <div className="bx2-menu-label">New</div> : null}
           {it.kind === "new" ? (
@@ -3488,6 +3512,11 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
               <span className="bx2-menu-icon" aria-hidden="true"><PlusIcon /></span>
               <span className="bx2-menu-text">New page “{it.title}”</span>
               <span className="bx2-menu-hint">Subpage</span>
+            </div>
+          ) : it.kind === "object" ? (
+            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" data-link={it.ref.link} {...(it.ref.detail ? { title: it.ref.detail } : {})} onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+              <span className="bx2-menu-icon" aria-hidden="true"><MenuIcon name={objectMenuIcon(it.ref.link)} /></span>
+              <span className="bx2-menu-text">{it.ref.title || "Untitled"}</span>
             </div>
           ) : it.kind === "page" ? (
             <div role="option" aria-selected={i === state.index} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>

@@ -59,6 +59,32 @@ export interface PageDirectory {
   lastChildKey?: ((pageID: string) => Promise<string | undefined>) | undefined;
 }
 
+/** Ein Ding der App, wie das @-Menü und eine Erwähnung es zeigen. */
+export interface ObjectMentionRef {
+  /** `based://<art>/<id>`. */
+  link: string;
+  title: string;
+  /** Art in Worten („Task“, „Person“, „Call“). */
+  noun: string;
+  /** Überschrift der Gruppe im @-Menü („People“, „Calls“); ohne: `noun`. */
+  group?: string | undefined;
+  /** Symbolname der App (Linien-Icon des Menüs), sonst ein allgemeines. */
+  icon?: string | undefined;
+  /** Zweite Angabe im Menü („Acme Inc.“, „Yesterday“). */
+  detail?: string | undefined;
+}
+
+/** Dinge außerhalb der Seiten (Etappe 3): Suche fürs @-Menü, Titel einer Erwähnung, Öffnen. */
+export interface ObjectDirectory {
+  search(query: string): Promise<ObjectMentionRef[]>;
+  /** Titel und Icon einer erwähnten Adresse; `undefined`, solange unbekannt (dann gilt der gespeicherte Text). */
+  get(link: string): ObjectMentionRef | undefined;
+  /** Klick auf die Erwähnung. */
+  open(link: string): void;
+  /** Meldet, wenn sich Titel geändert haben (Erwähnungen zeichnen sich dann neu). */
+  subscribe?(onChange: () => void): () => void;
+}
+
 export interface EditorEnv {
   store: WorkspaceStore;
   /** Wurzel dieses Editors (Seite oder Synced-Block-Original). */

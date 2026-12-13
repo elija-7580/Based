@@ -17,7 +17,7 @@ import { aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
 import { MARKET_ORDER, registerBuiltinConnections } from "./builtin.js";
 import { registerServerAgentConnections } from "./serverAgents.js";
-import { serverLabel, ACCESS_LABEL, grouped, listKey, marketplace, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { serverLabel, ACCESS_LABEL, grouped, listKey, marketplace, mergeAccounts, moveRow, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import { SetupDialog } from "./SetupDialog.js";
@@ -51,7 +51,7 @@ export function ConnectionsScreen({ client, embedded = false, setup, navigate }:
   useEffect(() => { connectionSources.refresh(); }, []);
 
   // `version` ist der Stand der Quellen: ändert er sich, wird neu gelesen.
-  const all = useMemo(() => sortConnections(connectionSources.items()), [version]);
+  const all = useMemo(() => sortConnections(mergeAccounts(connectionSources.items())), [version]);
   const offers = useMemo(() => connectionSources.offers(), [version]);
   // Aus einem anderen Bereich gekommen (Drive → „Connect Google Drive“): gleich dessen Dialog öffnen.
   useEffect(() => {

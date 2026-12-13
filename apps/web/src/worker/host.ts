@@ -98,12 +98,12 @@ import { AgentHost } from "./agents.js";
 import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
 import { doneValue, dueItems, openTasks } from "@based/brain/home";
-import { localModels } from "@based/brain";
+import { domain, localModels } from "@based/brain";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
 import { customersRequest } from "./customers.js";
 import { BUSY_REPORT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
 export interface OpenedWorkspace {
   store: WorkspaceStore;
@@ -194,6 +194,7 @@ export class StoreHost {
   private pendingSearch: { id: number; query: string; limit: number; filters?: SearchFilters | undefined; sort?: SearchSort | undefined } | undefined;
   /** Backlink-Index: beim ersten Gebrauch gebaut, danach inkrementell (wie der Volltextindex). */
   private links: LinkIndex | undefined;
+  private relations: domain.RelationIndex | undefined;
   private linksDirty = new Set<RecordKeyString>();
   /** Je offener Seite: Synced-Originale von anderen Seiten (samt Inhalt) und deren Vorfahren, die die Replik mitführt. */
   /**
@@ -265,6 +266,7 @@ export class StoreHost {
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
         case "findPages": reply(this.findPages(msg.query, msg.limit ?? 8)); break;
         case "backlinks": reply(this.backlinks(msg.pageID)); break;
+        case "connected": reply(this.connected(msg.objectID)); break;
         case "includeSynced": reply(this.includeSynced(msg.pageID, msg.source)); break;
         case "includeDatabase": reply(this.includeDatabase(msg.pageID, msg.databaseID)); break;
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
@@ -1261,7 +1263,7 @@ export class StoreHost {
     return out;
   }
 
-  backlinks(pageID: string): PageInfo[] {
+  private linkIndex(): LinkIndex {
     const store = this.store;
     if (!this.links) {
       this.links = LinkIndex.fromStore(store);
@@ -1270,7 +1272,36 @@ export class StoreHost {
       this.links.apply(store, this.linksDirty);
       this.linksDirty.clear();
     }
-    return this.links.backlinks(store, pageID).map((id) => this.pageInfo(id)).filter((p): p is PageInfo => p !== null);
+    return this.links;
+  }
+
+  backlinks(pageID: string): PageInfo[] {
+    return this.linkIndex().backlinks(this.store, pageID).map((id) => this.pageInfo(id)).filter((p): p is PageInfo => p !== null);
+  }
+
+  /**
+   * Objekt-Vertrag, Etappe 4 (12.12.2026): alle Kanten eines Dings aus der Fachlogik (`domain.relationsOf`: Records,
+   * Relationen, Erwähnungen). Ein Ding steht einmal da, auch wenn es mehrfach verbunden ist (erste Kante gewinnt).
+   */
+  connected(id: string): ConnectedItem[] {
+    const store = this.store;
+    const ref = domain.objectRefOf(store, id);
+    if (!ref) return [];
+    if (!this.relations) { this.relations = new domain.RelationIndex(store); this.relations.attach(); }
+    const c = domain.relationsOf(this.relations, ref, { links: this.linkIndex() });
+    const out: ConnectedItem[] = [];
+    const seen = new Set<string>([id]);
+    const kind = (t: domain.ObjectType) => (t === "row" ? "page" : t === "request" || t === "comment" ? "" : t);
+    for (const [direction, list] of [["out", c.outgoing], ["in", c.incoming]] as const) {
+      for (const r of list) {
+        const other = direction === "out" ? r.to : r.from;
+        const type = kind(other.type);
+        if (!type || seen.has(other.id)) continue;
+        seen.add(other.id);
+        out.push({ direction, kind: r.kind, label: r.label, type, id: other.id, title: domain.objectTitle(store, other) || "Untitled" });
+      }
+    }
+    return out;
   }
 
   /** Änderungen aus einer Replik: als lokale Transaktion speichern (neu gestempelt, wird gepusht). */

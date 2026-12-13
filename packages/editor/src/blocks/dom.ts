@@ -2,7 +2,7 @@
 // (renderRich), nie per React-Kinder; Offsets (UTF-16) und DOM-Positionen werden hier ineinander umgerechnet.
 // Atomare Läufe (Erwähnung, Gleichung) sind `contenteditable=false`-Elemente mit `data-atom`; sie zählen so viele
 // Zeichen wie ihr Text im Modell (`data-len`), auch wenn sie etwas anderes anzeigen (aktueller Seitentitel).
-import { menuIconMarkup } from "../ui/menuIcons.js";
+import { menuIconMarkup, type MenuIconName } from "../ui/menuIcons.js";
 import { blockCommands as cmd, plainText, type RichText } from "@based/core";
 
 type Run = cmd.Run;
@@ -21,6 +21,8 @@ export interface AtomRenderer {
   pageTitle?: (id: string) => string | undefined;
   /** Icon, Titel und Zustand einer Seiten-Erwähnung; hat Vorrang vor `pageTitle`. */
   page?: (id: string) => MentionInfo | undefined;
+  /** Etappe 3: Titel einer erwähnten Adresse `based://<art>/<id>` (Aufgabe, Person, Call …); ohne: der gespeicherte Text. */
+  object?: (link: string) => { title: string } | undefined;
   /** BSD-407: Inline-Gleichung als HTML (KaTeX der Hülle); ohne oder solange nicht geladen: der TeX-Text. */
   equationHTML?: (tex: string) => string | undefined;
 }
@@ -67,6 +69,10 @@ function runElement(doc: Document, r: Run, atoms: AtomRenderer): Node {
           bell.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15.5V11a6 6 0 0 0-12 0v4.5L4.5 18h15zM10 20.5a2 2 0 0 0 4 0"/></svg>';
           el.append(bell);
         }
+      } else if (typeof mentionValue(m, "link") === "string" && (mentionValue(m, "link") as string).startsWith("based://")) {
+        // Etappe 3 (12.12.2026): Erwähnung eines Dings außerhalb der Seiten, gespeichert als Link-Erwähnung
+        el.dataset.object = mentionValue(m, "link") as string;
+        fillObjectMention(el, atoms, r.t);
       } else el.textContent = r.t || "•";
     }
     return el;
@@ -94,6 +100,33 @@ export function formatDateValue(v: { start: number; end?: number; includeTime?: 
     : { year: "numeric", month: "short", day: "numeric" };
   const f = (s: number) => new Date(SWIFT_EPOCH_MS + s * 1000).toLocaleString("en-US", opts);
   return v.end !== undefined ? `${f(v.start)} → ${f(v.end)}` : f(v.start);
+}
+
+/** Linien-Icon je Art einer Adresse `based://<art>/…`. */
+const OBJECT_ICON: Record<string, MenuIconName> = {
+  task: "todo", project: "board", person: "person", company: "person", call: "phone", mail: "mail", event: "calendar",
+  file: "file", folder: "file", agent: "agent", squad: "agent", run: "agent", routine: "sync", plan: "board", chat: "text",
+};
+
+/** Icon im @-Menü für eine Adresse (dieselbe Zuordnung wie in der Erwähnung). */
+export const objectMenuIcon = (link: string): MenuIconName => OBJECT_ICON[/^based:\/\/([a-z][a-z0-9-]*)\//.exec(link)?.[1] ?? ""] ?? "link";
+
+/** Inneres einer Erwähnung eines Dings (Etappe 3): Icon der Art, Titel aus der Hülle oder der gespeicherte Text. */
+export function fillObjectMention(el: HTMLElement, atoms: AtomRenderer, text = el.dataset.text ?? ""): void {
+  const link = el.dataset.object;
+  if (!link) return;
+  el.dataset.text = text;
+  const type = /^based:\/\/([a-z][a-z0-9-]*)\//.exec(link)?.[1] ?? "";
+  el.dataset.objectType = type;
+  const doc = el.ownerDocument;
+  const icon = doc.createElement("span");
+  icon.className = "bx2-mention-icon";
+  icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML = menuIconMarkup(OBJECT_ICON[type] ?? "link");
+  const name = doc.createElement("span");
+  name.className = "bx2-mention-title";
+  name.textContent = atoms.object?.(link)?.title || text.replace(/^@/, "") || "Untitled";
+  el.replaceChildren(icon, name);
 }
 
 /** Inneres einer Seiten-Erwähnung zeichnen (auch nachträglich, wenn sich Titel, Icon oder Papierkorb ändern). */

@@ -140,10 +140,11 @@ test("Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Mau
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("connections-category").getByRole("button")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Connect Google Calendar" })).toBeFocused();
+  // Erstes Angebot seit Etappe 2: das iCloud-Konto (Mail und Kalender mit einer Anmeldung)
+  await expect(page.getByRole("button", { name: "Connect iCloud", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Calendar link")).toBeFocused();
+  await expect(dialog.getByLabel("Email address")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   // höchstens ein Fokusrahmen
@@ -198,7 +199,11 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   const current = screen.locator('[aria-current="true"]');
   await expect(screen.getByTestId("connections-keys")).toContainText("move");
 
-  // j wählt die erste Zeile, Enter öffnet deren Dialog; der Fokus steht im ersten Feld, Enter schickt ab
+  // j wählt die erste Zeile (seit Etappe 2 die Konten iCloud und Fastmail), weiter bis Google Calendar; Enter öffnet
+  // deren Dialog; der Fokus steht im ersten Feld, Enter schickt ab
+  await page.keyboard.press("j");
+  await expect(current).toHaveAttribute("aria-label", "iCloud");
+  await page.keyboard.press("j");
   await page.keyboard.press("j");
   await expect(current).toHaveAttribute("aria-label", "Google Calendar");
   await page.keyboard.press("Enter");
@@ -226,7 +231,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
 
   // Pfeile gehen genauso; am Ende der Liste bleibt die Auswahl stehen
   await page.keyboard.press("ArrowDown");
-  await expect(current).toHaveAttribute("aria-label", "Google Calendar");
+  await expect(current).toHaveAttribute("aria-label", "iCloud");
   await page.keyboard.press("k");
   await expect(current).toHaveAttribute("aria-label", "Work");
   await page.keyboard.press("k");
@@ -261,7 +266,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   await page.keyboard.press("End");
   await expect(current).toHaveAttribute("data-testid", "connection-offer");
   await page.keyboard.press("Home");
-  await expect(current).toHaveAttribute("aria-label", "Google Calendar");
+  await expect(current).toHaveAttribute("aria-label", "iCloud");
   await page.keyboard.press("Escape");
   // Esc löst die Auswahl
   await page.keyboard.press("j");

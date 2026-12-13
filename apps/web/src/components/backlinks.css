@@ -9,6 +9,9 @@
 .backlink:hover { background: var(--surface-raised); }
 .backlink-icon { display: inline-flex; color: var(--muted); }
 .backlink-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Objekt-Vertrag, Etappe 3: „Mentioned in“ an der Heimat eines Dings, als Abschnitt wie die anderen dort */
+.backlinks-mentioned { display: grid; gap: var(--space-2); }
+.backlinks-mentioned .t-section { margin: 0; }
 .shell-backlinks { padding-inline: var(--space-8); }
 /* BSD-90: unverlinkte Erwähnungen */
 .backlinks-toggle { border: 0; background: none; padding: 0; display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; color: inherit; }
@@ -16,3 +19,6 @@
 .unlinked { display: flex; align-items: center; gap: var(--space-2); }
 .unlinked .backlink { flex: 1; min-width: 0; }
 .unlinked-snippet { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Etappe 4: „Connected“ – eine Gruppe je Art, die Kante rechts gedämpft */
+.connected-group { display: grid; gap: var(--space-1); }
+.connected-label { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }

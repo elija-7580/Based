@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Plan „Based benutzbar machen“, Etappe 2b (12.12.2026): eine KI-Laufzeit. Führt der verbundene Server Läufe aus und
+// ist dort ein Anbieter bereit, beansprucht die App keinen wartenden Lauf (der Server führt ihn aus); die
+// Einstellungen sagen dasselbe. Ohne Server führt die App ihn wie bisher selbst aus. Der Server ist eine Attrappe.
+
+const SERVER = "http://based-server.test";
+const MAIN = "00000000-0000-4000-8000-0000000a6e17";
+
+async function start(page: Page, executes: boolean) {
+  await page.route(`${SERVER}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/agents/v1/providers") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ executes, providers: [{ id: "claude", name: "Claude plan", kind: "plan", ready: true, summary: "Logged in.", isDefault: true }] }) });
+    return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not here" }) });
+  });
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#team");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await page.evaluate((url) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({ status: "running", url, token: "t" }), SERVER);
+  await page.evaluate(() => {
+    const t = (globalThis as unknown as { __basedTasks: { useAgentScript(s: unknown[]): void } }).__basedTasks;
+    t.useAgentScript([{ text: "Done in the app." }]);
+  });
+}
+
+async function queue(page: Page) {
+  return page.evaluate(async (main) => {
+    type Client = { agents: (a: unknown) => Promise<{ id: string; data?: { status: string } }> };
+    const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client; agentsTick(): Promise<void>; server(): { refresh(): Promise<void> } } } }).__basedTasks.runtime;
+    await c.server().refresh();
+    const r = await c.client.agents({ op: "createRun", data: { kind: "subagent", status: "queued", agentID: main, title: "Sort my inbox", instructions: "Sort my inbox" } });
+    await c.agentsTick();
+    return r.id;
+  }, MAIN);
+}
+
+const status = (page: Page, id: string) => page.evaluate(async (runID) => {
+  type Client = { agents: (a: unknown) => Promise<{ id: string; data: { status: string } }[]> };
+  const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
+  return (await c.agents({ op: "runs" })).find((r) => r.id === runID)?.data.status;
+}, id);
+
+test("Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es", async ({ page }) => {
+  await start(page, true);
+  const id = await queue(page);
+  await page.waitForTimeout(500);
+  expect(await status(page, id)).toBe("queued");
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await expect(page.getByTestId("schedules-where")).toContainText("run on your server");
+});
+
+test("Server führt nicht aus: die App führt den Lauf selbst aus", async ({ page }) => {
+  await start(page, false);
+  const id = await queue(page);
+  await expect.poll(() => status(page, id), { timeout: 10_000 }).toBe("done");
+});

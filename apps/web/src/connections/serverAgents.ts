@@ -6,6 +6,7 @@
 // Eingerichtet wird auf dem Server (anmelden bzw. Key setzen), deshalb gibt es kein Formular: eine Zeile, die noch
 // nicht geht, nennt den Befehl und kopiert ihn.
 import { aiConfig } from "../chat/aiConfig.js";
+import { serverRuntime } from "../chat/serverRuntime.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionSource } from "./sources.js";
 
 /** Ein Anbieter, wie ihn der Server meldet (nie ein Schlüssel). */
@@ -53,10 +54,13 @@ export function serverAgentSource(o: { server?: () => { url: string; token: stri
     const mine = ++asked;
     if (!s) { if (providers.length > 0) set([]); return; }
     void (o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}/agents/v1/providers`, { headers: { Authorization: `Bearer ${s.token}` } })
-      .then(async (r) => (r.ok ? ((await r.json()) as { providers?: ServerProvider[] }).providers ?? [] : []))
-      .catch(() => [] as ServerProvider[])
-      .then((list) => {
+      .then(async (r) => (r.ok ? ((await r.json()) as { executes?: boolean; providers?: ServerProvider[] }) : undefined))
+      .catch(() => undefined)
+      .then((body) => {
         if (mine !== asked) return;
+        // Dieselbe Antwort sagt der App, ob Hintergrund-Läufe dem Server gehören (chat/serverRuntime.ts).
+        if (config) serverRuntime().note(body);
+        const list = body?.providers;
         const ok = Array.isArray(list) ? list : [];
         config?.adoptServerPlan(ok);
         set(ok);

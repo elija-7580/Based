@@ -21,6 +21,10 @@ import { chatCanWrite, chatWrite } from "./chat/load.js";
 import { editorAI } from "./editorAI.js";
 import { linkPreviewFetcher } from "./linkPreview.js";
 import { ShellPageDirectory } from "./shell/pageDirectory.js";
+import { objectDirectory } from "./shell/objectDirectory.js";
+import { registerBuiltinObjectSources } from "./shell/objectSources.js";
+import { pushOpenLinks } from "./shell/openLinks.js";
+import type { ObjectDirectory } from "@based/editor";
 import { slots, type PageEditorProps } from "./slots.js";
 import type { StoreClient } from "./worker/client.js";
 import { WorkerYDocStore } from "./worker/ydocStore.js";
@@ -30,6 +34,9 @@ import type { CollabBinder } from "@based/editor";
 
 let shellClient: StoreClient | undefined;
 let directory: ShellPageDirectory | undefined;
+/** Etappe 3: Aufgaben, Personen, Calls, Mails, Dateien, Agenten … im @-Menü und als Erwähnung. */
+let objects: ObjectDirectory | undefined;
+let dropSources: (() => void) | undefined;
 let meeting: WebMeetingHost | undefined;
 
 /** BSD-281: die Aufnahme-Pille in der Seitenleiste liest den Zustand der laufenden Aufnahme. */
@@ -46,6 +53,9 @@ export function connectEditor(client: StoreClient) {
   migrateEditorPref();
   shellClient = client;
   directory = new ShellPageDirectory(client);
+  dropSources?.();
+  dropSources = registerBuiltinObjectSources(client);
+  objects = objectDirectory((link) => pushOpenLinks([link]));
   // Beta-Gate: ohne Host lassen sich vorhandene Meeting-Blöcke lesen, aber nicht aufnehmen (BSD-453).
   meeting = featureVisible("meetings") ? createMeetingHost(client) : undefined;
   docStore = new WorkerYDocStore(client);
@@ -116,7 +126,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   return (
     <div className="shell-editor">
       <Editor store={store} pageID={pageID} editable={!readOnly} onOpenPage={onOpenPage} blockLink={linkToBlock} focusBlock={focusBlock} theme={theme} renderDatabase={renderDatabase} {...(renderBoard ? { renderBoard } : {})} renderEquation={renderEquation} renderEquationHTML={renderEquationHTML}
-        {...(directory ? { pages: directory } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})}
+        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})}
         {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} />
       {client && !hideBacklinks && !embedded ? <div className="shell-backlinks"><Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} /></div> : null}
     </div>

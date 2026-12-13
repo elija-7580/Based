@@ -175,6 +175,19 @@ export interface PageRecords {
 }
 
 /** Eine Seite für Erwähnungen, das @-Menü und Backlinks (Titel, Icon, Papierkorb). */
+/** Ein verbundenes Ding (Etappe 4, „Connected“ an jedem Objekt). */
+export interface ConnectedItem {
+  /** `out`: dieses Ding nennt/löste aus; `in`: zeigt auf dieses Ding. */
+  direction: "in" | "out";
+  kind: "reference" | "trigger" | "result";
+  /** assignee, project, relation:<Name>, mention … */
+  label: string;
+  /** Art im Sinn von `based://<art>/<id>` (Aufgaben-Zeilen: task, andere Zeilen: page). */
+  type: string;
+  id: string;
+  title: string;
+}
+
 export interface PageInfo {
   id: string;
   title: string;
@@ -280,6 +293,8 @@ export type Request =
   | { type: "findPages"; query: string; limit?: number }
   /** Seiten, die `pageID` erwähnen oder verlinken (Antwort: PageInfo[]). */
   | { type: "backlinks"; pageID: string }
+  /** Objekt-Vertrag, Etappe 4: alles, was mit einem Ding verbunden ist (Antwort: ConnectedItem[]). */
+  | { type: "connected"; objectID: string }
   /** Ein Synced-Block-Original (von einer anderen Seite) in die Replik von `pageID` aufnehmen (Antwort: SyncedRecords). */
   | { type: "includeSynced"; pageID: string; source: string }
   /** BSD-212: Datenbank (Record + Zeilen) für eine verknüpfte Ansicht in die Replik von `pageID` (Antwort: SyncedRecords). */
