@@ -13,7 +13,7 @@ import { useDB } from "../context.js";
 import { rowToneClass } from "../logic/values.js";
 import { Icon, Popover, type Anchor } from "../ui.js";
 import { useDateDrag, dayFromPoint, type DateDrag } from "./dateDrag.js";
-import { EmptyState, groupProperty, newRowValues } from "./shared.js";
+import { EmptyState, groupProperty, newRowValues, RowMenu, useRowMenu } from "./shared.js";
 import { rowTitle, spansIn, useToday, useViewSpans, type ViewSpans } from "./spans.js";
 
 /** Höhen in px (für den Virtualisierer; die CSS-Klassen nutzen dieselben Werte über Inline-Stile). */
@@ -38,6 +38,8 @@ interface EntryActions {
   begin: (e: ReactPointerEvent<HTMLElement>, rowID: string, kind: "move") => void;
   open: (rowID: string) => void;
   nudge: (rowID: string, delta: number) => void;
+  /** Codex-Review F29: Zeilenmenü am Eintrag (⇧F10, Menütaste, Rechtsklick) – wie die Timeline. */
+  onMenu: (row: Block, el: HTMLElement) => void;
   isAgentEdit: (row: Block) => boolean;
 }
 
@@ -49,6 +51,7 @@ const Entry = memo(function Entry({ span, from, to, top, before, after, dragging
   const tone = rowToneClass(useDB().db, span.row);
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); a.open(span.row.id); }
+    else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); e.stopPropagation(); a.onMenu(span.row, e.currentTarget); }
     else if (a.writable && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); a.nudge(span.row.id, e.key === "ArrowLeft" ? -1 : 1); }
   };
   return (
@@ -56,7 +59,8 @@ const Entry = memo(function Entry({ span, from, to, top, before, after, dragging
       data-row-id={span.row.id} role="button" tabIndex={0} aria-label={`${title}, ${spanLabel(span)}`} title={`${title} · ${spanLabel(span)}`}
       style={{ left: `calc(${pct(from)} + ${before ? 0 : 3}px)`, width: `calc(${pct(to - from + 1)} - ${(before ? 0 : 3) + (after ? 0 : 3)}px)`, top }}
       onPointerDown={a.writable ? (e) => a.begin(e, span.row.id, "move") : undefined}
-      onClick={() => a.open(span.row.id)} onKeyDown={onKey}>
+      onClick={() => a.open(span.row.id)} onKeyDown={onKey}
+      onContextMenu={(e) => { e.preventDefault(); a.onMenu(span.row, e.currentTarget); }}>
       {a.isAgentEdit(span.row) && <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" />}
       {time && <span className="dbui-cal-time">{time}</span>}
       <span className="dbui-cal-entry-title">{title}</span>
@@ -290,7 +294,10 @@ function Calendar({ view, result }: { view: DatabaseView; result: QueryResult })
   });
   const open = useCallback((id: string) => onOpenPage?.(id), [onOpenPage]);
   const nudge = useCallback((id: string, delta: number) => { if (props) moveRowSpan(store, id, props, delta); }, [store, props]);
-  const a: EntryActions = useMemo(() => ({ writable, begin, open, nudge, isAgentEdit }), [writable, begin, open, nudge, isAgentEdit]);
+  const [menu, setMenu] = useRowMenu();
+  const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ rowID: row.id, anchor: el }), [setMenu]);
+  const menuRow = menu ? v.byID.get(menu.rowID)?.row : undefined;
+  const a: EntryActions = useMemo(() => ({ writable, begin, open, nudge, onMenu, isAgentEdit }), [writable, begin, open, nudge, onMenu, isAgentEdit]);
   const onCreate = useCallback((day: number) => {
     if (!props || !writable) return;
     const id = addRowOnDay(store, db.id, props, day, { values: newRowValues(db, view, groupProperty(db, view), null) });
@@ -337,6 +344,7 @@ function Calendar({ view, result }: { view: DatabaseView; result: QueryResult })
           <RowList rows={v.undated} label="Pages without a date" onOpen={(id) => { setPop(null); open(id); }} />
         </Popover>
       )}
+      {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
     </div>
   );
 }

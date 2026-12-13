@@ -679,6 +679,11 @@ test("BSD-238 Teil 3: Pfeiltasten wandern zwischen Kalender-Einträgen und Timel
   await expect(entry("C3")).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(entry("C2")).toBeFocused();
+  // Codex-Review F29: ⇧F10 öffnet auch am Kalender-Eintrag das Zeilenmenü, Esc gibt den Fokus zurück
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menu", { name: "Row actions" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Row actions" })).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Timeline" }).click();
   const bar = (t: string) => page.locator(".dbui-tl-bar", { hasText: t }).first();
