@@ -34,6 +34,6 @@ Simulator. Von Hand gestartet mit „testflight“ baut der Workflow signiert un
 
 - App Store Connect (23. 11. 2026): die Kennung `com.friedrich-ulrich.based.next` ist registriert, der App-Eintrag heißt
   „Based Notes“ („Based“ ist im App Store vergeben; auf dem Homescreen steht „Based“). Der API-Schlüssel der
-  vorhandenen Secrets `APPLE_API_*` braucht die Rolle „App Manager“; der TestFlight-Lauf ist noch nicht gelaufen.
+  vorhandenen Secrets `APPLE_API_*` braucht die Rolle „Admin“ (mit „App Manager“ scheitert der Export an „Cloud signing permission error“, Lauf vom 23.11.).
 - Noch nicht auf einem echten Gerät geprüft: Mikrofon in der WebView, Ränder um Notch und Home-Balken,
   Tastatur über dem Editor, Kopplung per Kamera (QR) statt Einfügen.

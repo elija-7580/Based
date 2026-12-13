@@ -5,7 +5,7 @@
 # - Pull Requests, die die Hülle oder die Uhr-App berühren: unsignierter Bau für den Simulator (beweist, dass sie
 #   bauen) und die Tests der Übertragungslogik der Uhr.
 # - Von Hand („Run workflow“, testflight = true): signierter Bau und Upload zu TestFlight. Braucht die vorhandenen
-#   Secrets APPLE_API_ISSUER / APPLE_API_KEY / APPLE_API_KEY_P8 (Rolle „App Manager“ oder höher), die Team-ID aus
+#   Secrets APPLE_API_ISSUER / APPLE_API_KEY / APPLE_API_KEY_P8 (Rolle „Admin“: Apple verlangt sie für das Signieren in der Cloud), die Team-ID aus
 #   APPLE_SIGNING_IDENTITY und einen App-Eintrag in App Store Connect mit der Kennung aus tauri.conf.json.
 name: mobile
 
