@@ -85,6 +85,11 @@
 .drive-file-text:focus-visible { outline-offset: calc(var(--space-half) * -1); }
 .drive-file-text pre { margin: 0; font-family: var(--font-mono); font-size: var(--type-code-size); line-height: var(--type-code-leading); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 .drive-file-text > p { margin: var(--space-3) 0 0; }
+/* Codex-Review F18: Bearbeiten sieht aus wie die Anzeige – dieselbe Fläche, dieselbe Schrift, kein Rahmen */
+.drive-file-edit { display: flex; }
+.drive-file-edit textarea { flex: 1; min-height: 100%; margin: 0; padding: 0; border: 0; resize: none; background: transparent; color: var(--ink); font-family: var(--font-mono); font-size: var(--type-code-size); line-height: var(--type-code-leading); tab-size: 2; }
+.drive-file-edit textarea:focus { outline: none; }
+.drive-file-edit:focus-within { outline: 2px solid var(--focus-ring); outline-offset: calc(var(--space-half) * -1); }
 .drive-file-table th, .drive-file-table td { text-align: left; }
 .drive-file-table tbody tr:nth-child(odd) { background: var(--bg); }
 

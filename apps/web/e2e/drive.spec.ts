@@ -178,6 +178,22 @@ for (const theme of ["light", "dark"] as const) {
     // Text und Bild; was sich nicht zeigen lässt, bietet den Download an
     await row(page, "notes.txt").locator("a.drive-open").click();
     await expect(page.getByTestId("drive-text")).toContainText("Remember the milk.");
+    // Codex-Review F18: Textdatei bearbeiten – Edit (Enter), tippen, ⌘S speichert, die Anzeige zeigt den neuen Text
+    await page.getByRole("button", { name: "Edit" }).click();
+    const editor = page.getByTestId("drive-text-editor").locator("textarea");
+    await expect(editor).toBeFocused();
+    await editor.press("ControlOrMeta+End");
+    await editor.pressSequentially("\nThird line.");
+    await editor.press("ControlOrMeta+s");
+    await expect(page.getByTestId("drive-text")).toContainText("Third line.");
+    // Esc mit Änderungen warnt erst, beim zweiten Mal verwirft es
+    await page.getByTestId("drive-text").click();
+    await page.keyboard.press("Enter");
+    await editor.pressSequentially(" Draft");
+    await editor.press("Escape");
+    await expect(page.getByTestId("drive-text-editor")).toBeVisible();
+    await editor.press("Escape");
+    await expect(page.getByTestId("drive-text")).not.toContainText("Draft");
     await page.getByTestId("drive-file-back").click();
     await screen(page).getByRole("navigation", { name: "Folder path" }).getByRole("button", { name: "My Drive" }).click();
     await row(page, "logo.png").locator("a.drive-open").click();

@@ -5,7 +5,9 @@
 // Art – PDF (pdf.js, PdfView.tsx), Bild, Audio/Video, Text und Tabellen (Kern `previewFile`); alles andere bietet
 // den Download an. Die Bytes kommen aus dem Dateispeicher; fehlt die Datei noch (anderes Gerät, offline), steht der
 // Grund da und „Try again“.
-import { driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewFile, previewKind, splitExtension, type DriveFile, type DriveSnapshot, type FilePreview } from "@based/core";
+import { decodeTextBytes, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewFile, previewKind, splitExtension, type DriveFile, type DriveSnapshot, type FilePreview } from "@based/core";
+import { isWritableText } from "@based/brain/drive";
+import { saveDriveText } from "./aiTools.js";
 import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedMediaPlayer, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useContext } from "react";
@@ -39,6 +41,10 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
   const [note, setNote] = useState<{ id: number; text: string }>();
   const say = (text: string) => setNote((n) => ({ id: (n?.id ?? 0) + 1, text }));
   const assetID = file?.asset.id;
+  // Codex-Review F18: Textdateien lassen sich hier bearbeiten (Entwurf bis „Save“, ⌘S)
+  const [draft, setDraft] = useState<{ text: string; base: string; discard?: boolean }>();
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setDraft(undefined); }, [fileID]);
 
   useEffect(() => {
     if (!file) return;
@@ -83,6 +89,26 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
   const back: DriveRoute = trashed ? { name: "drive", view: "trash" } : parent ? { name: "drive", folder: parent } : { name: "drive" };
   const kind = driveKind(file);
   const run = async (body: () => Promise<unknown>) => { try { await body(); } catch (e) { say(message(e)); } };
+  const named = splitExtension(file.name)[1] ? file.name : file.asset.name;
+  const editable = !trashed && !!data?.ok && previewKind(named, file.asset.mime) === "text" && isWritableText(named) && (file.asset.size ?? 0) <= TEXT_LIMITS.maxBytes;
+  const startEdit = () => {
+    if (!editable || !data?.ok) return;
+    const text = decodeTextBytes(new Uint8Array(data.bytes))?.text;
+    if (text === undefined) { say("This file isn't plain text, so it can't be edited here."); return; }
+    setDraft({ text, base: text });
+  };
+  const save = async () => {
+    if (!draft || saving) return;
+    if (draft.text === draft.base) { setDraft(undefined); return; }
+    setSaving(true);
+    try { await saveDriveText(client, file, draft.text); setDraft(undefined); say("Saved."); } catch (e) { say(`Not saved. ${message(e)}`); } finally { setSaving(false); }
+  };
+  const cancelEdit = () => {
+    if (!draft) return;
+    if (draft.text === draft.base || draft.discard) { setDraft(undefined); return; }
+    setDraft({ ...draft, discard: true });
+    say("You have unsaved changes. ⌘S saves, Esc again discards them.");
+  };
   const menu = (at: HTMLElement) => {
     const entries: MenuEntry[] = trashed
       ? [{ label: "Restore", icon: "restore", run: () => void run(() => client.drive({ op: "restore", ids: [file.id] })) }]
@@ -107,6 +133,8 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
       const next = peers[peers.findIndex((f) => f.id === file.id) + d];
       if (next) { done(); onNavigate({ name: "drive", file: next.id }); }
     };
+    if (draft) return; // beim Bearbeiten gehören die Tasten dem Textfeld
+    if (e.key === "Enter" && editable && !(e.target as Element | null)?.closest?.("button, a")) { done(); startEdit(); return; }
     switch (e.key) {
       case "Escape": case "h": done(); onNavigate(back); return;
       case "ArrowRight": sibling(1); return;
@@ -135,6 +163,10 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
             {[trashed ? "In Trash" : ["My Drive", ...path.map((f) => f.name)].join(" / "), KIND_LABEL[kind], typeof file.asset.size === "number" ? formatBytes(file.asset.size) : "", `Added ${longDate(fromSwift(file.createdAt))}`].filter(Boolean).join(" · ")}
           </p>
         </div>
+        {draft ? <>
+          <BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={() => setDraft(undefined)} disabled={saving} />
+          <BasedButton label="Save" variant="primary" keys="Mod+S" busy={saving} onClick={() => void save()} />
+        </> : editable ? <BasedButton label="Edit" keys="Enter" icon={<Icon name="edit" size={16} />} onClick={startEdit} /> : null}
         <BasedButton label={side ? "Hide connected" : "Connected"} variant="ghost" keys="I" icon={<Icon name="link" size={16} />} onClick={() => setSide((v) => !v)} />
         <BasedButton label="Download" icon={<Icon name="download" size={16} />} onClick={() => void run(() => downloadFile(client, file, data?.ok ? data.bytes : undefined))} />
         <span ref={more} className="drive-file-more"><BasedIconButton label={`Actions for ${file.name}`} tooltip="More" icon={<Icon name="more" />} onClick={menu} /></span>
@@ -151,7 +183,16 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
             <BasedButton label="Try again" onClick={() => setAttempt((n) => n + 1)} />
           </div>
         ) : (
-          <Viewer file={file} bytes={data.bytes} page={page} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
+          draft ? (
+            <div className="drive-file-text drive-file-edit" data-testid="drive-text-editor">
+              <textarea value={draft.text} aria-label={`Edit ${file.name}`} spellCheck={false} autoFocus disabled={saving}
+                onChange={(e) => setDraft({ text: e.target.value, base: draft.base })}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); e.stopPropagation(); void save(); }
+                  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
+                }} />
+            </div>
+          ) : <Viewer file={file} bytes={data.bytes} page={page} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
         )}
       </div>
       {/* Codex-Review F20: auch eine Datei hat „Connected“ (Aufgaben, Projekte, Personen, Calls) – als Spalte rechts, I */}

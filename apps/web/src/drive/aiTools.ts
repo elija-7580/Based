@@ -5,7 +5,7 @@
 // `drive_write_text` (@based/brain/drive). Die Bytes kommen aus dem Dateispeicher dieses Geräts; PDF-Text liest pdf.js
 // (derselbe Chunk wie die Anzeige). Auflisten, Ordner, Verschieben, Papierkorb laufen über die Werkzeug-Schicht.
 import { decodeTextBytes, previewKind, splitExtension, type AssetRef, type DriveFile, type DriveSnapshot } from "@based/core";
-import { driveToolHost, type DriveSource, type DriveText } from "@based/brain/drive";
+import { driveToolHost, textMime, type DriveSource, type DriveText } from "@based/brain/drive";
 import type { ToolHost } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
 import { loadFile } from "./files.js";
@@ -63,6 +63,11 @@ export function driveSource(client: StoreClient): DriveSource {
       return client.drive<DriveFile>({ op: "addFile", asset, ...(o.folderID ? { folderID: o.folderID } : {}) });
     },
   };
+}
+
+/** Codex-Review F18: Textdatei in Drive bearbeiten – derselbe Weg wie `drive_write_text` (neuer Inhalt, gleiche Datei). */
+export function saveDriveText(client: StoreClient, file: DriveFile, content: string): Promise<DriveFile> {
+  return driveSource(client).writeText!({ content, name: file.asset.name || file.name, mime: textMime(file.name), id: file.id });
 }
 
 let host: ToolHost | undefined;

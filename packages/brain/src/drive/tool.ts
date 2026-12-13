@@ -69,6 +69,8 @@ export interface DriveSource {
 const TEXT_MIME: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", csv: "text/csv", tsv: "text/tab-separated-values", json: "application/json", html: "text/html", xml: "application/xml" };
 /** Erlaubte Endungen für `drive_write_text` (Text, der als Text gelesen wird). */
 const WRITABLE = /\.(md|markdown|txt|csv|tsv|json|ya?ml|html?|xml|js|ts|tsx|jsx|py|rb|go|rs|swift|java|kt|c|h|cpp|css|sh|sql|toml|ini|log)$/i;
+/** Darf diese Datei als Text geschrieben werden (Werkzeug und Bearbeiten in Drive, Codex-Review F18)? */
+export const isWritableText = (name: string) => WRITABLE.test(name);
 export const textMime = (name: string) => TEXT_MIME[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? ""] ?? "text/plain";
 
 const size = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
