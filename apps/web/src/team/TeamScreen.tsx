@@ -233,6 +233,9 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           ? <BasedHints testID="team-keys" hints={[{ keys: TAB_KEYS, label: "switch tab" }]} />
           : tab === "analytics"
           ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: TAB_KEYS, label: "switch tab" }]} />
+          : tab === "routines"
+          // Codex-Review F12: Routinen-Zeilen haben Run now und Pause/Resume, kein Assign task
+          ? <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "R", label: "run now" }, { keys: "P", label: "pause or resume" }, { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />
           : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />}
       </div>
 

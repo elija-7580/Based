@@ -90,6 +90,12 @@ describe("Tastatur-Register", () => {
     expect(listSupport({ closest: () => null })).toBeUndefined();
   });
 
+  it("das Register nennt jeden Reiter von Agents mit seiner Ziffer (Codex-Review F11)", () => {
+    const tabs = KEYMAP.find((e) => e.id === "team.tabs")!;
+    expect(tabs.keys.split(" / ")).toHaveLength(8);
+    expect(tabs.label).toContain("Memory");
+  });
+
   it("das Mac-Menü (lib.rs) nennt genau die Menü-Einträge des Registers, mit denselben Tasten", () => {
     const rs = readFileSync(new URL("../../../desktop/src-tauri/src/menu.rs", import.meta.url), "utf8");
     const found = [...rs.matchAll(/command\(app, "([^"]+)", "([^"]+)", "([^"]+)"\)/g)].map((m) => ({ id: m[1]!, label: m[2]!, accel: m[3]!.replace(/\\\\/g, "\\") }));

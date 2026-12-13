@@ -26,4 +26,10 @@ test("Links auf Agent, Squad und Routine wählen genau dieses Ding", async ({ pa
 
   await go(page, `#team-routines/${encodeURIComponent(routine.id)}`);
   await expect(page.getByTestId("team-routines").locator(`[data-item="${routine.id}"]`)).toBeFocused();
+  // Codex-Review F12: die Fußzeile nennt die Tasten der Routinen, nicht „assign task“
+  const keys = page.getByTestId("team-keys");
+  await expect(keys).toContainText("run now");
+  await expect(keys).toContainText("pause or resume");
+  await expect(keys).not.toContainText("assign task");
+  await expect(keys).toContainText("1–8");
 });

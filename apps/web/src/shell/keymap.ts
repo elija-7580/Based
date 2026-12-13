@@ -7,6 +7,8 @@
 // Die Tasten selbst verarbeiten weiterhin die Stellen, an denen sie gelten (shortcuts.ts für die App, der
 // Block-Editor, die Datenbank-Tabelle, die Seitenleiste). Wer dort eine Taste ändert, ändert sie auch hier.
 
+import { TABS as TEAM_TABS } from "../team/tabs.js";
+
 export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "area";
 
 export interface KeyEntry {
@@ -216,7 +218,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.period", label: "Analytics: next period", keys: "T", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.metric", label: "Analytics: runs, cost, tokens or run time", keys: "M", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.watch", label: "Open what the agent is working on", keys: "W", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics, Plans, Runtimes", keys: "1 / 2 / 3 / 4 / 5 / 6", scope: "area", area: "Agents", group: "Agents", ai: true },
+  // Codex-Review F11: Reiter und Ziffern kommen aus team/tabs.ts, damit das Register nie hinter den Reitern zurückbleibt
+  { id: "team.tabs", label: TEAM_TABS.map((t) => t.label).join(", "), keys: TEAM_TABS.map((_, i) => String(i + 1)).join(" / "), scope: "area", area: "Agents", group: "Agents", ai: true },
   // Plans (Agenten-Graph, team/PlansView.tsx): j/k und Enter in der Liste stehen unter „Lists“
   { id: "team.planWaves", label: "Plans: move through the graph (waves left and right)", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planBack", label: "Plans: from the graph back to the list", keys: "Escape", scope: "area", area: "Agents", group: "Agents", ai: true },
