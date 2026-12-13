@@ -15,6 +15,11 @@ services:
     environment:
       BASED_TOKEN: ${BASED_TOKEN:?set a long random token}
       BASED_PUBLIC_URL: https://${BASED_DOMAIN}
+      # Öffentliches Tor nur fürs Teilen (Etappe 6): Port 8788 lässt nur Teilen-Links und veröffentlichte Seiten durch.
+      # Öffentlich wird es erst mit `tailscale funnel` davor; BASED_SHARE_URL ist dann dessen Adresse.
+      BASED_SHARE_URL: ${BASED_SHARE_URL:-}
+      BASED_SHARE_PORT: 8788
+      BASED_SHARE_HOST: 0.0.0.0
       BASED_LOG_LEVEL: info
       BASED_BUILD: ${BASED_BUILD:-unknown}
       # Weitere Web-Adressen, die den Server aus dem Browser ansprechen dürfen (mit Komma getrennt). Die Based-Apps
@@ -44,6 +49,7 @@ services:
       - based-data:/data
     ports:
       - "127.0.0.1:8787:8787"
+      - "127.0.0.1:8788:8788"
   backup:
     image: alpine:3.20
     restart: unless-stopped

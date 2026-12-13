@@ -177,6 +177,8 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
       kind: p.kind,
       name: p.kind === "owner" ? "Owner" : p.kind === "user" ? p.user.name : (p.link.label ?? "Link"),
       pages: roots.map((r) => ({ id: r.pageID, title: titleOf(store, r.pageID), role: r.role })),
+      // Etappe 6: Adresse, unter der Teilen-Links für alle aufgehen (öffentliches Tor); fehlt = nur im Netz des Servers
+      ...(publicURL ? { shareURL: publicURL.replace(/\/+$/, "") } : {}),
     });
   }, { access: "shared" });
   // BSD-235: welche Seite hinter einer Share-URL steht (Besitzer; die App öffnet sie dann selbst, statt der Leseansicht)

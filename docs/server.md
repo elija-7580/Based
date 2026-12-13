@@ -278,6 +278,16 @@ noch fehlt; der Treiber für Claude Code im Container ist nicht gebaut. Docker s
 gemocktem Prozess); die lokale Variante läuft in den Tests mit echtem `tar`. Die Docker-Engine-API (statt CLI) ist
 nicht umgesetzt.
 
+## Öffentliches Tor fürs Teilen (Etappe 6, 12.12.2026)
+
+Der Server bleibt im Tailnet. `BASED_SHARE_PORT` (`--share-port`) öffnet einen zweiten Port an `BASED_SHARE_HOST`
+(Standard 127.0.0.1), der nur `/p/…`, `/s/…`, `/share/v1/…` und `/sync/v2/…` mit Link- oder Gast-Zugang durchlässt
+(`Router.handlePublic`, `isPublicGateRoute`): keine Besitzer-Route, kein Owner-Token (403), kein Terminal, kein
+Collab-WebSocket, kein MCP. Öffentlich wird er erst mit `tailscale funnel --bg --https=8443 http://127.0.0.1:8788`.
+`BASED_SHARE_URL` (`--share-url`) ist die Adresse davor: Teilen-Links nutzen sie, `/share/v1/me` meldet sie als
+`shareURL`, das Share-Panel sagt dann „Links open for anyone“. Getrennt von `BASED_PUBLIC_URL`, das in Docker die
+Tailnet-Adresse ist. Test: `test/public-gate.test.ts`, E2E `apps/web/e2e/share-gate.spec.ts`.
+
 ## Betrieb und Härtung (BSD-75)
 
 - Long-Poll (`/sync/v2/wait`, `/coding/…`) ist ereignisgesteuert: jede gespeicherte Änderung weckt die Wartenden,

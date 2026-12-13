@@ -80,6 +80,8 @@ export interface AppOptions extends SyncServiceOptions {
   ptySpawn?: PtyFactory | null;
   /** BSD-235: Adresse des Web-Clients; Access-Links bieten dann „Open in Based“ (Gast-Modus) an. */
   webURL?: string | undefined;
+  /** Etappe 6: öffentliche Adresse des Tors (BASED_SHARE_URL); Teilen-Links und /share/v1/me nennen sie. */
+  shareURL?: string | undefined;
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
@@ -129,6 +131,8 @@ export interface App {
   log: Logger;
   /** Lauscht auf `port` (0 = frei wählen); gibt die Adresse zurück. */
   listen(port: number, host?: string): Promise<{ port: number; url: string }>;
+  /** Etappe 6: das öffentliche Tor (nur Teilen), gedacht für Tailscale Funnel; siehe Router.handlePublic. */
+  listenPublic(port: number, host?: string): Promise<{ port: number }>;
   /** BSD-315: zusätzlich auf einer weiteren Adresse lauschen (Tailscale), gleicher Port, gleiche Routen. */
   listenAlso(port: number, host: string): Promise<void>;
   close(): Promise<void>;
@@ -345,7 +349,7 @@ export function createApp(opts: AppOptions): App {
   );
 
   // MARK: Teilen (docs/sharing.md)
-  registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL });
+  registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL, serverURL: opts.shareURL });
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
@@ -541,6 +545,19 @@ export function createApp(opts: AppOptions): App {
           const addr = server.address();
           const p = typeof addr === "object" && addr ? addr.port : port;
           resolve({ port: p, url: `http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${p}` });
+        });
+      });
+    },
+    listenPublic(port, host = "127.0.0.1") {
+      // Kein Collab-WebSocket und kein Terminal: das Tor spricht nur HTTP für Teilen
+      const gate = createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => void router.handlePublic(req, res));
+      gate.timeout = 0;
+      extraServers.push(gate);
+      return new Promise((resolve, reject) => {
+        gate.once("error", reject);
+        gate.listen(port, host, () => {
+          const addr = gate.address();
+          resolve({ port: typeof addr === "object" && addr ? addr.port : port });
         });
       });
     },

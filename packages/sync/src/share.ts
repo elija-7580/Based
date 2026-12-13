@@ -81,6 +81,11 @@ export class ShareAPI {
     return data as T;
   }
 
+  /** Wer man für den Server ist; `shareURL`: Adresse des öffentlichen Tors (Etappe 6), unter der Links für alle aufgehen. */
+  me(): Promise<{ kind: string; name: string; shareURL?: string }> {
+    return this.request("GET", "/share/v1/me");
+  }
+
   access(pageID: string): Promise<PageAccess> {
     return this.request("GET", `/share/v1/pages/${encodeURIComponent(pageID)}`);
   }

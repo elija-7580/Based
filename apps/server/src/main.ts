@@ -1,7 +1,7 @@
 // based-server (TypeScript) – Einstieg. Sync v2 + MCP über HTTP, oder MCP über stdio.
 //   pnpm --filter @based/server start -- --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0]
 //   pnpm --filter @based/server start -- --stdio --db based.sqlite        (MCP für Desktop-Clients)
-// Konfiguration auch über BASED_TOKEN, BASED_DB, BASED_PORT, BASED_HOST, BASED_NODE, BASED_PUBLIC_URL,
+// Konfiguration auch über BASED_TOKEN, BASED_DB, BASED_PORT, BASED_HOST, BASED_NODE, BASED_PUBLIC_URL, BASED_SHARE_URL, BASED_SHARE_PORT,
 // BASED_LOG_LEVEL, BASED_CODING_ROOTS (Ordner mit „:“ getrennt), BASED_CODING_ENV, BASED_CHANNEL (beta: Discovery-Datei
 // der Based Beta, BSD-455). Ohne Token startet der HTTP-Server nicht (Exit-Code 2).
 import { planUsage } from "./plan-usage.js";
@@ -41,6 +41,10 @@ export interface Options {
   revertPropertyRecords: boolean;
   stdio: boolean;
   publicURL: string | undefined;
+  /** Etappe 6: öffentliche Adresse des Tors (z. B. https://<host>.ts.net:8443); Teilen-Links nennen sie. */
+  shareURL: string | undefined;
+  /** Etappe 6: Port des öffentlichen Tors (nur Teilen, an 127.0.0.1; davor Tailscale Funnel). */
+  sharePort: number | undefined;
   /** BSD-235: Web-Client für den Gast-Modus („Open in Based“ auf Access-Links). */
   webURL: string | undefined;
   /** Ordner für Dateien (Standard: neben der Datenbank). */
@@ -70,7 +74,7 @@ export interface Options {
   folderDevice: string | undefined;
 }
 
-export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--public-url https://…] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
+export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
 
 /** Optionen aus Argumenten und Umgebung; wirft bei unbekannten Optionen. */
 export function parseOptions(argv: string[], env: Record<string, string | undefined>): Options {
@@ -84,6 +88,8 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
     revertPropertyRecords: false,
     stdio: false,
     publicURL: env.BASED_PUBLIC_URL,
+    shareURL: env.BASED_SHARE_URL || undefined,
+    sharePort: env.BASED_SHARE_PORT ? Number(env.BASED_SHARE_PORT) : undefined,
     webURL: env.BASED_WEB_URL,
     assetsDir: env.BASED_ASSETS_DIR,
     maxAssetMB: env.BASED_MAX_ASSET_MB ? Number(env.BASED_MAX_ASSET_MB) : undefined,
@@ -119,6 +125,8 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
       case "--property-records": o.propertyRecords = true; break;
       case "--revert-property-records": o.revertPropertyRecords = true; break;
       case "--public-url": o.publicURL = value(a); break;
+      case "--share-url": o.shareURL = value(a); break;
+      case "--share-port": o.sharePort = Number(value(a)); break;
       case "--web-url": o.webURL = value(a); break;
       case "--assets": o.assetsDir = value(a); break;
       case "--max-asset-mb": o.maxAssetMB = Number(value(a)); break;
@@ -328,6 +336,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   const app = createApp({ token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS),
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
+    ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
     ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined }) => serverAgents(store, ctx.mail, ctx.calendar).engine() } : {}),
     agentProviders: (store: WorkspaceStore) => { const a = serverAgents(store); return () => a.status(); },
@@ -362,6 +371,12 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   const { port } = listening;
   bound.port = port;
   log.info("based-server listening", { host: opts.host, port, db: opts.db, routes: app.router.routes.length, impl: "ts" });
+  if (opts.sharePort !== undefined && Number.isInteger(opts.sharePort) && opts.sharePort > 0) {
+    // Etappe 6: nur Teilen; der Port hängt an Loopback, öffentlich wird er erst durch `tailscale funnel`
+    const gate = await app.listenPublic(opts.sharePort, process.env.BASED_SHARE_HOST ?? "127.0.0.1");
+    log.info("public share gate listening", { port: gate.port, url: opts.shareURL ? "set" : "missing" });
+    if (!opts.shareURL) log.warning("public share gate without BASED_SHARE_URL: share links still use the tailnet address");
+  }
   if (opts.local) {
     // BSD-138: für die CLI auffindbar; die Hülle liest die Adresse aus dieser Zeile (der Token steht nicht darin).
     const d = writeLocalDiscovery(homedir(), { port, token: opts.token, owner: process.env.BASED_LOCAL_OWNER ?? "based-server --local", channel });
