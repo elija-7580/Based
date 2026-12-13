@@ -76,7 +76,6 @@ export function ObjectPicker({ client, title, subtitle, types, exclude = [], act
       });
     }, q ? 120 : 0);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, q, excludeKey, typesKey]);
   const choose = async (o: PickedObject | undefined) => {
     if (!o || busy) return;

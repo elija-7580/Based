@@ -9,7 +9,7 @@ import { onAssignRequest, takeAssign } from "./commands.js";
 import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
-import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee, type Rec, type RunData } from "@based/brain";
+import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
 import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";

@@ -32,6 +32,7 @@ test("Assign task: neue Aufgabe in Tasks, dann eine bestehende an einen zweiten 
   await page.keyboard.type("launch");
   const list = dialog.getByTestId("team-assign-tasks");
   await expect(list.getByRole("option", { name: /Draft the launch post/ })).toHaveAttribute("aria-selected", "true");
+  await shots(page, "team-assign-existing");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(dialog).toHaveCount(0);
   const runs = await agents<Array<{ data: { taskRowID?: string; title?: string } }>>(page, { op: "runs" });
@@ -59,3 +60,21 @@ test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeicher
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("project-detail")).toContainText("paused · Ship the beta to 50 testers");
 });
+
+/** Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-<name>-<theme>-<breite>.png, drei Größen, hell und dunkel. */
+async function shots(page: Page, name: string) {
+  if (process.env.BASED_SCREENSHOTS !== "1" || test.info().project.name !== "chromium") return;
+  const back = page.viewportSize();
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t; }, theme);
+    for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `../../docs/design/screens/web-${name}-${theme}-${size.width}.png` });
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; });
+  if (back) await page.setViewportSize(back);
+}

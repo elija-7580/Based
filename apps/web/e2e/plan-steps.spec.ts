@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Codex-Review F17 (13.12.2026): einen Plan ohne Vorlage bauen – „Blank“, dann „Edit steps“ (E): Schritte anlegen,
 // Agent wählen, sagen, worauf ein Schritt wartet. Der Graph zeigt danach die Wellen.
@@ -30,6 +30,7 @@ test("Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide"
   await step(2).getByLabel("Title").fill("Send the invite");
   await step(2).getByRole("checkbox", { name: "Find a venue" }).check();
   await expect(step(2).getByRole("checkbox", { name: "Draft the agenda" })).toBeChecked();
+  await shots(page, "team-plan-steps");
   // ⌘↵ speichert auch direkt nach dem Ankreuzen (das Kästchen hat den Fokus)
   await expect(step(2).getByRole("checkbox", { name: "Find a venue" })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -41,3 +42,21 @@ test("Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide"
   // zwei Wellen: erst Venue und Agenda, dann die Einladung
   await expect(graph.locator(".plan-wave-title")).toHaveText(["Wave 1", "Wave 2"]);
 });
+
+/** Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-<name>-<theme>-<breite>.png, drei Größen, hell und dunkel. */
+async function shots(page: Page, name: string) {
+  if (process.env.BASED_SCREENSHOTS !== "1" || test.info().project.name !== "chromium") return;
+  const back = page.viewportSize();
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t; }, theme);
+    for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `../../docs/design/screens/web-${name}-${theme}-${size.width}.png` });
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; });
+  if (back) await page.setViewportSize(back);
+}

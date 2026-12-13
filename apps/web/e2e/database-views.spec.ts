@@ -761,6 +761,7 @@ test("Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeite
   await field.click();
   const editor = page.locator(".dbui-popover").last();
   await expect(editor).toBeVisible();
+  if (process.env.BASED_SCREENSHOTS === "1") await shots(page, "web-db-list-edit");
   await editor.getByText("Done", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(row("A2")).toHaveAttribute("data-group-id", "done");
