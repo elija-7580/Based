@@ -727,3 +727,57 @@ test("BSD-238: Pfeiltasten wandern zwischen Board-Karten und Listenzeilen, ⇧F1
   await page.keyboard.press("ArrowUp");
   await expect(row("A2")).toBeFocused();
 });
+
+// Codex-Review F27/F28 (R9, 13.12.2026): Liste und Galerie teilen das Ziehen mit dem Board (Stelle und Gruppe,
+// ein Undo-Schritt); Felder einer Listenzeile öffnen per Klick oder Enter denselben Editor wie die Tabelle.
+test("Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeiten", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const st = (o: string) => ({ st: { status: { _0: o } } });
+  await seedDatabase(page, {
+    title: "Drag",
+    properties: [title, status],
+    rows: [{ title: "A1", values: st("todo") }, { title: "A2", values: st("todo") }, { title: "B1", values: st("doing") }],
+    views: [
+      { id: "vl", name: "List", type: "list", extra: { groupBy: { propertyID: "st" }, properties: [{ id: "st", visible: true }] } },
+      { id: "vp", name: "Plain", type: "list" },
+      { id: "vg", name: "Gallery", type: "gallery" },
+    ],
+  });
+  const list = page.getByTestId("list-scroll");
+  const row = (t: string) => list.locator(".dbui-list-row", { hasText: t });
+  const order = () => list.locator(".dbui-list-row .dbui-list-title").allTextContents();
+  await expect(row("B1")).toBeVisible();
+  // B1 aus „Doing“ vor A1 in „Todo“ ziehen: Status wechselt, Stelle stimmt
+  await row("B1").dragTo(row("A1"), { targetPosition: { x: 40, y: 4 } });
+  await expect(row("B1")).toHaveAttribute("data-group-id", "todo");
+  expect((await order()).map((t) => t.trim())).toEqual(["B1", "A1", "A2"]);
+  // ⌘Z nimmt den Zug als einen Schritt zurück
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(row("B1")).toHaveAttribute("data-group-id", "doing");
+
+  // Feld direkt bearbeiten: Klick auf den Status von A2 öffnet den Editor, die Seite bleibt zu
+  const field = row("A2").getByRole("button", { name: "Edit Status" });
+  await field.click();
+  const editor = page.locator(".dbui-popover").last();
+  await expect(editor).toBeVisible();
+  await editor.getByText("Done", { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(row("A2")).toHaveAttribute("data-group-id", "done");
+  await expect(page.getByTestId("database-view")).toBeVisible();
+
+  // Ohne Gruppen: nur die Stelle ändert sich
+  await page.getByRole("tab", { name: "Plain" }).click();
+  await expect(row("A1")).toBeVisible();
+  await row("A1").dragTo(row("B1"), { targetPosition: { x: 40, y: 28 } });
+  await expect.poll(async () => (await order()).map((t) => t.trim()).at(-1)).toBe("A1");
+
+  // Galerie: Karte vor eine andere ziehen
+  await page.getByRole("tab", { name: "Gallery" }).click();
+  const gallery = page.getByTestId("gallery-scroll");
+  const card = (t: string) => gallery.locator(".dbui-card", { hasText: t });
+  await expect(card("A1")).toBeVisible();
+  await card("A1").dragTo(card("A2"), { targetPosition: { x: 4, y: 40 } });
+  const cards = () => gallery.locator(".dbui-card .dbui-card-text").allTextContents();
+  await expect.poll(async () => (await cards()).findIndex((t) => t.includes("A1")) < (await cards()).findIndex((t) => t.includes("A2"))).toBe(true);
+});

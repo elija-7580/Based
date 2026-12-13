@@ -4,12 +4,17 @@ import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { plainText, propertyOf, valueCase, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
 import { CellView } from "../cells/CellView.js";
-import { CellEditor } from "../cells/CellEditor.js";
+import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { InlineView, RowNoun, useDB } from "../context.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
 import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
 import { Icon, type Anchor } from "../ui.js";
 import { CardBody, cardProperties, EmptyState, GroupHeader, groupProperty, RowMenu, useAddRow } from "./shared.js";
+import { useRowDrag } from "./rowDrag.js";
+
+type DragRow = ReturnType<typeof useRowDrag>["row"];
+/** Feld einer Listenzeile direkt bearbeiten (F28): derselbe Editor wie in der Tabelle, am Feld verankert. */
+type EditProp = (row: Block, prop: PropertySchema, el: HTMLElement) => void;
 
 const LIST_ROW = 32;
 const GROUP_ROW = 44;
@@ -21,15 +26,26 @@ function RowIcon({ row }: { row: Block }) {
   return <span className="dbui-list-icon" aria-hidden>{emoji ?? <Icon name="file" size={16} />}</span>;
 }
 
-const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu }: { row: Block; props: PropertySchema[]; agent: boolean; icons: boolean; onMenu: (row: Block, el: HTMLElement) => void }) {
+const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit }: {
+  row: Block; props: PropertySchema[]; agent: boolean; icons: boolean; onMenu: (row: Block, el: HTMLElement) => void;
+  groupID: string | null; drag: DragRow; drop: string | undefined; onEdit: EditProp | undefined;
+}) {
   const { db, onOpenPage } = useDB();
   const title = propertyOf(db, "title") ?? db.properties.find((p) => p.type === "title")!;
   return (
-    <div className="dbui-list-row" role="listitem" data-row-id={row.id} onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
+    <div className="dbui-list-row" role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
+      onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
       {agent ? <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" /> : <span className="dbui-agent-bar off" aria-hidden />}
       <button type="button" className="dbui-list-title" onClick={() => onOpenPage?.(row.id)}>{icons && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
       <span className="dbui-list-props">
-        {props.map((p) => <span key={p.id} className="dbui-list-prop" title={p.name}><CellView row={row} prop={p} compact /></span>)}
+        {props.map((p) => onEdit && isEditable(p.type) ? (
+          // Ein Klick oder Enter auf ein Feld öffnet dessen Editor, ohne die Seite zu öffnen.
+          <span key={p.id} className="dbui-list-prop editable" title={`Edit ${p.name}`} role="button" tabIndex={0} aria-label={`Edit ${p.name}`} data-prop-id={p.id}
+            onClick={(e) => { e.stopPropagation(); onEdit(row, p, e.currentTarget); }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onEdit(row, p, e.currentTarget); } }}>
+            <CellView row={row} prop={p} compact />
+          </span>
+        ) : <span key={p.id} className="dbui-list-prop" title={p.name}><CellView row={row} prop={p} compact /></span>)}
       </span>
       <button type="button" className="dbui-row-handle" aria-label="Row actions" onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
     </div>
@@ -42,20 +58,22 @@ function useMenus() {
   return { menu, setMenu, onMenu };
 }
 
+type Container = ReturnType<typeof useRowDrag>["container"];
+
 function Virtual(props: {
-  items: FlatItem[]; estimate: (it: FlatItem) => number; render: (it: FlatItem) => React.ReactNode; label: string; testID: string;
+  items: FlatItem[]; estimate: (it: FlatItem) => number; render: (it: FlatItem) => React.ReactNode; label: string; testID: string; container: Container;
 }) {
   // BSD-255 Teil 2: inline in einer Seite ohne eigenen Scroller – alles im Fluss der Seite, begrenzt mit „Load more“.
   const inline = useContext(InlineView);
   return inline ? <Flow {...props} pageSize={inline.pageSize} /> : <Scrolled {...props} />;
 }
 
-function Flow({ items: all, render, label, testID, pageSize }: { items: FlatItem[]; render: (it: FlatItem) => React.ReactNode; label: string; testID: string; pageSize: number }) {
+function Flow({ items: all, render, label, testID, pageSize, container }: { items: FlatItem[]; render: (it: FlatItem) => React.ReactNode; label: string; testID: string; pageSize: number; container: Container }) {
   const [limit, setLimit] = useState(pageSize);
   const { items, hidden } = useMemo(() => limitRows(all, limit), [all, limit]);
   return (
     <div className="dbui-flow" data-testid={testID}>
-      <div className="dbui-vlist static" role="list" aria-label={label} onKeyDown={cardKeys}>
+      <div className="dbui-vlist static" role="list" aria-label={label} onKeyDown={cardKeys} {...container}>
         {items.map((it) => <div key={it.key} className="dbui-vitem static">{render(it)}</div>)}
       </div>
       {hidden > 0 ? (
@@ -67,8 +85,8 @@ function Flow({ items: all, render, label, testID, pageSize }: { items: FlatItem
   );
 }
 
-function Scrolled({ items, estimate, render, label, testID }: {
-  items: FlatItem[]; estimate: (it: FlatItem) => number; render: (it: FlatItem) => React.ReactNode; label: string; testID: string;
+function Scrolled({ items, estimate, render, label, testID, container }: {
+  items: FlatItem[]; estimate: (it: FlatItem) => number; render: (it: FlatItem) => React.ReactNode; label: string; testID: string; container: Container;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
@@ -80,7 +98,7 @@ function Scrolled({ items, estimate, render, label, testID }: {
   });
   return (
     <div className="dbui-scroll" ref={scrollRef} data-testid={testID}>
-      <div className="dbui-vlist" role="list" aria-label={label} style={{ height: virtualizer.getTotalSize() }} onKeyDown={cardKeys}>
+      <div className="dbui-vlist" role="list" aria-label={label} style={{ height: virtualizer.getTotalSize() }} onKeyDown={cardKeys} {...container}>
         {virtualizer.getVirtualItems().map((vi) => (
           <div key={vi.key} className="dbui-vitem" data-index={vi.index} ref={virtualizer.measureElement} style={{ transform: `translateY(${vi.start}px)` }}>
             {render(items[vi.index]!)}
@@ -107,16 +125,22 @@ export function ListLayout({ view, result }: { view: DatabaseView; result: Query
   const addRow = useAddRow(view);
   const gp = groupProperty(db, view);
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
+  const drag = useRowDrag({ store, view, group: gp, locked, axis: "y" });
+  const [editing, setEditing] = useState<{ rowID: string; propID: string; anchor: Anchor } | null>(null);
+  const onEdit = useMemo<EditProp | undefined>(() => (locked ? undefined : (row, prop, el) => setEditing({ rowID: row.id, propID: prop.id, anchor: el })), [locked]);
+  const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
+  const editProp = editing ? propertyOf(db, editing.propID) : undefined;
   return (
     <>
-      <Virtual items={items} label={view.name} testID="list-scroll" estimate={(it) => (it.kind === "group" ? GROUP_ROW : LIST_ROW)} render={(it) => {
-        if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} />;
+      <Virtual items={items} label={view.name} testID="list-scroll" container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : LIST_ROW)} render={(it) => {
+        if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
         if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={() => addRow(it.groupID)}><Icon name="plus" size={14} />New</button>;
-        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} />;
+        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={onEdit} />;
         return null;
       }} />
       {result.rows.length === 0 && <EmptyState>No {noun?.[1] ?? "pages"}.</EmptyState>}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
+      {editing && editRow && editProp && <CellEditor row={editRow} prop={editProp} anchor={editing.anchor} onClose={() => { const el = editing.anchor; setEditing(null); if (el instanceof HTMLElement) el.focus(); }} />}
     </>
   );
 }
@@ -171,16 +195,17 @@ export function GalleryLayout({ view, result }: { view: DatabaseView; result: Qu
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
+  const drag = useRowDrag({ store, view, group: gp, locked, axis: "x" });
   return (
     <div className="dbui-gallery-wrap" ref={outer} onKeyDown={cardKeys}>
-      <Virtual items={items} label={view.name} testID="gallery-scroll" estimate={(it) => (it.kind === "cards" ? (CARD_HEIGHT[view.cardSize ?? "medium"] ?? 220) + 16 : GROUP_ROW)} render={(it) => {
-        if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} />;
+      <Virtual items={items} label={view.name} testID="gallery-scroll" container={drag.container} estimate={(it) => (it.kind === "cards" ? (CARD_HEIGHT[view.cardSize ?? "medium"] ?? 220) + 16 : GROUP_ROW)} render={(it) => {
+        if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
         if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={() => addRow(it.groupID)}><Icon name="plus" size={14} />New</button>;
         if (it.kind !== "cards") return null;
         return (
           <div className="dbui-gallery-row" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
             {it.rows.map((row) => (
-              <div key={row.id} className={"dbui-card gallery size-" + (view.cardSize ?? "medium")} data-row-id={row.id} role="listitem"
+              <div key={row.id} className={"dbui-card gallery size-" + (view.cardSize ?? "medium")} data-row-id={row.id} data-group-id={it.groupID ?? undefined} data-drop={drag.marker(row.id)} role="listitem" {...drag.row(row.id, it.groupID)}
                 onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
                 {isAgentEdit(row) ? <span className="dbui-card-bar changed" role="img" aria-label="Changed by Based" /> : <span className="dbui-card-bar" aria-hidden />}
                 <Cover row={row} view={view} />
