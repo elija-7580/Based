@@ -55,7 +55,9 @@ for (const theme of ["light", "dark"] as const) {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("One sign-in connects your mail and your calendars.", { exact: false })).toBeVisible();
     await expect(dialog.getByRole("link", { name: /app-specific password/i })).toBeVisible();
-    await dialog.getByLabel("Email address").fill("me@icloud.com");
+    // Zeichen für Zeichen tippen: bei „me@“ fiel die Seite leer (accountPlan ohne Domain), fill() hatte das verdeckt.
+    await dialog.getByLabel("Email address").pressSequentially("me@icloud.com");
+    await expect(dialog.getByText("One sign-in connects your mail and your calendars.", { exact: false })).toBeVisible();
     await dialog.getByLabel("App password").fill("wrong");
     await dialog.getByRole("button", { name: "Connect account" }).click();
     // der Dialog sagt den Fehler zusätzlich für Screenreader an (Live-Region): einmal sichtbar im Formular
