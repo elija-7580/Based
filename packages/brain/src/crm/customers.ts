@@ -26,6 +26,7 @@ import {
 } from "./domains.js";
 
 import { RHYTHMS } from "./types.js";
+import { isSourceRow, peopleSource, sourcePerson, sourceRows, sourceValue, type PeopleSource } from "./peopleSource.js";
 
 export { RHYTHMS };
 
@@ -91,6 +92,8 @@ export interface PersonItem {
   rhythm?: string;
   lastMs?: number;
   archived: boolean;
+  /** Etappe 4b: Zeile deiner eigenen Personen-Datenbank (nicht der CRM-Liste); Name der Datenbank. */
+  source?: string;
 }
 
 export interface PipelineInfo {
@@ -369,11 +372,50 @@ export function personItem(store: WorkspaceStore, b: Block): PersonItem {
   return item;
 }
 
+/** Etappe 4b: eine Zeile deiner Personen-Datenbank als Person (ohne CRM-Felder wie Rhythmus und Firmen-Verknüpfung). */
+export function sourceItem(store: WorkspaceStore, b: Block, src: PeopleSource): PersonItem {
+  const p = sourcePerson(store, b, src);
+  const item: PersonItem = { id: p.id, name: p.name, archived: false, source: plainText(store.databases.get(src.databaseID)?.title ?? []).trim() || "Your database" };
+  if (p.email) item.email = p.email;
+  if (p.phone) item.phone = p.phone;
+  if (p.linkedin) item.linkedin = p.linkedin;
+  if (p.title) item.title = p.title;
+  if (p.company) item.companyName = p.company;
+  return item;
+}
+
+/** Alle Personen: die CRM-Liste und deine eigene Datenbank; steht jemand mit derselben E-Mail in beiden, zählt die CRM-Zeile (dort hängen Deals). */
+export function allPeople(store: WorkspaceStore): PersonItem[] {
+  const crm = hasSpace(store) ? liveRows(store, PEOPLE_DB_ID).map((b) => personItem(store, b)) : [];
+  const src = peopleSource(store);
+  if (!src) return crm;
+  const emails = new Set(crm.flatMap((p) => (p.email ? [p.email.toLowerCase()] : [])));
+  return [...crm, ...sourceRows(store, src).map((b) => sourceItem(store, b, src)).filter((p) => !p.email || !emails.has(p.email))];
+}
+
+function updateSourceRow(store: WorkspaceStore, b: Block, src: PeopleSource, patch: RecordPatch) {
+  const schema = (f: keyof PeopleSource["columns"]) => { const id = src.columns[f]; return id ? store.databases.get(src.databaseID)?.properties.find((p) => p.id === id) : undefined; };
+  const set = (f: keyof PeopleSource["columns"], s: string | undefined) => {
+    if (s === undefined) return;
+    const sc = schema(f);
+    const v = sourceValue(sc, f === "email" ? (normalizeEmail(s) ?? "") : s);
+    if (sc && v !== undefined) dbops.setValue(store, b.id, sc.id, v);
+  };
+  store.atomic("Edit person", () => {
+    if (patch.name !== undefined) dbops.setRowTitle(store, b.id, patch.name.trim());
+    set("email", patch.email);
+    set("phone", patch.phone);
+    set("linkedin", patch.linkedin);
+    set("title", patch.title);
+    if (patch.companyID !== undefined) set("company", patch.companyID ? plainText(store.blocks.get(patch.companyID)?.text ?? "").trim() : "");
+  });
+}
+
 export function overview(store: WorkspaceStore): CustomersOverview {
-  if (!hasSpace(store)) return { companies: [], people: [], pipelines: [] };
+  if (!hasSpace(store)) return { companies: [], people: allPeople(store), pipelines: [] };
   return {
     companies: liveRows(store, COMPANIES_DB_ID).map(companyItem),
-    people: liveRows(store, PEOPLE_DB_ID).map((b) => personItem(store, b)),
+    people: allPeople(store),
     pipelines: listPipelines(store),
   };
 }
@@ -406,6 +448,8 @@ export function recordDetail(store: WorkspaceStore, id: string): RecordDetail | 
     return { kind: "company", company: companyItem(b), people, entries: entriesOf(store, id, "company") };
   }
   if (b.parent === "d:" + PEOPLE_DB_ID) return { kind: "person", person: personItem(store, b), entries: entriesOf(store, id, "contact") };
+  const src = peopleSource(store);
+  if (src && isSourceRow(b, src)) return { kind: "person", person: sourceItem(store, b, src), entries: [] };
   return undefined;
 }
 
@@ -417,8 +461,8 @@ export function companyByDomain(store: WorkspaceStore, domains: readonly string[
 }
 
 export function personByEmail(store: WorkspaceStore, email: string): Block | undefined {
-  if (!hasSpace(store)) return undefined;
-  return liveRows(store, PEOPLE_DB_ID).find((b) => textOf(b, P.email).toLowerCase() === email);
+  return liveRows(store, PEOPLE_DB_ID).find((b) => textOf(b, P.email).toLowerCase() === email)
+    ?? (() => { const src = peopleSource(store); return sourceRows(store, src).find((b) => sourcePerson(store, b, src!).email === email); })();
 }
 
 // MARK: schreiben
@@ -482,6 +526,8 @@ export function updateRecord(store: WorkspaceStore, id: string, patch: RecordPat
   const b = store.blocks.get(id);
   if (!isRow(b)) return;
   const company = b.parent === "d:" + COMPANIES_DB_ID;
+  const src = peopleSource(store);
+  if (src && isSourceRow(b, src)) return updateSourceRow(store, b, src, patch);
   if (!company && b.parent !== "d:" + PEOPLE_DB_ID) return;
   if (!company && (patch.title !== undefined || patch.rhythm !== undefined)) ensurePeopleColumns(store);
   store.atomic("Edit record", () => {
@@ -556,7 +602,7 @@ export function importCompanies(store: WorkspaceStore, rows: readonly ImportComp
 export function importContacts(store: WorkspaceStore, rows: readonly ImportContact[]): ImportResult {
   ensureSpace(store);
   const emails = new Set<string>();
-  for (const b of liveRows(store, PEOPLE_DB_ID)) { const e = textOf(b, P.email).toLowerCase(); if (e) emails.add(e); }
+  for (const p of allPeople(store)) if (p.email) emails.add(p.email.toLowerCase());
   const byDomain = new Map<string, string>(), byName = new Map<string, string>();
   for (const b of liveRows(store, COMPANIES_DB_ID)) {
     for (const d of parseDomains(textOf(b, P.domain))) if (!byDomain.has(d)) byDomain.set(d, b.id);

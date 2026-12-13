@@ -288,6 +288,16 @@ Collab-WebSocket, kein MCP. Öffentlich wird er erst mit `tailscale funnel --bg 
 `shareURL`, das Share-Panel sagt dann „Links open for anyone“. Getrennt von `BASED_PUBLIC_URL`, das in Docker die
 Tailnet-Adresse ist. Test: `test/public-gate.test.ts`, E2E `apps/web/e2e/share-gate.spec.ts`.
 
+## Telefonregister fürs iPhone (CardDAV, 13.12.2026)
+
+`carddav.ts`: die Personen aus Customers (CRM-Liste und eigene Personen-Datenbank, `allPeople`) mit Telefon oder
+E-Mail als CardDAV-Adressbuch (RFC 6352, nur Lesen) unter `/carddav/` (`/.well-known/carddav` → 301). Anmeldung HTTP
+Basic, Benutzer `based`, Passwort `HMAC(owner token, "based-carddav-v1")` (öffnet nur das Adressbuch). Läuft vor dem
+Router (eigene Methoden PROPFIND/REPORT), nie am öffentlichen Tor. Einrichtung: `GET /contacts/v1/phone` (Besitzer)
+liefert Server, Benutzer, Passwort und den Profil-Link `/contacts/v1/profile/<passwort>.mobileconfig` (Apple-Profil
+`com.apple.carddav.account`); in der App unter Customers → „Contacts on your iPhone…“ als QR-Code. Änderungen holt iOS
+über den CTag. Test: `test/carddav.test.ts`, E2E `apps/web/e2e/phone-contacts.spec.ts`.
+
 ## Betrieb und Härtung (BSD-75)
 
 - Long-Poll (`/sync/v2/wait`, `/coding/…`) ist ereignisgesteuert: jede gespeicherte Änderung weckt die Wartenden,

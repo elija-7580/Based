@@ -37,6 +37,8 @@ import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
 import { Scheduler } from "./scheduler.js";
 import { shareTools } from "./share-tools.js";
+import { CardDav } from "./carddav.js";
+import { registerContactRoutes } from "./contacts-routes.js";
 import { principalOf, registerShareRoutes } from "./share-routes.js";
 import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
@@ -350,6 +352,9 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Teilen (docs/sharing.md)
   registerShareRoutes(router, { share, sync, assets, log, webURL: opts.webURL, serverURL: opts.shareURL });
+  // Telefonregister fürs iPhone (13.12.2026): Personen als CardDAV-Adressbuch, nur im Tailnet (carddav.ts)
+  const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token });
+  registerContactRoutes(router, carddav);
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
@@ -493,7 +498,11 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/mcp", noSSE);
   router.add("DELETE", "/mcp", noSSE);
 
-  const makeServer = () => createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => void router.handle(req, res));
+  const makeServer = () => createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => {
+    // CardDAV spricht eigene Methoden (PROPFIND, REPORT) und Basic-Anmeldung; das öffentliche Tor kennt diese Pfade nicht
+    if (CardDav.handles(new URL(req.url ?? "/", "http://localhost").pathname)) { carddav.handle(req, res).catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } }); return; }
+    void router.handle(req, res);
+  });
   const server = makeServer();
   const extraServers: ReturnType<typeof makeServer>[] = [];
   // Long-Polls dauern bis 55 s; alles andere bricht nach requestTimeout ab.

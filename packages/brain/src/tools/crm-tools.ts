@@ -5,7 +5,7 @@
 // Sparsam im Kontext: erst suchen (eine Zeile je Treffer, höchstens 25), dann EINEN Record als Karte lesen;
 // `crm_summary` liefert die Zahlen des Vertriebs fertig gerechnet, damit kein Agent durch Deals blättern muss.
 import {
-  ATTENTION_MAX, COMPANIES_DB_ID, PEOPLE_DB_ID, RELATION_CHOICES, RHYTHMS, createCompany, createContact, deals, duplicatesOf, hasSpace, link, listPipelines, merge, overview,
+  ATTENTION_MAX, COMPANIES_DB_ID, isSourceRow, peopleSource, PEOPLE_DB_ID, RELATION_CHOICES, RHYTHMS, createCompany, createContact, deals, duplicatesOf, hasSpace, link, listPipelines, merge, overview,
   reconnects, recordDetail, relationsOf, salesSummary, saveDeal, timeline, unlink, updateRecord, type DealItem, type DealPatch, type RecordPatch,
 } from "../crm/index.js";
 import { backlinksTo } from "@based/core";
@@ -30,7 +30,11 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
   const { store } = ctx;
   const kindOf = (id: string): "person" | "company" | undefined => {
     const b = store.blocks.get(id);
-    return b?.parent === "d:" + PEOPLE_DB_ID ? "person" : b?.parent === "d:" + COMPANIES_DB_ID ? "company" : undefined;
+    if (b?.parent === "d:" + PEOPLE_DB_ID) return "person";
+    // Etappe 4b: Zeilen deiner eigenen Personen-Datenbank sind auch Personen
+    const src = peopleSource(store);
+    if (src && isSourceRow(b, src)) return "person";
+    return b?.parent === "d:" + COMPANIES_DB_ID ? "company" : undefined;
   };
   const rhythm = (s: string | undefined): string | null | undefined => {
     if (s === undefined) return undefined;

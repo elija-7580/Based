@@ -66,3 +66,7 @@
 .cust-node[data-ring="0"] { background: var(--ink); color: var(--bg); font-weight: var(--weight-heading); }
 .cust-node[data-ring="2"] { color: var(--muted); }
 a.cust-node:hover { background: var(--selected); }
+
+/* Telefonregister (PhoneDirectoryDialog): QR-Code zum Scannen mit dem iPhone */
+.phone-qr { inline-size: calc(var(--space-8) * 3); block-size: calc(var(--space-8) * 3); flex: none; border-radius: var(--radius-md); align-self: flex-start; }
+.phone-steps { margin: 0; padding-inline-start: var(--space-5); list-style: decimal; display: flex; flex-direction: column; gap: var(--space-1); }
