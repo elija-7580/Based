@@ -298,7 +298,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                 ) : <p className="t-desc">No relationships yet. Note who {title} knows, reports to or was introduced by, so you and Based see the connection later.</p>}
               </section>
             ) : null}
-            <Connected client={client} id={recordID} />
+            <Connected client={client} id={recordID} title={title} />
             {detail.kind === "person" ? <PrivateNote client={client} personID={recordID} name={title} /> : null}
             {fromDB ? null : <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">
               <h2 className="t-section">Pipelines</h2>

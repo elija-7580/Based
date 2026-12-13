@@ -333,7 +333,7 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
               </dl>
               <p className="call-note"><BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} /></p>
             </section>
-            <Connected client={client} id={id} />
+            <Connected client={client} id={id} title={title} />
           </div>
         ) : null}
         {wide || view === "transcript" ? transcriptSection : null}

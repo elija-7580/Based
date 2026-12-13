@@ -17,6 +17,7 @@ import { downloadFile, loadFile, sniffedBlob, type FileBytes } from "./files.js"
 import { driveKeyFree } from "./keys.js";
 import { driveKind, KIND_LABEL, moveTargets } from "./model.js";
 import type { DriveRoute } from "./route.js";
+import { Connected } from "../components/Connected.js";
 import "./drive.css";
 
 const PdfView = lazy(() => import("./PdfView.js").then((m) => ({ default: m.PdfView })));
@@ -32,6 +33,8 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
   const [data, setData] = useState<FileBytes>();
   const [attempt, setAttempt] = useState(0);
   const [renaming, setRenaming] = useState(false);
+  // Spalte „Connected“: im breiten Fenster offen, schmal auf Wunsch (I)
+  const [side, setSide] = useState(() => globalThis.matchMedia?.("(min-width: 1200px)").matches ?? false);
   const [note, setNote] = useState<{ id: number; text: string }>();
   const say = (text: string) => setNote((n) => ({ id: (n?.id ?? 0) + 1, text }));
   const assetID = file?.asset.id;
@@ -105,6 +108,7 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
       case "ArrowRight": sibling(1); return;
       case "ArrowLeft": sibling(-1); return;
       case "d": done(); void run(() => downloadFile(client, file, data?.ok ? data.bytes : undefined)); return;
+      case "i": done(); setSide((v) => !v); return;
       case ".": if (anchor) { done(); menu(anchor); } return;
     }
     if (trashed) { if (e.key === "r") { done(); void run(() => client.drive({ op: "restore", ids: [file.id] })); } return; }
@@ -127,9 +131,11 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
             {[trashed ? "In Trash" : ["My Drive", ...path.map((f) => f.name)].join(" / "), KIND_LABEL[kind], typeof file.asset.size === "number" ? formatBytes(file.asset.size) : "", `Added ${longDate(fromSwift(file.createdAt))}`].filter(Boolean).join(" · ")}
           </p>
         </div>
+        <BasedButton label={side ? "Hide connected" : "Connected"} variant="ghost" keys="I" icon={<Icon name="link" size={16} />} onClick={() => setSide((v) => !v)} />
         <BasedButton label="Download" icon={<Icon name="download" size={16} />} onClick={() => void run(() => downloadFile(client, file, data?.ok ? data.bytes : undefined))} />
         <span ref={more} className="drive-file-more"><BasedIconButton label={`Actions for ${file.name}`} tooltip="More" icon={<Icon name="more" />} onClick={menu} /></span>
       </header>
+      <div className="drive-file-main">
       <div className="drive-file-body">
         {!data ? (
           <p className="t-desc drive-file-note" role="status" data-testid="drive-file-loading">Loading file…</p>
@@ -143,6 +149,9 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
         ) : (
           <Viewer file={file} bytes={data.bytes} page={page} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
         )}
+      </div>
+      {/* Codex-Review F20: auch eine Datei hat „Connected“ (Aufgaben, Projekte, Personen, Calls) – als Spalte rechts, I */}
+      {side ? <aside className="drive-file-side" aria-label="Connected"><Connected client={client} id={file.id} title={file.name} readOnly={trashed} /></aside> : null}
       </div>
       {renaming ? <RenameDialog name={file.name} onClose={() => setRenaming(false)} onSubmit={(name) => client.drive({ op: "rename", id: file.id, name })} /> : null}
       <BasedToast key={note?.id} open={note !== undefined} onClose={() => setNote(undefined)} testID="drive-toast">{note?.text}</BasedToast>

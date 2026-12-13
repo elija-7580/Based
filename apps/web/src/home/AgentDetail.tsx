@@ -17,6 +17,7 @@ import { ownsPlainKeys } from "../shell/goKeys.js";
 import { TeamSidebar } from "../team/TeamSidebar.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { Connected } from "../components/Connected.js";
 import { clock, useNow } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
 import { RunLanesView } from "./RunLanes.js";
@@ -231,6 +232,7 @@ export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage
                 ))}
               </ul>
             </section>
+            <section className="panel-box" aria-label="Connected to the run"><Connected client={client} id={runID} title={r.title || d.run.name} /></section>
             {canFollowUp ? (
               <form className="panel-box agent-follow-up" aria-label="Follow up" data-testid="agent-follow-up" onSubmit={(e) => { e.preventDefault(); followUp(); }}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); followUp(); } }}>

@@ -14,6 +14,7 @@ import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { Connected } from "../components/Connected.js";
 import { useNow, when } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
 import "./home.css";
@@ -125,6 +126,7 @@ export function ProjectDetailScreen({ client, state, projectID, showDetails, onN
                 </ul>
               </section>
             ) : null}
+            <section className="panel-box" aria-label="Connected to the project"><Connected client={client} id={p.id} title={p.name} /></section>
             <section className="panel-box" aria-label="Up next">
               <strong>Up next</strong>
               {d.upNext.length === 0 ? <span className="t-desc">Nothing planned.</span> : (

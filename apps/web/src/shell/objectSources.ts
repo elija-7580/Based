@@ -55,7 +55,9 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     }),
     registerObjectSource({
       type: "run",
+      // Ohne Suchwort die neuesten Läufe aus dem Schnappschuss; mit Suchwort die ganze Geschichte (F15)
       list: async () => (await agents()).runs.map((r) => ({ id: r.id, title: r.data.title || r.name, detail: day(r.updatedAt) })),
+      search: async (q) => (await client.agents<Array<{ id: string; title: string; updatedAt: number }>>({ op: "searchRuns", q, limit: 8 })).map((r) => ({ id: r.id, title: r.title, detail: day(r.updatedAt) })),
     }),
     registerObjectSource({
       type: "agent",

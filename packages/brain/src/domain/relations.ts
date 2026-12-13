@@ -40,7 +40,9 @@ const RECORD_TYPES: Record<string, ObjectType> = {
   [RUN_TYPE]: "run", [TASK_TYPE]: "request", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SQUAD_TYPE]: "squad",
   [SCHEDULE_TYPE]: "routine", [PLAN_TYPE]: "plan", [COMMENT_TYPE]: "comment", [DRIVE_FILE_TYPE]: "file", [DRIVE_FOLDER_TYPE]: "folder",
 };
-const INDEXED = [RUN_TYPE, TASK_TYPE, PROJECT_TYPE, SCHEDULE_TYPE, PLAN_TYPE, COMMENT_TYPE, SQUAD_TYPE];
+// „objectLink“: Verbindungen von Hand (links.ts). Als Zeichenkette, weil links.ts diese Datei importiert.
+const LINK_TYPE = "objectLink";
+const INDEXED = [RUN_TYPE, TASK_TYPE, PROJECT_TYPE, SCHEDULE_TYPE, PLAN_TYPE, COMMENT_TYPE, SQUAD_TYPE, LINK_TYPE];
 
 /** Welche Art Objekt ist das? Zeilen: Aufgabe (Tracker), Person, Firma oder einfache Zeile. `undefined`: gibt es nicht. */
 export function objectRefOf(store: WorkspaceStore, id: string): ObjectRef | undefined {
@@ -121,6 +123,16 @@ export class RelationIndex {
     this.builds += 1;
     const store = this.store;
     const r = listRecordsOf(store, INDEXED);
+    // Verbindungen von Hand gelten in beide Richtungen: je eine Kante hin und zurück, Bezeichnung „linked“
+    for (const x of r[LINK_TYPE] as Rec<{ a?: ObjectRef; b?: ObjectRef }>[]) {
+      const { a: ga, b: gb } = x.data;
+      if (!ga || !gb || typeof ga.id !== "string" || typeof gb.id !== "string") continue;
+      // Art neu bestimmen (eine Zeile kann inzwischen in einem Tracker stehen); gespeicherte Art nur als Rückfall
+      const a = objectRefOf(store, ga.id) ?? ga, b = objectRefOf(store, gb.id) ?? gb;
+      this.known.add(x.id);
+      this.add("reference", "linked", a, b);
+      this.add("reference", "linked", b, a);
+    }
     const run = (id: string): ObjectRef => ({ type: "run", id });
     for (const x of r[RUN_TYPE] as Rec<RunData>[]) {
       const d = x.data, me = run(x.id);

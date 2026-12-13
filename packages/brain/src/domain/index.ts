@@ -13,6 +13,7 @@ export * from "./taskCommands.js";
 export * from "./projects.js";
 export * from "./projectCommands.js";
 export * from "./relations.js";
+export * from "./links.js";
 // Gemeinsamer Eingang (inbox-contract.md). Hier statt in inbox/index.ts: `InboxItem` gibt es oben schon (ACP).
 export * from "../inbox/unified.js";
 

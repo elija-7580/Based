@@ -100,8 +100,10 @@ export function objectDirectory(open: (link: string) => void): ObjectDirectory {
       const q = query.trim().toLowerCase();
       const all = await Promise.all([...sources.values()].map(async (s) => {
         try {
-          const entries = s.search ? (q.length >= 2 ? await s.search(q) : []) : await listOf(s);
-          return entries.map((e) => ({ e, type: s.type, score: s.search ? 2 : matchScore(e, q) }));
+          // Eigene Suche ab zwei Zeichen (große Mengen: Mail, ganze Lauf-Geschichte); sonst die Liste der Art
+          if (s.search && q.length >= 2) return (await s.search(q)).map((e) => ({ e, type: s.type, score: Math.max(2, matchScore(e, q)) }));
+          if (s.search && !s.list) return [];
+          return (await listOf(s)).map((e) => ({ e, type: s.type, score: matchScore(e, q) }));
         } catch { return []; }
       }));
       const hits = all.flat().filter((h) => h.score > 0);

@@ -26,6 +26,8 @@ export type AgentAction =
   | { op: "addExample"; example: PlannerExample }
   | { op: "clearExamples" }
   | { op: "runs" }
+  /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
+  | { op: "searchRuns"; q: string; limit?: number }
   | { op: "createRun"; data: NewRun }
   | { op: "updateRun"; id: string; patch: RunPatch }
   | { op: "claimRun"; id: string; owner: string }
@@ -177,6 +179,17 @@ export class AgentHost {
       case "addExample": return s.addExample(a.example);
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
+      case "searchRuns": {
+        const q = a.q.trim().toLowerCase();
+        if (!q) return [];
+        const hits: Array<{ id: string; title: string; updatedAt: number }> = [];
+        for (const r of s.runs()) {
+          const title = r.data.title || r.name;
+          if (title.toLowerCase().includes(q)) hits.push({ id: r.id, title, updatedAt: r.updatedAt });
+          if (hits.length >= (a.limit ?? 20)) break;
+        }
+        return hits;
+      }
       case "createRun": return s.createRun(a.data);
       case "updateRun": return s.updateRun(a.id, a.patch);
       case "claimRun": return s.claimRun(a.id, a.owner);

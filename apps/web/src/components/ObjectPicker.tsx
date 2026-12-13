@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Ein Ding wählen (Codex-Review F16/F20, 13.12.2026): ein Dialog mit Suchfeld und Trefferliste, dieselbe Suche wie
+// das @-Menü im Editor – Seiten und Aufgaben über die Seitensuche des Workers, alles andere (Personen, Firmen, Calls,
+// Dateien, Projekte, Agenten, Läufe, Pläne) über das Objekt-Verzeichnis. Für „Connected → Link…“ und überall, wo
+// ein bestehendes Ding gebraucht wird. Ganz per Tastatur: tippen, ↑/↓, ↩ wählt, Esc schließt.
+import { parseObjectLink } from "@based/core";
+import { BasedButton, BasedDialog, BasedField, BasedLinkRow } from "@based/ui/astryx";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { objectSearch } from "../editorSlot.js";
+import { Icon, type IconName } from "../icons.js";
+import { objectNoun } from "../shell/objectDirectory.js";
+import type { StoreClient } from "../worker/client.js";
+
+export const OBJECT_ICON: Record<string, IconName> = {
+  page: "page", task: "tasks", project: "board", person: "person", company: "buildings", call: "phone", file: "page", folder: "folder",
+  agent: "agent", squad: "agent", run: "agent", routine: "sync", plan: "graph", mail: "mail",
+};
+
+export interface PickedObject { id: string; type: string; title: string }
+
+/** Wer ein Ding wählen lässt, sagt, welche Arten zählen (`page` umfasst Zeilen und Aufgaben) und welche nicht in Frage kommen. */
+export interface ObjectPickerProps {
+  client: StoreClient;
+  title: string;
+  subtitle?: string;
+  /** Erlaubte Arten; fehlt = alle außer Mail (Mails liegen auf dem Server, nicht im Workspace). */
+  types?: readonly string[];
+  /** Kennungen, die nicht angeboten werden (das Ding selbst, schon Verbundenes). */
+  exclude?: readonly string[];
+  /** Beschriftung der Hauptaktion („Link“, „Attach“). */
+  action: string;
+  onPick: (o: PickedObject) => void | Promise<void>;
+  onClose: () => void;
+  testID?: string;
+}
+
+/** Treffer zusammenführen: Seiten zuerst, gleiche Kennung nur einmal, höchstens `limit`. */
+export function mergeHits(pages: readonly PickedObject[], objects: readonly PickedObject[], exclude: ReadonlySet<string>, limit = 12): PickedObject[] {
+  const out: PickedObject[] = [];
+  const seen = new Set(exclude);
+  for (const o of [...pages, ...objects]) {
+    if (seen.has(o.id)) continue;
+    seen.add(o.id);
+    out.push(o);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export function ObjectPicker({ client, title, subtitle, types, exclude = [], action, onPick, onClose, testID }: ObjectPickerProps) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<PickedObject[]>([]);
+  const [at, setAt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const listID = useId();
+  const allowed = (t: string) => (types ? types.includes(t) : t !== "mail");
+  const excludeKey = exclude.join(",");
+  const typesKey = types?.join(",") ?? "";
+  const seq = useRef(0);
+  useEffect(() => {
+    const n = ++seq.current;
+    const t = setTimeout(() => {
+      const query = q.trim();
+      const pages = allowed("page") && query ? client.findPages(query, 8).then((ps) => ps.filter((p) => p.kind !== "database").map((p): PickedObject => ({ id: p.id, type: "page", title: p.title || "Untitled" }))) : Promise.resolve([]);
+      const dir = objectSearch();
+      const objects = dir ? dir.search(query).then((refs) => refs.flatMap((r): PickedObject[] => {
+        const ref = parseObjectLink(r.link);
+        return ref && allowed(ref.type) ? [{ id: ref.id, type: ref.type, title: r.title }] : [];
+      })) : Promise.resolve([]);
+      void Promise.all([pages.catch(() => []), objects.catch(() => [])]).then(([p, o]) => {
+        if (n !== seq.current) return;
+        setHits(mergeHits(p, o, new Set(exclude)));
+        setAt(0);
+      });
+    }, q ? 120 : 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, q, excludeKey, typesKey]);
+  const choose = async (o: PickedObject | undefined) => {
+    if (!o || busy) return;
+    setBusy(true);
+    try { await onPick(o); } finally { setBusy(false); }
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(hits.length - 1, i + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
+    else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); void choose(hits[at]); }
+  };
+  const current = hits[at];
+  return (
+    <BasedDialog open onClose={onClose} title={title} {...(subtitle ? { subtitle } : {})} busy={busy} onSubmit={() => void choose(current)} {...(testID ? { testID } : {})}
+      actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={action} variant="primary" keys="Enter" busy={busy} disabled={!current} onClick={() => void choose(current)} /></>}>
+      <BasedField label="Search" labelHidden type="search" value={q} onChange={setQ} placeholder="Find a page, task, person, file, project, agent…" autoFocus onKeyDown={onKeyDown} />
+      {hits.length === 0 ? <p className="t-desc">{q.trim() ? "Nothing found." : "Type to search."}</p> : (
+        <div className="backlinks-list object-picker-list" role="listbox" id={listID} aria-label="Results" aria-activedescendant={current ? `${listID}-${at}` : undefined}>
+          {hits.map((h, i) => (
+            <BasedLinkRow key={`${h.type}:${h.id}`} id={`${listID}-${i}`} option selected={i === at} label={h.title} meta={objectNoun(h.type)}
+              icon={<Icon name={OBJECT_ICON[h.type] ?? "link"} size={18} />} onClick={() => { setAt(i); void choose(h); }} testID="object-picker-hit" />
+          ))}
+        </div>
+      )}
+    </BasedDialog>
+  );
+}
