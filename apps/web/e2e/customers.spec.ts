@@ -57,11 +57,13 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
 
-    // leer: ein Satz und der nächste Schritt, in allen drei Listen; die Leiste führt hierher
+    // leer: ein Satz und der nächste Schritt, in allen drei Listen. Seit 13.12.2026 hat People einen eigenen Eintrag in
+    // der Icon-Leiste und öffnet mit den Personen.
     await page.goto("/#home");
-    await page.getByTestId("rail").getByRole("button", { name: "Library" }).click();
-    await page.getByTestId("library").getByRole("button", { name: "Customers" }).click();
+    await page.getByTestId("rail").getByRole("button", { name: "People" }).click();
     await expect(screen(page)).toBeVisible();
+    await expect(page.getByTestId("customers-empty")).toContainText("No people yet");
+    await page.getByTestId("customers-nav-companies").click();
     await expect(page.getByTestId("customers-count")).toHaveText("0 companies");
     await expect(page.getByTestId("customers-empty")).toContainText("No customers yet");
     await expect(page.getByTestId("customers-empty").getByRole("button", { name: "Add company" })).toBeVisible();
@@ -160,7 +162,7 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "pipeline-new", theme, browserName);
 
     // Seite der Firma zeigt den Deal; „Add to pipeline“ fügt einen zweiten hinzu
-    await page.goto("/#customers");
+    await page.goto("/#customers-companies");
     await expect(page.getByTestId("customers-count")).toHaveText("3 companies");
     await page.getByTestId("customers-companies").getByRole("link", { name: "Acme" }).click();
     await expect(page.getByTestId("customer-pipelines").getByRole("listitem")).toHaveCount(1);
@@ -186,7 +188,7 @@ for (const theme of ["light", "dark"] as const) {
     await record(page).getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: /^Archive company/ }).click();
     await expect(record(page).locator(".cust-record-title")).toContainText("Archived");
-    await page.goto("/#customers");
+    await page.goto("/#customers-companies");
     await expect(page.getByTestId("customers-count")).toHaveText("2 companies");
     await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toHaveCount(0);
     await page.getByTestId("customers-visibility").click();
@@ -215,7 +217,7 @@ for (const theme of ["light", "dark"] as const) {
     const seeded = await customers<{ companyID: string; personID: string; pipelineID: string }>(page, { op: "seed", companies: 1200, long: true });
     // Kein Neuladen: WebKit hat im flüchtigen Testprofil kein OPFS, die Daten wären weg. Nur den Bereich neu öffnen.
     await page.goto("/#home");
-    await open(page);
+    await open(page, "customers-companies");
 
     // viele: die ersten 400 stehen sofort da, „Show more“ holt die nächsten; eine archivierte zählt nicht mit
     await expect(page.getByTestId("customers-count")).toHaveText("1,199 companies");
@@ -298,8 +300,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-details").getByLabel("Company")).toHaveValue(/Acme International/);
     await shots(page, "person", theme, browserName);
     await fits(page, "customer-screen");
-    await record(page).getByRole("button", { name: "Back to Customers" }).click();
-    await expect(page).toHaveURL(/#customers-people$/);
+    // zurück über den gemeinsamen Seitenkopf (People / Contact); People öffnet mit den Personen
+    await page.getByTestId("area-topbar").getByRole("link", { name: "People" }).click();
+    await expect(page).toHaveURL(/#customers$/);
   });
 }
 

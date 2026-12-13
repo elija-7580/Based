@@ -1193,7 +1193,7 @@ test("900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die v
   expect(Math.abs((s2.y + s2.height / 2) - (m2.y + m2.height / 2))).toBeLessThan(6);
   await page.setViewportSize({ width: 900, height: 600 });
 
-  await page.goto("/#customers");
+  await page.goto("/#customers-companies");
   await expect(page.getByRole("searchbox", { name: "Search companies" })).toBeVisible();
   const [q, l] = [(await page.locator(".cust-search").boundingBox())!, (await page.locator(".cust-bar").boundingBox())!];
   expect(Math.abs(q.x - l.x)).toBeLessThan(2);

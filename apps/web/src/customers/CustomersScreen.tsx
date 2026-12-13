@@ -26,7 +26,7 @@ import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, 
 import { useListKeys } from "../shell/areaKeys.js";
 import "./customers.css";
 
-const LISTS: readonly { id: ListName; label: string }[] = [{ id: "companies", label: "Companies" }, { id: "people", label: "People" }, { id: "pipelines", label: "Pipelines" }, { id: "sales", label: "Sales" }];
+const LISTS: readonly { id: ListName; label: string }[] = [{ id: "people", label: "People" }, { id: "companies", label: "Companies" }, { id: "pipelines", label: "Pipelines" }, { id: "sales", label: "Sales" }];
 const VISIBILITY = [{ id: "visible", label: "Visible" }, { id: "archived", label: "Archived" }] as const;
 /** So viele Zeilen stehen sofort da; „Show more“ holt die nächsten (1 000+ Firmen bleiben flüssig). */
 const PAGE = 400;
@@ -352,7 +352,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <header className="trash-head">
           <div className="trash-title">
-            <h1 className="t-heading">Customers</h1>
+            <h1 className="t-heading">People</h1>
             <p className="t-meta" data-head-count="" data-testid="customers-count">{total}</p>
           </div>
           <span className="cust-actions">

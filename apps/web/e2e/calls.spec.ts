@@ -315,8 +315,8 @@ recording("Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassu
   expect(scripted).toBe(true);
   await expect(call.getByTestId("call-title")).toHaveText("Friday release and release notes");
 
-  // in der Liste steht sie oben, mit Dauer
-  await call.getByRole("button", { name: "Back to Calls" }).click();
+  // in der Liste steht sie oben, mit Dauer (zurück über den Seitenkopf: Calendar / Calls / Recording)
+  await page.getByTestId("area-topbar").getByRole("link", { name: "Calls" }).click();
   await expect(screen.getByTestId("calls-count")).toHaveText("1 call");
   await expect(screen.getByTestId("calls-row").first()).toContainText("The release ships on Friday");
 });

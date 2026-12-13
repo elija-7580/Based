@@ -968,3 +968,12 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* Feedback 20. 11.: Home ohne Home-Seite (screens/HomePlain.tsx) */
 .home-plain-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .home-plain-search { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* Ein Seitenkopf für alle Bereiche (shell/AreaTopbar.tsx, 13.12.2026): dieselbe Zeile wie über einer Seite. */
+.area-topbar a.crumb-link { text-decoration: none; }
+/* Unter dem gemeinsamen Kopf beginnt jeder Bereich an derselben Stelle: Titel auf derselben Kante wie der Pfad darüber,
+   Listen in voller Breite (wie Linear, Macro). Vorher stand der Titel je Bereich bei 288, 352 oder 382 px. */
+.area-topbar ~ .content { padding: var(--space-3) var(--space-6) var(--space-6); }
+.area-topbar ~ .content .column, .area-topbar ~ * .foryou-column { max-width: none; margin: 0; }
+.area-topbar ~ :is(.inbox, .lib) { padding-top: var(--space-3); }
+.area-topbar ~ .tasks-screen .page { padding: var(--space-3) var(--space-6) var(--space-6); }
+.area-topbar ~ .tasks-screen .page-grid { max-width: none; margin: 0; grid-template-columns: minmax(0, 1fr); }

@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
-const TOP = ["notifications", "home", "library", "tasks", "team", "mail", "calendar"];
+// 13.12.2026: People (ID customers) steht hinter Library
+const TOP = ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"];
 const FOOT = ["search", "trash", "settings"];
 
 describe("Seitenleiste: Einträge", () => {
@@ -75,7 +76,7 @@ describe("Seitenleiste: Einträge ziehen", () => {
     p = moveNav(p, "chat", "top", undefined, basic);
     expect(navLayout(p, basic).top).toEqual([...TOP, "chat"]);
     p = moveNav(p, "calendar", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["notifications", "calendar", "home", "library", "tasks", "team", "mail", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["notifications", "calendar", "home", "library", "customers", "tasks", "team", "mail", "chat"]);
   });
 
   it("moves between groups and restores hidden or pinned shortcuts", () => {
@@ -105,7 +106,7 @@ describe("Seitenleiste: Einträge ziehen", () => {
   });
 
   it("keeps all secondary destinations searchable and pinnable", () => {
-    for (const id of ["drive", "customers", "connections", "calls", "chat", "foryou"] as const) {
+    for (const id of ["drive", "connections", "calls", "chat", "foryou"] as const) {
       expect(navLayout(showNav(EMPTY_NAV_PREFS, id), basic).top).toEqual([...TOP, id]);
       expect(matchCommands(NAV.find(n => n.id === id)!.name).some(c => c.id === id)).toBe(true);
     }
@@ -124,7 +125,7 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
   const off = { advanced: true, ai: false };
   it("ohne AI keine Einträge Chat, Tasks, Agents, Coding – auch nicht angepinnt; Library und Calendar bleiben", () => {
     const p = pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding");
-    expect(navLayout(p, off)).toEqual({ top: ["notifications", "home", "library", "mail", "calendar", "graph"], footer: FOOT });
+    expect(navLayout(p, off)).toEqual({ top: ["notifications", "home", "library", "customers", "mail", "calendar", "graph"], footer: FOOT });
     expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP, "graph", "coding"]);
     expect(navAvailable("calendar", off)).toBe(true);
     for (const id of ["chat", "tasks", "team", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);

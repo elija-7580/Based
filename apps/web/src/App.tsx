@@ -48,6 +48,7 @@ import type { History, PaneHistory, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
+import { AreaTopbar } from "./shell/AreaTopbar.js";
 import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
@@ -523,7 +524,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "foryou") {
     screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "drive") {
-    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />;
+    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onLibrary={() => navigate({ name: "library" })} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -534,6 +535,9 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <Library client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} />;
   } else if (route.name === "graph") {
     screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} />;
+  } else if (route.name === "meetings" && commandVisible("calls")) {
+    // 13.12.2026: Meeting-Notizen und Calls sind dieselben Meeting-Blöcke – eine Liste unter Calendar statt zwei Stellen.
+    screen = <CallsScreen client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "meetings") {
     screen = <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} onNewMeeting={() => void newMeeting()} />;
   } else if (route.name === "settings") {
@@ -543,7 +547,12 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else {
     screen = <Home client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} />;
   }
-    return <ActivePane.Provider value={main}>{screen}</ActivePane.Provider>;
+    // Ein Seitenkopf für alle Bereiche (13.12.2026): Zurück/Vor und Pfad wie über einer Seite. Seiten und Settings
+    // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.
+    const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || !!state.error || (tourOpen && main) || hidden
+      || (route.name === "home" && !!welcome);
+    const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} /> : null;
+    return <ActivePane.Provider value={main}>{head}{screen}</ActivePane.Provider>;
   };
 
   return (

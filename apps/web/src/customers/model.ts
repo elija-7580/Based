@@ -9,17 +9,21 @@ import { normalizeDomain } from "./domains.js";
 
 export type ListName = "companies" | "people" | "pipelines" | "sales";
 
-/** `view` der Route: nichts = Companies, "people", "pipelines", "pipeline-<ID der Datenbank>" oder "sales". */
+/**
+ * `view` der Route: nichts = People, "companies", "pipelines", "pipeline-<ID der Datenbank>" oder "sales". Seit
+ * 13.12.2026 ist der Bereich „People“ und öffnet mit den Personen; alte Links auf "people" gelten weiter.
+ */
 export function parseView(view: string | undefined): { list: ListName; pipelineID?: string } {
   if (view === "people") return { list: "people" };
+  if (view === "companies") return { list: "companies" };
   if (view === "pipelines") return { list: "pipelines" };
   if (view === "sales") return { list: "sales" };
   if (view?.startsWith("pipeline-") && view.length > 9) return { list: "pipelines", pipelineID: view.slice(9) };
-  return { list: "companies" };
+  return { list: "people" };
 }
 
 export const viewFor = (list: ListName, pipelineID?: string): string | undefined =>
-  list === "people" ? "people" : list === "sales" ? "sales" : list === "pipelines" ? (pipelineID ? "pipeline-" + pipelineID : "pipelines") : undefined;
+  list === "companies" ? "companies" : list === "people" ? "people" : list === "sales" ? "sales" : list === "pipelines" ? (pipelineID ? "pipeline-" + pipelineID : "pipelines") : undefined;
 
 /** Sortierung einer Liste: nach Name (A→Z) oder nach letzter Interaktion (neueste zuerst); `reversed` dreht um. */
 export interface Sort { key: "name" | "last"; reversed: boolean }

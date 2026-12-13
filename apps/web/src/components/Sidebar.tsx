@@ -5,7 +5,8 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
 import { unreadCount, unreadLabel } from "@based/brain/inbox";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { BasedIconButton } from "@based/ui/astryx";
+import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
+import { commandVisible as navCommandVisible } from "../shell/beta.js";
 import "./teamspaces.css";
 import markLight from "../../../../docs/design/logo/based-mark-small.svg?url";
 import markDark from "../../../../docs/design/logo/based-mark-small-on-dark.svg?url";
@@ -448,7 +449,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     mail: { id: "mail", name: "Mail", icon: "mail", active: route.name === "mail", go: () => onNavigate({ name: "mail" }) },
     calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
     calls: { id: "calls", name: "Calls", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "calls" }) },
-    customers: { id: "customers", name: "Customers", icon: "buildings", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
+    customers: { id: "customers", name: "People", icon: "teamspace", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
     team: { id: "team", name: "Agents", icon: "agent", active: route.name === "team" || route.name === "agent", go: () => onNavigate({ name: "team" }) },
     connections: { id: "connections", name: "Connections", icon: "link", active: route.name === "connections", go: () => onNavigate({ name: "connections" }) },
     drive: { id: "drive", name: "Drive", icon: "drive", cut: "driveLight", active: route.name === "drive", go: () => onNavigate({ name: "drive" }) },
@@ -464,12 +465,13 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   // Highlight the parent unless the user pinned a dedicated shortcut.
   const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
   for (const [child, parent] of [
-    ["drive", "library"], ["customers", "library"], ["graph", "library"],
+    ["drive", "library"], ["graph", "library"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "home"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child)) entries[parent].active = true;
   }
-  if (route.name === "meetings") entries.library.active = true;
+  // Meeting-Notizen gehören seit 13.12.2026 zu Calendar (neben Calls), nicht mehr als Reiter in die Library.
+  if (route.name === "meetings") entries.calendar.active = true;
   // 13.12.2026: Auf einer Seite oder Datenbank war kein Eintrag der Icon-Leiste markiert – man wusste nicht, in welchem
   // Bereich man ist. Seiten gehören zur Library (die Startseite zu Home), Agenten-Projekte (wie Läufe) zu Agents.
   if (route.name === "page" && !entries.home.active) entries.library.active = true;
@@ -663,6 +665,13 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         renderRow={renderRow}
         revealIndex={reveal}
       />}
+      {/* Elija 13.12.2026 (Karte): Drive gehört zur Library und steht in deren Leiste unter dem Seitenbaum, nicht mehr
+          als Textlink neben dem Titel. In Drive führt „Pages“ zurück (drive/DriveSidebar.tsx). */}
+      {areaFilled || !navCommandVisible("drive") ? null : (
+        <div className="area-section sidebar-files" role="group" aria-label="Files">
+          <BasedNavRow label="Drive" icon={<Icon name="drive" size={16} />} onClick={() => onNavigate({ name: "drive" })} testID="sidebar-drive" />
+        </div>
+      )}
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}
       <div className="synced-row">{syncStatus}{syncCard}</div>
       </div>
