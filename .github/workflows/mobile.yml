@@ -37,6 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # App Store Connect nimmt seit 2026 nur Bauten mit dem iOS-26-SDK an (Xcode 26); das Image hat sonst 16.4 aktiv.
+      - name: Xcode 26 wählen
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          [ -n "$XCODE" ] || { echo "::error::Kein Xcode 26 auf dem Runner."; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -93,6 +101,10 @@ jobs:
           [ -n "$APPLE_DEVELOPMENT_TEAM" ] || { echo "::error::Team-ID nicht in APPLE_SIGNING_IDENTITY gefunden."; exit 1; }
           pnpm exec tauri ios build --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci
           IPA="$(ls src-tauri/gen/apple/build/arm64/*.ipa | head -1)"
+          # Signatur vor dem Upload zeigen und prüfen: hilft, wenn Apple „Invalid Signature“ meldet.
+          CHECK="$RUNNER_TEMP/ipa-check"; rm -rf "$CHECK"; mkdir -p "$CHECK"; unzip -q "$IPA" -d "$CHECK"
+          codesign -dvv "$CHECK"/Payload/*.app 2>&1 | grep -E "Identifier|Authority|TeamIdentifier" || true
+          codesign --verify --deep --strict --verbose=2 "$CHECK"/Payload/*.app
           xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
           rm -f "$APPLE_API_KEY_PATH"
 
