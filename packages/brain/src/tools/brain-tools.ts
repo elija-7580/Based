@@ -5,9 +5,16 @@ import { putMarkdownBlocks, sortKeys } from "@based/core";
 import { DEVLOG_TITLE, LOG_KINDS, PAGE_LINK } from "../agentbrain/store.js";
 import { MEMORY_KINDS, looksSensitive } from "../memory/suggestions.js";
 import { Recall } from "../recall/recall.js";
-import { needStr, obj, optStr, pageID, str, ToolError, type ToolDef } from "./base.js";
+import { needStr, obj, optStr, pageID, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 import { agentsWorkFreely } from "./requests.js";
+
+/** `saved_by` aus den Argumenten (setzt `attributeMemories` in Agenten-Läufen). */
+function savedBy(v: Args[string] | undefined): { id: string; name: string } | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  return typeof o.id === "string" && o.id && typeof o.name === "string" ? { id: o.id, name: o.name } : undefined;
+}
 
 export function brainTools(ctx: ToolCtx): ToolDef[] {
   const { store } = ctx;
@@ -87,8 +94,8 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "remember",
         description:
-          "Save one durable fact about the user, their projects or people as a memory (one sentence that makes sense on its own). Call `recall` first. " +
-          "The same fact is never stored twice. If a fact changed, pass the old memory's id as `replaces`. Private facts (health, money) wait for the user's review.",
+          "Save one durable fact about the user, their projects or people as a memory (one self-contained sentence). Call `recall` first. " +
+          "Duplicates are skipped. If a fact changed, pass the old memory's id as `replaces`. Private facts (health, money) wait for the user's review.",
         inputSchema: obj({
           fact: { type: "string", minLength: 1, maxLength: 2000 },
           type: { type: "string", enum: [...MEMORY_KINDS], description: "Profile, Preference, Work, People or Notes (default Notes)" },
@@ -96,6 +103,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           source: str("Id of the page the fact comes from"),
           replaces: str("Id of the memory this one supersedes"),
           detail: { type: "string", maxLength: 4000, description: "More context as Markdown" },
+          saved_by: { type: "object" }, // setzt attributeMemories in Agenten-Läufen
         }, ["fact"]),
       },
       run: (a) => {
@@ -104,7 +112,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         const replaces = optStr(a, "replaces");
         const r = ctx.brain().remember({
           fact, kind: optStr(a, "type") as (typeof MEMORY_KINDS)[number] | undefined, about: Array.isArray(a.about) ? (a.about as string[]) : undefined, source: optStr(a, "source"), replaces, detail,
-          review: looksSensitive(`${fact} ${detail ?? ""}`),
+          review: looksSensitive(`${fact} ${detail ?? ""}`), by: savedBy(a.saved_by),
         });
         if (r.outcome === "duplicate") return `Already remembered: “${r.title}” (id: ${r.id}). Nothing added.`;
         if (r.outcome === "linked") return `Already remembered: “${r.title}” (id: ${r.id}). Added the new links.`;

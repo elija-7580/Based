@@ -2,7 +2,7 @@
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Connections der Agenten laufen auf dem Server (noch) nicht mit – sie leben in der App.
 import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isComputeLevel, ModelEngine, OpenAIProvider, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
-import { combineToolHosts, type ToolHost } from "@based/brain";
+import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { which } from "@based/brain/acp-node";
@@ -204,7 +204,10 @@ export class ServerAgents {
       const lowRef = splitRef(low);
       const model = req.forceLow && low && (!lowRef || lowRef.kind === choice.kind) ? (lowRef?.model ?? low) : choice.model;
       if (!model) return undefined;
-      return new ModelEngine({ provider, model, tools, policy: req.policy });
+      // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
+      const id = req.agentID ?? MAIN_AGENT_ID;
+      const name = id === MAIN_AGENT_ID ? "Main agent" : (new AgentStore(this.store).agents().find((a) => a.id === id)?.name ?? "Agent");
+      return new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name }), policy: req.policy });
     };
   }
 

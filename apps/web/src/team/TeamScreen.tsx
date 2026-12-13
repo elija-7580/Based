@@ -27,6 +27,7 @@ import { RunsBoard } from "./RunsBoard.js";
 import { TeamSidebar } from "./TeamSidebar.js";
 import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
 import { TAB_KEYS, TABS, type Tab } from "./tabs.js";
+import { MemoryView } from "./MemoryView.js";
 import { NewPlanDialog } from "./PlanDialogs.js";
 import type { RoutinePreset } from "./routines.js";
 import { useNow } from "../home/hooks.js";
@@ -61,6 +62,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
   const root = useRef<HTMLDivElement>(null);
   useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
+  // Etappe 7: Reiter „Memory“ auf einen Agenten beschränkt (Knopf „Memory“ an seiner Zeile)
+  const [memoryOf, setMemoryOf] = useState<string>();
   // „Assign a task to …“ aus ⌘K öffnet hier den Dialog
   useEffect(() => {
     const take = () => { const c = takeAssign(); if (c) setEditing({ kind: "assign", to: c.to, name: c.name }); };
@@ -139,6 +142,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
                 <Spark a={a} />
                 {open(a.open)}
                 {a.now ? <BasedButton label="Watch" variant="ghost" ariaLabel={`Open what ${a.name} is working on`} onClick={() => onNavigate({ name: "agent", id: a.now!.runID })} /> : null}
+                <BasedButton label="Memory" variant="ghost" ariaLabel={`What ${a.name} remembers`} onClick={() => { setMemoryOf(a.id); setTab("memory"); }} />
                 <BasedButton label="Assign task" ariaLabel={`Assign a task to ${a.name}`} onClick={() => setEditing({ kind: "assign", to: { agentID: a.id }, name: a.name })} />
                 {a.main
                   ? <BasedButton label="Settings" variant="ghost" ariaLabel="Main agent settings" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
@@ -146,6 +150,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
               </li>
             ))}
           </ul>
+        ) : tab === "memory" ? (
+          <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
         ) : tab === "routines" ? (
           <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
@@ -179,7 +185,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         )}
         {tab === "squads" && snap ? squads.map((q) => <SquadMap key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
-        {tab === "analytics" || tab === "plans" || tab === "runtimes" || tab === "runs" ? null : <section className="team-work" aria-label="Recent tasks">
+        {tab === "analytics" || tab === "plans" || tab === "runtimes" || tab === "runs" || tab === "memory" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
           {work.length === 0 ? (
             <BasedEmpty icon={<Icon name="tasks" />} title="Nothing assigned yet" description="Give an agent or a squad a task. It runs in the background and the result lands here." testID="team-work-empty"
@@ -201,7 +207,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         </section>}
         {tab === "plans" || tab === "runs"
           ? null /* PlansView und RunsBoard zeigen die Tasten, die für die Auswahl gelten */
-          : tab === "runtimes"
+          : tab === "runtimes" || tab === "memory"
           ? <BasedHints testID="team-keys" hints={[{ keys: TAB_KEYS, label: "switch tab" }]} />
           : tab === "analytics"
           ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: TAB_KEYS, label: "switch tab" }]} />
