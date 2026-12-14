@@ -720,7 +720,18 @@ test("BSD-238: Pfeiltasten wandern zwischen Board-Karten und Listenzeilen, ⇧F1
   const board = page.getByTestId("board");
   const card = (t: string) => board.locator(".dbui-card", { hasText: t }).locator(".dbui-card-open");
   await expect(card("A1")).toBeVisible();
+  // Audit A20: die Tastenleiste sagt, was Enter hier tut (öffnen, nicht bearbeiten)
+  const keys = page.getByTestId("database-keys");
+  await expect(keys).toContainText("open");
+  await expect(keys).not.toContainText("edit");
   await card("A1").focus();
+  // Audit A21: Enter öffnet den Peek, Esc schließt ihn – der Fokus steht wieder auf der Karte, nicht auf body
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("row-peek")).toBeVisible();
+  await page.mouse.move(5, 5);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("row-peek")).toBeHidden();
+  await expect(card("A1")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(card("A2")).toBeFocused();
   await page.keyboard.press("ArrowRight");
