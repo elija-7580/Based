@@ -33,6 +33,8 @@ import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
 import { researchQuestion, transcriptOf, type ChatController } from "./controller.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
+import { BasedButton } from "@based/ui/astryx";
+import { CompareDialog } from "./CompareDialog.js";
 import "./chat.css";
 
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
@@ -163,6 +165,7 @@ export interface ChatViewProps {
 export function ChatView({ client, history, controller, chats, mode, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
+  const [comparing, setComparing] = useState(false);
   const [pane, setPane] = useState<ChatPane>("chat");
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
@@ -350,6 +353,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
             <IconButton variant="ghost" label="Chats" icon={<Icon name="history" size={18} />} onClick={() => setPane(pane === "history" ? "chat" : "history")} />
           ) : null}
           {/* BSD-300: Im leeren neuen Chat gibt es nichts neu anzufangen – Knopf aus statt ohne Wirkung. */}
+          {!cli && pane === "chat" && <BasedButton label="Compare" variant="ghost" disabled={s.loading || s.running} onClick={() => setComparing(true)} />}
           <IconButton variant="ghost" label="New chat" icon={<Icon name="plus" size={18} />} isDisabled={!cli && pane === "chat" && t.items.length === 0 && !s.chatID} onClick={() => { controller.newChat(); setCli(undefined); setPane("chat"); }} />
           <IconButton variant="ghost" label="Chat settings" icon={<Icon name="settings" size={18} />} onClick={() => setPane(showSettings ? "chat" : "settings")} />
           {onToggleMode ? (
@@ -358,6 +362,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
           {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
         </span>
       </header>
+      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
       <div className="chat-body">
         {mode === "page" && !showSettings ? (
           <aside className="chat-side" aria-label="Chats">

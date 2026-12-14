@@ -587,6 +587,24 @@ export class ChatController {
   }
 
   /** Ereignisse an den offenen Chat anhängen (z. B. Entscheidung über einen Memory-Vorschlag). */
+  async acceptComparison(expected: string | undefined, prompt: string, answer: import("./compare.js").Comparison) {
+    const view = this.view;
+    await this.saving;
+    if (view !== this.view || expected !== this.state.chatID || this.state.loading || this.state.running || this.state.error) {
+      throw new Error("The conversation changed or is unavailable. Reopen comparison in the intended chat.");
+    }
+    const events: StoredChatEvent[] = [
+      { type: "userMessage", text: prompt, at: Date.now() }, { type: "started", model: answer.model },
+      { type: "text", text: answer.text }, ...answer.usage, { type: "result", text: answer.text, isError: false },
+    ];
+    const id = expected ?? (await this.o.backend.chatCreate()).id;
+    const base = this.stored.get(id) ?? 0;
+    const result = await this.o.backend.chatSave(id, base, events);
+    this.stored.set(id, result.events);
+    if (view === this.view) this.set({ chatID: id, events: [...this.state.events, ...events], lastRoute: undefined });
+    return id;
+  }
+
   async appendEvents(events: StoredChatEvent[]): Promise<void> {
     const id = this.state.chatID;
     if (!id || events.length === 0) return;
