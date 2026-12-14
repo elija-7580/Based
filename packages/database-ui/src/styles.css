@@ -792,3 +792,7 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
    Menü mit Esc zu ging, oder ein Knopf der Werkzeugleiste), nimmt die aktive Zelle ihren Rahmen zurück – ein Rahmen zur
    Zeit. Zelleneditoren zählen nicht: dort bleibt der Zellenrahmen stehen (elements.md Abschnitt 3, „In Bearbeitung“). */
 .dbui-root:has(:is(button, a, input, select, textarea, [role="button"]):focus-visible:not(.dbui-cell *, .dbui-cell-editor *)) .dbui-cell.active { box-shadow: none; }
+
+/* Autofill mit Vorschau (14.12.2026): fertige Anweisungen als Reihe, Vorschläge als Liste zum Abhaken. */
+.dbui-autofill-presets { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.dbui-autofill-review { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; max-height: calc(var(--space-8) * 8); overflow: auto; }
