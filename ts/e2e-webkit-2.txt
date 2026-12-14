@@ -1,61 +1,61 @@
-success 684b0efa2ad59a8173f9ad0910949e30d2e73ee1
-  ✓  293 [webkit] › e2e/polish.spec.ts:617:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (932ms)
-  ✓  294 [webkit] › e2e/polish.spec.ts:647:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (1.4s)
-  ✓  295 [webkit] › e2e/polish.spec.ts:734:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (4.3s)
-  ✓  296 [webkit] › e2e/polish.spec.ts:769:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (3.3s)
-  ✓  297 [webkit] › e2e/polish.spec.ts:823:1 › Leerzustand: Trash, Calendar und Agents zeigen denselben Baustein mit Icon-Kachel, Titel und Satz (2.3s)
-  ✓  298 [webkit] › e2e/polish.spec.ts:845:1 › Hauptaktion zeigt ihr Tastenkürzel: „New agent“ mit Kappe N, N öffnet denselben Dialog (1.1s)
-  ✓  299 [webkit] › e2e/polish.spec.ts:856:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (3.7s)
-  ✓  300 [webkit] › e2e/polish.spec.ts:874:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (1.8s)
-  ✓  301 [webkit] › e2e/polish.spec.ts:891:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (1.4s)
-  ✓  302 [webkit] › e2e/polish.spec.ts:908:1 › Notifications: Einstellungen als benannter Knopf statt Sinnbild (947ms)
-  ✓  303 [webkit] › e2e/polish.spec.ts:916:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (1.4s)
-  ✓  304 [webkit] › e2e/polish.spec.ts:938:1 › Agents: Aufgabe zuweisen mit ⌘↩, Kürzel am Knopf (1.3s)
-  ✓  305 [webkit] › e2e/polish.spec.ts:954:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (924ms)
-  ✓  306 [webkit] › e2e/polish.spec.ts:967:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (1.1s)
-  ✓  307 [webkit] › e2e/polish.spec.ts:982:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (1.7s)
-  ✓  308 [webkit] › e2e/polish.spec.ts:1007:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (1.3s)
-  ✓  309 [webkit] › e2e/polish.spec.ts:1035:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (1.6s)
-  ✓  310 [webkit] › e2e/polish.spec.ts:1048:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (2.1s)
-  ✓  311 [webkit] › e2e/polish.spec.ts:1063:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (905ms)
-  ✓  312 [webkit] › e2e/polish.spec.ts:1070:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (2.9s)
-  ✓  313 [webkit] › e2e/polish.spec.ts:1092:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne Auswahl dem ersten Agenten zu (1.6s)
-  ✓  314 [webkit] › e2e/polish.spec.ts:1105:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (1.5s)
-  ✓  315 [webkit] › e2e/polish.spec.ts:1115:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (2.7s)
-  ✓  316 [webkit] › e2e/polish.spec.ts:1129:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.1s)
-  ✓  317 [webkit] › e2e/polish.spec.ts:1147:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (2.0s)
-  ✓  318 [webkit] › e2e/polish.spec.ts:1165:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (1.6s)
-  ✓  319 [webkit] › e2e/polish.spec.ts:1181:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (1.7s)
-  ✓  320 [webkit] › e2e/polish.spec.ts:1208:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (1.1s)
+success 7f535cac23cfe8ec7cb79ee6dc72e2c63ba750eb
+  ✓  221 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (3.0s)
+  ✓  222 [webkit] › e2e/objects.spec.ts:32:1 › Rechtsklick auf eine Zeile zeigt die Befehle des Dings, Copy link gibt die based-Adresse (3.6s)
+  ✓  223 [webkit] › e2e/objects.spec.ts:46:1 › Copy link in der Seitenleiste kopiert die based-Adresse, nicht die Fensteradresse (2.6s)
+  ✓  218 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (19.7s)
+  ✓  224 [webkit] › e2e/objects.spec.ts:55:1 › Eingefügter Seitenlink wird Erwähnung, ⌘K öffnet einen eingefügten Link (3.0s)
+  ✓  226 [webkit] › e2e/old-webkit-esc.spec.ts:31:1 › WebKit ohne :popover-open: Esc schließt den Side Peek ohne Fehler (3.2s)
+  ✓  227 [webkit] › e2e/old-webkit-esc.spec.ts:50:1 › WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne Fehler (1.7s)
+  ✓  228 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (3.8s)
+  ✓  225 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (10.2s)
+  ✓  229 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (3.4s)
+  ✓  230 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (4.1s)
+  -  232 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
+  ✓  233 [webkit] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (13.9s)
+  ✓  234 [webkit] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (3.4s)
+  ✓  231 [webkit] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (21.4s)
+  ✓  235 [webkit] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (2.8s)
+  -  237 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light)
+  -  238 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark)
+  ✓  239 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (8.1s)
+  ✓  240 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (4.3s)
+  ✓  241 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (5.1s)
+  ✓  242 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (4.5s)
+  ✓  236 [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (24.1s)
+  ✓  244 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (4.5s)
+  ✓  243 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (7.2s)
+  ✓  246 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.8s)
+  ✓  247 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.2s)
+  ✓  245 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.1s)
+  ✓  248 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (6.4s)
+  ✓  249 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (4.0s)
+  ✓  250 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (7.7s)
+  ✓  251 [webkit] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (4.1s)
+  ✓  252 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (6.8s)
+  ✓  253 [webkit] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.9s)
+  ✓  254 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.3s)
+  ✓  255 [webkit] › e2e/overflow.spec.ts:258:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.3s)
+  ✓  256 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.4s)
+  ✓  258 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (4.3s)
+  ✓  257 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (9.3s)
+  ✓  259 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.1s)
+  ✓  260 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (1.7s)
+  ✓  261 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.2s)
+(node:25368) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  263 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.9s)
+  ✓  262 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (9.1s)
+  ✓  264 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.1s)
+  ✓  265 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.6s)
+  ✓  267 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.3s)
+  ✓  266 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (light) (2.4s)
+  ✓  269 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (dark) (2.1s)
+  ✓  268 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.2s)
+  ✓  271 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.4s)
+  ✓  270 [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) (5.9s)
+  ✓  272 [webkit] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) (4.6s)
+  ✓  273 [webkit] › e2e/plans.spec.ts:199:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (light) (5.6s)
+  ✓  274 [webkit] › e2e/plans.spec.ts:199:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (dark) (4.9s)
 
-
-  1) [webkit] › e2e/mail.spec.ts:1149:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 0
-
-      Array [
-        "Today",
-        "Yesterday",
-        "This week",
-    -   "Last week",
-        "November",
-      ]
-
-      1171 |     await page.waitForTimeout(150);
-      1172 |   }
-    > 1173 |   expect(seen).toEqual(["Today", "Yesterday", "This week", "Last week", "November"]);
-           |                ^
-      1174 |   const local = (iso: string) => new Date(iso);
-      1175 |   expect([...under.Today!]).toEqual(["2026-12-11"]);
-      1176 |   expect([...under.Yesterday!]).toEqual(["2026-12-10"]);
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1173:16
-
-    Error Context: test-results/mail-Mail-Liste-Datumsgrup-ebb9b-ek-Last-week-dann-der-Monat-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/mail.spec.ts:1149:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
   26 skipped
-  292 passed (15.1m)
+  248 passed (12.9m)
