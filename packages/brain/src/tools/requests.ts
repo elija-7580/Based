@@ -22,13 +22,14 @@ export function agentsWorkFreely(store: WorkspaceStore): boolean {
 }
 
 /** Rückfrage anlegen. Gibt die Antwort an den Agenten zurück. */
-export function createToolRequest(store: WorkspaceStore, o: { name: string; input: JSONValue; actor: Author; title: string; place?: string; onCreated?: ((id: string) => void) | undefined }): string {
+export function createToolRequest(store: WorkspaceStore, o: { name: string; input: JSONValue; actor: Author; title: string; place?: string; preview?: string | undefined; onCreated?: ((id: string) => void) | undefined }): string {
   const agents = new AgentStore(store);
   const same = agents.runs().find((r) => r.data.kind === REQUEST_KIND && r.data.status === "needsYou" && r.data.agentID === o.actor.name && r.data.approval?.name === o.name && JSON.stringify(r.data.approval.arguments) === JSON.stringify(o.input));
   if (same) return `Already asked (request ${same.id}); the user hasn't answered yet. Nothing was changed.`;
   const run = agents.createRun({
     kind: REQUEST_KIND, status: "needsYou", agentID: o.actor.name, title: o.title,
     approval: { callID: "request", name: o.name, arguments: o.input },
+    ...(o.preview ? { preview: o.preview } : {}),
     requestedBy: { kind: o.actor.kind, name: o.actor.name, ...(o.actor.model ? { model: o.actor.model } : {}) },
   } as unknown as Parameters<AgentStore["createRun"]>[0]);
   try { o.onCreated?.(run.id); }
@@ -131,6 +132,8 @@ export interface OpenToolRequest {
   effect: string;
   /** Zeitpunkt der Frage (ms seit 1970). */
   askedAt: number;
+  /** Was der Aufruf ändern würde (Probelauf beim Anlegen), wenn es eine Vorschau gibt. */
+  preview?: string;
 }
 
 const EFFECTS: Readonly<Record<string, string>> = {
@@ -156,7 +159,7 @@ export function openToolRequests(runs: readonly Rec<RunData>[]): OpenToolRequest
       // Ohne Namen (über HTTP nennt der Client ihn nicht bei jedem Aufruf) heißt der Urheber „MCP client“ (BSD-522).
       const named = typeof by?.name === "string" ? by.name.trim() : "";
       const app = named && named !== "MCP client" ? named : "An AI app";
-      return { id: r.id, question: r.data.title, app, effect: requestEffect(r.data.approval!.name), askedAt: toMs(r.data.startedAt) };
+      return { id: r.id, question: r.data.title, app, effect: requestEffect(r.data.approval!.name), askedAt: toMs(r.data.startedAt), ...(r.data.preview ? { preview: r.data.preview } : {}) };
     })
     .sort((a, b) => b.askedAt - a.askedAt);
 }

@@ -639,7 +639,19 @@ test("BSD-225 Teil 2 / BSD-293: Property per AI ausfüllen (Skript-Engine), ⌘Z
   await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number): void } }).__basedChat.useScript([[{ text: "Work" }], [{ text: "Home" }]], 0));
   await page.getByRole("columnheader", { name: /Area/ }).getByRole("button").first().click();
   await page.getByTestId("property-autofill").click();
+  // 14.12.: erst Vorschläge mit Vorschau (nach AppFlowys KI-Spalten), dann übernehmen
+  const dialog = page.getByTestId("autofill-dialog");
+  await expect(dialog.getByTestId("autofill-scope")).toContainText("Empty cells (2)");
+  // außerhalb von .dbui-root, sonst erbt der primäre Knopf die Tinte der Tabelle (Text unsichtbar)
+  await expect(page.locator(".dbui-root [data-testid=autofill-dialog]")).toHaveCount(0);
+  await dialog.getByRole("button", { name: /Suggest for 2 rows/ }).click();
+  const review = dialog.getByTestId("autofill-review");
+  await expect(review.getByRole("checkbox")).toHaveCount(2);
+  await expect(review).toContainText("Work");
   const cell = (row: string) => page.locator(".dbui-vrow", { hasText: row });
+  await expect(cell("quarterly report")).not.toContainText("Work");
+  await dialog.getByRole("button", { name: /Apply 2/ }).click();
+  await expect(dialog).toBeHidden();
   await expect(cell("quarterly report")).toContainText("Work");
   await expect(cell("Water the plants")).toContainText("Home");
   // BSD-293: ⌘Z nimmt das ganze Autofill in einem Schritt zurück, ⇧⌘Z stellt es wieder her

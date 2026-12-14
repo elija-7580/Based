@@ -1,4 +1,6 @@
 // BSD-225 Teil 2: Datenbank-Property per AI ausfüllen (wie Swift BrainModel.autofill und Notions „AI autofill“).
+// 14.12.2026 nach dem Muster der KI-Spalten von AppFlowy (AI Summary, AI Translate; AGPL-3.0-or-later, nur Aufbau):
+// eigene Anweisung, Umfang (nur leere Zellen oder alle), erst Vorschlag je Zeile mit alt → neu, dann übernehmen.
 // Rein bis auf `runAutofill`: Prompt je Zeile, Antwort → gespeicherter Wert. Die Shell liefert nur `write` (das
 // eingestellte Modell oder die Skript-Engine in Tests). Alle Werte landen am Ende in EINEM Undo-Schritt.
 import { plainText, rowsOf, titleOf, type Database, type PropertySchema, type PropertyValue, type WorkspaceStore } from "@based/core";
@@ -32,13 +34,14 @@ export function rowContext(store: WorkspaceStore, rowID: string, max = 3000): st
 
 const optionNames = (p: PropertySchema) => (p.options ?? []).map((o) => o.name);
 
-export function autofillPrompt(p: PropertySchema, context: string): string {
+export function autofillPrompt(p: PropertySchema, context: string, instruction?: string): string {
   const ask =
     p.type === "select" || p.type === "status" ? `Choose exactly one of: ${optionNames(p).join(", ")}. Reply with the option name only.`
     : p.type === "multiSelect" ? `Choose zero or more of: ${optionNames(p).join(", ")}. Reply comma-separated, or nothing.`
     : p.type === "checkbox" ? "Answer yes or no."
-    : "Reply with a short value (one line).";
-  return `Property: ${p.name}\n${ask}\n\nRow:\n${context}`;
+    : instruction?.trim() ? "Reply with the value only (one paragraph at most)." : "Reply with a short value (one line).";
+  const how = instruction?.trim() ? `Instruction: ${instruction.trim()}\n` : "";
+  return `Property: ${p.name}\n${how}${ask}\n\nRow:\n${context}`;
 }
 
 const clean = (s: string) => s.trim().replace(/^["'`]+|["'`.]+$/g, "").trim();
@@ -68,37 +71,85 @@ export function autofillValue(p: PropertySchema, answer: string): PropertyValue 
 
 export interface AutofillProgress { done: number; total: number; filled: number }
 
-/** Füllt die Property für alle Zeilen (ohne Vorlagen). Abbrechbar; geschrieben wird am Ende in einem Schritt. */
-export async function runAutofill(store: WorkspaceStore, db: Database, p: PropertySchema, ai: AutofillWriter, signal: AbortSignal, onProgress?: (s: AutofillProgress) => void): Promise<AutofillProgress> {
-  const rows = rowsOf(store, db.id).filter((r) => r.props?.isTemplate !== true);
-  const results = new Map<string, PropertyValue | null>();
+/** Fertige Anweisungen für Text-Spalten (wie AppFlowys AI Summary / AI Translate). */
+export const AUTOFILL_PRESETS: readonly { label: string; instruction: string }[] = [
+  { label: "Summarize", instruction: "Summarize the row in one sentence." },
+  { label: "Translate", instruction: "Translate the row's title into English." },
+  { label: "Key points", instruction: "List the three key points of the row, separated by semicolons." },
+  { label: "Next step", instruction: "Name the next concrete step for this row in a few words." },
+];
+
+export interface AutofillOptions {
+  /** `empty`: nur Zeilen ohne Wert (Standard, überschreibt nichts); `all`: jede Zeile. */
+  scope: "empty" | "all";
+  /** Eigene Anweisung (z. B. „Translate into German“); bei Auswahl-Spalten zusätzliche Richtschnur. */
+  instruction?: string | undefined;
+}
+
+/** Ein Vorschlag für eine Zeile: Wert vorher und nachher als Text (für die Vorschau) und der neue Wert. */
+export interface AutofillProposal { rowID: string; title: string; before: string; after: string; value: PropertyValue | null }
+
+/** Wert einer Zelle als Text (Optionsnamen, ja/nein); leer = kein Wert. */
+export function valueText(p: PropertySchema, v: PropertyValue | null | undefined): string {
+  if (!v) return "";
+  const raw = Object.values(v as Record<string, { _0?: unknown }>)[0]?._0;
+  const name = (id: unknown) => p.options?.find((o) => o.id === id)?.name ?? "";
+  switch (p.type) {
+    case "select": case "status": return name(raw);
+    case "multiSelect": return Array.isArray(raw) ? raw.map(name).filter(Boolean).join(", ") : "";
+    case "checkbox": return raw === true ? "Yes" : raw === false ? "No" : "";
+    default: return typeof raw === "string" ? raw : Array.isArray(raw) ? plainText(raw as never) : "";
+  }
+}
+
+const isEmpty = (p: PropertySchema, v: PropertyValue | undefined) => valueText(p, v).trim() === "" && !(p.type === "checkbox" && v);
+
+/**
+ * Vorschläge für die Zeilen (ohne Vorlagen) – schreibt nichts. Abbrechbar: was bis dahin kam, bleibt als Vorschlag.
+ * Gleiche Werte (Modell sagt, was schon drin steht) sind kein Vorschlag.
+ */
+export async function proposeAutofill(store: WorkspaceStore, db: Database, p: PropertySchema, ai: AutofillWriter, signal: AbortSignal, opts: AutofillOptions = { scope: "all" }, onProgress?: (s: AutofillProgress) => void): Promise<AutofillProposal[]> {
+  const rows = rowsOf(store, db.id).filter((r) => r.props?.isTemplate !== true && (opts.scope === "all" || isEmpty(p, r.values?.[p.id])));
+  const out: AutofillProposal[] = [];
   const s: AutofillProgress = { done: 0, total: rows.length, filled: 0 };
   onProgress?.({ ...s });
   for (const r of rows) {
     if (signal.aborted) break;
     try {
-      const v = autofillValue(p, await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, r.id)), signal));
-      if (v !== undefined) results.set(r.id, v);
+      const v = autofillValue(p, await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, r.id), opts.instruction), signal));
+      const before = valueText(p, r.values?.[p.id]);
+      const after = valueText(p, v);
+      if (v !== undefined && after !== before) out.push({ rowID: r.id, title: titleOf(store, r.id) || "Untitled", before, after, value: v });
     } catch {
       if (signal.aborted) break;
     }
     s.done++;
-    onProgress?.({ ...s, filled: results.size });
+    onProgress?.({ ...s, filled: out.length });
   }
-  if (results.size) {
-    store.transact("Autofill with AI", (tx) => {
-      for (const [id, v] of results) {
-        if (!store.blocks.has(id)) continue;
-        tx.update(id, (x) => {
-          const values = { ...(x.values ?? {}) };
-          if (v === null) delete values[p.id];
-          else values[p.id] = v;
-          if (Object.keys(values).length) x.values = values;
-          else delete x.values;
-        });
-      }
-    });
-  }
-  s.filled = results.size;
-  return s;
+  return out;
+}
+
+/** Übernimmt die gewählten Vorschläge in EINEM Undo-Schritt; gibt zurück, wie viele Zeilen geändert wurden. */
+export function applyAutofill(store: WorkspaceStore, p: PropertySchema, proposals: readonly AutofillProposal[]): number {
+  const live = proposals.filter((x) => store.blocks.has(x.rowID));
+  if (!live.length) return 0;
+  store.transact("Autofill with AI", (tx) => {
+    for (const { rowID, value } of live) {
+      tx.update(rowID, (x) => {
+        const values = { ...(x.values ?? {}) };
+        if (value === null) delete values[p.id];
+        else values[p.id] = value;
+        if (Object.keys(values).length) x.values = values;
+        else delete x.values;
+      });
+    }
+  });
+  return live.length;
+}
+
+/** Füllt die Property für alle Zeilen (ohne Vorlagen) ohne Vorschau. Abbrechbar; geschrieben wird am Ende in einem Schritt. */
+export async function runAutofill(store: WorkspaceStore, db: Database, p: PropertySchema, ai: AutofillWriter, signal: AbortSignal, onProgress?: (s: AutofillProgress) => void): Promise<AutofillProgress> {
+  let last: AutofillProgress = { done: 0, total: 0, filled: 0 };
+  const proposals = await proposeAutofill(store, db, p, ai, signal, { scope: "all" }, (s) => { last = s; onProgress?.(s); });
+  return { ...last, filled: applyAutofill(store, p, proposals) };
 }

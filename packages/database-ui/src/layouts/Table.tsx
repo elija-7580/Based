@@ -14,6 +14,7 @@ import { InlineView, RowNoun, ShellSlots, useDB } from "../context.js";
 import { BasedButton, BasedKeys, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
+import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { Icon, MenuItem, Popover, type Anchor } from "../ui.js";
 import { EmptyState, GroupHeader, groupProperty, RowMenu, useAddRow } from "./shared.js";
 
@@ -138,6 +139,9 @@ function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
 
 function HeaderCell({ p, width, view, onResize }: { p: PropertySchema; width: number; view: DatabaseView; onResize: (w: number, done: boolean) => void }) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const [autofill, setAutofill] = useState(false);
+  const { store, db } = useDB();
+  const { ai } = useContext(ShellSlots);
   const start = useRef<{ x: number; w: number } | null>(null);
   const original = useRef<number | null>(null);
   const resizeKey = (e: KeyboardEvent<HTMLSpanElement>) => {
@@ -169,17 +173,18 @@ function HeaderCell({ p, width, view, onResize }: { p: PropertySchema; width: nu
       <span className="dbui-resize" role="separator" tabIndex={0} aria-valuemin={MIN_COLUMN_WIDTH} aria-valuenow={Math.round(width)}
         aria-valuetext={`${Math.round(width)} pixels`} onKeyDown={resizeKey} onBlur={() => { original.current = null; }}
         title="Left / Right to resize, Shift for larger steps, Escape to reset" aria-orientation="vertical" aria-label={`Resize ${p.name}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} />
-      {anchor && <LivePropertyMenu id={p.id} view={view} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <LivePropertyMenu id={p.id} view={view} anchor={anchor} onClose={() => setAnchor(null)} onAutofill={() => setAutofill(true)} />}
+      {autofill && ai ? <AutofillDialog store={store} db={db} p={p} ai={ai} onClose={() => setAutofill(false)} /> : null}
     </div>
   );
 }
 
-function LivePropertyMenu({ id, view, anchor, onClose }: { id: string; view: DatabaseView; anchor: Anchor; onClose: () => void }) {
+function LivePropertyMenu({ id, view, anchor, onClose, onAutofill }: { id: string; view: DatabaseView; anchor: Anchor; onClose: () => void; onAutofill: () => void }) {
   const { db, store } = useDB();
   const p = propertyOf(db, id);
   const v = store.views.get(view.id) ?? view;
   useEffect(() => { if (!p) onClose(); }, [p, onClose]);
-  return p ? <PropertyMenu p={p} view={v} anchor={anchor} onClose={onClose} /> : null;
+  return p ? <PropertyMenu p={p} view={v} anchor={anchor} onClose={onClose} onAutofill={onAutofill} /> : null;
 }
 
 function CalcCell({ p, width, view, rows }: { p: PropertySchema; width: number; view: DatabaseView; rows: Block[] }) {

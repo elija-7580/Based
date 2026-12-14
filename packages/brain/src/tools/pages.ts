@@ -6,7 +6,7 @@ import {
   addStarterTemplate, COVER_COLOR_IDS, COVER_GRADIENT_COUNT, COVER_HEIGHT_MAX, COVER_HEIGHT_MIN, ICON_COLORS, parsePhosphorIcon, phosphorIcon, sectionOf, setCoverHeight, setCoverPosition,
   setPageCover, setPageFormat, setPageIcon, setPageIconImage, STARTER_TEMPLATES, workspaceFiles, type InsertPosition, type PageCoverValue, type PageDestination, type StarterTemplateID,
   backlinksTo, duplicatePages, putMarkdownBlocks, insertPage, isBoardPage, isPageLike, isTrashed, keyOf, MarkdownImporter, movePages, pageLocation, PRIVATE, replaceInRichText, restorePages, setFavorite, sortKeys,
-  trashedPages, trashPages, deleteForever, emptyTrash, type Block,
+  trashedPages, trashPages, deleteForever, emptyTrash, plainText, type Block,
 } from "@based/core";
 import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, pageID, paged, S, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -16,6 +16,24 @@ const ID = { page_id: "id" };
 
 export function pageTools(ctx: ToolCtx): ToolDef[] {
   const { store } = ctx;
+
+  /** Alle Seiten und Zeilen unter einer Seite bzw. Datenbank (für `search` ohne Suchwort mit `within`). */
+  const descendants = (root: string): string[] => {
+    const out: string[] = [];
+    const dbOf = new Map([...store.databases.values()].map((d) => [d.blockID, d.id] as const));
+    const db = dbOf.get(root) ?? (store.databases.has(root) ? root : undefined);
+    const stack = ["b:" + root, ...(db ? ["d:" + db] : [])];
+    for (let n = 0; stack.length && n < 200_000; n++) {
+      const parent = stack.pop()!;
+      for (const id of store.children(parent)) {
+        out.push(id);
+        stack.push("b:" + id);
+        const inner = dbOf.get(id);
+        if (inner) stack.push("d:" + inner);
+      }
+    }
+    return out;
+  };
 
   /** Inhaltsblöcke einer Seite in Dokumentreihenfolge, ohne Unterseiten und deren Inhalt. */
   const contentBlocks = (page: string): Block[] => {
@@ -38,14 +56,16 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "search",
         description:
-          "Find pages and database rows by title, text, or row values (including the titles of related rows, people and options). " +
-          "Words may be spread over a page and may contain typos. Returns ids, where each page lives, and a snippet. " +
-          "Use `within` to search below one page or database, `title_only` for titles. For how pages are connected use `backlinks`.",
+          "Find pages and database rows by title, text or row values (incl. related rows, people, options); typos are fine. " +
+          "Returns ids, location and a snippet. `within`: below one page or database; `title_only`: titles. " +
+          "Without query: lists pages (`sort`; `duplicates`: same title). Connections: `backlinks`.",
         inputSchema: obj({
-          query: { type: "string", minLength: 1 }, limit: limitSchema, within: str("Page or database id to search below"), title_only: bool("Match titles only"),
+          query: { type: "string", minLength: 1 }, limit: limitSchema, within: S, title_only: { type: "boolean" },
           kind: { type: "string", enum: ["page", "row", "database", "board"], description: "Only this kind" },
           edited_after: str("YYYY-MM-DD"), edited_before: str("YYYY-MM-DD"),
-        }, ["query"]),
+          sort: { type: "string", enum: ["relevance", "edited", "created", "title"] },
+          duplicates: { type: "boolean" },
+        }),
       },
       run: (a) => {
         const limit = Math.max(1, optNum(a, "limit", 20));
@@ -61,14 +81,38 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
         const kind = optStr(a, "kind");
         const isKind = (b: Block) => kind === undefined || (kind === "row" ? b.parent.startsWith("d:") : kind === "database" ? b.type === "databasePage" || [...store.databases.values()].some((d) => d.blockID === b.id) : kind === "board" ? isBoardPage(b) : !b.parent.startsWith("d:") && b.type === "page");
         const filters = { ...(a.title_only === true ? { titleOnly: true } : {}), ...(within ? { inPage: within } : {}), ...(after !== undefined ? { editedAfter: after } : {}), ...(before !== undefined ? { editedBefore: before + 86_400 } : {}) };
+        const query = optStr(a, "query")?.trim();
+        const sort = optStr(a, "sort") ?? (query ? "relevance" : "edited");
+        const where = (id: string, b: Block) => { const w = pageLocation(store, id); return w ? ` · ${b.parent.startsWith("d:") ? "row in" : "in"} ${w}` : ""; };
+        const titleOf = (b: Block) => plainText(b.text ?? []).trim();
+        // Ohne Suchwort (oder mit Sortierung/Dubletten): Liste wie die Library, gefiltert und sortiert
+        if (!query || a.duplicates === true || sort !== "relevance") {
+          const below = within ? new Set(descendants(within)) : undefined;
+          const hits = query ? new Set(ctx.search(query, 2000, filters).map((h) => h.pageID)) : undefined;
+          let pages = [...store.blocks.values()].filter((b) => isPageLike(b) && !isTrashed(store, b.id) && isKind(b) && (!below || below.has(b.id)) && (!hits || hits.has(b.id))
+            && (after === undefined || b.updatedAt >= after) && (before === undefined || b.updatedAt < before + 86_400));
+          if (a.duplicates === true) {
+            const byTitle = new Map<string, Block[]>();
+            for (const b of pages) { const t = titleOf(b).toLowerCase(); if (t) byTitle.set(t, [...(byTitle.get(t) ?? []), b]); }
+            const groups = [...byTitle.values()].filter((g) => g.length > 1).sort((x, y) => y.length - x.length);
+            if (!groups.length) return "No duplicate titles.";
+            return groups.slice(0, limit).map((g) => `“${titleOf(g[0]!)}” (${g.length}×):\n${g.map((b) => `${ctx.line(b.id)}${where(b.id, b)}`).join("\n")}`).join("\n\n");
+          }
+          const cmp: Record<string, (x: Block, y: Block) => number> = {
+            edited: (x, y) => y.updatedAt - x.updatedAt, relevance: (x, y) => y.updatedAt - x.updatedAt,
+            created: (x, y) => y.createdAt - x.createdAt, title: (x, y) => titleOf(x).localeCompare(titleOf(y)),
+          };
+          pages = pages.sort(cmp[sort]);
+          const out = pages.slice(0, limit).map((b) => `${ctx.line(b.id)}${where(b.id, b)}`);
+          return out.length ? out.join("\n") + (pages.length > limit ? `\n… ${pages.length - limit} more (raise limit or narrow with kind, within, dates)` : "") : "No matches.";
+        }
         const seen = new Set<string>();
         const lines: string[] = [];
-        for (const h of ctx.search(needStr(a, "query"), kind ? limit * 5 : limit, filters)) {
+        for (const h of ctx.search(query, kind ? limit * 5 : limit, filters)) {
           const b = store.blocks.get(h.pageID);
           if (seen.has(h.pageID) || !b || !isPageLike(b) || isTrashed(store, h.pageID) || !isKind(b)) continue;
           seen.add(h.pageID);
-          const where = pageLocation(store, h.pageID);
-          lines.push(`${ctx.line(h.pageID)}${where ? ` · ${b.parent.startsWith("d:") ? "row in" : "in"} ${where}` : ""}${h.snippet ? ` — ${h.snippet.replace(/\n/g, " ")}` : ""}`);
+          lines.push(`${ctx.line(h.pageID)}${where(h.pageID, b)}${h.snippet ? ` — ${h.snippet.replace(/\n/g, " ")}` : ""}`);
           if (lines.length >= limit) break;
         }
         return lines.length > 0 ? lines.join("\n") : "No matches.";

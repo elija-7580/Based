@@ -1,7 +1,7 @@
 // BSD-225 Teil 2: Autofill – Prompt, Antwort → Wert je Typ, ein Undo-Schritt, Abbruch.
 import { createDatabase, MemoryPersistence, WorkspaceStore, type PropertySchema } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { autofillPrompt, autofillValue, rowContext, runAutofill } from "./logic/autofill.js";
+import { applyAutofill, autofillPrompt, autofillValue, proposeAutofill, rowContext, runAutofill, valueText } from "./logic/autofill.js";
 
 const sel: PropertySchema = { id: "s", name: "Area", type: "select", options: [{ id: "o1", name: "Work", color: "blue" }, { id: "o2", name: "Home", color: "green" }] };
 
@@ -88,5 +88,35 @@ describe("Personen-Auswahl (BSD-216)", () => {
     const rows = [{ id: "r1", values: { o: { person: { _0: ["Anna", "me"] } } } }, { id: "r2", values: { o: { person: { _0: ["Ben"] } } } }] as never[];
     expect(personSuggestions(rows, [owner], ["anna", "Clara"], "", [])).toEqual(["Anna", "Ben", "Clara"]);
     expect(personSuggestions(rows, [owner], ["Clara"], "a", ["Anna"])).toEqual(["Clara"]);
+  });
+});
+
+describe("Autofill mit Vorschau (nach AppFlowys KI-Spalten)", () => {
+  it("schlägt nur für leere Zellen vor, schreibt erst beim Übernehmen, Anweisung steht im Prompt", async () => {
+    let t = 0;
+    const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => (t += 1) });
+    const made = createDatabase(store, { parent: "w", title: "Notes", sampleRows: 3, undoable: false });
+    const db0 = structuredClone(store.databases.get(made.databaseID)!);
+    const sum: PropertySchema = { id: "sum", name: "Summary", type: "text" };
+    db0.properties.push(sum);
+    store.transact("schema", (tx) => tx.put({ kind: "database", data: db0 }), { undoable: false });
+    const db = store.databases.get(made.databaseID)!;
+    const rows = store.children("d:" + db.id);
+    store.transact("seed", (tx) => tx.update(rows[0]!, (x) => { x.values = { ...(x.values ?? {}), sum: { text: { _0: "Kept" } } }; }), { undoable: false });
+    const prompts: string[] = [];
+    const ai = { available: () => true, write: async (_s: string, p: string) => { prompts.push(p); return "Short summary"; } };
+    const proposals = await proposeAutofill(store, db, sum, ai, new AbortController().signal, { scope: "empty", instruction: "Summarize in one sentence" });
+    expect(proposals).toHaveLength(2);
+    expect(prompts[0]).toContain("Instruction: Summarize in one sentence");
+    expect(proposals.every((x) => x.before === "" && x.after === "Short summary")).toBe(true);
+    // nichts geschrieben, bis übernommen wird; nur der gewählte Vorschlag
+    expect(valueText(sum, store.blocks.get(proposals[0]!.rowID)?.values?.sum)).toBe("");
+    expect(applyAutofill(store, sum, proposals.slice(0, 1))).toBe(1);
+    expect(valueText(sum, store.blocks.get(proposals[0]!.rowID)?.values?.sum)).toBe("Short summary");
+    expect(valueText(sum, store.blocks.get(proposals[1]!.rowID)?.values?.sum)).toBe("");
+    expect(valueText(sum, store.blocks.get(rows[0]!)?.values?.sum)).toBe("Kept");
+    // „alle“: die gefüllte Zeile bekommt einen Vorschlag mit alt → neu
+    const all = await proposeAutofill(store, db, sum, ai, new AbortController().signal, { scope: "all" });
+    expect(all.find((x) => x.rowID === rows[0])).toMatchObject({ before: "Kept", after: "Short summary" });
   });
 });

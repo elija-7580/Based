@@ -11,6 +11,10 @@ client can do in the workspace what the user does in the app — and learn how B
 - **Rules that hold for every tool**: arguments are checked against the schema before anything runs, and the answer
   says what would be right; every writing call is one transaction (one undo step, all or nothing, one sync change);
   what an agent writes carries its origin (BSD-522); `undo_last` takes back the caller's last writing call.
+  Writing tools for pages, blocks, boards and databases take `dry_run: true` (not listed in their schema, to keep the
+  short tool list short): the call runs, is rolled back, and answers with what it would change (`+` new, `~` changed,
+  `−` removed or to trash). Host tools (sharing, files on the server) and waiting tools don't. A request that waits for
+  the user carries the same preview in the Inbox. A misspelt argument or option gets „Did you mean …?“.
 - **Transports**: `based-server --stdio --db …` (one JSON message per line; what desktop clients spawn) and
   Streamable HTTP `POST /mcp` on the server (JSON responses, `Authorization: Bearer <token>`).
   Coding sessions started by Based get `POST /mcp/session/<id>` (session-scoped; adds the `approval` tool).

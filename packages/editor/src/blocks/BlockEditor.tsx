@@ -27,7 +27,7 @@ import { EditorController, scrollParent, type Caret } from "./controller.js";
 import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, objectMenuIcon, offsetOf, renderRich, selectionIn, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
-import { SELECTION_ACTIONS, type EditorAI } from "../ui/ai.js";
+import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
 import { PresenceLayer, useRealtime } from "./realtime.js";
 import { highlightCode } from "./highlight.js";
 import { MeetingBlock } from "./meeting.js";
@@ -2421,34 +2421,56 @@ function TableOfContents() {
 // MARK: Ask AI (BSD-407 Teil 6.6, wie AIBox im alten Editor; Einfügen und Ersetzen sind je ein Befehl = ein Undo-Schritt)
 
 interface AIState { anchor: string; selection?: { id: string; from: number; to: number; text: string }; x: number; y: number }
-type AIPhase = { phase: "ask" } | { phase: "busy"; prompt: string } | { phase: "done"; prompt: string; text: string } | { phase: "failed"; prompt: string; message: string };
+/** Eine Anfrage: Anweisung, Art (ersetzen oder daneben stellen) und die Versuche davor (Nachschärfen). */
+interface AIRun { prompt: string; kind: AIAction["kind"]; history: AITurn[] }
+type AIPhase = { phase: "ask" } | ({ phase: "busy"; text: string } & AIRun) | ({ phase: "done"; text: string } & AIRun) | ({ phase: "failed"; message: string } & AIRun);
+
+/** Vorher/Nachher: Entferntes durchgestrichen, Neues mit dem Marker (Agentenarbeit), Gleiches normal. */
+function AIDiff({ old, text }: { old: string; text: string }) {
+  const parts = readableDiff(old, text);
+  // Umschreiben: alt und neu als eigene Absätze untereinander; Korrektur: Wort-Diff im Fluss
+  const whole = parts.length === 2 && parts[0]![0] === "removed" && parts[1]![0] === "added" && parts[0]![1] === old;
+  return <>{parts.map(([k, s], i) => k === "same" ? <Fragment key={i}>{s}</Fragment> : <span key={i} className={(k === "removed" ? "bx2-ai-removed" : "bx2-ai-added") + (whole ? " bx2-ai-whole" : "")} data-diff={k}>{s}</span>)}</>;
+}
 
 function BlockAIBox({ ai, req, onClose }: { ai: EditorAI; req: AIState; onClose: () => void }) {
   const { store, ctrl, props } = useLiveCtx();
   const [prompt, setPrompt] = useState("");
+  const [refine, setRefine] = useState("");
   const [state, setState] = useState<AIPhase>({ phase: "ask" });
   const abort = useRef<AbortController | undefined>(undefined);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => () => abort.current?.abort(), []);
   // Fokus nach dem Wechsel der Phase auf das, was man jetzt braucht (Feld oder erster Knopf)
   useEffect(() => { box.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true }); }, [state.phase]);
-  const run = (p: string) => {
-    if (!p.trim()) return;
+  const sel = req.selection;
+  const run = (r: AIRun) => {
+    if (!r.prompt.trim()) return;
     abort.current?.abort();
     const ctl = (abort.current = new AbortController());
-    setState({ phase: "busy", prompt: p });
+    setRefine("");
+    setState({ phase: "busy", text: "", ...r });
     const page = blocksMarkdown(store, store.children("b:" + props.pageID));
-    ai.write({ prompt: p, selection: req.selection?.text, page }, ctl.signal).then(
-      (text) => { if (!ctl.signal.aborted) setState({ phase: "done", prompt: p, text }); },
-      (e: unknown) => { if (!ctl.signal.aborted) setState({ phase: "failed", prompt: p, message: e instanceof Error ? e.message : String(e) }); },
+    const live = (soFar: string) => { if (!ctl.signal.aborted) setState((s) => (s.phase === "busy" ? { ...s, text: soFar } : s)); };
+    ai.write({ prompt: r.prompt, selection: sel?.text, page, ...(r.history.length ? { history: r.history } : {}) }, ctl.signal, live).then(
+      (text) => { if (!ctl.signal.aborted) setState({ phase: "done", text, ...r }); },
+      (e: unknown) => { if (!ctl.signal.aborted) setState({ phase: "failed", message: e instanceof Error ? e.message : String(e), ...r }); },
     );
   };
+  const action = (a: AIAction) => run({ prompt: a.prompt, kind: sel ? a.kind : "answer", history: [] });
+  const ask = () => run({ prompt, kind: sel ? "edit" : "answer", history: [] });
+  const again = () => { if (state.phase === "done" || state.phase === "failed") run({ prompt: state.prompt, kind: state.kind, history: state.history }); };
+  const sharpen = () => {
+    if (state.phase !== "done" || !refine.trim()) return;
+    run({ prompt: refine, kind: state.kind, history: [...state.history, { prompt: state.prompt, text: state.text }] });
+  };
+  // Ersetzen nur, wenn die Antwort die Auswahl ändert; Erklärungen und Zusammenfassungen kommen darunter
+  const replaces = state.phase === "done" && !!sel && state.kind === "edit";
   const finish = (mode: "replace" | "below") => {
     if (state.phase !== "done") return;
     const md = state.text.trim();
     onClose();
     if (!md) return;
-    const sel = req.selection;
     if (mode === "replace" && sel) { ctrl.apply(cmd.insertContent(store, { blockId: sel.id, from: sel.from, to: sel.to }, { text: md })); return; }
     const a = store.blocks.get(req.anchor);
     const empty = a?.type === "text" && plainText(a.text).length === 0;
@@ -2457,7 +2479,7 @@ function BlockAIBox({ ai, req, onClose }: { ai: EditorAI; req: AIState; onClose:
   const discard = () => {
     abort.current?.abort();
     onClose();
-    if (cmd.isTextBlock(store.blocks.get(req.anchor))) ctrl.setCaret(req.selection ? { id: req.selection.id, from: req.selection.from, to: req.selection.to } : endCaret(store, req.anchor));
+    if (cmd.isTextBlock(store.blocks.get(req.anchor))) ctrl.setCaret(sel ? { id: sel.id, from: sel.from, to: sel.to } : endCaret(store, req.anchor));
   };
   useEffect(() => {
     const doc = box.current?.ownerDocument;
@@ -2465,34 +2487,48 @@ function BlockAIBox({ ai, req, onClose }: { ai: EditorAI; req: AIState; onClose:
     doc?.addEventListener("pointerdown", off, true);
     return () => doc?.removeEventListener("pointerdown", off, true);
   }, [onClose, state.phase, prompt]);
+  const onKey = (e: ReactKeyboardEvent) => {
+    e.stopPropagation();
+    const mod = e.metaKey || e.ctrlKey;
+    if (e.key === "Escape") { e.preventDefault(); discard(); }
+    else if (state.phase === "done" && mod && e.key === "Enter") { e.preventDefault(); finish(replaces && !e.shiftKey ? "replace" : "below"); }
+    else if ((state.phase === "done" || state.phase === "failed") && e.altKey && e.code === "KeyR") { e.preventDefault(); again(); }
+  };
+  const preview = state.phase === "busy" || state.phase === "done" ? (
+    <div className="bx2-ai-preview" data-testid="ai-preview" aria-live="polite">
+      {sel && state.kind === "edit" ? <AIDiff old={sel.text} text={state.text} /> : state.text}
+    </div>
+  ) : null;
   return (
-    <div ref={box} className="bx2-menu bx2-ai" role="dialog" aria-label="Ask AI" data-testid="ai-box" style={{ left: req.x, top: Math.min(req.y, window.innerHeight - 220) }}
-      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); discard(); } }}>
+    <div ref={box} className="bx2-menu bx2-ai" role="dialog" aria-label="Ask AI" data-testid="ai-box" style={{ left: req.x, top: Math.min(req.y, window.innerHeight - 220) }} onKeyDown={onKey}>
       {state.phase === "ask" ? (
         <>
-          <input className="bx2-link-input bx2-ai-input" aria-label="Ask AI" placeholder={req.selection ? "Ask AI to edit…" : "Ask AI to write…"} value={prompt}
-            onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); run(prompt); } }} />
-          {req.selection ? (
-            <span className="bx2-ai-actions" role="group" aria-label="Edit selection">
-              {SELECTION_ACTIONS.map((a) => <BasedButton key={a.label} variant="ghost" label={a.label} onClick={() => run(a.prompt)} />)}
-            </span>
-          ) : null}
+          <input className="bx2-link-input bx2-ai-input" aria-label="Ask AI" placeholder={sel ? "Ask AI to edit…" : "Ask AI to write…"} value={prompt}
+            onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); ask(); } }} />
+          <span className="bx2-ai-actions" role="group" aria-label={sel ? "Edit selection" : "Write"}>
+            {(sel ? SELECTION_ACTIONS : WRITE_ACTIONS).map((a) => <BasedButton key={a.label} variant="ghost" label={a.label} onClick={() => action(a)} />)}
+          </span>
         </>
       ) : state.phase === "busy" ? (
-        <span className="bx2-ai-status" role="status" aria-busy="true">Writing…<BasedButton variant="ghost" label="Stop" onClick={discard} /></span>
+        <>
+          {preview}
+          <span className="bx2-ai-status" role="status" aria-busy="true">Writing…<BasedButton variant="ghost" label="Stop" keys="Escape" onClick={discard} /></span>
+        </>
       ) : state.phase === "failed" ? (
         <>
           <span className="bx2-ai-status" role="alert">{state.message}</span>
-          <span className="bx2-ai-actions"><BasedButton label="Try again" onClick={() => run(state.prompt)} /><BasedButton variant="ghost" label="Discard" onClick={discard} /></span>
+          <span className="bx2-ai-actions"><BasedButton label="Try again" keys="Alt+R" onClick={again} /><BasedButton variant="ghost" label="Discard" keys="Escape" onClick={discard} /></span>
         </>
       ) : (
         <>
-          <div className="bx2-ai-preview" data-testid="ai-preview">{state.text}</div>
+          {preview}
+          <input className="bx2-link-input bx2-ai-input" aria-label="Tell AI what to change" placeholder="Tell AI what to change…" value={refine}
+            onChange={(e) => setRefine(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); sharpen(); } }} />
           <span className="bx2-ai-actions">
-            {req.selection ? <BasedButton variant="primary" label="Replace selection" onClick={() => finish("replace")} /> : null}
-            <BasedButton variant={req.selection ? "secondary" : "primary"} label={req.selection ? "Insert below" : "Insert"} onClick={() => finish("below")} />
-            <BasedButton variant="ghost" label="Try again" onClick={() => run(state.prompt)} />
-            <BasedButton variant="ghost" label="Discard" onClick={discard} />
+            {replaces ? <BasedButton variant="primary" label="Replace selection" keys="Mod+Enter" onClick={() => finish("replace")} /> : null}
+            <BasedButton variant={replaces ? "secondary" : "primary"} label={sel ? "Insert below" : "Insert"} keys={replaces ? "Mod+Shift+Enter" : "Mod+Enter"} onClick={() => finish("below")} />
+            <BasedButton variant="ghost" label="Try again" keys="Alt+R" onClick={again} />
+            <BasedButton variant="ghost" label="Discard" keys="Escape" onClick={discard} />
           </span>
         </>
       )}

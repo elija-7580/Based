@@ -48,7 +48,9 @@ test("Auswahl → Ask AI → Make shorter → Replace selection; Discard lässt 
   await page.getByTestId("format-bar").getByRole("button", { name: "Ask AI" }).click();
   const box = page.getByTestId("ai-box");
   await box.getByRole("button", { name: "Make shorter" }).click();
-  await expect(box.getByTestId("ai-preview")).toHaveText("Short sentence.");
+  // Vorher/Nachher wie AppFlowys AI-Writer: Neues markiert, Entferntes durchgestrichen
+  await expect(box.getByTestId("ai-preview").locator("[data-diff=added]")).toHaveText("Short sentence.");
+  await expect(box.getByTestId("ai-preview").locator("[data-diff=removed]")).toContainText("much longer");
   await box.getByRole("button", { name: "Replace selection" }).click();
   await expect(editor).toContainText("Short sentence.");
   await expect(editor).not.toContainText("much longer");
@@ -59,7 +61,7 @@ test("Auswahl → Ask AI → Make shorter → Replace selection; Discard lässt 
   await page.getByTestId("format-bar").getByRole("button", { name: "Ask AI" }).click();
   await box.getByLabel("Ask AI").fill("Translate");
   await page.keyboard.press("Enter");
-  await expect(box.getByTestId("ai-preview")).toHaveText("Unused.");
+  await expect(box.getByTestId("ai-preview").locator("[data-diff=added]")).toHaveText("Unused.");
   await box.getByRole("button", { name: "Discard" }).click();
   await expect(box).toBeHidden();
   await expect(editor).toContainText("Short sentence.");
@@ -77,4 +79,38 @@ test("/Ask AI im Slash-Menü öffnet das Feld; Escape schließt ohne Änderung",
   await page.keyboard.press("Escape");
   await expect(box).toBeHidden();
   await expect(editor.locator("[data-editable-id]")).toHaveText(["Intro", ""]);
+});
+
+test("Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen", async ({ page }) => {
+  const editor = await newPage(page);
+  await useScript(page, [[{ text: "Hey there!" }], [{ text: "Good day to you." }]]);
+  await page.keyboard.press("Space");
+  const box = page.getByTestId("ai-box");
+  await box.getByLabel("Ask AI").fill("Write a greeting");
+  await page.keyboard.press("Enter");
+  await expect(box.getByTestId("ai-preview")).toHaveText("Hey there!");
+  const refine = box.getByLabel("Tell AI what to change");
+  await expect(refine).toBeFocused();
+  await expect(box.getByRole("button", { name: /^Insert/ }).locator("kbd")).not.toHaveCount(0);
+  await refine.fill("more formal");
+  await page.keyboard.press("Enter");
+  await expect(box.getByTestId("ai-preview")).toHaveText("Good day to you.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(box).toBeHidden();
+  await expect(editor).toContainText("Good day to you.");
+  await expect(editor).not.toContainText("Hey there!");
+});
+
+test("Ohne Auswahl: „Continue writing“ schreibt weiter und fügt unter der Zeile ein", async ({ page }) => {
+  const editor = await newPage(page);
+  await page.keyboard.type("Day one in Lisbon.");
+  await page.keyboard.press("Enter");
+  await useScript(page, [[{ text: "We walked up to the castle." }]]);
+  await page.keyboard.type("/ask");
+  await page.keyboard.press("Enter");
+  const box = page.getByTestId("ai-box");
+  await box.getByRole("button", { name: "Continue writing" }).click();
+  await expect(box.getByTestId("ai-preview")).toHaveText("We walked up to the castle.");
+  await box.getByRole("button", { name: /^Insert/ }).click();
+  await expect(editor).toContainText("We walked up to the castle.");
 });

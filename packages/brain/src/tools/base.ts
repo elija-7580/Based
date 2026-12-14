@@ -79,6 +79,41 @@ interface Schema {
   items?: Schema;
 }
 
+/** Editierabstand (Levenshtein), für „Did you mean …?“. */
+function distance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0]!;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cur = row[j]!;
+      row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+  }
+  return row[b.length]!;
+}
+
+/**
+ * Nächster gültiger Name zu einer Eingabe (Groß/Klein egal, höchstens ein Drittel der Zeichen anders) – damit ein
+ * Modell im zweiten Versuch trifft. Idee aus AnyTypes Agenten-API v2 („validated with did-you-mean“), kein Code.
+ */
+export function didYouMean(input: string, names: readonly string[]): string | undefined {
+  const low = input.toLowerCase();
+  let best: string | undefined;
+  let bestD = Infinity;
+  for (const n of names) {
+    const d = n.toLowerCase() === low ? 0 : distance(low, n.toLowerCase());
+    if (d < bestD) { best = n; bestD = d; }
+  }
+  return best !== undefined && bestD <= Math.max(1, Math.floor(input.length / 3)) ? best : undefined;
+}
+
+const hint = (input: string, names: readonly string[]): string => {
+  const m = didYouMean(input, names);
+  return m ? ` Did you mean ${m}?` : "";
+};
+
 function checkValue(name: string, v: JSONValue, s: Schema): JSONValue {
   const fail = (what: string): never => {
     throw new ToolError(`Argument ${name} must be ${what}.`);
@@ -90,7 +125,7 @@ function checkValue(name: string, v: JSONValue, s: Schema): JSONValue {
       if (typeof out !== "string") return fail("a string");
       if (s.minLength !== undefined && out.length < s.minLength) throw new ToolError(`Argument ${name} must not be empty.`);
       if (s.maxLength !== undefined && out.length > s.maxLength) throw new ToolError(`Argument ${name} is too long (max ${s.maxLength} characters).`);
-      if (s.enum && !s.enum.includes(out)) throw new ToolError(`Argument ${name} must be one of: ${s.enum.join(", ")}.`);
+      if (s.enum && !s.enum.includes(out)) throw new ToolError(`Argument ${name} must be one of: ${s.enum.join(", ")}.${hint(out, s.enum.map(String))}`);
       return out;
     }
     case "integer":
@@ -136,7 +171,7 @@ function checkObject(input: Args, s: Schema, prefix = ""): Args {
     if (v === null || v === undefined) continue;
     const ps = props[k];
     if (!ps) {
-      if (s.additionalProperties === false) throw new ToolError(`Unknown argument ${prefix}${k}. Arguments: ${Object.keys(props).join(", ") || "(none)"}.`);
+      if (s.additionalProperties === false) throw new ToolError(`Unknown argument ${prefix}${k}.${hint(k, Object.keys(props))} Arguments: ${Object.keys(props).join(", ") || "(none)"}.`);
       out[k] = v;
       continue;
     }

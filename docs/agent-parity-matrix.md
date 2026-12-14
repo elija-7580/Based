@@ -11,14 +11,18 @@ dem Umbau.
 die kurze Werkzeugliste auch für die App-eigenen Agenten und Server-Läufe, Skills (`read_skill_file`, `save_skill`),
 Formular-Fragen (`update_view { form }`) und „Undo“ an jeder Agenten-Aktion im Chat sind gebaut.
 
+**Nachtrag 14.12.2026 (nach AnyTypes Agenten-API v2, nur Ideen):** Schreib-Werkzeuge für Seiten, Blöcke, Boards und
+Datenbanken nehmen `dry_run` (Probelauf: zeigt, was sich ändern würde, schreibt nichts; nicht im Schema, nicht für
+Host-Werkzeuge wie Teilen). Rückfragen in der Inbox tragen dieselbe Vorschau
+(„What would change“). Falsche Argument- und Optionsnamen bekommen „Did you mean …?“.
+
 **Noch offen** (jeweils eigener Backlog-Eintrag):
 - B7 `ask_user`: braucht ein Antwortfeld in der Inbox (die Freigabe-Karte kann nur Allow/Deny).
 - V7 Notion-Import: als Werkzeug gibt es den Weg über die Notion-API (Token am Server, `BASED_NOTION_TOKEN`). Der
   Hybrid-Weg (Export-ZIP plus API) und Pausieren fehlen; ein Notion-ZIP allein geht über `import_files`.
 - V3 PDF-Export (der Server hat keinen Browser zum Drucken), B12 Captures (gibt es in Based Next noch nicht),
   B14 Coding-Sitzungen. (B10 Zeitplan anlegen: `create_schedule` seit 23.11., BSD-591.)
-- D11 Datumsformat, D12 Status-Gruppen, D14 verschachtelte Filter, S1/S18 Sortierung und Dubletten, S17 Graph mit
-  Tiefe, T4 Embeds, X2 Workspace-Einstellungen.
+- D11 Datumsformat, D12 Status-Gruppen, D14 verschachtelte Filter, T4 Embeds, X2 Workspace-Einstellungen.
 - Rechte-Stufen Private/Balanced/Open gibt es in Based noch nicht. Bis dahin gilt: „Work freely“ = Open, alles andere
   fragt beim Freigeben und bei Skills in der Inbox.
 - „Undo“ im Chat gilt, solange die App läuft; nach einem Neustart bleibt der Versionsverlauf der Seite.
@@ -211,8 +215,8 @@ und E23 rücken nach vorn (Visualisierungen, HTML). M6 bleibt: aufnehmen kann nu
 | Shell | S14 Teamspaces: anlegen, umbenennen, Icon, löschen | Sidebar | – | erledigt | erledigt 18.11.: `create_teamspace`, `update_teamspace`, `delete_teamspace` (zerstörend markiert, Seiten wandern nach Private) | – |
 | Shell | S15 Workspace-Name und -Icon | Sidebar-Kopf | – | erledigt | erledigt 18.11.: `update_workspace` | – |
 | Shell | S16 Backlinks, Verwandtes | Backlinks-Leiste | `backlinks`, `related` | – | erledigt | – |
-| Shell | S17 Graph lesen | Library „Graph“ | `related` (eine Seite) | ganzer Graph bzw. Nachbarschaft mit Tiefe fehlt | `related { depth }`; ganzer Graph nur als Zählung | S |
-| Shell | S18 Library: filtern, sortieren, „Same title“, Mehrfachauswahl | Library | `search`, `list_pages` | Liste nach Art, Datum, Dubletten fehlt | `search` ohne Query mit `kind`, `sort`, `duplicates` | S |
+| Shell | S17 Graph lesen | Library „Graph“ | `related` (eine Seite) | erledigt | erledigt 14.12.: `related { depth: 1–3 }` mit „via“ | – |
+| Shell | S18 Library: filtern, sortieren, „Same title“, Mehrfachauswahl | Library | `search`, `list_pages` | erledigt | erledigt 14.12.: `search` ohne Query mit `kind`, `sort`, `duplicates` | – |
 | Shell | S19 Link kopieren | Seitenmenü | jede Antwort nennt `based://page/<id>` | – | erledigt | – |
 | Shell | S20 Board-Hintergrund | Seitenmenü „Background“ | `draw_board`: `background …` | – | erledigt | – |
 | Shell | S21 Tabs, Zurück/Vor, neues Fenster, Sidebar ein/aus und Breite, Theme, Tastenkürzel-Übersicht | Tab-Leiste, ⌘[ ⌘], ⌘\ | – | bewusst nicht | Fenster und Darstellung des Geräts, keine Workspace-Daten. | – |
