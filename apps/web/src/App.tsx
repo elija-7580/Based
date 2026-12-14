@@ -26,6 +26,7 @@ import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { ActivePane } from "./shell/areaSidebar.js";
+import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
@@ -573,13 +574,13 @@ export function App({ client, history }: { client: StoreClient; history: History
             // Zeiger oder Fokus in der anderen Hälfte macht sie zur aktiven – noch bevor der Klick dort ankommt.
             const take = on ? undefined : () => history.activate(t.id);
             return (
-              <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} tabIndex={-1} data-pane={side} data-active={on ? "" : undefined}
+              <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} tabIndex={-1} data-pane={side} data-active={on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
                 onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
                 <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, history.pane(t.id), on)}</Suspense>
               </div>
             );
           }) : (
-            <div key="main" className="panel" onScroll={keepPanelStill}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(route, history, true)}</Suspense></div>
+            <div key="main" className="panel" onScroll={keepPanelStill} data-key-area={KEY_AREA[route.name]}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(route, history, true)}</Suspense></div>
           )}
         </div>
         <div ref={swipeHint} className="swipe-hint" aria-hidden="true" data-side="">
