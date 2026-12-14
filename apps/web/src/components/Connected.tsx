@@ -10,6 +10,7 @@
 // Bereich) wählt ein beliebiges Ding über dieselbe Suche wie @ und verbindet es in beide Richtungen (Record
 // `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
 // ändert man weiter dort, wo es steht.
+import { domain } from "@based/brain";
 import { matchCombo, parseCombo } from "@based/ui";
 import { objectLink } from "@based/core";
 import { BasedButton, BasedIconButton, BasedLinkRow, BasedToast } from "@based/ui/astryx";
@@ -114,7 +115,7 @@ export function Connected({ client, id, empty, title, readOnly = false }: Connec
         </div>
       ))}
       {picking ? (
-        <ObjectPicker client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...items.map((c) => c.id)]} testID="connected-link-dialog"
+        <ObjectPicker types={domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...items.map((c) => c.id)]} testID="connected-link-dialog"
           onClose={() => setPicking(false)}
           onPick={async (o) => {
             const r = await client.linkObjects(id, o.id);
