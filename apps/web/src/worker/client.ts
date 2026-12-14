@@ -472,6 +472,10 @@ export class StoreClient {
     return this.request<ChatInfo>({ type: "chat", action: title ? { op: "create", title } : { op: "create" } });
   }
 
+  searchChats(q: string, titlesOnly: boolean, limit?: number) {
+    return this.request<import("../chat/search.js").ChatHit[]>({ type: "chat", action: { op: "searchChats", q, titlesOnly, ...(limit ? { limit } : {}) } });
+  }
+
   chatLoad(id: string): Promise<ChatLoaded> {
     return this.request<ChatLoaded>({ type: "chat", action: { op: "load", id } });
   }

@@ -12,7 +12,7 @@ export type Route =
   | { name: "settings"; page?: string }
   | { name: "trash" }
   /** Vollseiten-Chat (BSD-159). */
-  | { name: "chat" }
+  | { name: "chat"; id?: string; message?: string }
   /** Aufträge des Hauptagenten (BSD-195). */
   | { name: "tasks" }
   /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph); `tab`: offener Reiter (#team-runs), fehlt für „Agents“. */
@@ -60,7 +60,7 @@ export function routeToHash(r: Route): string {
     case "meetings": return "meetings";
     case "settings": return r.page ? "prefs-" + enc(r.page) : "appearance";
     case "trash": return "trash";
-    case "chat": return "chat";
+    case "chat": return r.id ? "chat/" + enc(r.id) + (r.message ? "/" + enc(r.message) : "") : "chat";
     case "tasks": return "tasks";
     case "team": return r.plan ? "team-plan-" + enc(r.plan) : r.item ? `team-${r.tab ?? "agents"}/${enc(r.item)}` : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
     case "calendar": return "calendar";
@@ -82,6 +82,8 @@ export function routeToHash(r: Route): string {
 
 export function routeFromHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
+  const chat = /^chat\/([^/]+)(?:\/([^/]+))?$/.exec(h);
+  if (chat) return { name: "chat", id: dec(chat[1]!), ...(chat[2] ? { message: dec(chat[2]) } : {}) };
   if (h.startsWith("page-") && h.length > 5) {
     const [id, block] = h.slice(5).split("/");
     return { name: "page", id: dec(id!), ...(block ? { block: dec(block) } : {}) };

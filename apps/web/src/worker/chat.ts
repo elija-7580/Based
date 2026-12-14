@@ -2,12 +2,14 @@
 // Agenten laufen hier auf dem echten WorkspaceStore (WorkspaceTools) – jede Änderung ist eine Transaktion, wird
 // gespeichert, gesynct und erscheint in offenen Seiten. Die Engine selbst (Netz, API-Schlüssel) läuft im
 // Hauptthread; der Schlüssel kommt nie hierher.
+import { searchChats } from "../chat/search.js";
 import { parseKey, type SearchIndex, type StoreChange, type WorkspaceStore } from "@based/core";
 import { CHAT_TYPE, ChatStore, importLegacyChats, pagePathCandidates, type HistoryHost, type ChatInfo, type ChatMeta, type StoredChatEvent, type ToolResult, type ToolSpec } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 
 export type ChatAction =
+  | { op: "searchChats"; q: string; titlesOnly: boolean; limit?: number }
   | { op: "list" }
   | { op: "create"; title?: string }
   | { op: "load"; id: string }
@@ -73,6 +75,7 @@ export class ChatHost {
 
   handle(a: ChatAction): unknown {
     switch (a.op) {
+      case "searchChats": return searchChats(this.chats.list(), id => this.chats.load(id), a.q, a.titlesOnly, a.limit);
       case "list": return this.chats.list();
       case "create": return this.checked(() => this.chats.create(a.title ? { title: a.title } : {}));
       case "load": {

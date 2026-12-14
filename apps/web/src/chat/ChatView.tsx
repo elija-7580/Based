@@ -1,6 +1,12 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { Highlight } from "../components/QuickFind.js";
+import { linkOf } from "../shell/objects.js";
+import type { History } from "../shell/router.js";
+import type { StoreClient } from "../worker/client.js";
+import { useChatSearch } from "./useChatSearch.js";
+import { useRef } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
@@ -81,9 +87,10 @@ export function matchChats(chats: readonly ChatInfo[], query: string): ChatInfo[
   return chats.filter((c) => (c.title || "New chat").toLowerCase().includes(q) || (c.summary ?? "").toLowerCase().includes(q));
 }
 
-export function ChatHistoryList({ chats, current, onOpen, onDelete, onImport, extra, actions = {} }: { chats: readonly ChatInfo[]; current: string | undefined; onOpen: (id: string) => void; onDelete: (id: string) => void; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
+export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onImport, extra, actions = {} }: { client: StoreClient; chats: readonly ChatInfo[]; current: string | undefined; onOpen: (id: string, message?: string) => void; onDelete: (id: string) => void; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
   const [query, setQuery] = useState("");
   const [menuFor, setMenuFor] = useState<string>();
+  const search = useChatSearch(client, query);
   const importer = <>{extra}{onImport ? <ImportOldChats onImport={onImport} /> : null}</>;
   if (chats.length === 0) return <><p className="t-desc chat-history-empty">No chats yet.</p>{importer}</>;
   const found = matchChats(chats, query);
@@ -102,7 +109,7 @@ export function ChatHistoryList({ chats, current, onOpen, onDelete, onImport, ex
   const row = (c: ChatInfo) => (
     <ListItem
       key={c.id}
-      label={c.title || "New chat"}
+      label={<span data-object={linkOf({ type: "chat", id: c.id })}>{c.title || "New chat"}</span>}
       description={[relative(new Date(fromSwift(c.updatedAt))), usageLine(c.usage)].filter(Boolean).join(" · ")}
       isSelected={c.id === current}
       onClick={() => onOpen(c.id)}
@@ -115,18 +122,34 @@ export function ChatHistoryList({ chats, current, onOpen, onDelete, onImport, ex
   );
   return (
     <>
-    {chats.length > 5 ? (
-      <div className="chat-history-search"><BasedField type="search" label="Search chats" labelHidden placeholder="Search chats" value={query} onChange={setQuery} /></div>
+    {chats.length > 0 ? (
+      <div className="chat-history-search"><BasedField type="search" label="Search chats" labelHidden placeholder="Search chats" value={query} onChange={setQuery}
+        onEnter={() => { const hit = search.hits[0]; if (hit) onOpen(hit.id, hit.message); }}
+        onKeyDown={e => {
+          if (e.key !== "ArrowDown" || !search.hits.length) return;
+          e.preventDefault();
+          e.currentTarget.closest(".chat-history-search")?.nextElementSibling?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
+        }} /></div>
     ) : null}
+    {query.trim() ? search.loading ? <p role="status">Searching…</p> : search.error ? <p role="alert">Couldn’t search chats.</p>
+      : !search.hits.length ? <p className="t-desc">No chat matches “{query.trim()}”.</p>
+      : <List density="compact">{search.hits.map(h => (
+        <ListItem key={JSON.stringify([h.id, h.message])}
+          label={<span data-object={linkOf({ type: "chat", id: h.id, ...(h.message ? { block: h.message } : {}) })}><Highlight text={h.title || "New chat"} query={query} /></span>}
+          description={h.snippet ? <Highlight text={h.snippet} query={query} /> : undefined}
+          onClick={() => onOpen(h.id, h.message)} />
+      ))}</List> : <>
     {pinned.length > 0 ? <List density="compact" header={<span className="t-meta">Pinned</span>}>{pinned.map(row)}</List> : null}
     {rest.length > 0 ? <List density="compact" header={<span className="t-meta">Chats</span>}>{rest.map(row)}</List> : null}
-    {found.length === 0 ? <p className="t-desc chat-history-empty">No chat matches “{query.trim()}”.</p> : null}
+    </>}
     {importer}
     </>
   );
 }
 
 export interface ChatViewProps {
+  client: StoreClient;
+  history?: History;
   controller: ChatController;
   /** Alte Transkripte übernehmen; gibt die Zahl neuer Chats zurück. */
   onImport?: () => Promise<number>;
@@ -137,13 +160,44 @@ export interface ChatViewProps {
   config?: AiConfig;
 }
 
-export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
+export function ChatView({ client, history, controller, chats, mode, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [pane, setPane] = useState<ChatPane>("chat");
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
   const t = useMemo(() => transcriptOf(s.events), [s.events]);
+  const messages = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState<{ id: string; message?: string }>();
+  const openHit = useCallback((id: string, message?: string) => {
+    setPane("chat");
+    setCli(undefined);
+    setJump({ id, ...(message ? { message } : {}) });
+    void controller.open(id);
+  }, [controller]);
+  const route = history?.route;
+  const destination = route?.name === "chat" ? route : undefined;
+  const ready = useSyncExternalStore(client.subscribe, client.getState).ready;
+  useEffect(() => {
+    if (ready && destination?.id) {
+      openHit(destination.id, destination.message);
+      history?.navigate({ name: "chat" }, { replace: true });
+    }
+  }, [ready, destination, history, openHit]);
+  useEffect(() => {
+    if (!jump?.message || jump.id !== s.chatID || s.loading) return;
+    const index = t.items.findIndex(item => item.id === jump.message);
+    const frame = requestAnimationFrame(() => {
+      const row = messages.current?.querySelectorAll<HTMLElement>('[data-testid="user-message"], [data-testid="assistant-message"]')[index];
+      if (row) {
+        row.tabIndex = -1;
+        row.focus({ preventScroll: true });
+        row.scrollIntoView({ block: "center" });
+      }
+      setJump(undefined);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump, s.chatID, s.loading, t]);
   const info = chats.find((c) => c.id === s.chatID);
   const title = cli ? cli.session.title || "Untitled" : info?.title || (t.items[0]?.kind === "user" ? researchQuestion(t.items[0].text) ?? t.items[0].text : "") || "New chat";
   const cliList = (after?: () => void) => <CliChatList current={cli ? cliKey(cli.session) : undefined} onOpen={(session, connection) => { setCli({ session, connection }); after?.(); }} />;
@@ -307,7 +361,7 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
       <div className="chat-body">
         {mode === "page" && !showSettings ? (
           <aside className="chat-side" aria-label="Chats">
-            <ChatHistoryList chats={chats} current={cli ? undefined : s.chatID} onOpen={(id) => { setCli(undefined); void controller.open(id); }} onDelete={(id) => void controller.remove(id)} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+            <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
           </aside>
         ) : null}
         <div className="chat-main">
@@ -315,13 +369,13 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
             <div className="chat-scroll"><AiSettingsSection config={config} compact={mode === "panel"} /></div>
           ) : pane === "history" && mode === "panel" ? (
             <div className="chat-scroll">
-              <ChatHistoryList chats={chats} current={cli ? undefined : s.chatID} onOpen={(id) => { setCli(undefined); void controller.open(id); setPane("chat"); }} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
+              <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </div>
           ) : cli ? (
             <CliChatView session={cli.session} connection={cli.connection} />
           ) : (
             <>
-              <div className="chat-scroll" data-testid="chat-messages">
+              <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
                   <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => controller.retry()} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}

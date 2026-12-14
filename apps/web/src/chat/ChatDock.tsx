@@ -124,7 +124,7 @@ export function ChatDock({ client, history, route }: { client: StoreClient; hist
         }}
       />
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-        <ChatView controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" onClose={() => setOpenSaved(false)} onToggleMode={() => { setOpenSaved(false); history.navigate({ name: "chat" }); }} />
+        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" onClose={() => setOpenSaved(false)} onToggleMode={() => { setOpenSaved(false); history.navigate({ name: "chat" }); }} />
       </Suspense>
     </aside>
   );
@@ -136,7 +136,7 @@ export function ChatPage({ client, history }: { client: StoreClient; history: Hi
   const chats = useChats(client);
   return (
     <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-      <ChatView controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" onToggleMode={() => { openChatPanel(); history.back(); }} />
+      <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.back(); }} />
     </Suspense>
   );
 }

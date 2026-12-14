@@ -217,6 +217,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.sub", label: "Open or leave a submenu", keys: "ArrowRight / ArrowLeft", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
+  { id: "chat.searchOpen", label: "Chat search: open first result", keys: "Enter", scope: "area", area: "Chat search", group: "Chat search", ai: true },
+  { id: "chat.searchMove", label: "Chat search: focus results", keys: "ArrowDown", scope: "area", area: "Chat search", group: "Chat search", ai: true },
   // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
   { id: "team.new", label: "New agent, squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },

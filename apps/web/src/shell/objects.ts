@@ -43,7 +43,7 @@ export function routeOfObject(ref: ObjectRef): Route | undefined {
     case "squad": return { name: "team", tab: "squads", item: ref.id };
     case "routine": return { name: "team", tab: "routines", item: ref.id };
     case "event": return { name: "calendar" };
-    case "chat": return { name: "chat" };
+    case "chat": return { name: "chat", id: ref.id, ...(ref.block ? { message: ref.block } : {}) };
     default: return undefined;
   }
 }
@@ -58,6 +58,7 @@ export function objectOfRoute(r: Route): ObjectRef | undefined {
     case "drive": return r.file ? { type: "file", id: r.file } : r.folder ? { type: "folder", id: r.folder } : undefined;
     case "agent": return { type: "run", id: r.id };
     case "project": return { type: "project", id: r.id };
+    case "chat": return r.id ? { type: "chat", id: r.id, ...(r.message ? { block: r.message } : {}) } : undefined;
     case "team": return r.plan ? { type: "plan", id: r.plan } : r.item ? { type: r.tab === "squads" ? "squad" : r.tab === "routines" ? "routine" : "agent", id: r.item } : undefined;
     default: return undefined;
   }

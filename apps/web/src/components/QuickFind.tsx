@@ -15,6 +15,7 @@ import type { RecentEntry } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import type { QuickFindHit } from "../worker/protocol.js";
 import { linkOf, OBJECT_NOUN, objectAttr, objectFromLink, objectMenu, routeOfObject, type ObjectAction, type ObjectContext, type ObjectRef } from "../shell/objects.js";
+import { useChatSearch } from "../chat/useChatSearch.js";
 import { objectDirectory } from "../shell/objectDirectory.js";
 
 interface Props {
@@ -129,7 +130,7 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
     void directory.search(q).then((refs) => { if (alive) setFound({ q, refs: refs.filter((r) => !!routeOfObject(parseObjectLink(r.link) ?? { type: "", id: "" })) }); }, () => undefined);
     return () => { alive = false; };
   }, [directory, q, filters.inPage]);
-  const others = found && found.q === q ? found.refs : [];
+  const directoryHits = found && found.q === q ? found.refs : [];
 
   const pages: QuickFindHit[] = hits ?? recent.filter((r) => titles.has(r.id)).slice(0, 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: "page" }));
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -137,8 +138,17 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
   // Etappe 1 (12.12.2026): ein eingefügter Link (`based://…`, App-Adresse mit `#…`) öffnet das Ding direkt.
   const linked = onCommand ? objectFromLink(query) : undefined;
+  const chat = useChatSearch(client, directory && ai && !filters.inPage && !linked ? q : "", filters.titleOnly, 8);
+  const others: ObjectMentionRef[] = [
+    ...chat.hits.map(h => ({
+      title: h.title || "New chat", noun: "Chat", group: "Chats",
+      link: linkOf({ type: "chat", id: h.id, ...(h.message ? { block: h.message } : {}) }),
+      ...(h.snippet ? { detail: h.snippet } : {}),
+    })),
+    ...directoryHits.filter(h => !h.link.startsWith("based://chat/")),
+  ];
   const linkCommand: NavCommand[] = linked && routeOfObject(linked) ? [{ id: OPEN_LINK + linkOf(linked), label: `Open linked ${OBJECT_NOUN[linked.type] ?? "item"}`, keywords: [] }] : [];
-  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (hits !== undefined && hits.length === 0))];
+  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (hits !== undefined && hits.length === 0 && !chat.loading && !others.length))];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
   const items: Item[] = [...commands.map((c) => ({ command: c })), ...pages, ...others.map((o) => ({ object: o }))];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
@@ -188,16 +198,16 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
     return { ...a, at };
   });
   const enter = () => {
-    if (enterWaits(cur, commands.length, shownFor.current === searchKey)) pendingEnter.current = cur;
+    if ((!items.length && chat.loading) || enterWaits(cur, commands.length, shownFor.current === searchKey)) pendingEnter.current = cur;
     else open(cur);
   };
   // Die Treffer zur Eingabe sind da: ein wartendes Enter öffnet jetzt (gleiche Stelle in der neuen Liste).
   useEffect(() => {
     const i = pendingEnter.current;
-    if (i === undefined || shownFor.current !== searchKey) return;
+    if (i === undefined || shownFor.current !== searchKey || (!items.length && chat.loading)) return;
     pendingEnter.current = undefined;
     open(i);
-  }, [hits, searchKey]);
+  }, [hits, searchKey, chat.loading]);
 
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -241,7 +251,7 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
               }
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setSelected(Math.min(items.length - 1, cur + 1));
+                setSelected(Math.max(0, Math.min(items.length - 1, cur + 1)));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setSelected(Math.max(0, cur - 1));
@@ -305,7 +315,7 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
               <span className="tile"><Icon name={OBJECT_ICON[parseObjectLink(h.object.link)?.type ?? ""] ?? "right"} size={18} /></span>
               <span className="grow">
                 <strong><Highlight text={h.object.title} query={query} /></strong>
-                {h.object.detail ? <span className="t-desc qf-path"> — {h.object.detail}</span> : null}
+                {h.object.detail ? <span className="t-desc qf-path"> — <Highlight text={h.object.detail} query={query} /></span> : null}
               </span>
               <span className="t-desc qf-kind">{h.object.noun}</span>
             </li>
@@ -329,7 +339,7 @@ export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose
               {objects ? <span className="t-desc qf-kind">{KIND_NOUN[h.kind]}</span> : null}
             </li>
           ))}
-          {hits && hits.length === 0 && commands.length === 0 && others.length === 0 ? (
+          {!chat.loading && hits && hits.length === 0 && commands.length === 0 && others.length === 0 ? (
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
               <span className="t-desc">{filtered ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
@@ -394,7 +404,7 @@ export function highlightRanges(text: string, query: string): [number, number][]
   return merged;
 }
 
-function Highlight({ text, query }: { text: string; query: string }) {
+export function Highlight({ text, query }: { text: string; query: string }) {
   const ranges = highlightRanges(text, query);
   if (ranges.length === 0) return <>{text}</>;
   const out: ReactNode[] = [];

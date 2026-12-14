@@ -3,6 +3,7 @@
 //
 // Quellen des Objekt-Verzeichnisses (Etappe 3, 12.12.2026): je Art eine, aus den Daten, die die Bereiche schon
 // lesen (Worker-Abfragen, Mail-Server). Seiten und Aufgaben-Zeilen sucht das Seitenverzeichnis, darum fehlen sie hier.
+import { aiEnabled } from "./ai.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { StoreClient } from "../worker/client.js";
 import type { CustomersOverview } from "../worker/customers.js";
@@ -15,7 +16,6 @@ export const OBJECTS_WITHOUT_SOURCE: Record<string, string> = {
   page: "Seitenverzeichnis (pageDirectory.ts)",
   task: "Aufgaben sind Datenbankzeilen, das Seitenverzeichnis findet sie",
   event: "Termine kommen je Gerät aus iCal/CalDAV, keine stabile ID (Etappe 4)",
-  chat: "Chats öffnen nur den Chat-Bereich",
 };
 
 export function registerBuiltinObjectSources(client: StoreClient): () => void {
@@ -28,6 +28,10 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
   const agents = async () => client.getState().agents ?? await client.agentSnapshot();
   const drive = async () => client.getState().drive ?? await client.driveSnapshot();
   const offs = [
+    registerObjectSource({
+      type: "chat",
+      list: async () => aiEnabled() ? (client.getState().chats ?? await client.chatList()).map(c => ({ id: c.id, title: c.title || "New chat" })) : [],
+    }),
     registerObjectSource({
       type: "person",
       list: async () => (await overview()).people.map((p): ObjectEntry => ({ id: p.id, title: p.name, detail: p.companyName ?? p.email })),
