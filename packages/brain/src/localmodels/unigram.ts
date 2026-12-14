@@ -18,7 +18,8 @@ type NormalizerJSON =
   | { type: "Sequence"; normalizers: NormalizerJSON[] }
   | { type: "Precompiled"; precompiled_charsmap: string }
   | { type: "Replace"; pattern: { Regex?: string; String?: string }; content: string }
-  | { type: "NFKC" | "NFC" | "NFD" | "NFKD" | "Lowercase" | "Strip" };
+  | { type: "NFKC" | "NFC" | "NFD" | "NFKD" | "Lowercase" }
+  | { type: "Strip"; strip_left?: boolean; strip_right?: boolean };
 
 const UNK_PENALTY = 10;
 
@@ -160,7 +161,12 @@ export class UnigramTokenizer {
       }
       case "NFKC": case "NFC": case "NFD": case "NFKD": { const f = n.type; this.normalizers.push((s) => s.normalize(f)); break; }
       case "Lowercase": this.normalizers.push((s) => s.toLowerCase()); break;
-      case "Strip": this.normalizers.push((s) => s.trim()); break;
+      case "Strip": {
+        // Ohne Angabe beide Seiten (wie `tokenizers`); SigLIP z. B. schneidet nur rechts ab.
+        const left = n.strip_left ?? true, right = n.strip_right ?? true;
+        this.normalizers.push((s) => (left && right ? s.trim() : left ? s.trimStart() : right ? s.trimEnd() : s));
+        break;
+      }
       default: throw new Error(`Unsupported normalizer ${(n as { type: string }).type}`);
     }
   }

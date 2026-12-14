@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
-import { localModels, SemanticIndexer, VectorIndex, type TextEmbedder } from "@based/brain";
+import { localModels, SemanticIndexer, VectorIndex, type ImageTextSource, type TextEmbedder } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import type { Logger } from "./log.js";
 import { FileModelStore } from "./models.js";
@@ -58,6 +58,8 @@ export interface BrainIndexOptions {
   /** Fertiger Embedder statt Modell + Laufzeit (Tests). */
   embedder?: (() => Promise<TextEmbedder | undefined>) | undefined;
   threads?: number | undefined;
+  /** Gelesene Schrift in Bildern (`ImageIndex.imageText`): zählt zum Abschnitt des Bildes. */
+  imageText?: ImageTextSource | undefined;
   /** Pause zwischen zwei Schritten des Indexers in ms (Standard 20) – lässt dem Server Luft. */
   pauseMs?: number | undefined;
 }
@@ -89,7 +91,7 @@ export class BrainIndex {
         fetch: o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a)),
       });
     }
-    o.pages.vectors = () => (this.index && this.embedder ? { index: this.index, embedder: this.embedder } : undefined);
+    o.pages.vectors = () => (this.index && this.embedder ? { index: this.index, embedder: this.embedder, imageText: o.imageText } : undefined);
   }
 
   private get size() {
@@ -218,7 +220,7 @@ export class BrainIndex {
         let index: VectorIndex | undefined;
         if (this.o.indexFile && existsSync(this.o.indexFile)) index = VectorIndex.deserialize(new Uint8Array(readFileSync(this.o.indexFile)), { dim, model: embedder.id });
         index ??= new VectorIndex(dim, embedder.id);
-        const indexer = new SemanticIndexer(this.o.store, embedder, index);
+        const indexer = new SemanticIndexer(this.o.store, embedder, index, { imageText: this.o.imageText });
         this.embedder = embedder;
         this.index = index;
         this.indexer = indexer;
@@ -233,6 +235,12 @@ export class BrainIndex {
         this.o.log.warning("brain index failed to start", { message: this.lastError });
       }
     })());
+  }
+
+  /** Eine Seite neu einbetten, obwohl sich kein Record geändert hat (in einem ihrer Bilder wurde Schrift gelesen). */
+  reindexPage(pageID: string): void {
+    this.indexer?.enqueue(pageID);
+    this.kick();
   }
 
   private kick(): void {

@@ -407,12 +407,16 @@ async function seed(page: Page) {
   if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
   await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
   await send(page, "Write a page with ideas for the birthday party");
+  await expect(card(page).locator(".input")).toHaveText("Write a page with ideas for the birthday party");
   await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
   await send(page, "Buy oat milk tomorrow");
+  await expect(card(page).locator(".input")).toHaveText("Buy oat milk tomorrow");
   await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
   await send(page, "Remind me every 2 hours to stretch");
+  await expect(card(page).locator(".input")).toHaveText("Remind me every 2 hours to stretch");
   await expect(card(page)).toHaveAttribute("data-phase", /done|proposal/, { timeout: 10_000 });
   if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
   await call(page, "useAgentScript", [{ hold: true }]);
   await send(page, "Research competitors for Publit");
   await expect(group(page, "running").getByTestId("home-row").filter({ hasText: "competitors" })).toBeVisible({ timeout: 10_000 });
