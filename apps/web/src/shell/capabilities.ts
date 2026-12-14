@@ -35,11 +35,14 @@ export const capabilities = new Map(OBJECT_TYPES.map(type => {
   }] as const;
 }));
 
+/** Jeder Eintrag im Menü hat ein Icon (gleiche Kante, Review 3 Feinschliff). */
+const JOB_ICON: Partial<Record<ManualAction, string>> = { recall: "search", add_log: "history", notify_user: "bell", person_context: "person", update_rows: "database", update_run: "sync" };
+
 export function registerCapabilities(show: (ref: ObjectRef, job?: ManualAction) => void, external: (id: string) => boolean = () => false) {
   const remove = [...capabilities].map(([type, cap]) => registerObjectActions(type, (ref, _el, ctx) => [
-    ...(cap.connected && !isGuest() ? [{ label: "Connected…", icon: "link", run: () => show(ref) }, { label: "Create linked task…", run: () => show(ref, "linkedTask") }] : []),
-    ...(!isGuest() ? jobsFor(type, type === "run" && external(ref.id)).map(job => ({ label: jobs[job] + "…", run: () => show(ref, job) })) : []),
-    { label: "Copy Markdown link", run: () => ctx.copy("[" + type + "](" + linkOf(ref).replaceAll(")", "%29").replaceAll("(", "%28") + ")") },
+    ...(cap.connected && !isGuest() ? [{ label: "Connected…", icon: "link", run: () => show(ref) }, { label: "Create linked task…", icon: "tasks", run: () => show(ref, "linkedTask") }] : []),
+    ...(!isGuest() ? jobsFor(type, type === "run" && external(ref.id)).map(job => ({ label: jobs[job] + "…", icon: JOB_ICON[job] ?? "agent", run: () => show(ref, job) })) : []),
+    { label: "Copy Markdown link", icon: "duplicate", run: () => ctx.copy("[" + type + "](" + linkOf(ref).replaceAll(")", "%29").replaceAll("(", "%28") + ")") },
   ]));
   return () => remove.forEach(off => off());
 }

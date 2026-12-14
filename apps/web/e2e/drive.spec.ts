@@ -193,6 +193,7 @@ for (const theme of ["light", "dark"] as const) {
     const ask = page.getByRole("dialog", { name: "Unsaved changes" });
     await editor.press("Escape");
     await expect(ask).toBeVisible();
+    await shots(page, "unsaved", theme, browserName);
     await ask.getByRole("button", { name: "Keep editing" }).click();
     await expect(editor).toHaveValue(/ Draft/);
     await page.getByRole("button", { name: "Cancel" }).click();

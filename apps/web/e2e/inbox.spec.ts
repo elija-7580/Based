@@ -313,8 +313,8 @@ test("Inbox reviews MCP details before a one-time decision, even after clearing 
   await expect(dialog).toContainText("No pending requests.");
 });
 
-test("Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3)", async ({ page }) => {
-  await open(page, "notifications", "light");
+for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3, ${theme})`, async ({ page, browserName }) => {
+  await open(page, "notifications", theme);
   await seed(page);
   const list = page.getByTestId("notifications-list");
   const rows = list.getByRole("option");
@@ -328,6 +328,14 @@ test("Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt
   await page.keyboard.press("Shift+X");
   await expect(list.locator("[data-picked]")).toHaveCount(3);
   await expect(page.getByTestId("notifications-picked")).toContainText("3 selected");
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(200);
+    expect(await overflows(page), `${size.width}`).toEqual([]);
+    if (shots(browserName)) await page.screenshot({ path: `../../docs/design/screens/web-notifications-picked-${theme}-${size.width}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await list.focus();
   await page.keyboard.press("e");
   await expect(rows).toHaveCount(n - 3);
   await expect(page.getByTestId("notifications-toast")).toContainText("Marked 3 as done");

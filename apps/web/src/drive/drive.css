@@ -70,8 +70,10 @@
 
 /* Geöffnete Datei: füllt die Fläche; die Anzeige darunter rollt selbst. */
 .drive-file { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-4); }
-.drive-file-head { display: flex; align-items: center; gap: var(--space-2); flex: none; min-width: 0; }
-.drive-file-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* Review 3 Feinschliff: bei wenig Breite rutschen die Knöpfe unter den Titel statt abgeschnitten zu werden („Save …“) */
+.drive-file-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: none; min-width: 0; }
+.drive-file-head > * { flex-shrink: 0; }
+.drive-file-title { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; }
 .drive-file-title h1, .drive-file-title p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drive-file-title p { user-select: none; }
 .drive-file-body { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
