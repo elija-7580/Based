@@ -1,6 +1,7 @@
 // Seite: Vor/Zurück, Breadcrumb, Titel, Metazeile; Inhalt im Steckplatz für @based/editor (bis dahin Lese-Darstellung),
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
+import { JobMenu } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
@@ -365,7 +366,7 @@ function PageViewContent({ client, state, pageID, history, onOpenPage, onNavigat
         {store && page && page.props?.cover ? <PageCoverBand store={store} pageID={pageID} readOnly={readOnly} position={typeof page.props?.format?.coverPosition === "number" ? page.props.format.coverPosition : 0.5} /> : null}
         <div className="page-grid">
           <div className="spacer-cell" />
-          <div className="page-head">
+          <div className="page-head" data-object={"page:" + pageID}>
             {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen. */}
             {loading && state.status.state !== "readonly" ? <div className="page-icon-row" aria-hidden="true" /> : null}
             {icon || iconImage || (!readOnly && page) ? (
@@ -380,6 +381,7 @@ function PageViewContent({ client, state, pageID, history, onOpenPage, onNavigat
                   <button type="button" className="page-add-icon btn ghost" onClick={() => setIconPicker(true)}>Add icon</button>
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
+                {!guest && !readOnly && page && <JobMenu key={pageID} type="page" id={pageID} client={client} />}
                 {iconPicker && !readOnly ? (
                   <>
                     <button type="button" className="btn ghost" onClick={() => iconFile.current?.click()}>Upload image</button>

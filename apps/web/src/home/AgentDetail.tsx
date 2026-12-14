@@ -2,6 +2,7 @@
 // Kennzahlen, Timeline je Beteiligtem, Schritte (Werkzeug-Aufrufe aus dem Transkript) und Live-Protokoll; rechts
 // Needs you, „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedApproval } from "@based/ui/astryx";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -54,6 +55,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
   }, [state.ready, snap, client]);
 
+  const [reporting, setReporting] = useState(false);
   const d = snap ? agentDetail(runID, snap, now, (id) => state.titles.get(id)) : undefined;
   const chatID = d?.run.data.chatID;
   const finished = d ? isRunFinished(d.run.data.status) : false;
@@ -137,7 +139,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   keys.current = { back, ...(retryable ? { retry } : {}), ...(!finished ? { stop } : {}), ...(canFollowUp ? { ask: askFocus } : {}) };
 
   return (
-    <div className="detail" data-testid="agent-detail" ref={root}>
+    <div className="detail" data-object={"run:" + runID} data-testid="agent-detail" ref={root}>
       {fromHome ? null : <TeamSidebar snap={snap} now={now} current="runs" onTab={(t) => onNavigate(t === "agents" ? { name: "team" } : { name: "team", tab: t })} />}
       <div className="detail-inner">
         <Breadcrumbs label="Agent location">
@@ -151,6 +153,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {r.status === "running" && here ? "running in this tab" : d.status}
           </span>
           <Heading level={1}>{d.title}</Heading>
+          {r.external && r.status !== "cancelled" && <BasedButton label="Update external run…" onClick={() => setReporting(true)} />}
+          {reporting && <WorkspaceAction key={runID} client={client} id={runID} job="update_run" close={() => setReporting(false)} />}
           <span className="detail-tags">
             <span className="tag">{d.kindLabel}</span>
             {d.project ? <span className="tag"><button type="button" onClick={() => onNavigate({ name: "project", id: d.project!.id })}>{d.project.name}</button></span> : null}

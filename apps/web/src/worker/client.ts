@@ -504,6 +504,10 @@ export class StoreClient {
     return this.request<ToolCatalog>({ type: "chat", action: { op: "toolSpecs" } });
   }
 
+  workspaceJob(job: import("../shell/workspaceJobs.js").Job, input: JSONValue, options: { preview?: boolean; undo?: string } = {}): Promise<ToolResult> {
+    return this.request({ type: "chat", action: { op: "human", job, input, ...options } });
+  }
+
   chatPreview(name: string, input: JSONValue): Promise<string | undefined> {
     return this.request({ type: "chat", action: { op: "preview", name, input } });
   }

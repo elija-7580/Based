@@ -87,3 +87,17 @@ it("does not overwrite a newer turn with a stale append or streaming save", asyn
   await expect(client.chatSave(id, 0, [{ type: "userMessage", text: "stale" }], undefined, 0)).rejects.toThrow("changed elsewhere");
   expect((await client.chatLoad(id)).events).toEqual([{ type: "userMessage", text: "other window" }]);
 });
+
+it("manual actions use a separate catalog and never grant model access", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-jobs-"));
+  dirs.push(dir);
+  const { client } = setup(join(dir, "w.sqlite"));
+  await client.init({});
+  const input = { title: "Release notes", text: "Worked on search" };
+  expect((await client.workspaceJob("add_log", input)).isError).toBe(false);
+  expect((await client.chatTool("add_log", input)).isError).toBe(true);
+  expect((await client.workspaceJob("notify_user", { body: "Review" })).isError).toBe(false);
+  expect((await client.workspaceJob("update_run", { id: "missing", status: "done" })).isError).toBe(true);
+  expect((await client.workspaceJob("recall", { query: "Release" })).isError).toBe(false);
+  expect((await client.workspaceJob("update_rows", { rows: [] }, { preview: true })).text).toBe("");
+});
