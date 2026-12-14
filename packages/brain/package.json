@@ -22,7 +22,8 @@
     "./tools": "./src/tools.ts",
     "./crm": "./src/crm/index.ts",
     "./crm/domains": "./src/crm/domains.ts",
-    "./crm/types": "./src/crm/types.ts"
+    "./crm/types": "./src/crm/types.ts",
+    "./research": "./src/research/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

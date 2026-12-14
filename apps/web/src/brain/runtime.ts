@@ -199,7 +199,8 @@ export class BrainChat {
     let system = "";
 
     // Skills: die Chips des Entwurfs, sonst jetzt routen.
-    if (s.skills.auto) {
+    // Von Hand gewählte Skills (Chip, /name im Chat) gelten auch ohne automatische Auswahl.
+    if (s.skills.auto || (st.edited && st.chips.length > 0)) {
       if (this.routeTimer) clearTimeout(this.routeTimer);
       let routing = st.routing;
       let chips = routing || st.edited ? st.chips : [];

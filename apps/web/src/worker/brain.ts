@@ -42,6 +42,8 @@ export type BrainAction =
 export interface BrainStatus {
   exists: boolean;
   rootID?: string;
+  /** Datenbank „Memories“ (für /memories im Chat). */
+  memoriesID?: string;
   skills: number;
   memories: number;
 }
@@ -87,7 +89,7 @@ export class BrainHost {
     switch (a.op) {
       case "status": {
         const ids = b.find();
-        return (ids ? { exists: true, rootID: ids.root, skills: b.skills().length, memories: b.memories().length } : { exists: false, skills: 0, memories: 0 }) satisfies BrainStatus;
+        return (ids ? { exists: true, rootID: ids.root, memoriesID: ids.memoriesDB, skills: b.skills().length, memories: b.memories().length } : { exists: false, skills: 0, memories: 0 }) satisfies BrainStatus;
       }
       case "ensure": return b.ensure();
       case "skills": return b.skills() satisfies SkillRecord[];

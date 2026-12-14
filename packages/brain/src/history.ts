@@ -60,6 +60,14 @@ export function historyFromEvents(events: readonly StoredChatEvent[]): ChatMessa
         flush();
         closeOpen();
         break;
+      case "compacted":
+        // Alles davor kennt das Modell nur noch als Zusammenfassung (/compact).
+        flush();
+        closeOpen();
+        out.length = 0;
+        out.push({ role: "user", content: `Summary of our conversation so far (${e.turns} earlier ${e.turns === 1 ? "turn" : "turns"} were compacted):\n\n${e.summary}` });
+        out.push({ role: "assistant", content: "Understood. I'll continue from this summary." });
+        break;
       default:
         break;
     }

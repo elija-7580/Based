@@ -14,6 +14,10 @@ export type ChatAction =
   /** Ereignisse ab `base` ersetzen (der laufende Turn schreibt nur seinen eigenen Teil neu). */
   | { op: "save"; id: string; base: number; events: StoredChatEvent[]; meta?: ChatMeta }
   | { op: "rename"; id: string; title: string }
+  /** Oben anheften oder lösen. */
+  | { op: "pin"; id: string; pinned: boolean }
+  /** Neuer Chat mit den ersten `upTo` Ereignissen („Fork from here“). */
+  | { op: "fork"; id: string; upTo: number; title?: string }
   | { op: "delete"; id: string }
   | { op: "toolSpecs" }
   /** „Undo“ an einer Agenten-Aktion im Chat (Kennung aus dem Ergebnis des Werkzeugs). */
@@ -78,6 +82,8 @@ export class ChatHost {
       }
       case "save": return this.checked(() => this.chats.save(a.id, a.base, a.events, a.meta));
       case "rename": return this.checked(() => this.chats.rename(a.id, a.title));
+      case "pin": return this.checked(() => this.chats.setPinned(a.id, a.pinned));
+      case "fork": return this.checked(() => this.chats.fork(a.id, a.upTo, a.title));
       case "delete": return this.checked(() => this.chats.delete(a.id));
       case "toolSpecs": return this.tools().then((t) => {
         // Alle Werkzeuge sind aufrufbar; das Modell bekommt nur die kurze Liste (Kern + more_tools/run_tool).
