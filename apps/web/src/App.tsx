@@ -1,6 +1,7 @@
 // BSD-153: die Shell auf echten Daten – Seitenleiste (Struktur aus dem Store-Worker), Quick Find, Seiten, Papierkorb,
 // Einstellungen. Home ist die Startseite nach Mockup v10 (Zeitbogen, Auftragskarten; BSD-162/197) mit Agent- und
 // Projekt-Detail (BSD-133).
+import { ViewBoundary } from "./shell/ViewBoundary.js";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
@@ -557,7 +558,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || !!state.error || (tourOpen && main) || hidden
       || (route.name === "home" && !!welcome);
     const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} /> : null;
-    return <ActivePane.Provider value={main}>{head}{screen}</ActivePane.Provider>;
+    return <ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify(route)}>{head}{screen}</ViewBoundary></ActivePane.Provider>;
   };
 
   return (
@@ -586,7 +587,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           <span className="swipe-forward"><Icon name="forward" size={18} /></span>
         </div>
       </main>
-      {ai ? <Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense> : null}
+      {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={state.notice} onDismiss={client.dismissNotice} />
       <PromptHost />
       <ServerChangeDialog client={client} status={state.status} />

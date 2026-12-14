@@ -140,7 +140,10 @@ export function installArrowNav(win: Window = window): () => void {
   const onPointer = (e: PointerEvent) => {
     const trigger = e.target instanceof Element ? e.target.closest<HTMLElement>(TABBABLE) : null;
     // Keep the opener behind a nested picker, even on WebKit where clicks do not focus buttons.
-    if (!trigger) { trail = []; return; }
+    if (!trigger) {
+      if (!(e.target instanceof Element && e.target.closest("[role=dialog],[role=menu],[role=listbox]"))) trail = [];
+      return;
+    }
     trail = [trigger, ...trail.filter(x => x !== trigger)].slice(0, 6);
   };
   // Run after the dialog's own cleanup and restoration. Only a detached target
