@@ -156,6 +156,9 @@ export interface PlanningContext {
 }
 
 export interface RunPatch {
+  /** Checked synchronously against the current record before any mutation. */
+  requireOwner?: string;
+  requireExpired?: boolean;
   status?: RunData["status"];
   result?: string;
   chatID?: string;
@@ -523,9 +526,16 @@ export class AgentStore {
   }
 
   updateRun(id: string, patch: RunPatch): Rec<RunData> | undefined {
-    if (!this.run(id)) return undefined;
-    const rate = this.main();
+    const current = this.run(id)?.data;
+    if (!current) return undefined;
     const now = this.store.now();
+    if (patch.requireOwner !== undefined || patch.requireExpired) {
+      if (this.store.isReadOnly || (current.status !== "running" && current.status !== "needsYou")) return undefined;
+      const live = current.lease && current.lease.until > fromMs(this.nowMs());
+      if (patch.requireExpired && live) return undefined;
+      if (patch.requireOwner !== undefined && (!live || current.lease?.owner !== patch.requireOwner)) return undefined;
+    }
+    const rate = this.main();
     this.store.transact("Run", (tx) => updateRecord<RunData>(tx, RUN_TYPE, id, (d) => {
       if (patch.status) {
         d.status = patch.status;
@@ -557,7 +567,7 @@ export class AgentStore {
     const r = this.run(id);
     // Externe Läufe (`external`) führt der Agent außerhalb von Based aus; kein Runner übernimmt sie.
     if (!r || r.data.external === true) return false;
-    const now = this.store.now();
+    const now = fromMs(this.nowMs());
     const leased = r.data.lease && r.data.lease.until > now;
     if (leased || (r.data.status !== "queued" && r.data.status !== "running")) return false;
     if (this.store.isReadOnly) return false;

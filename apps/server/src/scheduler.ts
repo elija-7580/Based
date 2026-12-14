@@ -12,6 +12,7 @@ import type { Logger } from "./log.js";
 export interface SchedulerOptions {
   /** Abstand der Prüfungen (Standard 30 s). */
   intervalMs?: number;
+  runTimeoutMs?: number;
   now?: () => number;
   log?: Logger;
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
@@ -50,7 +51,7 @@ export class Scheduler {
     this.now = opts.now ?? Date.now;
     this.agents = new AgentStore(store, this.now);
     this.runner = opts.engine
-      ? new AgentRunner({ backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + crypto.randomUUID(), now: this.now, approvals: "deny" })
+      ? new AgentRunner({ backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + crypto.randomUUID(), now: this.now, approvals: "deny", runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000 })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), { now: this.now });
   }

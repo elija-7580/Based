@@ -12,6 +12,57 @@ const apps: { close(): Promise<void> }[] = [];
 afterEach(async () => { for (const a of apps.splice(0)) await a.close(); });
 
 describe("Server-Scheduler (BSD-243)", () => {
+  it("bounds a stalled provider, releases the slot and ignores a late answer after retry", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    let calls = 0, stopped = false, returned = false;
+    const app = await startApp({
+      scheduleEvery: false, runTimeoutMs: 200,
+      agentEngine: () => () => ++calls === 1 ? {
+        label: "fixture/slow",
+        async *run(_request, signal) {
+          signal.addEventListener("abort", () => { stopped = true; });
+          await pending;
+          returned = true;
+          yield { type: "text" as const, text: "late" };
+        },
+      } : new ScriptedEngine({ script: [{ text: "retry succeeded" }] }),
+    });
+    apps.push(app);
+    const agents = new AgentStore(app.sync.store);
+    const { id } = agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "Slow" });
+    const runner = app.scheduler.runner!;
+    await runner.start(id);
+    expect(stopped).toBe(true);
+    expect(runner.activeRuns).toEqual([]);
+    expect(agents.run(id)?.data).toMatchObject({ status: "failed", result: expect.stringContaining("timed out") });
+    expect(agents.run(id)?.data.lease).toBeUndefined();
+    agents.retryRun(id);
+    await runner.start(id);
+    release();
+    await waitFor(() => returned);
+    expect(agents.run(id)?.data).toMatchObject({ status: "done", result: "retry succeeded" });
+    expect(calls).toBe(2);
+  });
+
+  it("rejects stale worker writes and stale interruption reports after ownership changes", async () => {
+    let now = Date.now();
+    const app = await startApp({ nowMillis: () => now, scheduleEvery: false });
+    apps.push(app);
+    const agents = new AgentStore(app.sync.store, () => now);
+    const { id } = agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "Race" });
+    expect(agents.claimRun(id, "first")).toBe(true);
+    now += 301_000;
+    expect(agents.updateRun(id, { requireOwner: "first", lease: { owner: "first", until: fromMs(now) + 300 } })).toBeUndefined();
+    expect(agents.claimRun(id, "second")).toBe(true);
+    expect(agents.updateRun(id, { requireExpired: true, status: "failed" })).toBeUndefined();
+    expect(agents.updateRun(id, { requireOwner: "first", status: "done", lease: null })).toBeUndefined();
+    expect(agents.run(id)?.data).toMatchObject({ status: "running", lease: { owner: "second" } });
+    agents.updateRun(id, { status: "cancelled", lease: null });
+    expect(agents.updateRun(id, { requireOwner: "second", status: "done" })).toBeUndefined();
+    expect(agents.run(id)?.data.status).toBe("cancelled");
+  });
+
   it("reopens SQLite with a live claim, reports interruption after expiry and never reruns it", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-slot-"));
     let now = Date.now(), dispatches = 0;

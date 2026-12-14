@@ -77,6 +77,8 @@ export interface AgentRunnerOptions {
   owner?: string;
   /** Höchstens so viele Läufe gleichzeitig (Standard 2). */
   concurrency?: number;
+  /** Wall clock bound including provider setup. Interactive clients can wait for approval indefinitely. */
+  runTimeoutMs?: number;
   now?: () => number;
   onChange?: () => void;
   /** Welche Werkzeuge schreiben (für „Ask before edits“). */
@@ -166,7 +168,7 @@ export class AgentRunner {
     // abgebrochen/weg: laufende Engines stoppen
     for (const id of this.running.keys()) {
       const r = runs.find((x) => x.id === id);
-      if (!r || r.data.status === "cancelled") this.cancel(id);
+      if (!r || r.data.status === "cancelled" || r.data.lease?.owner !== this.owner || toMs(r.data.lease.until) <= this.now()) this.cancel(id);
     }
     // Läufe, deren Prozess weg ist (App geschlossen/neu geladen): nicht blind wiederholen (Werkzeuge sind nicht
     // idempotent), sondern als unterbrochen melden.
@@ -175,13 +177,13 @@ export class AgentRunner {
       // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
       if (r.data.external === true) continue;
       const lease = r.data.lease;
-      if (!lease || lease.owner === this.owner || toMs(lease.until) < this.now()) {
+      if (!lease || toMs(lease.until) <= this.now()) {
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
         if (r.data.status === "needsYou" && r.data.approval && this.o.approvals !== "deny") {
-          if (lease) await this.o.backend.updateRun(r.id, { lease: null });
+          if (lease) await this.o.backend.updateRun(r.id, { requireExpired: true, lease: null });
           continue;
         }
-        await this.o.backend.updateRun(r.id, { status: "failed", result: "Interrupted — Based was closed while this ran.", lease: null, approval: null });
+        await this.o.backend.updateRun(r.id, { requireExpired: true, status: "failed", result: "Interrupted — Based was closed while this ran.", lease: null, approval: null });
       }
     }
     this.syncStored(runs);
@@ -235,9 +237,17 @@ export class AgentRunner {
     const abort = new AbortController();
     this.running.set(runID, abort);
     this.o.onChange?.();
-    // Lease erneuern, solange der Lauf lebt (sonst hielte ein anderer Tab ihn nach 5 min für unterbrochen)
-    const renew = setInterval(() => void b.updateRun(runID, { lease: { owner: this.owner, until: fromMs(this.now()) + 300 } }).catch(() => undefined), 60_000);
-    try {
+    let expired = false;
+    const update = async (patch: RunPatch) => {
+      if (expired) return undefined;
+      const saved = await b.updateRun(runID, { ...patch, requireOwner: this.owner });
+      if (!saved) abort.abort();
+      return saved;
+    };
+    const renew = setInterval(() => {
+      void update({ lease: { owner: this.owner, until: fromMs(this.now()) + 300 } }).catch(() => abort.abort());
+    }, 60_000);
+    const execute = async () => {
       const run = (await b.runs()).find((r) => r.id === runID);
       if (!run) return;
       const main = await b.main();
@@ -274,7 +284,7 @@ export class AgentRunner {
           const approval: RunApproval = { callID: call.id, name: call.name, arguments: call.arguments };
           void (async () => {
             if (chatID) await b.chatSave(chatID, 0, transcript()).catch(() => undefined);
-            await b.updateRun(runID, { status: "needsYou", approval });
+            await update({ status: "needsYou", approval });
           })();
           this.o.onChange?.();
         }),
@@ -289,13 +299,14 @@ export class AgentRunner {
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),
       });
       if (!engine) {
-        await b.updateRun(runID, { status: "failed", result: "No model is set up. Settings → Connections → AI models: sign in to a plan or add a key.", lease: null });
+        await update({ status: "failed", result: "No model is set up. Settings → Connections → AI models: sign in to a plan or add a key.", lease: null });
         return;
       }
+      if (abort.signal.aborted) return;
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
       const modelRef = engine.modelRef ?? run.data.modelRef ?? run.data.model;
-      const saved = await b.updateRun(runID, { chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
+      const saved = await update({ chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!saved || (modelRef && saved.data.modelRef !== modelRef)) throw new Error("Could not save the selected model. Check workspace access before retrying.");
       const spentBefore = spentThisMonth((await b.runs()).filter((r) => r.id !== runID), agentID, this.now());
       const prompt = resume
@@ -312,6 +323,7 @@ export class AgentRunner {
       // Lauf-Seite die Schritte schon während des Laufs zeigt (höchstens alle zwei Sekunden).
       let savedAt = 0;
       for await (const raw of runTurn(engine, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+        if (expired) return;
         const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
         events.push(e);
         if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
@@ -319,7 +331,7 @@ export class AgentRunner {
           void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
         }
         if (e.type === "usage") {
-          const updated = await b.updateRun(runID, { addUsage: { inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 } });
+          const updated = await update({ addUsage: { inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 } });
           cost = updated?.data.costEUR ?? cost;
           const check = updated ? mayContinue(updated.data, spentBefore, main) : { ok: true as const };
           if (!check.ok) {
@@ -329,16 +341,30 @@ export class AgentRunner {
         } else if (e.type === "text") final = final ? final + "\n\n" + e.text : e.text;
         else if (e.type === "failed" && !e.stopped) failed = e.message;
       }
+      if (expired) return;
       await b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
       const planned = plan.steps.length ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
       const result = stopReason ? `Stopped: ${stopReason}` : failed ? failed : ((final.trim().slice(0, 280) || "Done") + planned);
       const stillThere = (await b.runs()).find((r) => r.id === runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;
-      await b.updateRun(runID, { status: stopReason || failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
-      if (project && b.projectUpdate && !failed) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`).catch(() => undefined);
+      const finished = await update({ status: stopReason || failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
+      if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`).catch(() => undefined);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const ms = this.o.runTimeoutMs;
+      if (ms === undefined) await execute();
+      else await Promise.race([execute(), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          reject(new Error("Run timed out. Check the last step for completed actions before retrying."));
+          abort.abort();
+        }, ms);
+      })]);
     } catch (e) {
-      await b.updateRun(runID, { status: "failed", result: e instanceof Error ? e.message : String(e), lease: null }).catch(() => undefined);
+      await b.updateRun(runID, { requireOwner: this.owner, status: "failed", result: e instanceof Error ? e.message : String(e), lease: null }).catch(() => undefined);
     } finally {
+      clearTimeout(timer);
       clearInterval(renew);
       this.running.delete(runID);
       for (const a of this.approvals.filter((x) => x.runID === runID)) a.resolve(false);

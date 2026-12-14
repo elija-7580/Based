@@ -316,10 +316,13 @@ describe("Unteragenten", () => {
   });
 
   it("unterbrochener Lauf (App zu) wird als fehlgeschlagen gemeldet, nicht wiederholt", async () => {
-    const { agents, store } = setup();
+    const { agents, store, now, setNow } = setup();
     const r = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "A", instructions: "x" });
     expect(agents.claimRun(r.id, "old-tab")).toBe(true);
-    const runner = new AgentRunner({ backend: backend(agents, store), owner: "old-tab", engine: () => new ScriptedEngine({ script: [{ text: "again" }] }) });
+    const runner = new AgentRunner({ backend: backend(agents, store), owner: "old-tab", now, engine: () => new ScriptedEngine({ script: [{ text: "again" }] }) });
+    await runner.tick();
+    expect(agents.run(r.id)!.data.status).toBe("running");
+    setNow(now() + 301_000);
     await runner.tick();
     expect(agents.run(r.id)!.data).toMatchObject({ status: "failed", result: "Interrupted — Based was closed while this ran." });
   });
