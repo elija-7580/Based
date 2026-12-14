@@ -10,6 +10,7 @@
 // Bereich) wählt ein beliebiges Ding über dieselbe Suche wie @ und verbindet es in beide Richtungen (Record
 // `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
 // ändert man weiter dort, wo es steht.
+import { LinkedTask } from "./LinkedTask.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { domain } from "@based/brain";
@@ -67,6 +68,7 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
   const [items, setItems] = useState<ConnectedItem[]>();
+  const [addingTask, setAddingTask] = useState(false);
   const [picking, setPicking] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
   const [version, setVersion] = useState(0);
@@ -108,6 +110,8 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
       <div className="connected-head">
         <h2 className="t-section">Connected</h2>
+        {!readOnly && <BasedButton label="Create linked task…" variant="ghost" onClick={() => setAddingTask(true)} />}
+        {addingTask && <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} />}
         {readOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
       </div>
       {items.length === 0 ? <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p> : groupConnected(items).map((g) => (

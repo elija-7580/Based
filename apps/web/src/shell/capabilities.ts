@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { jobs, jobsFor, type Job } from "./workspaceJobs.js";
+import { jobs, jobsFor, type ManualAction } from "./workspaceJobs.js";
 import { domain } from "@based/brain";
 import { OBJECT_TYPES } from "@based/core";
 import { isGuest } from "./guest.js";
@@ -25,9 +25,9 @@ export const capabilities = new Map(OBJECT_TYPES.map(type => {
   }] as const;
 }));
 
-export function registerCapabilities(show: (ref: ObjectRef, job?: Job) => void, external: (id: string) => boolean = () => false) {
+export function registerCapabilities(show: (ref: ObjectRef, job?: ManualAction) => void, external: (id: string) => boolean = () => false) {
   const remove = [...capabilities].map(([type, cap]) => registerObjectActions(type, (ref, _el, ctx) => [
-    ...(cap.connected && !isGuest() ? [{ label: "Connected…", icon: "link", run: () => show(ref) }] : []),
+    ...(cap.connected && !isGuest() ? [{ label: "Connected…", icon: "link", run: () => show(ref) }, { label: "Create linked task…", run: () => show(ref, "linkedTask") }] : []),
     ...(!isGuest() ? jobsFor(type, type === "run" && external(ref.id)).map(job => ({ label: jobs[job] + "…", run: () => show(ref, job) })) : []),
     { label: "Copy Markdown link", run: () => ctx.copy("[" + type + "](" + linkOf(ref).replaceAll(")", "%29").replaceAll("(", "%28") + ")") },
   ]));

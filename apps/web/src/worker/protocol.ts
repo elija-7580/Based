@@ -103,6 +103,7 @@ export type Command =
   | { op: "addStarterTemplate"; template: StarterTemplateID }
   /** BSD-168: Seiten über einer Seite (oberste zuerst), auch für Datenbank-Zeilen – Breadcrumb und ⇧⌘U. */
   | { op: "pageAncestors"; id: string }
+  | { op: "linkedTask"; from: string; title: string }
   | { op: "rename"; id: string; title: string; expectedTitle?: string }
   | { op: "trash"; ids: string[] }
   | { op: "restore"; ids: string[] }

@@ -10,6 +10,7 @@ export const jobs = {
   update_run: "Update external run",
 } as const;
 export type Job = keyof typeof jobs;
+export type ManualAction = Job | "linkedTask";
 
 export function jobsFor(type: string, external: boolean): Job[] {
   if (type === "run" && external) return ["update_run"];

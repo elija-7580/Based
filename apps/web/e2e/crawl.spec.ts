@@ -378,3 +378,21 @@ test("Trash selects a range and restores and undoes the batch", async ({ page })
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(select).toHaveCount(3);
 });
+
+test("linked task opens from Quick Find and has its source", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  await command(page, { op: "createPage", title: "Agenda source" });
+  await page.keyboard.press("ControlOrMeta+k");
+  const input = page.getByRole("combobox", { name: "Search pages" });
+  await input.fill("Agenda source");
+  await expect(page.getByRole("option", { name: /Agenda source/ })).toBeVisible();
+  await input.press("ArrowRight");
+  await page.getByRole("option", { name: /Create linked task/ }).click();
+  const field = page.getByLabel("Task title", { exact: true });
+  await expect(field).toBeFocused();
+  await field.fill("Follow up ü");
+  await field.press("Enter");
+  await page.getByRole("button", { name: "Open task", exact: true }).click();
+  await expect(page.getByTestId("connected").getByText("Agenda source")).toBeVisible();
+});

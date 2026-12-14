@@ -48,7 +48,7 @@ import {
   titleOf,
   trashPages,
   trashedPages,
-  createDatabase, createTaskTracker, ensureWorkspaceTasks,
+  createDatabase, createTaskTracker, ensureWorkspaceTasks, addRow,
   createMeeting,
   meetingTitleFor,
   voiceNoteTitleFor,
@@ -529,6 +529,21 @@ export class StoreHost {
         const parent = c.parent ? "b:" + c.parent : "w";
         const created = c.template === "tasks" ? createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}), ...(typeof c.rows === "number" ? { sampleRows: c.rows } : {}) });
         return store.blocks.has(created.blockID) ? created.blockID : undefined;
+      }
+      case "linkedTask": {
+        const title = c.title.trim();
+        if (!title || store.isReadOnly) throw new Error("Enter a title in a writable workspace.");
+        const id = store.atomic("New linked task", () => {
+          const tracker = ensureWorkspaceTasks(store);
+          if (!tracker || store.blocks.get(tracker.blockID)?.trashedAt !== undefined || store.databases.get(tracker.databaseID)?.locked) {
+            throw new Error("Restore or unlock the Tasks database first.");
+          }
+          const row = addRow(store, tracker.databaseID, { title });
+          if (!row || "error" in domain.linkObjects(store, c.from, row)) throw new Error("The source can’t be linked.");
+          return row;
+        });
+        if (!id || store.isReadOnly) throw new Error("Couldn’t save the task.");
+        return id;
       }
       case "ensureTasks": {
         // Bereich „Tasks“: der eine Aufgaben-Tracker des Workspaces (feste Kennung); liegt er im Papierkorb, bleibt er dort.
