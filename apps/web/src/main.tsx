@@ -50,6 +50,7 @@ import { registerSettingsSection } from "./screens/settings/registry.js";
 import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./shell/diagnostics.js";
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
+import { anyDirtyDraft, confirmLeave, dirtyDraft } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
@@ -244,7 +245,7 @@ function start(guest: GuestBoot | undefined) {
     });
   }
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
-  installUnloadGuard(window, () => client.unsavedWrites);
+  installUnloadGuard(window, () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0));
   installSelectAll(window);
   connectEditor(client);
   connectTaskActivity(client);
@@ -264,6 +265,8 @@ function start(guest: GuestBoot | undefined) {
     const id = guest ? guest.start : startPage.get();
     return id ? { name: "page", id } : { name: "home" };
   });
+  // Audit A-R1: Navigation fragt den ungespeicherten Entwurf der aktiven Ansicht (Save/Discard/Keep editing).
+  history.setLeaveGuard({ needs: () => !!dirtyDraft(), ask: () => confirmLeave() });
   // BSD-368: Hänger und Herzschlag nennen nach dem Start die offene Ansicht (nur den Namen der Route, keine Inhalte).
   {
     let started = false;

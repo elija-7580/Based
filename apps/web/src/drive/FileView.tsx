@@ -21,6 +21,7 @@ import { driveKeyFree } from "./keys.js";
 import { driveKind, KIND_LABEL, moveTargets } from "./model.js";
 import type { DriveRoute } from "./route.js";
 import { Connected } from "../components/Connected.js";
+import { confirmLeave, useDraftOwner } from "../shell/draftGuard.js";
 import "./drive.css";
 
 const PdfView = lazy(() => import("./PdfView.js").then((m) => ({ default: m.PdfView })));
@@ -42,9 +43,25 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   const say = (text: string) => setNote((n) => ({ id: (n?.id ?? 0) + 1, text }));
   const assetID = file?.asset.id;
   // Codex-Review F18: Textdateien lassen sich hier bearbeiten (Entwurf bis „Save“, ⌘S)
-  const [draft, setDraft] = useState<{ text: string; base: string; discard?: boolean }>();
+  const [draft, setDraft] = useState<{ text: string; base: string }>();
   const [saving, setSaving] = useState(false);
   useEffect(() => { setDraft(undefined); }, [fileID]);
+  // Audit A01/A-R1: Cancel, Esc, Zurück und jede Navigation fragen denselben Besitzer (Save/Discard/Keep editing).
+  const saveDraft = async (): Promise<boolean> => {
+    if (!draft || !file) return true;
+    if (draft.text === draft.base) { setDraft(undefined); return true; }
+    if (saving) return false;
+    setSaving(true);
+    try { await saveDriveText(client, file, draft.text); setDraft(undefined); say("Saved."); return true; }
+    catch (e) { say(`Not saved. ${message(e)}`); return false; }
+    finally { setSaving(false); }
+  };
+  const owner = useDraftOwner({
+    label: file?.name ?? "This file",
+    dirty: () => !!draft && draft.text !== draft.base,
+    save: saveDraft,
+    discard: () => setDraft(undefined),
+  });
 
   useEffect(() => {
     if (!file) return;
@@ -97,17 +114,10 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
     if (text === undefined) { say("This file isn't plain text, so it can't be edited here."); return; }
     setDraft({ text, base: text });
   };
-  const save = async () => {
-    if (!draft || saving) return;
-    if (draft.text === draft.base) { setDraft(undefined); return; }
-    setSaving(true);
-    try { await saveDriveText(client, file, draft.text); setDraft(undefined); say("Saved."); } catch (e) { say(`Not saved. ${message(e)}`); } finally { setSaving(false); }
-  };
+  const save = () => void saveDraft();
   const cancelEdit = () => {
     if (!draft) return;
-    if (draft.text === draft.base || draft.discard) { setDraft(undefined); return; }
-    setDraft({ ...draft, discard: true });
-    say("You have unsaved changes. ⌘S saves, Esc again discards them.");
+    void confirmLeave(owner).then((ok) => { if (ok) setDraft(undefined); });
   };
   const menu = (at: HTMLElement) => {
     const entries: MenuEntry[] = trashed
@@ -164,8 +174,8 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
           </p>
         </div>
         {draft ? <>
-          <BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={() => setDraft(undefined)} disabled={saving} />
-          <BasedButton label="Save" variant="primary" keys="Mod+S" busy={saving} onClick={() => void save()} />
+          <BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={cancelEdit} disabled={saving} />
+          <BasedButton label="Save" variant="primary" keys="Mod+S" busy={saving} onClick={save} />
         </> : editable ? <BasedButton label="Edit" keys="Enter" icon={<Icon name="edit" size={16} />} onClick={startEdit} /> : null}
         <BasedButton label={side ? "Hide connected" : "Connected"} variant="ghost" keys="I" icon={<Icon name="link" size={16} />} onClick={() => setSide((v) => !v)} />
         <BasedButton label="Download" icon={<Icon name="download" size={16} />} onClick={() => void run(() => downloadFile(client, file, data?.ok ? data.bytes : undefined))} />
@@ -188,7 +198,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
               <textarea value={draft.text} aria-label={`Edit ${file.name}`} spellCheck={false} autoFocus disabled={saving}
                 onChange={(e) => setDraft({ text: e.target.value, base: draft.base })}
                 onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); e.stopPropagation(); void save(); }
+                  if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); e.stopPropagation(); save(); }
                   else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
                 }} />
             </div>

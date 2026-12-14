@@ -97,7 +97,8 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
   // Enter auf die Treffer genau dieser Eingabe; Befehle stehen sofort fest und öffnen gleich.
   const searchKey = query.trim() ? JSON.stringify([query, filters, currentPage?.id]) : "";
   const shownFor = useRef("");
-  const pendingEnter = useRef<number | undefined>(undefined);
+  // Audit A03: ein wartendes Enter merkt sich auch, wohin (Tab, daneben) – ⌘/⌥Enter warten genauso auf die Treffer.
+  const pendingEnter = useRef<{ i: number; how?: "tab" | "split" } | undefined>(undefined);
   useEffect(() => {
     setFailed(false);
     if (!query.trim()) {
@@ -188,6 +189,8 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
   };
   /** → : Aktionen des Treffers (wie im Rechtsklick), Enter führt aus, ← oder Esc zurück zur Liste. */
   const showActions = (i: number) => {
+    // Audit A03: Aktionen nie für einen Treffer der vorigen Eingabe
+    if (enterWaits(i, commands.length, shownFor.current === searchKey)) return false;
     const it = items[i];
     const ref = it && refOfItem(it);
     const el = list.current?.querySelector<HTMLElement>(`#${CSS.escape(`${listID}-${i}`)}`);
@@ -211,16 +214,18 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
     }
     return { ...a, at };
   });
-  const enter = () => {
-    if ((!items.length && chat.loading) || enterWaits(cur, commands.length, shownFor.current === searchKey)) pendingEnter.current = cur;
-    else open(cur);
+  const enter = (how?: "tab" | "split") => {
+    if ((!items.length && chat.loading) || enterWaits(cur, commands.length, shownFor.current === searchKey)) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
+    else open(cur, how);
   };
   // Die Treffer zur Eingabe sind da: ein wartendes Enter öffnet jetzt (gleiche Stelle in der neuen Liste).
   useEffect(() => {
-    const i = pendingEnter.current;
-    if (i === undefined || shownFor.current !== searchKey || (!items.length && chat.loading)) return;
+    const p = pendingEnter.current;
+    if (p === undefined || shownFor.current !== searchKey || (!items.length && chat.loading)) return;
     pendingEnter.current = undefined;
-    open(i);
+    const it = items[p.i];
+    // In einen Tab oder daneben geht nur, was eine Route hat; sonst wie Enter.
+    open(p.i, p.how && it && refOfItem(it) ? p.how : undefined);
   }, [hits, searchKey, chat.loading]);
 
   return (
@@ -258,9 +263,9 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
               }
               const atEnd = e.currentTarget.selectionStart === e.currentTarget.value.length && e.currentTarget.selectionEnd === e.currentTarget.value.length;
               if (e.key === "ArrowRight" && atEnd && !e.shiftKey && showActions(cur)) { e.preventDefault(); return; }
-              if (e.key === "Enter" && objects && (e.metaKey || e.ctrlKey || e.altKey) && items[cur] && refOfItem(items[cur]!)) {
+              if (e.key === "Enter" && objects && (e.metaKey || e.ctrlKey || e.altKey) && items[cur] && (refOfItem(items[cur]!) || enterWaits(cur, commands.length, shownFor.current === searchKey))) {
                 e.preventDefault();
-                open(cur, e.altKey ? "split" : "tab");
+                enter(e.altKey ? "split" : "tab");
                 return;
               }
               if (e.key === "ArrowDown") {

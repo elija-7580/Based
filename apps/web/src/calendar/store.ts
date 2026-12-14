@@ -136,7 +136,7 @@ export class CalendarStore {
 
   private read(link: CalendarLink, text: string, window = agendaWindow(this.now())): CalendarEvent[] {
     this.texts.set(link.id, text);
-    return eventsInWindow(text, window).map((e) => ({ ...e, id: `${link.id}:${e.id}`, calendar: link.name }));
+    return eventsInWindow(text, window).map((e) => ({ ...e, id: `${link.id}:${e.id}`, calendar: link.name, calendarID: link.id }));
   }
 
   /** Termine aller Abos in einem beliebigen Fenster (holt vorher neu, wenn der Stand alt ist). */
@@ -144,7 +144,7 @@ export class CalendarStore {
     await this.refresh();
     return this.active().flatMap((l) => {
       const text = this.texts.get(l.id);
-      return text ? eventsInWindow(text, { fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name })) : [];
+      return text ? eventsInWindow(text, { fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name, calendarID: l.id })) : [];
     }).sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
   }
 

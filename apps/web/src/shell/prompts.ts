@@ -8,7 +8,9 @@ export interface Prompt {
   text: string;
   okLabel: string;
   cancelLabel: string;
-  resolve: (yes: boolean) => void;
+  /** Dritte Wahl (z. B. „Discard“ beim Verlassen eines Entwurfs); antwortet mit "alt". */
+  altLabel?: string;
+  resolve: (answer: boolean | "alt") => void;
 }
 
 let next = 1;
@@ -20,7 +22,7 @@ export const prompts = {
   subscribe(f: () => void): () => void { listeners.add(f); return () => { listeners.delete(f); }; },
   /** Der vorderste offene Dialog (weitere warten dahinter). */
   current: (): Prompt | undefined => queue[0],
-  settle(id: number, yes: boolean) {
+  settle(id: number, yes: boolean | "alt") {
     const p = queue.find((x) => x.id === id);
     if (!p) return;
     queue = queue.filter((x) => x.id !== id);
@@ -29,9 +31,9 @@ export const prompts = {
   },
 };
 
-function open(kind: Prompt["kind"], title: string, text: string, okLabel: string, cancelLabel: string): Promise<boolean> {
+function open(kind: Prompt["kind"], title: string, text: string, okLabel: string, cancelLabel: string, altLabel?: string): Promise<boolean | "alt"> {
   return new Promise((resolve) => {
-    queue = [...queue, { id: next++, kind, title, text, okLabel, cancelLabel, resolve }];
+    queue = [...queue, { id: next++, kind, title, text, okLabel, cancelLabel, ...(altLabel ? { altLabel } : {}), resolve }];
     emit();
   });
 }
@@ -42,6 +44,12 @@ export async function showMessage(text: string, opts: { title: string; okLabel?:
 }
 
 /** Rückfrage; `true`, wenn bestätigt. */
-export function askUser(text: string, opts: { title: string; okLabel: string; cancelLabel?: string }): Promise<boolean> {
-  return open("ask", opts.title, text, opts.okLabel, opts.cancelLabel ?? "Cancel");
+export async function askUser(text: string, opts: { title: string; okLabel: string; cancelLabel?: string }): Promise<boolean> {
+  return (await open("ask", opts.title, text, opts.okLabel, opts.cancelLabel ?? "Cancel")) === true;
+}
+
+/** Rückfrage mit drei Wegen (Audit A-R1): ok → "ok", dritte Wahl → "alt", Abbrechen/Esc → "cancel". */
+export async function askThree(text: string, opts: { title: string; okLabel: string; altLabel: string; cancelLabel: string }): Promise<"ok" | "alt" | "cancel"> {
+  const a = await open("ask", opts.title, text, opts.okLabel, opts.cancelLabel, opts.altLabel);
+  return a === "alt" ? "alt" : a ? "ok" : "cancel";
 }
