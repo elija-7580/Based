@@ -111,3 +111,34 @@
 .chat-cli-live { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; color: var(--ink-2); }
 .chat-cli-live-dot { width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--marker-strong); animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
 @media (prefers-reduced-motion: reduce) { .chat-cli-live-dot { animation: none; } }
+
+/* Gesprächsführung nach Odysseus (14. 12. 2026): Aktionen an Nachrichten, Fassungen einer Antwort, /compact,
+   Slash-Menü über dem Feld, „Editing a message“. Elemente: Icon-Button, Menü, Tastenkappe (docs/design/elements.md). */
+.chat-user { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); max-width: 100%; }
+.chat-actions { display: flex; align-items: center; gap: var(--space-1); color: var(--muted); user-select: none; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+/* Erscheint beim Überfahren und mit Fokus; hält seinen Platz vorher schon (die Zeile springt nicht). Letzte Antwort: immer. */
+.chat-user:hover .chat-actions, .chat-answer:hover .chat-actions, .chat-actions:focus-within,
+.chat-answer[data-last] .chat-actions { opacity: 1; }
+@media (hover: none) { .chat-actions { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .chat-actions { transition: none; } }
+.chat-variants { display: flex; align-items: center; gap: var(--space-1); user-select: none; color: var(--muted); }
+.chat-variants .t-data { min-width: var(--space-7); text-align: center; color: var(--ink-2); }
+.chat-compacted { width: 100%; padding: var(--space-2) var(--space-3); background: var(--surface-soft); border-radius: var(--radius-lg); }
+.chat-compacting { padding: 0 var(--space-4) var(--space-2); }
+.chat-history-search { padding: var(--space-2) var(--space-2) var(--space-1); }
+.chat-row-menu { display: inline-flex; }
+
+.chat-composer { position: relative; }
+.chat-slash {
+  position: absolute; left: var(--space-3); right: var(--space-3); bottom: 100%; z-index: 2;
+  display: flex; flex-direction: column; max-height: calc(var(--space-6) * 8);
+  overflow-y: auto; padding: var(--space-1); background: var(--surface-card); border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-menu); user-select: none; --rise: calc(-1 * var(--overlay-gap, var(--space-1))); animation: rise-in var(--duration-fast) var(--ease-out);
+}
+.chat-slash-row { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); cursor: pointer; }
+.chat-slash-row[data-active] { background: var(--surface-raised); }
+.chat-slash-name { flex: none; color: var(--ink); }
+.chat-slash-hint { color: var(--muted); }
+.chat-slash-desc { flex: 1; min-width: 0; color: var(--muted); font-size: var(--type-description-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-slash-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); color: var(--muted); }
+.chat-editing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 var(--space-3) var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); user-select: none; }

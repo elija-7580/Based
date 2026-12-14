@@ -7,8 +7,12 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, ComputeLevel, PermissionMode } from "@based/brain";
-import { BasedChip } from "@based/ui/astryx";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { BasedChip, BasedField, BasedIconButton } from "@based/ui/astryx";
+import { showMenu } from "@based/ui/native";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { download } from "../components/ImportExport.js";
+import { chatToMarkdown, exportFileName, parseChatCommand } from "./commands.js";
+import { EditingBar, fillComposer, RenameChatDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
 import { Composer, type ComposerOption } from "../components/Composer.js";
@@ -62,23 +66,60 @@ function ImportOldChats({ onImport }: { onImport: () => Promise<number> }) {
   );
 }
 
-export function ChatHistoryList({ chats, current, onOpen, onDelete, onImport, extra }: { chats: readonly ChatInfo[]; current: string | undefined; onOpen: (id: string) => void; onDelete: (id: string) => void; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode }) {
+/** Was eine Zeile der Chat-Liste im Menü „…“ anbietet (Odysseus: Rename, Favorite, Export, Delete). */
+export interface ChatRowActions {
+  rename?: (c: ChatInfo) => void;
+  pin?: (c: ChatInfo) => void;
+  exportChat?: (c: ChatInfo) => void;
+}
+
+/** Suche über Titel und Kurzfassung (Odysseus durchsucht auch Inhalte; hier reicht, was die Liste schon hat). */
+export function matchChats(chats: readonly ChatInfo[], query: string): ChatInfo[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...chats];
+  return chats.filter((c) => (c.title || "New chat").toLowerCase().includes(q) || (c.summary ?? "").toLowerCase().includes(q));
+}
+
+export function ChatHistoryList({ chats, current, onOpen, onDelete, onImport, extra, actions = {} }: { chats: readonly ChatInfo[]; current: string | undefined; onOpen: (id: string) => void; onDelete: (id: string) => void; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
+  const [query, setQuery] = useState("");
+  const [menuFor, setMenuFor] = useState<string>();
   const importer = <>{extra}{onImport ? <ImportOldChats onImport={onImport} /> : null}</>;
   if (chats.length === 0) return <><p className="t-desc chat-history-empty">No chats yet.</p>{importer}</>;
+  const found = matchChats(chats, query);
+  const pinned = found.filter((c) => c.pinned);
+  const rest = found.filter((c) => !c.pinned);
+  const openMenu = (c: ChatInfo, at: HTMLElement) => {
+    setMenuFor(c.id);
+    showMenu([
+      ...(actions.rename ? [{ label: "Rename…", icon: "edit", run: () => actions.rename?.(c) }] : []),
+      ...(actions.pin ? [{ label: c.pinned ? "Unpin" : "Pin to top", icon: "star", run: () => actions.pin?.(c) }] : []),
+      ...(actions.exportChat ? [{ label: "Export as Markdown", icon: "export", run: () => actions.exportChat?.(c) }] : []),
+      { separator: true as const },
+      { label: "Delete", icon: "trash", danger: true, run: () => onDelete(c.id) },
+    ], at, { label: c.title || "Chat", onClose: () => setMenuFor(undefined) });
+  };
+  const row = (c: ChatInfo) => (
+    <ListItem
+      key={c.id}
+      label={c.title || "New chat"}
+      description={[relative(new Date(fromSwift(c.updatedAt))), usageLine(c.usage)].filter(Boolean).join(" · ")}
+      isSelected={c.id === current}
+      onClick={() => onOpen(c.id)}
+      endContent={
+        <span onClick={(e) => e.stopPropagation()} className="chat-row-menu">
+          <BasedIconButton label={`Actions for ${c.title || "chat"}`} tooltip="Rename, pin, export, delete" icon={<Icon name="more" size={16} />} menu={{ expanded: menuFor === c.id }} testID="chat-row-menu" onClick={(el) => openMenu(c, el)} />
+        </span>
+      }
+    />
+  );
   return (
     <>
-    <List density="compact" header={<span className="t-meta">Chats</span>}>
-      {chats.map((c) => (
-        <ListItem
-          key={c.id}
-          label={c.title || "New chat"}
-          description={[relative(new Date(fromSwift(c.updatedAt))), usageLine(c.usage)].filter(Boolean).join(" · ")}
-          isSelected={c.id === current}
-          onClick={() => onOpen(c.id)}
-          endContent={<IconButton variant="ghost" label={`Delete ${c.title || "chat"}`} icon={<Icon name="trash" size={16} />} onClick={(e) => { e.stopPropagation(); onDelete(c.id); }} />}
-        />
-      ))}
-    </List>
+    {chats.length > 5 ? (
+      <div className="chat-history-search"><BasedField type="search" label="Search chats" labelHidden placeholder="Search chats" value={query} onChange={setQuery} /></div>
+    ) : null}
+    {pinned.length > 0 ? <List density="compact" header={<span className="t-meta">Pinned</span>}>{pinned.map(row)}</List> : null}
+    {rest.length > 0 ? <List density="compact" header={<span className="t-meta">Chats</span>}>{rest.map(row)}</List> : null}
+    {found.length === 0 ? <p className="t-desc chat-history-empty">No chat matches “{query.trim()}”.</p> : null}
     {importer}
     </>
   );
@@ -120,6 +161,57 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
   useEffect(() => {
     if (!ai.loaded) void config.load();
   }, [ai.loaded, config]);
+
+  // Gesprächsführung nach Odysseus: Slash-Befehle, Bearbeiten, Umbenennen, Export.
+  const inputID = `chat-input-${mode}`;
+  const [draft, setDraft] = useState("");
+  const slash = useSlashMenu(draft);
+  const [renaming, setRenaming] = useState<ChatInfo>();
+  const toast = useChatToast();
+  const lastUser = t.items.filter((i) => i.kind === "user").length;
+  const exportChat = useCallback(async (c: { id: string; title: string }) => {
+    const events = await controller.eventsOf(c.id);
+    download({ name: exportFileName(c.title), mime: "text/markdown", data: new TextEncoder().encode(chatToMarkdown(c.title, events)), summary: "" });
+  }, [controller]);
+  const startEdit = (ordinal: number) => {
+    const text = controller.edit(ordinal);
+    if (text !== undefined) fillComposer(inputID, text);
+  };
+  const report = (p: Promise<unknown>) => void p.catch((e: unknown) => toast.show(e instanceof Error ? e.message : String(e)));
+  const rowActions: ChatRowActions = {
+    rename: (c) => setRenaming(c),
+    pin: (c) => report(controller.setPinned(!c.pinned, c.id)),
+    exportChat: (c) => report(exportChat(c)),
+  };
+  /** Ein Slash-Befehl; `false` = kein Befehl, der Text geht als Nachricht raus. */
+  const runCommand = (text: string): boolean => {
+    const cmd = parseChatCommand(text);
+    if (!cmd) return false;
+    const needsChat = (f: () => void) => (s.chatID ? f() : toast.show("Nothing to do in an empty chat."));
+    switch (cmd.name) {
+      case "new": controller.newChat(); setCli(undefined); setPane("chat"); break;
+      case "retry": if (lastUser) report(controller.rewrite(lastUser, "again")); else toast.show("No answer to write again."); break;
+      case "shorter": case "simpler": if (lastUser) report(controller.rewrite(lastUser, cmd.name)); else toast.show("No answer to rewrite."); break;
+      // Das Feld leert sich nach dem Befehl; die Nachricht kommt danach hinein.
+      case "edit": if (lastUser) setTimeout(() => startEdit(lastUser), 0); else toast.show("No message to edit."); break;
+      case "compact": needsChat(() => report(controller.compact().then((n) => toast.show(n ? `Summarized ${n} ${n === 1 ? "turn" : "turns"}. Based now works from the summary.` : "Nothing new to summarize.")))); break;
+      case "fork": needsChat(() => report(controller.fork())); break;
+      case "rename": needsChat(() => (cmd.arg ? report(controller.rename(cmd.arg)) : setRenaming(info))); break;
+      case "pin": needsChat(() => report(controller.setPinned(!info?.pinned).then(() => toast.show(info?.pinned ? "Unpinned." : "Pinned to the top of your chats.")))); break;
+      case "export": needsChat(() => report(exportChat({ id: s.chatID!, title }))); break;
+      case "model": {
+        const want = cmd.arg.toLowerCase();
+        const lvl = LEVELS.find((l) => l.name.toLowerCase() === want || l.level === want);
+        const m = models.find((x) => x.ref.toLowerCase() === want) ?? models.find((x) => x.ref.toLowerCase().includes(want));
+        if (lvl && models.length > 1) { config.setCompute(lvl.level); toast.show(`Model: ${lvl.name}.`); }
+        else if (want && m) { config.setModel(m.ref); toast.show(`Model: ${m.ref}.`); }
+        else toast.show(`Models: ${[...(models.length > 1 ? LEVELS.map((l) => l.name.toLowerCase()) : []), ...models.map((x) => x.ref)].join(", ") || "none set up"}.`);
+        break;
+      }
+      case "chats": setPane("history"); break;
+    }
+    return true;
+  };
 
   const models = config.models().filter((m) => m.usable);
   const active = config.activeModel();
@@ -172,7 +264,7 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
       <div className="chat-body">
         {mode === "page" && !showSettings ? (
           <aside className="chat-side" aria-label="Chats">
-            <ChatHistoryList chats={chats} current={cli ? undefined : s.chatID} onOpen={(id) => { setCli(undefined); void controller.open(id); }} onDelete={(id) => void controller.remove(id)} extra={cliList()} {...(onImport ? { onImport } : {})} />
+            <ChatHistoryList chats={chats} current={cli ? undefined : s.chatID} onOpen={(id) => { setCli(undefined); void controller.open(id); }} onDelete={(id) => void controller.remove(id)} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
           </aside>
         ) : null}
         <div className="chat-main">
@@ -180,7 +272,7 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
             <div className="chat-scroll"><AiSettingsSection config={config} compact={mode === "panel"} /></div>
           ) : pane === "history" && mode === "panel" ? (
             <div className="chat-scroll">
-              <ChatHistoryList chats={chats} current={cli ? undefined : s.chatID} onOpen={(id) => { setCli(undefined); void controller.open(id); setPane("chat"); }} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} {...(onImport ? { onImport } : {})} />
+              <ChatHistoryList chats={chats} current={cli ? undefined : s.chatID} onOpen={(id) => { setCli(undefined); void controller.open(id); setPane("chat"); }} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </div>
           ) : cli ? (
             <CliChatView session={cli.session} connection={cli.connection} />
@@ -189,7 +281,8 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
               <div className="chat-scroll" data-testid="chat-messages">
                 {s.error ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => controller.retry()} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }} />
+                  <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => controller.retry()} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                    actions={{ busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)) }} />
                 )}
               </div>
               {s.waiting.length > 0 ? (
@@ -221,15 +314,36 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
               ) : null}
               {mode === "panel" ? <ViewContextBar /> : null}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
-              <div className="chat-composer">
+              {s.editing !== undefined ? <EditingBar onCancel={() => { controller.cancelEdit(); fillComposer(inputID, ""); }} /> : null}
+              {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
+              <div className="chat-composer" onKeyDownCapture={(e) => {
+                // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
+                if (e.metaKey || e.ctrlKey || e.altKey) return;
+                const stop = () => { e.preventDefault(); e.stopPropagation(); };
+                if (slash.items.length > 0) {
+                  if (e.key === "ArrowDown") { stop(); slash.move(1); return; }
+                  if (e.key === "ArrowUp") { stop(); slash.move(-1); return; }
+                  if (e.key === "Escape") { stop(); slash.dismiss(); return; }
+                  const pick = slash.items[slash.active];
+                  if (pick && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && draft.trim() !== `/${pick.name}`))) {
+                    stop();
+                    fillComposer(inputID, `/${pick.name}${pick.hint ? " " : ""}`);
+                    return;
+                  }
+                }
+                if (e.key === "ArrowUp" && draft === "" && lastUser > 0 && !s.running) { stop(); startEdit(lastUser); return; }
+                if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
+              }}>
+                <SlashMenu items={slash.items} active={slash.active} onPick={(c) => fillComposer(inputID, `/${c.name}${c.hint ? " " : ""}`)} />
                 <Composer
-                  onDraftChange={brain ? (text) => brain.setDraft(text) : undefined}
+                  onDraftChange={(text) => { setDraft(text); brain?.setDraft(text); }}
                   showDetails={mode === "page" || !!total}
-                  inputID={`chat-input-${mode}`}
+                  inputID={inputID}
                   autoFocus
-                  placeholder={s.running ? "Queue a message for when Based is done" : "Ask your notes, or tell Based what to do"}
+                  placeholder={s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : "Ask your notes, or tell Based what to do. / for commands"}
                   submitRequest={submitRequest}
                   onSubmit={(text) => {
+                    if (runCommand(text)) return;
                     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
                     if (brain && !brain.gate(text, controller.reach())) return false;
                     brain?.captureSend(text);
@@ -260,6 +374,8 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
           )}
         </div>
       </div>
+      <RenameChatDialog open={!!renaming} title={renaming?.title ?? ""} onClose={() => setRenaming(undefined)} onRename={(name) => renaming && report(controller.rename(name, renaming.id))} />
+      {toast.node}
     </section>
     </AnswerHooksContext.Provider>
     </BrainChatContext.Provider>

@@ -35,6 +35,13 @@ export interface TurnUsage {
   estimated: boolean;
 }
 
+/** Eine frühere Fassung einer Antwort (Ereignis `answerVariants`). */
+export interface AnswerVariant {
+  text: string;
+  label?: string;
+  model?: string;
+}
+
 export const ZERO_USAGE: TurnUsage = { inputTokens: 0, outputTokens: 0, costUSD: 0, estimated: false };
 
 export function addUsage(a: TurnUsage, e: { inputTokens: number; outputTokens: number; costUSD?: number | undefined; estimated?: boolean | undefined }): TurnUsage {
@@ -75,6 +82,12 @@ export class ChatTurnBuilder {
   done = false;
   notices: string[] = [];
   usage: TurnUsage = { ...ZERO_USAGE };
+  /** Frühere Fassungen dieser Antwort, älteste zuerst (Regenerate, Shorter, Simpler). */
+  variants: AnswerVariant[] = [];
+  /** Wie diese Fassung entstand („again“, „shorter“, „simpler“); ohne: erste Antwort. */
+  variantLabel: string | undefined;
+  /** Kein Antwort-Turn, sondern die Marke von /compact: so viele Turns davor gehen nur als Zusammenfassung ins Modell. */
+  compacted: { summary: string; turns: number } | undefined;
   private counter = 0;
 
   private nextID(prefix: string): string {
@@ -188,6 +201,14 @@ export class ChatTurnBuilder {
         }
         if (!this.parts.some((p) => p.kind === "text" && p.text !== "") && e.text !== "" && !e.isError) this.parts.push(part(this.nextID("tx"), "text", e.text));
         break;
+      case "answerVariants":
+        this.variants = e.variants.map((v) => ({ text: v.text, ...(v.label ? { label: v.label } : {}), ...(v.model ? { model: v.model } : {}) }));
+        this.variantLabel = e.label;
+        break;
+      case "compacted":
+        this.compacted = { summary: e.summary, turns: e.turns };
+        this.done = true;
+        break;
       case "failed":
         this.isError = true;
         this.error = e.message;
@@ -252,6 +273,15 @@ export class TranscriptBuilder {
       this.current = undefined;
       this.n += 1;
       this.items.push(e.at === undefined ? { kind: "user", id: "u" + this.n, text: e.text } : { kind: "user", id: "u" + this.n, text: e.text, at: e.at });
+      return;
+    }
+    if (e.type === "compacted") {
+      // Eine eigene Zeile im Verlauf (Trenner „Earlier messages summarized“), kein Teil einer Antwort.
+      const marker = new ChatTurnBuilder();
+      marker.apply(e);
+      this.current = undefined;
+      this.n += 1;
+      this.items.push({ kind: "assistant", id: "c" + this.n, turn: marker });
       return;
     }
     if (!this.current) {

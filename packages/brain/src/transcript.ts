@@ -30,6 +30,10 @@ export interface ChatInfo {
   events: number;
   /** Seite, aus der ein altes Swift-Transkript übernommen wurde. */
   importedFrom?: string;
+  /** Oben in der Liste angeheftet (seit 14. 12. 2026, optional). */
+  pinned?: boolean;
+  /** Abgezweigt aus diesem Chat („Fork from here“, seit 14. 12. 2026, optional). */
+  forkedFrom?: string;
 }
 
 export interface ChatMeta {
@@ -39,7 +43,7 @@ export interface ChatMeta {
   title?: string | undefined;
 }
 
-type ChatProps = { v: number; usage?: TurnUsage; model?: string; summary?: string; events?: number; importedFrom?: string; [key: string]: unknown };
+type ChatProps = { v: number; usage?: TurnUsage; model?: string; summary?: string; events?: number; importedFrom?: string; pinned?: boolean; forkedFrom?: string; [key: string]: unknown };
 
 const chatProps = (b: Block): ChatProps => {
   const p = (b.props as { chat?: unknown } | undefined)?.chat;
@@ -101,6 +105,8 @@ export class ChatStore {
     if (p.model) info.model = p.model;
     if (p.summary) info.summary = p.summary;
     if (p.importedFrom) info.importedFrom = p.importedFrom;
+    if (p.pinned === true) info.pinned = true;
+    if (typeof p.forkedFrom === "string") info.forkedFrom = p.forkedFrom;
     return info;
   }
 
@@ -125,10 +131,11 @@ export class ChatStore {
     return b?.type === CHAT_TYPE ? this.info(b) : undefined;
   }
 
-  create(opts: { id?: string; title?: string; importedFrom?: string } = {}): ChatInfo {
+  create(opts: { id?: string; title?: string; importedFrom?: string; forkedFrom?: string } = {}): ChatInfo {
     const id = opts.id ?? makeRecordID();
     const chat: ChatProps = { v: 1, events: 0 };
     if (opts.importedFrom) chat.importedFrom = opts.importedFrom;
+    if (opts.forkedFrom) chat.forkedFrom = opts.forkedFrom;
     this.store.transact("New chat", (tx) => {
       const [sk] = sortKeys(this.store, "w", { kind: "end" }, 1);
       const b = makeBlock({ id, type: CHAT_TYPE, parent: "w", sk: sk!, props: { chat } as Block["props"] & object, createdBy: this.store.userID, ...(opts.title ? { text: opts.title } : {}) }, this.store.now());
@@ -143,6 +150,30 @@ export class ChatStore {
       if (title === "") delete x.text;
       else x.text = title;
     }), { undoable: false });
+  }
+
+  /** Oben anheften oder lösen (nur dieses Feld; fehlt es, ist der Chat nicht angeheftet). */
+  setPinned(id: string, pinned: boolean) {
+    this.chat(id);
+    this.store.transact(pinned ? "Pin chat" : "Unpin chat", (tx) => tx.update(id, (x) => {
+      const p: ChatProps = { ...chatProps(x) };
+      if (pinned) p.pinned = true;
+      else delete p.pinned;
+      x.props = { ...(x.props ?? {}), chat: p as unknown as JSONValue } as Block["props"] & object;
+    }), { undoable: false });
+  }
+
+  /**
+   * Abzweigen: neuer Chat mit den ersten `upTo` Ereignissen dieses Chats (Odysseus „Fork conversation“). Der alte
+   * bleibt unverändert.
+   */
+  fork(id: string, upTo: number, title?: string): ChatInfo {
+    const from = this.get(id);
+    if (!from) throw new Error(`No chat with id ${id}`);
+    const events = this.load(id).slice(0, Math.max(0, upTo));
+    const info = this.create({ title: title ?? (from.title ? `${from.title} (fork)` : "Fork"), forkedFrom: id });
+    if (events.length > 0) this.save(info.id, 0, events);
+    return this.get(info.id)!;
   }
 
   /** Chat mit allen Segmenten löschen (als Tombstones gesynct). */

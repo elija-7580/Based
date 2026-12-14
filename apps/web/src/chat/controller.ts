@@ -5,7 +5,7 @@
 import {
   combineToolHosts, foldTranscript, historyFromEvents, PlanRecorder, PromptQueue, runPlan, runTurn,
   type PlannedStep, type RuleEffect,
-  type AIProvider, type ChatEngine, type ChatEvent, type ChatInfo, type PermissionMode, type QueuedPrompt, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
+  type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
@@ -25,7 +25,59 @@ export interface ChatBackend {
   chatTool(name: string, input: JSONValue): Promise<{ text: string; isError: boolean }>;
   /** „Undo“ an einer Agenten-Aktion (fehlt in Hosts ohne Store, z. B. Tests): Kennung aus dem Werkzeug-Ergebnis. */
   chatUndoTool?(token: string): Promise<{ text: string; isError: boolean }>;
+  /** Gesprächsführung nach Odysseus (fehlen in alten Test-Hosts): umbenennen, anheften, abzweigen. */
+  chatRename?(id: string, title: string): Promise<void>;
+  chatPin?(id: string, pinned: boolean): Promise<void>;
+  chatFork?(id: string, upTo: number, title?: string): Promise<ChatInfo>;
 }
+
+/** Wie eine Antwort neu entsteht (Nachrichtenaktionen „Regenerate“, „Shorter“, „Simpler“). */
+export type RewriteKind = "again" | "shorter" | "simpler";
+
+/** Anweisungen fürs Umschreiben – sinngemäß aus Odysseus (static/js/chatRenderer.js, AGPL-3.0-or-later). */
+const REWRITE_PROMPTS: Record<Exclude<RewriteKind, "again">, string> = {
+  shorter: "Rewrite your last answer to be shorter and more concise. Keep the key information, cut the rest. Answer with the rewritten text only.",
+  simpler: "Explain your last answer in simpler terms. Use plain language and short sentences. Answer with the rewritten text only.",
+};
+
+/** Ein Turn in der Warteschlange: was im Verlauf steht und was das Modell bekommt. */
+export interface TurnRequest {
+  /** Steht als Nutzer-Nachricht im Verlauf. */
+  text: string;
+  /** Statt `text` ans Modell (Umschreiben: die Anweisung). */
+  modelPrompt?: string;
+  /** Wird an den Verlauf aus dem Transkript gehängt (Umschreiben: Frage und alte Antwort). */
+  extraHistory?: ChatMessage[];
+  /** Frühere Fassungen der Antwort und wie die neue entsteht. */
+  variants?: AnswerVariant[];
+  label?: RewriteKind;
+}
+
+/**
+ * Anweisung für /compact – Aufbau nach Odysseus' Self-Summary (src/context_compactor.py, AGPL-3.0-or-later),
+ * gekürzt auf Based: Ziel, Erledigtes, Stand, Offenes, Festgelegtes.
+ */
+export const COMPACT_SYSTEM = `You summarize a conversation between a person and Based, their AI assistant inside a notes and management app, so Based can continue seamlessly with only the summary.
+
+Use this format:
+
+### Goal
+One sentence: what the person is trying to get done.
+
+### What was done
+- Completed actions, decisions and key outputs. Name pages, databases, tasks, people and values exactly.
+- Errors and how they were resolved.
+
+### Current state
+What was last discussed or changed.
+
+### Open
+- What remains, open questions.
+
+### Keep in mind
+- Preferences, constraints and decisions that must not be forgotten.
+
+Stay under 600 words. Be dense. No pleasantries, no meta commentary.`;
 
 export interface EngineContext {
   tools: ToolHost;
@@ -48,7 +100,7 @@ export interface ChatViewState {
   events: StoredChatEvent[];
   loading: boolean;
   running: boolean;
-  waiting: readonly QueuedPrompt<string>[];
+  waiting: readonly QueuedPrompt<TurnRequest>[];
   approvals: readonly PendingApproval[];
   /** Fehler außerhalb eines Turns (Laden, Speichern). */
   error: string | undefined;
@@ -62,6 +114,10 @@ export interface ChatViewState {
   plan: { chatID: string; steps: PlannedStep[] } | undefined;
   /** BSD-242: Modell, das Low/Auto/High für den letzten Turn gewählt hat. */
   lastRoute?: { model: string | undefined; level: string; reason: string } | undefined;
+  /** Eine frühere Nachricht wird bearbeitet (Nummer der Nutzer-Nachricht ab 1): Senden ersetzt sie und alles danach. */
+  editing?: number | undefined;
+  /** /compact läuft gerade. */
+  compacting?: boolean | undefined;
 }
 
 /** BSD-245: Regeln (global, Pfade) für Werkzeugaufrufe im Chat; je Turn neu geholt. */
@@ -117,7 +173,7 @@ export class ChatController {
   hooks: TurnHooks = {};
   private state: ChatViewState = EMPTY;
   private listeners = new Set<() => void>();
-  private readonly queue: PromptQueue<string>;
+  private readonly queue: PromptQueue<TurnRequest>;
   private override: EngineFactory | undefined;
   private catalog: Promise<ToolCatalog> | undefined;
   private saving: Promise<unknown> = Promise.resolve();
@@ -129,7 +185,7 @@ export class ChatController {
 
   constructor(private readonly o: ChatControllerOptions) {
     this.saveEveryMs = o.saveEveryMs ?? 400;
-    this.queue = new PromptQueue<string>((text) => this.startTurn(text));
+    this.queue = new PromptQueue<TurnRequest>((req) => this.startTurn(req));
     this.queue.onChange = () => this.set({ waiting: this.queue.waiting, running: this.queue.isBusy });
     o.config?.subscribe(() => this.set({ ready: this.isReady() }));
     this.state = { ...EMPTY, ready: this.isReady() };
@@ -164,7 +220,7 @@ export class ChatController {
     if (id === this.state.chatID && !this.state.error) return;
     this.queue.detach();
     const v = ++this.view;
-    this.set({ chatID: id, events: [], loading: true, error: undefined, approvals: [], running: false });
+    this.set({ chatID: id, events: [], loading: true, error: undefined, approvals: [], running: false, editing: undefined });
     try {
       const loaded = await this.o.backend.chatLoad(id);
       if (v !== this.view) return;
@@ -180,7 +236,7 @@ export class ChatController {
   newChat() {
     this.queue.detach();
     this.view += 1;
-    this.set({ chatID: undefined, events: [], loading: false, error: undefined, approvals: [], running: false });
+    this.set({ chatID: undefined, events: [], loading: false, error: undefined, approvals: [], running: false, editing: undefined });
   }
 
   async remove(id: string): Promise<void> {
@@ -194,7 +250,137 @@ export class ChatController {
   send(text: string): string | undefined {
     const t = text.trim();
     if (!t) return undefined;
-    return this.queue.submit(t, t);
+    const editing = this.state.editing;
+    if (editing !== undefined && !this.state.running) {
+      // Bearbeitete Nachricht: sie und alles danach weichen, dann geht die neue Fassung raus.
+      this.set({ editing: undefined });
+      void this.rewindTo(this.userIndex(editing)).then(() => { this.queue.submit(t, { text: t }); }, (e: unknown) => this.set({ error: message(e) }));
+      return undefined;
+    }
+    return this.queue.submit(t, { text: t });
+  }
+
+  // MARK: Gesprächsführung (nach Odysseus: Edit, Regenerate, Shorter/Simpler, Fork, Pin, Rename, /compact)
+
+  /** Index des `userMessage`-Ereignisses Nummer `ordinal` (ab 1); -1, wenn es sie nicht gibt. */
+  private userIndex(ordinal: number): number {
+    let n = 0;
+    return this.state.events.findIndex((e) => e.type === "userMessage" && ++n === ordinal);
+  }
+
+  /** Text der Nutzer-Nachricht Nummer `ordinal`. */
+  userText(ordinal: number): string | undefined {
+    const i = this.userIndex(ordinal);
+    return i < 0 ? undefined : (this.state.events[i] as ChatEventOf<"userMessage">).text;
+  }
+
+  /** Ende des Turns, der auf Nutzer-Nachricht `ordinal` antwortet (Index der nächsten Nutzer-Nachricht oder Ende). */
+  private turnEnd(ordinal: number): number {
+    const start = this.userIndex(ordinal);
+    if (start < 0) return this.state.events.length;
+    const next = this.state.events.findIndex((e, i) => i > start && (e.type === "userMessage" || e.type === "compacted"));
+    return next < 0 ? this.state.events.length : next;
+  }
+
+  /** Transkript ab Index `index` verwerfen (gespeichert). Nur ohne laufende Antwort. */
+  private async rewindTo(index: number): Promise<void> {
+    const id = this.state.chatID;
+    if (!id || index < 0 || this.state.running) throw new Error("Can't change the chat while Based is answering.");
+    await this.saving;
+    const r = await this.o.backend.chatSave(id, index, []);
+    this.stored.set(id, r.events);
+    if (this.state.chatID === id) this.set({ events: this.state.events.slice(0, index), plan: undefined });
+  }
+
+  /** Eine frühere Nachricht bearbeiten: gibt ihren Text zurück (für das Eingabefeld). */
+  edit(ordinal: number): string | undefined {
+    if (this.state.running) return undefined;
+    const text = this.userText(ordinal);
+    if (text !== undefined) this.set({ editing: ordinal });
+    return text;
+  }
+
+  cancelEdit() {
+    if (this.state.editing !== undefined) this.set({ editing: undefined });
+  }
+
+  /**
+   * Die Antwort auf Nutzer-Nachricht `ordinal` neu schreiben lassen. Die alte Fassung bleibt als Variante am Turn
+   * (blätterbar); alles nach diesem Turn weicht, wie in Odysseus „Regenerate from here“.
+   */
+  async rewrite(ordinal: number, kind: RewriteKind): Promise<void> {
+    if (this.state.running) return;
+    const start = this.userIndex(ordinal);
+    if (start < 0) return;
+    const text = (this.state.events[start] as ChatEventOf<"userMessage">).text;
+    const old = foldTranscript(this.state.events.slice(start, this.turnEnd(ordinal))).items.find((i) => i.kind === "assistant");
+    const variants: AnswerVariant[] = [];
+    if (old?.kind === "assistant") {
+      variants.push(...old.turn.variants);
+      const oldText = old.turn.text.trim();
+      if (oldText) variants.push({ text: oldText, ...(old.turn.variantLabel ? { label: old.turn.variantLabel } : {}), ...(old.turn.model ? { model: old.turn.model } : {}) });
+    }
+    const last = variants[variants.length - 1];
+    await this.rewindTo(start);
+    const req: TurnRequest = { text, label: kind, ...(variants.length ? { variants } : {}) };
+    if (kind !== "again" && last) {
+      req.modelPrompt = REWRITE_PROMPTS[kind];
+      req.extraHistory = [{ role: "user", content: text }, { role: "assistant", content: last.text }];
+    }
+    this.queue.submit(text, req);
+  }
+
+  /** Neuer Chat mit allem bis einschließlich der Antwort auf `ordinal` (ohne: der ganze Chat); öffnet ihn. */
+  async fork(ordinal?: number): Promise<void> {
+    const id = this.state.chatID;
+    const fork = this.o.backend.chatFork;
+    if (!id || !fork || this.state.running) return;
+    await this.saving;
+    const upTo = ordinal === undefined ? this.state.events.length : this.turnEnd(ordinal);
+    const info = await fork.call(this.o.backend, id, upTo);
+    this.stored.set(info.id, info.events);
+    await this.open(info.id);
+  }
+
+  /** Ereignisse eines Chats (der offene aus dem Speicher, andere vom Store). */
+  async eventsOf(id: string): Promise<readonly StoredChatEvent[]> {
+    return id === this.state.chatID ? this.state.events : (await this.o.backend.chatLoad(id)).events;
+  }
+
+  async rename(title: string, id = this.state.chatID): Promise<void> {
+    if (!id || !this.o.backend.chatRename) return;
+    await this.o.backend.chatRename(id, title.trim());
+  }
+
+  async setPinned(pinned: boolean, id = this.state.chatID): Promise<void> {
+    if (!id || !this.o.backend.chatPin) return;
+    await this.o.backend.chatPin(id, pinned);
+  }
+
+  /**
+   * /compact: frühere Turns fürs Modell zusammenfassen (Odysseus' Context-Compactor). Die Nachrichten bleiben
+   * sichtbar; ab der Marke bekommt das Modell nur die Zusammenfassung. Gibt die Zahl zusammengefasster Turns zurück.
+   */
+  async compact(): Promise<number> {
+    if (this.state.running || this.state.compacting || !this.state.chatID) return 0;
+    const events = this.state.events;
+    const lastMark = events.findLastIndex((e) => e.type === "compacted");
+    const since = events.slice(lastMark + 1);
+    const turns = since.filter((e) => e.type === "userMessage").length;
+    if (turns === 0) return 0;
+    const prior = lastMark >= 0 ? (events[lastMark] as ChatEventOf<"compacted">) : undefined;
+    const transcript = historyFromEvents(since).filter((m) => m.role === "user" || m.role === "assistant").map((m) => `${m.role === "user" ? "Person" : "Based"}: ${m.content}`).join("\n\n");
+    const prompt = (prior ? `Earlier summary:\n${prior.summary}\n\n` : "") + `Conversation to summarize:\n\n${transcript.slice(-60_000)}`;
+    this.set({ compacting: true });
+    try {
+      const summary = (await this.write(COMPACT_SYSTEM, prompt, new AbortController().signal)).trim();
+      if (!summary) throw new Error("The model returned an empty summary.");
+      const total = turns + (prior?.turns ?? 0);
+      await this.appendEvents([{ type: "compacted", summary, turns: total, at: Date.now() }]);
+      return total;
+    } finally {
+      this.set({ compacting: false });
+    }
   }
 
   stop() {
@@ -212,7 +398,7 @@ export class ChatController {
   /** Die letzte Nachricht nach einem Fehler noch einmal schicken. */
   retry() {
     const last = [...this.state.events].reverse().find((e) => e.type === "userMessage") as Extract<ChatEvent, { type: "userMessage" }> | undefined;
-    if (last) this.send(last.text);
+    if (last) this.queue.submit(last.text, { text: last.text });
   }
 
   /**
@@ -366,10 +552,10 @@ export class ChatController {
     return this.o.config?.getState().settings.permission ?? "askEdits";
   }
 
-  private startTurn(text: string): RunningTurn {
+  private startTurn(req: TurnRequest): RunningTurn {
     const abort = new AbortController();
     const v = this.view;
-    const done = this.runTurn(text, abort.signal, v).catch((e: unknown) => {
+    const done = this.runTurn(req, abort.signal, v).catch((e: unknown) => {
       if (v === this.view) this.set({ error: message(e) });
     });
     return {
@@ -383,7 +569,8 @@ export class ChatController {
     };
   }
 
-  private async runTurn(text: string, signal: AbortSignal, v: number): Promise<void> {
+  private async runTurn(req: TurnRequest, signal: AbortSignal, v: number): Promise<void> {
+    const text = req.text;
     const live = () => v === this.view;
     let chatID = this.state.chatID;
     if (!chatID) {
@@ -403,6 +590,7 @@ export class ChatController {
     const prior = before;
     const start = base;
     const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now() }];
+    if (req.variants?.length || req.label) turn.push({ type: "answerVariants", variants: req.variants ?? [], ...(req.label ? { label: req.label } : {}) });
     const show = () => {
       if (live()) this.set({ events: [...prior, ...turn], error: undefined });
     };
@@ -459,8 +647,9 @@ export class ChatController {
     }
     if (!engine && !turn.some((e) => e.type === "failed")) turn.push({ type: "failed", message: "No model is set up. Add a provider and a model in the chat settings." });
     if (engine) {
-      const history = historyFromEvents(prior);
-      const request = prep?.system ? { prompt: text, history, system: prep.system } : { prompt: text, history };
+      const history = [...historyFromEvents(prior), ...(req.extraHistory ?? [])];
+      const prompt = req.modelPrompt ?? text;
+      const request = prep?.system ? { prompt, history, system: prep.system } : { prompt, history };
       // Hängt ein Hook Ereignisse an, kommen sie nach dem Turn-Ende – damit nichts in die Antwort fällt.
       let ended = false;
       for await (const e of runTurn(engine, request, signal)) {
