@@ -590,11 +590,13 @@ describe("Agent-Parität: Regeln für alle Werkzeuge", () => {
     const { store, call, ok, idIn } = setup();
     const id = idIn(ok("create_page", { title: "Doc" }));
     const before = snapshot(store);
-    expect(call("append_markdown", { id, markdown: "x", colour: "red" }).text).toBe("Unknown argument colour. Arguments: id, markdown.");
+    expect(call("append_markdown", { id, markdown: "x", colour: "red" }).text).toBe("Unknown argument colour. Arguments: id, markdown, dry_run.");
+    expect(call("append_markdown", { id, markdwon: "x" }).text).toBe("Unknown argument markdwon. Did you mean markdown? Arguments: id, markdown, dry_run.");
     expect(call("append_markdown", { id }).text).toBe("Missing argument markdown.");
     expect(call("list_pages", { limit: "many" }).text).toBe("Argument limit must be a number.");
     expect(call("list_pages", { limit: 0 }).text).toBe("Argument limit must be at least 1.");
     expect(call("remember", { fact: "x", type: "Secret" }).text).toBe("Argument type must be one of: Profile, Preference, Work, People, Notes.");
+    expect(call("remember", { fact: "x", type: "prefrence" }).text).toBe("Argument type must be one of: Profile, Preference, Work, People, Notes. Did you mean Preference?");
     expect(call("set_favorite", { id, favorite: "maybe" }).text).toBe("Argument favorite must be true or false.");
     expect(snapshot(store)).toBe(before);
     // Was Modelle gern falsch schreiben, wird angenommen: Zahl als Text, Wahrheitswert als Text, null = weggelassen

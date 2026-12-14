@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Agent Brain (BSD-541): Abruf mit Relationen, Profil, Skills, Tatsachen merken. Alles liegt in gewöhnlichen Seiten.
-import { putMarkdownBlocks, sortKeys } from "@based/core";
+import { plainText, putMarkdownBlocks, sortKeys } from "@based/core";
 import { DEVLOG_TITLE, LOG_KINDS, PAGE_LINK } from "../agentbrain/store.js";
 import { MEMORY_KINDS, looksSensitive } from "../memory/suggestions.js";
 import { Recall } from "../recall/recall.js";
@@ -17,6 +17,7 @@ function savedBy(v: Args[string] | undefined): { id: string; name: string } | un
 }
 
 export function brainTools(ctx: ToolCtx): ToolDef[] {
+  const titleOf = (id: string): string => `“${plainText(ctx.store.blocks.get(id)?.text ?? []).trim() || "Untitled"}”`;
   const { store } = ctx;
   return [
     {
@@ -41,8 +42,8 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
       group: "brain", write: false,
       spec: {
         name: "related",
-        description: "A page's neighbours with ids, grouped by kind of link: database relations (with the column name, both directions), mentions and backlinks, parent, sub-pages.",
-        inputSchema: obj({ id: pageID, limit: { type: "integer", minimum: 1, maximum: 100, description: "Max per kind (default 20)" } }, ["id"]),
+        description: "A page's neighbours with ids, grouped by kind of link: database relations (with the column name, both directions), mentions and backlinks, parent, sub-pages. `depth` 2–3 adds pages further away in the graph (what the Graph view shows around the page).",
+        inputSchema: obj({ id: pageID, limit: { type: "integer", minimum: 1, maximum: 100, description: "Max per kind (default 20)" }, depth: { type: "integer", minimum: 1, maximum: 3, description: "Steps through the graph (default 1)" } }, ["id"]),
       },
       run: (a) => {
         const id = needStr(a, "id");
@@ -55,7 +56,26 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           groups.set(key, list);
         }
         if (groups.size === 0) return "No connections.";
-        return [...groups].map(([k, lines]) => `${k}:\n${lines.join("\n")}`).join("\n\n");
+        const out = [...groups].map(([k, lines]) => `${k}:\n${lines.join("\n")}`);
+        // Weiter weg (Graph-Ansicht um die Seite): Breitensuche, je Schritt höchstens 30 neue Seiten mit „via“
+        const depth = typeof a.depth === "number" ? Math.min(3, Math.max(1, Math.floor(a.depth))) : 1;
+        const seen = new Set([id]);
+        let frontier = [id];
+        for (let step = 1; step <= depth; step++) {
+          const next: string[] = [];
+          const lines: string[] = [];
+          for (const from of frontier) {
+            for (const nb of ctx.graph().neighbors(from, 50)) {
+              if (seen.has(nb.id)) continue;
+              seen.add(nb.id);
+              next.push(nb.id);
+              if (step > 1 && lines.length < 30) lines.push(`${ctx.line(nb.id)} — via ${titleOf(from)}`);
+            }
+          }
+          if (step > 1) out.push(lines.length ? `${step} steps away:\n${lines.join("\n")}${next.length > lines.length ? `\n… ${next.length - lines.length} more` : ""}` : `${step} steps away: none`);
+          frontier = next;
+        }
+        return out.join("\n\n");
       },
     },
     {

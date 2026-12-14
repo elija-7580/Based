@@ -71,6 +71,8 @@ export interface RunData {
   lease?: { owner: string; until: number };
   /** BSD-168: Aufruf, auf dessen Freigabe der Lauf wartet („Needs you“) – übersteht Neuladen und gilt auf jedem Tab. */
   approval?: RunApproval;
+  /** Rückfrage eines Werkzeugs (14.12.2026): was der Aufruf ändern würde, aus einem Probelauf beim Anlegen (optional). */
+  preview?: string;
   /** BSD-168: Freigabe nach einem Neustart erteilt; der Lauf setzt mit seinem Transkript fort und darf genau diesen Aufruf. */
   resume?: RunApproval & { ok: boolean };
   /** Agenten-Graph (11.12.2026, graph.ts): Läufe, die vorher fertig sein müssen. Der Runner startet erst danach. */

@@ -1000,6 +1000,32 @@ export class WorkspaceStore {
   }
 
   /**
+   * Probelauf (dry run, nach dem Muster von AnyTypes Agenten-API v2, Regel C9 – nur die Idee): `body` schreibt wie in
+   * `atomic`, danach wird alles zurückgedreht; nichts wird gespeichert, gesynct oder rückgängig-fähig. Zurück kommen
+   * das Ergebnis und jeder berührte Record vorher/nachher – daraus baut ein Werkzeug „was würde sich ändern“.
+   */
+  dryRun<T>(name: string, body: () => T): { result: T; changes: { key: RecordKeyString; before: WireRecord | undefined; after: WireRecord | undefined }[] } {
+    if (this.joined) throw new Error("dryRun cannot run inside another transaction");
+    const done = new Error("dry run");
+    let out: { result: T; changes: { key: RecordKeyString; before: WireRecord | undefined; after: WireRecord | undefined }[] } | undefined;
+    try {
+      this.transact(name, (tx) => {
+        this.joined = tx;
+        try {
+          const result = body();
+          out = { result, changes: tx.order.map((key) => ({ key, before: tx.before.get(key), after: this.record(key) })) };
+        } finally {
+          this.joined = undefined;
+        }
+        throw done;
+      });
+    } catch (e) {
+      if (e !== done) throw e;
+    }
+    return out!;
+  }
+
+  /**
    * BSD-522: `body` als `actor` ausführen – jede Transaktion darin setzt Autor und Herkunft für ihn. Nur für
    * synchrone Arbeit (Promises danach laufen wieder als Nutzer).
    */

@@ -19,6 +19,7 @@ import { AgentBrain } from "./agentbrain/store.js";
 import { Recall, type RecallDeps } from "./recall/recall.js";
 import { RelationGraph } from "./recall/graph.js";
 import { checkArgs, obj, PAGE_URI, ToolError, type Args, type ToolDef, type ToolGroup } from "./tools/base.js";
+import { describeChanges, dryRunText } from "./tools/preview.js";
 import { createToolRequest, resolveToolRequest, runApprovedRequests } from "./tools/requests.js";
 import { historyTools, type HistoryHost } from "./tools/history.js";
 import { meetingTools } from "./tools/meetings.js";
@@ -102,6 +103,18 @@ export interface WorkspaceToolsOptions {
 
 const DEFAULT_ACTOR: Author = { kind: "agent", name: "Based agent" };
 
+/**
+ * Jedes synchrone Schreib-Werkzeug nimmt `dry_run` (nach AnyTypes Agenten-API v2, Regel C9): erst ansehen, was sich
+ * ändern würde, dann ausführen. Wartende Werkzeuge (Netz, Dateien) und `undo_last` nicht – die lassen sich nicht
+ * zurückdrehen bzw. sind selbst das Zurück.
+ */
+function withDryRun(d: ToolDef): ToolDef {
+  const schema = d.spec.inputSchema as { properties?: Record<string, JSONValue> } | undefined;
+  if (!d.write || d.wait || d.spec.name === "undo_last" || !schema?.properties || "dry_run" in schema.properties) return d;
+  const dry = { type: "boolean", description: "Only show what this call would change; nothing is written." };
+  return { ...d, spec: { ...d.spec, inputSchema: { ...schema, properties: { ...schema.properties, dry_run: dry } } as JSONValue } };
+}
+
 export class WorkspaceTools implements ToolHost {
   private readonly defs = new Map<string, ToolDef>();
   private ownIndex: ReturnType<typeof attachSearchIndex> | undefined;
@@ -125,7 +138,8 @@ export class WorkspaceTools implements ToolHost {
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);
-      this.defs.set(d.spec.name, CORE_TOOLS.has(d.spec.name) ? { ...d, core: true } : d);
+      const def = withDryRun(d);
+      this.defs.set(def.spec.name, CORE_TOOLS.has(def.spec.name) ? { ...def, core: true } : def);
     }
   }
 
@@ -268,10 +282,23 @@ export class WorkspaceTools implements ToolHost {
       }
       if (this.store.isReadOnly) throw new ToolError("The workspace is read-only right now (saving failed). Nothing was changed.");
       // Rückfrage statt Ausführung: nur `callApproved` (Knopf in Based) führt so ein Werkzeug wirklich aus.
-      const question = def.ask && !approved ? def.ask(args) : undefined;
-      if (question !== undefined) return { text: createToolRequest(this.store, { name, input: args as JSONValue, actor, title: question, ...(this.opts.requestPlace ? { place: this.opts.requestPlace } : {}) }), isError: false };
+      const question = def.ask && !approved && args.dry_run !== true ? def.ask(args) : undefined;
+      if (question !== undefined) {
+        // Vorschau für den Menschen an der Rückfrage: derselbe Aufruf als Probelauf (geht nur bei synchronen Werkzeugen)
+        const preview = def.wait ? undefined : this.previewOf(name, def, args, actor);
+        return { text: createToolRequest(this.store, { name, input: args as JSONValue, actor, title: question, preview, ...(this.opts.requestPlace ? { place: this.opts.requestPlace } : {}) }), isError: false };
+      }
       // Wartende Schreib-Werkzeuge (Netz, Dateien) schreiben über `ctx.callSync` – jeder dieser Schritte ist eine Transaktion.
       if (def.wait) return { pending: Promise.resolve().then(() => def.run(args, { actor })) };
+      // Probelauf: läuft wie sonst, wird zurückgedreht, antwortet mit dem, was sich ändern würde (keine Rückfrage nötig)
+      if (args.dry_run === true) {
+        const { dry_run: _dry, ...rest } = args;
+        return { text: this.store.withActor(actor, () => dryRunText(this.store, name, () => {
+          const out = def.run(rest, { actor });
+          if (typeof out !== "string") throw new Error(`Tool ${name} writes and waits: mark it with wait`);
+          return out;
+        })), isError: false };
+      }
       const revision = this.store.revision;
       const before = this.store.lastUndoStep;
       const text = this.store.withActor(actor, () => this.store.atomic(`Agent: ${name.replace(/_/g, " ")}`, () => {
@@ -287,6 +314,16 @@ export class WorkspaceTools implements ToolHost {
       return fresh ? { text, isError: false, undo: `${this.undoSession}:${step}` } : { text, isError: false };
     } catch (e) {
       return this.failed(name, e);
+    }
+  }
+
+  /** Was ein Aufruf ändern würde (Probelauf, nichts wird geschrieben); scheitert der Probelauf, keine Vorschau. */
+  private previewOf(name: string, def: ToolDef, args: Args, actor: Author): string | undefined {
+    try {
+      const { changes } = this.store.withActor(actor, () => this.store.dryRun(`Preview: ${name}`, () => def.run(args, { actor })));
+      return changes.length ? describeChanges(this.store, changes) : undefined;
+    } catch {
+      return undefined;
     }
   }
 
