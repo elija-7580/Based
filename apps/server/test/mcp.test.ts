@@ -522,8 +522,8 @@ describe("MCP über stdio", () => {
     const db = join(dir, "based.sqlite");
     const root = fileURLToPath(new URL("..", import.meta.url));
     const transport = new StdioClientTransport({
-      command: join(root, "node_modules/.bin/tsx"),
-      args: [join(root, "src/main.ts"), "--stdio", "--db", db],
+      command: process.execPath,
+      args: ["--import", "tsx", join(root, "src/main.ts"), "--stdio", "--db", db],
       env: { PATH: process.env.PATH ?? "", BASED_LOG_LEVEL: "warning" },
       stderr: "ignore",
     });
