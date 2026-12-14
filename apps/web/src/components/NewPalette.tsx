@@ -21,11 +21,11 @@ export interface PaletteCommand {
 /**
  * „New…“ legt jede Objektart an (Elijá, 13.12.2026), nicht nur Seiten: Aufgabe, Person, Firma, Termin, Datei. Jeder
  * Eintrag öffnet den Bereich, dem die Art gehört, und der legt dort an (shell/createIntent.ts). Nur, was im Kanal und
- * mit dem KI-Schalter sichtbar ist (Tasks gehört zu den KI-Bereichen).
+ * mit dem KI-Schalter sichtbar ist.
  */
 export function createCommands(ai: boolean, open: (route: Route, kind: CreateKind) => void, channel = CHANNEL): PaletteCommand[] {
   const all: (PaletteCommand & { show: boolean })[] = [
-    { id: "new-task", title: "New task", icon: "tasks", keywords: "todo aufgabe assign agent", show: ai, run: () => open({ name: "tasks" }, "task") },
+    { id: "new-task", title: "New task", icon: "tasks", keywords: "todo aufgabe assign agent", show: commandVisible("tasks", channel), run: () => open({ name: "tasks" }, "task") },
     { id: "new-person", title: "New person", icon: "person", keywords: "contact customer kontakt people crm", show: commandVisible("customers", channel), run: () => open({ name: "customers" }, "person") },
     { id: "new-company", title: "New company", icon: "buildings", keywords: "organization firma customer crm", show: commandVisible("customers", channel), run: () => open({ name: "customers", view: "companies" }, "company") },
     { id: "new-event", title: "New event", icon: "calendar", keywords: "termin meeting appointment calendar", show: commandVisible("calendar", channel), run: () => open({ name: "calendar" }, "event") },

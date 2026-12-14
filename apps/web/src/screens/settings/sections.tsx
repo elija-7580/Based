@@ -23,7 +23,7 @@ import { redeemPairing } from "../../shell/join.js";
 import { PairDevice } from "../../desktop/TailnetGroup.js";
 import { parsePairingLink } from "../../desktop/localServer.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
-import { autoUpdatePref, deviceNode, fallbackHomePage, homeStaysEmpty, lazyStoreSetting, meetingAutoStopPref, meetingDetectPref, meetingTranscribePref, newPageFormat, propertyRecordsSetting, spellCheckPref, startPage, syncConfig, weekStartPref } from "../../shell/storage.js";
+import { autoUpdatePref, deviceNode, fallbackHomePage, homeStaysEmpty, lazyStoreSetting, meetingAutoStopPref, meetingDetectPref, meetingTranscribePref, newPageFormat, propertyRecordsSetting, sidebarNavPrefs, spellCheckPref, startPage, syncConfig, weekStartPref } from "../../shell/storage.js";
 import { isGuest, mayDeleteForever } from "../../shell/guest.js";
 import { browserKeep, keepRow } from "../../shell/storagePersist.js";
 import { weekStartForLocale } from "@based/core";
@@ -34,6 +34,7 @@ import { featureVisible, productBlurb, productName, workspaceNameHint } from "..
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
+import { NAV, cleanNavPrefs, hideNav, navAvailable, navLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
 
 type ChoiceKey = "theme" | "font" | "style" | "marker" | "density";
 interface Choice { key: ChoiceKey; label: string; hint?: string; options: { value: string; label: string; swatch?: string }[] }
@@ -516,13 +517,60 @@ function AiSwitchSection(_: SettingsSectionProps) {
     <Group>
       <Switch
         label="AI features"
-        description="Chat, agents, tasks, coding and Ask AI. Off: Home is a page and nothing is sent to a model. MCP, skills, memories, search and meeting transcripts work either way."
+        description="Chat, agents, coding and Ask AI. Tasks stay; hide areas under Appearance → Areas. Off: Home is a page and nothing is sent to a model. MCP, skills, memories, search and meeting transcripts work either way."
         value={on}
         onChange={aiSetting.set}
         labelPosition="start"
         labelSpacing="spread"
         width="100%"
       />
+    </Group>
+  );
+}
+
+/** Was ein Bereich ist, in einem Satz (Schalter je Bereich). */
+const AREA_HINTS: Partial<Record<NavID, string>> = {
+  notifications: "Approvals, mentions and suggestions",
+  home: "Your day at a glance",
+  library: "Pages and databases",
+  customers: "People and companies",
+  tasks: "Your task tracker",
+  team: "Agents, squads and their runs",
+  mail: "Mail accounts on your Based server",
+  calendar: "Your calendars, week by week",
+  search: "Find anything",
+  trash: "Deleted pages",
+  chat: "Talk to your agents",
+  connections: "Accounts, calendars and tools",
+  foryou: "What agents found for you",
+  calls: "Calls and meeting notes",
+  drive: "Files and folders",
+  graph: "How your pages link",
+  coding: "Terminal sessions",
+};
+
+/**
+ * Schalter je Bereich (Elijá 14.12.2026: „Schalter je Bereich, damit der KI-Schalter nicht mehr Tasks ausblendet“). Ein
+ * Schalter zeigt oder versteckt den Bereich in der Seitenleiste; dieselbe Wahl wie „Show in sidebar“ im Kontextmenü der
+ * Leiste (shell/sidebarNav.ts), pro Gerät. Settings bleibt immer da, sonst käme man nicht mehr zurück.
+ */
+function AreasSection({ appearance }: SettingsSectionProps) {
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  // Als Text vergleichen: `get` liest jedes Mal ein neues Objekt (sonst rendert React ohne Ende).
+  const raw = useSyncExternalStore(sidebarNavPrefs.subscribe, () => JSON.stringify(sidebarNavPrefs.get() ?? null));
+  const prefs = cleanNavPrefs(JSON.parse(raw));
+  const opts = { advanced: appearance.agentDetails, ai };
+  const layout = navLayout(prefs, opts);
+  const shown = new Set<NavID>([...layout.top, ...layout.footer]);
+  const custom = prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length;
+  return (
+    <Group>
+      {NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, opts)).map((n) => (
+        <Switch key={n.id} label={n.name} description={AREA_HINTS[n.id]} value={shown.has(n.id)} data-testid={`area-switch-${n.id}`}
+          onChange={(on) => sidebarNavPrefs.set(on ? showNav(prefs, n.id) : hideNav(prefs, n.id))}
+          labelPosition="start" labelSpacing="spread" width="100%" />
+      ))}
+      {custom ? <BasedButton label="Reset sidebar" variant="ghost" onClick={() => sidebarNavPrefs.set({ pinned: [], hidden: [] })} /> : null}
     </Group>
   );
 }
@@ -538,6 +586,8 @@ export function registerBuiltinSettings() {
   const marks = featureVisible("agentMarks");
   registerSettingsSection({ id: "appearance", page: "appearance", title: "Appearance", order: 10, component: AppearanceSection,
     keywords: ["Theme", "Dark mode", "Light mode", "Font", "Typeface", "Style", "Density", "Compact", ...(marks ? ["Marker color", "Calm mode"] : [])] });
+  registerSettingsSection({ id: "areas", page: "appearance", title: "Areas", order: 30, component: AreasSection,
+    keywords: ["Sidebar", "Show in sidebar", "Hide", "Tasks", "Mail", "Calendar", "Agents", "Drive", "People", "Inbox"] });
   registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: ["Home page", "Start page"] });
   registerSettingsSection({ id: "writing", page: "editor", title: "New pages", order: 20, component: WritingSection,
     keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", "Spelling"] });

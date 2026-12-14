@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { CalendarEvent } from "@based/brain/calendar";
-import { BasedButton, BasedEmpty, BasedNavRow, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { commandVisible } from "../shell/beta.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
@@ -18,6 +18,19 @@ import { caldavStore } from "./caldav.js";
 import { EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCreateIntent } from "../shell/createIntent.js";
+
+/** Beginn der Woche `offset` ab heute (sieben Tage ab heute 0:00, wie die Liste „next 7 days“). */
+export function weekStart(nowMs: number, offset: number): number {
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + offset * 7);
+  return d.getTime();
+}
+const weekLabel = (fromMs: number) => {
+  const to = new Date(fromMs); to.setDate(to.getDate() + 6);
+  const f = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return `${f(new Date(fromMs))} – ${f(to)}`;
+};
 
 /** Mehr Termine hat keine Woche; die Liste rollt. */
 const ALL_ROWS = 500;
@@ -34,6 +47,17 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
   // „Neu… → Event“ aus der Hülle (shell/createIntent.ts); ohne beschreibbaren Kalender zeigt die Seite „Connect“.
   useCreateIntent("event", () => { if (canWrite) setDialog({}); }, s.loaded);
   const [sel, setSel] = useState<string | undefined>();
+  // Andere Wochen (14.12.2026: bisher zeigte der Kalender nur die nächsten sieben Tage): [ und ] blättern, T heute.
+  const [offset, setOffset] = useState(0);
+  const [week, setWeek] = useState<{ fromMs: number; events: CalendarEvent[] }>();
+  useEffect(() => {
+    if (offset === 0) { setWeek(undefined); return; }
+    let alive = true;
+    const fromMs = weekStart(Date.now(), offset), toMs = weekStart(Date.now(), offset + 1);
+    void Promise.all([store.eventsBetween(fromMs, toMs).catch(() => []), caldavStore().eventsBetween(fromMs, toMs).catch(() => [])])
+      .then(([a, b]) => { if (alive) setWeek({ fromMs, events: [...a, ...b] }); });
+    return () => { alive = false; };
+  }, [offset, store, s.events]);
   const [notice, showToast] = useState<string | undefined>();
   const editable = useMemo(() => s.events.filter((e) => e.ref && !e.locked && e.endMs >= Date.now()), [s.events]);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
@@ -50,10 +74,12 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
         setSel(editable[Math.max(0, Math.min(editable.length - 1, i < 0 ? 0 : i + (k === "j" ? 1 : -1)))]!.id);
       } else if (k === "Enter" && sel) { const ev = editable.find((x) => x.id === sel); if (ev) { e.preventDefault(); setDialog({ event: ev }); } }
       else if (k === "Escape" && sel) setSel(undefined);
+      else if (k === "[" || k === "]") { e.preventDefault(); setOffset((o) => o + (k === "]" ? 1 : -1)); }
+      else if (k === "t" && offset !== 0) { e.preventDefault(); setOffset(0); }
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [dialog, canWrite, editable, sel, paneActive]);
+  }, [dialog, canWrite, editable, sel, paneActive, offset]);
   const pick = (ev: CalendarEvent) => {
     setSel(ev.id);
     if (ev.locked) showToast("This event has guests or repeats. Change it in your calendar app.");
@@ -83,15 +109,22 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
         <header className="trash-head">
           <div className="trash-title">
             <h1 className="t-heading">Calendar</h1>
-            <p className="t-meta" data-head-count="" data-testid="calendar-count">{!s.loaded ? "" : count === 0 ? "No calendars connected" : count === 1 ? "1 calendar · next 7 days" : `${count} calendars · next 7 days`}</p>
+            <p className="t-meta" data-head-count="" data-testid="calendar-count">{!s.loaded ? "" : count === 0 ? "No calendars connected" : `${count === 1 ? "1 calendar" : `${count} calendars`} · ${offset === 0 ? "next 7 days" : weekLabel(weekStart(Date.now(), offset))}`}</p>
           </div>
+          {count > 0 ? (
+            <span className="calendar-week" role="group" aria-label="Week">
+              <BasedIconButton label="Previous week" tooltip="Previous week ([)" icon={<Icon name="back" size={16} />} onClick={() => setOffset((o) => o - 1)} />
+              <BasedButton label="Today" variant="ghost" disabled={offset === 0} keys="T" onClick={() => setOffset(0)} />
+              <BasedIconButton label="Next week" tooltip="Next week (])" icon={<Icon name="forward" size={16} />} onClick={() => setOffset((o) => o + 1)} />
+            </span>
+          ) : null}
           {canWrite ? <BasedButton label="New event" variant="primary" onClick={() => setDialog({})} /> : null}
           <BasedButton label={count === 0 ? "Connect a calendar" : "Manage calendars"} variant={count === 0 ? "primary" : "secondary"} onClick={settings} />
         </header>
         {s.loaded && count === 0 ? (
-          <BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect iCloud to see and change your events here, or any calendar with its iCalendar link to read it. Events show here and on Home, and agents can use them." testID="calendar-empty" />
+          <BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect iCloud to see and change your events here, or any calendar with its iCalendar link to read it. Events show here and on Home, and agents can use them." action={{ label: "Connect a calendar", onClick: settings }} testID="calendar-empty" />
         ) : (
-          <Agenda rows={ALL_ROWS} testID="calendar-agenda" selected={sel} onPick={pick} {...(only ? { only: only.name } : {})} />
+          <Agenda rows={ALL_ROWS} testID="calendar-agenda" selected={sel} onPick={pick} {...(only ? { only: only.name } : {})} {...(offset !== 0 ? { week: week ?? { fromMs: weekStart(Date.now(), offset), events: [] } } : {})} />
         )}
       </div>
       <BasedToast open={notice !== undefined} onClose={() => showToast(undefined)} testID="calendar-toast">{notice ?? ""}</BasedToast>

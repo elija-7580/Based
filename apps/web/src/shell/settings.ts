@@ -37,7 +37,7 @@ export const SETTINGS_GROUPS: readonly { id: SettingsGroup; title: string }[] = 
 ];
 
 export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
-  { id: "appearance", group: "app", title: "Appearance", summary: "Theme, font and density. Changes apply right away.", missing: [] },
+  { id: "appearance", group: "app", title: "Appearance", summary: "Theme, font, density and which areas show in the sidebar. Changes apply right away.", missing: [] },
   { id: "editor", group: "app", title: "Pages", summary: "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
   { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "language", group: "app", title: "Language & region", summary: "Language, week start, dates and time.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },

@@ -107,7 +107,8 @@ test("⌘K findet keine Einstellungen", async ({ page }) => {
 
 test("eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal", async ({ page }) => {
   await open(page);
-  await expect(page.getByTestId("settings-page").getByRole("heading", { name: "Appearance" })).toHaveCount(1);
+  // Appearance hat seit 14.12.2026 zwei Abschnitte (Appearance, Areas): der Seitenname steht als Seitenkopf und als Abschnitt
+  await expect(page.getByTestId("settings-page").getByRole("heading", { level: 2 })).toHaveText(["Appearance", "Areas"]);
   await page.goto("/#prefs-editor");
   await expect(page.getByTestId("settings-page").getByRole("heading", { level: 2 })).toHaveText(["Home", "New pages"]);
 });

@@ -27,13 +27,18 @@ import { tasksRuntime } from "./runtime.js";
 import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
 import "./tasks.css";
 import { PlanGraphSteps } from "./PlanGraphSteps.js";
+import { aiSetting } from "../shell/ai.js";
+import { requestCreate } from "../shell/createIntent.js";
 
 type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
 const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
 
 export function TasksScreen({ client, state, onReview }: { onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
-  const [tab, setTab] = useState<Tab>(savedTab);
+  // Ohne KI (Schalter in Einstellungen) bleibt Tasks da; es fehlen nur Requests und Workflow, die von Agenten handeln.
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const [picked, setTab] = useState<Tab>(savedTab);
+  const tab: Tab = ai ? picked : "tasks";
   const [count, setCount] = useState<string>();
   const [nav, setNav] = useState<TrackerNav>();
   const [workflow, setWorkflow] = useState(false);
@@ -41,7 +46,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   useEffect(() => {
-    if (!paneActive) return;
+    if (!paneActive || !ai) return;
     if (tab !== "tasks") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key !== "w" || ownsPlainKeys(e.target)) return;
@@ -51,7 +56,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tab, paneActive]);
+  }, [tab, paneActive, ai]);
   // Projekt aus der Leiste: filtert alle Ansichten (wie ein Projekt bei Macro); nochmal klicken hebt auf.
   const [project, setProject] = useState<string>();
   const known = nav?.projects.some((p) => p.id === project) ? project : undefined;
@@ -72,7 +77,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
       <AreaSidebar label="Tasks">
         <AreaSection label="Tasks">
           <BasedNavRow label="Task list" icon={<Icon name="tasks" size={16} />} current={tab === "tasks" && !known} onClick={() => { setProject(undefined); pick("tasks"); }} testID="tasks-nav-tasks" />
-          <BasedNavRow label="Requests" icon={<Icon name="inbox" size={16} />} count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" />
+          {ai ? <BasedNavRow label="Requests" icon={<Icon name="inbox" size={16} />} count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" /> : null}
         </AreaSection>
         {/* Ansichten (Liste, Board, Gantt …) stehen als Reiter über dem Tracker, nicht noch einmal hier (13.12.2026). */}
         {tab === "tasks" && nav?.projects.length ? (
@@ -92,8 +97,10 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
               {tab === "tasks" && shownCount ? <p className="t-meta" data-head-count="" data-testid="tasks-count">{shownCount}</p> : null}
             </div>
             <span className="tasks-head-actions">
-              {tab === "tasks" ? <BasedButton label="Workflow" variant="ghost" icon={<Icon name="graph" size={16} />} keys="W" onClick={() => setWorkflow(true)} /> : null}
-              {sideShown ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
+              {tab === "tasks" && ai ? <BasedButton label="Workflow" variant="ghost" icon={<Icon name="graph" size={16} />} keys="W" onClick={() => setWorkflow(true)} /> : null}
+              {/* Wie in jedem Bereich steht „Neu“ im Kopf (14.12.2026); legt an wie Taste n und ⌘N → New task. */}
+              {tab === "tasks" && state.status.state !== "readonly" ? <BasedButton label="New task" variant="primary" icon={<Icon name="plus" size={16} />} keys="N" onClick={() => requestCreate("task")} /> : null}
+              {sideShown || !ai ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
             </span>
           </header>
           {tab === "tasks"
