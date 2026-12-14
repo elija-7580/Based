@@ -24,12 +24,12 @@ function LinkedTaskDialog({ client, id, close }: { client: StoreClient; id: stri
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn’t save. Try again."); }
     finally { setBusy(false); }
   }
-  return <BasedDialog open onClose={close} busy={busy} title={created ? "Task linked" : "Create linked task"}
+  return <BasedDialog open form onClose={close} busy={busy} title={created ? "Task linked" : "Create linked task"}
     onSubmit={() => void submit()} actions={<>
       <BasedButton label={created ? "Done" : "Cancel"} variant="ghost" onClick={close} disabled={busy} />
       {created ? <BasedButton label="Open task" variant="primary" onClick={() => { close(); pushOpenLinks([linkOf({ type: "task", id: created })]); }} /> :
         <BasedButton label="Create" keys="Enter" variant="primary" busy={busy} disabled={!title.trim()} onClick={() => void submit()} />}
     </>}>
-    {created ? <p role="status">{title}</p> : <BasedField label="Task title" autoFocus value={title} onChange={setTitle} disabled={busy} error={error} />}
+    {created ? <p role="status">{title}</p> : <BasedField label="Task title" onEnter={() => void submit()} autoFocus value={title} onChange={setTitle} disabled={busy} error={error} />}
   </BasedDialog>;
 }

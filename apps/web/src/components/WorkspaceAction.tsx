@@ -51,9 +51,9 @@ export function WorkspaceAction({ client, job, id, close }: { client: StoreClien
   };
   const read = job === "person_context" || job === "recall";
   const label = undo ? "Undo" : read ? "Show" : job === "update_rows" && !preview ? "Preview" : "Apply";
-  return <BasedDialog open title={jobs[job]} onClose={close} busy={busy} actions={<>
+  return <BasedDialog open form onSubmit={() => { if (!result) void submit(); }} title={jobs[job]} onClose={close} busy={busy} actions={<>
     <BasedButton label="Close" variant="ghost" onClick={close} disabled={busy} />
-    {(!result || undo) && <BasedButton label={label} variant="primary" busy={busy} onClick={() => void submit()} />}
+    {(!result || undo) && <BasedButton label={label} keys={undo ? undefined : "Mod+Enter"} variant="primary" busy={busy} onClick={() => void submit()} />}
   </>}>
     {result ? <pre tabIndex={0}>{result}</pre> : <>
       {job === "add_log" && <BasedField autoFocus label="Title" value={title} onChange={setTitle} />}
