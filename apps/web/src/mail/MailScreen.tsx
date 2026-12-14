@@ -95,9 +95,16 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
     // Steht der Fokus schon in der Zeile (auf ihr oder einem ihrer Werkzeuge), bleibt er dort. Nach einem Sprung
     // (Home, End) rendert die Liste die Zeile erst nach dem Rollen: ein paar Bilder lang warten.
     let tries = 0;
+    // Bis zum nächsten Bild kann sich alles geändert haben (WebKit: Klick auf „Undo“ lässt den Fokus fallen, dann „/“):
+    // ein inzwischen gewähltes Textfeld und ein inzwischen anderer Zeiger gewinnen – sonst holte die alte
+    // Zeile den Fokus aus der Suche zurück und zwei Zeilen rissen ihn sich gegenseitig weg.
+    const before = document.activeElement;
     const run = () => {
+      const cursor = store.getState().cursor;
+      const now = document.activeElement;
+      if ((now !== before && isText(now)) || (cursor && cursor !== id)) return;
       const el = document.getElementById(rowID(id));
-      if (!el) { if (tries++ < 12 && store.getState().cursor === id) requestAnimationFrame(run); return; }
+      if (!el) { if (tries++ < 12 && cursor === id) requestAnimationFrame(run); return; }
       if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
     };
     requestAnimationFrame(run);
