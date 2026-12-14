@@ -22,6 +22,7 @@ import { driveKind, KIND_LABEL, moveTargets } from "./model.js";
 import type { DriveRoute } from "./route.js";
 import { Connected } from "../components/Connected.js";
 import { confirmLeave, useDraftOwner } from "../shell/draftGuard.js";
+import { sharedObjectActions } from "../shell/objects.js";
 import "./drive.css";
 
 const PdfView = lazy(() => import("./PdfView.js").then((m) => ({ default: m.PdfView })));
@@ -126,6 +127,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
           { label: "Rename…", icon: "edit", run: () => setRenaming(true) },
           { label: "Move to…", icon: "move", run: () => showMenu(moveTargets(snap, [file.id], ix).map((t) => ({ label: t.label, icon: t.id ? "folder" : "drive", ...(t.path ? { hint: t.path } : {}), run: () => void run(() => client.drive({ op: "move", ids: [file.id], ...(t.id ? { folderID: t.id } : {}) })) })), at, { label: "Move to" }) },
           { label: file.starred ? "Remove star" : "Star", icon: "star", run: () => void run(() => client.drive({ op: "star", ids: [file.id], on: !file.starred })) },
+          ...sharedObjectActions({ type: "file", id: file.id }, at).map((a): MenuEntry => ({ label: a.label, ...(a.icon ? { icon: a.icon } : {}), run: a.run })),
           { separator: true },
           { label: "Move to Trash", icon: "trash", danger: true, run: () => void run(async () => { await client.drive({ op: "trash", ids: [file.id] }); onNavigate(back); }) },
         ];

@@ -22,6 +22,7 @@ import { editorClient } from "./editorSlot.js";
 import { ASSET_URL_PREFIX } from "@based/editor";
 import type { DatabaseViewProps } from "./slots.js";
 import { useAssignees } from "./tasks/assignees.js";
+import { sharedObjectActions } from "./shell/objects.js";
 
 /** Offener Peek je Datenbank-Block, pro Browser-Tab (überlebt Neuladen). */
 function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
@@ -52,6 +53,8 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
       const text = ids.map((id) => { const u = new URL(location.href); u.hash = routeToHash({ name: "page", id }); return u.toString(); }).join("\n");
       void navigator.clipboard?.writeText(text).catch(() => undefined);
     },
+    // Review 3: dieselben Befehle wie der Rechtsklick auf eine Seite (Connected, verknüpfte Aufgabe, Dev Log …)
+    menu: (rowID: string) => sharedObjectActions({ type: "page", id: rowID }, document.body).map((a) => ({ label: a.label, run: a.run })),
   }), [onOpenPage]);
   const files = useMemo(() => {
     const a = assets();

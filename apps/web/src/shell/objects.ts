@@ -121,6 +121,20 @@ export function registerObjectActions(type: string, provider: Provider): () => v
   return () => { set!.delete(provider); };
 }
 
+// Review 3, Restarbeit 2: eigene Menüs der Bereiche (Drive, Datenbank-Zeilen …) zeigen dieselben Befehle wie der
+// Rechtsklick auf ein Ding. Die App setzt dafür einmal ihren Kontext (öffnen, kopieren).
+let shared: ObjectContext | undefined;
+export function setObjectContext(ctx: ObjectContext | undefined) { shared = ctx; }
+
+/** Die gemeinsamen Befehle eines Dings ohne „Open“ und ohne Löschen – zum Anhängen an ein eigenes Menü. */
+export function sharedObjectActions(ref: ObjectRef, el: HTMLElement): ObjectAction[] {
+  const ctx = shared;
+  if (!ctx) return [];
+  const own: ObjectAction[] = [];
+  for (const p of providers.get(ref.type) ?? []) own.push(...p(ref, el, ctx));
+  return [...own.filter((a) => !a.destructive), { label: "Copy link", icon: "link", run: () => ctx.copy(linkOf(ref)) }];
+}
+
 export const OBJECT_NOUN: Record<string, string> = {
   page: "page", task: "task", project: "project", person: "person", company: "company", call: "call", mail: "conversation",
   event: "event", file: "file", folder: "folder", agent: "agent", squad: "squad", run: "run", routine: "routine", plan: "plan", chat: "chat",

@@ -30,7 +30,7 @@ import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
-import { objectAt, objectFromLink, objectMenu, routeOfObject, type ObjectContext } from "./shell/objects.js";
+import { objectAt, objectFromLink, objectMenu, routeOfObject, setObjectContext, type ObjectContext } from "./shell/objects.js";
 import { copyText } from "./shell/copyText.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
@@ -343,6 +343,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
     copy: (text: string) => void copyText(text),
   }), [history]);
+  useEffect(() => { setObjectContext(objectCtx); return () => setObjectContext(undefined); }, [objectCtx]);
   // Rechtsklick (Plan „Based benutzbar machen“, Etappe 1): auf einem Ding (Zeile mit `data-object`) dessen Befehle,
   // gleich in jedem Bereich; auf freier Fläche nur, was dort passt (Apple HIG: Kontextmenüs zeigen nur Passendes –
   // Zurück/Vor/Einstellungen stehen im Kopf und im Menü „Go“). In Textfeldern stehen nur die Text-Einträge.
