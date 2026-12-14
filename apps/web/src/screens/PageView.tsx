@@ -1,6 +1,7 @@
 // Seite: Vor/Zurück, Breadcrumb, Titel, Metazeile; Inhalt im Steckplatz für @based/editor (bis dahin Lese-Darstellung),
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
+import { BasedButton } from "@based/ui/astryx";
 import { JobMenu } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
@@ -409,7 +410,7 @@ function PageViewContent({ client, state, pageID, history, onOpenPage, onNavigat
                 {!storeReadOnly && store ? <button type="button" className="btn ghost" onClick={() => setPageFormat(store, pageID, { locked: false })}>Unlock</button> : null}
               </div>
             ) : null}
-            <TitleField id={pageID} title={title} readOnly={readOnly || !page} onRename={(t) => void client.command({ op: "rename", id: pageID, title: t })} />
+            <TitleField key={pageID} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
             {page ? (
               <div className="meta-line t-desc">
                 <span>Created {longDate(fromSwift(page.createdAt))}</span>
@@ -646,13 +647,17 @@ function onLastLine(el: HTMLTextAreaElement): boolean {
   return el.selectionEnd === el.value.length;
 }
 
-function TitleField({ id, title, readOnly, onRename }: { id: string; title: string; readOnly: boolean; onRename: (t: string) => void }) {
+function TitleField({ id, title, readOnly, onRename }: { id: string; title: string; readOnly: boolean; onRename: (t: string, expected: string) => Promise<boolean> }) {
+  const [conflict, setConflict] = useState(false);
+  const rename = (next: string, expected: string) => {
+    void onRename(next, expected).then(ok => { if (!ok) setConflict(true); }, () => setConflict(true));
+  };
   const [value, setValue] = useState(title);
   const focused = useRef(false);
   const typed = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (!focused.current) setValue(title === "Untitled" ? "" : title);
+    if (!focused.current && !conflict) setValue(title === "Untitled" ? "" : title);
   }, [title, id]);
   // BSD-482: eben angelegte Seite → Schreibmarke in den Titel (sobald das Feld bearbeitbar ist)
   // – außer man ist schon im Text der Seite (Klick in die Seite, bevor der Titel bearbeitbar wurde)
@@ -666,7 +671,7 @@ function TitleField({ id, title, readOnly, onRename }: { id: string; title: stri
     if (ahead?.title) {
       focused.current = true; // der Wert vom Worker („Untitled …“) soll das Getippte nicht überschreiben
       setValue(ahead.title);
-      onRename(ahead.title);
+      rename(ahead.title, title);
     }
     const busy = document.activeElement?.closest(".page-body, [role=dialog], [role=menu], [role=listbox]");
     if (busy || !el) {
@@ -717,6 +722,11 @@ function TitleField({ id, title, readOnly, onRename }: { id: string; title: stri
     return () => ro?.disconnect();
   }, [value]);
   return (
+    <>
+    {conflict && <section role="alert" className="t-desc">
+      Title not saved. Copy your draft or use the saved title.
+      <BasedButton label="Use saved title" variant="ghost" onClick={() => { setValue(title); setConflict(false); }} />
+    </section>}
     <h1 className="t-title page-title">
       <textarea
         ref={field}
@@ -732,7 +742,7 @@ function TitleField({ id, title, readOnly, onRename }: { id: string; title: stri
           const next = e.target.value.replace(/[\r\n]+/g, " ");
           typed.current = true;
           setValue(next);
-          onRename(next);
+          if (!conflict) rename(next, value);
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -745,12 +755,13 @@ function TitleField({ id, title, readOnly, onRename }: { id: string; title: stri
             if (!intoBody(el, { at: "start", insert: true, text: after })) el.blur();
             else if (!readOnly && before !== value) {
               setValue(before);
-              onRename(before);
+              if (!conflict) rename(before, value);
             }
           } else if (e.key === "ArrowDown" && !e.shiftKey && onLastLine(el) && intoBody(el, { at: "start" })) e.preventDefault();
         }}
       />
     </h1>
+    </>
   );
 }
 

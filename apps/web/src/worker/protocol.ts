@@ -103,7 +103,7 @@ export type Command =
   | { op: "addStarterTemplate"; template: StarterTemplateID }
   /** BSD-168: Seiten über einer Seite (oberste zuerst), auch für Datenbank-Zeilen – Breadcrumb und ⇧⌘U. */
   | { op: "pageAncestors"; id: string }
-  | { op: "rename"; id: string; title: string }
+  | { op: "rename"; id: string; title: string; expectedTitle?: string }
   | { op: "trash"; ids: string[] }
   | { op: "restore"; ids: string[] }
   | { op: "deleteForever"; ids: string[] }
@@ -260,7 +260,7 @@ export type Request =
   | { type: "openPage"; pageID: string }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
-  | { type: "applyLocal"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean }
+  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean }
   | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */

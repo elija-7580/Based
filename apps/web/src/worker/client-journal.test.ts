@@ -92,3 +92,16 @@ describe("BSD-416 Journal unbestätigter Änderungen", () => {
     expect(s.m.size).toBe(1);
   });
 });
+
+it("rejects stale titles and an entire stale page or row edit before touching other records", async () => {
+  const { client } = setup();
+  await client.init({ device: "a" });
+  const page = await client.command<string>({ op: "createPage", title: "First" });
+  await client.command({ op: "rename", id: page, title: "Other", expectedTitle: "First" });
+  expect(await client.command({ op: "rename", id: page, title: "Stale", expectedTitle: "First" })).toBe(false);
+  const saved = block("x", "other", 10);
+  const stale = block("x", "older", 9);
+  await client.request({ type: "applyLocal", pageID: page, upserts: [saved], deletions: [] });
+  await expect(client.request({ type: "applyLocal", pageID: page, expected: [stale], upserts: [block("x", "mine!", 11)], deletions: [`block:${page}`] })).rejects.toThrow("another window");
+  expect(await client.command({ op: "rename", id: page, title: "Fresh", expectedTitle: "Other" })).toBe(true);
+});

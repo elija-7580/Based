@@ -66,7 +66,7 @@ import {
   type RecordKeyString,
   type StoreChange,
   type WireRecord,
-  type WorkspaceStore,
+  WorkspaceStore,
   assetIDsInStore,
   commitHybridContent,
   commitHybridStructure,
@@ -286,7 +286,15 @@ export class StoreHost {
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
         case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
-        case "applyLocal": this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true); reply(true); break;
+        case "applyLocal": {
+          // Validate the entire edit before committing any of its records.
+          if (msg.expected?.some(before => !WorkspaceStore.sameContent(this.store.record(recordKey(before)), before))) {
+            const message = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
+            this.opts.post({ type: "notice", message });
+            throw new Error(message);
+          }
+          this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true); reply(true); break;
+        }
         case "setSync":
           if (msg.decline && this.sync?.serverChange?.to !== msg.decline) { reply(false); break; }
           if (msg.sync && this.ws?.store.isReadOnly) throw new Error("Cannot change sync settings while storage is read-only.");
@@ -527,7 +535,16 @@ export class StoreHost {
         const t = ensureWorkspaceTasks(store);
         return t ? { blockID: t.blockID, trashed: store.blocks.get(t.blockID)?.trashedAt !== undefined } : undefined;
       }
-      case "rename": return renamePage(store, c.id, c.title);
+      case "rename": {
+        if (c.expectedTitle !== undefined) {
+          const block = store.blocks.get(c.id);
+          const expected = block?.type === "databasePage" || block?.type === "databaseInline"
+            ? c.expectedTitle : c.expectedTitle.replace(/^[ \t]+|[ \t]+$/g, "");
+          if (!block || titleOf(store, c.id) !== (expected || "Untitled")) return false;
+        }
+        renamePage(store, c.id, c.title);
+        return true;
+      }
       case "trash": return trashPages(store, this.guardDelete(c.ids, false));
       case "restore": return restorePages(store, c.ids);
       case "deleteForever": { const ids = this.guardDelete(c.ids, true); this.history?.forget(ids); return deleteForever(store, ids); }
