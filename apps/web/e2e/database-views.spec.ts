@@ -765,7 +765,8 @@ test("Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeite
   const order = () => list.locator(".dbui-list-row .dbui-list-title").allTextContents();
   await expect(row("B1")).toBeVisible();
   // B1 aus „Doing“ vor A1 in „Todo“ ziehen: Status wechselt, Stelle stimmt
-  await row("B1").dragTo(row("A1"), { targetPosition: { x: 40, y: 4 } });
+  await row("B1").hover();
+  await row("B1").locator(".dbui-row-handle").dragTo(row("A1"), { targetPosition: { x: 40, y: 4 } });
   await expect(row("B1")).toHaveAttribute("data-group-id", "todo");
   expect((await order()).map((t) => t.trim())).toEqual(["B1", "A1", "A2"]);
   // ⌘Z nimmt den Zug als einen Schritt zurück
@@ -787,7 +788,8 @@ test("Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeite
   // Ohne Gruppen: nur die Stelle ändert sich
   await page.getByRole("tab", { name: "Plain" }).click();
   await expect(row("A1")).toBeVisible();
-  await row("A1").dragTo(row("B1"), { targetPosition: { x: 40, y: 28 } });
+  await row("A1").hover();
+  await row("A1").locator(".dbui-row-handle").dragTo(row("B1"), { targetPosition: { x: 40, y: 28 } });
   await expect.poll(async () => (await order()).map((t) => t.trim()).at(-1)).toBe("A1");
 
   // Galerie: Karte vor eine andere ziehen
@@ -795,7 +797,8 @@ test("Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeite
   const gallery = page.getByTestId("gallery-scroll");
   const card = (t: string) => gallery.locator(".dbui-card", { hasText: t });
   await expect(card("A1")).toBeVisible();
-  await card("A1").dragTo(card("A2"), { targetPosition: { x: 4, y: 40 } });
+  await card("A1").hover();
+  await card("A1").locator(".dbui-card-menu").dragTo(card("A2"), { targetPosition: { x: 4, y: 40 } });
   const cards = () => gallery.locator(".dbui-card .dbui-card-text").allTextContents();
   await expect.poll(async () => (await cards()).findIndex((t) => t.includes("A1")) < (await cards()).findIndex((t) => t.includes("A2"))).toBe(true);
 });

@@ -300,3 +300,62 @@ test("Fotos: Home, Chat, Diagnose", async ({ page, browserName }) => {
     }
   }
 });
+
+const hostile = ["@", "name@", "ü", "🌍", "مرحبا", "a".repeat(5000), "<b>hello</b>", "%", "/", ""];
+const editable = 'input:not([type]),input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=password]),textarea,[contenteditable=true]';
+
+async function exerciseFields(page: Page, scope: string) {
+  const fields = page.locator(scope).locator(editable);
+  let count = 0;
+  for (const field of await fields.all()) {
+    if (!await field.isVisible() || !await field.isEditable()) continue;
+    const before = await field.evaluate(el => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.textContent ?? "");
+    for (const value of hostile) {
+      if (!await field.isVisible()) break;
+      await field.fill(value);
+      await expect(page.getByTestId("view-error")).toHaveCount(0);
+      if (!await field.isVisible()) break;
+      await expect(field).toBeFocused();
+      await field.press("ControlOrMeta+z");
+      count++;
+    }
+    if (await field.isVisible()) {
+      await field.fill(before);
+      await field.press("Escape");
+    }
+  }
+  return count;
+}
+
+test("keyboard and hostile text crawl in an isolated workspace", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("dialog", dialog => void dialog.dismiss());
+  await page.goto("/");
+  await ready(page);
+  const id = await command(page, { op: "createPage", title: "Input probe" });
+  let count = 0;
+  for (const hash of ["#home", "#library", "#page-" + String(id), "#chat", "#customers", "#calls", "#team", "#tasks", "#connections", "#prefs-appearance", "#trash"]) {
+    await reset(page, hash);
+    await quiet(page);
+    count += await exerciseFields(page, "main.main");
+    // Open dialog and menu launchers only. Never submit credentials or run a command.
+    const launchers = page.locator('main.main :is([aria-haspopup=dialog],[aria-haspopup=menu]):visible');
+    for (const trigger of await launchers.all()) {
+      if (!await trigger.isVisible() || !await trigger.isEnabled()) continue;
+      await trigger.press("Enter");
+      await quiet(page, 100);
+      count += await exerciseFields(page, '[role=dialog]:visible');
+      if (await page.locator('[role=dialog]:visible,[role=menu]:visible').count()) {
+        await page.keyboard.press("Escape");
+        await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+        expect(await page.locator(":focus-visible").count()).toBeLessThanOrEqual(1);
+      }
+      await expect(page.getByTestId("view-error")).toHaveCount(0);
+    }
+  }
+  info.annotations.push({ type: "hostile-inputs", description: String(count) });
+  expect(count).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
