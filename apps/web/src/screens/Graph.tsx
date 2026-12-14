@@ -359,11 +359,24 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     }
     dirty.current = true;
   };
+  // Fenster schließt oder App geht in den Hintergrund, bevor das Layout ruht: das aktuelle Bild merken.
+  useEffect(() => {
+    const keep = () => { const s = scene.current; if (s) rememberPositions(s.layout.positions()); };
+    const hidden = () => { if (document.visibilityState === "hidden") keep(); };
+    window.addEventListener("pagehide", keep);
+    document.addEventListener("visibilitychange", hidden);
+    return () => { window.removeEventListener("pagehide", keep); document.removeEventListener("visibilitychange", hidden); };
+  }, []);
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
     drag.current = undefined;
     const s = scene.current;
-    if (s && d?.kind === "node" && d.moved) s.layout.pin(-1, 0, 0);
+    if (s && d?.kind === "node" && d.moved) {
+      s.layout.pin(-1, 0, 0);
+      // Gezogenen Knoten sofort merken, nicht erst, wenn das Layout ruht: wer danach schließt oder neu lädt, findet ihn
+      // dort, wo er ihn hingelegt hat (Mac-Test 12.12.2026, „Positionen synchron speichern“).
+      rememberPositions(s.layout.positions());
+    }
     if (pending.current) { const r = pending.current; pending.current = undefined; apply(r); }
     if (!d || d.moved || d.kind !== "node" || !s) return;
     const node = s.graph.nodes[d.node];

@@ -123,19 +123,22 @@ describe("Seitenleiste: Einträge ziehen", () => {
 
 describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
   const off = { advanced: true, ai: false };
-  it("ohne AI keine Einträge Chat, Tasks, Agents, Coding – auch nicht angepinnt; Library und Calendar bleiben", () => {
+  it("ohne AI keine Einträge Chat, Agents, Coding – auch nicht angepinnt; Library, Tasks und Calendar bleiben", () => {
     const p = pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding");
-    expect(navLayout(p, off)).toEqual({ top: ["notifications", "home", "library", "customers", "mail", "calendar", "graph"], footer: FOOT });
+    expect(navLayout(p, off)).toEqual({ top: ["notifications", "home", "library", "customers", "tasks", "mail", "calendar", "graph"], footer: FOOT });
     expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP, "graph", "coding"]);
     expect(navAvailable("calendar", off)).toBe(true);
-    for (const id of ["chat", "tasks", "team", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);
+    for (const id of ["chat", "team", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);
+    // 14.12.2026: der KI-Schalter blendet Tasks nicht mehr aus
+    expect(navAvailable("tasks", off)).toBe(true);
     expect(navAvailable("notifications", off)).toBe(true);
   });
-  it("ohne AI keine Befehle für Chat, Tasks, Agents, Coding und Dashboard", () => {
+  it("ohne AI keine Befehle für Chat, Agents, Coding und Dashboard (Tasks bleibt, 14.12.2026)", () => {
     expect(matchCommands("chat", { ai: false })).toEqual([]);
     expect(matchCommands("dash", { ai: false })).toEqual([]);
     expect(matchCommands("cod", { ai: false })).toEqual([]);
-    expect(matchCommands("agents", { ai: false })).toEqual([]);
+    expect(matchCommands("agents", { ai: false }).map((c) => c.id)).toEqual(["tasks"]);
+    expect(matchCommands("ta", { ai: false }).map((c) => c.id)).toEqual(["tasks"]);
     expect(matchCommands("team", { ai: false })).toEqual([]);
     expect(matchCommands("chat").map((c) => c.id)).toContain("chat");
     expect(matchCommands("meet", { ai: false }).map((c) => c.id)).toEqual(["meetings", "meeting"]);

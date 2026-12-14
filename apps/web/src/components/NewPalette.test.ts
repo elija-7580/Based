@@ -12,8 +12,8 @@ describe("createCommands", () => {
     expect(seen).toEqual(["tasks:task", "customers:person", "customers:company", "calendar:event", "drive:file"]);
   });
 
-  it("ohne KI keine Aufgabe (Tasks gehört zu den KI-Bereichen)", () => {
-    expect(createCommands(false, () => {}, "dev").map((c) => c.id)).not.toContain("new-task");
+  it("Aufgaben auch ohne KI (14.12.2026); Beta unverändert", () => {
+    expect(createCommands(false, () => {}, "dev").map((c) => c.id)).toContain("new-task");
     // Beta: People, Kalender und Drive sind dort ausgeblendet, die Liste bleibt wie bisher
     expect(createCommands(false, () => {}, "beta")).toEqual([]);
   });

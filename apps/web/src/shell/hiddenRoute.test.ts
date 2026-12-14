@@ -13,8 +13,9 @@ describe("hiddenRoute (BSD-486)", () => {
     expect(hiddenRoute({ name: "settings" }, false, beta)).toBe(false);
     expect(hiddenRoute({ name: "home" }, false, beta)).toBe(false);
   });
-  it("ohne AI: #chat, #tasks, #team, Agenten und Projekte; mit AI sichtbar; #calendar hängt nicht an AI", () => {
-    for (const r of [{ name: "chat" }, { name: "tasks" }, { name: "team" }, { name: "agent", id: "a" }, { name: "project", id: "p" }] as const) {
+  it("ohne AI: #chat, #team, Agenten und Projekte; mit AI sichtbar; #calendar und #tasks hängen nicht an AI", () => {
+    expect(hiddenRoute({ name: "tasks" }, false, all)).toBe(false);
+    for (const r of [{ name: "chat" }, { name: "team" }, { name: "agent", id: "a" }, { name: "project", id: "p" }] as const) {
       expect(hiddenRoute(r, false, all)).toBe(true);
       expect(hiddenRoute(r, true, all)).toBe(false);
     }

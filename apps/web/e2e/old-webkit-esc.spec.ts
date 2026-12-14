@@ -55,12 +55,13 @@ test("WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne 
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.mouse.move(360, 450);
+  // Schmales Fenster: Icon-Leiste bleibt (14.12.2026), die Leiste des Bereichs schwebt auf „Show sidebar“
   const sidebar = page.getByRole("navigation", { name: "Workspace" });
-  await expect(sidebar).toBeHidden();
+  await expect(sidebar).toHaveClass(/rail-only/);
   await page.getByTestId("sidebar-show").click();
-  await expect(sidebar).toBeVisible();
+  await expect(sidebar).toHaveClass(/view-peek/);
   await page.mouse.move(360, 450);
   await page.keyboard.press("Escape");
-  await expect(sidebar).toBeHidden();
+  await expect(sidebar).not.toHaveClass(/view-peek/);
   expect(errors.filter((m) => m.includes("popover-open"))).toEqual([]);
 });

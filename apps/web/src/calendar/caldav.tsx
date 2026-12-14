@@ -75,6 +75,14 @@ class CalDavStore {
     } catch { if (generation === this.generation) this.set({ failed: true }); }
   }
 
+  /** Termine der verbundenen Konten in einem beliebigen Fenster (andere Wochen in der Kalender-Ansicht). */
+  async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
+    if (!this.state.accounts.length) return [];
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const r = await this.call<{ events: CalendarEvent[] }>("GET", `/calendar/v1/events?from=${fromMs}&to=${toMs}&zone=${encodeURIComponent(zone)}`);
+    return r.events;
+  }
+
   /** Ein Werkzeug des Servers ausführen (Anlegen, Ändern, Löschen aus der Ansicht); danach neu laden. */
   async run(name: string, input: Record<string, string>): Promise<string> {
     const r = await this.call<{ text: string; isError: boolean }>("POST", "/calendar/v1/tool", { name, input });

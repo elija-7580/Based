@@ -25,7 +25,7 @@ test("ohne AI: kein Chat, keine Agenten, Home ist eine Seite", { tag: "@smoke" }
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
   await expect(page.getByRole("treeitem", { name: "Home", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("topbar-ai")).toHaveCount(0);
-  expect(await topNames(page)).toEqual(["Inbox", "Home", "Library", "People", "Mail", "Calendar"]);
+  expect(await topNames(page)).toEqual(["Inbox", "Home", "Library", "People", "Tasks", "Mail", "Calendar"]);
 
   // Neuladen: dieselbe Seite, keine neue
   const url = page.url();
@@ -34,8 +34,8 @@ test("ohne AI: kein Chat, keine Agenten, Home ist eine Seite", { tag: "@smoke" }
   expect(page.url()).toBe(url);
   await expect(page.getByRole("treeitem", { name: "Home", exact: true })).toHaveCount(0);
 
-  // ⌘K kennt Chat, Tasks, Coding und Dashboard nicht
-  for (const q of ["chat", "tasks", "coding", "dashboard"]) {
+  // ⌘K kennt Chat, Coding und Dashboard nicht (Tasks bleibt ohne AI, 14.12.2026)
+  for (const q of ["chat", "coding", "dashboard"]) {
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByLabel("Search pages").fill(q);
     await expect(page.getByTestId("qf-command")).toHaveCount(0);
@@ -86,7 +86,7 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   // Wieder aus
   await page.getByTestId("settings-section-ai-switch").getByRole("switch").click();
   await expect(page.getByTestId("settings-section-ai-providers")).toHaveCount(0);
-  expect(await topNames(page)).toEqual(["Inbox", "Home", "Library", "People", "Mail", "Calendar"]);
+  expect(await topNames(page)).toEqual(["Inbox", "Home", "Library", "People", "Tasks", "Mail", "Calendar"]);
 });
 
 // Checkliste (docs/quality/checklist.md): Home als Seite und Einstellungen → Agents & AI ohne AI, drei Größen, hell/dunkel

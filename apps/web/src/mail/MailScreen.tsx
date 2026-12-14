@@ -12,9 +12,9 @@
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedKeys, BasedMenu, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedKeys, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
-import { ActivePane } from "../shell/areaSidebar.js";
+import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
 import { listKeyAction } from "../shell/listKeys.js";
 import type { Route } from "../shell/router.js";
@@ -277,7 +277,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
 
   if (!ready) {
     return (
-      <div className="mail mail-blank" data-testid="mail-screen" data-state={s.availability === "ready" ? (s.error ? "error" : "no-account") : s.availability} ref={root}>
+      <div className={"mail mail-blank" + (s.availability === "loading" ? "" : " content")} data-testid="mail-screen" data-state={s.availability === "ready" ? (s.error ? "error" : "no-account") : s.availability} ref={root}>
         <Blank s={s} store={store} onNavigate={onNavigate} />
         {dialogs}
       </div>
@@ -321,35 +321,49 @@ function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNav
       </div>
     );
   }
-  let title: string, text: string, action: React.ReactNode;
+  // 14.12.2026: gleicher Aufbau wie jeder Bereich ohne Inhalt – eigene Leiste, Kopf „Mail“, darunter der Leerzustand
+  // (BasedEmpty) mit dem einen nächsten Schritt; nicht mehr eine Meldung allein mitten im Fenster.
+  let title: string, text: string, action: { label: string; onClick: () => void; variant?: "primary" };
   if (s.availability === "server-too-old") {
     title = "Update your Based server";
     text = "Your Based server is too old for mail. Update it and try again.";
-    action = <BasedButton label="Try again" variant="primary" onClick={() => void store.init(true)} />;
+    action = { label: "Try again", variant: "primary", onClick: () => void store.init(true) };
   } else if (s.availability === "no-server" && s.localOff) {
     title = "Turn on the local server";
     text = s.error ? `The local server did not start. ${s.error}` : "Mail runs through Based's local server on this Mac, so your password and your mail stay here.";
-    action = <BasedButton label={s.serverStarting ? "Starting…" : "Turn on local server"} variant="primary" busy={s.serverStarting} onClick={() => void store.startServer()} />;
+    action = { label: s.serverStarting ? "Starting…" : "Turn on local server", variant: "primary", onClick: () => { if (!s.serverStarting) void store.startServer(); } };
   } else if (s.availability === "no-server") {
     title = "Mail needs a Based server";
     text = "Your Based server fetches and sends mail, so your password never reaches the browser's storage. Connect one under Sync & server.";
-    action = <BasedButton label="Open Sync & server" variant="primary" onClick={() => onNavigate({ name: "settings", page: "sync" })} />;
+    action = { label: "Open Sync & server", variant: "primary", onClick: () => onNavigate({ name: "settings", page: "sync" }) };
   } else if (s.error) {
     title = "Mail could not be loaded";
     text = s.error;
-    action = <BasedButton label="Try again" variant="primary" onClick={() => void store.init(true)} />;
+    action = { label: "Try again", variant: "primary", onClick: () => void store.init(true) };
   } else {
     title = "No mail account yet";
     text = "Connect Gmail, iCloud or any other account that offers IMAP. Your password is stored on your Based server only.";
-    action = <BasedButton label="Add account" variant="primary" icon={<Icon name="plus" size={16} />} onClick={() => store.showAccountDialog({ mode: "add" })} />;
+    action = { label: "Add account", variant: "primary", onClick: () => store.showAccountDialog({ mode: "add" }) };
   }
   return (
-    <section className="mail-empty" data-testid="mail-empty" aria-labelledby="mail-empty-title">
-      <span className="tile mail-empty-tile"><Icon name="mail" /></span>
-      <h1 className="t-heading" id="mail-empty-title">{title}</h1>
-      <p className="t-desc">{text}</p>
-      <div className="mail-empty-action">{action}</div>
-    </section>
+    <>
+      <AreaSidebar label="Mail">
+        <AreaSection label="Accounts">
+          {s.availability === "ready" && !s.error
+            ? <BasedNavRow label="New account" icon={<Icon name="plus" size={16} />} onClick={action.onClick} testID="mail-setup-nav" />
+            : <BasedNavRow label="Sync & server" icon={<Icon name="settings" size={16} />} onClick={() => onNavigate({ name: "settings", page: "sync" })} testID="mail-setup-nav" />}
+        </AreaSection>
+      </AreaSidebar>
+      <div className="column mail-setup">
+        <header className="trash-head">
+          <div className="trash-title">
+            <h1 className="t-heading">Mail</h1>
+            <p className="t-meta" data-head-count="">{s.availability === "ready" && !s.error ? "No accounts" : "Not connected"}</p>
+          </div>
+        </header>
+        <BasedEmpty icon={<Icon name="mail" />} title={title} description={text} action={action} testID="mail-empty" />
+      </div>
+    </>
   );
 }
 
