@@ -48,6 +48,8 @@ export interface RunData {
   /** Auftrag an einen Unteragenten / geplanten Lauf. */
   instructions?: string;
   model?: string;
+  /** Stable provider/model for retries. model can contain a display label. */
+  modelRef?: string;
   usage: Usage3;
   /** Kosten in € (aus `usage.costUSD` mit dem Kurs zum Zeitpunkt des Schreibens). */
   costEUR: number;

@@ -39,14 +39,15 @@ function host(o: { claude?: boolean; codex?: "chatgpt" | "none" }) {
   return { home, env: { PATH: `${bin}:${process.env.PATH}` }, approvedEnv: {} };
 }
 
-async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string> }) {
+async function server(o: { keys?: boolean; claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string> }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agents-")));
   const coding = new CodingSessions({
     agents: () => [agent("claude"), agent("codex"), agent("gemini"), { ...agent("goose"), command: "goose-not-installed" }],
     roots: [root],
     connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }),
   });
-  const codingHost = host(o);
+  const h = host(o);
+  const codingHost = o.keys ? { ...h, env: { ...h.env, ANTHROPIC_API_KEY: "fixture-secret", OPENAI_API_KEY: "fixture-secret" }, approvedEnv: { claude: ["ANTHROPIC_API_KEY"], codex: ["OPENAI_API_KEY"] } } : h;
   const now = Date.now();
   const make = (store: WorkspaceStore) => new ServerAgents(store, { env: o.env ?? {}, coding, codingHost });
   const app = await startApp({ nowMillis: () => now, scheduleEvery: false, coding, codingHost, agentEngine: (store) => make(store).engine(), agentProviders: (store) => () => make(store).status() });
@@ -62,6 +63,19 @@ function schedule(app: Awaited<ReturnType<typeof server>>["app"], now: number, i
 const runsOf = (app: { sync: { store: WorkspaceStore } }) => listRecords<RunData>(app.sync.store, RUN_TYPE);
 
 describe("Agenten auf dem Server mit Abo", () => {
+  it("rejects API credentials passed to subscription sessions even when both CLIs appear signed in", async () => {
+    const { app, now } = await server({ claude: true, codex: "chatgpt", keys: true });
+    const providers = (await get(app.url + "/agents/v1/providers")).body!.providers as ServerProviderStatus[];
+    for (const id of ["chatgpt", "claude"]) {
+      expect(providers.find((p) => p.id === id)).toMatchObject({ ready: false, summary: expect.stringContaining("BASED_CODING_ENV") });
+    }
+    expect(JSON.stringify(providers)).not.toContain("fixture-secret");
+    schedule(app, now, "44444444-4444-4444-8444-444444444448", "hello");
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app)[0]?.data.status === "failed");
+    expect(runsOf(app)[0]?.data.result).toContain("BASED_CODING_ENV");
+  });
+
   it("does not charge a configured API key when the selected subscription is signed out", async () => {
     const { app, now } = await server({ claude: true, codex: "none", env: { BASED_ANTHROPIC_API_KEY: "fixture" } });
     const defaults = (await get(app.url + "/agents/v1/providers")).body!.providers as ServerProviderStatus[];
@@ -74,6 +88,14 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(runsOf(app)[0]!.data.result).toMatch(/ChatGPT|codex/i);
     const list = (await get(app.url + "/agents/v1/providers")).body!.providers as ServerProviderStatus[];
     expect(list.find((p) => p.isDefault)).toMatchObject({ id: "chatgpt", ready: false });
+    const run = runsOf(app)[0]!;
+    expect(run.data.modelRef).toBe("chatgpt/high");
+    agents.saveMain((d) => { d.model = "claude/auto"; });
+    agents.retryRun(run.id);
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app)[0]?.data.status === "failed");
+    expect(runsOf(app)).toHaveLength(1);
+    expect(runsOf(app)[0]!.data).toMatchObject({ modelRef: "chatgpt/high", result: run.data.result });
   });
 
   it("Claude-Abo: geplanter Lauf geht als Claude-Code-Sitzung durch und endet; die Sitzung wird danach geschlossen", async () => {

@@ -285,7 +285,7 @@ export class AgentRunner {
       const planBudget = run.data.planID && b.plans ? planBudgets((await b.plans().catch(() => [])).filter((p) => p.id === run.data.planID), allRuns).get(run.data.planID) : undefined;
       const low = !agentLow.forceLow && planBudget?.level === "low" ? { forceLow: true, reason: `plan budget at ${Math.round((planBudget.spentEUR / planBudget.budgetEUR!) * 100)} %` } : agentLow;
       const engine = await this.o.engine({
-        model: run.data.model, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
+        model: run.data.modelRef ?? run.data.model, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),
       });
       if (!engine) {
@@ -294,7 +294,9 @@ export class AgentRunner {
       }
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
-      await b.updateRun(runID, { chatID: chat.id, model: engine.label, ...(resume ? { resume: null } : {}) });
+      const modelRef = engine.modelRef ?? run.data.modelRef ?? run.data.model;
+      const saved = await b.updateRun(runID, { chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
+      if (!saved || (modelRef && saved.data.modelRef !== modelRef)) throw new Error("Could not save the selected model. Check workspace access before retrying.");
       const spentBefore = spentThisMonth((await b.runs()).filter((r) => r.id !== runID), agentID, this.now());
       const prompt = resume
         ? `The user approved ${resume.name} now (Based was restarted while you waited). Run it again with the same input and finish the task.`

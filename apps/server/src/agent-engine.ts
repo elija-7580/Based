@@ -139,6 +139,7 @@ export class ServerAgents {
     const env = this.c.env;
     const named = splitRef((env.BASED_AGENT_MODEL ?? "").trim());
     if (named) return named;
+    if (env.BASED_AGENT_MODEL?.includes("/")) throw new Error("Invalid BASED_AGENT_MODEL. Set provider/model on the server.");
     const provider = (env.BASED_AGENT_PROVIDER ?? "").trim();
     const bare = (env.BASED_AGENT_MODEL ?? "").trim();
     if (provider) return { kind: provider, model: bare || (provider === "anthropic" ? DEFAULT_AGENT_MODEL : provider === "claude" || provider === "chatgpt" ? "auto" : "") };
@@ -206,13 +207,13 @@ export class ServerAgents {
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
         const backend = localPlanBackend(plan.coding, plan.host);
         // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
-        if (choice.kind === "claude") return new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: claudePlanAgent(backend) });
-        return new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: this.sessions, policy: req.policy });
+        if (choice.kind === "claude") return Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: claudePlanAgent(backend) }), { modelRef: choice.kind + "/" + choice.model });
+        return Object.assign(new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: this.sessions, policy: req.policy }), { modelRef: choice.kind + "/" + choice.model });
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {
         const backend = localPlanBackend(plan.coding, plan.host);
-        return new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } });
+        return Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } }), { modelRef: choice.kind + "/" + choice.model });
       }
       const provider = this.provider(choice.kind);
       if (!provider) return undefined;
@@ -223,7 +224,7 @@ export class ServerAgents {
       // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
       const id = req.agentID ?? MAIN_AGENT_ID;
       const name = id === MAIN_AGENT_ID ? "Main agent" : (new AgentStore(this.store).agents().find((a) => a.id === id)?.name ?? "Agent");
-      return new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name }), policy: req.policy });
+      return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name }), policy: req.policy }), { modelRef: choice.kind + "/" + model });
     };
   }
 

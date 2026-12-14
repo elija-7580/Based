@@ -25,6 +25,7 @@ export interface ChatRequest {
 }
 
 export interface ChatEngine {
+  readonly modelRef?: string;
   /** Kurzer Name für die Oberfläche („anthropic/claude-…“, „Scripted“). */
   readonly label: string;
   /** Ein Turn: Ereignisse in Engine-Reihenfolge. Abbruch über `signal` beendet den Strom (ggf. mit AbortError). */

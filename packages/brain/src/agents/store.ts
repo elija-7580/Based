@@ -159,6 +159,7 @@ export interface RunPatch {
   status?: RunData["status"];
   result?: string;
   chatID?: string;
+  modelRef?: string;
   model?: string;
   /** Verbrauch hinzufügen (USD; € wird mit dem Kurs des Agenten gerechnet). */
   addUsage?: { inputTokens: number; outputTokens: number; costUSD: number };
@@ -533,6 +534,7 @@ export class AgentStore {
       }
       if (patch.result !== undefined) d.result = patch.result;
       if (patch.chatID) d.chatID = patch.chatID;
+      if (patch.modelRef) d.modelRef = patch.modelRef;
       if (patch.model) d.model = patch.model;
       if (patch.subscriptionShare !== undefined) d.subscriptionShare = patch.subscriptionShare;
       if (patch.lease === null) delete d.lease;
