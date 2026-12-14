@@ -33,13 +33,26 @@ export function createCommands(ai: boolean, open: (route: Route, kind: CreateKin
   });
 }
 
-/** Befehle, deren Titel oder Stichworte alle Wörter der Eingabe enthalten (Reihenfolge bleibt). */
+/**
+ * Befehle, deren Titel oder Stichworte alle Wörter der Eingabe enthalten. Wer den Titel trifft, steht vorn
+ * (gleicher Titel, dann Titel beginnt so, dann alle Wörter im Titel, dann nur über Stichworte); sonst bleibt die
+ * Reihenfolge. Sonst gewann „New AI chat“ (Stichwort „agent“) gegen „New agent“.
+ */
 export function filterCommands(commands: readonly PaletteCommand[], query: string): PaletteCommand[] {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return commands.filter((c) => {
-    const hay = (c.title + " " + (c.keywords ?? "")).toLowerCase();
-    return words.every((w) => hay.includes(w));
-  });
+  const q = query.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const rank = (c: PaletteCommand) => {
+    const title = c.title.toLowerCase();
+    return title === q ? 0 : title.startsWith(q) ? 1 : words.every((w) => title.includes(w)) ? 2 : 3;
+  };
+  return commands
+    .filter((c) => {
+      const hay = (c.title + " " + (c.keywords ?? "")).toLowerCase();
+      return words.every((w) => hay.includes(w));
+    })
+    .map((c, i) => ({ c, i, r: q ? rank(c) : 0 }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.c);
 }
 
 export const NewPalette = guarded("NewPalette", NewPaletteContent);

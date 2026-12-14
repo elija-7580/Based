@@ -193,7 +193,10 @@ export function installArrowNav(win: Window = window): () => void {
   });
   recovery.observe(doc.body, { childList: true, subtree: true });
   const capture = (e: KeyboardEvent) => {
-    if ((doc.activeElement === doc.body || !doc.activeElement) && (DIRS[e.key] || e.key === "Tab") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    // Eine Liste mit gewählter Zeile ohne Fokus (Fläche statt Rahmen, z. B. Connections: `data-row` + aria-current)
+    // wandert selbst mit den Pfeilen – dann holt die Auffangstelle keinen alten Fokus zurück.
+    const selection = doc.querySelector('[data-row][aria-current="true"]');
+    if (!selection && (doc.activeElement === doc.body || !doc.activeElement) && (DIRS[e.key] || e.key === "Tab") && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const back = inPlace() ?? trail.find((el) => el.isConnected && visible(el));
       if (back) {
         back.focus({ preventScroll: true });

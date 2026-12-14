@@ -57,7 +57,9 @@ export interface BasedButtonProps {
 }
 
 export function BasedButton({ label, variant, size = "md", type = "button", disabled = false, busy = false, icon, onClick, ariaLabel, keys }: BasedButtonProps) {
-  return <Button label={keys ? `${label} ${visibleKeys(keys)}` : label} {...(keys ? { children: <>{label}{" "}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel ? { "aria-label": ariaLabel } : {})} />;
+  // Mit Kappe nimmt Astryx `label` als aria-label (Kinder ≠ label) – ein eigener Name muss deshalb dort hinein, sonst
+  // hieße jeder „Select“-Knopf einer Liste gleich („Select X“).
+  return <Button label={keys ? `${ariaLabel ?? label} ${visibleKeys(keys)}` : label} {...(keys ? { children: <>{label}{" "}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel && !keys ? { "aria-label": ariaLabel } : {})} />;
 }
 
 export interface BasedIconButtonProps {

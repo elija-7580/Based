@@ -2,7 +2,7 @@
 // BSD-159: mit `onSubmit` wird er zum echten Eingabefeld des Chats (mehrzeilig, Enter sendet, Shift+Enter bricht um,
 // Stop-Knopf während einer Antwort); Optionen und Auswahl der Pillen können von außen kommen. Ohne `onSubmit`
 // bleibt er die Vorschau auf Home wie bisher.
-import { BasedButton } from "@based/ui/astryx";
+import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { ObjectPicker } from "./ObjectPicker.js";
 import { capabilities } from "../shell/capabilities.js";
@@ -190,7 +190,8 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
           <input id={inputID} placeholder="Ask your notes, or tell Based what to do" />
         )}
         <div className="composer-bar">
-          {client && live && <BasedButton label="@" ariaLabel="Mention" variant="ghost" disabled={disabled}
+          {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
+          {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled}
             onClick={() => { if (field.current) setMention([field.current.selectionStart, field.current.selectionEnd]); }} />}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach ? (

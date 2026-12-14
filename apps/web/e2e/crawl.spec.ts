@@ -418,7 +418,8 @@ test("Team creation through New opens the correct dialog with its first field fo
     await palette.locator("input").press("Enter");
     const dialog = page.getByRole("dialog", { name: new RegExp("New " + kind, "i") });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel(kind === "plan" ? "Goal" : "Name", { exact: true })).toBeFocused();
+    // Pflichtfelder tragen „Required“ im Namen (Codex G-Runde): der Name beginnt mit dem Feld
+    await expect(dialog.getByRole("textbox", { name: kind === "plan" ? /^Goal\b/ : /^Name\b/ })).toBeFocused();
     await page.keyboard.press("Escape");
   }
 });
