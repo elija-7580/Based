@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { ChangePreview } from "../components/ChangePreview.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useRef, useState } from "react";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
@@ -73,7 +74,7 @@ function ApprovalDialogContent({ client, snapshot, request, onClose }: {
         <p className="t-meta">{selected.app} · {selected.tool} · {new Date(selected.askedAt).toLocaleString()}</p>
         <h2 className="t-heading">{selected.question}</h2>
         <p>{selected.effect}</p>
-        {selected.preview ? <><h3 className="t-label">What would change</h3><pre tabIndex={0} aria-label="What would change" data-testid="request-preview">{selected.preview}</pre></> : null}
+        <ChangePreview text={selected.preview} />
         <pre tabIndex={0} aria-label="Request details">{selected.details}</pre>
       </section>
       : items.length === 0 ? <p>No pending requests.</p> :

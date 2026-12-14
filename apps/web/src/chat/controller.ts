@@ -23,6 +23,7 @@ export interface ChatBackend {
   chatSave(id: string, base: number, events: StoredChatEvent[], meta?: undefined, expectedEvents?: number): Promise<{ events: number }>;
   chatDelete(id: string): Promise<void>;
   chatToolSpecs(): Promise<ToolCatalog>;
+  chatPreview?(name: string, input: JSONValue): Promise<string | undefined>;
   chatTool(name: string, input: JSONValue): Promise<{ text: string; isError: boolean }>;
   /** „Undo“ an einer Agenten-Aktion (fehlt in Hosts ohne Store, z. B. Tests): Kennung aus dem Werkzeug-Ergebnis. */
   chatUndoTool?(token: string): Promise<{ text: string; isError: boolean }>;
@@ -91,6 +92,7 @@ export interface EngineContext {
 export type EngineFactory = (ctx: EngineContext) => Promise<ChatEngine | undefined> | ChatEngine | undefined;
 
 export interface PendingApproval {
+  preview?: string;
   call: ToolCall;
   resolve: (ok: boolean) => void;
 }
@@ -711,7 +713,12 @@ export class ChatController {
       mode: this.permission(),
       approve: (call) => new Promise<boolean>((resolve) => {
         if (signal.aborted) return resolve(false);
-        this.set({ approvals: [...this.state.approvals, { call, resolve }] });
+        const approval = { call, resolve };
+        this.set({ approvals: [...this.state.approvals, approval] });
+        void this.o.backend.chatPreview?.(call.name, call.arguments).then(preview => {
+          if (!preview || signal.aborted || !this.state.approvals.includes(approval)) return;
+          this.set({ approvals: this.state.approvals.map(a => a === approval ? { ...a, preview } : a) });
+        }, () => undefined);
       }),
       rules,
       onPlanned: plan.record,

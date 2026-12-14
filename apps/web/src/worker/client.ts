@@ -504,6 +504,10 @@ export class StoreClient {
     return this.request<ToolCatalog>({ type: "chat", action: { op: "toolSpecs" } });
   }
 
+  chatPreview(name: string, input: JSONValue): Promise<string | undefined> {
+    return this.request({ type: "chat", action: { op: "preview", name, input } });
+  }
+
   /** Ein Agent-Werkzeug im Worker ausführen (eine Transaktion auf dem echten Store). */
   chatTool(name: string, input: JSONValue): Promise<ToolResult> {
     return this.request<ToolResult>({ type: "chat", action: { op: "tool", name, input } });

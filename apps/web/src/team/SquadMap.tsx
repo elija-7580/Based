@@ -6,6 +6,7 @@
 // Agent gerade tut (Präsenzpunkt, Titel, Laufzeit); eine laufende Übergabe ist als Marker-Linie hervorgehoben. Ein
 // Klick auf „Open“ in einer Kachel öffnet den Lauf, an dem der Agent sitzt (oder seine letzte Übergabe). Zeigt Agenten, nicht
 // Läufe: der Graph aus Läufen und Abhängigkeiten gehört zur Projekt-Ebene. Verhalten nach Vorbild Multica, ohne Code.
+import { ChangePreview } from "../components/ChangePreview.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { pendingReviews } from "../inbox/approval.js";
 import type { StoreClient } from "../worker/client.js";
@@ -27,8 +28,8 @@ interface Actions {
   decide: (run: string, call: string, ok: boolean) => void;
 }
 
-function Decision({ id, title, input, answer }: {
-  id: string; title: string; input: string; answer(ok: boolean): Promise<unknown>;
+function Decision({ id, title, input, preview, answer }: {
+  id: string; title: string; input: string; preview?: string | undefined; answer(ok: boolean): Promise<unknown>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -46,6 +47,7 @@ function Decision({ id, title, input, answer }: {
     }}>
     <strong>{title}</strong>
     <pre tabIndex={0} aria-label="Request details">{input}</pre>
+    <ChangePreview text={preview} />
     <BasedButton label="Allow once" keys="A" disabled={busy} onClick={() => submit(true)} />
     <BasedButton label="Deny" keys="D" variant="ghost" disabled={busy} onClick={() => submit(false)} />
     {error && <p role="alert">Could not confirm. Check the latest request in Inbox.</p>}
@@ -82,7 +84,7 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
       })}
       {pendingReviews(runs.filter(r => r.data.agentID === n.id)).map(r =>
         <Decision key={r.revision + r.id} id={r.id} title={r.app + " · " + r.question}
-          input={[r.tool, r.effect, r.preview, r.details].filter(Boolean).join("\n")}
+          preview={r.preview} input={[r.tool, r.effect, r.details].filter(Boolean).join("\n")}
           answer={ok => client.agents({ op: "reviewRequest", id: r.id, revision: r.revision, ok })} />)}
     </section>
   );

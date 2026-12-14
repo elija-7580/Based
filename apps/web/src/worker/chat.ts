@@ -24,6 +24,7 @@ export type ChatAction =
   | { op: "toolSpecs" }
   /** „Undo“ an einer Agenten-Aktion im Chat (Kennung aus dem Ergebnis des Werkzeugs). */
   | { op: "undoTool"; token: string }
+  | { op: "preview"; name: string; input: JSONValue }
   | { op: "tool"; name: string; input: JSONValue }
   /** BSD-245: Seitenpfade für Pfad-Regeln (`Titel/Titel`, mit Bereich davor). */
   | { op: "pagePaths"; id: string }
@@ -100,6 +101,7 @@ export class ChatHost {
         return { specs: h.specs, write: h.specs.map((s) => s.name).filter((n) => t.isWrite(n)), listed: h.listed, undoSession: t.undoSessionID } satisfies ToolCatalog;
       });
       case "undoTool": return this.tools().then((t) => t.undoByToken(a.token) satisfies ToolResult);
+      case "preview": return this.tools().then(t => t.preview(a.name, a.input));
       case "tool": return this.tools().then((t) => t.callSync(a.name, a.input) satisfies ToolResult);
       case "pagePaths": return pagePathCandidates(this.store, a.id);
       case "importLegacy": return this.checked(() => importLegacyChats(this.chats));
