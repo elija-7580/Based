@@ -359,7 +359,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .details { font-family: var(--font-ui); font-size: var(--type-data-size); color: var(--muted); }
 
 /* Seitenbaum (virtualisiert: feste Zeilenhöhe = --space-6) */
-.tree { flex: 1 1 0; min-height: 0; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
+.tree { overflow-anchor: none; flex: 1 1 0; min-height: 0; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
 .tree-row, .tree-header, .tree-empty { height: var(--space-6); display: flex; align-items: center; }
 .tree-row {
   gap: var(--space-1); padding-right: var(--space-1); border-radius: var(--radius-md); color: var(--ink-2); cursor: pointer; user-select: none;
