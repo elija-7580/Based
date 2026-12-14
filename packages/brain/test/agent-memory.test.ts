@@ -16,7 +16,7 @@ describe("memory per agent", () => {
   it("stores who saved a memory and reads it back from the body", async () => {
     const store = memoryStore();
     const tools = new WorkspaceTools(store).host();
-    const host: ToolHost = attributeMemories(tools, { id: "agent-1", name: "Mail sorter" });
+    const host: ToolHost = attributeMemories(tools, { id: "agent-1", name: "Mail sorter", runID: "a b" });
     const r = await host.call("remember", { fact: "Elena prefers calls in the morning.", type: "People" });
     expect(r.isError).toBe(false);
     const own = await tools.call("remember", { fact: "The office closes at six on Fridays." });
@@ -24,6 +24,7 @@ describe("memory per agent", () => {
     const memories = new AgentBrain(store).memories();
     const saved = memories.find((m) => m.title.startsWith("Elena"))!;
     expect(saved.by).toBe("agent-1");
+    expect(saved.body).toContain("Run: [Open run](based://run/a%20b)");
     expect(saved.body).toContain("Saved by: [Mail sorter](based://agent/agent-1)");
     expect(memories.find((m) => m.title.startsWith("The office"))!.by).toBeUndefined();
     expect(savedByID("Saved by: [A](based://agent/a%20b)")).toBe("a b");

@@ -236,3 +236,5 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .squad-unit p { margin: 0 var(--space-2) var(--space-2); }
 .squad-unit section + section { margin-top: var(--space-2); }
 .squad-unit summary { cursor: pointer; font-size: var(--font-size-ui, 1rem); }
+.memory-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.memory-controls .grow { flex: 1 1 16rem; white-space: normal; overflow-wrap: anywhere; }

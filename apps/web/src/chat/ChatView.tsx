@@ -300,7 +300,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
       case "remember":
         if (!brain) toast.show("Memories need the Agent Brain. Turn it on in Settings → Agents & AI.");
         else if (!cmd.arg) toast.show("Write what Based should remember after /remember.");
-        else report(brain.client.saveMemory({ title: memoryTitle(cmd.arg), kind: "Notes", body: cmd.arg }).then(() => toast.show("Remembered. Based uses this in every chat.")));
+        else report(brain.client.saveMemory({ title: memoryTitle(cmd.arg), kind: "Notes", body: brain.memoryWithSource(cmd.arg) }).then(() => toast.show("Remembered. Based uses this in every chat.")));
         break;
       case "memories":
         if (!brain) toast.show("Memories need the Agent Brain. Turn it on in Settings → Agents & AI.");

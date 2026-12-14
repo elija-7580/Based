@@ -12,16 +12,21 @@ type Obj = Record<string, JSONValue>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Setzt `saved_by` in jedem `remember`-Aufruf (überschreibt, was das Modell selbst angibt). */
-export function withSavedBy(name: string, input: JSONValue, agent: { id: string; name: string }): JSONValue {
+export function withSavedBy(name: string, input: JSONValue, agent: { id: string; name: string; runID?: string | undefined }): JSONValue {
   const by = { id: agent.id, name: agent.name };
-  if (name === "remember") return { ...(isObj(input) ? input : {}), saved_by: by };
+  const attributed = (args: JSONValue) => {
+    const data = isObj(args) ? args : {};
+    const detail = agent.runID ? [typeof data.detail === "string" ? data.detail : "", `Run: [Open run](based://run/${encodeURIComponent(agent.runID)})`].filter(Boolean).join("\n\n") : undefined;
+    return { ...data, ...(detail ? { detail } : {}), saved_by: by };
+  };
+  if (name === "remember") return attributed(input);
   if (name !== RUN_TOOL || !isObj(input) || input.name !== "remember") return input;
   let args: JSONValue = input.args ?? {};
   if (typeof args === "string") { try { args = JSON.parse(args) as JSONValue; } catch { return input; } }
-  return { ...input, args: { ...(isObj(args) ? args : {}), saved_by: by } };
+  return { ...input, args: attributed(args) };
 }
 
-export function attributeMemories(host: ToolHost, agent: { id: string; name: string }): ToolHost {
+export function attributeMemories(host: ToolHost, agent: { id: string; name: string; runID?: string | undefined }): ToolHost {
   return {
     specs: host.specs,
     ...(host.listed ? { listed: host.listed } : {}),
