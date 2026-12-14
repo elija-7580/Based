@@ -8,6 +8,7 @@ import {
   type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
+import { runResearch, type WebApi } from "@based/brain/research";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
 import type { AiConfig, ProviderKind } from "./aiConfig.js";
 
@@ -166,7 +167,14 @@ export interface ChatControllerOptions {
   onTurnEnd?: (turn: { chatID: string; prompt: string; events: readonly StoredChatEvent[] }) => void;
   /** BSD-245: Regeln für den Turn (Einstellungen → Main agent, mit Pfad-Regeln); ohne: nur der Modus. */
   rules?: () => Promise<ChatRules | undefined>;
+  /** Deep Research: Zugang zum Web über den Based-Server, oder warum es keinen gibt. */
+  web?: () => Promise<WebApi | string>;
 }
+
+/** So beginnt eine Nachricht, die eine Recherche startet (/research); steht so im Verlauf. */
+export const RESEARCH_PREFIX = "/research ";
+/** Die Frage einer Recherche-Nachricht; `undefined` bei normalen Nachrichten. */
+export const researchQuestion = (text: string): string | undefined => (text.startsWith(RESEARCH_PREFIX) && text.slice(RESEARCH_PREFIX.length).trim() ? text.slice(RESEARCH_PREFIX.length).trim() : undefined);
 
 export class ChatController {
   /** Haken für das Agent Brain (Skills, Redact, Memories); ohne bleibt der Chat wie er ist. */
@@ -260,6 +268,15 @@ export class ChatController {
     return this.queue.submit(t, { text: t });
   }
 
+  /**
+   * Deep Research (nach Odysseus): Plan, Websuche, Quellen lesen, Bericht mit Quellen. Steht als „/research …“ im
+   * Verlauf, damit Bearbeiten und „Regenerate“ wieder recherchieren.
+   */
+  research(question: string): string | undefined {
+    const q = question.trim();
+    return q ? this.send(RESEARCH_PREFIX + q) : undefined;
+  }
+
   // MARK: Gesprächsführung (nach Odysseus: Edit, Regenerate, Shorter/Simpler, Fork, Pin, Rename, /compact)
 
   /** Index des `userMessage`-Ereignisses Nummer `ordinal` (ab 1); -1, wenn es sie nicht gibt. */
@@ -290,6 +307,31 @@ export class ChatController {
     const r = await this.o.backend.chatSave(id, index, []);
     this.stored.set(id, r.events);
     if (this.state.chatID === id) this.set({ events: this.state.events.slice(0, index), plan: undefined });
+  }
+
+  /** Text der Antwort auf Nutzer-Nachricht `ordinal` (die aktuelle Fassung). */
+  answerText(ordinal: number): string | undefined {
+    const start = this.userIndex(ordinal);
+    if (start < 0) return undefined;
+    const item = foldTranscript(this.state.events.slice(start, this.turnEnd(ordinal))).items.find((i) => i.kind === "assistant");
+    return item?.kind === "assistant" ? item.turn.text.trim() || undefined : undefined;
+  }
+
+  /**
+   * Antwort als Seite ablegen (oben in Private, wie `create_page` ohne Ort). Titel: Überschrift der Antwort, sonst
+   * die Frage. Der Mensch hat es angestoßen; geht deshalb ohne Rückfrage, und „Undo“ in der Seite nimmt es zurück.
+   */
+  async saveAnswerAsPage(ordinal: number): Promise<{ title: string; id?: string }> {
+    const answer = this.answerText(ordinal);
+    if (!answer) throw new Error("This answer is empty.");
+    const asked = this.userText(ordinal) ?? "";
+    const heading = /^#\s+(.+)$/m.exec(answer.split("\n")[0] ?? "")?.[1]?.trim();
+    const title = (heading ?? (researchQuestion(asked) ?? asked).replace(/\s+/g, " ").trim()).slice(0, 100) || "Answer from Based";
+    const markdown = heading ? answer.split("\n").slice(1).join("\n").trim() : answer;
+    const r = await this.o.backend.chatTool("create_page", { title, markdown });
+    if (r.isError) throw new Error(r.text);
+    const id = /\(id: ([^)\s]+)\)/.exec(r.text)?.[1];
+    return { title, ...(id ? { id } : {}) };
   }
 
   /** Eine frühere Nachricht bearbeiten: gibt ihren Text zurück (für das Eingabefeld). */
@@ -497,7 +539,7 @@ export class ChatController {
     return !!this.override || !!this.o.config?.activeModel();
   }
 
-  async write(system: string, prompt: string, signal: AbortSignal): Promise<string> {
+  async write(system: string, prompt: string, signal: AbortSignal, maxTokens = 2048): Promise<string> {
     const tools: ToolHost = { specs: [], isWrite: () => false, call: async () => ({ text: "No tools here.", isError: true }) };
     const policy: ToolPolicy = { mode: "ask" };
     const engine = this.override ? await this.override({ tools, policy }) : undefined;
@@ -508,7 +550,7 @@ export class ChatController {
       if (!cfg || !choice) throw new Error("No model is set up. Add a provider and a model in Settings → Agents & AI.");
       if (viaSession(choice.kind)) return this.oneShot(await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch }), system, prompt, signal);
       const provider = await cfg.provider(choice, this.o.fetch);
-      const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 2048, signal });
+      const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens, signal });
       return r.message.content;
     }
     return this.oneShot(engine, system, prompt, signal);
@@ -615,6 +657,26 @@ export class ChatController {
       }, this.saveEveryMs);
     };
     await save();
+
+    const question = req.modelPrompt === undefined ? researchQuestion(text) : undefined;
+    if (question !== undefined) {
+      const web = this.o.web ? await this.o.web().catch((e: unknown) => message(e)) : "Web search isn't available here.";
+      if (typeof web === "string") turn.push({ type: "failed", message: web });
+      else if (!this.canWrite()) turn.push({ type: "failed", message: "No model is set up. Add a provider and a model in the chat settings." });
+      else {
+        for await (const e of runResearch({ question, web, signal, write: (sys, p, sig) => this.write(sys, p, sig, 8192) })) {
+          turn.push(e);
+          show();
+          scheduleSave();
+        }
+      }
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      show();
+      await save();
+      this.o.onTurnEnd?.({ chatID: id, prompt: text, events: turn });
+      return;
+    }
 
     const plan = new PlanRecorder();
     const rules = await this.o.rules?.().catch(() => undefined);

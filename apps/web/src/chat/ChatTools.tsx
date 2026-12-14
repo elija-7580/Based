@@ -4,9 +4,9 @@
 // Gesprächsführung im Chat nach Vorbild Odysseus (github.com/odysseus-dev/odysseus, AGPL-3.0-or-later): Slash-Menü
 // über dem Eingabefeld, Hinweis „Editing a message“, Umbenennen-Dialog, Kurzmeldung. Das Eingabefeld selbst
 // (components/Composer.tsx) bleibt unverändert: Text kommt über `onDraftChange` herein und über `fillComposer` hinaus.
-import { BasedButton, BasedDialog, BasedField, BasedKeys, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedField, BasedKeys, BasedTextArea, BasedToast } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
-import { filterChatCommands, slashQuery, type ChatCommand } from "./commands.js";
+import { CHAT_COMMANDS, filterChatCommands, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
 
 /**
  * Text ins Eingabefeld schreiben, als hätte man ihn getippt (React hört auf `input`): Composer besitzt seinen Text
@@ -23,11 +23,11 @@ export function fillComposer(inputID: string, text: string) {
 }
 
 /** Zustand des Slash-Menüs aus dem Entwurf: Treffer, gewählte Zeile, und ob Esc es für diesen Text geschlossen hat. */
-export function useSlashMenu(draft: string) {
+export function useSlashMenu(draft: string, skills: readonly ChatCommand[] = []) {
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string>();
   const query = slashQuery(draft);
-  const items: ChatCommand[] = query === undefined || dismissed === draft ? [] : filterChatCommands(query);
+  const items: ChatCommand[] = query === undefined || dismissed === draft ? [] : filterChatCommands(query, [...CHAT_COMMANDS, ...skills]);
   useEffect(() => setActive(0), [query]);
   return {
     items,
@@ -47,6 +47,7 @@ export function SlashMenu({ items, active, onPick }: { items: readonly ChatComma
           onMouseDown={(e) => { e.preventDefault(); onPick(c); }}>
           <span className="chat-slash-name">/{c.name}{c.hint ? <span className="chat-slash-hint"> {c.hint}</span> : null}</span>
           <span className="chat-slash-desc">{c.description}</span>
+          {c.skill ? <span className="chat-slash-kind t-meta">Skill</span> : null}
         </div>
       ))}
       <div className="chat-slash-foot t-meta"><BasedKeys keys="ArrowUp / ArrowDown" /> move <BasedKeys keys="Tab" /> complete <BasedKeys keys="Escape" /> close</div>
@@ -72,6 +73,29 @@ export function RenameChatDialog({ open, title, onClose, onRename }: { open: boo
     <BasedDialog open={open} onClose={onClose} title="Rename chat" form onSubmit={submit} testID="chat-rename"
       actions={<><BasedButton variant="ghost" label="Cancel" onClick={onClose} /><BasedButton variant="primary" label="Rename" keys="Mod+Enter" onClick={submit} /></>}>
       <BasedField label="Name" value={value} onChange={setValue} onEnter={submit} autoFocus />
+    </BasedDialog>
+  );
+}
+
+/** „Save as skill…“: den Entwurf aus dem Austausch prüfen und ändern, dann speichern. */
+export function SaveSkillDialog({ draft, onClose, onSave }: { draft: SkillDraft | undefined; onClose: () => void; onSave: (d: SkillDraft) => Promise<void> }) {
+  const [value, setValue] = useState<SkillDraft>({ name: "", description: "", body: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => { if (draft) { setValue(draft); setError(undefined); } }, [draft]);
+  const submit = () => {
+    if (!value.name.trim() || !value.body.trim()) { setError("A skill needs a name and instructions."); return; }
+    setBusy(true);
+    onSave({ name: value.name.trim(), description: value.description.trim(), body: value.body.trim() })
+      .then(onClose, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <BasedDialog open={!!draft} onClose={onClose} title="Save as skill" form onSubmit={submit} testID="chat-save-skill"
+      actions={<><BasedButton variant="ghost" label="Cancel" onClick={onClose} /><BasedButton variant="primary" label="Save skill" keys="Mod+Enter" busy={busy} onClick={submit} /></>}>
+      <BasedField label="Name" value={value.name} onChange={(name) => setValue((v) => ({ ...v, name }))} autoFocus />
+      <BasedField label="When to use it" value={value.description} onChange={(description) => setValue((v) => ({ ...v, description }))} />
+      <BasedTextArea label="Instructions" rows={8} value={value.body} onChange={(body) => setValue((v) => ({ ...v, body }))} hint="Based follows these when the skill is on. Type / and the name to use it in a message." error={error} />
     </BasedDialog>
   );
 }

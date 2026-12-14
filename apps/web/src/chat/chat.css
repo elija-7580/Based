@@ -115,6 +115,7 @@
 /* Gesprächsführung nach Odysseus (14. 12. 2026): Aktionen an Nachrichten, Fassungen einer Antwort, /compact,
    Slash-Menü über dem Feld, „Editing a message“. Elemente: Icon-Button, Menü, Tastenkappe (docs/design/elements.md). */
 .chat-user { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); max-width: 100%; }
+.chat-research-tag { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin-bottom: var(--space-1); color: var(--muted); }
 .chat-actions { display: flex; align-items: center; gap: var(--space-1); color: var(--muted); user-select: none; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 /* Erscheint beim Überfahren und mit Fokus; hält seinen Platz vorher schon (die Zeile springt nicht). Letzte Antwort: immer. */
 .chat-user:hover .chat-actions, .chat-answer:hover .chat-actions, .chat-actions:focus-within,
@@ -140,5 +141,6 @@
 .chat-slash-name { flex: none; color: var(--ink); }
 .chat-slash-hint { color: var(--muted); }
 .chat-slash-desc { flex: 1; min-width: 0; color: var(--muted); font-size: var(--type-description-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-slash-kind { flex: none; }
 .chat-slash-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); color: var(--muted); }
 .chat-editing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 var(--space-3) var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); user-select: none; }

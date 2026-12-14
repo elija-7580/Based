@@ -13,7 +13,7 @@ import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
-import type { RewriteKind } from "./controller.js";
+import { researchQuestion, type RewriteKind } from "./controller.js";
 import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
@@ -86,6 +86,8 @@ const TOOL_LABELS: Record<string, string> = {
   list_meetings: "List meetings", read_meeting: "Read meeting", update_meeting: "Update meeting",
   more_tools: "Look up tools", run_tool: "Run tool",
   page_history: "Version history", read_version: "Read version", restore_version: "Restore version",
+  // Websuche und Deep Research (nach Odysseus)
+  web_search: "Search the web", web_fetch: "Read web page", research_plan: "Plan research", research_notes: "Take notes",
   get_workspace: "Read workspace", update_workspace: "Update workspace", create_teamspace: "Create teamspace", update_teamspace: "Update teamspace", delete_teamspace: "Delete teamspace",
 };
 
@@ -108,6 +110,10 @@ export interface MessageActions {
   edit: (ordinal: number) => void;
   rewrite: (ordinal: number, kind: RewriteKind) => void;
   fork?: ((ordinal: number) => void) | undefined;
+  /** Antwort als Seite im Workspace ablegen (Recherche-Berichte, Entwürfe). */
+  savePage?: ((ordinal: number) => void) | undefined;
+  /** Aus diesem Austausch einen Skill machen (Vorlage für später, nach Odysseus' Skill-Extraktion). */
+  saveSkill?: ((ordinal: number) => void) | undefined;
 }
 
 const LABEL_OF_VARIANT: Record<string, string> = { again: "Regenerated", shorter: "Shorter", simpler: "Simpler" };
@@ -160,6 +166,9 @@ function AnswerActions({ turn, ordinal, actions }: { turn: ChatTurnBuilder; ordi
     showMenu([
       { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: actions.busy || !text, run: () => actions.rewrite(ordinal, "shorter") },
       { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: actions.busy || !text, run: () => actions.rewrite(ordinal, "simpler") },
+      ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
+      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => actions.savePage?.(ordinal) }] : []),
+      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: actions.busy || !text, run: () => actions.saveSkill?.(ordinal) }] : []),
       ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: actions.busy, run: () => actions.fork?.(ordinal) }] : []),
     ], at, { label: "More actions", onClose: () => setMenuOpen(false) });
   };
@@ -299,7 +308,10 @@ export function ChatMessages({ items, running, approvals, onAnswer, onRetry, emp
         item.kind === "user" ? (
           <ChatMessage key={item.id} sender="user">
             <div className="chat-user">
-              <ChatMessageBubble variant="ghost"><span className="chat-user-text" data-testid="user-message">{item.text}</span></ChatMessageBubble>
+              <ChatMessageBubble variant="ghost">
+                {researchQuestion(item.text) !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
+                <span className="chat-user-text" data-testid="user-message">{researchQuestion(item.text) ?? item.text}</span>
+              </ChatMessageBubble>
               {actions ? <UserActions text={item.text} ordinal={ordinals[i]!} actions={actions} /> : null}
             </div>
           </ChatMessage>

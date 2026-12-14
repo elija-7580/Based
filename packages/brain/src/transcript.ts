@@ -73,7 +73,8 @@ export function chunkEvents(events: readonly StoredChatEvent[], max = DEFAULT_CH
 
 /** Titel aus der ersten Nutzer-Nachricht. */
 export function chatTitleFrom(text: string): string {
-  const line = text.trim().split("\n")[0]?.trim() ?? "";
+  // „/research Frage“ (Deep Research im Chat): der Titel ist die Frage.
+  const line = text.trim().replace(/^\/research\s+/, "").split("\n")[0]?.trim() ?? "";
   return line.length > 60 ? line.slice(0, 59).trimEnd() + "…" : line;
 }
 

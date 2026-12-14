@@ -11,11 +11,16 @@ export interface ChatCommand {
   description: string;
   /** Argument, das hinter dem Namen erwartet wird (nur Anzeige). */
   hint?: string;
+  /** Ein Skill als Vorlage: „/name“ legt ihn auf die nächste Nachricht (kein Befehl). */
+  skill?: { id: string; name: string; description: string };
 }
 
 /** Was im Chat per „/“ geht. Reihenfolge = Reihenfolge im Menü. */
 export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: "new", description: "Start a new chat" },
+  { name: "research", description: "Deep research on the web: plan, search, read sources, write a cited report", hint: "question" },
+  { name: "remember", description: "Save a memory Based uses in every chat", hint: "fact" },
+  { name: "memories", description: "Open your saved memories" },
   { name: "retry", description: "Write the last answer again" },
   { name: "shorter", description: "Rewrite the last answer shorter" },
   { name: "simpler", description: "Explain the last answer in simpler words" },
@@ -33,6 +38,14 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
 export function slashQuery(text: string): string | undefined {
   const m = /^\/(\S*)$/.exec(text);
   return m ? m[1]! : undefined;
+}
+
+/** Skills als Einträge im Slash-Menü (nach den Befehlen); Name ohne Leerzeichen, damit „/name“ trifft. */
+export function skillCommands(skills: readonly { id: string; name: string; description: string; enabled?: boolean }[]): ChatCommand[] {
+  return skills
+    .filter((k) => k.enabled !== false)
+    .map((k) => ({ name: k.name.trim().toLowerCase().replace(/\s+/g, "-"), description: k.description || "Skill", skill: { id: k.id, name: k.name, description: k.description } }))
+    .filter((c) => c.name && !CHAT_COMMANDS.some((x) => x.name === c.name));
 }
 
 /** Befehle, deren Name mit der Eingabe beginnt, dann die, die sie im Namen oder in der Beschreibung enthalten. */
@@ -95,4 +108,40 @@ export function speakableText(markdown: string): string {
     .replace(/^\s*[-+]\s+/gm, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * „Save as skill…“: aus einem Austausch eine wiederverwendbare Anleitung machen (nach Odysseus'
+ * services/memory/skill_extractor.py, AGPL-3.0-or-later – sinngemäß). Der Mensch prüft und ändert den Entwurf vor dem Speichern.
+ */
+export const SKILL_DRAFT_SYSTEM = `You turn one exchange from a chat with Based (an AI assistant in a notes and management app) into a reusable skill: instructions Based follows the next time the person asks for this kind of thing.
+
+Generalize: keep the method, format, tone and checks that made the answer good; drop details that only fit this one case. Write the instructions as short Markdown steps addressed to Based. Answer in the language of the person's message.
+
+Reply with JSON only: {"name": "2 to 4 words", "description": "one sentence: when to use this skill", "instructions": "Markdown"}`;
+
+export function skillDraftPrompt(user: string, answer: string): string {
+  return `Person:\n${user.slice(0, 6_000)}\n\nBased:\n${answer.slice(0, 12_000)}`;
+}
+
+export interface SkillDraft { name: string; description: string; body: string }
+
+/** Entwurf aus der Modellantwort; ohne JSON: der ganze Text als Anleitung. */
+export function parseSkillDraft(text: string, fallbackName: string): SkillDraft {
+  const t = text.replace(/```(?:json)?/gi, "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  let j: { name?: unknown; description?: unknown; instructions?: unknown } | undefined;
+  if (a >= 0 && b > a) {
+    try { j = JSON.parse(t.slice(a, b + 1)) as typeof j; } catch { j = undefined; }
+  }
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const name = str(j?.name).slice(0, 60) || fallbackName.trim().split(/\s+/).slice(0, 4).join(" ") || "New skill";
+  return { name, description: str(j?.description).slice(0, 300), body: str(j?.instructions) || (j ? "" : text.trim()) };
+}
+
+/** /remember: Titel einer Memory aus ihrem Text (erste Wörter). */
+export function memoryTitle(text: string): string {
+  const words = text.trim().replace(/\s+/g, " ").split(" ");
+  const head = words.slice(0, 6).join(" ").replace(/[.,;:!?]+$/, "");
+  return words.length > 6 ? `${head}…` : head;
 }

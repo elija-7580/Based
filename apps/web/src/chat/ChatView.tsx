@@ -11,8 +11,9 @@ import { BasedChip, BasedField, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../components/ImportExport.js";
-import { chatToMarkdown, exportFileName, parseChatCommand } from "./commands.js";
-import { EditingBar, fillComposer, RenameChatDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
+import { chatToMarkdown, exportFileName, memoryTitle, parseChatCommand, parseSkillDraft, SKILL_DRAFT_SYSTEM, skillCommands, skillDraftPrompt, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
+import { EditingBar, fillComposer, RenameChatDialog, SaveSkillDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
+import { jumpToBlock } from "../brain/jump.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
 import { Composer, type ComposerOption } from "../components/Composer.js";
@@ -24,7 +25,7 @@ import { aiConfig, type AiConfig } from "./aiConfig.js";
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
-import { transcriptOf, type ChatController } from "./controller.js";
+import { researchQuestion, transcriptOf, type ChatController } from "./controller.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import "./chat.css";
 
@@ -144,7 +145,7 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
   const t = useMemo(() => transcriptOf(s.events), [s.events]);
   const info = chats.find((c) => c.id === s.chatID);
-  const title = cli ? cli.session.title || "Untitled" : info?.title || (t.items[0]?.kind === "user" ? t.items[0].text : "") || "New chat";
+  const title = cli ? cli.session.title || "Untitled" : info?.title || (t.items[0]?.kind === "user" ? researchQuestion(t.items[0].text) ?? t.items[0].text : "") || "New chat";
   const cliList = (after?: () => void) => <CliChatList current={cli ? cliKey(cli.session) : undefined} onOpen={(session, connection) => { setCli({ session, connection }); after?.(); }} />;
   const total = usageLine(t.usage);
   const brain = brainChatOf(controller);
@@ -165,7 +166,14 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
   // Gesprächsführung nach Odysseus: Slash-Befehle, Bearbeiten, Umbenennen, Export.
   const inputID = `chat-input-${mode}`;
   const [draft, setDraft] = useState("");
-  const slash = useSlashMenu(draft);
+  // Skills als Vorlagen im Slash-Menü: bei jedem Öffnen frisch aus dem Agent Brain.
+  const [skillItems, setSkillItems] = useState<ChatCommand[]>([]);
+  const slashOpen = slashQuery(draft) !== undefined;
+  useEffect(() => {
+    if (slashOpen && brain) void brain.client.skills().then((k) => setSkillItems(skillCommands(k)), () => undefined);
+  }, [slashOpen, brain]);
+  const slash = useSlashMenu(draft, skillItems);
+  const [skillDraft, setSkillDraft] = useState<SkillDraft>();
   const [renaming, setRenaming] = useState<ChatInfo>();
   const toast = useChatToast();
   const lastUser = t.items.filter((i) => i.kind === "user").length;
@@ -182,6 +190,31 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
     rename: (c) => setRenaming(c),
     pin: (c) => report(controller.setPinned(!c.pinned, c.id)),
     exportChat: (c) => report(exportChat(c)),
+  };
+  /** Eine Zeile des Slash-Menüs: Befehl ins Feld, Skill als Chip auf die nächste Nachricht. */
+  const pickCommand = (c: ChatCommand) => {
+    const k = c.skill;
+    if (k && brain) {
+      fillComposer(inputID, "");
+      // Das leere Feld setzt die Chips zurück; der Skill kommt danach.
+      setTimeout(() => brain.swapChip(undefined, k), 0);
+      return;
+    }
+    fillComposer(inputID, `/${c.name}${c.hint ? " " : ""}`);
+  };
+  /** „Save as skill…“: das Modell schreibt einen Entwurf, der Mensch prüft ihn im Dialog. */
+  const draftSkill = async (ordinal: number) => {
+    const user = controller.userText(ordinal) ?? "";
+    const answer = controller.answerText(ordinal) ?? "";
+    toast.show("Drafting a skill from this answer…");
+    const text = await controller.write(SKILL_DRAFT_SYSTEM, skillDraftPrompt(researchQuestion(user) ?? user, answer), new AbortController().signal);
+    toast.show(undefined);
+    setSkillDraft(parseSkillDraft(text, researchQuestion(user) ?? user));
+  };
+  const saveAsPage = async (ordinal: number) => {
+    const r = await controller.saveAnswerAsPage(ordinal);
+    toast.show(`Saved as page “${r.title}” in Private.`);
+    if (r.id && mode === "panel") jumpToBlock(r.id);
   };
   /** Ein Slash-Befehl; `false` = kein Befehl, der Text geht als Nachricht raus. */
   const runCommand = (text: string): boolean => {
@@ -209,6 +242,16 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
         break;
       }
       case "chats": setPane("history"); break;
+      case "research": if (cmd.arg) controller.research(cmd.arg); else toast.show("Write your question after /research, for example: /research best CRM for a small agency"); break;
+      case "remember":
+        if (!brain) toast.show("Memories need the Agent Brain. Turn it on in Settings → Agents & AI.");
+        else if (!cmd.arg) toast.show("Write what Based should remember after /remember.");
+        else report(brain.client.saveMemory({ title: memoryTitle(cmd.arg), kind: "Notes", body: cmd.arg }).then(() => toast.show("Remembered. Based uses this in every chat.")));
+        break;
+      case "memories":
+        if (!brain) toast.show("Memories need the Agent Brain. Turn it on in Settings → Agents & AI.");
+        else report(brain.client.status().then((st) => (st.memoriesID ? jumpToBlock(st.memoriesID) : toast.show("No memories yet. Use /remember to add one."))));
+        break;
     }
     return true;
   };
@@ -282,7 +325,7 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
                 {s.error ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
                   <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => controller.retry()} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
-                    actions={{ busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)) }} />
+                    actions={{ busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)), savePage: (n) => report(saveAsPage(n)), ...(brain ? { saveSkill: (n: number) => report(draftSkill(n)) } : {}) }} />
                 )}
               </div>
               {s.waiting.length > 0 ? (
@@ -325,16 +368,16 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
                   if (e.key === "ArrowUp") { stop(); slash.move(-1); return; }
                   if (e.key === "Escape") { stop(); slash.dismiss(); return; }
                   const pick = slash.items[slash.active];
-                  if (pick && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && draft.trim() !== `/${pick.name}`))) {
+                  if (pick && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && (pick.skill || draft.trim() !== `/${pick.name}`)))) {
                     stop();
-                    fillComposer(inputID, `/${pick.name}${pick.hint ? " " : ""}`);
+                    pickCommand(pick);
                     return;
                   }
                 }
                 if (e.key === "ArrowUp" && draft === "" && lastUser > 0 && !s.running) { stop(); startEdit(lastUser); return; }
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
-                <SlashMenu items={slash.items} active={slash.active} onPick={(c) => fillComposer(inputID, `/${c.name}${c.hint ? " " : ""}`)} />
+                <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
                 <Composer
                   onDraftChange={(text) => { setDraft(text); brain?.setDraft(text); }}
                   showDetails={mode === "page" || !!total}
@@ -374,6 +417,10 @@ export function ChatView({ controller, chats, mode, onClose, onToggleMode, onImp
           )}
         </div>
       </div>
+      <SaveSkillDialog draft={skillDraft} onClose={() => setSkillDraft(undefined)} onSave={async (d) => {
+        await brain!.client.saveSkill(d.name, d.description, d.body);
+        toast.show(`Saved skill “${d.name}”. Type /${skillCommands([{ id: "", name: d.name, description: "" }])[0]?.name ?? d.name} to use it.`);
+      }} />
       <RenameChatDialog open={!!renaming} title={renaming?.title ?? ""} onClose={() => setRenaming(undefined)} onRename={(name) => renaming && report(controller.rename(name, renaming.id))} />
       {toast.node}
     </section>

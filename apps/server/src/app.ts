@@ -20,6 +20,8 @@ import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { combineToolHosts, runApprovedHostRequests } from "@based/brain";
+import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
+import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
@@ -88,7 +90,7 @@ export interface AppOptions extends SyncServiceOptions {
   scheduleEvery?: number | false;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
-  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
   /** Abo-Verbrauch (Claude, ChatGPT) für `GET /agents/v1/usage` (plan-usage.ts); ohne: leere Liste. */
@@ -107,6 +109,8 @@ export interface AppOptions extends SyncServiceOptions {
   mail?: MailAppOptions | false | undefined;
   /** Kalender mit Schreibrecht über CalDAV (iCloud …): Konten in `<db>.caldav.json`; `false` = keine Routen. */
   caldav?: CalDavAccountsOptions | false | undefined;
+  /** Websuche und Seiten lesen (web-research.ts, /web/v1); `false` = keine Routen, kein Netz. */
+  web?: WebResearchOptions | false | undefined;
 }
 
 export interface App {
@@ -167,9 +171,10 @@ export function createApp(opts: AppOptions): App {
   share.onScopeChange = () => sync.wake();
   // Mail (docs/mail.md): vor dem Scheduler, damit Läufe auf dem Server die Mail-Werkzeuge bekommen.
   const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
+  const web = opts.web === false ? undefined : webApi(opts.web ?? {});
   const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
   const scheduler = new Scheduler(sync.store, { log, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
-    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }) }) } : {}) });
+    ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const agentProviders = opts.agentProviders?.(sync.store);
   if (opts.scheduleEvery !== false) scheduler.start();
@@ -363,6 +368,8 @@ export function createApp(opts: AppOptions): App {
   registerOAuthRoutes(router);
   // MARK: Kalender mit Schreibrecht (CalDAV)
   if (opts.caldav !== false) registerCalDavRoutes(router, caldav);
+  // MARK: Websuche und Seiten lesen für Chat und Deep Research (nach Odysseus)
+  if (web) registerWebRoutes(router, web);
   // MARK: Ein Konto je Anbieter (Etappe 2): Mail und Kalender mit einer Anmeldung
   registerAccountRoutes(router, { ...(opts.mail === false ? {} : { mail }), ...(opts.caldav === false ? {} : { caldav }) });
 
@@ -410,7 +417,7 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { pairing: 1, mcpTokens: 1, effectLedger: 1, mail: opts.mail !== false, caldav: opts.caldav !== false },
+    capabilities: { pairing: 1, mcpTokens: 1, effectLedger: 1, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   registerPairing(router, devices, opts.nowMillis);
 

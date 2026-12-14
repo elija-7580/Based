@@ -16,6 +16,8 @@ import { openChatPanel } from "./panel.js";
 import { viewContextPrompt } from "./viewContext.js";
 import { driveTools } from "../drive/aiTools.js";
 import { caldavStore } from "../calendar/caldav.js";
+import { loadWebAccess, setTestWebApi, webApiNow, webTools } from "./web.js";
+import type { WebHit } from "@based/brain/research";
 
 let shared: ChatController | undefined;
 
@@ -64,7 +66,13 @@ export function restoreLastChat(c: ChatController) {
 export function chatController(client: StoreClient): ChatController {
   if (!shared) {
     shared = new ChatController({
-      backend: client, config: aiConfig(), onTurnEnd: (t) => void recordChatRun(client, t).catch(() => undefined),
+      backend: client, config: aiConfig(),
+      // Deep Research (nach Odysseus): das Web erreicht der Based-Server (chat/web.ts).
+      web: async () => {
+        await loadWebAccess();
+        return webApiNow() ?? (await loadWebAccess(true)).reason ?? "Web search isn't available.";
+      },
+      onTurnEnd: (t) => void recordChatRun(client, t).catch(() => undefined),
       // BSD-245: die globalen Regeln (Einstellungen → Main agent) gelten auch im Chat, mit Pfad-Regeln.
       rules: async () => {
         const main = await client.agents<AgentData>({ op: "main" });
@@ -94,7 +102,7 @@ export function chatController(client: StoreClient): ChatController {
     shared.hooks = {
       ...brain,
       prepare: async (text, ctx) => {
-        await Promise.all([mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))])]);
+        await Promise.all([mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
         const view = viewContextPrompt();
@@ -104,7 +112,8 @@ export function chatController(client: StoreClient): ChatController {
         // Kalender (calendar/store.ts): `calendar_events`, sobald einer verbunden ist.
         // Mail (mail/store.ts): `mail_list` … `mail_send`, sobald ein Konto verbunden ist; Senden fragt immer.
         // Drive (drive/aiTools.ts): `drive_list` und `drive_read` (Text und PDF-Inhalt), nur lesen.
-        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), mailStore().tools(), driveTools(client)].filter((h) => h !== undefined);
+        // Web (chat/web.ts): `web_search` und `web_fetch` über den Based-Server, nur lesen.
+        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), mailStore().tools(), driveTools(client), webTools()].filter((h) => h !== undefined);
         return hosts.length > 1 ? combineToolHosts(...hosts) : hosts[0];
       },
     };
@@ -127,6 +136,19 @@ export function chatController(client: StoreClient): ChatController {
       },
       useModel() {
         shared!.setEngineFactory(undefined);
+      },
+      /** Ein Web ohne Netz: Seiten (Adresse → Text), jede Suche findet alle; `undefined` = wieder der Server. */
+      useWeb(pages?: Record<string, { title: string; text: string }>) {
+        if (!pages) return setTestWebApi(undefined);
+        const hits: WebHit[] = Object.entries(pages).map(([url, p]) => ({ url, title: p.title, snippet: p.text.slice(0, 120) }));
+        setTestWebApi({
+          search: async () => hits,
+          fetch: async (url) => {
+            const p = pages[url];
+            if (!p) throw new Error("HTTP 404");
+            return { url, title: p.title, text: p.text };
+          },
+        });
       },
     };
   }

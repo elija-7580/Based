@@ -7,8 +7,9 @@ import { MemoryPersistence, WorkspaceStore, attachSearchIndex, type JSONValue } 
 import { foldTranscript, historyFromEvents, type ChatEngine, type ChatEvent, type ChatMeta, type ChatRequest, type StoredChatEvent } from "@based/brain";
 import { describe, expect, it } from "vitest";
 import { ChatHost, type ChatLoaded, type ToolCatalog } from "../worker/chat.js";
-import { ChatController, type ChatBackend } from "./controller.js";
-import { chatToMarkdown, exportFileName, filterChatCommands, parseChatCommand, slashQuery, speakableText } from "./commands.js";
+import { ChatController, researchQuestion, type ChatBackend } from "./controller.js";
+import { chatToMarkdown, exportFileName, filterChatCommands, memoryTitle, parseChatCommand, parseSkillDraft, skillCommands, slashQuery, speakableText } from "./commands.js";
+import type { WebApi } from "@based/brain/research";
 import { matchChats } from "./ChatView.js";
 
 /** Antwortet mit „A<n>: <prompt>“ und merkt sich jede Anfrage. */
@@ -24,7 +25,26 @@ class EchoEngine implements ChatEngine {
   }
 }
 
-function setup() {
+/** Antwortet wie ein Modell in einer Recherche (Plan, Anfragen, Notizen, Bericht) und merkt sich die Prompts. */
+class ResearchEngine implements ChatEngine {
+  readonly label = "research";
+  constructor(private readonly log: ChatRequest[]) {}
+  async *run(request: ChatRequest): AsyncIterable<ChatEvent> {
+    this.log.push(request);
+    const p = request.prompt;
+    const text = p.includes("make a plan") ? `{"sub_questions":["Who makes it?"]}`
+      : p.includes("web search queries") ? `["based notes app"]`
+      : p.includes("evolving research notes") ? "Based is made by Elija [1]."
+      : p.includes("well enough") ? "YES - done"
+      : p.includes("research report") ? "Based is a notes app [1].\n\n## Conclusion\nYes."
+      : `A: ${p}`;
+    yield { type: "started", model: "echo" };
+    yield { type: "text", text };
+    yield { type: "result", text, isError: false };
+  }
+}
+
+function setup(o: { web?: () => Promise<WebApi | string>; research?: boolean } = {}) {
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
   const search = attachSearchIndex(store);
   const host = new ChatHost(store, () => search.index);
@@ -42,8 +62,8 @@ function setup() {
     chatFork: (id, upTo, title) => call(title ? { op: "fork", id, upTo, title } : { op: "fork", id, upTo }),
   };
   const log: ChatRequest[] = [];
-  const c = new ChatController({ backend, saveEveryMs: 1 });
-  c.setEngineFactory(() => new EchoEngine(log));
+  const c = new ChatController({ backend, saveEveryMs: 1, ...(o.web ? { web: o.web } : {}) });
+  c.setEngineFactory(() => (o.research ? new ResearchEngine(log) : new EchoEngine(log)));
   const idle = async () => {
     for (let i = 0; i < 300 && (c.getState().running || c.getState().waiting.length > 0); i++) await new Promise((r) => setTimeout(r, 2));
     await new Promise((r) => setTimeout(r, 5));
@@ -143,7 +163,7 @@ describe("Slash-Befehle und Export", () => {
   it("Menü filtert, Parser kennt nur echte Befehle", () => {
     expect(slashQuery("/re")).toBe("re");
     expect(slashQuery("/rename x")).toBeUndefined();
-    expect(filterChatCommands("re").map((c) => c.name).slice(0, 2)).toEqual(["retry", "rename"]);
+    expect(filterChatCommands("re").map((c) => c.name).slice(0, 4)).toEqual(["research", "remember", "retry", "rename"]);
     expect(parseChatCommand("/rename  Trip plan ")).toEqual({ name: "rename", arg: "Trip plan" });
     expect(parseChatCommand("/etc/hosts is broken")).toBeUndefined();
     expect(parseChatCommand("/unknown")).toBeUndefined();
@@ -169,5 +189,53 @@ describe("Slash-Befehle und Export", () => {
     const chats = [{ ...base, id: "1", title: "Trip", summary: "Lisbon" }, { ...base, id: "2", title: "Taxes" }];
     expect(matchChats(chats, "lis").map((c) => c.id)).toEqual(["1"]);
     expect(matchChats(chats, "").map((c) => c.id)).toEqual(["1", "2"]);
+  });
+});
+
+describe("Deep Research, Vorlagen, Memory (Odysseus, Etappe 2)", () => {
+  const web: WebApi = {
+    search: async () => [{ title: "Based", url: "https://basednotes.app/", snippet: "notes" }],
+    fetch: async (url) => ({ url, title: "Based – notes", text: "Based is a notes app by Elija." }),
+  };
+
+  it("/research: Plan, Suche, Quelle, Bericht mit Quelle; steht als /research im Verlauf", async () => {
+    const { c, idle, log } = setup({ web: async () => web, research: true });
+    c.research("Who makes Based?");
+    await idle();
+    const events = c.getState().events;
+    expect((events[0] as { text: string }).text).toBe("/research Who makes Based?");
+    expect(researchQuestion("/research Who makes Based?")).toBe("Who makes Based?");
+    expect(events.filter((e) => e.type === "toolUse").map((e) => (e as { name: string }).name)).toEqual(["research_plan", "web_search", "web_fetch", "research_notes"]);
+    const t = foldTranscript(events).items.find((i) => i.kind === "assistant");
+    expect(t?.kind === "assistant" && t.turn.text).toContain("Based is a notes app [[1]](https://basednotes.app/)");
+    expect(t?.kind === "assistant" && t.turn.text).toContain("## Sources\n\n1. [Based – notes](https://basednotes.app/)");
+    expect(log.length).toBe(5); // Plan, Anfragen, Notizen, „reicht das?“ (Ja: keine zweite Runde), Bericht
+  });
+
+  it("/research ohne Server sagt, warum; Antwort als Seite speichern legt eine Seite an", async () => {
+    const off = setup({ web: async () => "Web search needs a Based server." });
+    off.c.research("anything");
+    await off.idle();
+    expect(off.c.getState().events.at(-1)).toMatchObject({ type: "failed", message: "Web search needs a Based server." });
+
+    const { c, idle, host } = setup();
+    c.send("Write a packing list");
+    await idle();
+    const r = await c.saveAnswerAsPage(1);
+    expect(r.title).toBe("Write a packing list");
+    expect(r.id).toBeTruthy();
+    expect(JSON.stringify(await host.handle({ op: "tool", name: "read_page", input: { id: r.id! } }))).toContain("A1: Write a packing list");
+  });
+
+  it("Skills als Vorlagen im Slash-Menü, Skill-Entwurf und /remember", () => {
+    const items = skillCommands([{ id: "s1", name: "Weekly Review", description: "Review my week", enabled: true }, { id: "s2", name: "Off", description: "", enabled: false }, { id: "s3", name: "new", description: "clashes with a command" }]);
+    expect(items.map((i) => i.name)).toEqual(["weekly-review"]);
+    expect(filterChatCommands("week", items)[0]?.skill?.id).toBe("s1");
+    expect(parseChatCommand("/research best CRM")).toEqual({ name: "research", arg: "best CRM" });
+    expect(parseChatCommand("/remember I prefer short answers")).toEqual({ name: "remember", arg: "I prefer short answers" });
+    expect(parseSkillDraft('Here: {"name":"Packing list","description":"For trips","instructions":"1. Ask where"}', "x")).toEqual({ name: "Packing list", description: "For trips", body: "1. Ask where" });
+    expect(parseSkillDraft("Just do it well.", "Write a packing list for Rome")).toEqual({ name: "Write a packing list", description: "", body: "Just do it well." });
+    expect(memoryTitle("I prefer short answers in German, always.")).toBe("I prefer short answers in German…");
+    expect(memoryTitle("Call me Eli.")).toBe("Call me Eli");
   });
 });
