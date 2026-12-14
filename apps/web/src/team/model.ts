@@ -3,7 +3,7 @@
 //
 // Bereich „Team“ (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Agenten (der Hauptagent zuerst) mit
 // Rolle und dem, was gerade läuft; Squads mit Leitung und Mitgliedern; die letzten Aufgaben mit Agent und Status.
-import { agentName, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { dependencyState, agentName, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
 /** Was ein Agent gerade tut: arbeitet, wartet auf dich, hat Wartendes, ruht. */
@@ -142,6 +142,9 @@ export interface SquadNode {
   live: boolean;
   /** Die neueste Übergabe (zum Öffnen). */
   lastRunID?: string;
+  current?: Rec<RunData>;
+  state: string;
+  transfers: { id: string; from: string; title: string }[];
 }
 export interface SquadMap { id: string; name: string; lead: SquadNode; members: SquadNode[]; label: string }
 
@@ -152,18 +155,28 @@ export function squadMap(snap: AgentSnapshot, squadID: string, nowMs = Date.now(
   const agents = snap.agents ?? [];
   const known = (id: string) => id === MAIN_AGENT_ID || agents.some((a) => a.id === id);
   const since = dayStart(nowMs, -(SPARK_DAYS - 1));
-  const handed = snap.runs.filter((r) => r.data.squadID === squadID && typeof r.data.parentID === "string" && toMs(r.data.startedAt) >= since)
+  const byID = new Map(snap.runs.map(r => [r.id, r]));
+  const recent = snap.runs.filter(r => r.data.squadID === squadID && (!isRunFinished(r.data.status) || toMs(r.data.startedAt) >= since))
     .sort((a, b) => toMs(b.data.startedAt) - toMs(a.data.startedAt));
-  const node = (id: string, lead: boolean): SquadNode => {
-    const mine = lead ? [] : handed.filter((r) => ownerOf(r) === id);
+  const node = (id: string): SquadNode => {
+    const work = recent.filter(r => ownerOf(r) === id);
+    const mine = work.filter(r => !!r.data.parentID);
+    const current = work.find(r => r.data.status === "needsYou") ?? work.find(r => r.data.status === "running")
+      ?? work.find(r => r.data.status === "queued") ?? work[0];
+    const state = !current ? "Idle" : current.data.status === "needsYou" ? "Waiting for approval"
+      : current.data.status === "queued" && dependencyState(current.data, byID) === "blocked" ? "Blocked" : STATUS[current.data.status];
+    const transfers = mine.map(r => {
+      const parent = byID.get(r.data.parentID!);
+      return { id: r.id, from: parent ? agentName(ownerOf(parent), agents) : "Earlier run", title: r.data.title || r.name };
+    });
     const role = agents.find((a) => a.id === id)?.data.role;
     return {
-      id, name: agentName(id, agents), ...(role ? { role } : {}), ...presenceOf(snap.runs, id),
+      id, name: agentName(id, agents), ...(role ? { role } : {}), ...presenceOf(work, id), state, transfers, ...(current ? { current } : {}),
       handoffs: mine.length, live: mine.some((r) => !isRunFinished(r.data.status)), ...(mine[0] ? { lastRunID: mine[0].id } : {}),
     };
   };
-  const lead = node(q.data.leaderID, true);
-  const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID && known(m)).map((m) => node(m, false));
+  const lead = node(q.data.leaderID);
+  const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID && known(m)).map((m) => node(m));
   const working = [lead, ...members].filter((n) => n.presence === "working").length;
   const label = `${q.name}: lead ${lead.name} (${PRESENCE_LABEL[lead.presence].toLowerCase()}), ${members.map((m) => `${m.name} ${PRESENCE_LABEL[m.presence].toLowerCase()}, ${m.handoffs} ${m.handoffs === 1 ? "handoff" : "handoffs"}`).join("; ") || "no members"}. ${working} working.`;
   return { id: q.id, name: q.name, lead, members, label };

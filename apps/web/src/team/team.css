@@ -229,3 +229,10 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .plan-step-remove { display: flex; justify-content: flex-end; }
 /* Codex-Review F04–F06: Ziel eines Links auf Agent, Squad oder Routine */
 .team-routines .row[data-target], [data-testid=team-agents] .row[data-target], [data-testid=team-squads] .row[data-target] { background: var(--selected); }
+
+.squad-unit { min-width: 0; max-width: 18rem; overflow-wrap: anywhere; }
+.squad-unit .squad-node { cursor: pointer; }
+.squad-unit .team-text .t-desc, .squad-unit pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.squad-unit p { margin: 0 var(--space-2) var(--space-2); }
+.squad-unit section + section { margin-top: var(--space-2); }
+.squad-unit summary { cursor: pointer; font-size: var(--font-size-ui, 1rem); }
