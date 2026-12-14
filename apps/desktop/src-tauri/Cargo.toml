@@ -38,6 +38,9 @@ serde = { version = "1", features = ["derive"] }
 objc2 = "0.6"
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "WKWebViewConfiguration"] }
 serde_json = "1"
+# Meeting-Aufnahme (14.12.2026): Systemton der anderen im Call über einen Core-Audio-Tap (macOS 14.2+).
+# cpal ist Apache-2.0 (mit AGPL-3.0 vereinbar); Loopback auf dem Ausgabegerät, src/system_audio.rs.
+cpal = "0.18"
 
 [profile.release]
 codegen-units = 1

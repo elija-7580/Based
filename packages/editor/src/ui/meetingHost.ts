@@ -40,6 +40,11 @@ export interface MeetingHost {
   canRecord(): boolean;
   /** Tab-/Systemton lässt sich hier zusätzlich aufnehmen. */
   canCaptureSystemAudio(): boolean;
+  /**
+   * Systemton ist hier ohne Rückfrage zu haben (Mac-App: Core-Audio-Tap statt Tab-Freigabe) und deshalb vorgewählt –
+   * ein Meeting ohne die anderen Stimmen ist selten gewollt.
+   */
+  systemAudioByDefault?(): boolean;
   /** Es gibt eine Transkription (sonst: Aufnahme + Notizen, Hinweis im Transkript-Tab). */
   hasTranscriber(): boolean;
   /** Eine KI für die Zusammenfassung ist eingerichtet. */

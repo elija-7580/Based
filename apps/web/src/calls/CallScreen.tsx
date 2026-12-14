@@ -307,7 +307,7 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
       ) : info?.status === "ready" || !info ? (
         <p className="t-desc call-note" data-testid="call-not-recorded">
           Nothing is recorded yet.
-          {host?.canRecord() ? <BasedButton label="Start recording" variant="primary" onClick={() => void host.start(store, id, { systemAudio: false })} /> : null}
+          {host?.canRecord() ? <BasedButton label="Start recording" variant="primary" onClick={() => void host.start(store, id, { systemAudio: host.systemAudioByDefault?.() ?? false })} /> : null}
           <BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} />
         </p>
       ) : (
