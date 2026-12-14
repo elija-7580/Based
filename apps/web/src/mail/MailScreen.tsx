@@ -26,6 +26,7 @@ import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel 
 import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
+import { idleFocus } from "../shell/idleFocus.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
 const COMPACT_REM = 44;
@@ -105,7 +106,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
   // Fokus folgt dem Zeiger, solange er in der Liste (oder nirgends) steht und die Liste zu sehen ist.
   useEffect(() => {
     const a = document.activeElement;
-    if (s.cursor && !store.getState().openId && (!a || a === document.body || a.closest(".mail-rows"))) focusRow(s.cursor);
+    if (s.cursor && !store.getState().openId && (idleFocus(a) || a!.closest(".mail-rows"))) focusRow(s.cursor);
   }, [s.cursor, focusRow, store]);
 
   // Geschlossen (Esc, Zurück, archiviert): der Fokus geht zurück auf die Zeile. Geöffnet: die Lesefläche ersetzt die
@@ -202,7 +203,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
       const t = e.target instanceof Element ? e.target : null;
       if (!el || e.defaultPrevented || e.isComposing || e.altKey) return;
       // Die Mail-Leiste der Hülle (Ordner, Konten) zählt mit: nach einem Klick auf „Archive“ gelten j, e und / weiter.
-      if (t && t !== document.body && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]")) return;
+      if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]")) return;
       if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu]")) return;
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
@@ -226,7 +227,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
       const inReader = !!t?.closest(".mail-reader");
       // Ein Knopf oder Reiter mit Fokus behält Enter und die Pfeile für sich (auch die Werkzeuge in einer Zeile).
       const onControl = !!t?.closest("button, a, [role=tab]");
-      const onRow = !t || t === document.body || (!!t.closest("[role=row]") && !onControl);
+      const onRow = idleFocus(t) || (!!t?.closest("[role=row]") && !onControl);
       // Gemeinsame Listen-Tasten (shell/listKeys.ts). Tasten mit Namen (Pfeile, Home/End, Enter) gelten nur auf einer
       // Zeile; die Buchstaben j, k und e auch in der Lesefläche. x nimmt die Zeile in die Mehrfachauswahl (nur in der Liste).
       const index = st.threads.findIndex((x) => x.id === (st.cursor ?? st.openId));

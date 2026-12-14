@@ -17,7 +17,7 @@ const OWN_KEYS = "[role=grid], [role=application], [role=slider], [role=menu], [
 /** Innerhalb dieser Flächen bleibt der Fokus (kein Sprung aus dem Dialog in die Seite dahinter). */
 const SCOPES = "[role=dialog], [role=menu], [role=listbox], .dbui-popover, [popover], nav.sidebar, .topbar, .tabbar, .panel";
 /** Zeilen einer Liste, deren Nachbar beim Verschwinden den Fokus übernimmt. */
-const LIST_ROW = "[data-drive-row], [data-list-row], [data-row-id], [role=row], [role=listitem], [role=option], li";
+const LIST_ROW = "[data-drive-row], [data-list-row], [role=listitem], [role=option], li";
 const TABBABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1']), [contenteditable=true], [contenteditable=plaintext-only]";
 
 function isText(el: Element): boolean {

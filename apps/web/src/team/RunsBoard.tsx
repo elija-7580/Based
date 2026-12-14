@@ -17,6 +17,7 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn, bulkOf, type BoardCard, type BoardCursor } from "./board.js";
 import { agentRows } from "./model.js";
+import { idleFocus } from "../shell/idleFocus.js";
 
 const ALL = "all";
 const euro = (n: number) => `€${n.toFixed(2)}`;
@@ -78,7 +79,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
         if (cursor?.col !== col || cursor.row !== row) setCursor({ col, row });
         // Die Karte steht jetzt in einer anderen Spalte (neu gezeichnet): der Fokus geht mit, wenn er nirgends sonst ist
         const doc = board.current?.ownerDocument;
-        if (doc && (!doc.activeElement || doc.activeElement === doc.body)) board.current?.querySelector<HTMLElement>(`[data-run="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+        if (doc && idleFocus(doc.activeElement)) board.current?.querySelector<HTMLElement>(`[data-run="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
         return;
       }
     }
