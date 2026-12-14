@@ -484,6 +484,14 @@ export class StoreClient {
     return this.request<void>({ type: "chat", action: { op: "rename", id, title } });
   }
 
+  chatPin(id: string, pinned: boolean): Promise<void> {
+    return this.request<void>({ type: "chat", action: { op: "pin", id, pinned } });
+  }
+
+  chatFork(id: string, upTo: number, title?: string): Promise<ChatInfo> {
+    return this.request<ChatInfo>({ type: "chat", action: title ? { op: "fork", id, upTo, title } : { op: "fork", id, upTo } });
+  }
+
   chatDelete(id: string): Promise<void> {
     return this.request<void>({ type: "chat", action: { op: "delete", id } });
   }

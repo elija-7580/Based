@@ -19,7 +19,7 @@ export function BrainComposerBar({ brain, onDecided, onUseLocal }: { brain: Brai
   const s = useSyncExternalStore(brain.subscribe, brain.getState);
   const settings = useSyncExternalStore(brain.settings.subscribe, brain.settings.getState);
   const alts = brain.alternatives();
-  const showSkills = settings.skills.auto && (s.chips.length > 0 || (s.routing?.candidates.length ?? 0) > 0);
+  const showSkills = (settings.skills.auto && (s.routing?.candidates.length ?? 0) > 0) || s.chips.length > 0;
   const sensitive = s.sensitive.length;
   const check = s.privacyCheck;
   if (check) {

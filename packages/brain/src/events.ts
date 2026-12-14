@@ -35,6 +35,19 @@ export const chatEvent = z.union([
   ev("failed", { message: z.string(), stopped: z.boolean().optional() }),
   /** Turn-Ende. */
   ev("result", { text: z.string(), sessionID: z.string().optional(), costUSD: z.number().optional(), isError: z.boolean() }),
+  /**
+   * Frühere Fassungen der Antwort auf die Nutzer-Nachricht davor (Regenerate, Shorter, Simpler; nach Odysseus'
+   * Varianten). Steht direkt nach `userMessage`; `label` sagt, wie die aktuelle Fassung entstand. Seit 14. 12. 2026.
+   */
+  ev("answerVariants", {
+    variants: z.array(z.looseObject({ text: z.string(), label: z.string().optional(), model: z.string().optional() })),
+    label: z.string().optional(),
+  }),
+  /**
+   * Alles davor ist für das Modell in `summary` zusammengefasst (/compact, nach Odysseus' Context-Compactor). Die
+   * Anzeige zeigt die alten Nachrichten weiter; ins Modell geht ab hier nur die Zusammenfassung. Seit 14. 12. 2026.
+   */
+  ev("compacted", { summary: z.string(), turns: z.number(), at: z.number().optional() }),
 ]);
 
 export type ChatEvent = z.infer<typeof chatEvent>;
@@ -46,7 +59,7 @@ export type { JSONValue };
 export const unknownChatEvent = z.looseObject({ type: z.string() });
 export type StoredChatEvent = ChatEvent | z.infer<typeof unknownChatEvent>;
 
-const KNOWN = new Set<string>(["started", "userMessage", "thinkingDelta", "textDelta", "thinking", "text", "toolStart", "toolInputDelta", "toolUse", "permissionRequest", "toolResult", "usage", "notice", "failed", "result"]);
+const KNOWN = new Set<string>(["started", "userMessage", "thinkingDelta", "textDelta", "thinking", "text", "toolStart", "toolInputDelta", "toolUse", "permissionRequest", "toolResult", "usage", "notice", "failed", "result", "answerVariants", "compacted"]);
 
 /** Bekanntes Ereignis? (Unbekannte Typen neuerer Versionen überspringt der TurnBuilder.) */
 export function isKnownChatEvent(e: StoredChatEvent): e is ChatEvent {
