@@ -6,6 +6,7 @@ import { copyText } from "../shell/copyText.js";
 import { linkOf, objectAttr } from "../shell/objects.js";
 import type { History } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
+import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "./useChatSearch.js";
 import { useRef } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -94,7 +95,8 @@ export function matchChats(chats: readonly ChatInfo[], query: string): ChatInfo[
 export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onImport, extra, actions = {} }: { client: StoreClient; chats: readonly ChatInfo[]; current: string | undefined; onOpen: (id: string, message?: string) => void; onDelete: (id: string) => void; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
   const [query, setQuery] = useState("");
   const [menuFor, setMenuFor] = useState<string>();
-  const search = useChatSearch(client, query);
+  const { retry, attempt } = useRetry();
+  const search = useChatSearch(client, query, false, undefined, attempt);
   const importer = <>{extra}{onImport ? <ImportOldChats onImport={onImport} /> : null}</>;
   if (chats.length === 0) return <><p className="t-desc chat-history-empty">No chats yet.</p>{importer}</>;
   const found = matchChats(chats, query);
@@ -137,7 +139,7 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
           e.currentTarget.closest(".chat-history-search")?.nextElementSibling?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
         }} /></div>
     ) : null}
-    {query.trim() ? search.loading ? <p role="status">Searching…</p> : search.error ? <p role="alert">Couldn’t search chats.</p>
+    {query.trim() ? search.loading ? <p role="status">Searching…</p> : search.error ? <LoadProblem what="chat results" retry={retry} />
       : !search.hits.length ? <p className="t-desc">No chat matches “{query.trim()}”.</p>
       : <List density="compact">{search.hits.map(h => (
         <div key={JSON.stringify([h.id, h.message])} data-object={linkOf({ type: "chat", id: h.id, ...(h.message ? { block: h.message } : {}) })}>

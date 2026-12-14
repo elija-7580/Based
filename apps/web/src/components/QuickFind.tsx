@@ -16,6 +16,8 @@ import type { RecentEntry } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import type { QuickFindHit } from "../worker/protocol.js";
 import { linkOf, OBJECT_NOUN, objectAttr, objectFromLink, objectMenu, routeOfObject, type ObjectAction, type ObjectContext, type ObjectRef } from "../shell/objects.js";
+import { readDeadline } from "../shell/readDeadline.js";
+import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { objectDirectory } from "../shell/objectDirectory.js";
 
@@ -67,6 +69,8 @@ export function refOfItem(it: Item): ObjectRef | undefined {
 export const QuickFind = guarded("QuickFind", QuickFindContent);
 function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose, onCommand, objects }: Props) {
   const [filters, setFilters] = useState<QuickFindFilters>({ titleOnly: false, inPage: false, date: "any", sort: "bestMatch" });
+  const { retry, attempt, failed, setFailed } = useRetry();
+  const [sourceError, setSourceError] = useState(false);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<QuickFindHit[] | undefined>();
   const [took, setTook] = useState<number | undefined>();
@@ -95,6 +99,7 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
   const shownFor = useRef("");
   const pendingEnter = useRef<number | undefined>(undefined);
   useEffect(() => {
+    setFailed(false);
     if (!query.trim()) {
       setHits(undefined);
       setTook(undefined);
@@ -103,8 +108,9 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
     }
     let alive = true;
     const t0 = performance.now();
-    void client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort }).then((r) => {
-      if (!alive || !r) return;
+    void readDeadline(client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort })).then((r) => {
+      if (!alive) return;
+      if (!r) throw new Error("Missing search response");
       shownFor.current = searchKey;
       setHits(r.hits);
       setTook(performance.now() - t0);
@@ -113,6 +119,8 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
       // BSD-643: Die Suche ist gescheitert (Worker-Fehler). Ohne das bliebe ein wartendes Enter für immer stehen:
       // leere Liste zu dieser Eingabe zeigen (das wartende Enter verfällt dann ohne Treffer), Grund ins Diagnose-Log.
       if (!alive) return;
+      pendingEnter.current = undefined;
+      setFailed(true);
       diagnosticsLog.add("warning", `quick find: search failed (${e instanceof Error ? e.message : String(e)})`);
       shownFor.current = searchKey;
       setHits([]);
@@ -122,16 +130,18 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
     return () => {
       alive = false;
     };
-  }, [client, query, filters, currentPage?.id]);
+  }, [client, query, filters, currentPage?.id, attempt, setFailed]);
 
   // Andere Arten aus dem Objekt-Verzeichnis (nicht bei „In this page“: das gilt nur für Seiten).
   const q = query.trim();
   useEffect(() => {
+    setSourceError(false);
     if (!directory || !q || filters.inPage) { setFound(undefined); return; }
     let alive = true;
-    void directory.search(q).then((refs) => { if (alive) setFound({ q, refs: refs.filter((r) => !!routeOfObject(parseObjectLink(r.link) ?? { type: "", id: "" })) }); }, () => undefined);
+    const unavailable = () => { if (alive) setSourceError(true); };
+    void directory.search(q, unavailable).then((refs) => { if (alive) setFound({ q, refs: refs.filter((r) => !!routeOfObject(parseObjectLink(r.link) ?? { type: "", id: "" })) }); }, unavailable);
     return () => { alive = false; };
-  }, [directory, q, filters.inPage]);
+  }, [directory, q, filters.inPage, attempt]);
   const directoryHits = found && found.q === q ? found.refs : [];
 
   const pages: QuickFindHit[] = hits ?? recent.filter((r) => titles.has(r.id)).slice(0, 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: "page" }));
@@ -140,7 +150,9 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
   // Etappe 1 (12.12.2026): ein eingefügter Link (`based://…`, App-Adresse mit `#…`) öffnet das Ding direkt.
   const linked = onCommand ? objectFromLink(query) : undefined;
-  const chat = useChatSearch(client, directory && ai && !filters.inPage && !linked ? q : "", filters.titleOnly, 8);
+  const chat = useChatSearch(client, directory && ai && !filters.inPage && !linked ? q : "", filters.titleOnly, 8, attempt);
+  const incomplete = failed || sourceError || chat.error;
+  const waiting = chat.loading || (!!directory && !!q && !filters.inPage && found?.q !== q && !sourceError);
   const others: ObjectMentionRef[] = [
     ...chat.hits.map(h => ({
       title: h.title || "New chat", noun: "Chat", group: "Chats",
@@ -150,7 +162,7 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
     ...directoryHits.filter(h => !h.link.startsWith("based://chat/")),
   ];
   const linkCommand: NavCommand[] = linked && routeOfObject(linked) ? [{ id: OPEN_LINK + linkOf(linked), label: `Open linked ${OBJECT_NOUN[linked.type] ?? "item"}`, keywords: [] }] : [];
-  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (hits !== undefined && hits.length === 0 && !chat.loading && !others.length))];
+  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (!incomplete && !waiting && shownFor.current === searchKey && hits !== undefined && hits.length === 0 && !others.length))];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
   const items: Item[] = [...commands.map((c) => ({ command: c })), ...pages, ...others.map((o) => ({ object: o }))];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
@@ -341,7 +353,7 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
               {objects ? <span className="t-desc qf-kind">{KIND_NOUN[h.kind]}</span> : null}
             </li>
           ))}
-          {!chat.loading && hits && hits.length === 0 && commands.length === 0 && others.length === 0 ? (
+          {!incomplete && !waiting && hits && hits.length === 0 && commands.length === 0 && others.length === 0 ? (
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
               <span className="t-desc">{filtered ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
@@ -349,6 +361,7 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
             </li>
           ) : null}
         </ul>
+        {incomplete && <LoadProblem what="all search results" retry={retry} />}
         <div className="qf-foot t-meta" aria-hidden="true">
           <span><BasedKeys keys="ArrowUp / ArrowDown" /> Select</span>
           {actions ? <>

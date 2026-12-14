@@ -22,7 +22,10 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
   let crm: Promise<CustomersOverview> | undefined;
   let crmAt = 0;
   const overview = () => {
-    if (!crm || Date.now() - crmAt > 10_000) { crm = client.customers<CustomersOverview>({ op: "overview" }); crmAt = Date.now(); }
+    if (!crm || Date.now() - crmAt > 10_000) { const pending = client.customers<CustomersOverview>({ op: "overview" });
+      crm = pending;
+      crmAt = Date.now();
+      void pending.catch(() => { if (crm === pending) crm = undefined; }); }
     return crm;
   };
   const agents = async () => client.getState().agents ?? await client.agentSnapshot();

@@ -5,6 +5,7 @@
 // das @-Menü im Editor – Seiten und Aufgaben über die Seitensuche des Workers, alles andere (Personen, Firmen, Calls,
 // Dateien, Projekte, Agenten, Läufe, Pläne) über das Objekt-Verzeichnis. Für „Connected → Link…“ und überall, wo
 // ein bestehendes Ding gebraucht wird. Ganz per Tastatur: tippen, ↑/↓, ↩ wählt, Esc schließt.
+import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { parseObjectLink } from "@based/core";
@@ -73,7 +74,7 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
     const unavailable = () => { if (n === seq.current) setFailed(true); return []; };
     const t = setTimeout(() => {
       const query = q.trim();
-      const pages = allowed("page") && query ? client.findPages(query, 8).then((ps) => ps.filter((p) => p.kind !== "database").map((p): PickedObject => ({ id: p.id, type: "page", title: p.title || "Untitled" }))) : Promise.resolve([]);
+      const pages = allowed("page") && query ? readDeadline(client.findPages(query, 8)).then((ps) => ps.filter((p) => p.kind !== "database").map((p): PickedObject => ({ id: p.id, type: "page", title: p.title || "Untitled" }))) : Promise.resolve([]);
       const dir = objectSearch();
       const objects = dir ? dir.search(query, (type) => { if (allowed(type)) unavailable(); }).then((refs) => refs.flatMap((r): PickedObject[] => {
         const ref = parseObjectLink(r.link);

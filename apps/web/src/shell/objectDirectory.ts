@@ -6,6 +6,7 @@
 // Firmen, Calls, Dateien, Agenten, Läufe und Mails wie Seiten; eine Erwähnung trägt die eine Adresse
 // `based://<art>/<id>` (Datenformat: die vorhandene Link-Erwähnung) und zeigt den aktuellen Titel; ein Klick öffnet
 // das Ding an seiner Heimat (`routeOfObject`). Bereiche bauen keine eigene Suche oder eigene Verweise mehr.
+import { readDeadline } from "../shell/readDeadline.js";
 import { objectLink, parseObjectLink } from "@based/core";
 import type { ObjectDirectory, ObjectMentionRef } from "@based/editor";
 import { OBJECT_NOUN, routeOfObject } from "./objects.js";
@@ -70,7 +71,7 @@ async function listOf(source: ObjectSource): Promise<ObjectEntry[]> {
   const hit = cache.get(source.type);
   if (hit && Date.now() - hit.at < FRESH_MS) return hit.entries;
   if (hit?.loading) return hit.loading;
-  const loading = source.list().catch((error) => { cache.delete(source.type); throw error; });
+  const loading = readDeadline(source.list()).catch((error) => { cache.delete(source.type); throw error; });
   cache.set(source.type, { at: hit?.at ?? 0, entries: hit?.entries ?? [], loading });
   const entries = await loading;
   cache.set(source.type, { at: Date.now(), entries });
@@ -101,7 +102,7 @@ export function objectDirectory(open: (link: string) => void): ObjectDirectory {
       const all = await Promise.all([...sources.values()].map(async (s) => {
         try {
           // Eigene Suche ab zwei Zeichen (große Mengen: Mail, ganze Lauf-Geschichte); sonst die Liste der Art
-          if (s.search && q.length >= 2) return (await s.search(q)).map((e) => ({ e, type: s.type, score: Math.max(2, matchScore(e, q)) }));
+          if (s.search && q.length >= 2) return (await readDeadline(s.search(q))).map((e) => ({ e, type: s.type, score: Math.max(2, matchScore(e, q)) }));
           if (s.search && !s.list) return [];
           return (await listOf(s)).map((e) => ({ e, type: s.type, score: matchScore(e, q) }));
         } catch { unavailable?.(s.type); return []; }

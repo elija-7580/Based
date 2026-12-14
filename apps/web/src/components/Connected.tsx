@@ -11,6 +11,7 @@
 // `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
 // ändert man weiter dort, wo es steht.
 import { LinkedTask } from "./LinkedTask.js";
+import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { domain } from "@based/brain";
@@ -77,7 +78,7 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
   // Neu, wenn sich Titel oder Struktur ändern (wie Backlinks), gebündelt statt bei jedem Tastendruck anderswo
   useEffect(() => {
     let alive = true;
-    const t = setTimeout(() => void client.connected(id).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
+    const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
   }, [client, id, state.titles, state.outline, version, attempt]);
   const refresh = useCallback(() => { window.dispatchEvent(new Event("based:relations-changed")); }, []);
@@ -98,9 +99,10 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
     return () => window.removeEventListener("keydown", onKey);
   }, [active, readOnly]);
   const closeToast = useCallback(() => setToast(undefined), []);
+  const changeFailed = () => { setToast({ text: "Couldn’t change the link. Check the connection and try again." }); refresh(); };
   const unlink = async (c: ConnectedItem) => {
-    if (!(await client.unlinkObjects(id, c.id))) return;
-    setToast({ text: `Unlinked ${c.title}`, undo: () => void client.linkObjects(id, c.id).then(refresh) });
+    if (!(await client.unlinkObjects(id, c.id).catch(() => false))) return changeFailed();
+    setToast({ text: `Unlinked ${c.title}`, undo: () => void client.linkObjects(id, c.id).then(r => r.ok ? refresh() : changeFailed(), changeFailed) });
     refresh();
   };
   if (failed) return <LoadProblem what="connections" retry={retry} />;
@@ -135,7 +137,7 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
             const r = await client.linkObjects(id, o.id);
             setPicking(false);
             if (!r.ok) { setToast({ text: r.error === "not-linkable" ? "This can't be linked." : "That item is gone." }); return; }
-            setToast(r.existed ? { text: `Already linked to ${o.title}` } : { text: `Linked ${o.title}`, undo: () => void client.unlinkObjects(id, o.id).then(refresh) });
+            setToast(r.existed ? { text: `Already linked to ${o.title}` } : { text: `Linked ${o.title}`, undo: () => void client.unlinkObjects(id, o.id).then(ok => ok ? refresh() : changeFailed(), changeFailed) });
             refresh();
           }} />
       ) : null}
