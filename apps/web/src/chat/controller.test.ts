@@ -210,3 +210,14 @@ describe("AiConfig", () => {
     expect(cfg.activeModel()).toBeUndefined();
   });
 });
+
+it("continues from just the selected comparison answer and rejects a stale choice", async () => {
+  const { c, backend, idle } = setup([[{ text: "Next" }]]);
+  const answer = { model: "compatible/second", text: "Chosen", usage: [], ms: 1 };
+  const id = await c.acceptComparison(undefined, "Compare", answer);
+  await expect(c.acceptComparison(undefined, "Again", answer)).rejects.toThrow("conversation changed");
+  c.send("Continue");
+  await idle();
+  const events = (await backend.chatLoad(id)).events;
+  expect(events.filter(e => e.type === "text" || e.type === "userMessage").map(e => e.text)).toEqual(["Compare", "Chosen", "Continue", "Next"]);
+});

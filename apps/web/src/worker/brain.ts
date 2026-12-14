@@ -103,7 +103,9 @@ export class BrainHost {
       }
       case "route": return this.route(a.query, a.corrections ?? []) satisfies SkillRouting;
       case "skillsByID": return b.skills().filter((s) => a.ids.includes(s.id));
-      case "memories": return b.memories() satisfies MemoryRecord[];
+      case "memories": return (b.memories() satisfies MemoryRecord[]).map(m => ({
+        ...m, createdAt: this.store.blocks.get(m.id)?.createdAt, pinned: this.store.workspace.favorites.includes(m.id),
+      }));
       case "saveMemory": return b.saveMemory({ title: a.title, kind: a.kind, body: a.body, updates: a.updates });
       case "personNames": return b.personNames();
       case "learnCandidates": return this.learnCandidates(a.seed === true) satisfies LearnCandidate[];

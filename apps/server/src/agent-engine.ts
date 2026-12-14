@@ -211,7 +211,7 @@ export class ServerAgents {
       // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
       const id = req.agentID ?? MAIN_AGENT_ID;
       const name = id === MAIN_AGENT_ID ? "Main agent" : (new AgentStore(this.store).agents().find((a) => a.id === id)?.name ?? "Agent");
-      return new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name }), policy: req.policy });
+      return new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name, runID: req.runID }), policy: req.policy });
     };
   }
 

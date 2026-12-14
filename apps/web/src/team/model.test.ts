@@ -113,3 +113,24 @@ describe("Team: Squad als Bild", () => {
     expect(squadMap(s, "nope", now)).toBeUndefined();
   });
 });
+
+it("keeps squad activity separate and resolves blocked work and real handoff parents", () => {
+  const data = snap({
+    agents: [agent("a", "Writer")],
+    squads: [{ id: "q", name: "Review", createdAt: 0, updatedAt: 0, data: { v: 1, leaderID: MAIN_AGENT_ID, memberIDs: ["a"], createdAt: 0 } }],
+    runs: [
+      run("other", { status: "running", agentID: "a", squadID: "other" }),
+      run("parent", { squadID: "q", status: "failed" }),
+      run("draft", { squadID: "q", agentID: "a", parentID: "parent", dependsOn: ["parent"] }),
+    ],
+  });
+  const member = squadMap(data, "q", fromMs(0))!.members[0]!;
+  expect(member.state).toBe("Blocked");
+  expect(member.transfers[0]).toMatchObject({ id: "draft", from: "Main agent" });
+  expect(member.presence).toBe("queued");
+  const request = run("question", { kind: "request", status: "needsYou", squadID: "q", agentID: "a" });
+  data.runs.unshift(request);
+  expect(squadMap(data, "q")!.members[0]!.state).toBe("Waiting for approval");
+  request.data.status = "failed";
+  expect(squadMap(data, "q")!.members[0]!.current?.id).toBe("draft");
+});

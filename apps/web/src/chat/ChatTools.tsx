@@ -4,6 +4,7 @@
 // Gesprächsführung im Chat nach Vorbild Odysseus (github.com/odysseus-dev/odysseus, AGPL-3.0-or-later): Slash-Menü
 // über dem Eingabefeld, Hinweis „Editing a message“, Umbenennen-Dialog, Kurzmeldung. Das Eingabefeld selbst
 // (components/Composer.tsx) bleibt unverändert: Text kommt über `onDraftChange` herein und über `fillComposer` hinaus.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog, BasedField, BasedKeys, BasedTextArea, BasedToast } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { CHAT_COMMANDS, filterChatCommands, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
@@ -65,7 +66,8 @@ export function EditingBar({ onCancel }: { onCancel: () => void }) {
   );
 }
 
-export function RenameChatDialog({ open, title, onClose, onRename }: { open: boolean; title: string; onClose: () => void; onRename: (title: string) => void }) {
+export const RenameChatDialog = guarded("RenameChatDialog", RenameChatDialogContent);
+function RenameChatDialogContent({ open, title, onClose, onRename }: { open: boolean; title: string; onClose: () => void; onRename: (title: string) => void }) {
   const [value, setValue] = useState(title);
   useEffect(() => { if (open) setValue(title); }, [open, title]);
   const submit = () => { onRename(value); onClose(); };
@@ -78,7 +80,8 @@ export function RenameChatDialog({ open, title, onClose, onRename }: { open: boo
 }
 
 /** „Save as skill…“: den Entwurf aus dem Austausch prüfen und ändern, dann speichern. */
-export function SaveSkillDialog({ draft, onClose, onSave }: { draft: SkillDraft | undefined; onClose: () => void; onSave: (d: SkillDraft) => Promise<void> }) {
+export const SaveSkillDialog = guarded("SaveSkillDialog", SaveSkillDialogContent);
+function SaveSkillDialogContent({ draft, onClose, onSave }: { draft: SkillDraft | undefined; onClose: () => void; onSave: (d: SkillDraft) => Promise<void> }) {
   const [value, setValue] = useState<SkillDraft>({ name: "", description: "", body: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();

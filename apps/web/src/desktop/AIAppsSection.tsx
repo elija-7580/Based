@@ -4,6 +4,7 @@
 // „This Mac“ (lokaler Server, der Client startet `based mcp`, kein Token in fremden Dateien) und „Server“ (Based Cloud
 // oder eigener based-server, je Client ein eigenes widerrufbares Token). Der MCP ist auf beiden derselbe.
 // Schnipsel und Regeln stehen in aiApps.ts (getestet).
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Group, Lines, Note, Row, Snippet, Value } from "../screens/settings/parts.js";
@@ -190,7 +191,8 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
   );
 }
 
-export function ConnectAIAppsDialog({ open, onClose, onOpenSync }: { open: boolean; onClose: () => void; onOpenSync: () => void }) {
+export const ConnectAIAppsDialog = guarded("ConnectAIAppsDialog", ConnectAIAppsDialogContent);
+function ConnectAIAppsDialogContent({ open, onClose, onOpenSync }: { open: boolean; onClose: () => void; onOpenSync: () => void }) {
   const [target, setTarget] = useState<AIAppTarget>("mac");
   return (
     <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop or Cursor." width={640} testID="ai-apps-dialog"

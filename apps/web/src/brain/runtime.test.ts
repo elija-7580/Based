@@ -130,7 +130,7 @@ describe("Agent Brain in the chat", () => {
     const pending = memorySuggestionsOf(c.getState().events);
     await brain.saveMemory(pending[0]!);
     await brain.dismissMemory(pending[1]!);
-    expect(brainHost.brain.memories().map((m) => [m.title, m.kind, m.body])).toEqual([["Coffee", "Preference", "Drinks espresso, no sugar."]]);
+    expect(brainHost.brain.memories().map((m) => [m.title, m.kind, m.body])).toEqual([["Coffee", "Preference", `Drinks espresso, no sugar.\n\nChat: [Open chat](based://chat/${c.getState().chatID})`]]);
     expect(memorySuggestionsOf(saved()).map((p) => p.state)).toEqual(["saved", "dismissed"]);
   });
 

@@ -23,7 +23,7 @@
 .connected-group { display: grid; gap: var(--space-1); }
 .connected-label { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }
 /* Codex-Review F20: Kopf mit „Link…“, Zeile mit Aktion daneben (Unlink erscheint beim Überfahren und mit Fokus) */
-.connected-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.connected-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .backlink-with-action { display: flex; align-items: center; gap: var(--space-1); }
 .backlink-with-action .backlink { flex: 1; min-width: 0; }
 .backlink-action { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }

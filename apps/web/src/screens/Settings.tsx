@@ -2,6 +2,7 @@
 // die Abschnitte der gewählten Seite – aus Astryx-Komponenten im Theme
 // „Based Default“. Die Ansicht ist dünn: Seiten und „Coming later“ kommen aus shell/settings.ts, die Abschnitte
 // aus der Registry (settings/registry.ts); eingebaute Abschnitte stehen in settings/sections.tsx.
+import { guarded } from "../shell/ViewBoundary.js";
 import { Card } from "@astryxdesign/core/Card";
 import { Layout, LayoutContent, LayoutPanel, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -48,7 +49,8 @@ const narrowQuery = () => globalThis.matchMedia?.(NARROW_WINDOW);
 const isNarrow = () => narrowQuery()?.matches ?? false;
 const subscribeNarrow = (f: () => void) => { const m = narrowQuery(); m?.addEventListener("change", f); return () => m?.removeEventListener("change", f); };
 
-export function Settings({ page: pageID, value, onChange, client, state, onNavigate, onClose }: SettingsProps) {
+export const Settings = guarded("Settings", SettingsContent);
+function SettingsContent({ page: pageID, value, onChange, client, state, onNavigate, onClose }: SettingsProps) {
   useSyncExternalStore(settingsRegistry.subscribe, settingsRegistry.getVersion);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const view = { ai };

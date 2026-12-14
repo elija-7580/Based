@@ -5,6 +5,8 @@
 // Overview (Pipelines, Beziehungen zu anderen Personen, Angaben), People (nur Firma), Timeline (was zuletzt war –
 // beim Lesen aus Aufnahmen, Deals, Beziehungen und Kontakt zusammengesetzt), Calls (Aufnahmen mit diesen Personen)
 // und Notes – die Notizen sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
+import { JobMenu } from "../components/WorkspaceAction.js";
+import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import { RHYTHMS } from "@based/brain/crm/types";
 import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
@@ -43,7 +45,8 @@ function draftOf(d: RecordDetail): Draft {
 
 const entryDetail = (e: PipelineEntry) => [e.stage, e.outcome, e.revenue !== undefined ? amount(e.revenue) : undefined].filter(Boolean).join(" · ");
 
-export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+export const CustomerScreen = guarded("CustomerScreen", CustomerScreenContent);
+function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const { data, failed: overviewFailed, reload: reloadOverview } = useOverview(client, state);
   const [recordFailed, setRecordFailed] = useState(false);
   const [detail, setDetail] = useState<RecordDetail | null>();
@@ -214,7 +217,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
       <div className="column">
         {recordFailed && <LoadFailure label="this record" retry={reload} />}
         {overviewFailed && <LoadFailure label="Customers" retry={reloadOverview} />}
-        <header className="cust-record-head">
+        <header className="cust-record-head" data-object={detail.kind + ":" + recordID}>
           <Tile name={item.name} fallback={company ? detail.company.domains[0] ?? "" : detail.person.email ?? ""} />
           <div className="cust-record-title">
             <h1 className="t-heading" data-testid="customer-name">{title}</h1>
@@ -229,6 +232,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
           </div>
         </header>
         <div className="cust-actions" aria-label="Actions" role="group">
+          {person && <JobMenu key={recordID} type="person" id={recordID} client={client} />}
           <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
             onClick={() => { window.location.href = "mailto:" + emails.map(encodeURIComponent).join(","); }} />
           {company || fromDB ? null : <BasedButton label="Log contact" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}

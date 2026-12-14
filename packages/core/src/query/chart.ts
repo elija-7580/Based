@@ -14,6 +14,8 @@ export interface ChartPoint {
   value: number;
   color: string | null;
   sortDate?: number;
+  /** Zeilen hinter dem Wert (Audit A10: vom Balken zu den Datensätzen). */
+  rowIDs?: string[];
 }
 
 interface Bucket { key: string; label: string; color: string | null; date?: number }
@@ -100,7 +102,7 @@ const numberOf = (engine: QueryEngine, row: Block, p: PropertySchema, db: Databa
 
 /** Punkte eines Diagramms: Zeilen nach der x-Property gruppiert, y aggregiert (ohne y: Anzahl). */
 export function chartPoints(engine: QueryEngine, rows: Block[], db: Database, config: ChartConfig): ChartPoint[] {
-  const buckets = new Map<string, { label: string; values: number[]; color: string | null; date?: number }>();
+  const buckets = new Map<string, { label: string; values: number[]; rows: string[]; color: string | null; date?: number }>();
   const order: string[] = [];
   const xProp = config.xPropertyID ? db.properties.find((p) => p.id === config.xPropertyID) : undefined;
   const yProp = config.yPropertyID ? db.properties.find((p) => p.id === config.yPropertyID) : undefined;
@@ -114,16 +116,17 @@ export function chartPoints(engine: QueryEngine, rows: Block[], db: Database, co
     for (const k of bucketKeys(engine, row, xProp, db, config)) {
       let b = buckets.get(k.key);
       if (!b) {
-        b = { label: k.label, values: [], color: k.color, ...(k.date !== undefined ? { date: k.date } : {}) };
+        b = { label: k.label, values: [], rows: [], color: k.color, ...(k.date !== undefined ? { date: k.date } : {}) };
         buckets.set(k.key, b);
         order.push(k.key);
       }
       b.values.push(y);
+      b.rows.push(row.id);
     }
   }
   let pts: ChartPoint[] = order.map((key) => {
     const b = buckets.get(key)!;
-    const p: ChartPoint = { key, label: b.label, value: reduce(b.values, config.aggregate, config.yPropertyID === undefined), color: b.color };
+    const p: ChartPoint = { key, label: b.label, value: reduce(b.values, config.aggregate, config.yPropertyID === undefined), color: b.color, rowIDs: b.rows };
     if (b.date !== undefined) p.sortDate = b.date;
     return p;
   });
@@ -137,7 +140,7 @@ export function chartPoints(engine: QueryEngine, rows: Block[], db: Database, co
   const limit = config.limit;
   if (limit !== undefined && limit > 0 && pts.length > limit) {
     const rest = pts.slice(limit).reduce((a, p) => a + p.value, 0);
-    pts = [...pts.slice(0, limit), { key: "__other", label: "Other", value: rest, color: "gray" }];
+    pts = [...pts.slice(0, limit), { key: "__other", label: "Other", value: rest, color: "gray", rowIDs: pts.slice(limit).flatMap((p) => p.rowIDs ?? []) }];
   }
   return pts;
 }

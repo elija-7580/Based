@@ -26,6 +26,7 @@ import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveKind, driveListing, KIND_FIL
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { sharedObjectActions } from "../shell/objects.js";
 
 const FileView = lazy(() => import("./FileView.js").then((m) => ({ default: m.FileView })));
 
@@ -178,6 +179,10 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
     showMenu(entries, at, { label: "Move to" });
   };
 
+  const shared = (it: DriveItem): MenuEntry[] => {
+    const acts = sharedObjectActions({ type: it.kind === "folder" ? "folder" : "file", id: it.id }, document.body);
+    return acts.length ? [{ separator: true }, ...acts.map((a): MenuEntry => ({ label: a.label, ...(a.icon ? { icon: a.icon } : {}), run: a.run }))] : [];
+  };
   const menuFor = (it: DriveItem, at: Element | { x: number; y: number }) => {
     // Rechtsklick auf eine ausgewählte Zeile gilt für die ganze Auswahl.
     const ids = picked.includes(it.id) && picked.length > 1 ? picked : [it.id];
@@ -194,6 +199,8 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
           { label: "Move to…", icon: "move", hint: "M", run: () => pickTarget(ids, at) },
           { label: it.starred ? "Remove star" : "Star", icon: "star", hint: "B", run: () => void star(ids, !it.starred) },
           ...(it.kind === "file" && !many ? [{ label: "Download", icon: "download", hint: "D", run: () => void download(it) } satisfies MenuEntry] : []),
+          // Review 3: die gemeinsamen Befehle des Dings (Connected, verknüpfte Aufgabe, Link) wie beim Rechtsklick anderswo
+          ...(many ? [] : shared(it)),
           { separator: true },
           { label: many ? `Move ${ids.length} items to Trash` : "Move to Trash", icon: "trash", hint: "E", danger: true, run: () => void trash(ids) },
         ];

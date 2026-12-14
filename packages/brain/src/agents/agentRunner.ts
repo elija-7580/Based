@@ -63,6 +63,7 @@ export interface AgentEngineRequest {
   /** Text des Auftrags (für die Routing-Regeln). */
   task?: string;
   /** Agent des Laufs (11.12.2026): seine Liste erlaubter MCP-Connections gilt statt der des Hauptagenten. */
+  runID?: string;
   agentID?: string;
 }
 
@@ -285,7 +286,7 @@ export class AgentRunner {
       const planBudget = run.data.planID && b.plans ? planBudgets((await b.plans().catch(() => [])).filter((p) => p.id === run.data.planID), allRuns).get(run.data.planID) : undefined;
       const low = !agentLow.forceLow && planBudget?.level === "low" ? { forceLow: true, reason: `plan budget at ${Math.round((planBudget.spentEUR / planBudget.budgetEUR!) * 100)} %` } : agentLow;
       const engine = await this.o.engine({
-        model: run.data.model, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
+        runID, model: run.data.model, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),
       });
       if (!engine) {

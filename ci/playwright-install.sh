@@ -44,7 +44,8 @@ step() {
   for ((i = 1; i <= tries; i++)); do
     start=$(date +%s)
     # timeout läuft in eigener Prozessgruppe und beendet auch Kindprozesse (apt unter sudo, Download).
-    "${as_root[@]}" timeout --kill-after=20 "$to" "$@" 2>&1 | tee -a "$log"
+    # Bash 3.2 treats an empty array as unset under nounset. Preserve each sudo argument.
+    ${as_root[@]+"${as_root[@]}"} timeout --kill-after=20 "$to" "$@" 2>&1 | tee -a "$log"
     rc=${PIPESTATUS[0]}
     if [ "$rc" -eq 0 ]; then
       say "Playwright-Setup: $name fertig in $(( $(date +%s) - start )) s (Versuch $i/$tries)"

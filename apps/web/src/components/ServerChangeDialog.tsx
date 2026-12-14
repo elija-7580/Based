@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { useRef, useState } from "react";
 import { isGuest } from "../shell/guest.js";
@@ -7,7 +8,8 @@ import { canConfirm, decideServerChange, serverLabel } from "../shell/serverChan
 import type { StoreClient } from "../worker/client.js";
 import type { StatusInfo } from "../worker/protocol.js";
 
-export function ServerChangeDialog({ client, status }: { client: StoreClient; status: StatusInfo }) {
+export const ServerChangeDialog = guarded("ServerChangeDialog", ServerChangeDialogContent);
+function ServerChangeDialogContent({ client, status }: { client: StoreClient; status: StatusInfo }) {
   const change = status.serverChange;
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);

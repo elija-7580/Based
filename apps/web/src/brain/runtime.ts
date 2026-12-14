@@ -182,6 +182,16 @@ export class BrainChat {
 
   // MARK: Turn
 
+  async comparisonMask() {
+    const s = this.settings.getState().redact;
+    if (!s.check && !s.enabled && !this.state.redactOnce) return undefined;
+    await this.refreshNames();
+    const mask = new Redactor();
+    mask.configure({ names: [...this.names, ...s.names], kinds: new Set(s.kinds) });
+    mask.beginTurn();
+    return mask;
+  }
+
   private redactor(chatID: string): Redactor {
     let r = this.redactors.get(chatID);
     if (!r) this.redactors.set(chatID, (r = new Redactor()));
@@ -253,9 +263,14 @@ export class BrainChat {
   }
 
   /** Vorschlag bestätigen: erst jetzt wird die Memory geschrieben. */
+  memoryWithSource(body: string) {
+    const id = this.controller.getState().chatID;
+    return id ? body + "\n\nChat: [Open chat](based://chat/" + encodeURIComponent(id) + ")" : body;
+  }
+
   async saveMemory(p: PendingMemory, edited?: { title: string; body: string }) {
     const s = { ...p.suggestion, ...(edited ?? {}) };
-    const memoryID = await this.client.saveMemory({ title: s.title, kind: s.kind, body: s.body, updates: s.updates });
+    const memoryID = await this.client.saveMemory({ title: s.title, kind: s.kind, body: this.memoryWithSource(s.body), updates: s.updates });
     await this.controller.appendEvents([{ type: "memoryDecision", id: p.id, decision: "saved", memoryID }]);
     void this.refreshNames();
   }

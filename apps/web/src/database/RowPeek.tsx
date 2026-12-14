@@ -165,7 +165,30 @@ function ResizeHandle({ width, onWidth }: { width: number; onWidth: (w: number |
 /** Standardbreite wie bisher: min(46rem, 60vw). */
 const defaultPeekWidth = () => Math.min(46 * 16, window.innerWidth * 0.6);
 
+/**
+ * Audit A21/A-R7: beim Schließen geht der Fokus dorthin zurück, wo er beim Öffnen stand (Tabelle, Karte, Balken) –
+ * nicht auf body. Ist das Element weg, auf die Tabelle bzw. die Ansicht derselben Datenbank.
+ */
+function usePeekReturn() {
+  const [origin] = useState(() => {
+    const a = document.activeElement;
+    return a instanceof HTMLElement && a !== document.body ? a : null;
+  });
+  useEffect(() => {
+    const view = origin?.closest<HTMLElement>(".shell-database") ?? null;
+    return () => {
+      requestAnimationFrame(() => {
+        const a = document.activeElement;
+        if (a && a !== document.body && a.isConnected) return;
+        const to = origin?.isConnected ? origin : view?.isConnected ? view.querySelector<HTMLElement>("[role=grid], [data-row-id][tabindex]") : null;
+        to?.focus({ preventScroll: true });
+      });
+    };
+  }, [origin]);
+}
+
 export function RowPeek(p: Props) {
+  usePeekReturn();
   // Erst geschlossen einhängen, dann öffnen: so meldet sich die Hülle auch dann sauber an (Escape, Fokus), wenn der
   // Peek nach dem Neuladen schon beim ersten Rendern offen ist.
   const [isOpen, setOpen] = useState(false);

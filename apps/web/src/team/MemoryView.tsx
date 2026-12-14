@@ -1,59 +1,130 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Reiter „Memory“ im Bereich Agents (Etappe 7): was jeder Agent sich gemerkt hat, mit Quelle. „Open“ öffnet die
-// Memory als Seite (dort bearbeiten), „Forget“ legt sie in den Papierkorb (rückgängig zu machen). Memories, die du
-// selbst oder der Chat gespeichert hast, stehen weiter unter Settings → Memories.
-import type { AgentSnapshot, MemoryRecord } from "@based/brain";
-import { BasedButton, BasedEmpty } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
+import { guarded } from "../shell/ViewBoundary.js";
+import { toMs, type AgentSnapshot } from "@based/brain";
+import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
+import { useEffect, useMemo, useState } from "react";
 import { BrainClient } from "../brain/client.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
-import { memoryGroups } from "./memory.js";
+import { matchesMemory, memoryGroups, origins, type Entry } from "./memory.js";
 
-export function MemoryView({ client, snap, only, onShowAll, onNavigate }: {
+import { objectAttr, routeOfObject } from "../shell/objects.js";
+export const MemoryView = guarded("MemoryView", MemoryViewContent);
+function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   client: StoreClient; snap: AgentSnapshot | undefined; only?: string | undefined; onShowAll: () => void; onNavigate: (r: Route) => void;
 }) {
   const brain = useMemo(() => new BrainClient(client), [client]);
-  const [memories, setMemories] = useState<MemoryRecord[]>();
-  const load = useCallback(() => { void brain.memories().then(setMemories, () => setMemories([])); }, [brain]);
-  // neu laden, wenn sich bei den Agenten etwas tut (ein Lauf kann gerade etwas gemerkt haben)
-  useEffect(load, [load, snap]);
-  const groups = useMemo(() => memoryGroups(memories ?? [], snap, only), [memories, snap, only]);
-  if (!memories) return null;
-  if (!groups.length) {
-    return <BasedEmpty icon={<Icon name="bulb" />} title="Nothing remembered yet" testID="team-memory-empty"
-      description="When an agent saves a fact during a run, it shows up here under that agent, with the page it came from." />;
+  const [memories, setMemories] = useState<Entry[]>();
+  const [refresh, reload] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [agent, setAgent] = useState("");
+  const [kind, setKind] = useListPreference("memory.kind");
+  const [source, setSource] = useListPreference("memory.source");
+  const [squad, setSquad] = useState("");
+  const [query, setQuery] = useState("");
+  const [edit, setEdit] = useState<{ id: string; title: string }>();
+  type Command = Parameters<StoreClient["command"]>[0];
+  const [undo, setUndo] = useState<{ message: string; command: Command }>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void brain.memories().then(rows => {
+      if (current) { setFailed(false); setMemories(rows); }
+    }, () => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [brain, snap, refresh]);
+
+  async function change(command: Command, inverse?: Command, message = "") {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await client.command(command);
+      setUndo(inverse ? { message, command: inverse } : undefined);
+      setEdit(undefined);
+      reload(n => n + 1);
+    } catch { setError("Could not change the memory. Try again."); }
+    finally { setBusy(false); }
   }
-  const forget = (id: string) => void client.command({ op: "trash", ids: [id] }).then(load);
+  const groups = memoryGroups((memories ?? []).filter(m => matchesMemory(m, snap, query, kind, source, squad)), snap, only || agent);
+  const [sort, setSort] = useListPreference("memory.sort", "recent");
+  if (sort === "name") for (const group of groups) group.rows.sort((a, b) => a.title.localeCompare(b.title));
+  const batch = useBatchSelection(groups.flatMap(g => g.rows.map(r => r.entry.id)));
+  if (failed) return <BasedButton label="Reload memories" onClick={() => reload(n => n + 1)} />;
+  if (!memories) return null;
+  const all = memoryGroups(memories, snap);
+
+  const any = { id: "", label: "All" };
   return (
-    <>
-      {groups.map((g) => (
-        <section key={g.agentID} className="team-work" aria-label={`${g.name} memory`} data-testid="team-memory-group">
-          <h2 className="t-section team-memory-head">{g.name}<span className="t-meta"> · {g.rows.length === 1 ? "1 memory" : `${g.rows.length} memories`}</span>
-            {only ? <BasedButton label="Show all agents" variant="ghost" onClick={onShowAll} /> : null}</h2>
-          {g.rows.length ? (
-            <ul className="group" aria-label={`What ${g.name} remembers`}>
-              {g.rows.map((m) => (
-                <li key={m.id} className="row" aria-label={m.title} data-testid="team-memory-row">
-                  <span className="tile"><Icon name="bulb" /></span>
-                  <span className="grow team-text">
-                    <strong>{m.title}</strong>
-                    <span className="t-desc">
-                      {m.kind}{m.status === "Active" ? "" : ` · ${m.status}`}
-                      {m.source ? <> · from <a href={`#page-${m.source.id}`} onClick={(e) => { e.preventDefault(); onNavigate({ name: "page", id: m.source!.id }); }}>{m.source.title}</a></> : null}
-                    </span>
+    <section data-batch-list="" aria-label="Memory selection">
+      {undo && <div role="status">{undo.message} <BasedButton label="Undo" disabled={busy} onClick={() => void change(undo.command)} /></div>}
+      {error && <p role="alert">{error}</p>}
+      <div className="memory-controls">
+        <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Pinned first" }, { id: "name", label: "Name" }]} onChange={setSort} />
+        {batch.controls}
+        {batch.ids.length > 0 && <BasedButton label="Pin selected" disabled={busy} onClick={() => {
+          const pinned = new Set(memories.filter(m => m.pinned).map(m => m.id));
+          const ids = batch.ids.filter(id => !pinned.has(id));
+          if (ids.length) void change({ op: "favorite", ids, on: true }, { op: "favorite", ids, on: false }, "Pinned to Favorites.");
+          batch.clear();
+        }} />}
+        {batch.ids.length > 0 && <BasedButton label="Forget selected" disabled={busy} onClick={() => {
+          const ids = batch.ids;
+          void change({ op: "trash", ids }, { op: "restore", ids }, "Moved to Trash.");
+          batch.clear();
+        }} />}
+        <BasedField label="Search memories" labelHidden type="search" placeholder="Search memories" value={query} onChange={setQuery} />
+        {only ? <BasedButton label="Show all agents" variant="ghost" onClick={() => { setAgent(""); onShowAll(); }} /> :
+          <BasedPicker label="Agent" options={[any, ...all.map(g => ({ id: g.agentID, label: g.name }))]} value={agent} defaultValue="" onChange={setAgent} />}
+        <BasedPicker label="Squad" options={[any, ...(snap?.squads ?? []).map(q => ({ id: q.id, label: q.name }))]} value={squad} defaultValue="" onChange={setSquad} />
+        <BasedPicker label="Kind" options={[any, ...Array.from(new Set(memories.map(m => m.kind)), id => ({ id, label: id }))]} value={kind} defaultValue="" onChange={setKind} />
+        <BasedPicker label="Source" options={[any, ...["Page", "Run", "Chat", "Unknown"].map(label => ({ id: label.toLowerCase(), label }))]} value={source} defaultValue="" onChange={setSource} />
+      </div>
+      {squad && <p className="t-desc">Grouped by the recorded run, or by current membership when the run is unavailable.</p>}
+      {!all.length ? <BasedEmpty icon={<Icon name="bulb" />} title="Nothing remembered yet" testID="team-memory-empty"
+        description="When an agent saves a fact during a run, it shows up here under that agent, with the page it came from." /> :
+        !groups.some(g => g.rows.length) && <section role="status">No matching memories. <BasedButton label="Clear filters" onClick={() => { setSource(""); setKind(""); setSquad(""); setQuery(""); setAgent(""); }} /></section>}
+      {groups.map(g => (
+        <section key={g.agentID} className="team-work" aria-label={g.name + " memory"} data-testid="team-memory-group">
+          <h2 className="t-section team-memory-head">{g.name}<span className="t-meta"> · {g.rows.length} {g.rows.length === 1 ? "memory" : "memories"}</span></h2>
+          <ul className="group" aria-label={"What " + g.name + " remembers"}>
+            {g.rows.map(({ entry: m, title, status }) => {
+              const ids = [m.id];
+              const save = () => {
+                if (edit?.title.trim()) void change({ op: "rename", id: m.id, title: edit.title.trim() }, { op: "rename", id: m.id, title: m.title }, "Memory edited.");
+              };
+              return <li {...batch.row(m.id)} key={m.id} className="row memory-controls" data-object={objectAttr("page", m.id)} aria-label={title} data-testid="team-memory-row">
+                {batch.check(m.id, title)}
+                <span className="grow">
+                  <strong>{title}</strong>
+                  <span className="t-desc"> · {m.kind}{status !== "Active" && " · " + status} · Saved by {g.name}
+                    {m.createdAt !== undefined && " · " + new Date(toMs(m.createdAt)).toLocaleString()}
                   </span>
-                  <BasedButton label="Open" variant="ghost" ariaLabel={`Open memory ${m.title}`} onClick={() => onNavigate({ name: "page", id: m.id })} />
-                  <BasedButton label="Forget" variant="ghost" ariaLabel={`Forget ${m.title}`} onClick={() => forget(m.id)} />
-                </li>
-              ))}
-            </ul>
-          ) : <p className="t-desc">Nothing remembered yet.</p>}
+                  {origins(m.body).map((link, i) => {
+                    const route = routeOfObject(link);
+                    return route && <span key={i}> · from <BasedButton variant="ghost" label={link.title} onClick={() => onNavigate(route)} /></span>;
+                  })}
+                </span>
+                {edit?.id === m.id ? <>
+                  <BasedField label="Memory title" autoFocus value={edit.title} onChange={title => setEdit({ id: m.id, title })} onEnter={save} />
+                  <BasedButton label="Save" disabled={busy || !edit.title.trim()} onClick={save} />
+                  <BasedButton label="Cancel" variant="ghost" onClick={() => setEdit(undefined)} />
+                </> : <>
+                  <BasedButton label="Open" variant="ghost" ariaLabel={"Open memory " + title} onClick={() => onNavigate({ name: "page", id: m.id })} />
+                  <BasedButton label="Edit" variant="ghost" onClick={() => setEdit({ id: m.id, title })} />
+                  <BasedButton label={m.pinned ? "Unpin" : "Pin"} variant="ghost" disabled={busy} onClick={() => void change({ op: "favorite", ids, on: !m.pinned }, { op: "favorite", ids, on: !!m.pinned }, m.pinned ? "Removed from Favorites." : "Pinned to Favorites.")} />
+                  <BasedButton label="Forget" variant="ghost" disabled={busy} ariaLabel={"Forget " + title} onClick={() => void change({ op: "trash", ids }, { op: "restore", ids }, "Moved to Trash.")} />
+                </>}
+              </li>;
+            })}
+          </ul>
         </section>
       ))}
-    </>
+    </section>
   );
 }

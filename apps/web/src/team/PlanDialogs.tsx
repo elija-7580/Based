@@ -4,6 +4,7 @@
 // Agents → Plans: Dialoge zum Plan (11.12.2026, alles per Tastatur). „New plan“ (N) legt einen Entwurf aus einer
 // eingebauten Vorlage an (brain graph.ts `PLAN_TEMPLATES`): Vorlage, Ziel (Pflicht), Name (sonst aus dem Ziel),
 // Budget und Projekt. „Set budget“ (B) ändert das Budget eines Plans, auch während er läuft. Beide schicken mit ⌘↵ ab.
+import { guarded } from "../shell/ViewBoundary.js";
 import { PLAN_TEMPLATES, type AgentPlanData, type AgentSnapshot, type PlanNode, type Rec } from "@based/brain";
 import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useState } from "react";
@@ -27,7 +28,8 @@ export interface NewPlanDialogProps {
   onCreated: (id: string) => void;
 }
 
-export function NewPlanDialog({ client, snap, onClose, onCreated }: NewPlanDialogProps) {
+export const NewPlanDialog = guarded("NewPlanDialog", NewPlanDialogContent);
+function NewPlanDialogContent({ client, snap, onClose, onCreated }: NewPlanDialogProps) {
   const [templateID, setTemplateID] = useState(PLAN_TEMPLATES[0]!.id);
   const [goal, setGoal] = useState("");
   const [name, setName] = useState("");
@@ -84,7 +86,8 @@ export interface BudgetDialogProps {
   onClose: () => void;
 }
 
-export function BudgetDialog({ client, planID, planName, spentEUR, initialEUR, started, onClose }: BudgetDialogProps) {
+export const BudgetDialog = guarded("BudgetDialog", BudgetDialogContent);
+function BudgetDialogContent({ client, planID, planName, spentEUR, initialEUR, started, onClose }: BudgetDialogProps) {
   const [value, setValue] = useState(initialEUR ? String(initialEUR) : "");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -139,7 +142,8 @@ export function nextStepID(steps: readonly StepDraft[]): string {
   return `step-${n}`;
 }
 
-export function PlanStepsDialog({ client, snap, plan, onClose }: { client: StoreClient; snap: AgentSnapshot; plan: Rec<AgentPlanData>; onClose: () => void }) {
+export const PlanStepsDialog = guarded("PlanStepsDialog", PlanStepsDialogContent);
+function PlanStepsDialogContent({ client, snap, plan, onClose }: { client: StoreClient; snap: AgentSnapshot; plan: Rec<AgentPlanData>; onClose: () => void }) {
   const [steps, setSteps] = useState<StepDraft[]>(() => (plan.data.nodes.length ? stepsFromNodes(plan.data.nodes) : [{ id: "step-1", title: "", instructions: "", agentID: MAIN, dependsOn: [] }]));
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);

@@ -18,6 +18,7 @@ import { caldavStore } from "./caldav.js";
 import { EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { editableRows, shownWeek, type CalendarPick } from "./view.js";
 
 /** Beginn der Woche `offset` ab heute (sieben Tage ab heute 0:00, wie die Liste „next 7 days“). */
 export function weekStart(nowMs: number, offset: number): number {
@@ -49,7 +50,8 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
   const [sel, setSel] = useState<string | undefined>();
   // Andere Wochen (14.12.2026: bisher zeigte der Kalender nur die nächsten sieben Tage): [ und ] blättern, T heute.
   const [offset, setOffset] = useState(0);
-  const [week, setWeek] = useState<{ fromMs: number; events: CalendarEvent[] }>();
+  const [loadedWeek, setWeek] = useState<{ fromMs: number; events: CalendarEvent[] }>();
+  const wantFrom = weekStart(Date.now(), offset);
   useEffect(() => {
     if (offset === 0) { setWeek(undefined); return; }
     let alive = true;
@@ -58,8 +60,17 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
       .then(([a, b]) => { if (alive) setWeek({ fromMs, events: [...a, ...b] }); });
     return () => { alive = false; };
   }, [offset, store, s.events]);
+  // Audit A05: nur die Antwort für die angefragte Woche zählt; bis dahin „Loading“ statt der alten Termine.
+  const week = offset === 0 ? undefined : shownWeek(wantFrom, loadedWeek);
+  // Leiste des Bereichs: alle Kalender oder einer davon, per Kennung (A06: Namen können doppelt sein).
+  // Ein entfernter Kalender fällt zurück auf „alle“.
+  const [picked, setPicked] = useState<string | undefined>();
+  const choices: CalendarPick[] = useMemo(() => [...s.writable, ...s.calendars].map((c) => ({ id: c.id, name: c.name })), [s.writable, s.calendars]);
+  const only = choices.find((c) => c.id === picked);
   const [notice, showToast] = useState<string | undefined>();
-  const editable = useMemo(() => s.events.filter((e) => e.ref && !e.locked && e.endMs >= Date.now()), [s.events]);
+  // Audit A02: j/k und Enter gehen über genau die Termine, die die Liste gerade zeigt.
+  const editable = useMemo(() => editableRows(week ? week.events : s.events, only, Date.now()), [week?.events, s.events, only]);
+  useEffect(() => { if (sel !== undefined && !editable.some((e) => e.id === sel)) setSel(undefined); }, [editable, sel]);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   useEffect(() => {
@@ -85,15 +96,15 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
     if (ev.locked) showToast("This event has guests or repeats. Change it in your calendar app.");
     else setDialog({ event: ev });
   };
-  // Leiste des Bereichs: alle Kalender oder einer davon. Ein entfernter Kalender fällt zurück auf „alle“.
-  const [picked, setPicked] = useState<string | undefined>();
-  const only = s.calendars.find((c) => c.id === picked);
   const settings = () => onNavigate({ name: "settings", page: "my-connections" });
   return (
     <div className="content" data-testid="calendar-screen">
       <AreaSidebar label="Calendar">
         <AreaSection label="Calendars">
           <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} current={!only} onClick={() => setPicked(undefined)} testID="calendar-all" />
+          {s.writable.map((c) => (
+            <BasedNavRow key={c.id} label={c.name} icon={<Icon name="calendar" size={16} />} current={only?.id === c.id} onClick={() => setPicked(c.id)} />
+          ))}
           {s.calendars.map((c) => (
             <BasedNavRow key={c.id} label={c.name} icon={<Icon name="calendar" size={16} />} count={c.events} current={only?.id === c.id} onClick={() => setPicked(c.id)} />
           ))}
@@ -124,7 +135,7 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
         {s.loaded && count === 0 ? (
           <BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect iCloud to see and change your events here, or any calendar with its iCalendar link to read it. Events show here and on Home, and agents can use them." action={{ label: "Connect a calendar", onClick: settings }} testID="calendar-empty" />
         ) : (
-          <Agenda rows={ALL_ROWS} testID="calendar-agenda" selected={sel} onPick={pick} {...(only ? { only: only.name } : {})} {...(offset !== 0 ? { week: week ?? { fromMs: weekStart(Date.now(), offset), events: [] } } : {})} />
+          <Agenda rows={ALL_ROWS} testID="calendar-agenda" selected={sel} onPick={pick} {...(only ? { only } : {})} {...(week ? { week } : {})} />
         )}
       </div>
       <BasedToast open={notice !== undefined} onClose={() => showToast(undefined)} testID="calendar-toast">{notice ?? ""}</BasedToast>
