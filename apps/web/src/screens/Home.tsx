@@ -389,7 +389,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
               <div className="home-cardslot">
                 {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
               </div>
-              <Composer showDetails={showDetails} onSubmit={submit} disabled={!state.ready} label="Tell Based" inputID="home-ask"
+              <Composer showDetails={showDetails} onSubmit={submit} disabled={!state.ready} label="Tell Based" inputID="home-ask" draftKey="home"
                 placeholder="Tell Based what to do — it becomes a card"
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "no model set up"}`} />
               <p className="t-meta home-dock-hint">Everything you send becomes a card. It stays here until Based knows where it belongs.</p>

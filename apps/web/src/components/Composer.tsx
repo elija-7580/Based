@@ -2,6 +2,7 @@
 // BSD-159: mit `onSubmit` wird er zum echten Eingabefeld des Chats (mehrzeilig, Enter sendet, Shift+Enter bricht um,
 // Stop-Knopf während einer Antwort); Optionen und Auswahl der Pillen können von außen kommen. Ohne `onSubmit`
 // bleibt er die Vorschau auf Home wie bisher.
+import { composerDraft } from "../shell/composerDraft.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
 
@@ -66,6 +67,7 @@ export interface ComposerProps {
   /** ID des Eingabefelds (Label). */
   inputID?: string;
   /** Der Entwurf hat sich geändert (Agent Brain: Skill-Chips, sensible Stellen). */
+  draftKey?: string;
   onDraftChange?: (text: string) => void;
   /** Unsichtbares Label des Felds (Standard „Ask Based“). */
   label?: string;
@@ -75,12 +77,15 @@ export interface ComposerProps {
   onAttach?: () => void;
 }
 
-export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
+export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
-  const [text, setTextState] = useState("");
+  const draft = composerDraft(draftKey);
+  const [text, setTextState] = useState(draft.read);
+  useEffect(() => { if (draftKey) onDraftChange?.(text); }, [draftKey]);
   const setText = (t: string) => {
+    draft.write(t);
     setTextState(t);
     onDraftChange?.(t);
   };
@@ -99,6 +104,7 @@ export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled
     const sent = text;
     const done = (ok: boolean | void) => {
       if (ok === false) return;
+      draft.acknowledge(sent);
       // Nur leeren, wenn inzwischen nichts Neues getippt wurde
       setTextState((now) => { if (now === sent) { onDraftChange?.(""); return ""; } return now; });
       field.current?.focus();

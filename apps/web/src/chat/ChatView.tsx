@@ -226,6 +226,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   }, [ai.loaded, config]);
 
   // Gesprächsführung nach Odysseus: Slash-Befehle, Bearbeiten, Umbenennen, Export.
+  const draftKey = JSON.stringify(["chat", mode, s.chatID]);
   const inputID = `chat-input-${mode}`;
   const [draft, setDraft] = useState("");
   // Skills als Vorlagen im Slash-Menü: bei jedem Öffnen frisch aus dem Agent Brain.
@@ -443,7 +444,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
                 <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
-                <Composer
+                <Composer key={draftKey} draftKey={draftKey}
                   onDraftChange={(text) => { setDraft(text); brain?.setDraft(text); }}
                   showDetails={mode === "page" || !!total}
                   inputID={inputID}
