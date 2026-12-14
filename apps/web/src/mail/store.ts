@@ -61,6 +61,8 @@ export interface MailState {
   loadingMore: boolean;
   /** Zeile mit dem Tastatur-Zeiger. */
   cursor?: string | undefined;
+  /** Mehrfachauswahl (x, ⌘-Klick, ⇧-Klick): Sammelaktionen wirken auf diese Unterhaltungen. */
+  picked?: readonly string[] | undefined;
   openId?: string | undefined;
   open?: MailThread | undefined;
   openLoading: boolean;
@@ -279,7 +281,8 @@ export class MailStore {
       return [{ ...t, ...(o.unread !== undefined ? { unread: o.unread } : {}), ...(o.flagged !== undefined ? { flagged: o.flagged } : {}) }];
     });
     const cursor = patch.cursor ?? this.state.cursor;
-    this.set({ ...patch, threads, cursor: cursor && threads.some((t) => t.id === cursor) ? cursor : undefined });
+    const picked = (patch.picked ?? this.state.picked)?.filter((id) => threads.some((t) => t.id === id));
+    this.set({ ...patch, threads, cursor: cursor && threads.some((t) => t.id === cursor) ? cursor : undefined, picked: picked?.length ? picked : undefined });
   }
 
   /** Liste für die Auswahl holen. `quiet`: im Hintergrund auffrischen (kein Platzhalter, Geblättertes bleibt). */
@@ -362,7 +365,7 @@ export class MailStore {
     const moved = selection.view !== this.state.selection.view || selection.accountId !== this.state.selection.accountId;
     if (moved && patch.q === undefined) selection.q = "";
     this.openRun++;
-    this.set({ selection, ...(moved ? { openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
+    this.set({ selection, picked: undefined, ...(moved ? { openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
     void this.loadList();
   }
 
@@ -372,6 +375,27 @@ export class MailStore {
     clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => void this.loadList(), 200);
   }
+
+  /** Eine Unterhaltung in die Mehrfachauswahl nehmen oder wieder heraus. */
+  togglePick(id: string) {
+    const now = this.state.picked ?? [];
+    const picked = now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+    this.set({ picked: picked.length ? picked : undefined });
+  }
+
+  /** Von der zuletzt gewählten Zeile (oder dem Zeiger) bis `id` alles auswählen (⇧-Klick, ⇧J/⇧K). */
+  pickRange(id: string) {
+    const { threads, picked = [], cursor } = this.state;
+    const from = threads.findIndex((t) => t.id === (picked[picked.length - 1] ?? cursor));
+    const to = threads.findIndex((t) => t.id === id);
+    if (to < 0) return;
+    const [a, b] = from < 0 ? [to, to] : from < to ? [from, to] : [to, from];
+    const range = threads.slice(a, b + 1).map((t) => t.id).filter((x) => !picked.includes(x));
+    // Die angeklickte Zeile kommt zuletzt: der nächste ⇧-Klick setzt dort an.
+    this.set({ picked: [...picked, ...range.filter((x) => x !== id), id].filter((x, i, all) => all.indexOf(x) === i) });
+  }
+
+  clearPicks() { if (this.state.picked) this.set({ picked: undefined }); }
 
   setCursor(id: string | undefined) {
     if (id !== this.state.cursor) this.set({ cursor: id });
@@ -494,9 +518,51 @@ export class MailStore {
    * „Undo“ an – das verschiebt zurück in den Ordner, aus dem die Liste stammt.
    */
   async move(id: string, to: string, done: string): Promise<boolean> {
+    const back = await this.moveOne(id, to);
+    if (!back) return false;
+    this.undoAction = () => back(false);
+    this.toast(done, "info", true);
+    void this.loadFolders();
+    return true;
+  }
+
+  /**
+   * Mehrere Unterhaltungen auf einmal verschieben (Mehrfachauswahl): ein Hinweis für alle, ein „Undo“ legt alle
+   * zurück. Gibt zurück, wie viele verschoben wurden.
+   */
+  async moveMany(ids: readonly string[], to: string, done: (n: number) => string): Promise<number> {
+    if (ids.length === 1) return (await this.move(ids[0]!, to, done(1))) ? 1 : 0;
+    const backs = (await Promise.all(ids.map((id) => this.moveOne(id, to)))).filter((b): b is (quiet: boolean) => Promise<void> => !!b);
+    if (!backs.length) return 0;
+    this.undoAction = async () => {
+      await Promise.all(backs.map((b) => b(true)));
+      this.toast(backs.length === 1 ? "Moved back" : `Moved ${backs.length} back`, "info");
+      await Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts()]);
+    };
+    this.toast(done(backs.length), "info", true);
+    void this.loadFolders();
+    return backs.length;
+  }
+
+  /** Mehrere als gelesen oder ungelesen markieren. */
+  async setUnreadMany(ids: readonly string[], unread: boolean): Promise<void> {
+    await Promise.all(ids.map((id) => this.setUnread(id, unread)));
+  }
+
+  /** Mehrere markieren oder die Markierung entfernen. */
+  async setFlaggedMany(ids: readonly string[], flagged: boolean): Promise<void> {
+    await Promise.all(ids.map((id) => {
+      const t = this.state.threads.find((x) => x.id === id);
+      if (!t || t.flagged === flagged) return Promise.resolve(false);
+      return this.optimistic(id, { flagged }, (api, mids) => api.setFlags(mids, { flagged }), flagged ? "Could not flag the conversation." : "Could not remove the flag.");
+    }));
+  }
+
+  /** Eine Unterhaltung verschieben, ohne Hinweis; gibt den Rückweg zurück (oder nichts, wenn es scheiterte). */
+  private async moveOne(id: string, to: string): Promise<((quiet: boolean) => Promise<void>) | undefined> {
     const t = this.summary(id);
     const origin = originOf(this.state.selection);
-    if (!t || to === origin) return false;
+    if (!t || to === origin) return undefined;
     const at = this.state.threads.findIndex((x) => x.id === id);
     const next = this.state.threads[at + 1] ?? this.state.threads[at - 1];
     const wasOpen = this.state.openId === id;
@@ -507,15 +573,11 @@ export class MailStore {
       ...(wasOpen ? { openId: undefined, open: undefined, openLoading: false, composing: undefined } : {}),
       cursor: next?.id,
     });
-    if (!ok) return false;
-    this.undoAction = () => this.moveBack(t, moved, to, origin);
-    this.toast(done, "info", true);
-    void this.loadFolders();
-    return true;
+    return ok ? (quiet) => this.moveBack(t, moved, to, origin, quiet) : undefined;
   }
 
   /** Nach dem Verschieben haben die Nachrichten neue Kennungen: die Unterhaltung holen und die im Zielordner zurücklegen. */
-  private async moveBack(t: MailThreadSummary, oldIds: string[], to: string, origin: string) {
+  private async moveBack(t: MailThreadSummary, oldIds: string[], to: string, origin: string, quiet = false) {
     const api = this.api;
     if (!api) return;
     try {
@@ -527,6 +589,7 @@ export class MailStore {
         if (there.length) ids = there.map((m) => m.id);
       }
       await api.move(ids, origin);
+      if (quiet) return;
       this.toast("Moved back", "info");
       await Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts()]);
     } catch (e) {

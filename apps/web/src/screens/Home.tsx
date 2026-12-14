@@ -11,7 +11,8 @@ import {
 } from "@based/brain/home";
 import { inboxRows } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { calendarStore } from "../calendar/store.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { Composer } from "../components/Composer.js";
@@ -145,9 +146,11 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
-  const submit = (text: string) => {
+  // F26: der Entwurf bleibt im Feld, bis die Karte geschrieben ist; scheitert es, sagt das Feld warum
+  const submit = async (text: string) => {
     if (!state.ready) return false;
-    act(() => rt.submit(text));
+    setError(undefined);
+    await rt.submit(text);
     return true;
   };
 
@@ -259,7 +262,10 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const keys = useRef({ list, selectedKey, selected, open, done, approve, toast });
   keys.current = { list, selectedKey, selected, open, done, approve, toast };
   const homeRef = useRef<HTMLDivElement>(null);
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       // Esc im Composer gibt die Tasten an die Liste zurück
       if (e.key === "Escape" && !e.defaultPrevented && e.target instanceof HTMLElement && e.target.id === "home-ask") {
@@ -315,7 +321,7 @@ export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNew
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
 
   const segments = model ? greetingSentence(model, now, titleOf) : [];
   const empty = list.items.length === 0;

@@ -221,3 +221,11 @@ a.plan-tile:hover { background: var(--surface-raised); }
 /* Etappe 7: Kopf einer Agenten-Gruppe im Reiter „Memory“ – „Show all agents“ rechts in derselben Zeile */
 .team-memory-head { display: flex; align-items: center; gap: var(--space-1); }
 .team-memory-head > :last-child:not(.t-meta) { margin-left: auto; }
+/* Codex-Review F17: Schritte eines Plans frei bauen – je Schritt eine Fläche, „Waits for“ als Ankreuzliste */
+.plan-step-edit { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-3) 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.plan-step-edit:first-of-type { border-top: 0; padding-top: 0; }
+.plan-step-edit legend { float: left; padding: 0; margin-bottom: var(--space-1); }
+.plan-step-deps { display: flex; flex-direction: column; gap: var(--space-1); }
+.plan-step-remove { display: flex; justify-content: flex-end; }
+/* Codex-Review F04–F06: Ziel eines Links auf Agent, Squad oder Routine */
+.team-routines .row[data-target], [data-testid=team-agents] .row[data-target], [data-testid=team-squads] .row[data-target] { background: var(--selected); }

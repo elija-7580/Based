@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { codeOf, comboAccelerator, parseCombo } from "@based/ui";
-import { firstCombo, groupKeymap, hudFor, KEY_GROUPS, KEYMAP, menuEntries, scopeOf, searchKeymap, visibleEntries } from "./keymap.js";
+import { firstCombo, groupKeymap, hudFor, KEY_GROUPS, KEYMAP, listSupport, menuEntries, scopeOf, searchKeymap, visibleEntries } from "./keymap.js";
 import { matchShortcut } from "./shortcuts.js";
 
 /** Tastendruck (Mac) zu einer Kombination des Registers. */
@@ -67,16 +67,36 @@ describe("Tastatur-Register", () => {
     expect(scopeOf(el("[role=grid]", "[data-testid=block-editor]"))).toBe("database");
     expect(scopeOf(el(".bx2-cell", "[data-testid=block-editor]"))).toBe("table");
     expect(scopeOf(el("[role=menu]", "[role=grid]"))).toBe("menu");
+    // Codex-Review F24: die Fläche des Graphen hat eigene Tasten in Übersicht und Kurzanzeige
+    expect(scopeOf(el("[data-testid=graph-canvas]"))).toBe("graph");
+    expect(hudFor("graph", { ai: false })[0]!.entries.map((e) => e.id)).toContain("graph.fit");
   });
 
   it("Kurzanzeige: erst die Stelle, dann das Wichtigste von überall; kurz genug für eine Leiste", () => {
     const hud = hudFor("database", { ai: true });
     expect(hud.map((g) => g.title)).toEqual(["In a database table", "Everywhere"]);
-    for (const scope of ["global", "sidebar", "editor", "blocks", "database", "table", "menu"] as const) {
+    for (const scope of ["global", "sidebar", "editor", "blocks", "database", "table", "menu", "graph"] as const) {
       const groups = hudFor(scope, { ai: true });
       expect(groups[0]!.entries.length, scope).toBeGreaterThan(0);
       expect(groups.reduce((n, g) => n + g.entries.length, 0), scope).toBeLessThanOrEqual(14);
     }
+  });
+
+  it("Kurzanzeige in Listen nennt nur, was die Liste kann (Codex-Review F10)", () => {
+    const host = (v: string) => ({ closest: () => ({ getAttribute: () => v }) });
+    const ids = (v: string) => hudFor("list", { ai: false, list: listSupport(host(v)) })[0]!.entries.map((e) => e.id);
+    expect(ids("")).toContain("list.open");
+    expect(ids("")).not.toContain("list.done");
+    expect(ids("")).not.toContain("list.select");
+    expect(ids("open done select")).toEqual(expect.arrayContaining(["list.open", "list.done", "list.select", "list.clear"]));
+    expect(ids("open done select")).not.toContain("list.beside");
+    expect(listSupport({ closest: () => null })).toBeUndefined();
+  });
+
+  it("das Register nennt jeden Reiter von Agents mit seiner Ziffer (Codex-Review F11)", () => {
+    const tabs = KEYMAP.find((e) => e.id === "team.tabs")!;
+    expect(tabs.keys.split(" / ")).toHaveLength(8);
+    expect(tabs.label).toContain("Memory");
   });
 
   it("das Mac-Menü (lib.rs) nennt genau die Menü-Einträge des Registers, mit denselben Tasten", () => {

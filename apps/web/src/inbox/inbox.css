@@ -64,6 +64,9 @@
 .foryou-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
 /* Gleiche Breite wie `.column` (Agents, Connections, Customers, Calendar): Überschriften stehen auf einer Kante. */
 .foryou-column { width: 100%; max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-6); flex: 1; }
+/* Codex-Review F21: Vorschläge im Eingang – dieselben Zeilen wie in For you, die Liste scrollt */
+.inbox-suggestions { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.inbox-suggestions > .foryou-list { min-height: 0; overflow-y: auto; }
 .foryou-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .foryou-head h1, .foryou-head p, .foryou-section h2 { margin: 0; }
 .foryou-head > div { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }

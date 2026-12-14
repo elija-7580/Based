@@ -10,7 +10,7 @@ import {
   primaryAction, REFRESH_EVERY_MS, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, waitingAge,
   type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
 } from "@based/brain";
-import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedHints, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { clock, useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
@@ -38,14 +38,9 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
   const now = useNow(30_000);
   const [list, setList] = useState<SuggestionList>("today");
   const [topic, setTopic] = useState<string>();
-  /** In diesem Besuch erledigt oder verworfen: bleibt stehen, bis man den Bereich verlässt. */
-  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
-  const [openID, setOpenID] = useState<string>();
-  const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } }>();
+  const { held, openID, setOpenID, toast, setToast, lastSettled, act, undo, settle, primary } = useSuggestionActions(client, onNavigate, ui.ready);
   const [refreshing, setRefreshing] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  /** Zuletzt erledigt oder verworfen: das holt U zurück. */
-  const lastSettled = useRef<string | undefined>(undefined);
 
   // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten.
   useEffect(() => { rootRef.current?.focus({ preventScroll: true }); }, []);
@@ -65,29 +60,6 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
   const title = topic ? topics.find((t) => t.key === topic)?.name ?? "Topic" : SUGGESTION_LISTS.find((l) => l.id === list)!.label;
   const wait = Math.max(0, (snap?.inboxPrefs?.refreshedAt !== undefined ? toMs(snap.inboxPrefs.refreshedAt) + REFRESH_EVERY_MS : 0) - now);
 
-  const act = (run: () => Promise<unknown>, after?: () => void) => void run().then(() => after?.()).catch((e: unknown) => setToast({ text: message(e) }));
-  const hold = (id: string) => setHeld((h) => new Set([...h, id]));
-  const undo = (id: string) => act(() => client.agents({ op: "suggestionUndo", id }), () => setToast(undefined));
-  const settle = (s: Rec<SuggestionData> | SuggestionView, as: "done" | "dismissed") => {
-    hold(s.id);
-    lastSettled.current = s.id;
-    setOpenID(undefined);
-    act(() => client.agents({ op: "suggestionSettle", id: s.id, as }), () => setToast({ text: as === "done" ? "Marked done" : "Dismissed", action: { label: "Undo", run: () => undo(s.id) } }));
-  };
-  const primary = (s: Rec<SuggestionData>) => {
-    const d = s.data;
-    setOpenID(undefined);
-    if (d.kind === "routine") {
-      hold(s.id);
-      act(() => client.agents({ op: "suggestionTurnOn", id: s.id }), () => setToast({ text: "Routine turned on", action: { label: "View routines", run: () => onNavigate({ name: "team" }) } }));
-    } else if (d.kind === "prompt") {
-      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: ui.ready ? "Started. The result shows up here and in Notifications." : "Queued. It starts as soon as a model is set up." }));
-    } else {
-      const route = targetRoute(d.about?.[0]);
-      if (d.action !== "reply") hold(s.id);
-      act(() => client.agents({ op: "suggestionOpened", id: s.id }), () => { if (route) onNavigate(route); });
-    }
-  };
   const refresh = () => {
     setRefreshing(true);
     const askAgent = ui.ready && wait === 0;
@@ -178,25 +150,7 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
               <section key={sec.topic?.key ?? "none"} className="foryou-section" aria-label={sec.topic?.name ?? title}>
                 {sec.topic ? <h2 className="t-meta">{sec.topic.name}</h2> : null}
                 <ul className="group foryou-list" data-testid="foryou-list">
-                  {sec.rows.map((s) => {
-                    const d = s.data;
-                    const settled = d.status === "done" || d.status === "dismissed";
-                    return (
-                      <li key={s.id} className="row foryou-row" data-id={s.id} role="button" tabIndex={0} aria-label={d.title} data-status={d.status} data-settled={settled ? "" : undefined} data-running={d.status === "running" ? "" : undefined}
-                        onClick={() => setOpenID(s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget) press(() => setOpenID(s.id))(e); }}>
-                        <span className="tile"><Icon name={suggestionIcon(d)} /></span>
-                        <span className="grow inbox-text">
-                          <strong>{d.title}</strong>
-                          <span className="t-desc">{suggestionLine(d)}</span>
-                        </span>
-                        <span className="foryou-side" onClick={(e) => e.stopPropagation()}>
-                          {s.held ? <BasedButton label="Undo" variant="ghost" ariaLabel={`Undo: ${d.title}`} onClick={() => undo(s.id)} />
-                            : settled ? <span className="t-meta">{clock(toMs(d.stateChangedAt))}</span>
-                              : <><span className="t-meta">{waitingAge(toMs(d.createdAt), now)}</span><BasedIconButton label={`Dismiss: ${d.title}`} tooltip="Dismiss (D)" icon={<Icon name="close" />} onClick={() => settle(s, "dismissed")} /></>}
-                        </span>
-                      </li>
-                    );
-                  })}
+                  {sec.rows.map((s) => <SuggestionRow key={s.id} s={s} now={now} onOpen={() => setOpenID(s.id)} onUndo={() => undo(s.id)} onDismiss={() => settle(s, "dismissed")} />)}
                 </ul>
               </section>
             ))}
@@ -204,6 +158,126 @@ export function ForYouScreen({ client, state, onNavigate }: { client: StoreClien
         </div>
       </div>
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="foryou-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
+      {opened ? <Detail s={opened} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
+        onStop={() => { setOpenID(undefined); act(() => client.agents({ op: "suggestionStop", id: opened.id })); }} onNavigate={(r) => { setOpenID(undefined); onNavigate(r); }} /> : null}
+    </div>
+  );
+}
+
+type Toast = { text: string; action?: { label: string; run: () => void } };
+
+/**
+ * Codex-Review F21: an Vorschlägen handeln – derselbe Ablauf in For you und im Eingang (Inbox → Suggestions):
+ * erledigen, verwerfen, zurückholen, starten. Erledigtes bleibt bis zum Verlassen stehen (`held`), mit Undo.
+ */
+export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route) => void, modelReady: boolean) {
+  /** In diesem Besuch erledigt oder verworfen: bleibt stehen, bis man den Bereich verlässt. */
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const [openID, setOpenID] = useState<string>();
+  const [toast, setToast] = useState<Toast>();
+  /** Zuletzt erledigt oder verworfen: das holt U zurück. */
+  const lastSettled = useRef<string | undefined>(undefined);
+  const act = (run: () => Promise<unknown>, after?: () => void) => void run().then(() => after?.()).catch((e: unknown) => setToast({ text: message(e) }));
+  const hold = (id: string) => setHeld((h) => new Set([...h, id]));
+  const undo = (id: string) => act(() => client.agents({ op: "suggestionUndo", id }), () => setToast(undefined));
+  const settle = (s: Rec<SuggestionData> | SuggestionView, as: "done" | "dismissed") => {
+    hold(s.id);
+    lastSettled.current = s.id;
+    setOpenID(undefined);
+    act(() => client.agents({ op: "suggestionSettle", id: s.id, as }), () => setToast({ text: as === "done" ? "Marked done" : "Dismissed", action: { label: "Undo", run: () => undo(s.id) } }));
+  };
+  const primary = (s: Rec<SuggestionData>) => {
+    const d = s.data;
+    setOpenID(undefined);
+    if (d.kind === "routine") {
+      hold(s.id);
+      act(() => client.agents({ op: "suggestionTurnOn", id: s.id }), () => setToast({ text: "Routine turned on", action: { label: "View routines", run: () => onNavigate({ name: "team" }) } }));
+    } else if (d.kind === "prompt") {
+      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. It starts as soon as a model is set up." }));
+    } else {
+      const route = targetRoute(d.about?.[0]);
+      if (d.action !== "reply") hold(s.id);
+      act(() => client.agents({ op: "suggestionOpened", id: s.id }), () => { if (route) onNavigate(route); });
+    }
+  };
+  return { held, openID, setOpenID, toast, setToast, lastSettled, act, undo, settle, primary };
+}
+
+/** Eine Vorschlags-Zeile (For you und Inbox → Suggestions). */
+export function SuggestionRow({ s, now, onOpen, onUndo, onDismiss }: { s: SuggestionView; now: number; onOpen: () => void; onUndo: () => void; onDismiss: () => void }) {
+  const d = s.data;
+  const settled = d.status === "done" || d.status === "dismissed";
+  return (
+    <li className="row foryou-row" data-id={s.id} role="button" tabIndex={0} aria-label={d.title} data-status={d.status} data-settled={settled ? "" : undefined} data-running={d.status === "running" ? "" : undefined}
+      onClick={onOpen} onKeyDown={(e) => { if (e.target === e.currentTarget) press(onOpen)(e); }}>
+      <span className="tile"><Icon name={suggestionIcon(d)} /></span>
+      <span className="grow inbox-text">
+        <strong>{d.title}</strong>
+        <span className="t-desc">{suggestionLine(d)}</span>
+      </span>
+      <span className="foryou-side" onClick={(e) => e.stopPropagation()}>
+        {s.held ? <BasedButton label="Undo" variant="ghost" ariaLabel={`Undo: ${d.title}`} onClick={onUndo} />
+          : settled ? <span className="t-meta">{clock(toMs(d.stateChangedAt))}</span>
+            : <><span className="t-meta">{waitingAge(toMs(d.createdAt), now)}</span><BasedIconButton label={`Dismiss: ${d.title}`} tooltip="Dismiss (D)" icon={<Icon name="close" />} onClick={onDismiss} /></>}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Codex-Review F21: die Vorschläge von heute direkt im Eingang (Inbox → Suggestions), mit denselben Tasten wie in
+ * For you: J/K, Enter öffnet, E erledigt, D verwirft, U holt zurück. Kein Wechsel in eine andere Liste.
+ */
+export function SuggestionQueue({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
+  const snap = state.agents;
+  const rt = tasksRuntime(client);
+  const ui = useSyncExternalStore(rt.subscribe, rt.getState);
+  const now = useNow(30_000);
+  const { held, openID, setOpenID, toast, setToast, lastSettled, act, undo, settle, primary } = useSuggestionActions(client, onNavigate, ui.ready);
+  const all = snap?.suggestions ?? [];
+  const rows = useMemo(() => suggestionList(all, "today", now, { held }), [all, now, held]);
+  const opened = all.find((s) => s.id === openID);
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => { listRef.current?.querySelector<HTMLElement>(".foryou-row")?.focus({ preventScroll: true }); }, [rows.length > 0]);
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const el = e.target as HTMLElement;
+    if (el.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
+    const k = forYouKey(e);
+    if (!k || k.do === "list" || k.do === "refresh" || k.do === "leave") return;
+    const rowEls = [...(listRef.current?.querySelectorAll<HTMLElement>(".foryou-row") ?? [])];
+    const at = rowEls.findIndex((r) => r === el || r.contains(el));
+    const focused = at >= 0 ? all.find((s) => s.id === rowEls[at]!.dataset.id) : undefined;
+    const waiting = focused && (focused.data.status === "open" || focused.data.status === "failed");
+    switch (k.do) {
+      case "move": {
+        const next = at < 0 ? (k.by > 0 ? rowEls[0] : rowEls[rowEls.length - 1]) : rowEls[Math.min(rowEls.length - 1, Math.max(0, at + k.by))];
+        if (!next) return;
+        next.focus();
+        next.scrollIntoView({ block: "nearest" });
+        break;
+      }
+      case "done": if (waiting && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
+      case "dismiss": if (waiting) settle(focused, "dismissed"); else return; break;
+      case "undo": if (lastSettled.current) { undo(lastSettled.current); lastSettled.current = undefined; } else return; break;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return (
+    <div className="inbox-suggestions" data-testid="inbox-suggestions" onKeyDown={onKeyDown}>
+      {rows.length === 0 ? (
+        <div className="inbox-empty" data-testid="inbox-suggestions-empty">
+          <span className="tile"><Icon name="check" /></span>
+          <strong>{snap ? "No suggestions right now" : "Loading…"}</strong>
+          {snap ? <p className="t-desc">New suggestions show up here as agents finish, tasks come due and meetings approach.</p> : null}
+        </div>
+      ) : (
+        <ul className="group foryou-list" ref={listRef} aria-label="Suggestions" data-list-keys="open done">
+          {rows.map((s) => <SuggestionRow key={s.id} s={s} now={now} onOpen={() => setOpenID(s.id)} onUndo={() => undo(s.id)} onDismiss={() => settle(s, "dismissed")} />)}
+        </ul>
+      )}
+      <BasedHints testID="inbox-suggestions-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "D", label: "dismiss" }, { keys: "U", label: "undo" }]} />
+      <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="inbox-suggestions-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
       {opened ? <Detail s={opened} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
         onStop={() => { setOpenID(undefined); act(() => client.agents({ op: "suggestionStop", id: opened.id })); }} onNavigate={(r) => { setOpenID(undefined); onNavigate(r); }} /> : null}
     </div>

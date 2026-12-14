@@ -66,7 +66,7 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
 }
 
 /** Kopf einer Gruppe (Tabelle, Liste, Galerie): Auf/Zu, Name als Pille, Anzahl. */
-export function GroupHeader({ group, prop, collapsed, onToggle }: { group: RowGroup; prop: PropertySchema | undefined; collapsed: boolean; onToggle: () => void }) {
+export function GroupHeader({ group, prop, collapsed, onToggle, drop }: { group: RowGroup; prop: PropertySchema | undefined; collapsed: boolean; onToggle: () => void; drop?: string | undefined }) {
   const { store, onOpenPage } = useDB();
   const isOption = prop && ["select", "status", "multiSelect"].includes(prop.type) && group.id !== "";
   // Gruppe = eine verknüpfte Seite (z. B. PARA-Projekt): Icon der Seite und Name als Link, wie Notion.
@@ -74,7 +74,7 @@ export function GroupHeader({ group, prop, collapsed, onToggle }: { group: RowGr
   const icon = page?.props?.icon;
   const emoji = typeof icon === "string" ? icon : (icon as { emoji?: string } | undefined)?.emoji;
   return (
-    <div className="dbui-group-head" role="row" aria-expanded={!collapsed}>
+    <div className="dbui-group-head" role="row" aria-expanded={!collapsed} data-group-head={group.id} data-drop={drop}>
       {/* BSD-444: Inhalt in einer Zelle (display: contents), damit role=row nur Zellen enthält */}
       <div className="dbui-contents" role="gridcell">
       <button type="button" className="dbui-icon-btn dbui-group-toggle" aria-label={`${collapsed ? "Expand" : "Collapse"} ${group.title}`} onClick={onToggle}>

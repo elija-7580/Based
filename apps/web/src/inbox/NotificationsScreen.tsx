@@ -18,12 +18,15 @@ import { asSplit } from "../shell/newTabIntent.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
+import { SuggestionQueue } from "./ForYouScreen.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import "./inbox.css";
 
-type Status = "all" | "unread";
+type Status = "all" | "unread" | "suggestions";
 const ALL = "all";
 const STATUS: readonly { id: Status; label: string }[] = [{ id: "all", label: "All" }, { id: "unread", label: "Unread" }];
+/** Codex-Review F21: Vorschläge aus For you als dritte Ansicht des Eingangs (nur mit KI). */
+const WITH_SUGGESTIONS: readonly { id: Status; label: string }[] = [...STATUS, { id: "suggestions", label: "Suggestions" }];
 const TYPES = [{ id: ALL, label: "All types" }, ...INBOX_CATEGORIES];
 const full = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -116,6 +119,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     if ((e.key === "Enter" || e.key === " ") && el.closest("button, [role=button], [role=tab], [role=radio]")) return;
     const k = inboxKey(e);
     if (!k) return;
+    if (k.do === "status" && k.status === "suggestions" && !showSuggestions) return;
+    if (status === "suggestions") {
+      // die Vorschlags-Liste hat ihre eigenen Tasten; hier nur der Wechsel der Ansicht
+      if (k.do !== "status") return;
+      setStatus(k.status);
+      e.preventDefault();
+      return;
+    }
     switch (k.do) {
       case "move": setSelected(moveSelection(keys, selected, k.by)); break;
       case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
@@ -166,11 +177,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         </div>
       </header>
       <div className="inbox-bar">
-        <BasedSwitcher label="Show" value={status} onChange={(v) => setStatus(v === "unread" ? "unread" : "all")} items={[...STATUS]} />
+        <BasedSwitcher label="Show" value={status} onChange={(v) => setStatus(v === "unread" || v === "suggestions" ? v : "all")} items={[...(showSuggestions ? WITH_SUGGESTIONS : STATUS)]} />
         <BasedButton label="AI requests" variant="ghost" onClick={() => setReview(true)} />
-        <BasedPicker label="Type" options={TYPES} value={type} onChange={setType} defaultValue={ALL} testID="notifications-type" />
+        {status === "suggestions" ? null : <BasedPicker label="Type" options={TYPES} value={type} onChange={setType} defaultValue={ALL} testID="notifications-type" />}
       </div>
-      <div className="inbox-panes">
+      {status === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} /> : <div className="inbox-panes">
         {rows.length === 0 ? (
           <div className="inbox-empty" data-testid="notifications-empty">
             <span className="tile"><Icon name="check" /></span>
@@ -179,7 +190,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </div>
         ) : (
           <>
-            <ul className="inbox-list" role="listbox" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list" data-list-keys="">
+            <ul className="inbox-list" role="listbox" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list" data-list-keys="open beside done">
               {lines.map((line) => line.kind === "divider" ? (
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
@@ -198,8 +209,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
             </section>
           </>
         )}
-      </div>
-      {total > 0 ? <BasedHints testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "U", label: "undo" }, { keys: "1 / 2", label: "all or unread" }]} /> : null}
+      </div>}
+      {total > 0 && status !== "suggestions" ? <BasedHints testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 / 2 / 3" : "1 / 2", label: showSuggestions ? "all, unread or suggestions" : "all or unread" }]} /> : null}
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
         setReview(false);

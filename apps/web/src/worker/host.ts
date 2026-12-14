@@ -267,6 +267,12 @@ export class StoreHost {
         case "findPages": reply(this.findPages(msg.query, msg.limit ?? 8)); break;
         case "backlinks": reply(this.backlinks(msg.pageID)); break;
         case "connected": reply(this.connected(msg.objectID)); break;
+        case "linkObjects": {
+          const r = domain.linkObjects(this.store, msg.fromID, msg.toID);
+          reply("error" in r ? { ok: false, error: r.error } : { ok: true, existed: r.existed });
+          break;
+        }
+        case "unlinkObjects": reply(domain.unlinkObjects(this.store, msg.fromID, msg.toID)); break;
         case "includeSynced": reply(this.includeSynced(msg.pageID, msg.source)); break;
         case "includeDatabase": reply(this.includeDatabase(msg.pageID, msg.databaseID)); break;
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
@@ -1296,9 +1302,11 @@ export class StoreHost {
       for (const r of list) {
         const other = direction === "out" ? r.to : r.from;
         const type = kind(other.type);
-        if (!type || seen.has(other.id)) continue;
+        if (!type) continue;
+        // Schon da (über eine andere Kante): eine Verbindung von Hand bleibt trotzdem lösbar
+        if (seen.has(other.id)) { if (r.label === "linked") { const hit = out.find((o) => o.id === other.id); if (hit) hit.linked = true; } continue; }
         seen.add(other.id);
-        out.push({ direction, kind: r.kind, label: r.label, type, id: other.id, title: domain.objectTitle(store, other) || "Untitled" });
+        out.push({ direction, kind: r.kind, label: r.label, type, id: other.id, title: domain.objectTitle(store, other) || "Untitled", ...(r.label === "linked" ? { linked: true } : {}) });
       }
     }
     return out;

@@ -22,3 +22,12 @@
 /* Etappe 4: „Connected“ – eine Gruppe je Art, die Kante rechts gedämpft */
 .connected-group { display: grid; gap: var(--space-1); }
 .connected-label { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }
+/* Codex-Review F20: Kopf mit „Link…“, Zeile mit Aktion daneben (Unlink erscheint beim Überfahren und mit Fokus) */
+.connected-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.backlink-with-action { display: flex; align-items: center; gap: var(--space-1); }
+.backlink-with-action .backlink { flex: 1; min-width: 0; }
+.backlink-action { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.backlink-with-action:hover .backlink-action, .backlink-with-action:focus-within .backlink-action { opacity: 1; }
+@media (hover: none) { .backlink-action { opacity: 1; } }
+.object-picker-list .backlink[aria-selected="true"] { background: var(--selected); }
+.row-connected { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--line); }

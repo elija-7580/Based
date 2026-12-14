@@ -9,11 +9,13 @@ import { onAssignRequest, takeAssign } from "./commands.js";
 import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
-import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee, type Rec, type RunData } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea, BasedIconButton } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedPicker, BasedTextArea, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
+import "../components/backlinks.css";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -47,7 +49,7 @@ const SAME = "same";
 const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function TeamScreen({ client, state, onNavigate, planID, tabID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined; /** Offener Reiter aus der Adresse (#team-runs). */ tabID?: string | undefined }) {
+export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Agents → Plans mit diesem Plan (#team-plan-<id>). */ planID?: string | undefined; /** Offener Reiter aus der Adresse (#team-runs). */ tabID?: string | undefined; /** Agent, Squad oder Routine aus einem Link (#team-squads/<id>). */ itemID?: string | undefined }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
@@ -60,6 +62,22 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
   nav.current = onNavigate;
   const setTab = useCallback((t: Tab) => { setTabState(t); nav.current(t === "agents" ? { name: "team" } : { name: "team", tab: t }); }, []);
   const root = useRef<HTMLDivElement>(null);
+  // Link auf einen Agenten, Squad oder eine Routine: deren Zeile wird sichtbar, bekommt den Fokus und ist markiert
+  const [target, setTarget] = useState<string | undefined>(itemID);
+  useEffect(() => { setTarget(itemID); }, [itemID]);
+  useEffect(() => {
+    if (!target) return;
+    let tries = 0;
+    let frame = 0;
+    const find = () => {
+      const el = root.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(target)}"]`);
+      if (!el) { if (tries++ < 60) frame = requestAnimationFrame(find); return; }
+      el.scrollIntoView({ block: "nearest" });
+      el.focus({ preventScroll: true });
+    };
+    find();
+    return () => cancelAnimationFrame(frame);
+  }, [target, tab, snap]);
   useTeamKeys(root, { tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
   // Etappe 7: Reiter „Memory“ auf einen Agenten beschränkt (Knopf „Memory“ an seiner Zeile)
@@ -88,7 +106,10 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
   const runtimes = useMemo(() => (tab === "runtimes" ? runtimeRows(aiConfig().models(), snap, now) : []), [tab, snap, now]);
   const heat = useMemo(() => (snap && tab === "analytics" ? heatmap(snap, now) : undefined), [snap, now, tab]);
   // Analytics per Tastatur: T wechselt den Zeitraum, M die Größe (Runs, Cost, Tokens, Run time)
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     if (tab !== "analytics") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target)) return;
@@ -98,7 +119,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [tab]);
+  }, [tab, paneActive]);
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
   return (
@@ -133,7 +154,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         {tab === "agents" ? (
           <ul className="group" aria-label="Agents" data-testid="team-agents">
             {agents.map((a) => (
-              <li key={a.id} className="row" aria-label={a.name} data-presence={a.presence}>
+              <li key={a.id} className="row" aria-label={a.name} data-presence={a.presence} data-item={a.id} data-object={`agent:${a.id}`} data-target={target === a.id ? "" : undefined} tabIndex={target === a.id ? -1 : undefined}>
                 <span className="tile team-avatar"><Icon name="agent" /><PresenceDot presence={a.presence} /></span>
                 <span className="grow team-text">
                   <strong>{a.name}</strong>
@@ -154,7 +175,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
         ) : tab === "routines" ? (
-          <RoutinesView client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
+          <RoutinesView target={target} client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
           <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
@@ -168,7 +189,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
         ) : (
           <ul className="group" aria-label="Squads" data-testid="team-squads">
             {squads.map((q) => (
-              <li key={q.id} className="row" aria-label={q.name}>
+              <li key={q.id} className="row" aria-label={q.name} data-item={q.id} data-object={`squad:${q.id}`} data-target={target === q.id ? "" : undefined} tabIndex={target === q.id ? -1 : undefined}>
                 <span className="tile"><Icon name="teamspace" /></span>
                 <span className="grow team-text">
                   <strong>{q.name}</strong>
@@ -212,6 +233,9 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID }: { clien
           ? <BasedHints testID="team-keys" hints={[{ keys: TAB_KEYS, label: "switch tab" }]} />
           : tab === "analytics"
           ? <BasedHints testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: TAB_KEYS, label: "switch tab" }]} />
+          : tab === "routines"
+          // Codex-Review F12: Routinen-Zeilen haben Run now und Pause/Resume, kein Assign task
+          ? <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "R", label: "run now" }, { keys: "P", label: "pause or resume" }, { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />
           : <BasedHints testID="team-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "A", label: "assign task" }, ...(tab === "agents" && working ? [{ keys: "W", label: "watch" }] : []), { keys: "N", label: "new" }, { keys: TAB_KEYS, label: "switch tab" }]} />}
       </div>
 
@@ -358,25 +382,64 @@ function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
 }
 
 // Der wartende Lauf startet von selbst: tasks/runtime.ts beobachtet neue „queued“-Läufe (ein zweiter Anstoß von hier ließe ihn doppelt laufen).
+// Elijá 13.12.2026 (Codex-Review F16/F23): eine Aufgabe an einen Agenten ist immer auch eine Aufgabe in Tasks – neu
+// angelegt oder eine bestehende gewählt. Das Ergebnis landet dort, das Projekt reist als Kennung (brain delegate.ts).
+type TaskHit = { id: string; title: string; status?: string };
 function AssignDialog({ client, snap, to, name, onClose }: { client: StoreClient; snap: AgentSnapshot; to: Assignee; name: string; onClose: () => void }) {
+  const [mode, setMode] = useState<"new" | "existing">("new");
   const [task, setTask] = useState("");
   const [projectID, setProjectID] = useState(NONE);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<TaskHit[]>([]);
+  const [picked, setPicked] = useState<string>();
+  const listID = useId();
   const projects = snap.projects.filter((p) => p.data.status === "active");
+  useEffect(() => {
+    if (mode !== "existing") return;
+    let alive = true;
+    const t = setTimeout(() => void client.agents<TaskHit[]>({ op: "searchTasks", q, limit: 8 }).then((r) => {
+      if (!alive) return;
+      setHits(r);
+      setPicked((cur) => (cur && r.some((h) => h.id === cur) ? cur : r[0]?.id));
+    }, () => undefined), q ? 120 : 0);
+    return () => { alive = false; clearTimeout(t); };
+  }, [client, mode, q]);
   const send = () => {
-    if (!task.trim()) return setError("Say what should be done.");
+    if (mode === "new" && !task.trim()) return setError("Say what should be done.");
+    if (mode === "existing" && !picked) return setError("Choose a task.");
     setBusy(true);
-    client.agents<Rec<RunData>>({ op: "assign", to, task, ...(projectID !== NONE ? { projectID } : {}) }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
+    client.agents<{ status: string; message?: string }>({ op: "delegate", to, text: task, ...(mode === "existing" && picked ? { rowID: picked } : {}), ...(projectID !== NONE ? { projectID } : {}) })
+      .then((r) => { if (r.status === "rejected") { setBusy(false); setError(r.message ?? "Couldn't assign the task."); } else onClose(); }, (e: unknown) => { setBusy(false); setError(message(e)); });
+  };
+  const move = (d: 1 | -1) => {
+    const i = hits.findIndex((h) => h.id === picked);
+    const next = hits[Math.max(0, Math.min(hits.length - 1, i + d))];
+    if (next) setPicked(next.id);
   };
   return (
     <BasedDialog open onClose={onClose} title={`Assign a task to ${name}`} form busy={busy} width={480} testID="team-assign-dialog" onSubmit={send}
-      subtitle={"squadID" in to ? "The lead splits it and hands the parts to the members." : "It runs in the background. You find it under Recent tasks and on Home."}
+      subtitle={"squadID" in to ? "The lead splits it and hands the parts to the members. The task and its result stay in Tasks." : "It runs in the background. The task and its result stay in Tasks."}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Assign task" variant="primary" onClick={send} busy={busy} keys="Mod+Enter" />
       </>}>
-      <BasedTextArea label="Task" value={task} onChange={(v) => { setTask(v); setError(undefined); }} rows={5} autoFocus required placeholder="What should be done, and what does a good result look like?" {...(error ? { error } : {})} />
+      <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode} onChange={(v) => { setMode(v as "new" | "existing"); setError(undefined); }} testID="team-assign-mode" />
+      {mode === "new" ? (
+        <BasedTextArea label="Task" value={task} onChange={(v) => { setTask(v); setError(undefined); }} rows={5} autoFocus required placeholder={"First line is the title.\nThen what should be done, and what a good result looks like."} {...(error ? { error } : {})} />
+      ) : (
+        <>
+          <BasedField label="Find a task" type="search" value={q} onChange={setQ} autoFocus placeholder="Open tasks by title"
+            onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); } }} {...(error ? { error } : {})} />
+          {hits.length ? (
+            <div className="backlinks-list object-picker-list" role="listbox" id={listID} aria-label="Open tasks" data-testid="team-assign-tasks">
+              {hits.map((h) => <BasedLinkRow key={h.id} option selected={h.id === picked} label={h.title} {...(h.status ? { meta: h.status } : {})} icon={<Icon name="tasks" size={18} />} onClick={() => setPicked(h.id)} />)}
+            </div>
+          ) : <p className="t-desc">{q.trim() ? "No open task with that title." : "No open tasks yet. Switch to New task."}</p>}
+          <BasedTextArea label="Also (optional)" value={task} onChange={setTask} rows={3} placeholder="Anything the agent should know beyond the task itself" />
+        </>
+      )}
       {projects.length ? (
         <BasedPicker label="Project" options={[{ id: NONE, label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} value={projectID} onChange={setProjectID} defaultValue={NONE} testID="team-assign-project" />
       ) : null}

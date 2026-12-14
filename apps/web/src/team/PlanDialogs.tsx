@@ -4,8 +4,8 @@
 // Agents → Plans: Dialoge zum Plan (11.12.2026, alles per Tastatur). „New plan“ (N) legt einen Entwurf aus einer
 // eingebauten Vorlage an (brain graph.ts `PLAN_TEMPLATES`): Vorlage, Ziel (Pflicht), Name (sonst aus dem Ziel),
 // Budget und Projekt. „Set budget“ (B) ändert das Budget eines Plans, auch während er läuft. Beide schicken mit ⌘↵ ab.
-import { PLAN_TEMPLATES, type AgentPlanData, type AgentSnapshot, type Rec } from "@based/brain";
-import { BasedButton, BasedDialog, BasedField, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
+import { PLAN_TEMPLATES, type AgentPlanData, type AgentSnapshot, type PlanNode, type Rec } from "@based/brain";
+import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useState } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { parseEuro, planNameFromGoal } from "./planGraph.js";
@@ -14,7 +14,9 @@ const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const euro = (n: number) => `€${n.toFixed(2)}`;
 /** Kurze Namen für den Umschalter; der ganze Name und die Beschreibung stehen darunter. */
-const SHORT: Record<string, string> = { feature: "Feature", research: "Research", inbox: "Inbox" };
+const SHORT: Record<string, string> = { feature: "Feature", research: "Research", inbox: "Inbox", blank: "Blank" };
+/** „Blank“: eigener Plan ohne Vorlage, ein Schritt aus dem Ziel; die Schritte baut man danach mit „Edit steps“ (E). */
+const BLANK = { id: "blank", name: "Your own steps", description: "Starts with one step. Add steps and say which step waits for which with Edit steps (E).", nodes: [{}] };
 const BUDGET_HINT = "Steps run on the low model from 80 % and stop at 100 %.";
 
 export interface NewPlanDialogProps {
@@ -33,7 +35,7 @@ export function NewPlanDialog({ client, snap, onClose, onCreated }: NewPlanDialo
   const [projectID, setProjectID] = useState(NONE);
   const [error, setError] = useState<{ field: "goal" | "budget" | "form"; message: string }>();
   const [busy, setBusy] = useState(false);
-  const template = PLAN_TEMPLATES.find((t) => t.id === templateID) ?? PLAN_TEMPLATES[0]!;
+  const template = templateID === BLANK.id ? BLANK : PLAN_TEMPLATES.find((t) => t.id === templateID) ?? PLAN_TEMPLATES[0]!;
   const projects = snap.projects.filter((p) => p.data.status === "active");
   const err = (field: "goal" | "budget") => (error?.field === field ? { error: error.message } : {});
 
@@ -44,7 +46,10 @@ export function NewPlanDialog({ client, snap, onClose, onCreated }: NewPlanDialo
     if (budgetEUR === undefined) return setError({ field: "budget", message: "Enter an amount in euros, like 5 or 2.50." });
     setBusy(true);
     const input = { name: name.trim() || planNameFromGoal(goal), goal: goal.trim(), ...(budgetEUR ? { budgetEUR } : {}), ...(projectID !== NONE ? { projectID } : {}) };
-    client.agents<Rec<AgentPlanData>>({ op: "createPlanFromTemplate", templateID, input })
+    const made = templateID === BLANK.id
+      ? client.agents<Rec<AgentPlanData>>({ op: "createPlan", input: { ...input, nodes: [{ id: "step-1", title: input.name }] } })
+      : client.agents<Rec<AgentPlanData>>({ op: "createPlanFromTemplate", templateID, input });
+    made
       .then((p) => { onClose(); onCreated(p.id); }, (e: unknown) => { setBusy(false); setError({ field: "form", message: message(e) }); });
   };
 
@@ -54,8 +59,8 @@ export function NewPlanDialog({ client, snap, onClose, onCreated }: NewPlanDialo
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Create plan" variant="primary" onClick={create} busy={busy} keys="Mod+Enter" />
       </>}>
-      <BasedSwitcher label="Template" items={PLAN_TEMPLATES.map((t) => ({ id: t.id, label: SHORT[t.id] ?? t.name }))} value={templateID} onChange={setTemplateID} fill testID="team-plan-template" />
-      <p className="t-desc plan-template-desc" data-testid="team-plan-template-desc"><strong>{template.name}</strong> · {template.nodes.length} steps. {template.description}</p>
+      <BasedSwitcher label="Template" items={[...PLAN_TEMPLATES.map((t) => ({ id: t.id, label: SHORT[t.id] ?? t.name })), { id: BLANK.id, label: SHORT.blank! }]} value={templateID} onChange={setTemplateID} fill testID="team-plan-template" />
+      <p className="t-desc plan-template-desc" data-testid="team-plan-template-desc"><strong>{template.name}</strong>{template.id === BLANK.id ? "" : ` · ${template.nodes.length} steps`}. {template.description}</p>
       <BasedField label="Goal" value={goal} onChange={(v) => { setGoal(v); setError(undefined); }} placeholder="Publish the launch post on Friday" autoFocus required {...err("goal")} onEnter={create} />
       <BasedField label="Name" value={name} onChange={setName} placeholder={goal.trim() ? planNameFromGoal(goal) : "Taken from the goal"} onEnter={create} />
       <BasedField label="Budget (€)" value={budget} onChange={(v) => { setBudget(v); setError(undefined); }} inputMode="decimal" placeholder="No limit" hint={BUDGET_HINT} {...err("budget")} onEnter={create} />
@@ -99,6 +104,86 @@ export function BudgetDialog({ client, planID, planName, spentEUR, initialEUR, s
       </>}>
       <BasedField label="Budget (€)" value={value} onChange={(v) => { setValue(v); setError(undefined); }} inputMode="decimal" placeholder="No limit" autoFocus
         hint={`${BUDGET_HINT} Leave empty for no limit.`} {...(error ? { error } : {})} onEnter={save} />
+    </BasedDialog>
+  );
+}
+
+// MARK: Schritte frei bauen (Codex-Review F17, 13.12.2026)
+
+/** Ein Schritt, wie der Dialog ihn bearbeitet. */
+export interface StepDraft { id: string; title: string; instructions: string; agentID: string; dependsOn: string[] }
+
+const MAIN = "main";
+
+/** Knoten → Entwürfe (Agent leer = Hauptagent). */
+export function stepsFromNodes(nodes: readonly PlanNode[]): StepDraft[] {
+  return nodes.map((n) => ({ id: n.id, title: n.title, instructions: n.instructions ?? "", agentID: n.agentID ?? MAIN, dependsOn: [...(n.dependsOn ?? [])] }));
+}
+
+/** Entwürfe → Knoten: leere Schritte fallen weg, Abhängigkeiten auf entfernte Schritte auch; Rolle und Welle bleiben. */
+export function nodesFromSteps(steps: readonly StepDraft[], before: readonly PlanNode[] = []): PlanNode[] {
+  const kept = steps.filter((s) => s.title.trim());
+  const ids = new Set(kept.map((s) => s.id));
+  return kept.map((s) => {
+    const old = before.find((n) => n.id === s.id);
+    const deps = s.dependsOn.filter((d) => d !== s.id && ids.has(d));
+    const { dependsOn: _d, agentID: _a, instructions: _i, ...rest } = old ?? ({} as PlanNode);
+    return { ...rest, id: s.id, title: s.title.trim(), ...(s.instructions.trim() ? { instructions: s.instructions.trim() } : {}), ...(s.agentID !== MAIN ? { agentID: s.agentID } : {}), ...(deps.length ? { dependsOn: deps } : {}) };
+  });
+}
+
+/** Neue, im Plan freie Kennung „step-N“. */
+export function nextStepID(steps: readonly StepDraft[]): string {
+  let n = steps.length + 1;
+  while (steps.some((s) => s.id === `step-${n}`)) n += 1;
+  return `step-${n}`;
+}
+
+export function PlanStepsDialog({ client, snap, plan, onClose }: { client: StoreClient; snap: AgentSnapshot; plan: Rec<AgentPlanData>; onClose: () => void }) {
+  const [steps, setSteps] = useState<StepDraft[]>(() => (plan.data.nodes.length ? stepsFromNodes(plan.data.nodes) : [{ id: "step-1", title: "", instructions: "", agentID: MAIN, dependsOn: [] }]));
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const agents = [{ id: MAIN, label: "Main agent" }, ...(snap.agents ?? []).map((a) => ({ id: a.id, label: a.name }))];
+  const change = (i: number, patch: Partial<StepDraft>) => { setSteps((all) => all.map((s, k) => (k === i ? { ...s, ...patch } : s))); setError(undefined); };
+  const add = () => setSteps((all) => {
+    const prev = all[all.length - 1];
+    // Ein neuer Schritt wartet zunächst auf den letzten (häufigster Fall: nacheinander); abwählbar
+    return [...all, { id: nextStepID(all), title: "", instructions: "", agentID: MAIN, dependsOn: prev ? [prev.id] : [] }];
+  });
+  const remove = (i: number) => setSteps((all) => all.filter((_, k) => k !== i).map((s) => ({ ...s, dependsOn: s.dependsOn.filter((d) => d !== all[i]!.id) })));
+  const save = () => {
+    if (busy) return;
+    const nodes = nodesFromSteps(steps, plan.data.nodes);
+    if (!nodes.length) return setError("Give at least one step a title.");
+    setBusy(true);
+    client.agents({ op: "updatePlan", id: plan.id, patch: { nodes } }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
+  };
+  return (
+    <BasedDialog open onClose={onClose} title="Edit steps" subtitle={`${plan.name} · A step starts when the steps it waits for are done.`} form busy={busy} width={560} testID="team-plan-steps-dialog" onSubmit={save}
+      actions={<>
+        <BasedButton label="Add step" variant="ghost" onClick={add} disabled={busy} />
+        <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
+        <BasedButton label="Save steps" variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
+      </>}>
+      {steps.map((s, i) => {
+        const others = steps.filter((o) => o.id !== s.id && o.title.trim());
+        return (
+          <fieldset key={s.id} className="plan-step-edit" data-testid="team-plan-step">
+            <legend className="t-meta">{`Step ${i + 1}`}</legend>
+            <BasedField label="Title" value={s.title} onChange={(v) => change(i, { title: v })} placeholder="Write the outline" {...(i === 0 ? { autoFocus: true } : {})} />
+            <BasedPicker label="Agent" options={agents} value={s.agentID} onChange={(v) => change(i, { agentID: v })} defaultValue={MAIN} />
+            <BasedTextArea label="Instructions" value={s.instructions} onChange={(v) => change(i, { instructions: v })} rows={2} placeholder="What this step should do and hand on" />
+            {others.length ? (
+              <span className="plan-step-deps" role="group" aria-label={`Step ${i + 1} waits for`}>
+                <span className="t-meta">Waits for</span>
+                {others.map((o) => <BasedCheck key={o.id} label={o.title} checked={s.dependsOn.includes(o.id)} onChange={(on) => change(i, { dependsOn: on ? [...s.dependsOn, o.id] : s.dependsOn.filter((d) => d !== o.id) })} />)}
+              </span>
+            ) : null}
+            {steps.length > 1 ? <span className="plan-step-remove"><BasedButton label="Remove step" ariaLabel={`Remove step ${i + 1}`} variant="ghost" onClick={() => remove(i)} disabled={busy} /></span> : null}
+          </fieldset>
+        );
+      })}
+      {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
     </BasedDialog>
   );
 }

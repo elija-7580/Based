@@ -5,7 +5,8 @@
 // einer Liste nach Datum, mit Suche in Titeln und Transkripten. Eine Aufnahme ist ein Meeting-Block; die Zeile führt
 // auf ihre Call-Seite (CallScreen.tsx). Lokal: aufgenommen wird auf diesem Gerät, es gibt keine Anrufe über Based.
 import { BasedButton, BasedEmpty, BasedField, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { timecode } from "@based/core";
 import { meetingHost } from "../editorSlot.js";
 import { Icon } from "../icons.js";
@@ -66,7 +67,10 @@ export function CallsScreen({ client, state, onNavigate }: { client: StoreClient
   }, [client, q, calls]);
 
   // ⌘F / Strg+F: ins Suchfeld statt in die Suche des Browsers.
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -76,7 +80,7 @@ export function CallsScreen({ client, state, onNavigate }: { client: StoreClient
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
 
   const searching = q !== "";
   const pending = searching && hits?.query !== q;

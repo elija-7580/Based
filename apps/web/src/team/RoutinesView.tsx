@@ -53,9 +53,11 @@ export interface RoutinesViewProps {
   snap: AgentSnapshot | undefined;
   /** Dialog öffnen: bestehende Routine oder Vorlage. */
   onEdit: (target: { id?: string; preset?: RoutinePreset }) => void;
+  /** Routine aus einem Link (#team-routines/<id>): Zeile markiert und mit Fokus. */
+  target?: string | undefined;
 }
 
-export function RoutinesView({ client, snap, onEdit }: RoutinesViewProps) {
+export function RoutinesView({ client, snap, onEdit, target }: RoutinesViewProps) {
   const now = useNow(60_000);
   const names = useTriggerNames(client, snap);
   const cal = calendarStore();
@@ -88,7 +90,7 @@ export function RoutinesView({ client, snap, onEdit }: RoutinesViewProps) {
       {routines.length ? (
         <ul className="group" aria-label="Your routines">
           {routines.map((r) => (
-            <li key={r.id} className="row" aria-label={r.name} data-off={r.enabled ? undefined : ""}>
+            <li key={r.id} className="row" aria-label={r.name} data-off={r.enabled ? undefined : ""} data-item={r.id} data-object={`routine:${r.id}`} data-target={target === r.id ? "" : undefined} tabIndex={target === r.id ? -1 : undefined}>
               <span className="tile"><Icon name={ICON[r.start]} /></span>
               <span className="grow team-text">
                 <strong title={r.name}>{r.name}</strong>

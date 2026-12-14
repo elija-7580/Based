@@ -186,7 +186,11 @@ export interface ConnectedItem {
   type: string;
   id: string;
   title: string;
+  /** Von Hand verbunden (Record `objectLink`): kann im Panel wieder gelöst werden. */
+  linked?: boolean;
 }
+
+export type LinkObjectsResult = { ok: true; existed: boolean } | { ok: false; error: "same" | "missing" | "not-linkable" };
 
 export interface PageInfo {
   id: string;
@@ -295,6 +299,9 @@ export type Request =
   | { type: "backlinks"; pageID: string }
   /** Objekt-Vertrag, Etappe 4: alles, was mit einem Ding verbunden ist (Antwort: ConnectedItem[]). */
   | { type: "connected"; objectID: string }
+  /** F20/R6: zwei Dinge von Hand verbinden bzw. lösen (Antwort: LinkObjectsResult bzw. boolean). */
+  | { type: "linkObjects"; fromID: string; toID: string }
+  | { type: "unlinkObjects"; fromID: string; toID: string }
   /** Ein Synced-Block-Original (von einer anderen Seite) in die Replik von `pageID` aufnehmen (Antwort: SyncedRecords). */
   | { type: "includeSynced"; pageID: string; source: string }
   /** BSD-212: Datenbank (Record + Zeilen) für eine verknüpfte Ansicht in die Replik von `pageID` (Antwort: SyncedRecords). */

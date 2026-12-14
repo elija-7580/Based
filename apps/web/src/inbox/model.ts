@@ -77,10 +77,10 @@ export type InboxKey =
   | { do: "done" }
   | { do: "undo" }
   | { do: "expand"; open: boolean }
-  | { do: "status"; status: "all" | "unread" }
+  | { do: "status"; status: "all" | "unread" | "suggestions" }
   | { do: "clearSelection" };
 
-/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, ⌘Z/u nimmt zurück, l/→ und h/← klappen einen Stapel, 1/2 schalten All/Unread. */
+/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, ⌘Z/u nimmt zurück, l/→ und h/← klappen einen Stapel, 1/2/3 schalten All/Unread/Suggestions. */
 export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): InboxKey | undefined {
   if (e.altKey) return e.key === "Enter" && !e.metaKey && !e.ctrlKey ? { do: "open", beside: true } : undefined;
   if (e.metaKey || e.ctrlKey) return e.key.toLowerCase() === "z" && !e.shiftKey ? { do: "undo" } : undefined;
@@ -94,6 +94,8 @@ export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean;
     case "h": case "ArrowLeft": return { do: "expand", open: false };
     case "1": return { do: "status", status: "all" };
     case "2": return { do: "status", status: "unread" };
+    // Codex-Review F21: Vorschläge im Eingang
+    case "3": return { do: "status", status: "suggestions" };
     case "Escape": return { do: "clearSelection" };
     default: return undefined;
   }

@@ -8,7 +8,8 @@
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
 import { BasedButton, BasedEmpty, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -250,7 +251,10 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
   useEffect(() => { setShown(PAGE); }, [at.list, query, archived, sort]);
 
   // ⌘F / Strg-F: ins Suchfeld der Liste.
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && searchRef.current) {
         e.preventDefault();
@@ -260,7 +264,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
 
   const companies = useMemo(() => (data ? sortCompanies(filterCompanies(data.companies, { query, archived }), sort) : []), [data, query, archived, sort]);
   const people = useMemo(() => (data ? sortPeople(filterPeople(data.people, { query, archived }), sort) : []), [data, query, archived, sort]);
@@ -324,7 +328,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
 
   const companyRow = (c: CompanyItem) => (
     <li key={c.id}>
-      <RowLink to={{ name: "customer", id: c.id }} onNavigate={onNavigate} label={companyLabel(c)}>
+      <RowLink to={{ name: "customer", id: c.id, kind: "company" }} onNavigate={onNavigate} label={companyLabel(c)}>
         <Tile name={c.name} fallback={c.domains[0] ?? ""} />
         <span className="grow cust-text">
           <span className="cust-name"><strong>{companyLabel(c)}</strong>{c.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
@@ -435,7 +439,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
 
       {phone ? <PhoneDirectoryDialog onClose={() => setPhone(false)} /> : null}
       {peopleDB ? <PeopleDatabaseDialog client={client} onClose={() => setPeopleDB(false)} onDone={() => { setPeopleDB(false); reload(); }} /> : null}
-      {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
+      {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
       {editing?.kind === "contact" ? <NewContactDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
       {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
       {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}

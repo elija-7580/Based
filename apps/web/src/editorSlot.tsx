@@ -39,6 +39,8 @@ let objects: ObjectDirectory | undefined;
 let dropSources: (() => void) | undefined;
 let meeting: WebMeetingHost | undefined;
 
+/** Codex-Review F20: dieselbe Objektsuche wie im @-Menü, für den Verbinden-Dialog (Connected). */
+export const objectSearch = (): ObjectDirectory | undefined => objects;
 /** BSD-281: die Aufnahme-Pille in der Seitenleiste liest den Zustand der laufenden Aufnahme. */
 export const meetingHost = (): WebMeetingHost | undefined => meeting;
 /** BSD-225 Teil 2: Store-Client für Datenbank-Autofill (gleiches Modell wie „Ask AI“ im Editor). */

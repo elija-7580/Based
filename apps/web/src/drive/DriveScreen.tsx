@@ -10,7 +10,8 @@ import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { aiSetting } from "../shell/ai.js";
 import { Icon } from "../icons.js";
@@ -271,12 +272,15 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
       case "e": case "Delete": case "Backspace": done(); if (inTrash) setConfirm({ ids }); else void trash(ids); return;
     }
   };
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: globalThis.KeyboardEvent) => keys.current(e);
     // In der Einfangphase: vor den Tasten der Hülle (⌘A, Pfeile), aber nie unter Menü, Dialog oder im Textfeld.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [paneActive]);
 
   // MARK: Ziehen und Ablegen
 
@@ -413,7 +417,7 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
               {header("modified", inTrash ? "Deleted" : "Modified", "drive-c-modified")}
               <span className="drive-c-actions" role="columnheader" aria-label="Actions" />
             </div>
-            <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="" data-arrow-nav="off" data-testid="drive-rows">
+            <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="open select" data-arrow-nav="off" data-testid="drive-rows">
               {rows.map((r) => (
                 <Row key={r.item.id} row={r} showLocation={listing.showLocation} inTrash={inTrash} selected={selected.has(r.item.id)} dropping={dropTarget === r.item.id}
                   onClick={onRowClick} onMenu={menuFor} onStar={(it) => void star([it.id], !it.starred)} onRestore={(it) => void restore([it.id])} onDragStart={onDragStart}

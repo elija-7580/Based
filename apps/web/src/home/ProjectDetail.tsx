@@ -8,12 +8,16 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { toMs } from "@based/brain";
 import { projectDetail } from "@based/brain/home";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { Composer } from "../components/Composer.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { Connected } from "../components/Connected.js";
+import { BasedButton } from "@based/ui/astryx";
+import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow, when } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
 import "./home.css";
@@ -33,6 +37,21 @@ export function ProjectDetailScreen({ client, state, projectID, showDetails, onN
   const now = useNow(5000);
   const [sent, setSent] = useState<string>();
   const ask = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState(false);
+  const active = useContext(ActivePane);
+  // E bearbeitet das Projekt (Codex-Review F22) – nicht aus einem Eingabefeld, nur im aktiven Bereich
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "e") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("[role=dialog],[role=menu]"))) return;
+      e.preventDefault();
+      setEditing(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active]);
 
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
@@ -63,10 +82,11 @@ export function ProjectDetailScreen({ client, state, projectID, showDetails, onN
           <span className="project-tile" aria-hidden="true"><Icon name="teamspace" /></span>
           <span style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)", flex: 1, minWidth: 0 }}>
             <Heading level={1}>{p.name}</Heading>
-            <span className="t-meta">{p.data.status}{" · "}{p.data.goal ?? "No goal yet — tell the main agent what this project is for."}</span>
+            <span className="t-meta">{p.data.status}{" · "}{p.data.goal || "No goal yet. Press E to set one."}</span>
           </span>
           <span className="task-actions">
             <Button variant="primary" label="Give an agent a task" onClick={() => ask.current?.querySelector("textarea")?.focus()} />
+            <BasedButton label="Edit project" keys="E" onClick={() => setEditing(true)} />
             {p.data.pageID && state.titles.has(p.data.pageID) ? <Button variant="secondary" label="Open project page" onClick={() => onOpenPage(p.data.pageID!)} /> : null}
           </span>
         </section>
@@ -125,6 +145,7 @@ export function ProjectDetailScreen({ client, state, projectID, showDetails, onN
                 </ul>
               </section>
             ) : null}
+            <section className="panel-box" aria-label="Connected to the project"><Connected client={client} id={p.id} title={p.name} /></section>
             <section className="panel-box" aria-label="Up next">
               <strong>Up next</strong>
               {d.upNext.length === 0 ? <span className="t-desc">Nothing planned.</span> : (
@@ -135,12 +156,13 @@ export function ProjectDetailScreen({ client, state, projectID, showDetails, onN
             </section>
             <section ref={ask} aria-label={`Ask about ${p.name}`} style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
               <Composer showDetails={showDetails} hide={["agent", "compute", "permission"]} label={`Tell Based about ${p.name}`} inputID="project-ask" placeholder={`Something for ${p.name}…`}
-                onSubmit={(text) => { void rt.submit(`For ${p.name}: ${text}`).then(() => setSent(text)); return true; }} />
+                onSubmit={async (text) => { await rt.submit(`For ${p.name}: ${text}`, { projectID: p.id }); setSent(text); }} />
               {sent ? <span className="t-meta" role="status">{`Sent — the card is on Home.`}</span> : null}
             </section>
           </aside>
         </div>
       </div>
+      {editing ? <ProjectEditDialog client={client} project={p} onClose={() => setEditing(false)} /> : null}
     </div>
   );
 }

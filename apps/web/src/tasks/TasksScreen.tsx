@@ -14,7 +14,8 @@ import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { BasedButton, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
 import { WorkflowDialog } from "./WorkflowDialog.js";
@@ -37,7 +38,10 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
   const [nav, setNav] = useState<TrackerNav>();
   const [workflow, setWorkflow] = useState(false);
   // W öffnet den Workflow (wer bei welchem Status an der Aufgabe arbeitet)
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     if (tab !== "tasks") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key !== "w" || ownsPlainKeys(e.target)) return;
@@ -47,7 +51,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tab]);
+  }, [tab, paneActive]);
   // Projekt aus der Leiste: filtert alle Ansichten (wie ein Projekt bei Macro); nochmal klicken hebt auf.
   const [project, setProject] = useState<string>();
   const known = nav?.projects.some((p) => p.id === project) ? project : undefined;

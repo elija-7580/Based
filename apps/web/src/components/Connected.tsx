@@ -5,24 +5,34 @@
 // es zeigt, aus einer Quelle – der Fachlogik `domain.relationsOf` im Store-Worker (Relationen, Zuständige, Projekte,
 // Läufe, Erwähnungen). Gruppiert nach Art, jede Zeile öffnet ihr Ding über dieselbe Adresse `based://<art>/<id>` und
 // hat das Objektmenü der Art (data-object). Ersetzt eigene „Verbunden“-Listen der Bereiche.
+//
+// Codex-Review F20 (13.12.2026): Das Panel zeigte nur, man konnte nichts verbinden. Jetzt: „Link…“ (⌥⌘L im aktiven
+// Bereich) wählt ein beliebiges Ding über dieselbe Suche wie @ und verbindet es in beide Richtungen (Record
+// `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
+// ändert man weiter dort, wo es steht.
+import { matchCombo, parseCombo } from "@based/ui";
 import { objectLink } from "@based/core";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Icon, type IconName } from "../icons.js";
+import { BasedButton, BasedIconButton, BasedLinkRow, BasedToast } from "@based/ui/astryx";
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Icon } from "../icons.js";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { objectAttr } from "../shell/objects.js";
 import { pushOpenLinks } from "../shell/openLinks.js";
 import type { StoreClient } from "../worker/client.js";
 import type { ConnectedItem } from "../worker/protocol.js";
+import { editorClient } from "../editorSlot.js";
+import { OBJECT_ICON, ObjectPicker } from "./ObjectPicker.js";
 import "./backlinks.css";
 
-const ICON: Record<string, IconName> = {
-  page: "page", task: "tasks", project: "board", person: "person", company: "buildings", call: "phone", file: "page", folder: "folder",
-  agent: "agent", squad: "agent", run: "agent", routine: "sync", plan: "graph",
-};
 const GROUP: Record<string, string> = {
   page: "Pages", task: "Tasks", project: "Projects", person: "People", company: "Companies", call: "Calls", file: "Files", folder: "Folders",
   agent: "Agents", squad: "Squads", run: "Runs", routine: "Routines", plan: "Plans",
 };
 const ORDER = Object.keys(GROUP);
+/** Tastenkürzel für „Link…“ (Register: keymap.ts, `linkObject`). */
+export const LINK_KEYS = "Mod+Alt+L";
+const LINK_COMBO = parseCombo(LINK_KEYS);
+const apple = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 
 /** Wie die Kante heißt, in Worten („mentions this“, „Company“ für relation:Company). */
 export function connectionLabel(c: ConnectedItem): string {
@@ -39,37 +49,94 @@ export function groupConnected(items: readonly ConnectedItem[]): Array<{ type: s
     .map(([type, list]) => ({ type, label: GROUP[type] ?? type, items: list.sort((x, y) => x.title.localeCompare(y.title)) }));
 }
 
-export function Connected({ client, id, empty }: { client: StoreClient; id: string; empty?: string }) {
+export interface ConnectedProps {
+  client: StoreClient;
+  id: string;
+  empty?: string;
+  /** Titel des Dings (Untertitel im Verbinden-Dialog). */
+  title?: string;
+  /** Nur lesen (geteilter Workspace als Gast): kein „Link…“, kein „Unlink“. */
+  readOnly?: boolean;
+}
+
+export function Connected({ client, id, empty, title, readOnly = false }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
+  const active = useContext(ActivePane);
   const [items, setItems] = useState<ConnectedItem[]>();
+  const [picking, setPicking] = useState(false);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
+  const [version, setVersion] = useState(0);
   const loaded = useRef(false);
   // Neu, wenn sich Titel oder Struktur ändern (wie Backlinks), gebündelt statt bei jedem Tastendruck anderswo
   useEffect(() => {
     let alive = true;
     const t = setTimeout(() => void client.connected(id).then((r) => { loaded.current = true; if (alive) setItems(r); }, () => alive && setItems([])), loaded.current ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
-  }, [client, id, state.titles, state.outline]);
+  }, [client, id, state.titles, state.outline, version]);
+  const refresh = useCallback(() => { loaded.current = false; setVersion((v) => v + 1); }, []);
+  // ⌥⌘L öffnet „Link…“ – nur im aktiven Bereich (Split), nicht aus einem Eingabefeld heraus
+  useEffect(() => {
+    if (!active || readOnly) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !matchCombo(e, LINK_COMBO, apple())) return;
+      e.preventDefault();
+      setPicking(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, readOnly]);
+  const closeToast = useCallback(() => setToast(undefined), []);
+  const unlink = async (c: ConnectedItem) => {
+    if (!(await client.unlinkObjects(id, c.id))) return;
+    setToast({ text: `Unlinked ${c.title}`, undo: () => void client.linkObjects(id, c.id).then(refresh) });
+    refresh();
+  };
   if (!items) return null;
-  if (items.length === 0 && !empty) return null;
+  if (items.length === 0 && !empty && readOnly) return null;
   return (
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
-      <h2 className="t-section">Connected</h2>
-      {items.length === 0 ? <p className="t-desc">{empty}</p> : groupConnected(items).map((g) => (
+      <div className="connected-head">
+        <h2 className="t-section">Connected</h2>
+        {readOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
+      </div>
+      {items.length === 0 ? <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p> : groupConnected(items).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>
           <h3 className="t-meta backlinks-head">{g.label}</h3>
           <ul className="backlinks-list">
             {g.items.map((c) => (
               <li key={c.id}>
-                <button type="button" className="backlink" data-object={objectAttr(c.type, c.id)} onClick={() => pushOpenLinks([objectLink({ type: c.type, id: c.id })])}>
-                  <span className="backlink-icon" aria-hidden="true"><Icon name={ICON[c.type] ?? "link"} size={18} /></span>
-                  <span className="backlink-title">{c.title}</span>
-                  <span className="t-meta connected-label">{connectionLabel(c)}</span>
-                </button>
+                <BasedLinkRow label={c.title} meta={connectionLabel(c)} icon={<Icon name={OBJECT_ICON[c.type] ?? "link"} size={18} />} object={objectAttr(c.type, c.id)}
+                  onClick={() => pushOpenLinks([objectLink({ type: c.type, id: c.id })])}
+                  {...(c.linked && !readOnly ? { action: <BasedIconButton label={`Unlink ${c.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(c)} testID="connected-unlink" /> } : {})} />
               </li>
             ))}
           </ul>
         </div>
       ))}
+      {picking ? (
+        <ObjectPicker client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...items.map((c) => c.id)]} testID="connected-link-dialog"
+          onClose={() => setPicking(false)}
+          onPick={async (o) => {
+            const r = await client.linkObjects(id, o.id);
+            setPicking(false);
+            if (!r.ok) { setToast({ text: r.error === "not-linkable" ? "This can't be linked." : "That item is gone." }); return; }
+            setToast(r.existed ? { text: `Already linked to ${o.title}` } : { text: `Linked ${o.title}`, undo: () => void client.unlinkObjects(id, o.id).then(refresh) });
+            refresh();
+          }} />
+      ) : null}
+      <BasedToast open={!!toast} onClose={closeToast} testID="connected-toast"
+        {...(toast?.undo ? { action: <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> } : {})}>
+        {toast?.text}
+      </BasedToast>
     </section>
   );
 }
+
+/** Unter jeder Datenbankzeile (Steckplatz RowActivity, Peek und ganze Seite): Connected mit „Link…“. */
+export function RowConnected({ rowID, readOnly }: { rowID: string; readOnly: boolean }) {
+  const client = editorClient();
+  const title = useSyncExternalStore(client?.subscribe ?? noop, () => client?.getState().titles.get(rowID));
+  if (!client) return null;
+  return <div className="row-connected"><Connected client={client} id={rowID} readOnly={readOnly} {...(title ? { title } : {})} /></div>;
+}
+const noop = () => () => undefined;

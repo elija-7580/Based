@@ -259,7 +259,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                     const hint = "domains" in d ? d.domains[0] : [d.email, d.companyName].filter(Boolean).join(" · ");
                     return (
                       <li key={d.id} className="cust-pair">
-                        <RowLink to={{ name: "customer", id: d.id }} onNavigate={onNavigate} label={label}>
+                        <RowLink to={{ name: "customer", id: d.id, ...("domains" in d ? { kind: "company" as const } : {}) }} onNavigate={onNavigate} label={label}>
                           <Tile name={d.name} fallback={"domains" in d ? d.domains[0] ?? "" : d.email ?? ""} />
                           <span className="grow cust-text"><strong>{label}</strong><span className="t-desc">{hint || "Same name"}</span></span>
                         </RowLink>
@@ -296,7 +296,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
                 ) : <p className="t-desc">No relationships yet. Note who {title} knows, reports to or was introduced by, so you and Based see the connection later.</p>}
               </section>
             ) : null}
-            <Connected client={client} id={recordID} />
+            <Connected client={client} id={recordID} title={title} />
             {detail.kind === "person" ? <PrivateNote client={client} personID={recordID} name={title} /> : null}
             {fromDB ? null : <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">
               <h2 className="t-section">Pipelines</h2>

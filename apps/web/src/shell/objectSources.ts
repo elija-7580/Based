@@ -15,7 +15,6 @@ export const OBJECTS_WITHOUT_SOURCE: Record<string, string> = {
   page: "Seitenverzeichnis (pageDirectory.ts)",
   task: "Aufgaben sind Datenbankzeilen, das Seitenverzeichnis findet sie",
   event: "Termine kommen je Gerät aus iCal/CalDAV, keine stabile ID (Etappe 4)",
-  routine: "Routinen haben keine eigene Seite",
   chat: "Chats öffnen nur den Chat-Bereich",
 };
 
@@ -55,7 +54,9 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     }),
     registerObjectSource({
       type: "run",
+      // Ohne Suchwort die neuesten Läufe aus dem Schnappschuss; mit Suchwort die ganze Geschichte (F15)
       list: async () => (await agents()).runs.map((r) => ({ id: r.id, title: r.data.title || r.name, detail: day(r.updatedAt) })),
+      search: async (q) => (await client.agents<Array<{ id: string; title: string; updatedAt: number }>>({ op: "searchRuns", q, limit: 8 })).map((r) => ({ id: r.id, title: r.title, detail: day(r.updatedAt) })),
     }),
     registerObjectSource({
       type: "agent",
@@ -64,6 +65,11 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     registerObjectSource({
       type: "squad",
       list: async () => (await agents()).squads?.map((s) => ({ id: s.id, title: s.name })) ?? [],
+    }),
+    // F07: Routinen (Zeitpläne und Auslöser) sind über @ und ⌘K zu finden, der Link öffnet ihre Zeile
+    registerObjectSource({
+      type: "routine",
+      list: async () => (await agents()).schedules?.map((r) => ({ id: r.id, title: r.name })) ?? [],
     }),
     registerObjectSource({
       type: "plan",

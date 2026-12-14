@@ -5,36 +5,16 @@
 // musste für Mail (Bereich Mail) und Kalender (Connections) getrennt eingetragen werden. Hier gibt man es einmal ein;
 // der Server legt alles an, was derselbe Login öffnet (`POST /accounts/v1`, apps/server/src/accounts-routes.ts), und
 // die Seite zeigt Mail und Kalender als eine Zeile (`mergeAccounts`, ./model.ts).
-import { accountPlan, type AccountProvider, type LinkedAccount } from "@based/brain/mail";
+import { accountPlan } from "@based/brain/mail";
 import { BasedField } from "@based/ui/astryx";
 import { useState } from "react";
 import { caldavStore } from "../calendar/caldav.js";
-import { mailStore, serverAccess } from "../mail/store.js";
 import { ConnectionForm } from "./builtin.js";
+import { addAccount, addedMessage } from "./linkedAccounts.js";
 import { serverLabel } from "./model.js";
 import type { ConnectionOffer, ConnectionSource } from "./sources.js";
 
-type Outcome = { ok: true; id: string } | { ok: false; error: string };
-export interface AddAccountResult { provider: string; mail?: Outcome; calendar?: Outcome; account?: LinkedAccount; error?: string }
-
-/** Ein Konto mit einer Anmeldung anlegen (Mail und, wo möglich, Kalender); danach beide Bereiche neu laden. */
-export async function addAccount(input: { email: string; password: string; provider: AccountProvider }): Promise<AddAccountResult> {
-  const server = await serverAccess();
-  if (!server) throw new Error("Accounts live on your Based server. Connect one under Settings → Sync first.");
-  const res = await fetch(server.url.replace(/\/+$/, "") + "/accounts/v1", { method: "POST", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify(input) });
-  const data = (await res.json().catch(() => ({}))) as AddAccountResult;
-  if (res.status === 404 && !data.error) throw new Error("Your Based server is too old for this. Update it and try again.");
-  if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
-  await Promise.all([mailStore().refresh().catch(() => undefined), caldavStore().load(true)]);
-  return data;
-}
-
-/** Was nach dem Anlegen zu sagen ist: was verbunden ist und was (mit welchem Grund) nicht. */
-export function addedMessage(r: AddAccountResult): string {
-  const ok = [r.mail?.ok ? "mail" : "", r.calendar?.ok ? "calendar" : ""].filter(Boolean);
-  const failed = [r.mail && !r.mail.ok ? `Mail: ${r.mail.error}` : "", r.calendar && !r.calendar.ok ? `Calendar: ${r.calendar.error}` : ""].filter(Boolean);
-  return [`Connected ${r.provider} ${ok.join(" and ")}.`, ...failed].join(" ");
-}
+export { addAccount, addedMessage, type AddAccountResult } from "./linkedAccounts.js";
 
 const PRESETS: Record<"icloud" | "fastmail", { name: string; placeholder: string }> = {
   icloud: { name: "iCloud", placeholder: "you@icloud.com" },

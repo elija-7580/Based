@@ -19,7 +19,7 @@ import type { ToolCatalog } from "../worker/chat.js";
 export function clientTaskBackend(client: StoreClient): TaskBackend {
   const q = client.agents.bind(client);
   return {
-    createTask: (input, o) => q<TaskView>({ op: "createTask", input, ...(o?.id ? { id: o.id } : {}), ...(o?.source ? { source: o.source } : {}) }),
+    createTask: (input, o) => q<TaskView>({ op: "createTask", input, ...(o?.id ? { id: o.id } : {}), ...(o?.source ? { source: o.source } : {}), ...(o?.projectID ? { projectID: o.projectID } : {}) }),
     tasks: () => q<TaskView[]>({ op: "tasks" }),
     task: (id) => q<TaskView>({ op: "task", id }),
     apply: (id, event) => q<TaskView>({ op: "apply", id, event }),
@@ -162,8 +162,8 @@ export class TasksRuntime {
     this.started = false;
   }
 
-  submit(text: string) {
-    return this.runner.submit(text, { source: "composer" });
+  submit(text: string, opts: { projectID?: string } = {}) {
+    return this.runner.submit(text, { source: "composer", ...opts });
   }
 
   // MARK: Engines

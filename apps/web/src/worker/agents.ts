@@ -6,12 +6,12 @@ import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, addTaskComment, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
-  | { op: "createTask"; input: string; id?: string; source?: string }
+  | { op: "createTask"; input: string; id?: string; source?: string; projectID?: string }
   | { op: "tasks" }
   | { op: "task"; id: string }
   | { op: "apply"; id: string; event: TaskEvent }
@@ -26,6 +26,12 @@ export type AgentAction =
   | { op: "addExample"; example: PlannerExample }
   | { op: "clearExamples" }
   | { op: "runs" }
+  /** Elijá 13.12.: „Assign task“ legt immer eine Aufgabe an oder nimmt eine bestehende (Antwort: DelegateResult). */
+  | { op: "delegate"; to: Assignee; text: string; rowID?: string; projectID?: string }
+  /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
+  | { op: "searchTasks"; q: string; limit?: number }
+  /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
+  | { op: "searchRuns"; q: string; limit?: number }
   | { op: "createRun"; data: NewRun }
   | { op: "updateRun"; id: string; patch: RunPatch }
   | { op: "claimRun"; id: string; owner: string }
@@ -162,7 +168,7 @@ export class AgentHost {
     const s = this.agents;
     switch (a.op) {
       case "snapshot": return this.primed(this.snapshot());
-      case "createTask": return this.checked(() => s.createTask(a.input, { ...(a.id ? { id: a.id } : {}), ...(a.source ? { source: a.source } : {}) }));
+      case "createTask": return this.checked(() => s.createTask(a.input, { ...(a.id ? { id: a.id } : {}), ...(a.source ? { source: a.source } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
       case "tasks": return s.tasks();
       case "task": return s.task(a.id);
       case "apply": return this.checked(() => s.apply(a.id, a.event));
@@ -177,6 +183,23 @@ export class AgentHost {
       case "addExample": return s.addExample(a.example);
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
+      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "searchTasks": {
+        const q = a.q.trim().toLowerCase();
+        const open = domain.listTasks(this.store, { kinds: ["row"], phases: ["open", "active", "waiting", "review"], limit: 1000 }).items;
+        return open.filter((t) => !q || t.title.toLowerCase().includes(q)).slice(0, a.limit ?? 12).map((t) => ({ id: t.ref.id, title: t.title || "Untitled", status: t.status?.name }));
+      }
+      case "searchRuns": {
+        const q = a.q.trim().toLowerCase();
+        if (!q) return [];
+        const hits: Array<{ id: string; title: string; updatedAt: number }> = [];
+        for (const r of s.runs()) {
+          const title = r.data.title || r.name;
+          if (title.toLowerCase().includes(q)) hits.push({ id: r.id, title, updatedAt: r.updatedAt });
+          if (hits.length >= (a.limit ?? 20)) break;
+        }
+        return hits;
+      }
       case "createRun": return s.createRun(a.data);
       case "updateRun": return s.updateRun(a.id, a.patch);
       case "claimRun": return s.claimRun(a.id, a.owner);

@@ -7,7 +7,9 @@
 // Die Tasten selbst verarbeiten weiterhin die Stellen, an denen sie gelten (shortcuts.ts für die App, der
 // Block-Editor, die Datenbank-Tabelle, die Seitenleiste). Wer dort eine Taste ändert, ändert sie auch hier.
 
-export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "area";
+import { TABS as TEAM_TABS } from "../team/tabs.js";
+
+export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "graph" | "area";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -45,6 +47,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "toggleTheme", label: "Switch between light and dark", keys: "Mod+Shift+L", scope: "global", group: G, menu: "View", menuLabel: "Switch Light / Dark" },
   { id: "reportProblem", label: "Report a problem", keys: "Mod+Shift+B", scope: "global", group: G },
   // Share-Panel (components/Share.tsx): Seite teilen; im Panel ⌘↩ = Link kopieren, ↩ im Feld = einladen.
+  { id: "linkObject", label: "Link this to a page, task, person, file… (Connected)", keys: "Mod+Alt+L", scope: "global", group: G },
   { id: "share", label: "Share this page (invite, copy link, publish)", keys: "Mod+Alt+S", scope: "global", group: G },
 
   { id: "back", label: "Back", keys: "Mod+[", scope: "global", group: NAV, menu: "Go", menuSeparator: true },
@@ -200,6 +203,14 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.search", label: "Search mail", keys: "/", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.selectAll", label: "Select all loaded conversations (then E, #, U, L act on all)", keys: "Mod+A", scope: "area", area: "Mail", group: "Mail" },
+
+  // MARK: Graph (screens/Graph.tsx, Fläche mit Fokus; Codex-Review F24)
+  { id: "graph.move", label: "Move to the nearest page", keys: "Arrows", scope: "graph", group: "Graph", hud: true },
+  { id: "graph.open", label: "Open the selected page", keys: "Enter", scope: "graph", group: "Graph", hud: true },
+  { id: "graph.zoom", label: "Zoom in or out", keys: "+ / -", scope: "graph", group: "Graph", hud: true },
+  { id: "graph.fit", label: "Fit the whole graph", keys: "0", scope: "graph", group: "Graph", hud: true },
+  { id: "graph.clear", label: "Clear the selection", keys: "Escape", scope: "graph", group: "Graph", hud: true },
 
   // MARK: Menüs und Dialoge
   { id: "menu.move", label: "Up and down", keys: "ArrowUp / ArrowDown", scope: "menu", group: "Menus and dialogs", hud: true },
@@ -214,7 +225,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.period", label: "Analytics: next period", keys: "T", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.metric", label: "Analytics: runs, cost, tokens or run time", keys: "M", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.watch", label: "Open what the agent is working on", keys: "W", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.tabs", label: "Agents, Squads, Routines, Analytics, Plans, Runtimes", keys: "1 / 2 / 3 / 4 / 5 / 6", scope: "area", area: "Agents", group: "Agents", ai: true },
+  // Codex-Review F11: Reiter und Ziffern kommen aus team/tabs.ts, damit das Register nie hinter den Reitern zurückbleibt
+  { id: "team.tabs", label: TEAM_TABS.map((t) => t.label).join(", "), keys: TEAM_TABS.map((_, i) => String(i + 1)).join(" / "), scope: "area", area: "Agents", group: "Agents", ai: true },
   // Plans (Agenten-Graph, team/PlansView.tsx): j/k und Enter in der Liste stehen unter „Lists“
   { id: "team.planWaves", label: "Plans: move through the graph (waves left and right)", keys: "H / L", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planBack", label: "Plans: from the graph back to the list", keys: "Escape", scope: "area", area: "Agents", group: "Agents", ai: true },
@@ -254,7 +266,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Graph", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
@@ -285,17 +297,32 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
   if (el.closest("nav.sidebar")) return "sidebar";
+  if (el.closest("[data-testid=graph-canvas]")) return "graph";
   return "global";
 }
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
   global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
-  database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", area: "In this area",
+  database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", graph: "On the graph", area: "In this area",
 };
 
+/**
+ * Codex-Review F10 (13.12.2026): was eine Liste wirklich kann, sagt sie selbst in `data-list-keys` (Wörter aus
+ * „open beside done select“; bewegen geht immer). Ohne Angabe gilt nur „open“. Die Kurzanzeige zeigt nur das.
+ */
+export type ListAction = "open" | "beside" | "done" | "select";
+const LIST_NEEDS: Record<string, ListAction> = { "list.open": "open", "list.beside": "beside", "list.done": "done", "list.select": "select", "list.clear": "select" };
+export function listSupport(el: ScopeTarget | null | undefined): ReadonlySet<ListAction> | undefined {
+  const host = el?.closest("[data-list-keys]") as (ScopeTarget & { getAttribute?(n: string): string | null }) | null | undefined;
+  if (!host) return undefined;
+  const raw = host.getAttribute?.("data-list-keys")?.trim() ?? "";
+  return new Set((raw ? raw.split(/\s+/) : ["open"]) as ListAction[]);
+}
+
 /** Kurzanzeige: die wichtigsten Tasten der Stelle, dazu (außer in Menüs) die wichtigsten von überall. */
-export function hudFor(scope: KeyScope, opts: { ai: boolean }): { title: string; entries: KeyEntry[] }[] {
-  const pick = (s: KeyScope) => visibleEntries(opts).filter((e) => e.scope === s && e.hud);
+export function hudFor(scope: KeyScope, opts: { ai: boolean; list?: ReadonlySet<ListAction> | undefined }): { title: string; entries: KeyEntry[] }[] {
+  const supported = (e: KeyEntry) => !(e.id in LIST_NEEDS) || !opts.list || opts.list.has(LIST_NEEDS[e.id]!);
+  const pick = (s: KeyScope) => visibleEntries(opts).filter((e) => e.scope === s && e.hud && supported(e));
   const here = { title: SCOPE_TITLE[scope], entries: pick(scope) };
   if (scope === "global") return [here];
   return scope === "menu" ? [here] : [here, { title: SCOPE_TITLE.global, entries: pick("global") }];

@@ -136,3 +136,23 @@ test("Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fal
   expect(title.x + title.width).toBeLessThanOrEqual(r.x + r.width);
   if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: "../../docs/design/screens/web-split-library-light-1728.png" });
 });
+
+// Codex-Review F08 (13.12.2026): zwei Bereiche mit eigenen Tasten nebeneinander – nur die aktive Hälfte reagiert.
+test("Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte", async ({ page }) => {
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await page.goto("/#calls");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByTestId("rail").getByRole("button", { name: "Agents" }).click({ modifiers: ["Alt"] });
+  await expect(page.getByTestId("split")).toBeVisible();
+  await expect(pane(page, "left")).toHaveAttribute("data-active", "");
+  await expect(pane(page, "right").getByTestId("team-agents")).toBeVisible();
+  // links (aktiv) stehen Calls: „2“ gehört dort niemandem, die Agenten rechts wechseln den Reiter nicht
+  await page.locator("body").press("2");
+  await page.waitForTimeout(200);
+  await expect(pane(page, "right").getByTestId("team-agents")).toBeVisible();
+  // rechts aktiv: jetzt wechselt „2“ dort auf Squads
+  await pane(page, "right").getByRole("heading", { name: "Agents" }).click();
+  await expect(pane(page, "right")).toHaveAttribute("data-active", "");
+  await page.locator("body").press("2");
+  await expect(pane(page, "right").getByRole("button", { name: /New squad/ })).toBeVisible();
+});

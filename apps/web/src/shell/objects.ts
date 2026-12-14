@@ -29,7 +29,8 @@ export interface ObjectContext {
 export function routeOfObject(ref: ObjectRef): Route | undefined {
   switch (ref.type) {
     case "page": case "task": return { name: "page", id: ref.id, ...(ref.block ? { block: ref.block } : {}) };
-    case "person": case "company": return { name: "customer", id: ref.id };
+    case "person": return { name: "customer", id: ref.id };
+    case "company": return { name: "customer", id: ref.id, kind: "company" };
     case "call": return { name: "call", id: ref.id };
     case "mail": return { name: "mail", thread: ref.id };
     case "file": return { name: "drive", file: ref.id };
@@ -37,7 +38,10 @@ export function routeOfObject(ref: ObjectRef): Route | undefined {
     case "run": return { name: "agent", id: ref.id };
     case "project": return { name: "project", id: ref.id };
     case "plan": return { name: "team", plan: ref.id };
-    case "agent": case "squad": return { name: "team" };
+    // Codex-Review F04–F06: der Link wählt genau dieses Ding im passenden Reiter
+    case "agent": return { name: "team", tab: "agents", item: ref.id };
+    case "squad": return { name: "team", tab: "squads", item: ref.id };
+    case "routine": return { name: "team", tab: "routines", item: ref.id };
     case "event": return { name: "calendar" };
     case "chat": return { name: "chat" };
     default: return undefined;
@@ -48,13 +52,13 @@ export function routeOfObject(ref: ObjectRef): Route | undefined {
 export function objectOfRoute(r: Route): ObjectRef | undefined {
   switch (r.name) {
     case "page": return { type: "page", id: r.id, ...(r.block ? { block: r.block } : {}) };
-    case "customer": return { type: "person", id: r.id };
+    case "customer": return { type: r.kind === "company" ? "company" : "person", id: r.id };
     case "call": return { type: "call", id: r.id };
     case "mail": return r.thread ? { type: "mail", id: r.thread } : undefined;
     case "drive": return r.file ? { type: "file", id: r.file } : r.folder ? { type: "folder", id: r.folder } : undefined;
     case "agent": return { type: "run", id: r.id };
     case "project": return { type: "project", id: r.id };
-    case "team": return r.plan ? { type: "plan", id: r.plan } : undefined;
+    case "team": return r.plan ? { type: "plan", id: r.plan } : r.item ? { type: r.tab === "squads" ? "squad" : r.tab === "routines" ? "routine" : "agent", id: r.item } : undefined;
     default: return undefined;
   }
 }

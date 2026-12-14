@@ -41,6 +41,7 @@ import { ShellDatabaseView } from "./databaseSlot.js";
 import { connectAssets } from "./assetBridge.js";
 import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
+import { RowConnected } from "./components/Connected.js";
 import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
 import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
 import type { RowActivityProps } from "./slots.js";
@@ -51,8 +52,8 @@ import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
-/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann Kommentare und Verlauf. */
-function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><TaskActivity {...p} /></>; }
+/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
+function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
 registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskRowExtras });
 // Vor dem ersten Rendern, damit kein Rechtsklick und kein Auswahlfeld je die Systemoberfläche zeigt. Nur beim
 // Entwickeln öffnet ⌥⇧-Rechtsklick das Systemmenü (Web-Inspektor).

@@ -317,6 +317,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .agent-message { display: flex; gap: var(--space-4); align-items: flex-start; padding: var(--space-2) var(--space-1); }
 .agent-message .actions { display: flex; gap: var(--space-2); align-self: center; flex-wrap: wrap; }
 .composer { position: relative; background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-1); }
+.composer-error { margin: var(--space-1) var(--space-2) 0; color: var(--danger); }
 .composer-field { background: var(--bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line); padding: var(--space-3) var(--space-4) var(--space-2); }
 .composer-field input { width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--size-body); outline: none; padding: var(--space-1) 0 var(--space-3); }
 /* eine Zeile: bei knapper Breite werden die Auswahl-Pillen schmaler statt dass Senden umbricht (polish.spec 900 × 600) */

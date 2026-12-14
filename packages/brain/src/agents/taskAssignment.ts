@@ -48,6 +48,8 @@ export interface AssignTaskCommand {
   source: TaskAssignmentSource;
   /** Der Auftrag an den Agenten; wird nur gebaut, wenn wirklich ein Lauf entsteht. */
   brief: (task: { row: Block; db: Database }) => string;
+  /** Agenten-Projekt, zu dem der Lauf zählt (Codex-Review F23: Kennung statt Name im Text). */
+  projectID?: string;
 }
 
 export type AssignTaskRejection =
@@ -145,6 +147,6 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   const value = runAssignee(cmd.source, cmd.assignee);
   const dup = duplicateOf(lookup, cmd.rowID, cmd.source, value);
   if (dup) return { status: "duplicate", run: dup };
-  const run = agents.assign(who.to, cmd.brief({ row, db }), { taskRowID: cmd.rowID, assignee: value });
+  const run = agents.assign(who.to, cmd.brief({ row, db }), { taskRowID: cmd.rowID, assignee: value, ...(cmd.projectID ? { projectID: cmd.projectID } : {}) });
   return { status: "assigned", run };
 }

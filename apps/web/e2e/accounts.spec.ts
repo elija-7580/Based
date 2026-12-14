@@ -97,3 +97,27 @@ for (const theme of ["light", "dark"] as const) {
     expect(server.calendars).toEqual([]);
   });
 }
+
+// Codex-Review F19/R7 (13.12.2026): auch „Add account“ in Mail nimmt für iCloud und Fastmail den einen Weg – eine
+// Anmeldung legt Mail und Kalender an, statt nur Mail (und den Kalender später noch einmal unter Connections).
+test("Mail: „Add account“ mit iCloud-Adresse verbindet Mail und Kalender mit einer Anmeldung", async ({ page }) => {
+  const server = fakeServer(page);
+  await page.setViewportSize(SIZES[0]!);
+  await open(page, "light");
+  await page.goto("/#mail");
+  await page.evaluate((url) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({ status: "running", url, token: "t" }), SERVER);
+  await page.getByRole("button", { name: "Add account" }).first().click();
+  const dialog = page.getByTestId("mail-account-dialog");
+  await dialog.getByLabel("Email address").fill("me@icloud.com");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("mail-preset-note")).toContainText("also connects your iCloud calendars");
+  await dialog.getByLabel("App password").fill("wrong");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByText("The password was rejected.")).toBeVisible();
+  await dialog.getByLabel("App password").fill("app-pw");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Connected iCloud mail and calendar.")).toBeVisible();
+  expect(server.posted).toEqual([{ email: "me@icloud.com", password: "wrong", provider: "auto" }, { email: "me@icloud.com", password: "app-pw", provider: "auto" }]);
+  expect(server.calendars).toHaveLength(1);
+});

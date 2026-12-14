@@ -13,7 +13,8 @@
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedKeys, BasedMenu, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
 import { listKeyAction } from "../shell/listKeys.js";
 import type { Route } from "../shell/router.js";
@@ -153,14 +154,36 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
       if (index >= st.threads.length - 3) void store.loadMore();
       if (st.openId && id !== st.openId) void store.open(id);
     };
+    /** Mehrfachauswahl: ohne bestimmte Zeile wirken Archivieren, Löschen, Gelesen und Markieren auf alle gewählten. */
+    const picked = (which?: string) => (which ? undefined : store.getState().picked);
+    const pickedThreads = (ids: readonly string[]) => store.getState().threads.filter((t) => ids.includes(t.id));
     return {
       step,
       go,
       open: () => { const id = store.getState().cursor ?? store.moveCursor(1); if (id) void store.open(id); },
-      archive: (which?: string) => moveAway((id) => store.archive(id), which),
-      trash: (which?: string) => moveAway((id) => store.trash(id), which),
-      unread: (which?: string) => { const id = which ?? target(); if (id) void store.toggleUnread(id); },
-      flag: (which?: string) => { const id = which ?? target(); if (id) void store.toggleFlag(id); },
+      archive: (which?: string) => {
+        const many = picked(which);
+        if (many) void store.moveMany(many, "archive", (n) => (n === 1 ? "Archived" : `Archived ${n} conversations`));
+        else moveAway((id) => store.archive(id), which);
+      },
+      trash: (which?: string) => {
+        const many = picked(which);
+        if (many) void store.moveMany(many, "trash", (n) => (n === 1 ? "Moved to Trash" : `Moved ${n} conversations to Trash`));
+        else moveAway((id) => store.trash(id), which);
+      },
+      unread: (which?: string) => {
+        const many = picked(which);
+        // Ist eine der gewählten ungelesen, werden alle gelesen; sonst alle ungelesen (wie Gmail und Superhuman).
+        if (many) { void store.setUnreadMany(many, !pickedThreads(many).some((t) => t.unread)); return; }
+        const id = which ?? target(); if (id) void store.toggleUnread(id);
+      },
+      flag: (which?: string) => {
+        const many = picked(which);
+        if (many) { void store.setFlaggedMany(many, pickedThreads(many).some((t) => !t.flagged)); return; }
+        const id = which ?? target(); if (id) void store.toggleFlag(id);
+      },
+      /** x: Zeile mit dem Zeiger in die Auswahl nehmen oder heraus. */
+      pick: () => { const id = store.getState().cursor; if (id) store.togglePick(id); },
       compose,
       search: () => {
         if (store.getState().openId) store.close();
@@ -169,7 +192,10 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
     };
   }, [store]);
 
+  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     if (!ready) return;
     const onKey = (e: KeyboardEvent) => {
       const el = root.current;
@@ -185,6 +211,8 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
       if (mod) {
         // ⌘Z nimmt das letzte Archivieren oder Löschen zurück, solange der Hinweis steht.
         if (e.key.toLowerCase() === "z" && !e.shiftKey && st.toast?.undo && !isText(t)) { e.preventDefault(); void store.undo(); }
+        // ⌘A wählt in der Liste alle geladenen Unterhaltungen.
+        else if (e.key.toLowerCase() === "a" && !e.shiftKey && !st.openId && !isText(t) && st.threads.length) { e.preventDefault(); st.threads.forEach((x) => { if (!st.picked?.includes(x.id)) store.togglePick(x.id); }); }
         return;
       }
       const done = () => { e.preventDefault(); e.stopPropagation(); };
@@ -200,10 +228,14 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
       const onControl = !!t?.closest("button, a, [role=tab]");
       const onRow = !t || t === document.body || (!!t.closest("[role=row]") && !onControl);
       // Gemeinsame Listen-Tasten (shell/listKeys.ts). Tasten mit Namen (Pfeile, Home/End, Enter) gelten nur auf einer
-      // Zeile; die Buchstaben j, k und e auch in der Lesefläche. Mehrfachauswahl (x) gibt es in Mail nicht.
+      // Zeile; die Buchstaben j, k und e auch in der Lesefläche. x nimmt die Zeile in die Mehrfachauswahl (nur in der Liste).
       const index = st.threads.findIndex((x) => x.id === (st.cursor ?? st.openId));
       const shared = e.key === "Escape" ? undefined : listKeyAction(e, index, st.threads.length);
-      if (shared && shared.kind !== "toggle") {
+      if (shared?.kind === "toggle") {
+        if (st.openId) return;
+        done(); act.pick(); return;
+      }
+      if (shared) {
         if (e.key.length > 1 && (inReader || !onRow)) return;
         done();
         if (shared.kind === "move") { const d = shared.index - index; if (index >= 0 && (d === 1 || d === -1)) act.step(d); else if (d !== 0) act.go(shared.index); }
@@ -227,7 +259,8 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
         case "c": done(); act.compose("new"); return;
         case "/": done(); act.search(); return;
         case "Escape":
-          if (st.composing && st.composing !== "new") { done(); store.closeComposer(); }
+          if (st.picked?.length && !st.openId) { done(); store.clearPicks(); }
+          else if (st.composing && st.composing !== "new") { done(); store.closeComposer(); }
           else if (st.openId) { done(); store.close(); }
           return;
         default:
@@ -236,7 +269,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
     // Vor der Pfeil-Navigation der App (shell/arrowNav.ts): die Liste hat ihre eigenen Pfeile.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ready, store, act, focusRow]);
+  }, [ready, store, act, focusRow, paneActive]);
 
   const toast = <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
@@ -254,7 +287,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
   return (
     <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} ref={root}>
       <MailSidebar s={s} store={store} />
-      <div className="mail-main" data-list-keys="">
+      <div className="mail-main" data-list-keys="open done select">
         <ThreadList s={s} store={store} act={act} compact={compact} tabs={!sideShown} />
         {s.openId ? <Reader s={s} store={store} act={act} /> : null}
       </div>
@@ -270,6 +303,7 @@ type Actions = {
   trash: (id?: string) => void;
   unread: (id?: string) => void;
   flag: (id?: string) => void;
+  pick: () => void;
   compose: (mode: ComposeMode) => void;
 };
 
@@ -340,7 +374,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
   return (
     <>
       <BasedDialog open={!removing} onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} form width={480} testID="mail-account-dialog">
-        <AccountForm key={account?.id ?? "new"} account={account} onDone={close} onCancel={close}
+        <AccountForm key={account?.id ?? "new"} account={account} onDone={(m) => { close(); if (m) store.notify(m); }} onCancel={close}
           {...(account ? { onSignature: () => { close(); store.showSignatureDialog(account.id); } } : {})}
           extraActions={account ? <BasedButton label="Remove account" variant="danger" onClick={() => setRemoving(true)} /> : undefined} />
       </BasedDialog>
@@ -384,6 +418,8 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
   const label = viewLabel(s);
   const unread = s.threads.filter((t) => t.unread).length;
   const tabStop = s.cursor ?? s.threads[0]?.id;
+  const picked = useMemo(() => new Set(s.picked ?? []), [s.picked]);
+  const pickedRows = s.threads.filter((t) => picked.has(t.id));
   const several = s.accounts.length > 1;
   const broken = sel.accountId ? s.accounts.find((a) => a.id === sel.accountId && a.state === "reconnect") : s.accounts.find((a) => a.state === "reconnect");
   const onRange = useCallback((r: { end: number }) => { const st = store.getState(); if (st.more && r.end >= st.threads.length - 4) void store.loadMore(); }, [store]);
@@ -422,10 +458,16 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
     const subject = t.subject.trim() || "(no subject)";
     const tools = hover === t.id || s.cursor === t.id;
     return (
-      <div role="row" id={rowID(t.id)} aria-selected={s.cursor === t.id} tabIndex={tabStop === t.id ? 0 : -1} className="mail-row" data-testid="mail-row" data-thread={t.id} data-object={objectAttr("mail", t.id)} data-unread={t.unread ? "" : undefined} data-cursor={s.cursor === t.id ? "" : undefined}
-        onClick={() => void store.open(t.id)} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => setHover(t.id)}>
+      <div role="row" id={rowID(t.id)} aria-selected={s.cursor === t.id} tabIndex={tabStop === t.id ? 0 : -1} className="mail-row" data-testid="mail-row" data-thread={t.id} data-object={objectAttr("mail", t.id)} data-unread={t.unread ? "" : undefined} data-cursor={s.cursor === t.id ? "" : undefined} data-picked={picked.has(t.id) ? "" : undefined}
+        onClick={(e) => {
+          // ⌘-Klick nimmt in die Auswahl, ⇧-Klick wählt bis hierher; ein Klick ohne Taste öffnet (wie in Gmail und Superhuman).
+          if (e.metaKey || e.ctrlKey) { e.preventDefault(); store.togglePick(t.id); store.setCursor(t.id); return; }
+          if (e.shiftKey) { e.preventDefault(); window.getSelection()?.removeAllRanges(); store.pickRange(t.id); store.setCursor(t.id); return; }
+          void store.open(t.id);
+        }} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => setHover(t.id)}>
         <span className="mail-row-dot" aria-hidden="true" />
         <span role="gridcell" className="mail-row-from">
+          {picked.has(t.id) ? <span className="sr-only">Selected. </span> : null}
           {t.unread ? <span className="sr-only">Unread. </span> : null}
           <span className="mail-row-names" title={from}>{from}</span>
           {t.count > 1 ? <span className="t-meta mail-row-count">{t.count}<span className="sr-only"> messages</span></span> : null}
@@ -502,16 +544,29 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
       ) : (
         <>
           <div className="mail-rows-wrap" onMouseLeave={() => setHover(undefined)}>
-            <VirtualList className="mail-rows" role="grid" data-list-keys="" data-arrow-nav="off" aria-label={`${label}, ${s.threads.length} conversations`} count={items.length} rowHeight={height} rowKey={(i) => { const it = items[i]!; return it.kind === "group" ? `group-${it.label}` : it.thread.id; }}
+            <VirtualList className="mail-rows" role="grid" data-list-keys="open done select" data-arrow-nav="off" aria-label={`${label}, ${s.threads.length} conversations`} count={items.length} rowHeight={height} rowKey={(i) => { const it = items[i]!; return it.kind === "group" ? `group-${it.label}` : it.thread.id; }}
               revealIndex={cursorAt} onRangeChange={onRange} renderRow={item} />
           </div>
           <footer className="mail-foot">
-            <p className="t-meta mail-hints" data-testid="mail-hints">
-              <span><BasedKeys keys="J / K" /> to move</span>
-              <span><BasedKeys keys="Enter" /> to open</span>
-              <span><BasedKeys keys="E" /> archive</span>
-              <span><BasedKeys keys="C" /> compose</span>
-            </p>
+            {pickedRows.length ? (
+              // Sammelaktionen für die Mehrfachauswahl: dieselben Tasten wie für eine Zeile, ein Undo für alle.
+              <p className="mail-picked" role="toolbar" aria-label="Selected conversations" data-testid="mail-picked">
+                <span className="t-desc mail-picked-text" role="status">{pickedRows.length} selected</span>
+                <BasedButton label="Archive" keys="E" onClick={() => act.archive()} />
+                <BasedButton label="Trash" keys="#" variant="ghost" onClick={() => act.trash()} />
+                <BasedButton label={pickedRows.some((t) => t.unread) ? "Mark read" : "Mark unread"} keys="U" variant="ghost" onClick={() => act.unread()} />
+                <BasedButton label={pickedRows.some((t) => !t.flagged) ? "Flag" : "Remove flag"} keys="L" variant="ghost" onClick={() => act.flag()} />
+                <BasedButton label="Clear" keys="Esc" variant="ghost" onClick={() => store.clearPicks()} />
+              </p>
+            ) : (
+              <p className="t-meta mail-hints" data-testid="mail-hints">
+                <span><BasedKeys keys="J / K" /> to move</span>
+                <span><BasedKeys keys="Enter" /> to open</span>
+                <span><BasedKeys keys="X" /> select</span>
+                <span><BasedKeys keys="E" /> archive</span>
+                <span><BasedKeys keys="C" /> compose</span>
+              </p>
+            )}
             {s.more ? <BasedButton label={s.loadingMore ? "Loading…" : "Load more"} variant="ghost" busy={s.loadingMore} onClick={() => void store.loadMore()} /> : null}
           </footer>
         </>

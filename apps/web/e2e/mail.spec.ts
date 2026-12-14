@@ -1001,7 +1001,7 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   expect(await page.locator(".mail-row-time").first().evaluate((e) => getComputedStyle(e).fontVariantNumeric)).toContain("tabular-nums");
   // Tastenhinweise unter der Liste, als Tastenkappen
   await expect(page.getByTestId("mail-hints")).toHaveText(/J\s*K\s*to move.*(?:Enter|↩)\s*to open.*E\s*archive.*C\s*compose/);
-  expect(await page.getByTestId("mail-hints").locator(".keycap").count()).toBe(5);
+  expect(await page.getByTestId("mail-hints").locator(".keycap").count()).toBe(6);
 
   await row(page, "Offsite planning").click();
   const reader = page.getByTestId("mail-reader");
@@ -1236,6 +1236,51 @@ test("Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, mar
   await page.keyboard.press("Enter");
   await expect(row(page, "Contract draft v3")).toHaveCount(0);
   await expect(pane(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("Mail-Liste: Mehrfachauswahl – x, ⌘-Klick, ⇧-Klick; Sammelaktionen mit einem Undo, Esc leert", async ({ page }) => {
+  const errors = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 });
+  await expect(rows(page).first()).toBeVisible();
+  const picked = page.getByTestId("mail-picked");
+  // x nimmt die Zeile mit dem Zeiger, j geht weiter, x nimmt die nächste
+  await rows(page).first().focus();
+  await page.keyboard.press("x");
+  await expect(rows(page).nth(0)).toHaveAttribute("data-picked", "");
+  await page.keyboard.press("j");
+  await page.keyboard.press("x");
+  await expect(picked).toContainText("2 selected");
+  await expect(page.getByTestId("mail-hints")).toHaveCount(0);
+  await expect(pane(page)).toHaveCount(0);
+  // Esc leert die Auswahl, die Hinweise stehen wieder (mit „X select“)
+  await page.keyboard.press("Escape");
+  await expect(picked).toHaveCount(0);
+  await expect(page.getByTestId("mail-hints")).toContainText("select");
+  // ⌘-Klick und ⇧-Klick: auswählen statt öffnen
+  await rows(page).nth(0).click({ modifiers: ["ControlOrMeta"] });
+  await rows(page).nth(2).click({ modifiers: ["Shift"] });
+  await expect(picked).toContainText("3 selected");
+  await expect(pane(page)).toHaveCount(0);
+  const subjects = await page.locator(".mail-row[data-picked] .mail-row-subject").allTextContents();
+  expect(subjects).toHaveLength(3);
+  // gelesen für alle, dann e archiviert alle drei mit einem Hinweis; ein Undo holt alle zurück
+  await picked.getByRole("button", { name: /Mark (read|unread)/ }).click();
+  await page.keyboard.press("e");
+  await expect(page.getByTestId("mail-toast")).toContainText("Archived 3 conversations");
+  for (const t of subjects) await expect(row(page, t)).toHaveCount(0);
+  await expect(picked).toHaveCount(0);
+  await page.getByTestId("mail-toast").getByRole("button", { name: "Undo" }).click();
+  for (const t of subjects) await expect(row(page, t)).toBeVisible();
+  expect((await calls(page, "move")).filter((a) => a[1] === "archive")).toHaveLength(3);
+  // ⌘A wählt alle geladenen, „Clear“ leert
+  await rows(page).first().focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const all = await page.locator(".mail-rows").getAttribute("aria-label");
+  await expect(picked).toContainText(`${/(\d+) conversations/.exec(all ?? "")?.[1]} selected`);
+  await picked.getByRole("button", { name: "Clear" }).click();
+  await expect(picked).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -1482,6 +1527,7 @@ const SHOTS: readonly Shot[] = [
   { name: "compose-signature-reply", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await reply(page); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
   { name: "error", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.threads = { message: "The Based server could not be reached.", status: 0 }; }, null); await openView(page, "Sent"); await expect(page.getByTestId("mail-list-error")).toBeVisible(); } },
   { name: "offline", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.wait = { message: "The Based server could not be reached.", status: 0 }; c.receive("wake"); }, null); await expect(page.getByTestId("mail-offline")).toBeVisible({ timeout: 15_000 }); } },
+  { name: "picked", sizes: [1280, 900, 1728], run: async (page) => { await rows(page).first().focus(); await page.keyboard.press("x"); await page.keyboard.press("j"); await page.keyboard.press("x"); await expect(page.getByTestId("mail-picked")).toContainText("2 selected"); } },
   { name: "undo", sizes: [1280], run: async (page) => { await row(page, "Contract draft").click(); await page.getByTestId("mail-archive").click(); await expect(page.getByTestId("mail-toast")).toContainText("Archived"); } },
 ];
 

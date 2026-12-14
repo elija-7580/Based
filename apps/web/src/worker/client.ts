@@ -24,7 +24,7 @@ import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
 import type { ChatLoaded, ToolCatalog } from "./chat.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
 export interface ShellState {
   ready: boolean;
@@ -349,6 +349,16 @@ export class StoreClient {
   /** Etappe 4: alles, was mit einem Ding verbunden ist (Relationen, Erwähnungen, Läufe …). */
   connected(id: string): Promise<ConnectedItem[]> {
     return this.request({ type: "connected", objectID: id });
+  }
+
+  /** Zwei Dinge von Hand verbinden (Connected-Panel). Gibt es die Verbindung schon, ändert sich nichts. */
+  linkObjects(fromID: string, toID: string): Promise<LinkObjectsResult> {
+    return this.request({ type: "linkObjects", fromID, toID });
+  }
+
+  /** Verbindung von Hand lösen; `false`, wenn es keine gab. Rückgängig mit „undo“. */
+  unlinkObjects(fromID: string, toID: string): Promise<boolean> {
+    return this.request({ type: "unlinkObjects", fromID, toID });
   }
 
   /** Ein Synced-Block-Original in die offene Replik von `pageID` holen (für „Paste synced block“). */
