@@ -14,7 +14,7 @@ export type ChatAction =
   | { op: "create"; title?: string }
   | { op: "load"; id: string }
   /** Ereignisse ab `base` ersetzen (der laufende Turn schreibt nur seinen eigenen Teil neu). */
-  | { op: "save"; id: string; base: number; events: StoredChatEvent[]; meta?: ChatMeta }
+  | { op: "save"; id: string; base: number; events: StoredChatEvent[]; meta?: ChatMeta; expectedEvents?: number }
   | { op: "rename"; id: string; title: string }
   /** Oben anheften oder lösen. */
   | { op: "pin"; id: string; pinned: boolean }
@@ -83,7 +83,13 @@ export class ChatHost {
         if (!info) throw new Error("This chat no longer exists.");
         return { info, events: this.chats.load(a.id) } satisfies ChatLoaded;
       }
-      case "save": return this.checked(() => this.chats.save(a.id, a.base, a.events, a.meta));
+      case "save": return this.checked(() => {
+        // save replaces the entire tail. Check in the same worker action so a synced turn cannot be truncated.
+        if (a.expectedEvents !== undefined && this.chats.get(a.id)?.events !== a.expectedEvents) {
+          throw new Error("Chat changed elsewhere. Reopen it before saving another answer.");
+        }
+        return this.chats.save(a.id, a.base, a.events, a.meta);
+      });
       case "rename": return this.checked(() => this.chats.rename(a.id, a.title));
       case "pin": return this.checked(() => this.chats.setPinned(a.id, a.pinned));
       case "fork": return this.checked(() => this.chats.fork(a.id, a.upTo, a.title));

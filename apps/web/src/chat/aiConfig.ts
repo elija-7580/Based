@@ -224,7 +224,6 @@ export class AiConfig {
     }
   }
 
-  /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
   resetSessions(chatID: string) {
     // The chosen turn was saved outside any ongoing CLI session. Rebuild from history next time.
     for (const key of this.codexSessions.keys()) {
@@ -232,6 +231,7 @@ export class AiConfig {
     }
   }
 
+  /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
   setModel(ref: string | undefined) {
     const next = { ...this.state.settings };
     if (ref) next.model = ref;

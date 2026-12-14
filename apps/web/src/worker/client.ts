@@ -480,8 +480,8 @@ export class StoreClient {
     return this.request<ChatLoaded>({ type: "chat", action: { op: "load", id } });
   }
 
-  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: ChatMeta): Promise<{ events: number }> {
-    return this.request<{ events: number }>({ type: "chat", action: meta ? { op: "save", id, base, events, meta } : { op: "save", id, base, events } });
+  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: ChatMeta, expectedEvents?: number): Promise<{ events: number }> {
+    return this.request<{ events: number }>({ type: "chat", action: { op: "save", id, base, events, ...(meta ? { meta } : {}), ...(expectedEvents !== undefined ? { expectedEvents } : {}) } });
   }
 
   chatRename(id: string, title: string): Promise<void> {

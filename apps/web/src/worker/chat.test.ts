@@ -76,3 +76,14 @@ describe("Chat über den Store-Worker", () => {
     expect(await b.client.chatImportLegacy()).toEqual([]);
   });
 });
+
+it("does not overwrite a newer turn with a stale append or streaming save", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-chat-"));
+  dirs.push(dir);
+  const { client } = setup(join(dir, "w.sqlite"));
+  await client.init({});
+  const { id } = await client.chatCreate();
+  await client.chatSave(id, 0, [{ type: "userMessage", text: "other window" }], undefined, 0);
+  await expect(client.chatSave(id, 0, [{ type: "userMessage", text: "stale" }], undefined, 0)).rejects.toThrow("changed elsewhere");
+  expect((await client.chatLoad(id)).events).toEqual([{ type: "userMessage", text: "other window" }]);
+});
