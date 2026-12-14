@@ -114,7 +114,7 @@ export {
   renameProperty, renameView, renamingFormulaReferences, renamingRelatedReferences, setAllPropertiesVisible, setCalculation,
   setColumnWidth, setColumnWidths, setDashboardRowHeight, setDashboardWidgetWidth, setDatabaseLocked, setDatabaseTitle, setFilter, setGroupBy,
   setGroupHidden, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup, setRowTitle, setSorts, setValue, setValues, setViewType,
-  uniquePropertyName, updateChart, updateOption, updateProperty, updateView, valueCase, valueForGroup, viewsForBlock, visiblePropertyIDs,
+  uniquePropertyName, updateChart, updateOption, updateProperty, setPropertyAutofill, updateView, valueCase, valueForGroup, viewsForBlock, visiblePropertyIDs,
   wouldCreateRollupCycle, DASHBOARD_COLUMNS, DASHBOARD_MAX_WIDGETS_PER_ROW, WIDGET_TYPES,
   databasesNeedingIDCheck, repairUniqueIDs, uniqueIDRepair, valuesMatchingSchema, deleteTemplate, setDefaultTemplate, templatesOf,
 } from "./store/database-ops.js";

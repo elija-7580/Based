@@ -151,8 +151,9 @@ test("Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; a
   });
   expect(fit).toEqual({ scrolls: true, inside: true });
   await page.keyboard.type("duplicate");
-  await expect(sheet.locator(".keys-row")).toHaveCount(2);
-  await expect(sheet.getByRole("group", { name: "Database table" })).toHaveCount(0);
+  // Block im Editor, gewählte Blöcke und (seit 14.12.2026) die Zeile einer Datenbank-Tabelle
+  await expect(sheet.locator(".keys-row")).toHaveCount(3);
+  await expect(sheet.getByRole("group", { name: "Graph" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+k");

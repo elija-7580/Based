@@ -33,7 +33,7 @@ async function fits(page: Page) {
     await page.setViewportSize(size);
     await page.waitForTimeout(150);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    const bad = await page.getByTestId("team-screen").locator(".group .row").evaluateAll((rows) => rows.filter((r) => {
+    const bad = await page.getByTestId("team-screen").locator(".group .row, .team-rows .based-row").evaluateAll((rows) => rows.filter((r) => {
       const box = r.getBoundingClientRect(), list = r.parentElement!.getBoundingClientRect();
       return box.right > list.right + 1 || [...r.querySelectorAll("button")].some((b) => b.getBoundingClientRect().right > box.right + 1);
     }).length);
@@ -131,7 +131,8 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page);
     await shots(page, "squads", theme, browserName);
 
-    // „Open“ führt zum Lauf; zurück in den Bereich
+    // „Open“ führt zum Lauf (blendet beim Überfahren ein, BasedListRow); zurück in den Bereich
+    await part.hover();
     await part.getByRole("button", { name: /^Open/ }).click();
     await expect(page).toHaveURL(/#agent-/);
     await page.goBack();

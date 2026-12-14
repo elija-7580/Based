@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Listenzeile (docs/design/elements.md, „Listenzeile“; 14.12.2026): EIN dichtes Zeilenmuster für die Listen der App
+// (Home, Inbox, Agents) statt je Bereich eigener Karten. Eine Zeile `md` hoch: links Punkt (ungelesen) und Icon 16,
+// Titel `ui`, dahinter eine zweite Angabe in `description` auf derselben Zeile, rechts Zusatz (z. B. Verlauf) und Zeit
+// in `meta`. Aktionen stehen rechts und blenden beim Überfahren, mit Fokus und in der gewählten Zeile an der Stelle
+// der Zeit ein (`actions`), oder stehen immer (`actionsShown="always"`). Arbeit eines Agenten: Marker-Strich links.
+// Aussehen in elements.css (.based-row), nur Tokens.
+import type { MouseEvent, ReactNode } from "react";
+
+export interface BasedListRowProps {
+  title: string;
+  /** Icon 16 links (in `muted`; `iconTone="ink"`: wartet auf den Nutzer, `danger`: gescheitert). */
+  icon?: ReactNode;
+  iconTone?: "muted" | "ink" | "danger";
+  /** Zweite Angabe hinter dem Titel, auf derselben Zeile, gekürzt. */
+  description?: ReactNode;
+  /** Ganz rechts in `meta` (Zeit, Anzahl). */
+  meta?: ReactNode;
+  metaTone?: "muted" | "danger";
+  /** Vor der Zeit: Verlauf, Präsenz, Anzahl offen … */
+  extra?: ReactNode;
+  /** Knöpfe rechts (Icon-Knöpfe oder `ghost`). */
+  actions?: ReactNode;
+  /** `hover` (Standard): erscheinen an der Stelle der Zeit; `always`: stehen immer da. */
+  actionsShown?: "hover" | "always";
+  /** Ungelesen: Punkt links und Titel fett. `undefined` = kein Platz für den Punkt. */
+  unread?: boolean;
+  /** Arbeit eines Agenten: Marker-Strich links. */
+  agent?: boolean;
+  /** In einer Auswahlliste (`listbox`): Zeile ist `option`, `selected` = `aria-selected`. */
+  option?: boolean;
+  selected?: boolean;
+  /** Unter der Zeile (aufgeklappte frühere Einträge). Die Zeile wächst dann. */
+  below?: ReactNode;
+  onClick?: (e: MouseEvent<HTMLElement>) => void;
+  onDoubleClick?: (e: MouseEvent<HTMLElement>) => void;
+  as?: "div" | "li";
+  id?: string;
+  className?: string;
+  ariaLabel?: string;
+  /** Nur für Sprungziele (`-1`): die Zeile kann den Fokus bekommen, ohne Tab-Stopp zu sein. */
+  tabIndex?: number;
+  testID?: string;
+  /** Weitere `data-*`-Attribute (z. B. `data-object` fürs Objektmenü). */
+  data?: Record<string, string | undefined>;
+}
+
+export function BasedListRow({
+  title, icon, iconTone = "muted", description, meta, metaTone = "muted", extra, actions, actionsShown = "hover", unread, agent = false, option = false,
+  selected = false, below, onClick, onDoubleClick, as = "div", id, className, ariaLabel, tabIndex, testID, data,
+}: BasedListRowProps) {
+  const Tag = as;
+  const attrs: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data ?? {})) if (v !== undefined) attrs[`data-${k}`] = v;
+  return (
+    <Tag id={id} className={"based-row" + (className ? " " + className : "")} {...(option ? { role: "option", "aria-selected": selected } : {})}
+      aria-label={ariaLabel} tabIndex={tabIndex} data-testid={testID} data-unread={unread ? "" : undefined} data-agent={agent ? "" : undefined}
+      data-actions={actions ? actionsShown : undefined} onClick={onClick} onDoubleClick={onDoubleClick} {...attrs}>
+      <span className="based-row-line">
+        {unread !== undefined ? <span className="based-row-dot" aria-hidden="true" /> : null}
+        {icon ? <span className="based-row-icon" data-tone={iconTone} aria-hidden="true">{icon}</span> : null}
+        <span className="based-row-title" title={title}>{title}</span>
+        {description ? <span className="based-row-desc t-desc">{description}</span> : <span className="based-row-fill" />}
+        {extra ? <span className="based-row-extra">{extra}</span> : null}
+        {meta !== undefined || actions ? (
+          <span className="based-row-end">
+            {meta !== undefined ? <span className="based-row-meta t-meta" data-tone={metaTone}>{meta}</span> : null}
+            {actions ? <span className="based-row-actions" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>{actions}</span> : null}
+          </span>
+        ) : null}
+      </span>
+      {below ? <span className="based-row-below">{below}</span> : null}
+    </Tag>
+  );
+}

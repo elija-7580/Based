@@ -153,3 +153,45 @@ export async function runAutofill(store: WorkspaceStore, db: Database, p: Proper
   const proposals = await proposeAutofill(store, db, p, ai, signal, { scope: "all" }, (s) => { last = s; onProgress?.(s); });
   return { ...last, filled: applyAutofill(store, p, proposals) };
 }
+
+// MARK: KI-Spalte füllt neue Zeilen selbst (14.12.2026)
+// Eine Spalte mit `autofill.auto` füllt jede Zeile, die nach dem Einschalten (`since`) angelegt wurde, sobald sie einen
+// Titel hat, ihre Zelle leer ist und sie kurz nicht mehr bearbeitet wurde. Ohne Vorschau, aber als eigener Undo-Schritt
+// je Zeile. Wer die Zelle danach leert, bekommt sie nicht erneut gefüllt, solange die App läuft (`attempted`).
+
+/** So lange (Swift-Sekunden) muss eine Zeile ruhen, bevor die KI sie füllt – sonst schriebe sie mitten ins Tippen. */
+export const AUTO_FILL_IDLE = 2;
+
+/** Spalten, die neue Zeilen selbst füllen. */
+export const autoFillProperties = (db: Database): PropertySchema[] =>
+  db.properties.filter((p) => p.autofill?.auto === true && AUTOFILL_TYPES.has(p.type));
+
+/** Was jetzt zu füllen ist: je Zeile und Spalte ein Paar. Rein, für Tests und die Ansicht. */
+export function autoFillCandidates(store: WorkspaceStore, db: Database, now: number, attempted: ReadonlySet<string> = new Set()): { rowID: string; p: PropertySchema }[] {
+  const props = autoFillProperties(db);
+  if (!props.length) return [];
+  const out: { rowID: string; p: PropertySchema }[] = [];
+  for (const r of rowsOf(store, db.id)) {
+    if (r.props?.isTemplate === true || r.trashedAt !== undefined) continue;
+    if (!plainText(r.text).trim() || now - r.updatedAt < AUTO_FILL_IDLE) continue;
+    for (const p of props) {
+      if (r.createdAt < (p.autofill?.since ?? Infinity)) continue;
+      if (attempted.has(`${r.id}:${p.id}`) || !isEmpty(p, r.values?.[p.id])) continue;
+      out.push({ rowID: r.id, p });
+    }
+  }
+  return out;
+}
+
+/** Füllt eine Zelle (ein Undo-Schritt); `true`, wenn ein Wert geschrieben wurde. Überschreibt nie einen Wert, der
+ *  inzwischen jemand eingetragen hat. */
+export async function autoFillCell(store: WorkspaceStore, p: PropertySchema, rowID: string, ai: AutofillWriter, signal: AbortSignal): Promise<boolean> {
+  const answer = await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, rowID), p.autofill?.instruction), signal);
+  const v = autofillValue(p, answer);
+  const row = store.blocks.get(rowID);
+  if (v === undefined || v === null || signal.aborted || !row || !isEmpty(p, row.values?.[p.id])) return false;
+  store.transact(`Fill ${p.name} with AI`, (tx) => {
+    tx.update(rowID, (x) => { x.values = { ...(x.values ?? {}), [p.id]: v }; });
+  });
+  return true;
+}

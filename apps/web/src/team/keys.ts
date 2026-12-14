@@ -32,7 +32,7 @@ export function nextRow(count: number, current: number, delta: 1 | -1): number {
 }
 
 /** Zeilen für j/k – Listen mit eigenen Tasten (shell/listKeys.ts, z. B. die Pläne) bewegen sich selbst. */
-const ROWS = ".group:not([data-list-keys]) > .row";
+const ROWS = ".group:not([data-list-keys]) > .row, .team-rows > .based-row";
 
 /** Tasten des Bereichs, solange er sichtbar ist und niemand tippt oder ein Dialog/Menü offen ist. */
 export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: readonly string[]; onTab: (id: string) => void }) {

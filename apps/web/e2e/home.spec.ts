@@ -356,7 +356,7 @@ for (const theme of ["light", "dark"] as const) {
       // die Fläche rollt nicht als Ganzes: nur die Liste und die rechte Spalte rollen
       expect(await page.locator(".panel").evaluate((el) => el.scrollHeight <= el.clientHeight + 1), `${what}: Fläche rollt nicht`).toBe(true);
       // jede Zeile ist Standardhöhe und ihr Titel mindestens 14 px
-      for (const r of await page.getByTestId("home-row").evaluateAll((els) => els.map((el) => ({ h: el.getBoundingClientRect().height, f: parseFloat(getComputedStyle(el.querySelector(".home-row-title")!).fontSize), right: el.getBoundingClientRect().right })))) {
+      for (const r of await page.getByTestId("home-row").evaluateAll((els) => els.map((el) => ({ h: el.getBoundingClientRect().height, f: parseFloat(getComputedStyle(el.querySelector(".based-row-title")!).fontSize), right: el.getBoundingClientRect().right })))) {
         expect(r.h).toBeGreaterThanOrEqual(28);
         expect(r.f).toBeGreaterThanOrEqual(14);
         expect(r.right).toBeLessThanOrEqual(m.x + m.width + 1);
