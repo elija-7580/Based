@@ -107,7 +107,9 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
       if (!el) { if (tries++ < 12 && cursor === id) requestAnimationFrame(run); return; }
       if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
     };
-    requestAnimationFrame(run);
+    // Gleich versuchen (steht die Zeile schon da, kommt die Auffangstelle der Hülle – shell/arrowNav.ts – nicht dazwischen
+    // und fokussiert eine ältere Zeile), sonst ein paar Bilder lang warten.
+    run();
   }, [store]);
 
   // Fokus folgt dem Zeiger, solange er in der Liste (oder nirgends) steht und die Liste zu sehen ist.
@@ -119,7 +121,8 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
   // Geschlossen (Esc, Zurück, archiviert): der Fokus geht zurück auf die Zeile. Geöffnet: die Lesefläche ersetzt die
   // Liste, der Fokus geht mit – außer er steht schon in der Lesefläche (Knopf „Next“, „Archive“).
   const wasOpen = useRef<string | undefined>(undefined);
-  useEffect(() => {
+  // Layout-Effekt: der Fokus steht auf der Zeile, bevor die Hülle den verschwundenen Fokus der Lesefläche auffängt
+  useLayoutEffect(() => {
     if (wasOpen.current && !s.openId) focusRow(store.getState().cursor ?? wasOpen.current);
     else if (s.openId && s.openId !== wasOpen.current) {
       requestAnimationFrame(() => {
