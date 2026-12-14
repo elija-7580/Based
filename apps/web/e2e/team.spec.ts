@@ -351,3 +351,14 @@ test("Dialog mit groß gezogenem Textfeld: Aktionen bleiben sichtbar, der Inhalt
   const box = await dialog.boundingBox();
   expect(box!.y + box!.height).toBeLessThanOrEqual(600);
 });
+
+test("one keyboard submission creates exactly one persisted briefing", async ({ page }) => {
+  await open(page);
+  await tab(page, "Routines").click();
+  await page.getByRole("button", { name: "Add Morning briefing" }).click();
+  await page.getByRole("dialog").getByLabel("Name").press("ControlOrMeta+Enter");
+  const run = page.getByRole("button", { name: "Run Morning briefing now" });
+  await expect(run).toHaveCount(1);
+  await page.reload();
+  await expect(run).toHaveCount(1);
+});

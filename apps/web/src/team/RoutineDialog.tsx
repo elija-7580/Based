@@ -7,7 +7,7 @@
 // Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { calendarStore } from "../calendar/store.js";
 import { useNow } from "../home/hooks.js";
 import { mailStore } from "../mail/store.js";
@@ -103,17 +103,21 @@ export function RoutineDialog({ client, snap, id, preset, onClose, onNavigate }:
     : [];
   const becomesValue = becomes.kind === "options" ? becomes.options.find((o) => o.toLocaleLowerCase() === form.equals.toLocaleLowerCase()) ?? form.equals : form.equals;
 
+  // A shortcut and a form's default button can submit before React renders busy.
+  const submitting = useRef(false);
   const save = () => {
+    if (submitting.current) return;
     const problem = routineProblem(form);
     if (problem) {
       setView("setup");
       return setError(problem);
     }
+    submitting.current = true;
     setBusy(true);
     const done = cur
       ? client.agents({ op: "updateSchedule", id: cur.id, patch: routinePatch(form, cur, withAgent) })
       : client.agents({ op: "createSchedule", ...routineCreate(form, withAgent) });
-    done.then(onClose, (e: unknown) => { setBusy(false); setView("setup"); setError({ field: fieldOfError(message(e)), message: message(e) }); });
+    done.then(onClose, (e: unknown) => { submitting.current = false; setBusy(false); setView("setup"); setError({ field: fieldOfError(message(e)), message: message(e) }); });
   };
 
   return (
