@@ -396,3 +396,18 @@ test("linked task opens from Quick Find and has its source", async ({ page }) =>
   await page.getByRole("button", { name: "Open task", exact: true }).click();
   await expect(page.getByTestId("connected").getByText("Agenda source")).toBeVisible();
 });
+
+test("Team creation through New opens the correct dialog with its first field focused", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  for (const kind of ["agent", "squad", "routine", "plan"]) {
+    await page.keyboard.press("ControlOrMeta+n");
+    const palette = page.getByTestId("new-palette");
+    await palette.locator("input").fill("New " + kind);
+    await palette.locator("input").press("Enter");
+    const dialog = page.getByRole("dialog", { name: new RegExp("New " + kind, "i") });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel(kind === "plan" ? "Goal" : "Name", { exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+  }
+});

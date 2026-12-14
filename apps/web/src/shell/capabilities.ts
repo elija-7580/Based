@@ -7,17 +7,27 @@ import { OBJECT_TYPES } from "@based/core";
 import { isGuest } from "./guest.js";
 import { linkOf, objectMenu, registerObjectActions, routeOfObject, type ObjectRef } from "./objects.js";
 
-type Kind = typeof OBJECT_TYPES[number];
-const creation: Partial<Record<Kind, string>> = {
-  page: "new-page", task: "new-task", person: "new-person", company: "new-company",
-  event: "new-event", file: "new-file",
-};
+import type { Route } from "./router.js";
+import type { IconName } from "../icons.js";
+import type { CreateKind } from "./createIntent.js";
+
+export const creation = {
+  task: { title: "New task", icon: "tasks", keywords: "todo aufgabe assign agent", route: { name: "tasks" } },
+  person: { title: "New person", icon: "person", keywords: "contact customer kontakt people crm", route: { name: "customers" } },
+  company: { title: "New company", icon: "buildings", keywords: "organization firma customer crm", route: { name: "customers", view: "companies" } },
+  event: { title: "New event", icon: "calendar", keywords: "termin meeting appointment calendar", route: { name: "calendar" } },
+  file: { title: "Upload a file", icon: "drive", keywords: "datei pdf image document drive upload", route: { name: "drive" } },
+  agent: { title: "New agent", icon: "agent", keywords: "agents team agent", route: { name: "team", tab: "agents" } },
+  squad: { title: "New squad", icon: "teamspace", keywords: "agents team squad", route: { name: "team", tab: "squads" } },
+  routine: { title: "New routine", icon: "history", keywords: "agents team routine", route: { name: "team", tab: "routines" } },
+  plan: { title: "New plan", icon: "graph", keywords: "agents team plan", route: { name: "team", tab: "plans" } },
+} as const satisfies Record<CreateKind, { title: string; icon: IconName; keywords: string; route: Route }>;
 
 export const capabilities = new Map(OBJECT_TYPES.map(type => {
   const searchable = type !== "event";
   const relations = domain.LINKABLE.some(t => t === type) ? domain.LINKABLE : [];
   return [type, {
-    create: creation[type], quickFind: searchable, mention: searchable,
+    create: type in creation ? creation[type as CreateKind] : undefined, quickFind: searchable, mention: searchable,
     connected: searchable && relations.length > 0, relations,
     link: (id: string) => linkOf({ type, id }),
     route: (id: string) => routeOfObject({ type, id }),

@@ -2,6 +2,8 @@
 // Tippen filtert, Pfeiltasten wählen, Enter führt aus, Esc schließt. Aussehen wie Quick Find.
 // BSD-256: Bei leerem Suchfeld führen die Ziffern 1–9 den Eintrag mit dieser Nummer sofort aus (Nummer rechts sichtbar);
 // beim Tippen filtern Ziffern wie jeder andere Buchstabe.
+import { guarded } from "../shell/ViewBoundary.js";
+import { creation } from "../shell/capabilities.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { Icon, type IconName } from "../icons.js";
@@ -24,14 +26,11 @@ export interface PaletteCommand {
  * mit dem KI-Schalter sichtbar ist.
  */
 export function createCommands(ai: boolean, open: (route: Route, kind: CreateKind) => void, channel = CHANNEL): PaletteCommand[] {
-  const all: (PaletteCommand & { show: boolean })[] = [
-    { id: "new-task", title: "New task", icon: "tasks", keywords: "todo aufgabe assign agent", show: commandVisible("tasks", channel), run: () => open({ name: "tasks" }, "task") },
-    { id: "new-person", title: "New person", icon: "person", keywords: "contact customer kontakt people crm", show: commandVisible("customers", channel), run: () => open({ name: "customers" }, "person") },
-    { id: "new-company", title: "New company", icon: "buildings", keywords: "organization firma customer crm", show: commandVisible("customers", channel), run: () => open({ name: "customers", view: "companies" }, "company") },
-    { id: "new-event", title: "New event", icon: "calendar", keywords: "termin meeting appointment calendar", show: commandVisible("calendar", channel), run: () => open({ name: "calendar" }, "event") },
-    { id: "new-file", title: "Upload a file", icon: "drive", keywords: "datei pdf image document drive upload", show: commandVisible("drive", channel), run: () => open({ name: "drive" }, "file") },
-  ];
-  return all.filter((c) => c.show).map(({ show: _show, ...c }) => c);
+  return (Object.keys(creation) as CreateKind[]).flatMap(kind => {
+    const { route, ...info } = creation[kind];
+    if (!commandVisible(route.name, channel) || (route.name === "team" && !ai)) return [];
+    return [{ ...info, id: "new-" + kind, run: () => open(route, kind) }];
+  });
 }
 
 /** Befehle, deren Titel oder Stichworte alle Wörter der Eingabe enthalten (Reihenfolge bleibt). */
@@ -43,7 +42,8 @@ export function filterCommands(commands: readonly PaletteCommand[], query: strin
   });
 }
 
-export function NewPalette({ commands, onClose }: { commands: readonly PaletteCommand[]; onClose: () => void }) {
+export const NewPalette = guarded("NewPalette", NewPaletteContent);
+function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCommand[]; onClose: () => void }) {
   // BSD-421/438: Fokus (und Schreibmarke) zurück, wenn die Leiste zugeht – nicht, wenn ein Befehl lief (neue Seite …)
   const ran = useRef(false);
   useRestoreFocus(() => ran.current);
