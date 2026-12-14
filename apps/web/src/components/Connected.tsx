@@ -78,7 +78,12 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
     const t = setTimeout(() => void client.connected(id).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
   }, [client, id, state.titles, state.outline, version, attempt]);
-  const refresh = useCallback(() => { loaded.current = false; setVersion((v) => v + 1); }, []);
+  const refresh = useCallback(() => { window.dispatchEvent(new Event("based:relations-changed")); }, []);
+  useEffect(() => {
+    const reload = () => { loaded.current = false; setVersion((v) => v + 1); };
+    window.addEventListener("based:relations-changed", reload);
+    return () => window.removeEventListener("based:relations-changed", reload);
+  }, []);
   // ⌥⌘L öffnet „Link…“ – nur im aktiven Bereich (Split), nicht aus einem Eingabefeld heraus
   useEffect(() => {
     if (!active || readOnly) return;

@@ -1,3 +1,4 @@
+import { ObjectActions } from "./components/ObjectActions.js";
 import { authorID } from "@based/core";
 import { askUser } from "./shell/prompts.js";
 // BSD-153: Start der Web-Shell. Der Store läuft in einem Dedicated Worker (SQLite-WASM auf OPFS); die UI spricht mit
@@ -319,6 +320,7 @@ function start(guest: GuestBoot | undefined) {
     return (
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
         <App client={client} history={history} />
+        <ObjectActions client={client} />
       </Theme>
     );
   }
