@@ -39,13 +39,14 @@ describe("dry_run an Schreib-Werkzeugen", () => {
     expect(tools.callSync("undo_last", {}).text).toContain("Undid append_markdown");
   });
 
-  it("steht im Schema jedes synchronen Schreib-Werkzeugs, nicht an lesenden", () => {
-    const tools = new WorkspaceTools(memoryStore());
-    const props = (n: string) => Object.keys((tools.def(n)!.spec.inputSchema as { properties: object }).properties);
-    expect(props("append_markdown")).toContain("dry_run");
-    expect(props("edit_blocks")).toContain("dry_run");
-    expect(props("read_page")).not.toContain("dry_run");
-    expect(props("undo_last")).not.toContain("dry_run");
+  it("nur an Werkzeugen, die ganz im Workspace wirken; steht nicht im Schema (kurze Liste bleibt kurz)", () => {
+    const store = memoryStore();
+    const tools = new WorkspaceTools(store, { extra: () => [{ group: "pages", write: true, spec: { name: "host_thing", description: "x", inputSchema: { type: "object", properties: {}, additionalProperties: false } }, run: () => "done" }] });
+    const id = createPage(store, { title: "P" });
+    expect(tools.callSync("read_page", { id, dry_run: true }).text).toBe("read_page only reads; dry_run is for writing tools.");
+    expect(tools.callSync("host_thing", { dry_run: true }).text).toContain("dry_run is not available for host_thing");
+    expect(tools.callSync("append_markdown", { id, markdown: "x", dry_run: false }).isError).toBe(false);
+    expect(Object.keys((tools.def("append_markdown")!.spec.inputSchema as { properties: object }).properties)).not.toContain("dry_run");
   });
 });
 

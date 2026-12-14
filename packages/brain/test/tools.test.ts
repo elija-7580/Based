@@ -590,8 +590,8 @@ describe("Agent-Parität: Regeln für alle Werkzeuge", () => {
     const { store, call, ok, idIn } = setup();
     const id = idIn(ok("create_page", { title: "Doc" }));
     const before = snapshot(store);
-    expect(call("append_markdown", { id, markdown: "x", colour: "red" }).text).toBe("Unknown argument colour. Arguments: id, markdown, dry_run.");
-    expect(call("append_markdown", { id, markdwon: "x" }).text).toBe("Unknown argument markdwon. Did you mean markdown? Arguments: id, markdown, dry_run.");
+    expect(call("append_markdown", { id, markdown: "x", colour: "red" }).text).toBe("Unknown argument colour. Arguments: id, markdown.");
+    expect(call("append_markdown", { id, markdwon: "x" }).text).toBe("Unknown argument markdwon. Did you mean markdown? Arguments: id, markdown.");
     expect(call("append_markdown", { id }).text).toBe("Missing argument markdown.");
     expect(call("list_pages", { limit: "many" }).text).toBe("Argument limit must be a number.");
     expect(call("list_pages", { limit: 0 }).text).toBe("Argument limit must be at least 1.");

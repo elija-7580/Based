@@ -11,8 +11,9 @@ dem Umbau.
 die kurze Werkzeugliste auch für die App-eigenen Agenten und Server-Läufe, Skills (`read_skill_file`, `save_skill`),
 Formular-Fragen (`update_view { form }`) und „Undo“ an jeder Agenten-Aktion im Chat sind gebaut.
 
-**Nachtrag 14.12.2026 (nach AnyTypes Agenten-API v2, nur Ideen):** Jedes synchrone Schreib-Werkzeug nimmt `dry_run`
-(Probelauf: zeigt, was sich ändern würde, schreibt nichts). Rückfragen in der Inbox tragen dieselbe Vorschau
+**Nachtrag 14.12.2026 (nach AnyTypes Agenten-API v2, nur Ideen):** Schreib-Werkzeuge für Seiten, Blöcke, Boards und
+Datenbanken nehmen `dry_run` (Probelauf: zeigt, was sich ändern würde, schreibt nichts; nicht im Schema, nicht für
+Host-Werkzeuge wie Teilen). Rückfragen in der Inbox tragen dieselbe Vorschau
 („What would change“). Falsche Argument- und Optionsnamen bekommen „Did you mean …?“.
 
 **Noch offen** (jeweils eigener Backlog-Eintrag):

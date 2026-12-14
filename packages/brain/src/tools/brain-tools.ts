@@ -42,8 +42,8 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
       group: "brain", write: false,
       spec: {
         name: "related",
-        description: "A page's neighbours with ids, grouped by kind of link: database relations (with the column name, both directions), mentions and backlinks, parent, sub-pages. `depth` 2–3 adds pages further away in the graph (what the Graph view shows around the page).",
-        inputSchema: obj({ id: pageID, limit: { type: "integer", minimum: 1, maximum: 100, description: "Max per kind (default 20)" }, depth: { type: "integer", minimum: 1, maximum: 3, description: "Steps through the graph (default 1)" } }, ["id"]),
+        description: "A page's neighbours with ids, grouped by kind of link: database relations (with the column name, both directions), mentions and backlinks, parent, sub-pages.",
+        inputSchema: obj({ id: pageID, limit: { type: "integer", minimum: 1, maximum: 100, description: "Max per kind (default 20)" }, depth: { type: "integer", minimum: 1, maximum: 3 } }, ["id"]),
       },
       run: (a) => {
         const id = needStr(a, "id");

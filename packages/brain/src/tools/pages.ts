@@ -56,16 +56,15 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "search",
         description:
-          "Find pages and database rows by title, text, or row values (including the titles of related rows, people and options). " +
-          "Words may be spread over a page and may contain typos. Returns ids, where each page lives, and a snippet. " +
-          "Use `within` to search below one page or database, `title_only` for titles. For how pages are connected use `backlinks`. " +
-          "Without a query it lists pages (filtered by kind, dates, within) in `sort` order, like the Library; `duplicates` lists pages that share a title.",
+          "Find pages and database rows by title, text or row values (incl. related rows, people, options); typos are fine. " +
+          "Returns ids, location and a snippet. `within`: below one page or database; `title_only`: titles. " +
+          "Without query: lists pages (`sort`; `duplicates`: same title). Connections: `backlinks`.",
         inputSchema: obj({
-          query: { type: "string", minLength: 1 }, limit: limitSchema, within: str("Page or database id to search below"), title_only: bool("Match titles only"),
+          query: { type: "string", minLength: 1 }, limit: limitSchema, within: S, title_only: { type: "boolean" },
           kind: { type: "string", enum: ["page", "row", "database", "board"], description: "Only this kind" },
           edited_after: str("YYYY-MM-DD"), edited_before: str("YYYY-MM-DD"),
-          sort: { type: "string", enum: ["relevance", "edited", "created", "title"], description: "Order (default: relevance with a query, edited without)" },
-          duplicates: bool("Only pages whose title another page has too, grouped by title"),
+          sort: { type: "string", enum: ["relevance", "edited", "created", "title"] },
+          duplicates: { type: "boolean" },
         }),
       },
       run: (a) => {

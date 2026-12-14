@@ -104,19 +104,17 @@ export interface WorkspaceToolsOptions {
 const DEFAULT_ACTOR: Author = { kind: "agent", name: "Based agent" };
 
 /**
- * Jedes synchrone Schreib-Werkzeug nimmt `dry_run` (nach AnyTypes Agenten-API v2, Regel C9): erst ansehen, was sich
- * ändern würde, dann ausführen. Wartende Werkzeuge (Netz, Dateien) und `undo_last` nicht – die lassen sich nicht
- * zurückdrehen bzw. sind selbst das Zurück.
+ * Probelauf (`dry_run: true`, nach AnyTypes Agenten-API v2, Regel C9): nur für synchrone Schreib-Werkzeuge dieser
+ * Bereiche, deren Wirkung ganz im Workspace liegt (Kern-Logik, eine Transaktion) – nicht für Werkzeuge des Hosts
+ * (`extra`: Teilen, Dateien am Server …), nicht für wartende und nicht für `undo_last`. Das Argument steht nicht im
+ * Schema (die kurze Werkzeugliste bliebe sonst nicht kurz); die Anleitung nennt es einmal.
  */
-function withDryRun(d: ToolDef): ToolDef {
-  const schema = d.spec.inputSchema as { properties?: Record<string, JSONValue> } | undefined;
-  if (!d.write || d.wait || d.spec.name === "undo_last" || !schema?.properties || "dry_run" in schema.properties) return d;
-  const dry = { type: "boolean", description: "Only show what this call would change; nothing is written." };
-  return { ...d, spec: { ...d.spec, inputSchema: { ...schema, properties: { ...schema.properties, dry_run: dry } } as JSONValue } };
-}
+const DRY_RUN_GROUPS: ReadonlySet<ToolGroup> = new Set(["pages", "blocks", "boards", "databases"]);
 
 export class WorkspaceTools implements ToolHost {
   private readonly defs = new Map<string, ToolDef>();
+  /** Werkzeuge, die `dry_run` nehmen (siehe DRY_RUN_GROUPS). */
+  private readonly dryable = new Set<string>();
   private ownIndex: ReturnType<typeof attachSearchIndex> | undefined;
   private ownGraph: ReturnType<typeof RelationGraph.attach> | undefined;
   private ownBrain: AgentBrain | undefined;
@@ -134,12 +132,14 @@ export class WorkspaceTools implements ToolHost {
   constructor(readonly store: WorkspaceStore, private readonly opts: WorkspaceToolsOptions = {}) {
     this.ctx = this.context();
     const groups = opts.groups ? new Set(opts.groups) : undefined;
-    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...(opts.extra?.(this.ctx) ?? []), this.undoTool(), this.openLinkTool()];
+    const extra = opts.extra?.(this.ctx) ?? [];
+    const hostOwn = new Set(extra.map((d) => d.spec.name));
+    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);
-      const def = withDryRun(d);
-      this.defs.set(def.spec.name, CORE_TOOLS.has(def.spec.name) ? { ...def, core: true } : def);
+      this.defs.set(d.spec.name, CORE_TOOLS.has(d.spec.name) ? { ...d, core: true } : d);
+      if (d.write && !d.wait && DRY_RUN_GROUPS.has(d.group) && !hostOwn.has(d.spec.name) && d.spec.name !== "undo_last") this.dryable.add(d.spec.name);
     }
   }
 
@@ -274,7 +274,8 @@ export class WorkspaceTools implements ToolHost {
     const def = this.def(name);
     if (!def) return { text: `Unknown tool ${name}`, isError: true };
     try {
-      const args = checkArgs(def, input);
+      const { input: rest, dry } = this.takeDryRun(name, input);
+      const args = checkArgs(def, rest);
       const actor = given ?? this.opts.actor ?? this.store.actor ?? DEFAULT_ACTOR;
       if (!def.write) {
         const out = def.run(args, { actor });
@@ -282,19 +283,18 @@ export class WorkspaceTools implements ToolHost {
       }
       if (this.store.isReadOnly) throw new ToolError("The workspace is read-only right now (saving failed). Nothing was changed.");
       // Rückfrage statt Ausführung: nur `callApproved` (Knopf in Based) führt so ein Werkzeug wirklich aus.
-      const question = def.ask && !approved && args.dry_run !== true ? def.ask(args) : undefined;
+      const question = def.ask && !approved && !dry ? def.ask(args) : undefined;
       if (question !== undefined) {
         // Vorschau für den Menschen an der Rückfrage: derselbe Aufruf als Probelauf (geht nur bei synchronen Werkzeugen)
-        const preview = def.wait ? undefined : this.previewOf(name, def, args, actor);
+        const preview = this.dryable.has(name) ? this.previewOf(name, def, args, actor) : undefined;
         return { text: createToolRequest(this.store, { name, input: args as JSONValue, actor, title: question, preview, ...(this.opts.requestPlace ? { place: this.opts.requestPlace } : {}) }), isError: false };
       }
       // Wartende Schreib-Werkzeuge (Netz, Dateien) schreiben über `ctx.callSync` – jeder dieser Schritte ist eine Transaktion.
       if (def.wait) return { pending: Promise.resolve().then(() => def.run(args, { actor })) };
       // Probelauf: läuft wie sonst, wird zurückgedreht, antwortet mit dem, was sich ändern würde (keine Rückfrage nötig)
-      if (args.dry_run === true) {
-        const { dry_run: _dry, ...rest } = args;
+      if (dry) {
         return { text: this.store.withActor(actor, () => dryRunText(this.store, name, () => {
-          const out = def.run(rest, { actor });
+          const out = def.run(args, { actor });
           if (typeof out !== "string") throw new Error(`Tool ${name} writes and waits: mark it with wait`);
           return out;
         })), isError: false };
@@ -315,6 +315,18 @@ export class WorkspaceTools implements ToolHost {
     } catch (e) {
       return this.failed(name, e);
     }
+  }
+
+  /** `dry_run` aus den Argumenten nehmen; bei Werkzeugen ohne Probelauf sagt der Fehler, warum. */
+  private takeDryRun(name: string, input: JSONValue): { input: JSONValue; dry: boolean } {
+    if (input === null || typeof input !== "object" || Array.isArray(input) || !("dry_run" in input)) return { input, dry: false };
+    const { dry_run: flag, ...rest } = input as Record<string, JSONValue>;
+    const dry = flag === true || flag === "true";
+    if (dry && !this.dryable.has(name)) {
+      const def = this.def(name);
+      throw new ToolError(def && !def.write ? `${name} only reads; dry_run is for writing tools.` : `dry_run is not available for ${name}: it waits for the network or files, or acts outside the workspace.`);
+    }
+    return { input: rest, dry };
   }
 
   /** Was ein Aufruf ändern würde (Probelauf, nichts wird geschrieben); scheitert der Probelauf, keine Vorschau. */
