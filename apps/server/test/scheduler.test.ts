@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { scheduleRunID, toMs, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, listRecords, ScriptedEngine, WorkspaceTools, type RunData, type ScheduleData } from "@based/brain";
+import { storeRunBackend } from "../src/scheduler.js";
+import { AgentRunner, scheduleRunID, toMs, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, listRecords, ScriptedEngine, WorkspaceTools, type RunData, type ScheduleData } from "@based/brain";
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { anthropicAgentEngine, serverModelFor } from "../src/agent-engine.js";
 import { startApp, TOKEN } from "./helpers.js";
@@ -162,7 +163,7 @@ describe("Server-Scheduler (BSD-243)", () => {
     expect(r.data.result).toMatch(/monthly budget used up/);
   });
 
-  it("Teil 2: mit Modell führt der Server den fälligen Lauf aus – Ergebnis, Transkript, Seite; Fragen werden abgelehnt", async () => {
+  it("Teil 2: mit Modell führt der Server den fälligen Lauf aus – Ergebnis, Transkript, Seite; Freigaben warten auf den Nutzer", async () => {
     const now = Date.UTC(2026, 10, 11, 8, 0);
     const app = await startApp({
       nowMillis: () => now, scheduleEvery: false,
@@ -186,12 +187,30 @@ describe("Server-Scheduler (BSD-243)", () => {
     expect(new ChatStore(store).get(run.data.chatID!)).toBeTruthy();
     expect(app.pages.searchPages("Morning brief").some((p) => p.title === "Morning brief")).toBe(true);
 
-    // „Ask before edits“: niemand kann auf dem Server erlauben → abgelehnt, Lauf endet trotzdem (kein ewiges „Needs you“)
+    // A server-side write pauses until a connected client approves the precise tool call.
     new AgentStore(store, () => now).saveMain((d) => { d.permissions = { mode: "askEdits", rules: "" }; });
     store.transact("s", (tx) => putRecord(store, tx, SCHEDULE_TYPE, "55555555-5555-4555-8555-555555555555", "Asked", { v: 1, when: "every 2h", prompt: "Make a page", agentID: MAIN_AGENT_ID, enabled: true, nextAt: fromMs(now - 1000) }));
     await app.scheduler.cycle();
-    await waitFor(() => listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.status === "done").length === 2);
+    const agents = new AgentStore(store, () => now);
+    await waitFor(() => agents.runs().some((r) => r.data.status === "needsYou"));
+    const pending = agents.runs().find((r) => r.data.status === "needsYou")!;
+    expect(pending.data.lease).toBeUndefined();
+    expect(pending.data.approval?.name).toBe("create_page");
+    await app.scheduler.cycle();
+    expect(agents.run(pending.id)?.data.status).toBe("needsYou");
     expect(app.pages.searchPages("Morning brief").filter((p) => p.title === "Morning brief")).toHaveLength(1);
+    let localStarts = 0;
+    const client = new AgentRunner({ now: () => now, backend: storeRunBackend(agents, new ChatStore(store)), serverOwnsRuns: () => true, engine: () => { localStarts++; return undefined; } });
+    client.syncStored(agents.runs());
+    const callID = pending.data.approval!.callID;
+    client.approve(pending.id, callID, true);
+    await waitFor(() => agents.run(pending.id)?.data.status === "queued");
+    expect(agents.updateRun(pending.id, { requireApproval: callID, status: "failed" })).toBeUndefined();
+    await app.scheduler.cycle();
+    await waitFor(() => listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.status === "done").length === 2);
+    expect(localStarts).toBe(0);
+    expect(agents.run(pending.id)?.data.resume).toBeUndefined();
+    expect(app.pages.searchPages("Morning brief").filter((p) => p.title === "Morning brief")).toHaveLength(2);
   });
 
   it("ohne Modell bleibt der Lauf „queued“ (die App führt ihn aus); Modellwahl", async () => {

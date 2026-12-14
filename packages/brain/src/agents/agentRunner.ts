@@ -5,6 +5,7 @@
 // Berechtigungen: Modus + Regeln des Agenten, geschichtet mit dem Projekt; fragepflichtige Aufrufe warten als
 // „Needs you“ am Run, bis jemand an der Karte erlaubt oder ablehnt.
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
+import { makeRecordID } from "@based/core";
 import type { ChatEngine, ToolPolicy } from "../engine.js";
 import { runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
@@ -14,6 +15,7 @@ import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns
 import { routineInstructions } from "./routines.js";
 import { budgetForceLow, mayContinue, scheduleBudgetStop, spentThisMonth } from "./budget.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
+import { MAIL_WRITE_TOOLS } from "../mail/tool.js";
 import { PlanRecorder } from "../planmode.js";
 import { fromMs, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
 import type { NewRun, RunPatch } from "./store.js";
@@ -87,9 +89,11 @@ export interface AgentRunnerOptions {
   pathOf?: (pageID: string) => Promise<readonly string[]> | readonly string[];
   /**
    * BSD-243: Was mit fragepflichtigen Aufrufen geschieht. „wait“ (Standard, App): der Lauf wartet als „Needs you“.
-   * „deny“ (Server ohne Oberfläche): sofort abgelehnt – niemand könnte sie dort erlauben.
+   * „deny“ lehnt ab. „defer“ speichert die Frage und gibt den Server-Slot frei.
    */
-  approvals?: "wait" | "deny";
+  approvals?: "wait" | "deny" | "defer";
+  /** A connected client records the decision but leaves execution to the server. */
+  serverOwnsRuns?: () => boolean;
 }
 
 export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Do the task below with the workspace tools, then reply with a short result (what you did, which pages). Stay within the task.";
@@ -123,8 +127,8 @@ export class AgentRunner {
       return;
     }
     this.approvals = this.approvals.filter((x) => x !== a);
-    void this.o.backend.updateRun(runID, { status: "running", approval: null });
-    a.resolve(ok);
+    void this.o.backend.updateRun(runID, { status: "running", approval: null, requireOwner: this.owner, requireApproval: callID })
+      .then((saved) => a.resolve(!!saved && ok), () => a.resolve(false));
     this.o.onChange?.();
   }
 
@@ -148,12 +152,13 @@ export class AgentRunner {
     // Wartet der Lauf noch lebendig in einem anderen Tab, entscheidet der (sonst liefen zwei Engines).
     const lease = run.data.lease;
     if (lease && lease.owner !== this.owner && toMs(lease.until) >= this.now()) return;
+    const guard = lease?.owner === this.owner ? { requireOwner: this.owner } : { requireExpired: true };
     if (!ok) {
-      await b.updateRun(runID, { status: "failed", result: `Stopped: you declined ${s.call.name}.`, approval: null, lease: null });
+      await b.updateRun(runID, { requireApproval: callID, ...guard, status: "failed", result: `Stopped: you declined ${s.call.name}.`, approval: null, lease: null });
       return;
     }
-    await b.updateRun(runID, { status: "queued", approval: null, lease: null, resume: { ...run.data.approval, ok: true } });
-    void this.start(runID);
+    const queued = await b.updateRun(runID, { requireApproval: callID, ...guard, status: "queued", approval: null, lease: null, resume: { ...run.data.approval, ok: true } });
+    if (queued && !this.o.serverOwnsRuns?.()) void this.start(runID);
   }
 
   /** Lauf abbrechen (Stop an der Karte, oder sein Record ist weg, z. B. nach Undo). */
@@ -197,7 +202,7 @@ export class AgentRunner {
   }
 
   /** Freigaben aus den Records, die gerade niemand in diesem Prozess hält (ohne Lease bzw. Lease abgelaufen). */
-  private syncStored(runs: readonly Rec<RunData>[]) {
+  syncStored(runs: readonly Rec<RunData>[]) {
     const now = this.now();
     const next: PendingRunApproval[] = [];
     for (const r of runs) {
@@ -257,6 +262,8 @@ export class AgentRunner {
       const plan = new PlanRecorder();
       // BSD-168: nach einem Neustart erteilte Freigabe – genau dieser Aufruf (Name + Argumente) ist einmal erlaubt.
       const resume = run.data.resume;
+      let approvedCall: string | undefined;
+      let deferred: RunApproval | undefined;
       let preApproved: RunApproval | undefined = resume?.ok ? resume : undefined;
       const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && JSON.stringify(a.arguments) === JSON.stringify(c.arguments);
       let chatID: string | undefined = resume ? run.data.chatID : undefined;
@@ -269,15 +276,23 @@ export class AgentRunner {
         rules: async (call) => {
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
-          return perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          if (verdict !== "deny" && run.data.kind === "schedule" && MAIL_WRITE_TOOLS.includes(call.name)) return "ask";
+          return verdict;
         },
         // Plan-Modus: Schreibschritte sammeln; sie stehen danach im Ergebnis des Laufs.
         onPlanned: plan.record,
         approve: (call) => new Promise<boolean>((resolve) => {
           if (abort.signal.aborted || this.o.approvals === "deny") return resolve(false);
           if (preApproved && sameCall(preApproved, call)) {
+            approvedCall = call.id;
             preApproved = undefined;
             return resolve(true);
+          }
+          if (this.o.approvals === "defer") {
+            deferred = { callID: makeRecordID(), name: call.name, arguments: call.arguments };
+            abort.abort();
+            return resolve(false);
           }
           this.approvals.push({ runID, call, resolve });
           // Stand des Gesprächs und die Frage am Run festhalten: übersteht Neuladen, jeder Tab kann freigeben.
@@ -326,6 +341,13 @@ export class AgentRunner {
         if (expired) return;
         const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
         events.push(e);
+        if (e.type === "toolResult" && e.id === approvedCall) {
+          approvedCall = undefined;
+          if (e.isError) {
+            failed = "Approved action failed: " + e.output.slice(0, 240);
+            abort.abort();
+          }
+        }
         if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
           savedAt = this.now();
           void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
@@ -342,7 +364,14 @@ export class AgentRunner {
         else if (e.type === "failed" && !e.stopped) failed = e.message;
       }
       if (expired) return;
+      if (deferred) {
+        await b.chatSave(chat.id, 0, transcript());
+        await update({ status: "needsYou", approval: deferred, lease: null });
+        return;
+      }
       await b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
+      if (approvedCall && !failed) failed = "No result for the approved action. Check the destination before retrying.";
+      if (preApproved && !failed) failed = "The approved action was not requested again. Review the run before retrying.";
       const planned = plan.steps.length ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
       const result = stopReason ? `Stopped: ${stopReason}` : failed ? failed : ((final.trim().slice(0, 280) || "Done") + planned);
       const stillThere = (await b.runs()).find((r) => r.id === runID);

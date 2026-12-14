@@ -3,7 +3,7 @@
 // (fireDueSchedule legt Lauf und nächsten Termin in einer Transaktion ab).
 // Teil 2: Ist auf dem Server ein Modell eingerichtet (`engine`), führt er wartende Läufe selbst aus – derselbe
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragepflichtige
-// Werkzeugaufrufe werden dort abgelehnt (niemand könnte sie erlauben). Ohne Modell bleiben die Läufe „queued“, bis
+// Werkzeugaufrufe warten ohne laufende Sitzung auf eine Freigabe. Ohne Modell bleiben die Läufe „queued“, bis
 // eine App sie ausführt.
 import { AgentRunner, AgentStore, ChatStore, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
@@ -51,7 +51,7 @@ export class Scheduler {
     this.now = opts.now ?? Date.now;
     this.agents = new AgentStore(store, this.now);
     this.runner = opts.engine
-      ? new AgentRunner({ backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + crypto.randomUUID(), now: this.now, approvals: "deny", runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000 })
+      ? new AgentRunner({ backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + crypto.randomUUID(), now: this.now, approvals: "defer", runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000 })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), { now: this.now });
   }

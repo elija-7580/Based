@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mail-Werkzeuge in Läufen auf dem Server (docs/mail.md, „Für Chat und Agenten“): ein Lauf über einen API-Anbieter
-// liest die Mail dieses Servers (`mail_list`); `mail_send` wird abgelehnt, ohne dass etwas hinausgeht – auf dem
-// Server kann niemand zustimmen. Das Modell ist eine Attrappe (Antworten im Format der Anthropic-API).
+// liest die Mail dieses Servers (`mail_list`); `mail_send` wartet auf eine Freigabe. Das Modell ist eine Attrappe (Antworten im Format der Anthropic-API).
 import { afterEach, describe, expect, it } from "vitest";
-import { AgentStore, listRecords, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "@based/brain";
+import { storeRunBackend } from "../src/scheduler.js";
+import { AgentRunner, ChatStore, AgentStore, listRecords, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "@based/brain";
 import { ServerAgents } from "../src/agent-engine.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { startApp } from "./helpers.js";
@@ -54,28 +54,57 @@ async function server(script: (() => Response)[], mail: boolean) {
   agents.saveMain((d) => { d.permissions = { mode: "free", rules: "" }; });
   agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "Mail", instructions: "Look at my mail." });
   await app.scheduler.cycle();
-  await until(() => listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.data.status === "done" || r.data.status === "failed"), "run to end");
+  await until(() => listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.data.status === "done" || r.data.status === "failed" || r.data.status === "needsYou"), "run to end");
   return { app, box, bodies: m.bodies, run: listRecords<RunData>(app.sync.store, RUN_TYPE)[0]! };
 }
 
 describe("Mail-Werkzeuge in Läufen auf dem Server", () => {
-  it("ein Lauf liest mit mail_list die Mail des Servers; mail_send wird abgelehnt und nichts geht hinaus", async () => {
-    const { box, bodies, run } = await server([
+  it("ein Lauf liest mit mail_list die Mail des Servers; mail_send wartet auf Freigabe und nichts geht hinaus", async () => {
+    const { app, box, bodies, run } = await server([
       () => callTool("t1", "mail_list", {}),
       () => callTool("t2", "mail_send", { to: "boss@example.com", subject: "Offer", text: "Please pay." }),
-      () => say("Read one mail, sent nothing."),
+      () => callTool("t2", "mail_send", { to: "other@example.com", subject: "Offer", text: "Please pay." }),
     ], true);
-    expect(run.data).toMatchObject({ status: "done", result: "Read one mail, sent nothing." });
-    expect(bodies).toHaveLength(3);
+    expect(run.data).toMatchObject({ status: "needsYou", approval: { name: "mail_send", arguments: { to: "boss@example.com" } } });
+    expect(bodies).toHaveLength(2);
     // dem Modell angeboten und ausgeführt: das Ergebnis von mail_list nennt die zugestellte Mail
     expect(bodies[0]).toContain('"mail_list"');
     expect(bodies[1]).toContain("Offer for the workshop");
-    // mail_send: abgelehnt (das Modell erfährt es als Ergebnis), der Postausgang bleibt leer
-    const last = JSON.parse(bodies[2]!) as { messages: { role: string; content: unknown }[] };
-    const result = JSON.stringify(last.messages[last.messages.length - 1]);
-    expect(result).toContain("t2");
-    expect(result).toContain("declined");
     expect(box.sent).toHaveLength(0);
+    const agents = new AgentStore(app.sync.store);
+    const client = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(app.sync.store)), serverOwnsRuns: () => true, engine: () => undefined });
+    client.syncStored(agents.runs());
+    client.approve(run.id, run.data.approval!.callID, true);
+    await until(() => agents.run(run.id)?.data.status === "queued", "approval");
+    await app.scheduler.cycle();
+    await until(() => agents.run(run.id)?.data.status === "needsYou", "changed recipient needs another approval");
+    const changed = agents.run(run.id)!.data.approval!;
+    expect(changed.arguments).toMatchObject({ to: "other@example.com" });
+    expect(changed.callID).not.toBe(run.data.approval!.callID);
+    client.syncStored(agents.runs());
+    client.approve(run.id, changed.callID, false);
+    await until(() => agents.run(run.id)?.data.status === "failed", "declined");
+    expect(agents.run(run.id)?.data.result).toContain("declined mail_send");
+    expect(box.sent).toHaveLength(0);
+  });
+
+  it("sends one fixture message after exact approval even with duplicate decisions and scheduler ticks", async () => {
+    const input = { to: "team@example.com", subject: "Audit", text: "Synthetic only" };
+    const { app, box, run } = await server([
+      () => callTool("ask", "mail_send", input),
+      () => callTool("send", "mail_send", input),
+      () => say("Sent."),
+    ], true);
+    expect(box.sent).toHaveLength(0);
+    const agents = new AgentStore(app.sync.store);
+    const client = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(app.sync.store)), serverOwnsRuns: () => true, engine: () => undefined });
+    client.syncStored(agents.runs());
+    for (let i = 0; i < 2; i++) client.approve(run.id, run.data.approval!.callID, true);
+    await until(() => agents.run(run.id)?.data.status === "queued", "approval");
+    await Promise.all([app.scheduler.cycle(), app.scheduler.cycle()]);
+    await until(() => agents.run(run.id)?.data.status === "done", "delivery");
+    await app.scheduler.cycle();
+    expect(box.sent).toHaveLength(1);
   });
 
   it("mit `mail: false` bekommt ein Lauf keine Mail-Werkzeuge", async () => {

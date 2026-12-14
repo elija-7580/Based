@@ -81,6 +81,7 @@ export class TasksRuntime {
     const owner = tabOwner();
     this.runner = new TaskRunner({ backend: clientTaskBackend(client), engine: () => this.plannerEngine(), online, owner, onError: (e) => console.warn("main agent:", e) });
     this.agents = new AgentRunner({
+      serverOwnsRuns: () => this.server()?.owns() ?? false,
       backend: clientRunBackend(client), engine: (req) => this.agentEngine(req), owner: owner + "-agents", onChange: () => this.refresh(),
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
     });
@@ -132,7 +133,9 @@ export class TasksRuntime {
     // neue wartende Unteragenten (aus einem Plan) sofort starten
     let queued = "";
     this.client.subscribe(() => {
-      const ids = (this.client.getState().agents?.runs ?? []).filter((r) => r.data.status === "queued").map((r) => r.id).join(",");
+      const runs = this.client.getState().agents?.runs ?? [];
+      if (this.server()?.owns()) this.agents.syncStored(runs);
+      const ids = runs.filter((r) => r.data.status === "queued").map((r) => r.id).join(",");
       if (ids && ids !== queued) void this.agentsTick();
       queued = ids;
     });
@@ -140,7 +143,10 @@ export class TasksRuntime {
 
   /** Unteragenten und Zeitpläne in diesem Tab ausführen, außer der Server tut es (Etappe 2b). */
   agentsTick(): Promise<void> {
-    if (this.server()?.owns()) return Promise.resolve();
+    if (this.server()?.owns()) {
+      this.agents.syncStored(this.client.getState().agents?.runs ?? []);
+      return Promise.resolve();
+    }
     return this.agents.tick();
   }
 

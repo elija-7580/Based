@@ -351,7 +351,7 @@ export function mailToolHost(api: MailApi, opts: { now?: () => number } = {}): T
       const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Args;
       try {
         const accounts = await api.accounts();
-        if (!accounts.length) return ok(MAIL_NO_ACCOUNT);
+        if (!accounts.length) return MAIL_WRITE_TOOLS.includes(name) ? fail(MAIL_NO_ACCOUNT) : ok(MAIL_NO_ACCOUNT);
         switch (name) {
           case MAIL_LIST_TOOL: return await list(api, accounts, a, now);
           case MAIL_READ_TOOL: return await read(api, accounts, a);

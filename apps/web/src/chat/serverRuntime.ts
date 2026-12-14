@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Plan „Based benutzbar machen“, Etappe 2b (12.12.2026): eine KI-Laufzeit. Mac-Test: Connections zeigte Claude,
-// ChatGPT und Gemini als verbunden (auf dem Server), Routinen und Agenten scheiterten trotzdem mit „No model is set up“,
-// weil die App sie selbst ausführte, mit ihrer eigenen, leeren Modellwahl, und nur solange sie offen war. Regel jetzt:
-// Führt der verbundene Server Läufe aus (`executes`) und ist dort ein Anbieter bereit, gehören Hintergrund-Läufe
-// (Unteragenten, Zeitpläne, Routinen) dem Server. Die App legt sie nur an und zeigt sie; sie beansprucht keine.
-// Ohne Server bleibt alles wie bisher in der App.
+// A configured server must explicitly release background work to this client.
+// An outage, pending probe or expired provider login cannot grant execution rights.
 import { aiConfig } from "./aiConfig.js";
 
 export interface ServerRuntimeState {
@@ -30,6 +26,7 @@ export class ServerRuntime {
   private state: ServerRuntimeState = { executes: false, ready: false, reachable: false };
   private readonly listeners = new Set<() => void>();
   private asked = 0;
+  private localFor: Server | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(private readonly o: { server: () => Server | undefined; fetch?: typeof fetch; now?: () => number }) {}
@@ -37,25 +34,32 @@ export class ServerRuntime {
   getState = (): ServerRuntimeState => this.state;
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   /** Gehören Hintergrund-Läufe gerade dem Server? */
-  owns = (): boolean => runsOnServer(this.state);
+  owns = (): boolean => {
+    const server = this.o.server();
+    return !!server && (this.localFor?.url !== server.url || this.localFor.token !== server.token);
+  };
 
   /** Antwort von `GET /agents/v1/providers` übernehmen (auch aus Connections, die dieselbe Liste holt). */
   note(body: Providers | undefined) {
+    const previous = this.owns();
+    this.localFor = body?.executes === false ? this.o.server() : undefined;
     const next: ServerRuntimeState = { executes: body?.executes === true, ready: (body?.providers ?? []).some((p) => p.ready === true), reachable: body !== undefined, checkedAt: (this.o.now ?? Date.now)() };
-    const same = next.executes === this.state.executes && next.ready === this.state.ready && next.reachable === this.state.reachable && this.state.checkedAt !== undefined;
+    const same = previous === this.owns() && next.executes === this.state.executes && next.ready === this.state.ready && next.reachable === this.state.reachable && this.state.checkedAt !== undefined;
     this.state = next;
     if (same) return;
     for (const fn of this.listeners) fn();
   }
 
-  /** Den verbundenen Server fragen. Ohne Server, bei altem Server oder Netzfehler: die App führt aus. */
+  /** Probe execution ownership independently of provider readiness. */
   async refresh(): Promise<void> {
     const s = this.o.server();
     const mine = ++this.asked;
     if (!s) { this.note(undefined); return; }
     const body = await (this.o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}/agents/v1/providers`, { headers: { Authorization: `Bearer ${s.token}` } })
-      .then(async (r) => (r.ok ? ((await r.json()) as Providers) : undefined), () => undefined);
-    if (mine === this.asked) this.note(body);
+      .then(async (r) => (r.ok ? ((await r.json()) as Providers) : undefined))
+      .catch(() => undefined);
+    const current = this.o.server();
+    if (mine === this.asked && s.url === current?.url && s.token === current.token) this.note(body);
   }
 
   /** Alle fünf Minuten nachfragen (eine Anmeldung auf dem Server kann sich ändern). */

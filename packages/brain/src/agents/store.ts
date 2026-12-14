@@ -159,6 +159,7 @@ export interface RunPatch {
   /** Checked synchronously against the current record before any mutation. */
   requireOwner?: string;
   requireExpired?: boolean;
+  requireApproval?: string;
   status?: RunData["status"];
   result?: string;
   chatID?: string;
@@ -529,6 +530,7 @@ export class AgentStore {
     const current = this.run(id)?.data;
     if (!current) return undefined;
     const now = this.store.now();
+    if (patch.requireApproval !== undefined && (current.status !== "needsYou" || current.approval?.callID !== patch.requireApproval)) return undefined;
     if (patch.requireOwner !== undefined || patch.requireExpired) {
       if (this.store.isReadOnly || (current.status !== "running" && current.status !== "needsYou")) return undefined;
       const live = current.lease && current.lease.until > fromMs(this.nowMs());

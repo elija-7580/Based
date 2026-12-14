@@ -17,19 +17,24 @@ describe("Eine KI-Laufzeit (Etappe 2b)", () => {
     const idle = make(reply({ executes: false, providers: [{ ready: true }] }));
     await idle.refresh();
     expect(idle.owns()).toBe(false);
-    // nichts bereit → die App
+    // A login failure must not hand the run to a different account.
     const none = make(reply({ executes: true, providers: [{ ready: false }] }));
     await none.refresh();
-    expect(none.owns()).toBe(false);
-    // alter Server, Netzfehler, kein Server → die App
+    expect(none.owns()).toBe(true);
+    // Only an explicit release permits local execution while connected.
     const old = make(reply({ error: "not found" }, 404));
+    expect(old.owns()).toBe(true);
     await old.refresh();
+    expect(old.owns()).toBe(true);
     expect(old.getState()).toMatchObject({ reachable: false, executes: false });
     const offline = make((async () => { throw new TypeError("offline"); }) as unknown as typeof fetch);
     await offline.refresh();
-    expect(offline.owns()).toBe(false);
+    expect(offline.owns()).toBe(true);
+    idle.note(undefined);
+    expect(idle.owns()).toBe(true);
     const alone = new ServerRuntime({ server: () => undefined, fetch: reply({}) });
     await alone.refresh();
+    expect(alone.owns()).toBe(false);
     expect(alone.getState().reachable).toBe(false);
   });
 

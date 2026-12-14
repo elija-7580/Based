@@ -296,9 +296,9 @@ describe("Werkzeuge", () => {
     expect(MAIL_TOOL_SPECS.find((s) => s.name === "mail_send")!.description).toContain("Always needs the user's approval");
   });
 
-  it("ohne Konto: jedes Werkzeug sagt es, ohne Fehler; unbekanntes Werkzeug", async () => {
+  it("ohne Konto: Schreibversuche melden einen Fehler; unbekanntes Werkzeug", async () => {
     const api = fakeMail([]);
-    for (const s of MAIL_TOOL_SPECS) expect(await host(api).call(s.name, { id: "x", ids: ["x"], to: "a@b.de", text: "hi" })).toEqual({ text: MAIL_NO_ACCOUNT, isError: false });
+    for (const s of MAIL_TOOL_SPECS) expect(await host(api).call(s.name, { id: "x", ids: ["x"], to: "a@b.de", text: "hi" })).toEqual({ text: MAIL_NO_ACCOUNT, isError: host(api).isWrite(s.name) });
     expect(api.log).toEqual([]);
     expect(await host(api).call("mail_delete", {})).toEqual({ text: "Unknown tool mail_delete", isError: true });
   });

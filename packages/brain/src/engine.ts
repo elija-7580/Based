@@ -137,6 +137,7 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
     if (!ok) return { text: "The user declined this action.", isError: true };
   }
   try {
+    if (signal.aborted) throw new AbortError();
     return await raceAbort(host.call(call.name, call.arguments, signal), signal);
   } catch (e) {
     if (signal.aborted || isAbort(e)) throw new AbortError();

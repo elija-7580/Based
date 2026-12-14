@@ -18,9 +18,9 @@ export interface ServerModelOptions {
   lowModel?: string | undefined;
   baseURL?: string | undefined;
   fetch?: FetchLike;
-  /** Mail des Servers (docs/mail.md): Läufe lesen und sortieren Mails; `mail_send` wird hier immer abgelehnt (niemand kann zustimmen). */
+  /** Mail des Servers (docs/mail.md): Läufe lesen und sortieren Mails; `mail_send` braucht eine Freigabe. */
   mail?: MailApi | undefined;
-  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen lehnt der Lauf ab (niemand kann zustimmen). */
+  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen benötigen eine Freigabe. */
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
@@ -86,12 +86,11 @@ export interface ServerAgentConfig {
   codingHost?: CodingHost | undefined;
   fetch?: FetchLike;
   /**
-   * Mail des Servers (docs/mail.md): Läufe über einen API-Anbieter lesen und sortieren Mails. `mail_send` wird hier
-   * immer abgelehnt (der Runner läuft mit `approvals: "deny"`, niemand kann zustimmen). Die Abo-Anbieter (CLIs)
+   * Mail des Servers (docs/mail.md): Läufe über einen API-Anbieter lesen und sortieren Mails. `mail_send` braucht eine Freigabe. Die Abo-Anbieter (CLIs)
    * nehmen keine Werkzeuge aus diesem Prozess an und bleiben ohne.
    */
   mail?: MailApi | undefined;
-  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen lehnt der Lauf ab (niemand kann zustimmen). */
+  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen benötigen eine Freigabe. */
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
