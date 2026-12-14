@@ -21,11 +21,13 @@ import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./cs
 import { contactsFromVCard } from "./vcard.js";
 import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
+import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import "./customers.css";
+import { useCreateIntent } from "../shell/createIntent.js";
 
-const LISTS: readonly { id: ListName; label: string }[] = [{ id: "companies", label: "Companies" }, { id: "people", label: "People" }, { id: "pipelines", label: "Pipelines" }, { id: "sales", label: "Sales" }];
+const LISTS: readonly { id: ListName; label: string }[] = [{ id: "people", label: "People" }, { id: "companies", label: "Companies" }, { id: "pipelines", label: "Pipelines" }, { id: "sales", label: "Sales" }];
 const VISIBILITY = [{ id: "visible", label: "Visible" }, { id: "archived", label: "Archived" }] as const;
 /** So viele Zeilen stehen sofort da; „Show more“ holt die nächsten (1 000+ Firmen bleiben flüssig). */
 const PAGE = 400;
@@ -218,6 +220,8 @@ function SortHead({ label, column, sort, onSort }: { label: string; column: Sort
 
 export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const { data, failed, reload } = useOverview(client, state);
+  // Steht die Leiste des Bereichs (Companies, People, Follow-ups, Pipelines), fällt derselbe Umschalter im Kopf weg.
+  const sideShown = useAreaSidebarShown();
   // Etappe 4b: eigene Personen-Datenbank verknüpfen
   const [peopleDB, setPeopleDB] = useState(false);
   // Telefonregister fürs iPhone (CardDAV vom Server)
@@ -228,6 +232,9 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
   const [sort, setSortState] = useState<Sort>(keptSort);
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<Editing>();
+  // „Neu… → Person / Company“ aus der Hülle (shell/createIntent.ts)
+  useCreateIntent("person", () => setEditing({ kind: "contact" }));
+  useCreateIntent("company", () => setEditing({ kind: "company" }));
   const [notice, setNotice] = useState<string>();
   const [followUps, setFollowUps] = useState<number>();
   const now = useNow(60_000);
@@ -349,7 +356,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <header className="trash-head">
           <div className="trash-title">
-            <h1 className="t-heading">Customers</h1>
+            <h1 className="t-heading">People</h1>
             <p className="t-meta" data-head-count="" data-testid="customers-count">{total}</p>
           </div>
           <span className="cust-actions">
@@ -370,7 +377,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
           </span>
         </header>
         <div className="cust-bar">
-          <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />
+          {sideShown ? null : <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
           {at.list === "pipelines" ? (
             pipeline ? (
               <>

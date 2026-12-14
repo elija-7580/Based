@@ -5,7 +5,7 @@
 # - Pull Requests, die die Hülle oder die Uhr-App berühren: unsignierter Bau für den Simulator (beweist, dass sie
 #   bauen) und die Tests der Übertragungslogik der Uhr.
 # - Von Hand („Run workflow“, testflight = true): signierter Bau und Upload zu TestFlight. Braucht die vorhandenen
-#   Secrets APPLE_API_ISSUER / APPLE_API_KEY / APPLE_API_KEY_P8 (Rolle „App Manager“ oder höher), die Team-ID aus
+#   Secrets APPLE_API_ISSUER / APPLE_API_KEY / APPLE_API_KEY_P8 (Rolle „Admin“: Apple verlangt sie für das Signieren in der Cloud), die Team-ID aus
 #   APPLE_SIGNING_IDENTITY und einen App-Eintrag in App Store Connect mit der Kennung aus tauri.conf.json.
 name: mobile
 
@@ -36,6 +36,14 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      # App Store Connect nimmt seit 2026 nur Bauten mit dem iOS-26-SDK an (Xcode 26); das Image hat sonst 16.4 aktiv.
+      - name: Xcode 26 wählen
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          [ -n "$XCODE" ] || { echo "::error::Kein Xcode 26 auf dem Runner."; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -91,10 +99,58 @@ jobs:
           # Team-ID steht in Klammern am Ende der Signatur-Identität.
           export APPLE_DEVELOPMENT_TEAM="$(printf '%s' "$APPLE_SIGNING_IDENTITY" | sed -n 's/.*(\([A-Z0-9]*\))$/\1/p')"
           [ -n "$APPLE_DEVELOPMENT_TEAM" ] || { echo "::error::Team-ID nicht in APPLE_SIGNING_IDENTITY gefunden."; exit 1; }
-          pnpm exec tauri ios build --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci
-          IPA="$(ls src-tauri/gen/apple/build/arm64/*.ipa | head -1)"
+          # Archiv ohne Signatur bauen (Tauri überspringt sie, sobald der API-Schlüssel gesetzt ist) und selbst mit
+          # codesign signieren, mit einem Zertifikat nur für diesen Lauf. Xcodes „Cloud signing“ schreibt das „Á“ im
+          # Zertifikatsnamen falsch ins designated requirement, Apple lehnt den Bau dann ab (ci/ios-appstore-signing.py).
+          pnpm exec tauri ios build --archive-only --export-method app-store-connect --build-number "$GITHUB_RUN_NUMBER" --ci
+          ARCHIVE="$(ls -d src-tauri/gen/apple/build/*.xcarchive | head -1)"
+          APP="$(ls -d "$ARCHIVE"/Products/Applications/*.app | head -1)"
+          export BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+          ENTITLEMENTS="$(ls src-tauri/gen/apple/*_iOS/*_iOS.entitlements | head -1)"
+          [ -z "$(find "$APP" -mindepth 2 \( -name '*.appex' -o -name '*.app' \) -print -quit)" ] \
+            || { echo "::error::Eingebettete Bundles im Archiv: die müssen hier zuerst signiert werden."; exit 1; }
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography
+          python3 ../../ci/ios-appstore-signing.py setup
+          set -a; . "$GITHUB_ENV"; set +a
+          # Berechtigungen: aus dem Profil (Team, Kennung, TestFlight) plus die der App.
+          security cms -D -i "$IOS_PROFILE_PATH" > "$RUNNER_TEMP/profile.plist"
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$RUNNER_TEMP/profile.plist" > "$RUNNER_TEMP/app.entitlements"
+          python3 - "$RUNNER_TEMP/app.entitlements" "$ENTITLEMENTS" <<'PY'
+          import plistlib, sys
+          out, app = sys.argv[1], sys.argv[2]
+          ent = plistlib.load(open(out, "rb"))
+          ent.update(plistlib.load(open(app, "rb")))
+          ent["get-task-allow"] = False
+          plistlib.dump(ent, open(out, "wb"))
+          PY
+          WORK="$RUNNER_TEMP/ipa"; rm -rf "$WORK"; mkdir -p "$WORK/Payload"
+          cp -R "$APP" "$WORK/Payload/"
+          SIGNED="$WORK/Payload/$(basename "$APP")"
+          cp "$IOS_PROFILE_PATH" "$SIGNED/embedded.mobileprovision"
+          if [ -d "$SIGNED/Frameworks" ]; then
+            find "$SIGNED/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 \
+              | xargs -0 -I{} codesign --force --sign "$IOS_SIGN_IDENTITY" --keychain "$IOS_KEYCHAIN" {}
+          fi
+          codesign --force --sign "$IOS_SIGN_IDENTITY" --keychain "$IOS_KEYCHAIN" \
+            --entitlements "$RUNNER_TEMP/app.entitlements" --generate-entitlement-der "$SIGNED"
+          ( cd "$WORK" && zip -qry Based.ipa Payload )
+          EXPORT="$WORK"
+          IPA="$(ls "$EXPORT"/*.ipa | head -1)"
+          # Signatur vor dem Upload zeigen und prüfen, damit ein Fehler hier auffällt und nicht erst bei Apple.
+          CHECK="$RUNNER_TEMP/ipa-check"; rm -rf "$CHECK"; mkdir -p "$CHECK"; unzip -q "$IPA" -d "$CHECK"
+          codesign -d -r- -vv "$CHECK"/Payload/*.app 2>&1 | grep -E "Identifier|Authority|TeamIdentifier|designated" || true
+          codesign --verify --deep --strict --verbose=2 "$CHECK"/Payload/*.app
           xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
-          rm -f "$APPLE_API_KEY_PATH"
+
+      - name: Zertifikat und Profil des Laufs wieder entfernen
+        if: ${{ always() && inputs.testflight }}
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          export APPLE_API_KEY_PATH=~/private_keys/AuthKey_${APPLE_API_KEY}.p8
+          [ -f "$APPLE_API_KEY_PATH" ] && python3 ci/ios-appstore-signing.py cleanup || true
+          rm -rf ~/private_keys
 
   watch:
     name: Based (Apple Watch)

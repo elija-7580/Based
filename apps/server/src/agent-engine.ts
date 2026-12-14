@@ -22,6 +22,8 @@ export interface ServerModelOptions {
   mail?: MailApi | undefined;
   /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen lehnt der Lauf ab (niemand kann zustimmen). */
   calendar?: ToolHost | undefined;
+  /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
+  web?: ToolHost | undefined;
 }
 
 /** Modell des Laufs („anthropic/<modell>“ oder nur „<modell>“), sonst das Standardmodell. */
@@ -38,7 +40,7 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten und gibt
   // sich nichts selbst frei).
   const workspace = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host(); // kurze Liste für das Modell, alles aufrufbar
-  const tools = combineToolHosts(workspace, ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []));
+  const tools = combineToolHosts(workspace, ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []));
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
   return (req) => new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools, policy: req.policy });
@@ -91,6 +93,8 @@ export interface ServerAgentConfig {
   mail?: MailApi | undefined;
   /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen lehnt der Lauf ab (niemand kann zustimmen). */
   calendar?: ToolHost | undefined;
+  /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
+  web?: ToolHost | undefined;
 }
 
 const keyOf = (env: ServerAgentConfig["env"], id: string) => (env[`BASED_${id.toUpperCase()}_API_KEY`] ?? "").trim();
@@ -181,7 +185,7 @@ export class ServerAgents {
   engine(): AgentRunnerOptions["engine"] {
     // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten).
     const workspace = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host();
-    const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []), ...(this.c.calendar ? [this.c.calendar] : []));
+    const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []), ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []));
     return async (req) => {
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
       const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();

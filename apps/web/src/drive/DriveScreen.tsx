@@ -24,6 +24,7 @@ import { driveKeyFree } from "./keys.js";
 import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
+import { useCreateIntent } from "../shell/createIntent.js";
 
 const FileView = lazy(() => import("./FileView.js").then((m) => ({ default: m.FileView })));
 
@@ -35,7 +36,7 @@ const hasItems = (e: DragEvent) => [...e.dataTransfer.types].includes(DRAG_TYPE)
 type Editing = { kind: "folder" } | { kind: "rename"; item: DriveItem };
 interface Toast { id: number; text: string; undo?: () => void }
 
-export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined }) {
+export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle, onLibrary }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined; onLibrary?: (() => void) | undefined }) {
   const snap = state.drive;
   const loadError = useSnapshot(client, "drive", state.ready && !snap);
 
@@ -43,11 +44,11 @@ export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle 
   if (route.file) {
     return (
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>
-        <FileView key={route.file} client={client} snap={snap} fileID={route.file} page={route.page} onNavigate={onNavigate} />
+        <FileView key={route.file} client={client} snap={snap} fileID={route.file} page={route.page} onNavigate={onNavigate} onLibrary={onLibrary} />
       </Suspense>
     );
   }
-  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} onConnectGoogle={onConnectGoogle} />;
+  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} onConnectGoogle={onConnectGoogle} onLibrary={onLibrary} />;
 }
 
 /** Google Drive aus dem Marktplatz: verbunden? (nur mit AI, die Dateien dort bearbeitet die KI über Googles MCP-Server) */
@@ -59,7 +60,7 @@ function useGoogleDrive(client: StoreClient, onOpen: (() => void) | undefined): 
   return { connected: mcp.connections.some((c) => c.data.catalogID === "google-drive"), onOpen };
 }
 
-function DriveList({ client, snap, route, onNavigate, onConnectGoogle }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined }) {
+function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined; onLibrary?: (() => void) | undefined }) {
   const google = useGoogleDrive(client, onConnectGoogle);
   const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
   const [query, setQuery] = useState("");
@@ -89,6 +90,8 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle }: { clien
   // Was es nicht mehr gibt (gelöscht, anderer Ordner), fällt aus der Auswahl.
   const picked = useMemo(() => order.filter((id) => selected.has(id)), [order, selected]);
   const inTrash = tab === "trash";
+  // „Neu… → File“ aus der Hülle (shell/createIntent.ts): Dateiauswahl wie „Upload files“.
+  useCreateIntent("file", () => picker.current?.click(), !inTrash);
   const folderID = tab === "drive" && !listing?.missing ? route.folder : undefined;
 
   // Suche im Inhalt (PDF, Text): über das ganze Drive, nicht nur den offenen Ordner; läuft Datei für Datei.
@@ -326,7 +329,7 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle }: { clien
 
   return (
     <div ref={root} className="content drive" data-testid="drive-screen" data-dropping={dropping ? "" : undefined} {...screenDrop}>
-      <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
+      <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
         <header className="trash-head">
           <div className="trash-title">

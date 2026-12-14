@@ -26,6 +26,9 @@ export const NAV: readonly NavDef[] = [
   { id: "notifications", name: "Inbox", home: "top", jump: "i" },
   { id: "home", name: "Home", home: "top", jump: "h" },
   { id: "library", name: "Library", home: "top", jump: "l" },
+  // Elija 13.12.2026 (Karte „People, Drive und Meetings je einen festen Platz“): Personen und Firmen sind ein eigener
+  // Bereich, nicht mehr ein Textlink unter Library. Die ID bleibt „customers“ (Links, Pins, Tasten).
+  { id: "customers", name: "People", home: "top", jump: "u" },
   { id: "tasks", name: "Tasks", home: "top", jump: "t" },
   { id: "team", name: "Agents", home: "top", jump: "a" },
   { id: "mail", name: "Mail", home: "top", jump: "m" },
@@ -37,7 +40,6 @@ export const NAV: readonly NavDef[] = [
   { id: "connections", name: "Connections", home: "none", jump: "o" },
   { id: "foryou", name: "For you", home: "none", jump: "f" },
   { id: "calls", name: "Calls", home: "none", jump: "p" },
-  { id: "customers", name: "Customers", home: "none", jump: "u" },
   { id: "drive", name: "Drive", home: "none", jump: "v" },
   { id: "graph", name: "Graph", home: "none" },
   { id: "coding", name: "Coding", home: "none" },
@@ -197,7 +199,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "calendar", label: "Calendar", keywords: ["events", "agenda", "schedule"] },
   { id: "team", label: "Agents", keywords: ["team", "squads", "assign", "routines", "automations"] },
   { id: "calls", label: "Calls", keywords: ["recordings", "transcripts", "voice notes", "summaries"] },
-  { id: "customers", label: "Customers", keywords: ["crm", "companies", "people", "contacts", "pipelines", "deals"] },
+  { id: "customers", label: "People", keywords: ["customers", "crm", "companies", "people", "contacts", "pipelines", "deals"] },
   { id: "mail", label: "Mail", keywords: ["email", "inbox", "gmail", "icloud"] },
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },

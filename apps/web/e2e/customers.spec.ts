@@ -57,22 +57,24 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
 
-    // leer: ein Satz und der nächste Schritt, in allen drei Listen; die Leiste führt hierher
+    // leer: ein Satz und der nächste Schritt, in allen drei Listen. Seit 13.12.2026 hat People einen eigenen Eintrag in
+    // der Icon-Leiste und öffnet mit den Personen.
     await page.goto("/#home");
-    await page.getByTestId("rail").getByRole("button", { name: "Library" }).click();
-    await page.getByTestId("library").getByRole("button", { name: "Customers" }).click();
+    await page.getByTestId("rail").getByRole("button", { name: "People" }).click();
     await expect(screen(page)).toBeVisible();
+    await expect(page.getByTestId("customers-empty")).toContainText("No people yet");
+    await page.getByTestId("customers-nav-companies").click();
     await expect(page.getByTestId("customers-count")).toHaveText("0 companies");
     await expect(page.getByTestId("customers-empty")).toContainText("No customers yet");
     await expect(page.getByTestId("customers-empty").getByRole("button", { name: "Add company" })).toBeVisible();
     await shots(page, "empty", theme, browserName);
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "People" }).click();
+    await page.getByTestId("customers-nav-people").click();
     await expect(page).toHaveURL(/#customers-people$/);
     await expect(page.getByTestId("customers-empty")).toContainText("No people yet");
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Pipelines" }).click();
+    await page.getByTestId("customers-nav-pipelines").click();
     await expect(page.getByTestId("customers-empty")).toContainText("No pipelines yet");
     // Lesen legt nichts an: kein Eintrag im Seitenbaum, nichts in der Datenbank-Liste
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Companies" }).click();
+    await page.getByTestId("customers-nav-companies").click();
 
     // Firma anlegen: ungültige Domain wird abgelehnt
     await screen(page).getByRole("button", { name: "New", exact: true }).click();
@@ -160,7 +162,7 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "pipeline-new", theme, browserName);
 
     // Seite der Firma zeigt den Deal; „Add to pipeline“ fügt einen zweiten hinzu
-    await page.goto("/#customers");
+    await page.goto("/#customers-companies");
     await expect(page.getByTestId("customers-count")).toHaveText("3 companies");
     await page.getByTestId("customers-companies").getByRole("link", { name: "Acme" }).click();
     await expect(page.getByTestId("customer-pipelines").getByRole("listitem")).toHaveCount(1);
@@ -186,7 +188,7 @@ for (const theme of ["light", "dark"] as const) {
     await record(page).getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: /^Archive company/ }).click();
     await expect(record(page).locator(".cust-record-title")).toContainText("Archived");
-    await page.goto("/#customers");
+    await page.goto("/#customers-companies");
     await expect(page.getByTestId("customers-count")).toHaveText("2 companies");
     await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toHaveCount(0);
     await page.getByTestId("customers-visibility").click();
@@ -215,7 +217,7 @@ for (const theme of ["light", "dark"] as const) {
     const seeded = await customers<{ companyID: string; personID: string; pipelineID: string }>(page, { op: "seed", companies: 1200, long: true });
     // Kein Neuladen: WebKit hat im flüchtigen Testprofil kein OPFS, die Daten wären weg. Nur den Bereich neu öffnen.
     await page.goto("/#home");
-    await open(page);
+    await open(page, "customers-companies");
 
     // viele: die ersten 400 stehen sofort da, „Show more“ holt die nächsten; eine archivierte zählt nicht mit
     await expect(page.getByTestId("customers-count")).toHaveText("1,199 companies");
@@ -232,13 +234,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(list.getByRole("listitem").first()).toContainText("Acme 2");
     await screen(page).getByRole("button", { name: "Sort by customer, A to Z" }).click();
     await expect(list.getByRole("listitem").first()).toContainText("Zorg 60");
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "People" }).click();
+    await page.getByTestId("customers-nav-people").click();
     await expect(screen(page).getByRole("button", { name: "Sort by person, Z to A" })).toBeVisible();
     await expect(page.getByTestId("customers-count")).toHaveText("59 people");
     await shots(page, "people", theme, browserName);
     await fits(page, "customers-screen");
     await screen(page).getByRole("button", { name: /^Sort by last contacted/ }).click();
-    await screen(page).getByTestId("customers-lists").getByRole("radio", { name: "Companies" }).click();
+    await page.getByTestId("customers-nav-companies").click();
 
     // suchen: Name, eingefügte Adresse, nichts gefunden
     const search = screen(page).getByRole("searchbox", { name: "Search companies" });
@@ -298,8 +300,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-details").getByLabel("Company")).toHaveValue(/Acme International/);
     await shots(page, "person", theme, browserName);
     await fits(page, "customer-screen");
-    await record(page).getByRole("button", { name: "Back to Customers" }).click();
-    await expect(page).toHaveURL(/#customers-people$/);
+    // zurück über den gemeinsamen Seitenkopf (People / Contact); People öffnet mit den Personen
+    await page.getByTestId("area-topbar").getByRole("link", { name: "People" }).click();
+    await expect(page).toHaveURL(/#customers$/);
   });
 }
 

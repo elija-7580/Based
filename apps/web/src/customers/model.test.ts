@@ -82,10 +82,11 @@ describe("Listen", () => {
     expect(relativeTime(undefined, NOW)).toBe("");
     expect([initial("acme"), initial("", "zeta.io"), initial("  „Über“ GmbH"), initial("")]).toEqual(["A", "Z", "Ü", "?"]);
     expect([durationLabel(42), durationLabel(125), durationLabel(3900), durationLabel(undefined)]).toEqual(["42 s", "2 min", "1 h 5 min", ""]);
-    expect(parseView(undefined)).toEqual({ list: "companies" });
+    expect(parseView(undefined)).toEqual({ list: "people" });
     expect(parseView("people")).toEqual({ list: "people" });
+    expect(parseView("companies")).toEqual({ list: "companies" });
     expect(parseView("pipeline-AB-1")).toEqual({ list: "pipelines", pipelineID: "AB-1" });
-    expect([viewFor("companies"), viewFor("people"), viewFor("pipelines"), viewFor("pipelines", "X")]).toEqual([undefined, "people", "pipelines", "pipeline-X"]);
+    expect([viewFor("companies"), viewFor("people"), viewFor("pipelines"), viewFor("pipelines", "X")]).toEqual(["companies", "people", "pipelines", "pipeline-X"]);
   });
 
   it("Aufnahmen einer Person oder Firma: über Sprecher und Teilnehmer, Name genau oder Adresse", () => {

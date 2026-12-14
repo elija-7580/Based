@@ -24,10 +24,10 @@ export function CustomersSidebar({ data, list, pipelineID, followUps, onNavigate
   const live = <T extends { archived?: boolean }>(rows: readonly T[] | undefined) => rows?.filter((r) => !r.archived).length ?? 0;
   const pipelines = data?.pipelines ?? [];
   return (
-    <AreaSidebar label="Customers">
+    <AreaSidebar label="People">
       <AreaSection label="Contacts">
-        <BasedNavRow label="Companies" icon={<Icon name="buildings" size={16} />} count={live(data?.companies)} current={list === "companies"} onClick={() => go("companies")} testID="customers-nav-companies" />
         <BasedNavRow label="People" icon={<Icon name="teamspace" size={16} />} count={live(data?.people)} current={list === "people"} onClick={() => go("people")} testID="customers-nav-people" />
+        <BasedNavRow label="Companies" icon={<Icon name="buildings" size={16} />} count={live(data?.companies)} current={list === "companies"} onClick={() => go("companies")} testID="customers-nav-companies" />
       </AreaSection>
       <AreaSection label="Sales">
         <BasedNavRow label="Follow-ups" icon={<Icon name="flag" size={16} />} {...(followUps ? { count: followUps } : {})} current={list === "sales"} onClick={() => go("sales")} testID="customers-nav-sales" />

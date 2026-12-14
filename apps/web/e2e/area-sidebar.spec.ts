@@ -72,3 +72,68 @@ test("Geteilte Ansicht: es gilt die Leiste der aktiven Hälfte", async ({ page }
   await expect(page.getByTestId("area-sidebar")).toHaveCount(0);
   await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
 });
+
+// 13.12.2026 („die UI ist so weird aufgebaut“): Die Seitenleiste hat je Bereich eine feste Bedeutung, und die Icon-Leiste
+// zeigt immer, wo man ist. Inbox hat eine Leiste für Notifications und For you; auf einer Seite oder Datenbank ist
+// Library markiert; was die Leiste als Ort zeigt, steht nicht noch einmal als Umschalter im Kopf.
+test("Aufbau: eine Leiste je Bereich, Icon-Leiste zeigt den Ort, kein Ziel doppelt", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize(SIZES[0]!);
+  await ready(page, "#notifications");
+  const area = page.getByTestId("area-sidebar");
+  const rail = page.getByTestId("rail");
+  await expect(area).toHaveAttribute("aria-label", "Inbox");
+  await expect(area.getByTestId("inbox-nav-notifications")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("notifications-screen").getByRole("button", { name: "For you" })).toHaveCount(0);
+  await area.getByTestId("inbox-nav-foryou").click();
+  await expect(page).toHaveURL(/#foryou/);
+  await expect(rail.getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
+
+  // eine Seite gehört zur Library
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 2, title: "Projects" }));
+  await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+  await expect(page.getByTestId("database-view").first()).toBeVisible();
+  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+
+  // Customers und Calls: Orte nur in der Leiste; ohne Leiste (⌘\) kommt der Umschalter im Kopf zurück
+  await page.evaluate(() => { location.hash = "customers"; });
+  await expect(page.getByTestId("customers-nav-companies")).toBeVisible();
+  await expect(page.getByTestId("customers-lists")).toHaveCount(0);
+  await page.getByTestId("sidebar-hide").click();
+  await expect(page.getByTestId("customers-lists")).toBeVisible();
+});
+
+// Elija 13.12.2026 (zwei Karten mit Ja): People ist ein eigener Bereich, Drive steht in der Library-Leiste, Meetings
+// liegen unter Calendar → Calls; über jedem Bereich steht derselbe Kopf (Zurück/Vor, Pfad), der Titel an derselben Kante.
+test("Aufbau: People eigener Bereich, Drive in der Library-Leiste, ein Seitenkopf für alle", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize(SIZES[0]!);
+  await ready(page, "#library");
+  const rail = page.getByTestId("rail");
+  const head = page.getByTestId("area-topbar");
+  await expect(head.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/Library\s*\/\s*Pages/);
+  await expect(page.getByTestId("library").getByRole("button", { name: "Customers" })).toHaveCount(0);
+  // Drive aus der Library-Leiste, zurück über „Pages“; Library bleibt markiert
+  await page.getByTestId("sidebar-drive").click();
+  await expect(page).toHaveURL(/#drive/);
+  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("drive-nav-pages").click();
+  await expect(page).toHaveURL(/#library$/);
+  // People: eigener Eintrag, öffnet mit den Personen
+  await rail.getByRole("button", { name: "People" }).click();
+  await expect(page).toHaveURL(/#customers/);
+  await expect(page.getByTestId("customers-nav-people")).toHaveAttribute("aria-current", "page");
+  await expect(head).toContainText("People");
+  // Zurück im Kopf führt zur Library
+  await head.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/#library$/);
+  // Titel steht in jedem Bereich an derselben Kante
+  const xs: number[] = [];
+  for (const h of ["#notifications", "#library", "#tasks", "#team", "#customers", "#calendar", "#calls", "#trash"]) {
+    await page.goto("/" + h);
+    const title = page.locator(".panel h1").first();
+    await expect(title).toBeVisible();
+    xs.push(Math.round((await title.boundingBox())!.x));
+  }
+  expect(new Set(xs).size, xs.join(", ")).toBe(1);
+});

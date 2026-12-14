@@ -5,6 +5,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { Icon, type IconName } from "../icons.js";
+import { CHANNEL, commandVisible } from "../shell/beta.js";
+import type { CreateKind } from "../shell/createIntent.js";
+import type { Route } from "../shell/router.js";
 
 export interface PaletteCommand {
   id: string;
@@ -13,6 +16,22 @@ export interface PaletteCommand {
   icon: IconName;
   keywords?: string;
   run: () => void;
+}
+
+/**
+ * „New…“ legt jede Objektart an (Elijá, 13.12.2026), nicht nur Seiten: Aufgabe, Person, Firma, Termin, Datei. Jeder
+ * Eintrag öffnet den Bereich, dem die Art gehört, und der legt dort an (shell/createIntent.ts). Nur, was im Kanal und
+ * mit dem KI-Schalter sichtbar ist (Tasks gehört zu den KI-Bereichen).
+ */
+export function createCommands(ai: boolean, open: (route: Route, kind: CreateKind) => void, channel = CHANNEL): PaletteCommand[] {
+  const all: (PaletteCommand & { show: boolean })[] = [
+    { id: "new-task", title: "New task", icon: "tasks", keywords: "todo aufgabe assign agent", show: ai, run: () => open({ name: "tasks" }, "task") },
+    { id: "new-person", title: "New person", icon: "person", keywords: "contact customer kontakt people crm", show: commandVisible("customers", channel), run: () => open({ name: "customers" }, "person") },
+    { id: "new-company", title: "New company", icon: "buildings", keywords: "organization firma customer crm", show: commandVisible("customers", channel), run: () => open({ name: "customers", view: "companies" }, "company") },
+    { id: "new-event", title: "New event", icon: "calendar", keywords: "termin meeting appointment calendar", show: commandVisible("calendar", channel), run: () => open({ name: "calendar" }, "event") },
+    { id: "new-file", title: "Upload a file", icon: "drive", keywords: "datei pdf image document drive upload", show: commandVisible("drive", channel), run: () => open({ name: "drive" }, "file") },
+  ];
+  return all.filter((c) => c.show).map(({ show: _show, ...c }) => c);
 }
 
 /** Befehle, deren Titel oder Stichworte alle Wörter der Eingabe enthalten (Reihenfolge bleibt). */

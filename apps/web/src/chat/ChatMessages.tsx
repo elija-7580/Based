@@ -8,8 +8,12 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
-import { createContext, memo, useContext, type ComponentType, type ReactNode } from "react";
-import { BasedButton, BasedApproval } from "@based/ui/astryx";
+import { createContext, memo, useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
+import { showMenu } from "@based/ui/native";
+import { Icon } from "../icons.js";
+import { speakableText } from "./commands.js";
+import { researchQuestion, type RewriteKind } from "./controller.js";
 import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
@@ -82,6 +86,8 @@ const TOOL_LABELS: Record<string, string> = {
   list_meetings: "List meetings", read_meeting: "Read meeting", update_meeting: "Update meeting",
   more_tools: "Look up tools", run_tool: "Run tool",
   page_history: "Version history", read_version: "Read version", restore_version: "Restore version",
+  // Websuche und Deep Research (nach Odysseus)
+  web_search: "Search the web", web_fetch: "Read web page", research_plan: "Plan research", research_notes: "Take notes",
   get_workspace: "Read workspace", update_workspace: "Update workspace", create_teamspace: "Create teamspace", update_teamspace: "Update teamspace", delete_teamspace: "Delete teamspace",
 };
 
@@ -92,6 +98,112 @@ function toolItem(p: ChatPart): ChatToolCallItem {
   if (p.status === "failed" && p.output) item.errorMessage = p.output;
   if (p.output) item.resultDetail = <CodeBlock code={p.output} language="plaintext" hasLanguageLabel={false} />;
   return item;
+}
+
+/**
+ * Nachrichtenaktionen nach Odysseus (Copy, Edit, Regenerate, Shorter/Simpler, Fork, Read aloud). Ohne: keine Leiste
+ * (z. B. Gespräche aus Claude Code, die nur gelesen werden).
+ */
+export interface MessageActions {
+  /** Eine Antwort läuft: nichts, was den Verlauf ändert. */
+  busy: boolean;
+  edit: (ordinal: number) => void;
+  rewrite: (ordinal: number, kind: RewriteKind) => void;
+  fork?: ((ordinal: number) => void) | undefined;
+  /** Antwort als Seite im Workspace ablegen (Recherche-Berichte, Entwürfe). */
+  savePage?: ((ordinal: number) => void) | undefined;
+  /** Aus diesem Austausch einen Skill machen (Vorlage für später, nach Odysseus' Skill-Extraktion). */
+  saveSkill?: ((ordinal: number) => void) | undefined;
+}
+
+const LABEL_OF_VARIANT: Record<string, string> = { again: "Regenerated", shorter: "Shorter", simpler: "Simpler" };
+
+/** Vorlesen über die Sprachausgabe des Systems; ein Satz zur Zeit, ein zweiter Klick hört auf. */
+function useSpeech(text: string): { supported: boolean; speaking: boolean; toggle: () => void } {
+  const synth = typeof globalThis.speechSynthesis === "object" ? globalThis.speechSynthesis : undefined;
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(() => () => { if (speaking) synth?.cancel(); }, [speaking, synth]);
+  const toggle = () => {
+    if (!synth) return;
+    if (speaking) { synth.cancel(); setSpeaking(false); return; }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(speakableText(text));
+    u.onend = u.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    synth.speak(u);
+  };
+  return { supported: !!synth && typeof SpeechSynthesisUtterance === "function", speaking, toggle };
+}
+
+function CopyButton({ text, what }: { text: string; what: string }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => setDone(false), 1500);
+    return () => clearTimeout(t);
+  }, [done]);
+  return (
+    <BasedIconButton label={done ? "Copied" : `Copy ${what}`} icon={<Icon name={done ? "check" : "duplicate"} size={16} />} testID="chat-copy"
+      onClick={() => { void navigator.clipboard?.writeText(text).then(() => setDone(true), () => undefined); }} />
+  );
+}
+
+function UserActions({ text, ordinal, actions }: { text: string; ordinal: number; actions: MessageActions }) {
+  return (
+    <div className="chat-actions chat-actions-user" role="toolbar" aria-label="Message actions" data-testid="user-actions">
+      <CopyButton text={text} what="message" />
+      <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={actions.busy} testID="chat-edit" onClick={() => actions.edit(ordinal)} />
+    </div>
+  );
+}
+
+function AnswerActions({ turn, ordinal, actions }: { turn: ChatTurnBuilder; ordinal: number; actions: MessageActions }) {
+  const text = turn.text;
+  const speech = useSpeech(text);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const more = (at: HTMLElement) => {
+    setMenuOpen(true);
+    showMenu([
+      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: actions.busy || !text, run: () => actions.rewrite(ordinal, "shorter") },
+      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: actions.busy || !text, run: () => actions.rewrite(ordinal, "simpler") },
+      ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
+      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => actions.savePage?.(ordinal) }] : []),
+      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: actions.busy || !text, run: () => actions.saveSkill?.(ordinal) }] : []),
+      ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: actions.busy, run: () => actions.fork?.(ordinal) }] : []),
+    ], at, { label: "More actions", onClose: () => setMenuOpen(false) });
+  };
+  return (
+    <div className="chat-actions" role="toolbar" aria-label="Answer actions" data-testid="answer-actions">
+      {text ? <CopyButton text={text} what="answer" /> : null}
+      <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={actions.busy} testID="chat-regenerate" onClick={() => actions.rewrite(ordinal, "again")} />
+      {speech.supported && text ? <BasedIconButton label={speech.speaking ? "Stop reading" : "Read aloud"} icon={<Icon name={speech.speaking ? "stop" : "speaker"} size={16} />} pressed={speech.speaking} testID="chat-speak" onClick={speech.toggle} /> : null}
+      <BasedIconButton label="More actions" icon={<Icon name="more" size={16} />} menu={{ expanded: menuOpen }} testID="chat-more" onClick={more} />
+    </div>
+  );
+}
+
+/** Frühere Fassungen einer Antwort durchblättern (‹ 2 / 3 ›); die neueste ist die, mit der der Chat weitergeht. */
+function VariantNav({ index, count, label, onMove }: { index: number; count: number; label: string | undefined; onMove: (i: number) => void }) {
+  return (
+    <div className="chat-variants" role="group" aria-label="Answer versions" data-testid="answer-versions">
+      <BasedIconButton label="Previous version" icon={<Icon name="back" size={16} />} disabled={index === 0} onClick={() => onMove(index - 1)} />
+      <span className="t-data" aria-live="polite">{index + 1} / {count}</span>
+      <BasedIconButton label="Next version" icon={<Icon name="forward" size={16} />} disabled={index === count - 1} onClick={() => onMove(index + 1)} />
+      {label ? <span className="t-meta">{label}</span> : null}
+    </div>
+  );
+}
+
+/** Die Marke von /compact: alles darüber kennt das Modell nur noch als Zusammenfassung. */
+function CompactedMarker({ turn }: { turn: ChatTurnBuilder }) {
+  const c = turn.compacted!;
+  return (
+    <div className="chat-compacted" data-testid="chat-compacted">
+      <Collapsible defaultIsOpen={false} chevronPosition="start" trigger={<span className="t-meta">Earlier messages summarized · {c.turns} {c.turns === 1 ? "turn" : "turns"}</span>}>
+        <div className="chat-text"><AnswerMarkdown text={c.summary} streaming={false} /></div>
+      </Collapsible>
+    </div>
+  );
 }
 
 /** „Undo“ an Agenten-Aktionen: was schon zurückgenommen wurde (oder warum nicht) und der Auslöser. */
@@ -135,16 +247,22 @@ function Thinking({ part }: { part: ChatPart }) {
   );
 }
 
-function AssistantTurn({ turn, last, approvals, onAnswer, onRetry, ordinal, undo }: { turn: ChatTurnBuilder; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number }) {
+function AssistantTurn({ turn, last, approvals, onAnswer, onRetry, ordinal, undo, actions }: { turn: ChatTurnBuilder; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
   const { turnExtras } = useContext(AnswerHooksContext);
+  const count = turn.variants.length + 1;
+  const [shown, setShown] = useState<number | undefined>(undefined);
+  if (turn.compacted) return <CompactedMarker turn={turn} />;
+  const viewing = shown !== undefined && shown < count - 1 ? turn.variants[shown] : undefined;
   const usage = usageLine(turn.usage);
   const meta = [turn.model, usage].filter(Boolean).join(" · ");
+  const versionLabel = viewing ? `${viewing.label ? LABEL_OF_VARIANT[viewing.label] ?? viewing.label : "Original"} · earlier version` : turn.variantLabel ? LABEL_OF_VARIANT[turn.variantLabel] ?? turn.variantLabel : undefined;
   return (
     <ChatMessage sender="assistant">
-      <div className="chat-answer" data-testid="assistant-message" data-done={turn.done ? "" : undefined}>
+      <div className="chat-answer" data-testid="assistant-message" data-done={turn.done ? "" : undefined} data-last={last ? "" : undefined}>
         <AgentBar label="Answer from Based" />
         <div className="chat-answer-body">
-          {turn.parts.map((p) => {
+          {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel} onMove={setShown} /> : null}
+          {viewing ? <div className="chat-text" data-testid="answer-text"><AnswerMarkdown text={viewing.text} streaming={false} /></div> : turn.parts.map((p) => {
             if (p.kind === "thinking") return <Thinking key={p.id} part={p} />;
             if (p.kind === "tool") return <ToolCard key={p.id} part={p} approval={approvals.find((a) => a.call.id === p.id)} onAnswer={onAnswer} undo={undo} />;
             return p.text ? <div key={p.id} className="chat-text" data-testid="answer-text"><AnswerMarkdown text={p.text} streaming={p.status === "running"} /></div> : null;
@@ -157,13 +275,16 @@ function AssistantTurn({ turn, last, approvals, onAnswer, onRetry, ordinal, undo
           ) : null}
           {turnExtras?.(ordinal)}
           {meta && turn.done ? <span className="t-data chat-meta" data-testid="turn-usage">{meta}</span> : null}
+          {actions && turn.done && ordinal > 0 ? <AnswerActions turn={turn} ordinal={ordinal} actions={actions} /> : null}
         </div>
       </div>
     </ChatMessage>
   );
 }
 
-export function ChatMessages({ items, running, approvals, onAnswer, onRetry, empty, undo }: {
+export function ChatMessages({ items, running, approvals, onAnswer, onRetry, empty, undo, actions }: {
+  /** Nachrichtenaktionen (Edit, Regenerate …); ohne: keine. */
+  actions?: MessageActions | undefined;
   /** „Undo“ an Agenten-Aktionen; ohne: kein Knopf (z. B. Coding-Sitzungen, die nicht in den Workspace schreiben). */
   undo?: ToolUndo | undefined;
   items: readonly TranscriptItem[];
@@ -186,10 +307,16 @@ export function ChatMessages({ items, running, approvals, onAnswer, onRetry, emp
       {items.map((item, i) =>
         item.kind === "user" ? (
           <ChatMessage key={item.id} sender="user">
-            <ChatMessageBubble variant="ghost"><span className="chat-user-text" data-testid="user-message">{item.text}</span></ChatMessageBubble>
+            <div className="chat-user">
+              <ChatMessageBubble variant="ghost">
+                {researchQuestion(item.text) !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
+                <span className="chat-user-text" data-testid="user-message">{researchQuestion(item.text) ?? item.text}</span>
+              </ChatMessageBubble>
+              {actions ? <UserActions text={item.text} ordinal={ordinals[i]!} actions={actions} /> : null}
+            </div>
           </ChatMessage>
         ) : (
-          <AssistantTurn key={item.id} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} />
+          <AssistantTurn key={item.id} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} />
         ),
       )}
     </ChatMessageList>

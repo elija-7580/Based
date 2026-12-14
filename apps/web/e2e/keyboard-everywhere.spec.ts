@@ -92,6 +92,9 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await page.keyboard.press("ArrowRight");
   expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-view"))).toBe(true);
   await page.getByTestId("sync-status").focus();
+  // seit 13.12.2026 steht „Drive“ zwischen Seitenbaum und Sync-Status (Drive gehört zur Library)
+  await page.keyboard.press("ArrowUp");
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("sidebar-drive");
   await page.keyboard.press("ArrowUp");
   expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("treeitem");
 
