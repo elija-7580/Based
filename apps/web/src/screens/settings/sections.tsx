@@ -586,8 +586,10 @@ export function registerBuiltinSettings() {
   const marks = featureVisible("agentMarks");
   registerSettingsSection({ id: "appearance", page: "appearance", title: "Appearance", order: 10, component: AppearanceSection,
     keywords: ["Theme", "Dark mode", "Light mode", "Font", "Typeface", "Style", "Density", "Compact", ...(marks ? ["Marker color", "Calm mode"] : [])] });
-  registerSettingsSection({ id: "areas", page: "appearance", title: "Areas", order: 30, component: AreasSection,
-    keywords: ["Sidebar", "Show in sidebar", "Hide", "Tasks", "Mail", "Calendar", "Agents", "Drive", "People", "Inbox"] });
+  // Auf beta (ohne AI-Schalter) bleibt die Seite unverändert: dort gibt es diesen Abschnitt nicht.
+  if (AI_OPTION) registerSettingsSection({ id: "areas", page: "appearance", title: "Areas", order: 30, component: AreasSection,
+    // Nur Bereiche, die es in diesem Kanal gibt (auf beta findet die Suche keine Agenten oder People).
+    keywords: ["Sidebar", "Show in sidebar", "Hide", ...NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, { advanced: true })).map((n) => n.name)] });
   registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: ["Home page", "Start page"] });
   registerSettingsSection({ id: "writing", page: "editor", title: "New pages", order: 20, component: WritingSection,
     keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", "Spelling"] });
