@@ -1,12 +1,11 @@
 // BSD-243: Zeitpläne laufen auch bei geschlossener App. Der Server prüft die gesyncten Zeitplan-Records aller Agenten
 // (nicht nur des Hauptagenten) und legt fällige Läufe als Run-Records an („queued“) – dieselbe Regel wie in der App
-// (`claimSchedule` + `scheduledRun` aus @based/brain). Doppelausführung verhindert der weitergeschobene Termin: wer
-// ihn zuerst weiterschiebt, legt den Lauf an (über Sync v2 sehen es alle).
+// (fireDueSchedule legt Lauf und nächsten Termin in einer Transaktion ab).
 // Teil 2: Ist auf dem Server ein Modell eingerichtet (`engine`), führt er wartende Läufe selbst aus – derselbe
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragepflichtige
 // Werkzeugaufrufe werden dort abgelehnt (niemand könnte sie erlauben). Ohne Modell bleiben die Läufe „queued“, bis
 // eine App sie ausführt.
-import { AgentRunner, AgentStore, ChatStore, mailFires, RoutineWatcher, scheduledRun, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions } from "@based/brain";
+import { AgentRunner, AgentStore, ChatStore, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import type { Logger } from "./log.js";
 
@@ -25,6 +24,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore): AgentRunB
   return {
     runs: () => a(() => agents.runs()), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
     createRun: (d) => a(() => agents.createRun(d)), main: () => a(() => agents.main()), projects: () => a(() => agents.projects()),
+    fireDueSchedule: (id, n) => a(() => agents.fireDueSchedule(id, n)),
     schedules: () => a(() => agents.schedules()), claimSchedule: (id, n) => a(() => agents.claimSchedule(id, n)),
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     projectUpdate: (id, md) => a(() => agents.projectUpdate(id, md)),
@@ -50,7 +50,7 @@ export class Scheduler {
     this.now = opts.now ?? Date.now;
     this.agents = new AgentStore(store, this.now);
     this.runner = opts.engine
-      ? new AgentRunner({ backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server", now: this.now, approvals: "deny" })
+      ? new AgentRunner({ backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + crypto.randomUUID(), now: this.now, approvals: "deny" })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), { now: this.now });
   }
@@ -101,9 +101,7 @@ export class Scheduler {
     for (const s of this.agents.schedules()) {
       if (!s.data.enabled || s.data.nextAt === undefined) continue;
       try {
-        if (!this.agents.claimSchedule(s.id, now)) continue;
-        this.agents.createRun(scheduledRun(s, this.agents.main(), this.agents.runs(), now));
-        fired += 1;
+        if (this.agents.fireDueSchedule(s.id, now)) fired += 1;
       } catch (e) {
         this.opts.log?.warning("scheduler: schedule failed", { error: e instanceof Error ? e.name : "unknown" });
       }

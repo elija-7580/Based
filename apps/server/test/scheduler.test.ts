@@ -1,6 +1,9 @@
 // BSD-243: Zeitpläne laufen auch bei geschlossener App – der Server legt fällige Läufe als Run-Records an.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, listRecords, ScriptedEngine, WorkspaceTools, type RunData, type ScheduleData } from "@based/brain";
+import { scheduleRunID, toMs, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, listRecords, ScriptedEngine, WorkspaceTools, type RunData, type ScheduleData } from "@based/brain";
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { anthropicAgentEngine, serverModelFor } from "../src/agent-engine.js";
 import { startApp, TOKEN } from "./helpers.js";
@@ -9,12 +12,69 @@ const apps: { close(): Promise<void> }[] = [];
 afterEach(async () => { for (const a of apps.splice(0)) await a.close(); });
 
 describe("Server-Scheduler (BSD-243)", () => {
+  it("reopens SQLite with a live claim, reports interruption after expiry and never reruns it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-slot-"));
+    let now = Date.now(), dispatches = 0;
+    const open = () => startApp({
+      db: join(dir, "clock.sqlite"), nowMillis: () => now, scheduleEvery: false,
+      agentEngine: () => () => { dispatches++; return undefined; },
+    });
+    let app = await open();
+    try {
+      const agents = new AgentStore(app.sync.store, () => now);
+      const store = app.sync.store;
+      store.transact("seed", (tx) => putRecord(store, tx, SCHEDULE_TYPE, "88888888-8888-4888-8888-888888888888", "Brief", {
+        v: 1, when: "every 2h", prompt: "test", agentID: MAIN_AGENT_ID, enabled: true, nextAt: fromMs(now - 1000),
+      }));
+      expect(app.scheduler.tick()).toBe(1);
+      const id = agents.runs()[0]!.id;
+      expect(agents.claimRun(id, "server:interrupted")).toBe(true);
+      const until = agents.run(id)!.data.lease!.until;
+      await app.close();
+      now = toMs(until) - 1000;
+      app = await open();
+      const reopened = new AgentStore(app.sync.store, () => now);
+      await app.scheduler.cycle();
+      expect(reopened.run(id)?.data.status).toBe("running");
+      now += 2000;
+      await app.scheduler.cycle();
+      expect(reopened.run(id)?.data).toMatchObject({ status: "failed", result: expect.stringContaining("Interrupted") });
+      expect(reopened.runs()).toHaveLength(1);
+      expect(dispatches).toBe(0);
+    } finally {
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a unique slot across repeated cycles and refuses a second live claim", async () => {
+    let now = Date.UTC(2026, 11, 14, 8);
+    const app = await startApp({ nowMillis: () => now, scheduleEvery: false });
+    apps.push(app);
+    const store = app.sync.store, agents = new AgentStore(store, () => now);
+    const id = "77777777-7777-4777-8777-777777777777";
+    store.transact("seed", (tx) => putRecord(store, tx, SCHEDULE_TYPE, id, "Test", { v: 1, when: "every 2h", prompt: "test", agentID: MAIN_AGENT_ID, enabled: true, nextAt: fromMs(now) }));
+    const expected = new Set<string>();
+    for (let i = 0; i < 250; i++) {
+      expected.add(scheduleRunID(id, agents.schedules()[0]!.data.nextAt!));
+      expect(await Promise.all([app.scheduler.cycle(), app.scheduler.cycle()])).toEqual([1, 0]);
+      now += 7200000;
+    }
+    const runs = agents.runs();
+    expect(runs).toHaveLength(expected.size);
+    expect(new Set(runs.map(r => r.id))).toEqual(expected);
+    expect(agents.claimRun(runs[0]!.id, "worker")).toBe(true);
+    expect(agents.claimRun(runs[0]!.id, "worker")).toBe(false);
+    expect(agents.claimRun(runs[0]!.id, "other")).toBe(false);
+  }, 30000);
+
   it("fälliger Zeitplan eines eigenen Agenten → genau ein Lauf, auch nach langer Pause; deaktiviert → keiner", async () => {
     let now = Date.UTC(2026, 10, 11, 8, 0);
     const app = await startApp({ nowMillis: () => now, scheduleEvery: false });
     apps.push(app);
     const store = app.sync.store;
     const agent = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    new AgentStore(store).createAgent({ name: "Fixture" }, agent);
     const sched = (id: string, enabled: boolean) => ({ v: 1, when: "every 2h", prompt: "Summarise the inbox", agentID: agent, enabled, nextAt: fromMs(now - 60_000) }) satisfies ScheduleData;
     store.transact("s", (tx) => {
       putRecord(store, tx, SCHEDULE_TYPE, "11111111-1111-4111-8111-111111111111", "Inbox digest", sched("1", true));

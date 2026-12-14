@@ -3,7 +3,7 @@
 // Zuverlässigkeit von Routinen (docs/architecture/automation-reliability.md): Zeitzonen und Sommerzeit, Doppel-Läufe
 // über Geräte, Neustart, gelöschte Agenten, Schleifen zwischen Routinen.
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   AgentRunner, AgentStore, eventRunsLastHour, fromMs, getRecord, MAIN_AGENT_ID, nextFire, parseSchedule, ROUTINE_MAX_EVENT_RUNS_PER_HOUR, routineRunID, SCHEDULE_TYPE,
   scheduleRunID, toMs, zonedTime, type AgentRunBackend, type ScheduleData,
@@ -76,6 +76,23 @@ describe("Doppel-Läufe, Neustart, Parallelität", () => {
     expect(ra.id).toBe(scheduleRunID(r.id, r.data.nextAt!));
     // im selben Store kein zweiter
     expect(a.agents.fireDueSchedule(r.id)).toBeUndefined();
+  });
+
+  it("rolls back both slot and run on a failed write and catches up once after reopening", () => {
+    const s = open();
+    const r = s.agents.createSchedule("Brief", "every 10m", "read only");
+    const slot = r.data.nextAt!;
+    s.set(toMs(slot) + 1);
+    const write = vi.spyOn(s.persistence, "write").mockImplementationOnce(() => { throw new Error("storage unavailable"); });
+    expect(s.agents.fireDueSchedule(r.id)).toBeUndefined();
+    expect(s.store.isReadOnly).toBe(true);
+    expect(write.mock.calls[0]![0]).toHaveLength(2);
+    write.mockRestore();
+    expect(s.agents.runs()).toHaveLength(0);
+    expect(s.agents.schedules()[0]!.data.nextAt).toBe(slot);
+    const reopened = open(s.persistence, s.now());
+    expect(reopened.agents.fireDueSchedule(r.id)?.id).toBe(scheduleRunID(r.id, slot));
+    expect(open(s.persistence, s.now()).agents.fireDueSchedule(r.id)).toBeUndefined();
   });
 
   it("Neustart: ein verpasster Termin läuft einmal nach, danach nicht noch einmal", () => {

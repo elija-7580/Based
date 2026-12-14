@@ -498,7 +498,7 @@ export class AgentStore {
     return getRecord<RunData>(this.store, RUN_TYPE, id);
   }
 
-  createRun(data: NewRun, id = makeRecordID()): Rec<RunData> {
+  private prepareRun(data: NewRun): RunData {
     const usage: RunData["usage"] = (data.usage as RunData["usage"] | undefined) ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
     if (data.kind === "schedule" && data.agentID === MAIN_AGENT_ID && !data.model) {
       const model = this.main().model;
@@ -512,6 +512,11 @@ export class AgentStore {
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
+    return run;
+  }
+
+  createRun(data: NewRun, id = makeRecordID()): Rec<RunData> {
+    const run = this.prepareRun(data);
     this.store.transact("Run", (tx) => putRecord(this.store, tx, RUN_TYPE, id, data.title, run), { undoable: false });
     return this.run(id)!;
   }
@@ -551,10 +556,11 @@ export class AgentStore {
     // Externe Läufe (`external`) führt der Agent außerhalb von Based aus; kein Runner übernimmt sie.
     if (!r || r.data.external === true) return false;
     const now = this.store.now();
-    const leased = r.data.lease && r.data.lease.owner !== owner && r.data.lease.until > now;
+    const leased = r.data.lease && r.data.lease.until > now;
     if (leased || (r.data.status !== "queued" && r.data.status !== "running")) return false;
+    if (this.store.isReadOnly) return false;
     this.updateRun(id, { status: "running", lease: { owner, until: now + ttlSeconds } });
-    return true;
+    return !this.store.isReadOnly && this.run(id)?.data.lease?.owner === owner;
   }
 
   /**
@@ -891,13 +897,19 @@ export class AgentStore {
   fireDueSchedule(id: string, nowMs = this.nowMs()): Rec<RunData> | undefined {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     const slot = s?.data.nextAt;
-    if (!s || slot === undefined || !this.claimSchedule(id, nowMs)) return undefined;
+    if (!s?.data.enabled || slot === undefined || toMs(slot) > nowMs) return undefined;
     const runID = scheduleRunID(id, slot);
-    if (this.store.blocks.has(runID)) return undefined;
-    if (!this.agentExists(s.data.agentID)) {
-      return this.createRun({ kind: "schedule", status: "cancelled", agentID: s.data.agentID, title: s.name, scheduleID: s.id, trigger: { kind: "schedule" }, result: "Skipped: the agent of this routine no longer exists." }, runID);
-    }
-    return this.createRun(scheduledRun(s, this.main(), this.runs(), nowMs), runID);
+    const exists = this.store.blocks.has(runID);
+    const input: NewRun = this.agentExists(s.data.agentID)
+      ? scheduledRun(s, this.main(), this.runs(), nowMs)
+      : { kind: "schedule", status: "cancelled", agentID: s.data.agentID, title: s.name, scheduleID: s.id, trigger: { kind: "schedule" }, result: "Skipped: the agent of this routine no longer exists." };
+    const run = exists ? undefined : this.prepareRun(input);
+    const advance = this.advanceSchedule(s.data, nowMs);
+    this.store.transact("Schedule", (tx) => {
+      if (run) putRecord(this.store, tx, RUN_TYPE, runID, input.title, run);
+      updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, advance);
+    }, { undoable: false });
+    return run ? this.run(runID) : undefined;
   }
 
   deleteSchedule(id: string) {
@@ -911,15 +923,20 @@ export class AgentStore {
   claimSchedule(id: string, nowMs = this.nowMs()): boolean {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     if (!s || !s.data.enabled || s.data.nextAt === undefined || toMs(s.data.nextAt) > nowMs) return false;
-    const tz = isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined;
-    const parsed = parseSchedule(s.data.when, tz);
+    const advance = this.advanceSchedule(s.data, nowMs);
+    this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, advance), { undoable: false });
+    return true;
+  }
+
+  private advanceSchedule(data: ScheduleData, nowMs: number) {
+    const tz = isTimeZone(data.timeZone) ? data.timeZone : undefined;
+    const parsed = parseSchedule(data.when, tz);
     const next = parsed ? nextFire(parsed, nowMs, tz) : undefined;
-    this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, (d) => {
+    return (d: ScheduleData) => {
       d.lastAt = fromMs(nowMs);
       if (next !== undefined) d.nextAt = fromMs(next);
       else delete d.nextAt;
-    }), { undoable: false });
-    return true;
+    };
   }
 
   snapshot(): AgentSnapshot {
