@@ -88,9 +88,9 @@ for (const theme of ["light", "dark"] as const) {
     const list = routines.getByRole("list", { name: "Your routines" });
     const dialog = page.getByRole("dialog");
 
-    // leer: ein Satz, was eine Routine ist, und sechs Vorlagen (drei nach der Uhr, drei mit Ereignis)
+    // leer: ein Satz, was eine Routine ist, und sieben Vorlagen (drei nach der Uhr, vier mit Ereignis)
     await expect(routines).toContainText("on a schedule, or when something happens");
-    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(6);
+    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(7);
     await fits(page);
     await shots(page, "empty", theme, browserName);
 
@@ -211,7 +211,7 @@ for (const theme of ["light", "dark"] as const) {
     const follow = list.getByRole("listitem", { name: "Follow up on done tasks" });
     await expect(follow).toContainText(/When a row changes in “.+” and Tags becomes “Urgent”/);
     await expect(follow).not.toContainText("removed");
-    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(5);
+    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(6);
     await fits(page);
     await shots(page, "list", theme, browserName);
 
@@ -222,7 +222,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByRole("button", { name: "Remove routine" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove routine" }).click();
     await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(6);
+    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(7);
     expect(errors).toEqual([]);
   });
 }
@@ -310,4 +310,13 @@ test("Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto",
   await row.getByRole("button", { name: /^Edit/ }).click();
   await expect(dialog.getByTestId("routine-starts")).toContainText("When mail arrives");
   await expect(dialog.getByLabel("From contains")).toHaveValue("billing@");
+});
+
+test("Create a routine for completed call transcripts", async ({ page }) => {
+  await openRoutines(page);
+  await page.getByRole("button", { name: "Add Follow up after calls" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("routine-starts")).toContainText("After a call is transcribed");
+  await dialog.getByRole("button", { name: "Create routine" }).click();
+  await expect(page.getByRole("list", { name: "Your routines" })).toContainText("Follow up after calls");
 });
