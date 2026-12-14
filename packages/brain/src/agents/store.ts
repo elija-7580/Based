@@ -500,6 +500,10 @@ export class AgentStore {
 
   createRun(data: NewRun, id = makeRecordID()): Rec<RunData> {
     const usage: RunData["usage"] = (data.usage as RunData["usage"] | undefined) ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
+    if (data.kind === "schedule" && data.agentID === MAIN_AGENT_ID && !data.model) {
+      const model = this.main().model;
+      if (model) data = { ...data, model };
+    }
     // Routine eines eigenen Agenten: Rolle, Anweisungen und Modell gehen mit, wie bei „Assign task“.
     if (data.kind === "schedule" && data.agentID !== MAIN_AGENT_ID && data.system === undefined) {
       const a = this.agents().find((x) => x.id === data.agentID);

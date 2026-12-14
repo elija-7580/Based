@@ -62,6 +62,20 @@ function schedule(app: Awaited<ReturnType<typeof server>>["app"], now: number, i
 const runsOf = (app: { sync: { store: WorkspaceStore } }) => listRecords<RunData>(app.sync.store, RUN_TYPE);
 
 describe("Agenten auf dem Server mit Abo", () => {
+  it("does not charge a configured API key when the selected subscription is signed out", async () => {
+    const { app, now } = await server({ claude: true, codex: "none", env: { BASED_ANTHROPIC_API_KEY: "fixture" } });
+    const defaults = (await get(app.url + "/agents/v1/providers")).body!.providers as ServerProviderStatus[];
+    expect(defaults.find((p) => p.isDefault)).toMatchObject({ id: "claude", ready: true });
+    const agents = new AgentStore(app.sync.store, () => now);
+    agents.saveMain((d) => { d.model = "chatgpt/high"; });
+    schedule(app, now, "44444444-4444-4444-8444-444444444449", "hello");
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app).some((r) => r.data.status === "failed"));
+    expect(runsOf(app)[0]!.data.result).toMatch(/ChatGPT|codex/i);
+    const list = (await get(app.url + "/agents/v1/providers")).body!.providers as ServerProviderStatus[];
+    expect(list.find((p) => p.isDefault)).toMatchObject({ id: "chatgpt", ready: false });
+  });
+
   it("Claude-Abo: geplanter Lauf geht als Claude-Code-Sitzung durch und endet; die Sitzung wird danach geschlossen", async () => {
     const { app, now, coding } = await server({ claude: true, codex: "none" });
     expect(app.scheduler.executes).toBe(true);
@@ -128,9 +142,10 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(await label(a, { model: "openai/gpt-x" })).toContain("gpt-x");
     expect(await label(a, { model: "mistral/mistral-large" })).toContain("mistral-large");
     expect(await label(a, { model: "ollama/llama" })).toContain("llama");
-    // Anbieter ohne Zugang (oder Abo ohne Sitzungen) → Standard
-    expect(await label(a, { model: "groq/x" })).toContain("claude-sonnet-5");
-    expect(await label(a, { model: "claude/auto" })).toContain("claude-sonnet-5");
+    await expect(label(a, { model: "groq/x" })).rejects.toThrow("BASED_GROQ_API_KEY");
+    await expect(label(a, { model: "claude/auto" })).rejects.toThrow("--coding-root");
+    await expect(label(a, { model: "chatgpt/" })).rejects.toThrow("Unknown model");
+    await expect(label(a, { model: "unknown/auto" })).rejects.toThrow("Unknown provider");
     const status = await a.status();
     expect(status.filter((p) => p.ready).map((p) => p.id)).toEqual(["anthropic", "openai", "mistral", "ollama"]);
     expect(status.find((p) => p.isDefault)?.id).toBe("anthropic");

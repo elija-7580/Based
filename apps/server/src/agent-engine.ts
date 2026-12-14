@@ -103,6 +103,13 @@ const splitRef = (ref: string | undefined): { kind: string; model: string } | un
   return ref && slash > 0 && ref.length > slash + 1 ? { kind: ref.slice(0, slash), model: ref.slice(slash + 1) } : undefined;
 };
 
+function agentChoice(ref: string | undefined) {
+  if (!ref) return undefined;
+  const choice = splitRef(ref) ?? (ref.startsWith("claude-") && !ref.includes("/") ? { kind: "anthropic", model: ref } : undefined);
+  if (!choice || !choice.model.trim()) throw new Error("Unknown model reference. Choose a provider/model for this agent.");
+  return choice;
+}
+
 /** Anbieter und Engines des Servers: wer eingerichtet ist, wer Standard ist, welche Engine ein Lauf bekommt. */
 export class ServerAgents {
   private readonly sessions = new Map<string, string>();
@@ -135,14 +142,15 @@ export class ServerAgents {
     const provider = (env.BASED_AGENT_PROVIDER ?? "").trim();
     const bare = (env.BASED_AGENT_MODEL ?? "").trim();
     if (provider) return { kind: provider, model: bare || (provider === "anthropic" ? DEFAULT_AGENT_MODEL : provider === "claude" || provider === "chatgpt" ? "auto" : "") };
+    if (!bare && this.plan) return undefined;
     if (keyOf(env, "anthropic")) return { kind: "anthropic", model: bare || DEFAULT_AGENT_MODEL };
     const first = this.keyed().find((k) => k !== "anthropic");
     return first && bare ? { kind: first, model: bare } : undefined;
   }
 
-  /** Standard-Anbieter: ausdrücklich gewählt, sonst ein API-Key, sonst die erste angemeldete CLI. */
+  /** Standard-Anbieter: ausdrücklich gewählt, sonst bei aktiven Sitzungen ein Abo. Kein stiller Wechsel zum API-Key. */
   private async defaultChoice(): Promise<{ kind: string; model: string } | undefined> {
-    const d = this.defaultRef();
+    const d = agentChoice(new AgentStore(this.store).main().model) ?? this.defaultRef();
     if (d) return d;
     const plan = this.plan;
     if (!plan) return undefined;
@@ -187,9 +195,13 @@ export class ServerAgents {
     const workspace = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host();
     const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []), ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []));
     return async (req) => {
-      const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
-      const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
-      if (!choice || !this.usable(choice.kind)) return undefined;
+      const choice = agentChoice(req.model) ?? await this.defaultChoice();
+      if (!choice) return undefined;
+      if (!this.usable(choice.kind)) {
+        const status = (await this.status()).find((p) => p.id === choice.kind);
+        if (!status) throw new Error("Unknown provider. Choose an available model for this agent.");
+        throw new Error(status.name + ": " + status.summary + (status.fix ? " Set up on the server: " + status.fix : ""));
+      }
       const plan = this.plan;
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
         const backend = localPlanBackend(plan.coding, plan.host);
@@ -218,7 +230,7 @@ export class ServerAgents {
   /** Zustand aller Anbieter für die Oberfläche (Verbindungen). Nennt nie einen Schlüssel. */
   async status(): Promise<ServerProviderStatus[]> {
     const plan = this.plan;
-    const def = await this.defaultChoice();
+    const def = await this.defaultChoice().catch(() => undefined);
     const out: ServerProviderStatus[] = [];
     const noRoot = "Start based-server with --coding-root <folder> (the Docker setup does this).";
     if (plan) {
@@ -237,7 +249,7 @@ export class ServerAgents {
     const key = (id: string, name: string, variable: string) => {
       const ready = keyed.has(id);
       const needsModel = ready && id !== "anthropic" && def?.kind === id && !def.model;
-      out.push({ id, name, kind: "key", ready, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
+      out.push({ id, name, kind: "key", ready: ready && !needsModel, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
     };
     key("anthropic", "Anthropic API", "BASED_ANTHROPIC_API_KEY");
     for (const p of KEY_PROVIDERS) key(p.id, p.name, `BASED_${p.id.toUpperCase()}_API_KEY`);
