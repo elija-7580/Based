@@ -11,8 +11,8 @@ export { EmojiPicker } from "./ui/EmojiPicker.js";
 export { IconView, isDrawableIcon, loadPhosphor, PhosphorGlyph } from "./ui/phosphor.js";
 export type { EmojiPickerProps } from "./ui/EmojiPicker.js";
 export type { DatabaseRef, DatabaseSource } from "./ui/MovePicker.js";
-export { SELECTION_ACTIONS } from "./ui/ai.js";
-export type { EditorAI } from "./ui/ai.js";
+export { SELECTION_ACTIONS, WRITE_ACTIONS, wordDiff } from "./ui/ai.js";
+export type { AIAction, AITurn, AIWriteRequest, DiffPart, EditorAI } from "./ui/ai.js";
 export { isOutlineHidden, PageOutline, scrollToHeading, setOutlineHidden } from "./ui/Outline.js";
 
 // Präfixe in Props und Zwischenablage

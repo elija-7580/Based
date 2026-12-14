@@ -23,8 +23,8 @@ export function loadedChatController(client: StoreClient): ChatController | unde
 }
 
 /** Ein Schreib-Turn ohne Werkzeuge (Ask AI im Editor, Autofill in Datenbanken) über den geladenen Chat. */
-export async function chatWrite(client: StoreClient, system: string, prompt: string, signal: AbortSignal): Promise<string> {
-  return (await loadChatRuntime()).chatController(client).write(system, prompt, signal);
+export async function chatWrite(client: StoreClient, system: string, prompt: string, signal: AbortSignal, onText?: (soFar: string) => void): Promise<string> {
+  return (await loadChatRuntime()).chatController(client).write(system, prompt, signal, onText);
 }
 
 /** Kann der Chat gerade schreiben (Modell eingerichtet)? Vor dem Laden: nein. */

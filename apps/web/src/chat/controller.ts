@@ -311,7 +311,8 @@ export class ChatController {
     return !!this.override || !!this.o.config?.activeModel();
   }
 
-  async write(system: string, prompt: string, signal: AbortSignal): Promise<string> {
+  /** Ein Turn ohne Werkzeuge (Ask AI im Editor); `onText` bekommt beim Streamen den Text bis jetzt. */
+  async write(system: string, prompt: string, signal: AbortSignal, onText?: (soFar: string) => void): Promise<string> {
     const tools: ToolHost = { specs: [], isWrite: () => false, call: async () => ({ text: "No tools here.", isError: true }) };
     const policy: ToolPolicy = { mode: "ask" };
     const engine = this.override ? await this.override({ tools, policy }) : undefined;
@@ -320,19 +321,21 @@ export class ChatController {
       const cfg = this.o.config;
       const choice = cfg?.activeModel();
       if (!cfg || !choice) throw new Error("No model is set up. Add a provider and a model in Settings → Agents & AI.");
-      if (viaSession(choice.kind)) return this.oneShot(await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch }), system, prompt, signal);
+      if (viaSession(choice.kind)) return this.oneShot(await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch }), system, prompt, signal, onText);
       const provider = await cfg.provider(choice, this.o.fetch);
-      const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 2048, signal });
+      let soFar = "";
+      const onEvent = onText ? (e: { type: string; text?: string }) => { if (e.type === "textDelta" && e.text) onText((soFar += e.text)); } : undefined;
+      const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 2048, signal, ...(onEvent ? { onEvent } : {}) });
       return r.message.content;
     }
-    return this.oneShot(engine, system, prompt, signal);
+    return this.oneShot(engine, system, prompt, signal, onText);
   }
 
   /** Ein Turn ohne Werkzeuge; Text der letzten Antwort (Fehler als Ausnahme). */
-  private async oneShot(engine: ChatEngine, system: string, prompt: string, signal: AbortSignal): Promise<string> {
+  private async oneShot(engine: ChatEngine, system: string, prompt: string, signal: AbortSignal, onText?: (soFar: string) => void): Promise<string> {
     let text = "";
     for await (const e of runTurn(engine, { prompt, system }, signal)) {
-      if (e.type === "text") text = (e as Extract<ChatEvent, { type: "text" }>).text;
+      if (e.type === "text") { text = (e as Extract<ChatEvent, { type: "text" }>).text; onText?.(text); }
       else if (e.type === "failed") throw new Error((e as Extract<ChatEvent, { type: "failed" }>).message);
     }
     return text;

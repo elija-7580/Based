@@ -8,6 +8,23 @@ describe("Ask AI im Editor (BSD-225)", () => {
     expect(aiPrompt({ prompt: "Hi", page: "" })).toBe("Instruction: Hi");
     expect(aiPrompt({ prompt: "x", page: "y".repeat(10_000) }).length).toBeLessThan(4200);
   });
+  it("Nachschärfen: frühere Anweisung, letzte Antwort und neue Anweisung, ohne Seitentext", () => {
+    const p = aiPrompt({ prompt: "more formal", page: "Page text", history: [{ prompt: "Write a greeting", text: "Hey there!" }] });
+    expect(p).toContain("Original instruction: Write a greeting");
+    expect(p).toContain("Your last answer:\nHey there!");
+    expect(p).toContain("Revise your last answer: more formal");
+    expect(p).not.toContain("Page text");
+    const q = aiPrompt({ prompt: "shorter", selection: "Long text", page: "", history: [{ prompt: "Improve", text: "A" }, { prompt: "warmer", text: "B" }] });
+    expect(q).toContain("Then: warmer");
+    expect(q).toContain("Your last answer:\nB");
+    expect(q).toContain("Selected text:\nLong text");
+  });
+  it("gibt den Text beim Streamen ohne öffnenden Codezaun weiter", async () => {
+    const seen: string[] = [];
+    const ai = editorAI(async (_s, _p, _sig, onText) => { onText?.("```markdown\n- a"); onText?.("```markdown\n- a\n- b\n```"); return "- a\n- b"; });
+    expect(await ai.write({ prompt: "x", page: "" }, new AbortController().signal, (t) => seen.push(t))).toBe("- a\n- b");
+    expect(seen).toEqual(["- a", "- a\n- b"]);
+  });
   it("entfernt einen umschließenden Codeblock, sonst nichts", () => {
     expect(cleanAIText("```markdown\n- a\n- b\n```")).toBe("- a\n- b");
     expect(cleanAIText("Text with `code`")).toBe("Text with `code`");
