@@ -509,6 +509,11 @@ button.row:hover, a.row:hover { background: var(--bg); }
   .crumb-link { overflow: visible; }
   .topbar .spacer { min-width: 0; }
 }
+/* Noch schmaler (640 px mit Icon-Leiste, 14.12.2026): Vorfahren-Icons fallen weg (erreichbar über „…“), damit die
+   aktuelle Seite Platz für ihren Namen mit „…“ behält statt auf 0 px zu schrumpfen. */
+@container topbar (max-width: 36rem) {
+  .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
+}
 .history-buttons { display: flex; gap: 1px; margin-left: calc(-1 * var(--space-2)); }
 .breadcrumb { display: flex; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; }
 .crumb { display: inline-flex; gap: var(--space-2); min-width: 0; flex: 0 1 auto; }
@@ -533,7 +538,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* Sehr schmale Kopfzeile (Telefonbreite): der Abschnitt weicht, die Seite behält ihren Namen. */
 @container topbar (max-width: 26rem) { .crumb:has(> .crumb-text) { display: none; } }
 .crumb-link:hover { color: var(--ink); }
-.crumb-current { color: var(--ink); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.crumb-current { color: var(--ink); overflow: hidden; text-overflow: ellipsis; min-width: min(3em, 100%); flex: 0 1 auto; }
 .trash-banner { display: flex; align-items: center; gap: var(--space-3); justify-content: center; padding: var(--space-2) var(--space-4); background: var(--surface-raised); flex-wrap: wrap; }
 .page-head { margin-bottom: var(--space-4); }
 .title-input { width: 100%; border: 0; padding: 0; margin: 0; background: transparent; color: var(--ink); font: inherit; letter-spacing: inherit; outline: none; }

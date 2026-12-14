@@ -8,7 +8,7 @@
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -399,14 +399,12 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
         {!listing ? (
           <div className="screen-loading" role="status" aria-label="Loading" />
         ) : listing.empty && listing.filtered && matches > 0 ? null : listing.empty ? (
-          <div className="drive-empty" data-testid="drive-empty">
-            <span className="tile"><Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} /></span>
-            <h2 className="t-section">{listing.empty.title}</h2>
-            <p className="t-desc">{listing.empty.text}</p>
-            {listing.missing ? <BasedButton label="Back to Drive" onClick={() => onNavigate({ name: "drive" })} />
-              : listing.filtered ? <BasedButton label="Clear" ariaLabel="Clear search and filter" onClick={() => { setQuery(""); setKind("all"); }} />
-              : tab === "drive" ? <BasedButton label="Upload files" icon={<Icon name="export" size={16} />} onClick={() => picker.current?.click()} /> : null}
-          </div>
+          // Gleicher Leerzustand wie in jedem Bereich (BasedEmpty, 14.12.2026), statt einer eigenen Fläche.
+          <BasedEmpty testID="drive-empty" icon={<Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} />}
+            title={listing.empty.title} description={listing.empty.text}
+            {...(listing.missing ? { action: { label: "Back to Drive", onClick: () => onNavigate({ name: "drive" }) } }
+              : listing.filtered ? { action: { label: "Clear search and filter", onClick: () => { setQuery(""); setKind("all"); } } }
+              : tab === "drive" ? { action: { label: "Upload files", keys: "U", onClick: () => picker.current?.click() } } : {})} />
         ) : (
           <div className="group drive-table" role="table" aria-label={inTrash ? "Files in Trash" : "Files"} data-location={listing.showLocation ? "" : undefined}>
             <div className="drive-head" role="row">
