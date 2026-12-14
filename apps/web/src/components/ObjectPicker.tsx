@@ -56,6 +56,7 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<PickedObject[]>([]);
   const [at, setAt] = useState(0);
+  const [pickError, setPickError] = useState(false);
   const [busy, setBusy] = useState(false);
   const { failed, setFailed, retry, attempt } = useRetry();
   const [loading, setLoading] = useState(true);
@@ -90,7 +91,8 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
   const choose = async (o: PickedObject | undefined) => {
     if (!o || busy) return;
     setBusy(true);
-    try { await onPick(o); } finally { setBusy(false); }
+    setPickError(false);
+    try { await onPick(o); } catch { setPickError(true); } finally { setBusy(false); }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(hits.length - 1, i + 1)); }
@@ -102,11 +104,12 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
     <BasedDialog open onClose={onClose} title={title} {...(subtitle ? { subtitle } : {})} busy={busy} onSubmit={() => void choose(current)} {...(testID ? { testID } : {})}
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={action} variant="primary" keys="Enter" busy={busy} disabled={!current} onClick={() => void choose(current)} /></>}>
       <BasedField label="Search" labelHidden type="search" value={q} onChange={setQ} placeholder="Find a page, task, person, file, project, agent…" autoFocus onKeyDown={onKeyDown} />
+      {pickError && <p role="alert">Couldn’t save. Check the connection and try again.</p>}
       {failed && <LoadProblem what="some results" retry={retry} />}
       {loading ? <p role="status">Searching…</p> : failed && !hits.length ? null : hits.length === 0 ? <p className="t-desc">{q.trim() ? "Nothing found." : "Type to search."}</p> : (
         <div className="backlinks-list object-picker-list" role="listbox" id={listID} aria-label="Results" aria-activedescendant={current ? `${listID}-${at}` : undefined}>
           {hits.map((h, i) => (
-            <BasedLinkRow key={`${h.type}:${h.id}`} id={`${listID}-${i}`} option selected={i === at} label={h.title} meta={objectNoun(h.type)}
+            <BasedLinkRow object={`${h.type}:${h.id}`} key={`${h.type}:${h.id}`} id={`${listID}-${i}`} option selected={i === at} label={h.title} meta={objectNoun(h.type)}
               icon={<Icon name={OBJECT_ICON[h.type] ?? "link"} size={18} />} onClick={() => { setAt(i); void choose(h); }} testID="object-picker-hit" />
           ))}
         </div>
