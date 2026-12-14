@@ -345,3 +345,9 @@ export function menuEntries(): Record<string, KeyEntry[]> {
 
 /** Erste Kombination eines Eintrags (für Menü und Tastendruck aus dem Menü). */
 export const firstCombo = (e: KeyEntry) => e.keys.split(" / ")[0]!;
+
+// Selection controls on multi-select lists. Keep this extension separate while the list registry is in flight.
+(KEYMAP as KeyEntry[]).push(
+  { id: "list.allVisible", label: "Select visible rows", keys: "Mod+A", scope: "list", group: LISTS },
+  { id: "list.range", label: "Select through this row", keys: "Shift+X", scope: "list", group: LISTS },
+);

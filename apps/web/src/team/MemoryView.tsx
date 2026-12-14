@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
+import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { toMs, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
@@ -21,8 +22,8 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   const [refresh, reload] = useState(0);
   const [failed, setFailed] = useState(false);
   const [agent, setAgent] = useState("");
-  const [kind, setKind] = useState("");
-  const [source, setSource] = useState("");
+  const [kind, setKind] = useListPreference("memory.kind");
+  const [source, setSource] = useListPreference("memory.source");
   const [squad, setSquad] = useState("");
   const [query, setQuery] = useState("");
   const [edit, setEdit] = useState<{ id: string; title: string }>();
@@ -50,16 +51,33 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
     } catch { setError("Could not change the memory. Try again."); }
     finally { setBusy(false); }
   }
+  const groups = memoryGroups((memories ?? []).filter(m => matchesMemory(m, snap, query, kind, source, squad)), snap, only || agent);
+  const [sort, setSort] = useListPreference("memory.sort", "recent");
+  if (sort === "name") for (const group of groups) group.rows.sort((a, b) => a.title.localeCompare(b.title));
+  const batch = useBatchSelection(groups.flatMap(g => g.rows.map(r => r.entry.id)));
   if (failed) return <BasedButton label="Reload memories" onClick={() => reload(n => n + 1)} />;
   if (!memories) return null;
   const all = memoryGroups(memories, snap);
-  const groups = memoryGroups(memories.filter(m => matchesMemory(m, snap, query, kind, source, squad)), snap, only || agent);
+
   const any = { id: "", label: "All" };
   return (
-    <>
+    <section data-batch-list="" aria-label="Memory selection">
       {undo && <div role="status">{undo.message} <BasedButton label="Undo" disabled={busy} onClick={() => void change(undo.command)} /></div>}
       {error && <p role="alert">{error}</p>}
       <div className="memory-controls">
+        <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Pinned first" }, { id: "name", label: "Name" }]} onChange={setSort} />
+        {batch.controls}
+        {batch.ids.length > 0 && <BasedButton label="Pin selected" disabled={busy} onClick={() => {
+          const pinned = new Set(memories.filter(m => m.pinned).map(m => m.id));
+          const ids = batch.ids.filter(id => !pinned.has(id));
+          if (ids.length) void change({ op: "favorite", ids, on: true }, { op: "favorite", ids, on: false }, "Pinned to Favorites.");
+          batch.clear();
+        }} />}
+        {batch.ids.length > 0 && <BasedButton label="Forget selected" disabled={busy} onClick={() => {
+          const ids = batch.ids;
+          void change({ op: "trash", ids }, { op: "restore", ids }, "Moved to Trash.");
+          batch.clear();
+        }} />}
         <BasedField label="Search memories" labelHidden type="search" placeholder="Search memories" value={query} onChange={setQuery} />
         {only ? <BasedButton label="Show all agents" variant="ghost" onClick={() => { setAgent(""); onShowAll(); }} /> :
           <BasedPicker label="Agent" options={[any, ...all.map(g => ({ id: g.agentID, label: g.name }))]} value={agent} defaultValue="" onChange={setAgent} />}
@@ -70,7 +88,7 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
       {squad && <p className="t-desc">Grouped by the recorded run, or by current membership when the run is unavailable.</p>}
       {!all.length ? <BasedEmpty icon={<Icon name="bulb" />} title="Nothing remembered yet" testID="team-memory-empty"
         description="When an agent saves a fact during a run, it shows up here under that agent, with the page it came from." /> :
-        !groups.some(g => g.rows.length) && <p role="status">No matching memories.</p>}
+        !groups.some(g => g.rows.length) && <section role="status">No matching memories. <BasedButton label="Clear filters" onClick={() => { setSource(""); setKind(""); setSquad(""); setQuery(""); setAgent(""); }} /></section>}
       {groups.map(g => (
         <section key={g.agentID} className="team-work" aria-label={g.name + " memory"} data-testid="team-memory-group">
           <h2 className="t-section team-memory-head">{g.name}<span className="t-meta"> · {g.rows.length} {g.rows.length === 1 ? "memory" : "memories"}</span></h2>
@@ -80,7 +98,8 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
               const save = () => {
                 if (edit?.title.trim()) void change({ op: "rename", id: m.id, title: edit.title.trim() }, { op: "rename", id: m.id, title: m.title }, "Memory edited.");
               };
-              return <li key={m.id} className="row memory-controls" data-object={objectAttr("page", m.id)} aria-label={title} data-testid="team-memory-row">
+              return <li {...batch.row(m.id)} key={m.id} className="row memory-controls" data-object={objectAttr("page", m.id)} aria-label={title} data-testid="team-memory-row">
+                {batch.check(m.id, title)}
                 <span className="grow">
                   <strong>{title}</strong>
                   <span className="t-desc"> · {m.kind}{status !== "Active" && " · " + status} · Saved by {g.name}
@@ -106,6 +125,6 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
           </ul>
         </section>
       ))}
-    </>
+    </section>
   );
 }

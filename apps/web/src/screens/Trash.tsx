@@ -1,6 +1,7 @@
 // Papierkorb: gelöschte Seiten, Datenbanken und Zeilen (neueste zuerst) – wiederherstellen oder endgültig löschen.
+import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedEmpty } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
@@ -11,7 +12,13 @@ const PAGE = 100;
 
 export const Trash = guarded("Trash", TrashContent);
 function TrashContent({ client, state, onOpenPage }: { client: StoreClient; state: ShellState; onOpenPage: (id: string) => void }) {
-  const entries = state.outline?.trash ?? [];
+  const items = state.outline?.trash ?? [];
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useListPreference("trash.sort", "recent");
+  const entries = items.filter(e => (state.titles.get(e.id) ?? "Untitled").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  if (sort === "name") entries.sort((a,b) => (state.titles.get(a.id) ?? "").localeCompare(state.titles.get(b.id) ?? ""));
+  const [restored, setRestored] = useState<string[]>([]);
+  const [error, setError] = useState(false);
   const [confirm, setConfirm] = useState(false);
   // BSD-505: „Delete forever“ an einer Zeile fragt in der Zeile nach (wie „Empty Trash“) – ein Klick löscht nichts.
   const [asking, setAsking] = useState<string | undefined>();
@@ -25,9 +32,18 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   const [shown, setShown] = useState(PAGE);
   // „Papierkorb leeren“ mit Tausenden Seiten dauert: sofort zeigen, dass es läuft, und nicht doppelt auslösen.
   const [emptying, setEmptying] = useState<number | undefined>();
+  const batch = useBatchSelection(entries.slice(0, shown).map(e => e.id));
+  const restore = async (ids: string[], undo = false) => {
+    setError(false);
+    try {
+      await client.command({ op: undo ? "trash" : "restore", ids });
+      setRestored(undo ? [] : ids);
+      batch.clear();
+    } catch { setError(true); }
+  };
   const empty = () => {
     setConfirm(false);
-    setEmptying(entries.length);
+    setEmptying(items.length);
     void client.command({ op: "emptyTrash" }).finally(() => setEmptying(undefined));
   };
   return (
@@ -37,14 +53,14 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
           {/* BSD-530: Kopf eines App-Screens – Titel heading + Anzahl in meta, rechts die Hauptaktion */}
           <div className="trash-title">
             <h1 className="t-heading">Trash</h1>
-            <p className="t-meta" data-head-count="" data-testid="trash-count">{entries.length.toLocaleString("en-US")} {entries.length === 1 ? "page" : "pages"}</p>
+            <p className="t-meta" data-head-count="" data-testid="trash-count">{items.length.toLocaleString("en-US")} {items.length === 1 ? "page" : "pages"}</p>
           </div>
           {emptying !== undefined ? (
             <span className="t-desc" role="status" data-testid="trash-emptying">Deleting {emptying} {emptying === 1 ? "page" : "pages"} forever…</span>
-          ) : entries.length && forever ? (
+          ) : items.length && forever && !query ? (
             confirm ? (
               <span className="actions">
-                <BasedButton label={`Delete ${entries.length} forever`} variant="danger" onClick={empty} />
+                <BasedButton label={`Delete ${items.length} forever`} variant="danger" onClick={empty} />
                 <BasedButton label="Cancel" variant="ghost" onClick={() => setConfirm(false)} />
               </span>
             ) : (
@@ -53,14 +69,23 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
           ) : null}
         </header>
         <p className="t-desc trash-hint">{forever ? "Pages stay here until you delete them forever." : "Pages stay here until the owner deletes them."}</p>
-        {entries.length === 0 ? (
+        {error && <p role="alert">Couldn’t update Trash. Try again.</p>}
+        {!!restored.length && <section role="status">Restored {restored.length} <BasedButton label="Undo" onClick={() => void restore(restored, true)} /></section>}
+        {!!items.length && <section className="trash-head" aria-label="Trash filters">
+          <BasedField label="Search Trash" type="search" value={query} onChange={value => { setConfirm(false); setQuery(value); }} />
+          <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Recently deleted" }, { id: "name", label: "Name" }]} onChange={setSort} />
+          {batch.controls}
+          {!!batch.ids.length && <BasedButton label="Restore selected" onClick={() => void restore(batch.ids)} />}
+        </section>}
+        {!entries.length && items.length ? <BasedButton label="Clear search" onClick={() => setQuery("")} /> : entries.length === 0 ? (
           <BasedEmpty icon={<Icon name="trash" />} title="The Trash is empty" description="Deleted pages wait here, so nothing is lost by accident." testID="trash-empty" />
         ) : (
-          <ul ref={list} className="group" aria-label="Pages in Trash" onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.stopPropagation(); setAsking(undefined); } }}>
+          <ul data-batch-list="" ref={list} className="group" aria-label="Pages in Trash" onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.stopPropagation(); setAsking(undefined); } }}>
             {entries.slice(0, shown).map((e) => {
               const title = state.titles.get(e.id) ?? "Untitled";
               return (
-                <li key={e.id} className="row" aria-label={title}>
+                <li {...(!asking && batch.row(e.id))} data-object={"page:" + e.id} key={e.id} className="row" aria-label={title}>
+                  {batch.check(e.id, title)}
                   <span className="tile"><Icon name="page" /></span>
                   <button type="button" className="grow link-button" onClick={() => onOpenPage(e.id)}>
                     <strong>{title}</strong>
@@ -73,7 +98,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
                     </span>
                   ) : (
                     <>
-                      <BasedButton label="Restore" icon={<Icon name="restore" size={16} />} onClick={() => void client.command({ op: "restore", ids: [e.id] })} />
+                      <BasedButton label="Restore" icon={<Icon name="restore" size={16} />} onClick={() => void restore([e.id])} />
                       {forever ? <BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(e.id)} /> : null}
                     </>
                   )}

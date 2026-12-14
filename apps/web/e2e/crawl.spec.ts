@@ -359,3 +359,22 @@ test("keyboard and hostile text crawl in an isolated workspace", async ({ page }
   expect(count).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test("Trash selects a range and restores and undoes the batch", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  const ids = [];
+  for (const title of ["Review A", "Review B", "Review C"]) ids.push(await command(page, { op: "createPage", title }));
+  await command(page, { op: "trash", ids });
+  await goHash(page, "#trash");
+  const list = page.getByRole("list", { name: "Pages in Trash" });
+  const select = list.getByRole("button", { name: /^Select Review/ });
+  await expect(select).toHaveCount(3);
+  await select.first().click();
+  await select.last().click({ modifiers: ["Shift"] });
+  await expect(list.getByRole("button", { name: /^Deselect Review/ })).toHaveCount(3);
+  await page.getByRole("button", { name: "Restore selected" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Restored 3" })).toBeVisible();
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(select).toHaveCount(3);
+});

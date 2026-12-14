@@ -67,7 +67,9 @@ export function memoryGroups(memories: readonly Entry[], snap: AgentSnapshot | u
     if (author === "chat") names.set(author, "Chat");
     const source = sourceOf(m.body);
     const row: MemoryRow = { entry: m, id: m.id, title: m.title || "Untitled", kind: m.kind, status: m.status ?? "Active", ...(source ? { source } : {}) };
-    by.set(author, [...(by.get(author) ?? []), row]);
+    const group = by.get(author);
+    if (group) group.push(row);
+    else by.set(author, [row]);
   }
   const groups = [...by].map(([agentID, rows]) => ({ agentID, name: names.get(agentID) ?? "Removed agent", rows: rows.sort((a, b) => Number(!!b.entry.pinned) - Number(!!a.entry.pinned)) }));
   if (only && !groups.length) groups.push({ agentID: only, name: names.get(only) ?? "Agent", rows: [] });
