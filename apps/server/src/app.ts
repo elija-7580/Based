@@ -35,6 +35,7 @@ import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
 import { registerTranscribeRoutes, type WhisperConfig } from "./transcribe.js";
 import { BrainIndex, registerBrainRoutes, type BrainIndexOptions } from "./brain-index.js";
+import { ImageIndex, type ImageIndexOptions } from "./image-index.js";
 import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
 import { Scheduler } from "./scheduler.js";
@@ -112,6 +113,8 @@ export interface AppOptions extends SyncServiceOptions {
   caldav?: CalDavAccountsOptions | false | undefined;
   /** Websuche und Seiten lesen (web-research.ts, /web/v1); `false` = keine Routen, kein Netz. */
   web?: WebResearchOptions | false | undefined;
+  /** Bilder im Abruf (`ImageIndex`): Texterkennung und/oder Modell für Bildinhalt, Dateien der abgeleiteten Daten. */
+  images?: Pick<ImageIndexOptions, "reader" | "embedder" | "textsFile" | "vectorsFile" | "pauseMs" | "retryMs"> | undefined;
 }
 
 export interface App {
@@ -126,6 +129,7 @@ export interface App {
   mail: MailService;
   /** CalDAV-Konten (iCloud …) und ihre Werkzeuge. */
   caldav: CalDavAccounts;
+  images: ImageIndex;
   /** Freigaben, Links, Veröffentlichen (docs/sharing.md). */
   share: ShareService;
   /** BSD-243: fällige Zeitpläne → Run-Records, auch ohne offene App. */
@@ -369,7 +373,9 @@ export function createApp(opts: AppOptions): App {
   if (contactsSync) { registerContactsSyncRoutes(router, contactsSync); contactsSync.start(); }
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
-  const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
+  // Bilder im Abruf: läuft nur, wenn ein Modell übergeben wird (noch keines im Katalog).
+  const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => referencedAssets(sync.store), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
+  const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
   registerOAuthRoutes(router);
@@ -390,6 +396,7 @@ export function createApp(opts: AppOptions): App {
     mail.start();
   }
   void brain.start();
+  void images.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
@@ -555,6 +562,7 @@ export function createApp(opts: AppOptions): App {
     brain,
     mail,
     caldav,
+    images,
     share,
     scheduler,
     collab,
@@ -611,6 +619,7 @@ export function createApp(opts: AppOptions): App {
       if (requestTimer) clearTimeout(requestTimer);
       brain.close();
       await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
+      images.close();
       pages.dispose();
       await collab.close();
       await new Promise<void>((resolve) => {
