@@ -9,7 +9,7 @@
 
 import { TABS as TEAM_TABS } from "../team/tabs.js";
 
-export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "graph" | "area";
+export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "graph" | "area" | "chatSearch" | "squadApproval";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -217,10 +217,10 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.sub", label: "Open or leave a submenu", keys: "ArrowRight / ArrowLeft", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
-  { id: "chat.searchOpen", label: "Chat search: open first result", keys: "Enter", scope: "area", area: "Chat search", group: "Chat search", ai: true },
-  { id: "chat.searchMove", label: "Chat search: focus results", keys: "ArrowDown", scope: "area", area: "Chat search", group: "Chat search", ai: true },
-  { id: "squad.approve", label: "Allow focused squad request", keys: "A", scope: "area", area: "Squad approval", group: "Squad approval", ai: true },
-  { id: "squad.deny", label: "Deny focused squad request", keys: "D", scope: "area", area: "Squad approval", group: "Squad approval", ai: true },
+  { id: "chat.searchOpen", label: "Chat search: open first result", keys: "Enter", scope: "area", area: "Chat search", group: "Chat search", ai: true, hud: true },
+  { id: "chat.searchMove", label: "Chat search: focus results", keys: "ArrowDown", scope: "area", area: "Chat search", group: "Chat search", ai: true, hud: true },
+  { id: "squad.approve", label: "Allow focused squad request", keys: "A", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
+  { id: "squad.deny", label: "Deny focused squad request", keys: "D", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
   // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
   { id: "team.new", label: "New agent, squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
@@ -294,6 +294,8 @@ export interface ScopeTarget { closest(selector: string): unknown }
 /** An welcher Stelle steht der Fokus? Bestimmt, welche Tasten die Kurzanzeige beim Halten von ⌘ nennt. */
 export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (!el) return "global";
+  if (el.closest("[data-squad-approval]")) return "squadApproval";
+  if (el.closest("[data-chat-results]")) return "chatSearch";
   if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell")) return "table";
@@ -306,6 +308,7 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
 }
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
+  chatSearch: "Chat search", squadApproval: "Squad approval",
   global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
   database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", graph: "On the graph", area: "In this area",
 };
@@ -327,7 +330,8 @@ export function listSupport(el: ScopeTarget | null | undefined): ReadonlySet<Lis
 export function hudFor(scope: KeyScope, opts: { ai: boolean; list?: ReadonlySet<ListAction> | undefined }): { title: string; entries: KeyEntry[] }[] {
   const supported = (e: KeyEntry) => !(e.id in LIST_NEEDS) || !opts.list || opts.list.has(LIST_NEEDS[e.id]!);
   const pick = (s: KeyScope) => visibleEntries(opts).filter((e) => e.scope === s && e.hud && supported(e));
-  const here = { title: SCOPE_TITLE[scope], entries: pick(scope) };
+  const focused = scope === "chatSearch" || scope === "squadApproval";
+  const here = { title: SCOPE_TITLE[scope], entries: focused ? pick("area").filter(e => e.area === SCOPE_TITLE[scope]) : pick(scope) };
   if (scope === "global") return [here];
   return scope === "menu" ? [here] : [here, { title: SCOPE_TITLE.global, entries: pick("global") }];
 }

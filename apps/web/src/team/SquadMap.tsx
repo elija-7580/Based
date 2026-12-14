@@ -49,7 +49,7 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs }: Actions & {
         const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id);
         if (!owner) return null;
         const answer = (ok: boolean) => decide(a.runID, a.callID, ok);
-        return <section key={JSON.stringify([a.runID, a.callID])} aria-label="Approval needed" data-object={objectAttr("run", owner.id)}
+        return <section key={JSON.stringify([a.runID, a.callID])} data-squad-approval="" aria-label="Approval needed" data-object={objectAttr("run", owner.id)}
           onKeyDown={e => {
             if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || !["a", "d"].includes(e.key)) return;
             e.preventDefault();

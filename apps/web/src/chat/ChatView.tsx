@@ -129,7 +129,7 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
   return (
     <>
     {chats.length > 0 ? (
-      <div className="chat-history-search"><BasedField type="search" label="Search chats" labelHidden placeholder="Search chats" value={query} onChange={setQuery}
+      <div className="chat-history-search" data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden placeholder="Search chats" value={query} onChange={setQuery}
         onEnter={() => { const hit = search.hits[0]; if (hit) onOpen(hit.id, hit.message); }}
         onKeyDown={e => {
           if (e.key !== "ArrowDown" || !search.hits.length) return;

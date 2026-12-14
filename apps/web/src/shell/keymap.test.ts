@@ -113,3 +113,9 @@ describe("Tastatur-Register", () => {
     }
   });
 });
+
+it("scopes chat navigation and approval shortcuts to their own controls", () => {
+  const hints = (selector: string) => hudFor(scopeOf({ closest: s => s === selector }), { ai: true })[0]!.entries.map(e => e.keys);
+  expect(hints("[data-chat-results]")).toEqual(["Enter", "ArrowDown"]);
+  expect(hints("[data-squad-approval]")).toEqual(["A", "D"]);
+});
