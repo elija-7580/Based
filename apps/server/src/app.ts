@@ -41,6 +41,7 @@ import { Scheduler } from "./scheduler.js";
 import { shareTools } from "./share-tools.js";
 import { CardDav } from "./carddav.js";
 import { registerContactRoutes } from "./contacts-routes.js";
+import { ContactsSync, contactsFile, registerContactsSyncRoutes } from "./contacts-sync.js";
 import { principalOf, registerShareRoutes } from "./share-routes.js";
 import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
@@ -360,6 +361,12 @@ export function createApp(opts: AppOptions): App {
   // Telefonregister fürs iPhone (13.12.2026): Personen als CardDAV-Adressbuch, nur im Tailnet (carddav.ts)
   const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token });
   registerContactRoutes(router, carddav);
+  // Kontakte-Abgleich mit dem Handy in beide Richtungen (14.12.2026): Personen ↔ Adressbuch des iCloud-Kontos (contacts-sync.ts)
+  const contactsSync = opts.caldav === false ? undefined : new ContactsSync({
+    store: () => sync.store, caldav, log, file: contactsFile(typeof opts.db === "string" ? opts.db : undefined),
+    ...(opts.caldav && opts.caldav.fetch ? { fetch: opts.caldav.fetch } : {}),
+  });
+  if (contactsSync) { registerContactsSyncRoutes(router, contactsSync); contactsSync.start(); }
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
   const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
@@ -599,6 +606,7 @@ export function createApp(opts: AppOptions): App {
       sync.close(); // offene Long-Polls antworten sofort
       share.close();
       scheduler.stop();
+      contactsSync?.stop();
       unobserveRequests();
       if (requestTimer) clearTimeout(requestTimer);
       brain.close();

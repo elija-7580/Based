@@ -137,6 +137,8 @@ export interface RecordPatch {
   linkedin?: string;
   /** Person: Firma setzen oder (null) lösen. */
   companyID?: string | null;
+  /** Person: Firma dem Namen nach (Kontakte-Abgleich): bekannte nehmen, sonst anlegen; "" löst. Gilt nur ohne `companyID`. */
+  companyName?: string;
   /** Person: Rolle in der Firma. */
   title?: string;
   /** Person: In Kontakt bleiben (ID aus RHYTHMS) oder (null) aus. */
@@ -408,6 +410,7 @@ function updateSourceRow(store: WorkspaceStore, b: Block, src: PeopleSource, pat
     set("linkedin", patch.linkedin);
     set("title", patch.title);
     if (patch.companyID !== undefined) set("company", patch.companyID ? plainText(store.blocks.get(patch.companyID)?.text ?? "").trim() : "");
+    else set("company", patch.companyName);
   });
 }
 
@@ -531,6 +534,11 @@ export function updateRecord(store: WorkspaceStore, id: string, patch: RecordPat
   if (!company && b.parent !== "d:" + PEOPLE_DB_ID) return;
   if (!company && (patch.title !== undefined || patch.rhythm !== undefined)) ensurePeopleColumns(store);
   store.atomic("Edit record", () => {
+    if (!company && patch.companyID === undefined && patch.companyName !== undefined) {
+      const name = patch.companyName.trim();
+      const hit = name ? liveRows(store, COMPANIES_DB_ID).find((c) => plainText(c.text ?? "").trim().toLowerCase() === name.toLowerCase()) : undefined;
+      patch = { ...patch, companyID: name ? (hit?.id ?? createCompany(store, { name }).id) : null };
+    }
     if (patch.name !== undefined) dbops.setRowTitle(store, id, patch.name.trim());
     if (patch.archived !== undefined) {
       dbops.setValue(store, id, P.archived, patch.archived ? pv("checkbox", true) : null);

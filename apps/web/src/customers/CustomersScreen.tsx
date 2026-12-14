@@ -368,7 +368,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
               { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
               { label: "Import contacts…", description: "vCard from iCloud or Google Contacts, or CSV", onSelect: () => pickFile("contacts") },
               { label: "Your people database…", description: "Use a database of your own for people", onSelect: () => setPeopleDB(true) },
-              { label: "Contacts on your iPhone…", description: "Keep people with their numbers on your phone", onSelect: () => setPhone(true) },
+              { label: "Contacts on your phone…", description: "Sync with the Contacts app on iPhone and Mac", onSelect: () => setPhone(true) },
               {},
               { label: "Export companies", description: "All companies as CSV", onSelect: () => saveFile("companies.csv", companiesCSV(data?.companies ?? [])), disabled: !data?.companies.length },
               { label: "Export people", description: "All people as CSV", onSelect: () => saveFile("people.csv", peopleCSV(data?.people ?? [])), disabled: !data?.people.length },
@@ -437,7 +437,7 @@ export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }:
       <input ref={fileRef} type="file" accept=".csv,.vcf,text/csv,text/vcard,text/plain" hidden aria-hidden="true" tabIndex={-1} data-testid="customers-file"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void onFile(f); }} />
 
-      {phone ? <PhoneDirectoryDialog onClose={() => setPhone(false)} /> : null}
+      {phone ? <PhoneDirectoryDialog onClose={() => setPhone(false)} onConnections={() => { setPhone(false); onNavigate({ name: "connections" }); }} /> : null}
       {peopleDB ? <PeopleDatabaseDialog client={client} onClose={() => setPeopleDB(false)} onDone={() => { setPeopleDB(false); reload(); }} /> : null}
       {editing?.kind === "company" ? <NewCompanyDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
       {editing?.kind === "contact" ? <NewContactDialog client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
