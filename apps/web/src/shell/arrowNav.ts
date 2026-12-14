@@ -16,6 +16,8 @@ const DIRS: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", Arro
 const OWN_KEYS = "[role=grid], [role=application], [role=slider], [role=menu], [role=listbox], [data-row-id], [data-testid=block-editor], [data-arrow-nav=off], canvas";
 /** Innerhalb dieser Flächen bleibt der Fokus (kein Sprung aus dem Dialog in die Seite dahinter). */
 const SCOPES = "[role=dialog], [role=menu], [role=listbox], .dbui-popover, [popover], nav.sidebar, .topbar, .tabbar, .panel";
+/** Zeilen einer Liste, deren Nachbar beim Verschwinden den Fokus übernimmt. */
+const LIST_ROW = "[data-drive-row], [data-list-row], [data-row-id], [role=row], [role=listitem], [role=option], li";
 const TABBABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1']), [contenteditable=true], [contenteditable=plaintext-only]";
 
 function isText(el: Element): boolean {
@@ -133,9 +135,25 @@ export function installArrowNav(win: Window = window): () => void {
   // selbst – die nächste Pfeil- oder Tab-Taste holt ihn dorthin zurück, wo er zuletzt war. Ein Mausklick ins Leere
   // gilt als Absicht und löscht das Gedächtnis.
   let trail: HTMLElement[] = [];
+  // Audit A-R7: Verschwindet die fokussierte Zeile einer Liste (verschoben, gelöscht, erledigt), geht der Fokus auf die
+  // Zeile, die an ihre Stelle rückt – nicht auf irgendein früher fokussiertes Element weiter oben.
+  let place: { el: HTMLElement; next: Element | null; prev: Element | null } | undefined;
   const onFocus = (e: FocusEvent) => {
     const t = e.target;
-    if (t instanceof HTMLElement && t !== doc.body) trail = [t, ...trail.filter((x) => x !== t)].slice(0, 6);
+    if (t instanceof HTMLElement && t !== doc.body) {
+      trail = [t, ...trail.filter((x) => x !== t)].slice(0, 6);
+      const row = t.closest<HTMLElement>(LIST_ROW);
+      place = row ? { el: t, next: row.nextElementSibling, prev: row.previousElementSibling } : undefined;
+    }
+  };
+  const inPlace = (): HTMLElement | undefined => {
+    if (!place || place.el.isConnected || place.el !== trail[0]) return undefined;
+    for (const r of [place.next, place.prev]) {
+      if (!(r instanceof HTMLElement) || !r.isConnected || !r.matches(LIST_ROW)) continue;
+      const t = r.matches(TABBABLE) ? r : [...r.querySelectorAll<HTMLElement>(TABBABLE)].find(visible);
+      if (t && visible(t)) return t;
+    }
+    return undefined;
   };
   const onPointer = (e: PointerEvent) => {
     const trigger = e.target instanceof Element ? e.target.closest<HTMLElement>(TABBABLE) : null;
@@ -158,7 +176,8 @@ export function installArrowNav(win: Window = window): () => void {
       frame = 0;
       if (doc.activeElement !== doc.body) return;
       const modal = [...doc.querySelectorAll<HTMLElement>('[role="dialog"],dialog[open]')].filter(visible).at(-1);
-      const back = trail.find(el => el.isConnected && (!modal || modal.contains(el)) && visible(el) && !el.matches(":disabled") && !el.closest("[inert]"));
+      const neighbour = modal ? undefined : inPlace();
+      const back = neighbour ?? trail.find(el => el.isConnected && (!modal || modal.contains(el)) && visible(el) && !el.matches(":disabled") && !el.closest("[inert]"));
       if (back && !moved) back.focus({ preventScroll: true });
       if (doc.activeElement !== doc.body) return;
       if (modal) {
@@ -175,7 +194,7 @@ export function installArrowNav(win: Window = window): () => void {
   recovery.observe(doc.body, { childList: true, subtree: true });
   const capture = (e: KeyboardEvent) => {
     if ((doc.activeElement === doc.body || !doc.activeElement) && (DIRS[e.key] || e.key === "Tab") && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      const back = trail.find((el) => el.isConnected && visible(el));
+      const back = inPlace() ?? trail.find((el) => el.isConnected && visible(el));
       if (back) {
         back.focus({ preventScroll: true });
         // Pfeil: erst zeigen, wo man ist. Tab: geht von dort normal weiter.
