@@ -1,14 +1,15 @@
 // BSD-153: die Shell auf echten Daten – Seitenleiste (Struktur aus dem Store-Worker), Quick Find, Seiten, Papierkorb,
 // Einstellungen. Home ist die Startseite nach Mockup v10 (Zeitbogen, Auftragskarten; BSD-162/197) mit Agent- und
 // Projekt-Detail (BSD-133).
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
 import { ImportDialog } from "./components/ImportExport.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
-import { NewPalette, type PaletteCommand } from "./components/NewPalette.js";
+import { createCommands, NewPalette, type PaletteCommand } from "./components/NewPalette.js";
+import { requestCreate } from "./shell/createIntent.js";
 import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
 import { pagePick } from "./shell/pagePick.js";
 import { DevOverlay } from "./components/DevOverlay.js";
@@ -27,7 +28,7 @@ import { ActivePane } from "./shell/areaSidebar.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
-import { objectAt, objectFromLink, objectMenu, routeOfObject } from "./shell/objects.js";
+import { objectAt, objectFromLink, objectMenu, routeOfObject, type ObjectContext } from "./shell/objects.js";
 import { copyText } from "./shell/copyText.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
@@ -48,6 +49,7 @@ import type { History, PaneHistory, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
+import { AreaTopbar } from "./shell/AreaTopbar.js";
 import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
@@ -334,6 +336,11 @@ export function App({ client, history }: { client: StoreClient; history: History
     const r = ref ? routeOfObject(ref) : undefined;
     if (r) history.navigate(r);
   }), [history]);
+  // Öffnen und Link kopieren für Objekt-Befehle: Rechtsklick und Aktionen in ⌘K (gleiche Liste, shell/objects.ts).
+  const objectCtx = useMemo<ObjectContext>(() => ({
+    open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
+    copy: (text: string) => void copyText(text),
+  }), [history]);
   // Rechtsklick (Plan „Based benutzbar machen“, Etappe 1): auf einem Ding (Zeile mit `data-object`) dessen Befehle,
   // gleich in jedem Bereich; auf freier Fläche nur, was dort passt (Apple HIG: Kontextmenüs zeigen nur Passendes –
   // Zurück/Vor/Einstellungen stehen im Kopf und im Menü „Go“). In Textfeldern stehen nur die Text-Einträge.
@@ -343,11 +350,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     if (info.target.closest(".wb-root")) return [];
     const hit = objectAt(info.target);
     if (hit) {
-      const ctx = {
-        open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
-        copy: (text: string) => void copyText(text),
-      };
-      return objectMenu(hit.ref, hit.el, ctx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
+      return objectMenu(hit.ref, hit.el, objectCtx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
     }
     const mod = shortcutLabel;
     const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -355,7 +358,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       { label: "Search…", icon: "search", hint: mod("K", { apple }), run: () => setQuickFind(true) },
       { label: "New page", icon: "page", hint: apple ? "⌥⌘N" : "Ctrl+Alt+N", run: () => void newPage() },
     ];
-  }), [history, newPage]);
+  }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
   const [palette, setPalette] = useState(false);
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
@@ -447,6 +450,9 @@ export function App({ client, history }: { client: StoreClient; history: History
     ...(ai ? [{ id: "chat", title: "New AI chat", hint: "⌘J", icon: "chat", keywords: "ai agent ask", run: () => history.navigate({ name: "chat" }) } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "meeting", title: "New meeting notes", icon: "mic", keywords: "meeting record transcribe notes", run: () => void newMeeting() } satisfies PaletteCommand] : []),
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
+    // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
+    // Nach den festen Ziffern 1–4, damit sie bleiben.
+    ...createCommands(ai, (r, kind) => { navigate(r); requestCreate(kind); }),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
@@ -523,7 +529,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "foryou") {
     screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "drive") {
-    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />;
+    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onLibrary={() => navigate({ name: "library" })} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />;
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
@@ -534,6 +540,9 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <Library client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} />;
   } else if (route.name === "graph") {
     screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} />;
+  } else if (route.name === "meetings" && commandVisible("calls")) {
+    // 13.12.2026: Meeting-Notizen und Calls sind dieselben Meeting-Blöcke – eine Liste unter Calendar statt zwei Stellen.
+    screen = <CallsScreen client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "meetings") {
     screen = <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} onNewMeeting={() => void newMeeting()} />;
   } else if (route.name === "settings") {
@@ -543,7 +552,12 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else {
     screen = <Home client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} />;
   }
-    return <ActivePane.Provider value={main}>{screen}</ActivePane.Provider>;
+    // Ein Seitenkopf für alle Bereiche (13.12.2026): Zurück/Vor und Pfad wie über einer Seite. Seiten und Settings
+    // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.
+    const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || !!state.error || (tourOpen && main) || hidden
+      || (route.name === "home" && !!welcome);
+    const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} /> : null;
+    return <ActivePane.Provider value={main}>{head}{screen}</ActivePane.Provider>;
   };
 
   return (
@@ -584,7 +598,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <TrashUndo client={client} onOpenPage={openPage} />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)}
+      {quickFind ? <QuickFind client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx}
         onCommand={(id) => {
           setQuickFind(false);
           const team = parseTeamCommand(id, state.agents);

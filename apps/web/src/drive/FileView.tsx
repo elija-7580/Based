@@ -25,7 +25,7 @@ const PdfView = lazy(() => import("./PdfView.js").then((m) => ({ default: m.PdfV
 const TEXT_LIMITS = { maxBytes: 2 * 1024 * 1024, maxRows: 2000, maxColumns: 60 };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function FileView({ client, snap, fileID, page, onNavigate }: { client: StoreClient; snap: DriveSnapshot | undefined; fileID: string; page?: number | undefined; onNavigate: (r: DriveRoute) => void }) {
+export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; fileID: string; page?: number | undefined; onNavigate: (r: DriveRoute) => void; onLibrary?: (() => void) | undefined }) {
   const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
   const found = ix?.byID.get(fileID);
   const file = found?.kind === "file" ? found : undefined;
@@ -118,7 +118,7 @@ export function FileView({ client, snap, fileID, page, onNavigate }: { client: S
 
   return (
     <div className="drive-file" data-testid="drive-file" data-kind={kind}>
-      <DriveSidebar snap={snap} route={{ name: "drive", file: file.id }} at={trashed ? undefined : parent} onNavigate={onNavigate} />
+      <DriveSidebar snap={snap} route={{ name: "drive", file: file.id }} at={trashed ? undefined : parent} onNavigate={onNavigate} onLibrary={onLibrary} />
       <header className="drive-file-head">
         <BasedIconButton label={trashed ? "Back to Trash" : path.length ? `Back to ${path[path.length - 1]!.name}` : "Back to Drive"} tooltip="Back" icon={<Icon name="back" />} onClick={() => onNavigate(back)} testID="drive-file-back" />
         <div className="drive-file-title">

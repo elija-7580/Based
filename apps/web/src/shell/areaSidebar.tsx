@@ -12,7 +12,7 @@
 //
 // Der Inhalt erscheint in der Seitenleiste der Hülle (components/Sidebar.tsx) anstelle des Seitenbaums. Bereiche ohne
 // <AreaSidebar> zeigen weiter den Seitenbaum. In der geteilten Ansicht gilt die Leiste der aktiven Hälfte.
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /** Ist diese Fläche die aktive Hälfte (oder die einzige)? Setzt App.tsx um jede Fläche. */
@@ -46,6 +46,28 @@ export function AreaSidebar({ label, children }: { label: string; children: Reac
   }, [active]);
   if (!active || !el) return null;
   return createPortal(<div className="area-sidebar" role="navigation" aria-label={label} data-testid="area-sidebar">{children}</div>, el);
+}
+
+// Regel (13.12.2026, „die UI ist so weird aufgebaut“): Die Leiste des Bereichs zeigt die Orte (Listen, Ordner,
+// Reiter). Steht sie da, wiederholt der Inhalt dieselben Ziele nicht noch einmal als Umschalter im Kopf – ist sie
+// eingeklappt (⌘\, schmales Fenster), übernimmt der Umschalter im Kopf. Bereiche fragen das mit diesem Haken ab.
+/**
+ * Ist die Leiste des Bereichs gerade zu sehen? Nein, wenn sie mit ⌘\ ausgeblendet ist, im schmalen Fenster (die Hülle
+ * schreibt beides als `data-sidebar` auf <html>, shell/sidebarSize.ts) oder in der nicht aktiven Hälfte.
+ */
+export function useAreaSidebarShown(): boolean {
+  const active = useContext(ActivePane);
+  const slot = useSyncExternalStore(areaSlot.subscribe, areaSlot.element, () => null);
+  const [folded, setFolded] = useState(() => typeof document !== "undefined" && !!document.documentElement.dataset.sidebar);
+  useEffect(() => {
+    const root = document.documentElement;
+    const read = () => setFolded(!!root.dataset.sidebar);
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(root, { attributes: true, attributeFilter: ["data-sidebar"] });
+    return () => mo.disconnect();
+  }, []);
+  return active && !!slot && !folded;
 }
 
 /** Abschnitt mit Überschrift; `action` steht rechts in der Überschrift (z. B. ein Plus als BasedIconButton). */

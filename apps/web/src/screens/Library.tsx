@@ -14,8 +14,7 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
 import { VirtualList } from "@based/ui";
-import { commandVisible } from "../shell/beta.js";
-import { BasedButton, BasedEmpty } from "@based/ui/astryx";
+import { BasedEmpty } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
@@ -211,8 +210,6 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
           {items === undefined ? "Loading…" : filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`}
           {notice ? ` · ${notice}` : ""}
         </p>
-        {onSwitch && commandVisible("drive") ? <BasedButton label="Drive" variant="ghost" onClick={() => onSwitch("drive")} /> : null}
-        {onSwitch && commandVisible("customers") ? <BasedButton label="Customers" variant="ghost" onClick={() => onSwitch("customers")} /> : null}
       </header>
 
       <div className="lib-switch">

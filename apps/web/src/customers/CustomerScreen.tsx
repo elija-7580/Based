@@ -98,17 +98,16 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
   const person = detail?.kind === "person";
   // Etappe 4b: Zeile deiner eigenen Personen-Datenbank – Deals, Beziehungen und „In Kontakt bleiben“ gehören zur CRM-Liste
   const fromDB = detail?.kind === "person" ? detail.person.source : undefined;
-  const goBack = useCallback(() => onNavigate({ name: "customers", ...(person ? { view: "people" } : {}) }), [onNavigate, person]);
+  const goBack = useCallback(() => onNavigate({ name: "customers", view: person ? "people" : "companies" }), [onNavigate, person]);
   useDetailKeys(goBack);
 
-  const back = <BasedButton label="Customers" variant="ghost" icon={<Icon name="back" size={16} />} ariaLabel="Back to Customers"
-    onClick={goBack} />;
+  // Zurück zur Liste: über den gemeinsamen Seitenkopf (shell/AreaTopbar.tsx, Pfad „People / Contact“) und Esc
+  // (useDetailKeys); der eigene Knopf „‹ Customers“ fiel am 13.12.2026 weg.
 
   if (detail == null || !draft) {
     return (
       <div className="content" data-testid="customer-screen">
         <div className="column">
-          <div className="cust-top">{back}</div>
           {recordFailed ? <LoadFailure label="this record" retry={reload} /> : detail === null ? <p className="t-desc" data-testid="customer-missing">This record isn't in Customers anymore. It may have been deleted; look in Trash to restore it.</p> : <p className="t-desc" aria-busy="true">Loading…</p>}
         </div>
       </div>
@@ -213,7 +212,6 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
     <div className="content" data-testid="customer-screen" data-loaded="" data-kind={detail.kind}>
       <CustomersSidebar data={data} list={company ? "companies" : "people"} onNavigate={onNavigate} />
       <div className="column">
-        <div className="cust-top">{back}</div>
         {recordFailed && <LoadFailure label="this record" retry={reload} />}
         {overviewFailed && <LoadFailure label="Customers" retry={reloadOverview} />}
         <header className="cust-record-head">
@@ -420,7 +418,7 @@ export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage
       {dialog === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={company ? "Delete this company?" : "Delete this person?"}
         description={company ? `${title} moves to Trash. Its people stay in Customers without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
-        onConfirm={async () => { await client.customers({ op: "remove", id: recordID }); setConfirm(false); onNavigate({ name: "customers", ...(company ? {} : { view: "people" }) }); }} />
+        onConfirm={async () => { await client.customers({ op: "remove", id: recordID }); setConfirm(false); onNavigate({ name: "customers", view: company ? "companies" : "people" }); }} />
       <BasedToast open={notice !== undefined} onClose={() => setNotice(undefined)} testID="customer-notice">{notice}</BasedToast>
     </div>
   );

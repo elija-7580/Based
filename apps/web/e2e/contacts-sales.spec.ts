@@ -125,7 +125,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Dublette: gleicher Name → Hinweis, zusammenführen mit Rückfrage
     await customers(page, { op: "createContact", name: "Jane Doe" });
-    await page.getByRole("button", { name: "Back to Customers" }).click();
+    await page.getByTestId("area-topbar").getByRole("link", { name: "People" }).click();
     await open(page, "customer-" + seeded.personID);
     const dup = page.getByTestId("customer-duplicates");
     await expect(dup.locator("li")).toHaveCount(1);
@@ -226,8 +226,8 @@ for (const theme of ["light", "dark"] as const) {
     // in allen drei Größen: jede Pille liegt ganz in der Fläche, keine zwei überdecken sich
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
-      await page.waitForTimeout(150);
-      const clash = await net.evaluate((el) => {
+      // Das Netz legt sich nach der neuen Breite neu aus (WebKit braucht dafür mitunter länger als einen Frame).
+      await expect.poll(() => net.evaluate((el) => {
         const area = el.getBoundingClientRect();
         const boxes = [...el.querySelectorAll(".cust-node")].map((n) => n.getBoundingClientRect());
         const outside = boxes.filter((b) => b.left < area.left - 1 || b.right > area.right + 1 || b.top < area.top - 1 || b.bottom > area.bottom + 1).length;
@@ -237,8 +237,7 @@ for (const theme of ["light", "dark"] as const) {
           if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) over += 1;
         }
         return { outside, over };
-      });
-      expect(clash, `Netz bei ${size.width}`).toEqual({ outside: 0, over: 0 });
+      }), { message: `Netz bei ${size.width}`, timeout: 3000 }).toEqual({ outside: 0, over: 0 });
     }
     await page.setViewportSize({ width: 1280, height: 820 });
     await fits(page, "customer-screen");
@@ -270,8 +269,8 @@ for (const theme of ["light", "dark"] as const) {
     await customers(page, { op: "saveDeal", rowID: sales.attention[1]!.rowID, patch: { outcome: "Won" } });
     await customers(page, { op: "saveDeal", rowID: sales.attention[2]!.rowID, patch: { next: "Call back", nextMs: Date.now() + 5 * 86_400_000 } });
 
-    await list(page).getByTestId("customers-lists").getByRole("radio", { name: "People" }).click();
-    await list(page).getByTestId("customers-lists").getByRole("radio", { name: "Sales" }).click();
+    await page.getByTestId("customers-nav-people").click();
+    await page.getByTestId("customers-nav-sales").click();
 
     // Kopf zählt, was ansteht; überfällige Schritte zuerst
     const steps = page.getByTestId("sales-attention");
@@ -305,7 +304,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(steps.locator("li a.row").nth(1)).toBeFocused();
     await pipeline.getByRole("button", { name: "Open the Sales board" }).click();
     await expect(page.getByTestId("customers-pipeline")).toBeVisible();
-    await expect(list(page).getByTestId("customers-lists")).toContainText("Sales");
+    await expect(page.getByTestId("area-sidebar").getByRole("button", { name: /^Sales/ })).toHaveAttribute("aria-current", "page");
   });
 }
 
@@ -315,8 +314,11 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   const person = await customers<{ id: string }>(page, { op: "createContact", name: "Jane Doe", email: "jane@acme.com" });
   await customers(page, { op: "createPipeline", name: "Sales" });
   const area = page.getByTestId("area-sidebar");
-  await expect(area).toHaveAttribute("aria-label", "Customers");
+  await expect(area).toHaveAttribute("aria-label", "People");
   await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+  // People öffnet mit den Personen (13.12.2026); Companies steht darunter
+  await expect(area.getByRole("button", { name: /^People/ })).toHaveAttribute("aria-current", "page");
+  await area.getByRole("button", { name: /^Companies/ }).click();
   await expect(area.getByRole("button", { name: /^Companies/ })).toHaveAttribute("aria-current", "page");
   // Zeilen sind 32 px hoch (Standardgröße md)
   expect((await area.getByRole("button", { name: /^People/ }).boundingBox())!.height).toBe(32);
@@ -330,13 +332,15 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   await expect(page.getByTestId("customers-pipeline")).toBeVisible();
   await expect(area.getByRole("button", { name: "Sales", exact: true })).toHaveAttribute("aria-current", "page");
   // Tastatur: aus der Icon-Leiste nach rechts in die Leiste, Pfeile, Enter
-  await page.getByTestId("rail").getByRole("button", { name: "Library" }).focus();
+  await page.getByTestId("rail").getByRole("button", { name: "People" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(area.getByRole("button", { name: "Sales", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(area.getByRole("button", { name: "New pipeline" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(area.getByRole("button", { name: "Follow-ups" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(area.getByRole("button", { name: /^Companies/ })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#customers-people$/);
@@ -355,5 +359,5 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   await open(page, "customer-" + person.id);
   await expect(area.getByRole("button", { name: /^People/ })).toHaveAttribute("aria-current", "page");
   await area.getByRole("button", { name: /^Companies/ }).click();
-  await expect(page).toHaveURL(/#customers$/);
+  await expect(page).toHaveURL(/#customers-companies$/);
 });

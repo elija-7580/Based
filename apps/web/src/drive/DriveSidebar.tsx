@@ -11,7 +11,9 @@ import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { driveSidebar } from "./model.js";
 import type { DriveRoute } from "./route.js";
 
-export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google }: {
+export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google, onLibrary }: {
+  /** Zurück zu den Seiten der Library (Drive ist ein Teil davon). */
+  onLibrary?: (() => void) | undefined;
   snap: DriveSnapshot | undefined;
   route: DriveRoute;
   /** Ordner, in dem die offene Datei oder der offene Ordner liegt (für die Markierung). */
@@ -29,6 +31,12 @@ export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google 
   const view = route.file || here ? undefined : (route.view ?? "drive");
   return (
     <AreaSidebar label="Drive">
+      {/* Drive ist ein Teil der Library (13.12.2026): von hier zurück zu den Seiten. */}
+      {onLibrary ? (
+        <AreaSection label="Library">
+          <BasedNavRow label="Pages" icon={<Icon name="library" size={16} />} onClick={onLibrary} testID="drive-nav-pages" />
+        </AreaSection>
+      ) : null}
       <AreaSection label="Drive">
         <BasedNavRow label="My Drive" icon={<Icon name="drive" size={16} />} current={view === "drive"} onClick={() => onNavigate({ name: "drive" })} testID="drive-nav-drive" />
         <BasedNavRow label="Recent" icon={<Icon name="history" size={16} />} current={view === "recent"} onClick={() => onNavigate({ name: "drive", view: "recent" })} testID="drive-nav-recent" />

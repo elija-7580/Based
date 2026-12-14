@@ -224,7 +224,8 @@ test("Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar", async 
   await rail.getByRole("button", { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(/#notifications/);
   await expect(page.getByTestId("notifications-screen")).toBeVisible();
-  await page.getByTestId("notifications-screen").getByRole("button", { name: "For you" }).click();
+  // eine Leiste für den ganzen Bereich Inbox (13.12.2026): For you steht dort, nicht als Knopf im Kopf
+  await page.getByTestId("inbox-nav-foryou").click();
   await expect(page).toHaveURL(/#foryou/);
   await expect(page.getByTestId("foryou-screen")).toBeVisible();
 });

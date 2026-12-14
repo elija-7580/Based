@@ -22,7 +22,7 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "calendar": return "Calendar";
     case "calls": return "Calls";
     case "call": return "Call";
-    case "customers": return "Customers";
+    case "customers": return "People";
     case "customer": return "Customer";
     case "connections": return "Connections";
     case "mail": return "Mail";

@@ -7,7 +7,7 @@
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
 import { INBOX_CATEGORIES, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
-import { BasedButton, BasedCheck, BasedDialog, BasedHints, BasedIconButton, BasedMenu, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedDialog, BasedHints, BasedIconButton, BasedMenu, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -18,6 +18,7 @@ import { asSplit } from "../shell/newTabIntent.js";
 import { categoryIcon, inboxCountLabel, inboxKey, inboxLines, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
+import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import "./inbox.css";
 
 type Status = "all" | "unread";
@@ -41,6 +42,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const listRef = useRef<HTMLUListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const hasRows = (snap?.notifications?.length ?? 0) > 0;
+  const sideShown = useAreaSidebarShown();
 
   // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt.
   useEffect(() => {
@@ -136,13 +138,26 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   return (
     <div className="inbox" data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
+      {/* 13.12.2026: Der Bereich Inbox hat eine Leiste, egal ob Notifications oder For you offen ist. Vorher stand hier
+          der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
+      <AreaSidebar label="Inbox">
+        <AreaSection label="Inbox">
+          <BasedNavRow label="Notifications" icon={<Icon name="bell" size={16} />} current {...(unread ? { count: unread } : {})} onClick={() => undefined} testID="inbox-nav-notifications" />
+          {showSuggestions ? <BasedNavRow label="For you" icon={<Icon name="bulb" size={16} filled={false} />} onClick={() => onNavigate({ name: "foryou" })} testID="inbox-nav-foryou" /> : null}
+        </AreaSection>
+        {showSuggestions ? (
+          <AreaSection label="Routines">
+            <BasedNavRow label="Your routines" icon={<Icon name="history" size={16} />} count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team" })} />
+          </AreaSection>
+        ) : null}
+      </AreaSidebar>
       <header className="trash-head">
         <div className="trash-title">
           <h1 className="t-heading">Inbox</h1>
           <p className="t-meta" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>
         </div>
         <div className="actions">
-          {showSuggestions ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
+          {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
           <BasedMenu label="Clear" align="end" items={[
             { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
             { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
