@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, test } from "vitest";
+import { startsMention, insertMention } from "./composeMention.js";
+
+test("mention at a word boundary only for direct typing", () => {
+  const event = { inputType: "insertText", data: "@", isComposing: false };
+  expect(startsMention("ü @!", 3, event)).toBe(true);
+  expect(startsMention("name@", 5, event)).toBe(false);
+  expect(startsMention("@", 1, { ...event, isComposing: true })).toBe(false);
+  expect(startsMention("@", 1, { ...event, inputType: "insertFromPaste" })).toBe(false);
+});
+test("mention escapes the label, replaces the selection and keeps the suffix", () => {
+  const x = insertMention("hi @!", [3, 4], { type: "person", id: "x", title: "ü](" });
+  expect(x.text).toBe("hi [ü\\](](based://person/x)!");
+  expect(x.cursor).toBe(x.text.length - 1);
+});

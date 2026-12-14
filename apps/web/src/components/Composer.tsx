@@ -2,6 +2,11 @@
 // BSD-159: mit `onSubmit` wird er zum echten Eingabefeld des Chats (mehrzeilig, Enter sendet, Shift+Enter bricht um,
 // Stop-Knopf während einer Antwort); Optionen und Auswahl der Pillen können von außen kommen. Ohne `onSubmit`
 // bleibt er die Vorschau auf Home wie bisher.
+import { BasedButton } from "@based/ui/astryx";
+import type { StoreClient } from "../worker/client.js";
+import { ObjectPicker } from "./ObjectPicker.js";
+import { capabilities } from "../shell/capabilities.js";
+import { insertMention, startsMention } from "../shell/composeMention.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
@@ -41,6 +46,7 @@ const MENUS: Menu[] = [
 ];
 
 export interface ComposerProps {
+  client?: StoreClient;
   showDetails: boolean;
   /**
    * Senden (macht das Feld zum echten Chat-Eingabefeld). Gibt `false` zurück, wenn nicht gesendet wurde. Ein Promise
@@ -77,7 +83,7 @@ export interface ComposerProps {
   onAttach?: () => void;
 }
 
-export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
+export function Composer({ client, showDetails, onSubmit, busy = false, onStop, disabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
@@ -90,6 +96,7 @@ export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled
     onDraftChange?.(t);
   };
   const ref = useRef<HTMLDivElement>(null);
+  const [mention, setMention] = useState<[number, number] | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
   // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
@@ -146,6 +153,15 @@ export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled
   const menu = menus.find((m) => m.key === open);
   return (
     <div className="composer" ref={ref}>
+      {client && mention && <ObjectPicker client={client} title="Mention" action="Insert"
+        types={[...capabilities].filter(([, cap]) => cap.mention).map(([type]) => type)}
+        onClose={() => { setMention(null); field.current?.focus(); }}
+        onPick={ref => {
+          const next = insertMention(text, mention, ref);
+          setText(next.text);
+          setMention(null);
+          requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(next.cursor, next.cursor); });
+        }} />}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
         {live ? (
@@ -158,7 +174,11 @@ export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled
             value={text}
             disabled={disabled}
             autoFocus={autoFocus}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              const { value, selectionStart } = e.target;
+              setText(value);
+              if (client && startsMention(value, selectionStart, e.nativeEvent as InputEvent)) setMention([selectionStart - 1, selectionStart]);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
@@ -170,6 +190,8 @@ export function Composer({ showDetails, onSubmit, busy = false, onStop, disabled
           <input id={inputID} placeholder="Ask your notes, or tell Based what to do" />
         )}
         <div className="composer-bar">
+          {client && live && <BasedButton label="@" ariaLabel="Mention" variant="ghost" disabled={disabled}
+            onClick={() => { if (field.current) setMention([field.current.selectionStart, field.current.selectionEnd]); }} />}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach ? (
             <button type="button" className="icon-btn" aria-label="Attach" onClick={onAttach}>

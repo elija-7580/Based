@@ -444,7 +444,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
                 <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
-                <Composer key={draftKey} draftKey={draftKey}
+                <Composer client={client} key={draftKey} draftKey={draftKey}
                   onDraftChange={(text) => { setDraft(text); brain?.setDraft(text); }}
                   showDetails={mode === "page" || !!total}
                   inputID={inputID}
