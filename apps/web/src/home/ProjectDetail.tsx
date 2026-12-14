@@ -17,7 +17,7 @@ import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Connected } from "../components/Connected.js";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedShowMore } from "@based/ui/astryx";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow, when } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
@@ -108,12 +108,13 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }} aria-label="Updates from the main agent">
               <h2 className="t-section">Updates from the main agent</h2>
               {d.updates.length === 0 ? <p className="t-desc" style={{ margin: 0 }}>No updates yet. When the main agent files something into {p.name} or an agent finishes here, it shows up here and on the project page.</p> : null}
-              {d.updates.slice(0, 12).map((u) => (
+              {/* Audit A09: nichts wird ohne Weg zum Rest abgeschnitten */}
+              <BasedShowMore items={d.updates} limit={12} noun="updates">{(shown) => shown.map((u) => (
                 <span key={u.id} className="update-row" style={{ display: "flex", gap: "var(--space-3)" }}>
                   <span className="home-mono">{when(u.atMs, now)}</span>
                   <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{u.text}</span>
                 </span>
-              ))}
+              ))}</BasedShowMore>
             </section>
           </div>
 
@@ -129,22 +130,24 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             <section className="panel-box" aria-label="Landed here" data-testid="project-landed">
               <strong>Landed here</strong>
               {d.landed.length === 0 ? <span className="t-desc">Task cards that end up in {p.name} appear here.</span> : (
+                <BasedShowMore items={d.landed} limit={8} noun="items">{(shown) => (
                 <ul className="plain-list">
-                  {d.landed.slice(0, 8).map((l) => (
+                  {shown.map((l) => (
                     <li key={l.taskID}>
                       <span className="grow">{l.title}<span className="t-meta">{` · ${l.target}`}</span></span>
                       {l.pageID && state.titles.has(l.pageID) ? <button type="button" className="arc-link" onClick={() => onOpenPage(l.pageID!)}>Open</button> : null}
                     </li>
                   ))}
-                </ul>
+                </ul>)}</BasedShowMore>
               )}
             </section>
             {pages.length > 0 ? (
               <section className="panel-box" aria-label="Pages">
                 <strong>Pages</strong>
+                <BasedShowMore items={pages} limit={8} noun="pages">{(shown) => (
                 <ul className="plain-list">
-                  {pages.slice(0, 8).map((id) => <li key={id}><Icon name="page" size={14} /><span className="grow"><button type="button" className="arc-link" onClick={() => onOpenPage(id)}>{state.titles.get(id)}</button></span></li>)}
-                </ul>
+                  {shown.map((id) => <li key={id}><Icon name="page" size={14} /><span className="grow"><button type="button" className="arc-link" onClick={() => onOpenPage(id)}>{state.titles.get(id)}</button></span></li>)}
+                </ul>)}</BasedShowMore>
               </section>
             ) : null}
             <section className="panel-box" aria-label="Connected to the project"><Connected client={client} id={p.id} title={p.name} /></section>
