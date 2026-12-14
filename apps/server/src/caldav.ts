@@ -67,6 +67,13 @@ export class CalDavAccounts {
 
   accounts(): CalDavAccountInfo[] { return this.rows.map((r) => this.info(r)); }
 
+  /** Anmeldung eines Kontos (für den Kontakte-Abgleich mit demselben Login, contacts-sync.ts). Nur im Server. */
+  credentials(id: string): { server: string; user: string; password: string } | undefined {
+    const r = this.rows.find((x) => x.id === id);
+    const password = r ? this.vault.open(r.id, Buffer.from(r.sealed, "base64")) : undefined;
+    return r && password !== undefined ? { server: r.server, user: r.user, password } : undefined;
+  }
+
   /** Prüft die Anmeldung (Kalender lesen) und speichert erst dann. */
   async add(input: { name?: string | undefined; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number }> {
     const server = input.server.trim().replace(/\/?$/, "/");

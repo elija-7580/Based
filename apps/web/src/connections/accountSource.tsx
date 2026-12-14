@@ -52,7 +52,7 @@ export function accountConnectionSource(): ConnectionSource {
     getVersion: () => 0,
     items: () => [],
     offers: () => [
-      { id: "account:icloud", group: "accounts", name: "iCloud", purpose: "Mail and calendars from your Apple account with one app password. Read and write.", icon: "mail", access: "write", how: "App password", keywords: ["icloud", "apple", "mail", "calendar", "caldav", "imap", "me.com"], Form: (p) => <AccountForm provider="icloud" {...p} /> },
+      { id: "account:icloud", group: "accounts", name: "iCloud", purpose: "Mail, calendars and contacts from your Apple account with one app password. Read and write.", icon: "mail", access: "write", how: "App password", keywords: ["icloud", "apple", "mail", "calendar", "caldav", "imap", "me.com", "contacts", "carddav"], Form: (p) => <AccountForm provider="icloud" {...p} /> },
       { id: "account:fastmail", group: "accounts", name: "Fastmail", purpose: "Mail and calendars from Fastmail with one app password. Read and write.", icon: "mail", access: "write", how: "App password", keywords: ["fastmail", "mail", "calendar", "caldav", "imap"], Form: (p) => <AccountForm provider="fastmail" {...p} /> },
     ] satisfies ConnectionOffer[],
   };

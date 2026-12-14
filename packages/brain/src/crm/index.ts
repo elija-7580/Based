@@ -16,6 +16,9 @@ export * from "./relations.js";
 export * from "./sales.js";
 export * from "./notes.js";
 export * from "./peopleSource.js";
+export * from "./contacts-vcard.js";
+export * from "./contacts-carddav.js";
+export * from "./contacts-sync.js";
 
 export type CustomersQuery =
   | BaseQuery

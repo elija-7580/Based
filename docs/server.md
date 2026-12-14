@@ -298,6 +298,19 @@ liefert Server, Benutzer, Passwort und den Profil-Link `/contacts/v1/profile/<pa
 `com.apple.carddav.account`); in der App unter Customers → „Contacts on your iPhone…“ als QR-Code. Änderungen holt iOS
 über den CTag. Test: `test/carddav.test.ts`, E2E `apps/web/e2e/phone-contacts.spec.ts`.
 
+
+## Kontakte-Abgleich mit dem Handy (CardDAV-Client, 14.12.2026)
+
+`contacts-sync.ts` gleicht die Personen (`allPeople`) in beide Richtungen mit dem Adressbuch eines Kontos unter
+Connections ab, das einen Kalender über CalDAV hat (iCloud → `contacts.icloud.com`, Fastmail → `carddav.fastmail.com`,
+sonst dieselbe Adresse wie der Kalender). Die Kontakte-App verteilt das Adressbuch selbst auf iPhone, Mac und Watch;
+am Handy ist nichts einzurichten. Regeln (Drei-Wege je Feld, das Handy gewinnt bei gleichem Feld, Löschen am Handy →
+archivieren, viele Löschungen auf einmal → `held`) in `packages/brain/src/crm/contacts-sync.ts`; vCards werden nur in
+den fünf Feldern geändert (`contacts-vcard.ts`). Stand je Konto in `<db>.contacts.json` (Modus 600), nicht im
+Arbeitsbereich. Läuft alle 5 Minuten und 20 s nach Änderungen im Store. Routen (Besitzer): `GET /contacts/v1/sync`,
+`PUT /contacts/v1/sync/:id {enabled}`, `POST /contacts/v1/sync/:id/run {allowDeletes?}`. In der App: Customers →
+Import and export → „Contacts on your phone…“. Tests: `test/contacts-sync.test.ts`,
+`packages/brain/test/contacts-sync.test.ts`, E2E `apps/web/e2e/phone-contacts.spec.ts`.
 ## Betrieb und Härtung (BSD-75)
 
 - Long-Poll (`/sync/v2/wait`, `/coding/…`) ist ereignisgesteuert: jede gespeicherte Änderung weckt die Wartenden,
