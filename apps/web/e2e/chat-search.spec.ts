@@ -17,6 +17,7 @@ for (const theme of ["light", "dark"]) test(`Chat search across transcripts and 
   const field = page.getByLabel("Search chats", { exact: true });
   await field.fill("Übung@📝");
   await expect(page.locator(".chat-side mark").first()).toBeVisible();
+  await expect(page.locator(".chat-side [data-object]").first()).toHaveAttribute("data-object", /^based:\/\/chat\//);
   await field.press("Enter");
   await expect(page.getByTestId("assistant-message")).toBeFocused();
   await reviewShots(page, "chat-search", theme);

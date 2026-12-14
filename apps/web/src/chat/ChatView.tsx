@@ -2,7 +2,8 @@
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
 import { Highlight } from "../components/QuickFind.js";
-import { linkOf } from "../shell/objects.js";
+import { copyText } from "../shell/copyText.js";
+import { linkOf, objectAttr } from "../shell/objects.js";
 import type { History } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { useChatSearch } from "./useChatSearch.js";
@@ -79,6 +80,7 @@ function ImportOldChats({ onImport }: { onImport: () => Promise<number> }) {
 export interface ChatRowActions {
   rename?: (c: ChatInfo) => void;
   pin?: (c: ChatInfo) => void;
+  copyLink?: (c: ChatInfo) => void;
   exportChat?: (c: ChatInfo) => void;
 }
 
@@ -103,24 +105,26 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
     showMenu([
       ...(actions.rename ? [{ label: "Rename…", icon: "edit", run: () => actions.rename?.(c) }] : []),
       ...(actions.pin ? [{ label: c.pinned ? "Unpin" : "Pin to top", icon: "star", run: () => actions.pin?.(c) }] : []),
+      ...(actions.copyLink ? [{ label: "Copy link", icon: "link", run: () => actions.copyLink?.(c) }] : []),
       ...(actions.exportChat ? [{ label: "Export as Markdown", icon: "export", run: () => actions.exportChat?.(c) }] : []),
       { separator: true as const },
       { label: "Delete", icon: "trash", danger: true, run: () => onDelete(c.id) },
     ], at, { label: c.title || "Chat", onClose: () => setMenuFor(undefined) });
   };
   const row = (c: ChatInfo) => (
+    <div key={c.id} data-object={objectAttr("chat", c.id)}>
     <ListItem
-      key={c.id}
-      label={<span data-object={linkOf({ type: "chat", id: c.id })}>{c.title || "New chat"}</span>}
+      label={c.title || "New chat"}
       description={[relative(new Date(fromSwift(c.updatedAt))), usageLine(c.usage)].filter(Boolean).join(" · ")}
       isSelected={c.id === current}
       onClick={() => onOpen(c.id)}
       endContent={
         <span onClick={(e) => e.stopPropagation()} className="chat-row-menu">
-          <BasedIconButton label={`Actions for ${c.title || "chat"}`} tooltip="Rename, pin, export, delete" icon={<Icon name="more" size={16} />} menu={{ expanded: menuFor === c.id }} testID="chat-row-menu" onClick={(el) => openMenu(c, el)} />
+          <BasedIconButton label={`Actions for ${c.title || "chat"}`} tooltip="Rename, pin, copy link, export, delete" icon={<Icon name="more" size={16} />} menu={{ expanded: menuFor === c.id }} testID="chat-row-menu" onClick={(el) => openMenu(c, el)} />
         </span>
       }
     />
+    </div>
   );
   return (
     <>
@@ -136,10 +140,11 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
     {query.trim() ? search.loading ? <p role="status">Searching…</p> : search.error ? <p role="alert">Couldn’t search chats.</p>
       : !search.hits.length ? <p className="t-desc">No chat matches “{query.trim()}”.</p>
       : <List density="compact">{search.hits.map(h => (
-        <ListItem key={JSON.stringify([h.id, h.message])}
-          label={<span data-object={linkOf({ type: "chat", id: h.id, ...(h.message ? { block: h.message } : {}) })}><Highlight text={h.title || "New chat"} query={query} /></span>}
+        <div key={JSON.stringify([h.id, h.message])} data-object={linkOf({ type: "chat", id: h.id, ...(h.message ? { block: h.message } : {}) })}>
+        <ListItem label={<Highlight text={h.title || "New chat"} query={query} />}
           description={h.snippet ? <Highlight text={h.snippet} query={query} /> : undefined}
           onClick={() => onOpen(h.id, h.message)} />
+        </div>
       ))}</List> : <>
     {pinned.length > 0 ? <List density="compact" header={<span className="t-meta">Pinned</span>}>{pinned.map(row)}</List> : null}
     {rest.length > 0 ? <List density="compact" header={<span className="t-meta">Chats</span>}>{rest.map(row)}</List> : null}
@@ -246,6 +251,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const rowActions: ChatRowActions = {
     rename: (c) => setRenaming(c),
     pin: (c) => report(controller.setPinned(!c.pinned, c.id)),
+    copyLink: c => void copyText(linkOf({ type: "chat", id: c.id })).then(ok => toast.show(ok ? "Link copied." : "Could not copy link.")),
     exportChat: (c) => report(exportChat(c)),
   };
   /** Eine Zeile des Slash-Menüs: Befehl ins Feld, Skill als Chip auf die nächste Nachricht. */
