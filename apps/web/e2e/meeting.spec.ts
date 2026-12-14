@@ -414,17 +414,17 @@ test("Elija 17.11.: Einstellungen – Modell wählen, laden mit Fortschritt, ber
   expect(posts.at(-1)).toEqual({ action: "remove", id: "whisper-small" });
 });
 
-test("BSD-281: Library-Reiter „Meetings“ listet Meeting-Notizen und öffnet ihre Seite", async ({ page }) => {
+// 13.12.2026: Meeting-Notizen und Calls sind dieselben Meeting-Blöcke – sie stehen unter Calendar → Calls, nicht mehr
+// als Reiter der Library. Alte Links auf #meetings öffnen dieselbe Liste.
+test("BSD-281: Meeting-Notizen stehen unter Calendar → Calls, nicht als Library-Reiter", async ({ page }) => {
   await newPageWithMeeting(page, "Planning");
   await block(page).getByLabel("Meeting title").fill("Roadmap planning");
   await block(page).getByLabel("Meeting title").press("Enter");
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Library" }).click();
-  await page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Meetings" }).click();
-  const list = page.getByTestId("meetings");
-  await expect(list).toHaveAttribute("data-loaded", "");
-  await expect(list.getByText("Roadmap planning")).toBeVisible();
-  await list.getByText("Roadmap planning").click();
-  await expect(page.getByLabel("Page title")).toHaveValue("Planning");
+  await expect(page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name: "Meetings" })).toHaveCount(0);
+  await page.goto("/#meetings");
+  await expect(page.getByTestId("calls-screen")).toContainText("Roadmap planning");
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
 });
 
 // BSD-407 Teil 5: ⌘N → Meeting notes öffnet im Block-Editor; Notizen sind ein eigener Bereich: Pfeile bleiben darin,

@@ -13,7 +13,8 @@ async function ready(page: Page) {
 const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 // Elija 11.12.2026 (Aufbau wie Macro): oben steht eine Icon-Leiste mit einem Knopf je Bereich; der Name ist das Label.
 const topNames = (page: Page) => nav(page).getByTestId("rail").locator(":scope > .rail-btn:not(.rail-create)").evaluateAll((bs) => bs.map((b) => (b.getAttribute("aria-label") ?? "").split(",")[0]!));
-const ALL = ["Inbox", "Home", "Library", "Tasks", "Agents", "Mail", "Calendar"];
+// 13.12.2026: People hat einen eigenen Eintrag hinter Library
+const ALL = ["Inbox", "Home", "Library", "People", "Tasks", "Agents", "Mail", "Calendar"];
 
 test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; Graph und Coding bleiben über Library und ⌘K erreichbar", { tag: "@smoke" }, async ({ page }) => {
   await ready(page);
@@ -157,7 +158,7 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
   await drag(item("Calendar"), item("Inbox"), (b) => ({ x: b.width / 2, y: 4 }));
   await expect.poll(top).toEqual(["Calendar", ...ALL.slice(0, -1)]);
   await drag(tools.getByRole("button", { name: /^Trash/ }), item("Home"), (b) => ({ x: b.width / 2, y: b.height - 4 }));
-  await expect.poll(top).toEqual(["Calendar", "Inbox", "Home", "Trash", "Library", "Tasks", "Agents", "Mail"]);
+  await expect.poll(top).toEqual(["Calendar", "Inbox", "Home", "Trash", "Library", "People", "Tasks", "Agents", "Mail"]);
   await expect.poll(footer).toEqual(["Search", "Settings"]);
   await drag(item("Calendar"), tools.getByRole("button", { name: "Settings" }), (b) => ({ x: b.width / 2, y: 4 }));
   for (const reload of [false, true]) {
@@ -165,7 +166,7 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     }
-    await expect.poll(top).toEqual(["Inbox", "Home", "Trash", "Library", "Tasks", "Agents", "Mail"]);
+    await expect.poll(top).toEqual(["Inbox", "Home", "Trash", "Library", "People", "Tasks", "Agents", "Mail"]);
     await expect.poll(footer).toEqual(["Search", "Calendar", "Settings"]);
     await tools.getByRole("button", { name: "Calendar" }).click();
     await expect(page.getByTestId("calendar-screen")).toBeVisible();

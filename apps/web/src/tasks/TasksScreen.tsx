@@ -20,8 +20,8 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { BasedButton, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
 import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
-import { Icon, type IconName } from "../icons.js";
-import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
+import { Icon } from "../icons.js";
+import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
 import { tasksRuntime } from "./runtime.js";
 import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
@@ -30,7 +30,6 @@ import { PlanGraphSteps } from "./PlanGraphSteps.js";
 
 type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
-const VIEW_ICON: Record<string, IconName> = { table: "database", board: "board", calendar: "calendar", timeline: "width" };
 const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
 
 export function TasksScreen({ client, state, onReview }: { onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
@@ -61,6 +60,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
   const shownCount = chosen ? (chosen.open ? `${chosen.open} open` : undefined) : count;
   const scope = useMemo(() => (known && nav?.projectProperty ? projectScope(nav.projectProperty, known) : undefined), [known, nav?.projectProperty]);
   const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state)).length;
+  const sideShown = useAreaSidebarShown();
   const pick = (id: string) => {
     const next: Tab = id === "requests" ? "requests" : "tasks";
     setTab(next);
@@ -74,13 +74,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
           <BasedNavRow label="Task list" icon={<Icon name="tasks" size={16} />} current={tab === "tasks" && !known} onClick={() => { setProject(undefined); pick("tasks"); }} testID="tasks-nav-tasks" />
           <BasedNavRow label="Requests" icon={<Icon name="inbox" size={16} />} count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" />
         </AreaSection>
-        {tab === "tasks" && nav ? (
-          <AreaSection label="Views">
-            {nav.views.map((v) => (
-              <BasedNavRow key={v.id} label={v.name} icon={<Icon name={VIEW_ICON[v.type] ?? "database"} size={16} />} current={v.id === nav.current} onClick={() => nav.show(v.id)} />
-            ))}
-          </AreaSection>
-        ) : null}
+        {/* Ansichten (Liste, Board, Gantt …) stehen als Reiter über dem Tracker, nicht noch einmal hier (13.12.2026). */}
         {tab === "tasks" && nav?.projects.length ? (
           <AreaSection label="Projects">
             {nav.projects.map((p) => (
@@ -99,7 +93,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
             </div>
             <span className="tasks-head-actions">
               {tab === "tasks" ? <BasedButton label="Workflow" variant="ghost" icon={<Icon name="graph" size={16} />} keys="W" onClick={() => setWorkflow(true)} /> : null}
-              <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />
+              {sideShown ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
             </span>
           </header>
           {tab === "tasks"

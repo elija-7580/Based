@@ -51,7 +51,8 @@ test("Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie der Titel
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  for (const hash of ["#meetings", "#library"]) {
+  // #meetings zeigt seit 13.12.2026 Calendar → Calls (dieselben Meeting-Blöcke); der Umschalter gilt nur noch in der Library
+  for (const hash of ["#library"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     const root = page.getByTestId(hash === "#meetings" ? "meetings" : "library");
     const title = root.locator("h1");

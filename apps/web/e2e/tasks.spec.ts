@@ -19,7 +19,7 @@ async function open(page: Page) {
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(page.getByTestId("tasks-screen")).toBeVisible();
   // Bereich „Tasks“ (11.12.2026): die Auftragsliste liegt unter „Requests“, zuerst steht der Aufgaben-Tracker
-  await page.getByTestId("tasks-screen").getByRole("radio", { name: /^Requests/ }).click();
+  await page.getByTestId("tasks-nav-requests").click();
   await hook(page);
 }
 

@@ -17,6 +17,7 @@ import { calendarStore } from "./store.js";
 import { caldavStore } from "./caldav.js";
 import { EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
+import { useCreateIntent } from "../shell/createIntent.js";
 
 /** Mehr Termine hat keine Woche; die Liste rollt. */
 const ALL_ROWS = 500;
@@ -30,6 +31,8 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
   const canWrite = s.writable.some((c) => !c.readOnly);
   // Tastatur (11.12.2026: alles tastaturbasiert): n neu, j/k wählt einen änderbaren Termin, Enter ändert ihn.
   const [dialog, setDialog] = useState<{ event?: CalendarEvent } | undefined>();
+  // „Neu… → Event“ aus der Hülle (shell/createIntent.ts); ohne beschreibbaren Kalender zeigt die Seite „Connect“.
+  useCreateIntent("event", () => { if (canWrite) setDialog({}); }, s.loaded);
   const [sel, setSel] = useState<string | undefined>();
   const [notice, showToast] = useState<string | undefined>();
   const editable = useMemo(() => s.events.filter((e) => e.ref && !e.locked && e.endMs >= Date.now()), [s.events]);

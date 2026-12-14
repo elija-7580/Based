@@ -81,10 +81,10 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "list", theme, browserName);
 
     // Filter nach Art
-    await screen.getByRole("radio", { name: "Voice notes" }).click();
+    await page.getByTestId("calls-view-voice").click();
     await expect(screen.getByTestId("calls-row")).toHaveCount(3);
     await expect(screen.getByTestId("calls-row").first()).toContainText("Voice note");
-    await screen.getByRole("radio", { name: "All" }).click();
+    await page.getByTestId("calls-view-all").click();
 
     // ⌘F ins Suchfeld; Suche im Transkript zeigt Sprecher, Zeit und Ausschnitt
     await page.keyboard.press("ControlOrMeta+f");
@@ -315,8 +315,8 @@ recording("Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassu
   expect(scripted).toBe(true);
   await expect(call.getByTestId("call-title")).toHaveText("Friday release and release notes");
 
-  // in der Liste steht sie oben, mit Dauer
-  await call.getByRole("button", { name: "Back to Calls" }).click();
+  // in der Liste steht sie oben, mit Dauer (zurück über den Seitenkopf: Calendar / Calls / Recording)
+  await page.getByTestId("area-topbar").getByRole("link", { name: "Calls" }).click();
   await expect(screen.getByTestId("calls-count")).toHaveText("1 call");
   await expect(screen.getByTestId("calls-row").first()).toContainText("The release ships on Friday");
 });

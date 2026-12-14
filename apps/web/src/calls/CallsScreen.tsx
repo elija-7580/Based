@@ -18,6 +18,7 @@ import { setJump } from "./jump.js";
 import { FILTERS, callRows, countLabel, groupCalls, rowDuration, rowTime, speakersLabel, statusBadge, type CallFilter, type CallRow } from "./model.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import { CallsSidebar } from "./CallsSidebar.js";
+import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import "./calls.css";
 
 const SEARCH_DELAY_MS = 150;
@@ -39,6 +40,8 @@ export function CallsScreen({ client, state, onNavigate }: { client: StoreClient
   const [calls, setCalls] = useState<CallListItem[]>();
   const [filter, setFilter] = useState<CallFilter>("all");
   const [query, setQuery] = useState("");
+  // Die Leiste des Bereichs zeigt All calls, Meetings, Voice notes; der gleiche Umschalter im Kopf nur, wenn sie fehlt.
+  const sideShown = useAreaSidebarShown();
   const [hits, setHits] = useState<{ query: string; hits: CallSearchHit[] }>();
   const [error, setError] = useState<string>();
   const search = useRef<HTMLInputElement>(null);
@@ -139,7 +142,7 @@ export function CallsScreen({ client, state, onNavigate }: { client: StoreClient
           ]} />
         </header>
         <div className="calls-bar">
-          <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "all")} items={[...FILTERS]} />
+          {sideShown ? null : <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "all")} items={[...FILTERS]} />}
           <span className="calls-search">
             <BasedField label="Search calls" labelHidden type="search" placeholder="Search calls" value={query} onChange={setQuery} inputRef={search} />
           </span>

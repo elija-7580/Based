@@ -10,6 +10,7 @@ import { isTaskTracker, pv, setValue, valueCase, type FilterGroup, type Workspac
 import { BasedButton, BasedHints } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
+import { useCreateIntent } from "../shell/createIntent.js";
 import { useNow } from "../home/hooks.js";
 import { slots } from "../slots.js";
 import { AgentBadges } from "./AgentBadges.js";
@@ -93,6 +94,14 @@ function flushTypeAhead(t: TypeAhead) {
   requestAnimationFrame(() => flushTypeAhead(t));
 }
 
+/** Neue Aufgabe wie „New“ der Ansicht: in der Tabelle die Zeile unten (Titel gleich zum Tippen), sonst die Leiste. */
+function newTask(root: HTMLElement) {
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent?.trim() === "New");
+  const grid = !!root.querySelector("[role=grid]");
+  (grid ? buttons.at(-1) : buttons[0])?.click();
+  if (grid) { const t = (typeAhead = { until: performance.now() + TYPE_AHEAD_MS, keys: [] }); requestAnimationFrame(() => flushTypeAhead(t)); }
+}
+
 function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore, databaseID: string, readOnly: boolean) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   const target = e.target as HTMLElement;
@@ -122,11 +131,7 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     a.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
   } else if (key === "n" && !readOnly) {
     done();
-    // Tabelle: „New“ unter den Zeilen (legt an und öffnet den Titel zum Tippen); sonst „New“ in der Leiste der Ansicht.
-    const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent?.trim() === "New");
-    const grid = !!root.querySelector("[role=grid]");
-    (grid ? buttons.at(-1) : buttons[0])?.click();
-    if (grid) { const t = (typeAhead = { until: performance.now() + TYPE_AHEAD_MS, keys: [] }); requestAnimationFrame(() => flushTypeAhead(t)); }
+    newTask(root);
   } else if (key === "e" && !readOnly) {
     const row = focusedRow(root), to = completedOption(store, databaseID);
     if (!row || !to) return;
@@ -266,6 +271,8 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
   const readOnly = state.status.state === "readonly";
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
+  // „Neu… → Task“ aus der Hülle (shell/createIntent.ts): sobald die Ansicht steht, wie Taste n.
+  useCreateIntent("task", () => requestAnimationFrame(() => requestAnimationFrame(() => { if (body.current) newTask(body.current); })), shown && !readOnly);
   useEffect(() => {
     if (!paneActive) return;
     if (!store || !databaseID) return;

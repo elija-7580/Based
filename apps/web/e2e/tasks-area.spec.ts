@@ -123,12 +123,12 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page);
 
     // „Requests“: die Auftragsliste an den Hauptagenten; die Wahl bleibt beim Neuladen
-    await screen.getByRole("radio", { name: "Requests" }).click();
+    await page.getByTestId("tasks-nav-requests").click();
     await expect(screen.getByLabel("Tell the main agent")).toBeVisible();
     await expect(page.getByTestId("tasks-tracker")).toHaveCount(0);
     await shots(page, "requests", theme, browserName);
     await fits(page);
-    await screen.getByRole("radio", { name: "Tasks", exact: true }).click();
+    await page.getByTestId("tasks-nav-tasks").click();
     await expect(tracker.getByRole("tab", { name: "Calendar", exact: true })).toBeVisible();
     // Der Tracker ist auch eine gewöhnliche Seite im Seitenbaum (der steht außerhalb des Bereichs, hier: Home)
     await page.goto("/#home");
@@ -179,9 +179,11 @@ test("Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansic
   await expect(page.getByTestId("tasks-count")).toHaveCount(0);
 });
 
-// Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, die Ansichten des Trackers und seine Projekte.
+// Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge und die Projekte des Trackers. Die Ansichten (Liste,
+// Board, Gantt …) stehen seit 13.12.2026 nur noch als Reiter über dem Tracker, nicht ein zweites Mal in der Leiste; der
+// Umschalter Tasks/Requests im Kopf fehlt, solange die Leiste steht (eine Stelle je Ziel).
 for (const theme of ["light", "dark"] as const) {
-  test(`Tasks: eigene Leiste mit Ansichten und Projekten (${theme})`, async ({ page, browserName }) => {
+  test(`Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize(SIZES[0]!);
     await open(page);
@@ -189,16 +191,12 @@ for (const theme of ["light", "dark"] as const) {
     const tracker = page.getByTestId("tasks-tracker");
     await expect(side).toBeVisible();
     await expect(side.getByTestId("tasks-nav-tasks")).toHaveAttribute("aria-current", "page");
-    // Ansichten: die offene ist markiert; ein Klick wechselt sie, die Taste 1–9 zieht die Leiste nach
-    const views = side.getByRole("region", { name: "Views" });
-    await expect(views.getByRole("button")).toHaveText(["All tasks", "Board", "Gantt", "By project", "Calendar"]);
-    await expect(views.getByRole("button", { name: "All tasks" })).toHaveAttribute("aria-current", "page");
-    await views.getByRole("button", { name: "Gantt" }).click();
+    // jedes Ziel nur einmal: keine Ansichten in der Leiste, kein Tasks/Requests-Umschalter im Kopf
+    await expect(side.getByRole("region", { name: "Views" })).toHaveCount(0);
+    await expect(page.getByTestId("tasks-screen").getByRole("radio", { name: /^Requests/ })).toHaveCount(0);
+    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
     await expect(tracker.getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(views.getByRole("button", { name: "Gantt" })).toHaveAttribute("aria-current", "page");
-    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
-    await expect(views.getByRole("button", { name: "Board" })).toHaveAttribute("aria-current", "page");
-    await views.getByRole("button", { name: "All tasks" }).click();
+    await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
     await addTask(page, "Plan the launch");
     await fits(page);
     await shots(page, "sidebar", theme, browserName);

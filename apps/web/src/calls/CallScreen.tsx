@@ -13,7 +13,6 @@ import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPic
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { chatWrite, loadChatRuntime } from "../chat/load.js";
 import { meetingHost } from "../editorSlot.js";
-import { Icon } from "../icons.js";
 import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
@@ -269,7 +268,8 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
   return (
     <div className="call" data-wide={wide ? "" : undefined}>
       <div className="call-top">
-        <BasedButton label="Calls" variant="ghost" icon={<Icon name="back" size={16} />} ariaLabel="Back to Calls" onClick={onBack} />
+        {/* Zurück zu Calls: über den gemeinsamen Seitenkopf (Calendar / Calls / Recording) und Esc (13.12.2026). */}
+        <span />
         <div className="call-actions">
           {aiOn ? <BasedButton label="Ask Based" onClick={() => void ask()} /> : null}
           <BasedMenu label="More" align="end" items={[
