@@ -128,4 +128,9 @@ it("keeps squad activity separate and resolves blocked work and real handoff par
   expect(member.state).toBe("Blocked");
   expect(member.transfers[0]).toMatchObject({ id: "draft", from: "Main agent" });
   expect(member.presence).toBe("queued");
+  const request = run("question", { kind: "request", status: "needsYou", squadID: "q", agentID: "a" });
+  data.runs.unshift(request);
+  expect(squadMap(data, "q")!.members[0]!.state).toBe("Waiting for approval");
+  request.data.status = "failed";
+  expect(squadMap(data, "q")!.members[0]!.current?.id).toBe("draft");
 });

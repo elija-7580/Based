@@ -156,7 +156,7 @@ export function squadMap(snap: AgentSnapshot, squadID: string, nowMs = Date.now(
   const known = (id: string) => id === MAIN_AGENT_ID || agents.some((a) => a.id === id);
   const since = dayStart(nowMs, -(SPARK_DAYS - 1));
   const byID = new Map(snap.runs.map(r => [r.id, r]));
-  const recent = snap.runs.filter(r => r.data.squadID === squadID && (!isRunFinished(r.data.status) || toMs(r.data.startedAt) >= since))
+  const recent = snap.runs.filter(r => r.data.squadID === squadID && (r.data.kind !== "request" || r.data.status === "needsYou") && (!isRunFinished(r.data.status) || toMs(r.data.startedAt) >= since))
     .sort((a, b) => toMs(b.data.startedAt) - toMs(a.data.startedAt));
   const node = (id: string): SquadNode => {
     const work = recent.filter(r => ownerOf(r) === id);

@@ -6,7 +6,9 @@
 // Agent gerade tut (Präsenzpunkt, Titel, Laufzeit); eine laufende Übergabe ist als Marker-Linie hervorgehoben. Ein
 // Klick auf „Open“ in einer Kachel öffnet den Lauf, an dem der Agent sitzt (oder seine letzte Übergabe). Zeigt Agenten, nicht
 // Läufe: der Graph aus Läufen und Abhängigkeiten gehört zur Projekt-Ebene. Verhalten nach Vorbild Multica, ohne Code.
-import { useMemo } from "react";
+import { pendingReviews } from "../inbox/approval.js";
+import type { StoreClient } from "../worker/client.js";
+import { useMemo, useState } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -18,12 +20,38 @@ import { elapsed, squadMap, type SquadNode } from "./model.js";
 const DOT = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot" } as const;
 
 interface Actions {
+  client: StoreClient;
   onNavigate: (r: Route) => void;
   approvals: TasksUiState["approvals"];
   decide: (run: string, call: string, ok: boolean) => void;
 }
 
-function Node({ n, lead, now, onNavigate, approvals, decide, runs }: Actions & {
+function Decision({ id, title, input, answer }: {
+  id: string; title: string; input: string; answer(ok: boolean): Promise<unknown>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const submit = (allow: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    void answer(allow).catch(() => { setError(true); setBusy(false); });
+  };
+  return <section data-squad-approval="" aria-label="Approval needed" data-object={objectAttr("run", id)}
+    onKeyDown={e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || !["a", "d"].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      submit(e.key === "a");
+    }}>
+    <strong>{title}</strong>
+    <pre tabIndex={0} aria-label="Request details">{input}</pre>
+    <BasedButton label="Allow once" keys="A" disabled={busy} onClick={() => submit(true)} />
+    <BasedButton label="Deny" keys="D" variant="ghost" disabled={busy} onClick={() => submit(false)} />
+    {error && <p role="alert">Could not confirm. Check the latest request in Inbox.</p>}
+  </section>;
+}
+
+function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Actions & {
   n: SquadNode; lead?: boolean; now: number; runs: AgentSnapshot["runs"];
 }) {
   const run = n.current;
@@ -46,28 +74,21 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs }: Actions & {
         <p className="t-desc">{edge.title}</p>
       </section>)}
       {approvals.map(a => {
-        const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id);
-        if (!owner) return null;
-        const answer = (ok: boolean) => decide(a.runID, a.callID, ok);
-        return <section key={JSON.stringify([a.runID, a.callID])} data-squad-approval="" aria-label="Approval needed" data-object={objectAttr("run", owner.id)}
-          onKeyDown={e => {
-            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || !["a", "d"].includes(e.key)) return;
-            e.preventDefault();
-            e.stopPropagation();
-            answer(e.key === "a");
-          }}>
-          <strong>{owner.data.title} · {a.name}</strong>
-          <details><summary>Review input</summary><pre>{JSON.stringify(a.input, null, 2)}</pre></details>
-          <BasedButton label="Allow" keys="A" onClick={() => answer(true)} />
-          <BasedButton label="Deny" keys="D" variant="ghost" onClick={() => answer(false)} />
-        </section>;
+        const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id && r.data.kind !== "request");
+        return owner && <Decision key={JSON.stringify([a.runID, a.callID])} id={owner.id}
+          title={owner.data.title + " · " + a.name} input={JSON.stringify(a.input, null, 2)}
+          answer={async ok => decide(a.runID, a.callID, ok)} />;
       })}
+      {pendingReviews(runs.filter(r => r.data.agentID === n.id)).map(r =>
+        <Decision key={r.revision + r.id} id={r.id} title={r.app + " · " + r.question}
+          input={[r.tool, r.effect, r.preview, r.details].filter(Boolean).join("\n")}
+          answer={ok => client.agents({ op: "reviewRequest", id: r.id, revision: r.revision, ok })} />)}
     </section>
   );
 }
 
 export function SquadMap({ snap, squadID, now, ...actions }: Actions & { snap: AgentSnapshot; squadID: string; now: number }) {
-  const runs = snap.runs.filter(r => r.data.squadID === squadID && r.data.kind !== "request");
+  const runs = snap.runs.filter(r => r.data.squadID === squadID);
   const m = useMemo(() => squadMap(snap, squadID, now), [snap, squadID, now]);
   if (!m) return null;
   return (
