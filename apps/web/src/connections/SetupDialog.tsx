@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { guarded } from "../shell/ViewBoundary.js";
 import { useState } from "react";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
@@ -15,7 +16,8 @@ const hints = {
   models: "Choose a provider. Configured means the settings are saved. It does not confirm a successful model call.",
 };
 
-export function SetupDialog({ items, offers, ai, onClose }: {
+export const SetupDialog = guarded("SetupDialog", SetupDialogContent);
+function SetupDialogContent({ items, offers, ai, onClose }: {
   items: ConnectionItem[]; offers: ConnectionOffer[]; ai: boolean; onClose: () => void;
 }) {
   const steps = setupSteps(AI_OPTION);

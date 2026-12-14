@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useRef, useState } from "react";
 import { BasedButton, BasedCheck, BasedDialog, BasedTextArea } from "@based/ui/astryx";
 import { brainChatOf } from "../brain/setup.js";
@@ -10,7 +11,8 @@ import { compareAnswer, metrics, type Comparison } from "./compare.js";
 type Column = { model: string; answer?: Comparison; error?: string };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-export function CompareDialog({ config, controller, close, settings }: {
+export const CompareDialog = guarded("CompareDialog", CompareDialogContent);
+function CompareDialogContent({ config, controller, close, settings }: {
   config: AiConfig; controller: ChatController; close(): void; settings(): void;
 }) {
   const models = Array.from(new Map(config.models().filter(m => m.usable).map(m => [m.ref, m])).values());

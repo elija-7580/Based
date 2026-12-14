@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Bereich Customers: was Liste und Seite einer Firma oder Person gemeinsam brauchen – Daten laden, Zeilen, Dialoge.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { calendarStore } from "../calendar/store.js";
@@ -65,7 +66,8 @@ export const personLabel = (p: Pick<PersonItem, "name" | "email">) => p.name || 
 
 interface DialogProps { client: StoreClient; onClose: () => void }
 
-export function NewCompanyDialog({ client, onClose, onDone }: DialogProps & { onDone: (r: Created) => void }) {
+export const NewCompanyDialog = guarded("NewCompanyDialog", NewCompanyDialogContent);
+function NewCompanyDialogContent({ client, onClose, onDone }: DialogProps & { onDone: (r: Created) => void }) {
   const [name, setName] = useState("");
   const [domain, setDomain] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,7 +97,8 @@ export function NewCompanyDialog({ client, onClose, onDone }: DialogProps & { on
   );
 }
 
-export function NewContactDialog({ client, onClose, onDone, company }: DialogProps & { onDone: (r: Created) => void; company?: { id: string; name: string } }) {
+export const NewContactDialog = guarded("NewContactDialog", NewContactDialogContent);
+function NewContactDialogContent({ client, onClose, onDone, company }: DialogProps & { onDone: (r: Created) => void; company?: { id: string; name: string } }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -131,7 +134,8 @@ const TRACKS: readonly { id: Tracks; label: string; description: string }[] = [
   { id: "contact", label: "Contacts", description: "One row per person: hiring, outreach, follow-ups" },
 ];
 
-export function NewPipelineDialog({ client, onClose, onDone }: DialogProps & { onDone: (p: PipelineInfo) => void }) {
+export const NewPipelineDialog = guarded("NewPipelineDialog", NewPipelineDialogContent);
+function NewPipelineDialogContent({ client, onClose, onDone }: DialogProps & { onDone: (p: PipelineInfo) => void }) {
   const [name, setName] = useState("");
   const [tracks, setTracks] = useState<Tracks>("company");
   const [busy, setBusy] = useState(false);
@@ -163,7 +167,8 @@ export function NewPipelineDialog({ client, onClose, onDone }: DialogProps & { o
  * „Add deal“ / „Add contact“: Man tippt Name, Domain oder Adresse. Passt genau eine bekannte Firma oder Person, wird
  * sie genommen; sonst legt der Dialog sie an. Darunter steht, was passieren wird.
  */
-export function AddEntryDialog({ client, onClose, onDone, pipeline, data }: DialogProps & { onDone: (text: string) => void; pipeline: PipelineInfo; data: CustomersOverview }) {
+export const AddEntryDialog = guarded("AddEntryDialog", AddEntryDialogContent);
+function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: DialogProps & { onDone: (text: string) => void; pipeline: PipelineInfo; data: CustomersOverview }) {
   const company = pipeline.tracks === "company";
   const [text, setText] = useState("");
   const [stage, setStage] = useState(pipeline.stages[0]?.id ?? "");
@@ -227,7 +232,8 @@ export function AddEntryDialog({ client, onClose, onDone, pipeline, data }: Dial
  * „Add relationship“: wie diese Person mit einer anderen verbunden ist. Man tippt Name oder Adresse; eine bekannte
  * Person wird genommen, eine unbekannte angelegt. Darunter steht der Satz, der gespeichert wird.
  */
-export function AddRelationDialog({ client, onClose, onDone, person, people }: DialogProps & { onDone: (text: string) => void; person: { id: string; name: string }; people: readonly PersonItem[] }) {
+export const AddRelationDialog = guarded("AddRelationDialog", AddRelationDialogContent);
+function AddRelationDialogContent({ client, onClose, onDone, person, people }: DialogProps & { onDone: (text: string) => void; person: { id: string; name: string }; people: readonly PersonItem[] }) {
   const [text, setText] = useState("");
   const [type, setType] = useState(RELATION_CHOICES[0]!.id);
   const [note, setNote] = useState("");

@@ -3,6 +3,7 @@
 // Vorlage: Swift legacy/App/Shared/Views/Library/LibraryView.swift. Die Einträge kommen aus dem Store-Worker
 // (`client.library()`), gefiltert und sortiert wird hier mit `filterLibrary` aus @based/core; die Liste ist
 // virtualisiert (nur sichtbare Zeilen im DOM).
+import { guarded } from "../shell/ViewBoundary.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { IconView } from "@based/editor";
 import { Button } from "@astryxdesign/core/Button";
@@ -60,7 +61,8 @@ interface Props {
   onSwitch?: (to: "drive" | "customers" | "library" | "graph" | "meetings") => void;
 }
 
-export function Library({ client, state, onOpenPage, onSwitch }: Props) {
+export const Library = guarded("Library", LibraryContent);
+function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
   const [items, setItems] = useState<LibraryItem[] | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [text, setText] = useState("");

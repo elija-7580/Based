@@ -1,4 +1,5 @@
 // Papierkorb: gelöschte Seiten, Datenbanken und Zeilen (neueste zuerst) – wiederherstellen oder endgültig löschen.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedEmpty } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons.js";
@@ -8,7 +9,8 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 
 const PAGE = 100;
 
-export function Trash({ client, state, onOpenPage }: { client: StoreClient; state: ShellState; onOpenPage: (id: string) => void }) {
+export const Trash = guarded("Trash", TrashContent);
+function TrashContent({ client, state, onOpenPage }: { client: StoreClient; state: ShellState; onOpenPage: (id: string) => void }) {
   const entries = state.outline?.trash ?? [];
   const [confirm, setConfirm] = useState(false);
   // BSD-505: „Delete forever“ an einer Zeile fragt in der Zeile nach (wie „Empty Trash“) – ein Klick löscht nichts.

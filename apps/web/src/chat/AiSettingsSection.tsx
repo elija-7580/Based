@@ -2,6 +2,7 @@
 // Settings.tsx sie mit einer Zeile einbinden kann (`<AiSettingsSection />`); der Chat zeigt sie auch selbst.
 // Schlüssel gehen nur in die verschlüsselte Ablage (shell/secrets.ts) und werden nie wieder angezeigt. Hier wird
 // nichts ins Netz geschickt.
+import { guarded } from "../shell/ViewBoundary.js";
 import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -95,7 +96,8 @@ export function AiSettingsSection({ config = aiConfig(), compact = false }: { co
  * BSD-257: ChatGPT über die Codex-CLI des based-servers. Zeigt nur, was der Server über `codex login status` meldet,
  * und den Befehl zum Beheben; die Anmeldung selbst macht `codex login` im Terminal (Based sieht keine Token).
  */
-export function ChatGPTPanel({ config, on }: { config: AiConfig; on: boolean }) {
+export const ChatGPTPanel = guarded("ChatGPTPanel", ChatGPTPanelContent);
+function ChatGPTPanelContent({ config, on }: { config: AiConfig; on: boolean }) {
   const [status, setStatus] = useState<ChatGPTStatus | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [n, setN] = useState(0);
@@ -131,7 +133,8 @@ export function ChatGPTPanel({ config, on }: { config: AiConfig; on: boolean }) 
  * Claude-Abo über Claude Code auf dem based-server (wie ChatGPT über Codex). Zeigt nur, was der Server meldet,
  * und den Befehl zum Beheben; die Anmeldung selbst macht `claude` im Terminal (Based sieht keine Token).
  */
-export function ClaudePlanPanel({ config, on }: { config: AiConfig; on: boolean }) {
+export const ClaudePlanPanel = guarded("ClaudePlanPanel", ClaudePlanPanelContent);
+function ClaudePlanPanelContent({ config, on }: { config: AiConfig; on: boolean }) {
   const [status, setStatus] = useState<ClaudePlanStatus | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [n, setN] = useState(0);

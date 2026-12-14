@@ -1,5 +1,6 @@
 // BSD-159: ⌘J öffnet den Chat als rechtes Panel (Breite ziehbar, gemerkt) bzw. schließt es; „Open as page“ zeigt
 // ihn als Vollseite (Route #chat). Die Chat-Liste hält der Store-Worker aktuell (`chats`-Ereignis).
+import { guarded } from "../shell/ViewBoundary.js";
 import type { ChatInfo } from "@based/brain";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { History, Route } from "../shell/router.js";
@@ -43,7 +44,8 @@ function useChats(client: StoreClient): readonly ChatInfo[] {
   return state.chats ?? [];
 }
 
-export function ChatDock({ client, history, route }: { client: StoreClient; history: History; route: Route }) {
+export const ChatDock = guarded("ChatDock", ChatDockContent);
+function ChatDockContent({ client, history, route }: { client: StoreClient; history: History; route: Route }) {
   const controller = chatController(client);
   const chats = useChats(client);
   const [open, setOpen] = useState(() => readNumber(OPEN_KEY, 0) === 1);
@@ -131,7 +133,8 @@ export function ChatDock({ client, history, route }: { client: StoreClient; hist
 }
 
 /** Vollseiten-Chat (Route #chat). */
-export function ChatPage({ client, history }: { client: StoreClient; history: History }) {
+export const ChatPage = guarded("ChatPage", ChatPageContent);
+function ChatPageContent({ client, history }: { client: StoreClient; history: History }) {
   const controller = chatController(client);
   const chats = useChats(client);
   return (

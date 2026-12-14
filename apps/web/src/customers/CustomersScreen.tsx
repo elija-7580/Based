@@ -5,6 +5,7 @@
 // gewöhnliche Datenbanken (worker/customers.ts); hier stehen die Listen mit Suche, Filter und Sortierung, je
 // Pipeline das Board der Datenbank-Ansicht und „Sales“: Prognose je Pipeline, Deals, die einen Schritt brauchen, und
 // Personen, bei denen es Zeit für einen Kontakt ist – alles gerechnet, nichts davon gespeichert.
+import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
 import { BasedButton, BasedEmpty, BasedMenu, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
@@ -219,7 +220,8 @@ function SortHead({ label, column, sort, onSort }: { label: string; column: Sort
   );
 }
 
-export function CustomersScreen({ client, state, view, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+export const CustomersScreen = guarded("CustomersScreen", CustomersScreenContent);
+function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const { data, failed, reload } = useOverview(client, state);
   // Steht die Leiste des Bereichs (Companies, People, Follow-ups, Pipelines), fällt derselbe Umschalter im Kopf weg.
   const sideShown = useAreaSidebarShown();

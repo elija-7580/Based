@@ -2,6 +2,7 @@
 // Kennzahlen, Timeline je Beteiligtem, Schritte (Werkzeug-Aufrufe aus dem Transkript) und Live-Protokoll; rechts
 // Needs you, „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedApproval } from "@based/ui/astryx";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -34,7 +35,8 @@ interface Props {
   onOpenPage: (id: string) => void;
 }
 
-export function AgentDetailScreen({ client, state, runID, onNavigate, onOpenPage }: Props) {
+export const AgentDetailScreen = guarded("AgentDetailScreen", AgentDetailScreenContent);
+function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage }: Props) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const snap = state.agents;

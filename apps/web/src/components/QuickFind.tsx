@@ -1,6 +1,7 @@
 // Quick Find (⌘K): sucht im Store-Worker über den Volltextindex (Titel, Inhalt mit Snippet, Zeilen). Jede Eingabe bricht die vorige
 // Suche ab; ohne Eingabe stehen die zuletzt geöffneten Seiten da. Pfeiltasten wählen, Enter öffnet, Esc schließt.
 // BSD-206: Filter wie in Notion – nur Titel, in der aktuellen Seite, Zeitraum, Sortierung (shell/quickFindFilters.ts).
+import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BasedButton, BasedChip, BasedKeys } from "@based/ui/astryx";
 import { fold, parseObjectLink, typoBudget, typoDistance } from "@based/core";
@@ -63,7 +64,8 @@ export function refOfItem(it: Item): ObjectRef | undefined {
   return { type: "page", id: it.pageID };
 }
 
-export function QuickFind({ client, titles, recent, currentPage, onOpen, onClose, onCommand, objects }: Props) {
+export const QuickFind = guarded("QuickFind", QuickFindContent);
+function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose, onCommand, objects }: Props) {
   const [filters, setFilters] = useState<QuickFindFilters>({ titleOnly: false, inPage: false, date: "any", sort: "bestMatch" });
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<QuickFindHit[] | undefined>();

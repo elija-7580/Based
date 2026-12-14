@@ -3,6 +3,7 @@
 // rechts Running now, „Landed here“, Pages (Unterseiten der Projektseite), Up next und ein Eingabefeld an den
 // Hauptagenten mit Projekt-Bezug (die Eingabe wird mit „For <Projekt>:“ eingeleitet – der Kern kennt noch keinen
 // Projekt-Kontext beim Senden).
+import { guarded } from "../shell/ViewBoundary.js";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -31,7 +32,8 @@ interface Props {
   onOpenPage: (id: string) => void;
 }
 
-export function ProjectDetailScreen({ client, state, projectID, showDetails, onNavigate, onOpenPage }: Props) {
+export const ProjectDetailScreen = guarded("ProjectDetailScreen", ProjectDetailScreenContent);
+function ProjectDetailScreenContent({ client, state, projectID, showDetails, onNavigate, onOpenPage }: Props) {
   const rt = tasksRuntime(client);
   const snap = state.agents;
   const now = useNow(5000);

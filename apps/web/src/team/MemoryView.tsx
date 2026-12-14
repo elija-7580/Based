@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
+import { guarded } from "../shell/ViewBoundary.js";
 import { toMs, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useMemo, useState } from "react";
@@ -11,7 +12,8 @@ import type { StoreClient } from "../worker/client.js";
 import { matchesMemory, memoryGroups, origins, type Entry } from "./memory.js";
 
 import { objectAttr, routeOfObject } from "../shell/objects.js";
-export function MemoryView({ client, snap, only, onShowAll, onNavigate }: {
+export const MemoryView = guarded("MemoryView", MemoryViewContent);
+function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   client: StoreClient; snap: AgentSnapshot | undefined; only?: string | undefined; onShowAll: () => void; onNavigate: (r: Route) => void;
 }) {
   const brain = useMemo(() => new BrainClient(client), [client]);

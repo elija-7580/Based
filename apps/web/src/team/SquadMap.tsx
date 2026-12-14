@@ -6,6 +6,7 @@
 // Agent gerade tut (Präsenzpunkt, Titel, Laufzeit); eine laufende Übergabe ist als Marker-Linie hervorgehoben. Ein
 // Klick auf „Open“ in einer Kachel öffnet den Lauf, an dem der Agent sitzt (oder seine letzte Übergabe). Zeigt Agenten, nicht
 // Läufe: der Graph aus Läufen und Abhängigkeiten gehört zur Projekt-Ebene. Verhalten nach Vorbild Multica, ohne Code.
+import { guarded } from "../shell/ViewBoundary.js";
 import { pendingReviews } from "../inbox/approval.js";
 import type { StoreClient } from "../worker/client.js";
 import { useMemo, useState } from "react";
@@ -87,7 +88,8 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
   );
 }
 
-export function SquadMap({ snap, squadID, now, ...actions }: Actions & { snap: AgentSnapshot; squadID: string; now: number }) {
+export const SquadMap = guarded("SquadMap", SquadMapContent);
+function SquadMapContent({ snap, squadID, now, ...actions }: Actions & { snap: AgentSnapshot; squadID: string; now: number }) {
   const runs = snap.runs.filter(r => r.data.squadID === squadID);
   const m = useMemo(() => squadMap(snap, squadID, now), [snap, squadID, now]);
   if (!m) return null;

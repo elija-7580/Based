@@ -4,6 +4,7 @@
 // erledigt, Enter öffnet, Esc hebt die Auswahl auf. Rechts die Vorschau des gewählten Eintrags; ohne Auswahl steht
 // dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
 // der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
+import { guarded } from "../shell/ViewBoundary.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import {
   briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
@@ -58,7 +59,8 @@ function keysBlocked(e: KeyboardEvent): boolean {
   return !!openOverlay(document, "[role=menu], [role=dialog]", "dialog[open]");
 }
 
-export function Home({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
+export const Home = guarded("Home", HomeContent);
+function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
   const [recentList, setRecentList] = useState(recentPages.get);
   useEffect(() => recentPages.subscribe(setRecentList), []);
   const recent = useMemo(() => {

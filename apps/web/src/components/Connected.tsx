@@ -10,6 +10,7 @@
 // Bereich) wählt ein beliebiges Ding über dieselbe Suche wie @ und verbindet es in beide Richtungen (Record
 // `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
 // ändert man weiter dort, wo es steht.
+import { guarded } from "../shell/ViewBoundary.js";
 import { domain } from "@based/brain";
 import { matchCombo, parseCombo } from "@based/ui";
 import { objectLink } from "@based/core";
@@ -60,7 +61,8 @@ export interface ConnectedProps {
   readOnly?: boolean;
 }
 
-export function Connected({ client, id, empty, title, readOnly = false }: ConnectedProps) {
+export const Connected = guarded("Connected", ConnectedContent);
+function ConnectedContent({ client, id, empty, title, readOnly = false }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
   const [items, setItems] = useState<ConnectedItem[]>();

@@ -5,6 +5,7 @@
 // Overview (Pipelines, Beziehungen zu anderen Personen, Angaben), People (nur Firma), Timeline (was zuletzt war –
 // beim Lesen aus Aufnahmen, Deals, Beziehungen und Kontakt zusammengesetzt), Calls (Aufnahmen mit diesen Personen)
 // und Notes – die Notizen sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
+import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import { RHYTHMS } from "@based/brain/crm/types";
 import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
@@ -43,7 +44,8 @@ function draftOf(d: RecordDetail): Draft {
 
 const entryDetail = (e: PipelineEntry) => [e.stage, e.outcome, e.revenue !== undefined ? amount(e.revenue) : undefined].filter(Boolean).join(" · ");
 
-export function CustomerScreen({ client, state, recordID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+export const CustomerScreen = guarded("CustomerScreen", CustomerScreenContent);
+function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const { data, failed: overviewFailed, reload: reloadOverview } = useOverview(client, state);
   const [recordFailed, setRecordFailed] = useState(false);
   const [detail, setDetail] = useState<RecordDetail | null>();

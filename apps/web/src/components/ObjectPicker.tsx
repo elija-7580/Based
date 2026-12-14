@@ -5,6 +5,7 @@
 // das @-Menü im Editor – Seiten und Aufgaben über die Seitensuche des Workers, alles andere (Personen, Firmen, Calls,
 // Dateien, Projekte, Agenten, Läufe, Pläne) über das Objekt-Verzeichnis. Für „Connected → Link…“ und überall, wo
 // ein bestehendes Ding gebraucht wird. Ganz per Tastatur: tippen, ↑/↓, ↩ wählt, Esc schließt.
+import { guarded } from "../shell/ViewBoundary.js";
 import { parseObjectLink } from "@based/core";
 import { BasedButton, BasedDialog, BasedField, BasedLinkRow } from "@based/ui/astryx";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
@@ -49,7 +50,8 @@ export function mergeHits(pages: readonly PickedObject[], objects: readonly Pick
   return out;
 }
 
-export function ObjectPicker({ client, title, subtitle, types, exclude = [], action, onPick, onClose, testID }: ObjectPickerProps) {
+export const ObjectPicker = guarded("ObjectPicker", ObjectPickerContent);
+function ObjectPickerContent({ client, title, subtitle, types, exclude = [], action, onPick, onClose, testID }: ObjectPickerProps) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<PickedObject[]>([]);
   const [at, setAt] = useState(0);

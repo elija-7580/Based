@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useRef, useState } from "react";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import type { StoreClient, ShellState } from "../worker/client.js";
 import type { Review } from "./approval.js";
 
-export function ApprovalDialog({ client, snapshot, request, onClose }: {
+export const ApprovalDialog = guarded("ApprovalDialog", ApprovalDialogContent);
+function ApprovalDialogContent({ client, snapshot, request, onClose }: {
   client: StoreClient; snapshot: ShellState["agents"]; request?: string; onClose: () => void;
 }) {
   const [items, setItems] = useState<Review[]>();
