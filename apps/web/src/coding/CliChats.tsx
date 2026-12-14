@@ -1,5 +1,6 @@
 // BSD-251: Gespräche aus Claude Code und Codex im Chat von Based – als eigene Gruppe unter den Chats, zum Lesen und
 // Fortsetzen. Quelle ist der CLI-Verlauf des Servers (`/coding/history`); in der Desktop-App der lokale Server.
+import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -21,12 +22,19 @@ export const cliKey = (x: Pick<CliSession, "tool" | "id">) => `${x.tool}:${x.id}
 export function CliChatList({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
   const { connection, local, pending, turnOnLocal } = useCodingConnection();
   const [list, setList] = useState<CliSession[]>();
+  const { failed, setFailed, retry, attempt } = useRetry();
   const key = connection ? `${connection.url}\n${connection.token}` : "";
   useEffect(() => {
-    if (!connection) { setList(undefined); return; }
+    setList(undefined);
+    setFailed(false);
+    if (!connection) return;
+    let generation = 0;
     let alive = true;
     const load = () => {
-      codingModelFor(connection).client.history(200).then((l) => { if (alive) setList(l); }, () => { if (alive) setList([]); });
+      const n = ++generation;
+      codingModelFor(connection).client.history(200).then((l) => {
+        if (alive && n === generation) { setList(l); setFailed(false); }
+      }, () => { if (alive && n === generation) setFailed(true); });
     };
     load();
     // Neue Gespräche aus dem Terminal tauchen auf, sobald man zu Based zurückkommt.
@@ -34,7 +42,7 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
     // … und während Based offen ist alle 10 s (neue Gespräche, neue Titel, Reihenfolge)
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, 10_000);
     return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", load); };
-  }, [key]);
+  }, [key, attempt]);
 
   if (!connection) {
     if (local.status === "unavailable" || pending) return null;
@@ -46,6 +54,7 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
       </div>
     );
   }
+  if (failed) return <LoadProblem what="CLI chats" retry={retry} />;
   if (!list || list.length === 0) return null;
   const sorted = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
   return (
@@ -69,6 +78,7 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
 /** Ein CLI-Gespräch im Chat: Kopfzeile mit Herkunft und Fortsetzen, darunter das Transkript (nur lesen). */
 export function CliChatView({ session, connection }: { session: CliSession; connection: CodingConnection }) {
   const [items, setItems] = useState<TranscriptItem[]>();
+  const { attempt, retry } = useRetry();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -111,7 +121,7 @@ export function CliChatView({ session, connection }: { session: CliSession; conn
       }
     })();
     return () => stop.abort();
-  }, [model, session.tool, session.id]);
+  }, [model, session.tool, session.id, attempt]);
 
   const resume = async () => {
     setBusy(true);
@@ -148,7 +158,7 @@ export function CliChatView({ session, connection }: { session: CliSession; conn
         </span>
       </div>
       <div className="chat-scroll" data-testid="cli-chat-messages">
-        {error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
+        {error && !items ? <LoadProblem what="transcript" retry={retry} /> : error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
         {items ? (
           <ChatMessages items={items} running={false} approvals={[]} onAnswer={noop} onRetry={noop}
             empty={<EmptyState title="Nothing to show" description="This conversation has no messages Based can read." isCompact />} />

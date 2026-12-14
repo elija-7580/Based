@@ -10,6 +10,7 @@
 // Bereich) wählt ein beliebiges Ding über dieselbe Suche wie @ und verbindet es in beide Richtungen (Record
 // `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
 // ändert man weiter dort, wo es steht.
+import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { domain } from "@based/brain";
 import { matchCombo, parseCombo } from "@based/ui";
@@ -69,13 +70,14 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
   const [picking, setPicking] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
   const [version, setVersion] = useState(0);
+  const { failed, setFailed, retry, attempt } = useRetry();
   const loaded = useRef(false);
   // Neu, wenn sich Titel oder Struktur ändern (wie Backlinks), gebündelt statt bei jedem Tastendruck anderswo
   useEffect(() => {
     let alive = true;
-    const t = setTimeout(() => void client.connected(id).then((r) => { loaded.current = true; if (alive) setItems(r); }, () => alive && setItems([])), loaded.current ? 800 : 0);
+    const t = setTimeout(() => void client.connected(id).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
-  }, [client, id, state.titles, state.outline, version]);
+  }, [client, id, state.titles, state.outline, version, attempt]);
   const refresh = useCallback(() => { loaded.current = false; setVersion((v) => v + 1); }, []);
   // ⌥⌘L öffnet „Link…“ – nur im aktiven Bereich (Split), nicht aus einem Eingabefeld heraus
   useEffect(() => {
@@ -94,6 +96,7 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
     setToast({ text: `Unlinked ${c.title}`, undo: () => void client.linkObjects(id, c.id).then(refresh) });
     refresh();
   };
+  if (failed) return <LoadProblem what="connections" retry={retry} />;
   if (!items) return null;
   if (items.length === 0 && !empty && readOnly) return null;
   return (
