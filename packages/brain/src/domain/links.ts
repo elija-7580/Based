@@ -21,6 +21,8 @@ export interface ObjectLinkData {
   b: ObjectRef;
   /** Wie die Verbindung heißt; fehlt = „Linked“. */
   label?: string;
+  /** Stable evidence id for a task created from a transcript. */
+  evidenceID?: string;
   [key: string]: unknown;
 }
 
@@ -42,7 +44,7 @@ export type LinkError = "same" | "missing" | "not-linkable";
  * Zwei Dinge verbinden. Die Art wird aus dem Store bestimmt (nicht vom Aufrufer geglaubt), damit eine Verbindung
  * immer auf das zeigt, was das Ding wirklich ist. Gibt es sie schon, ändert sich nichts.
  */
-export function linkObjects(store: WorkspaceStore, fromID: string, toID: string, label?: string): { id: string; existed: boolean } | { error: LinkError } {
+export function linkObjects(store: WorkspaceStore, fromID: string, toID: string, label?: string, evidenceID?: string): { id: string; existed: boolean } | { error: LinkError } {
   if (fromID === toID) return { error: "same" };
   const a = refFor(store, fromID), b = refFor(store, toID);
   if (!a || !b) return { error: "missing" };
@@ -50,7 +52,7 @@ export function linkObjects(store: WorkspaceStore, fromID: string, toID: string,
   const id = objectLinkID(a.id, b.id);
   const cur = store.blocks.get(id);
   if (cur?.type === OBJECT_LINK_TYPE) return { id, existed: true };
-  const data: ObjectLinkData = { v: 1, a, b, ...(label?.trim() ? { label: label.trim() } : {}) };
+  const data: ObjectLinkData = { v: 1, a, b, ...(evidenceID ? { evidenceID } : {}), ...(label?.trim() ? { label: label.trim() } : {}) };
   store.transact("Link", (tx) => putRecord(store, tx, OBJECT_LINK_TYPE, id, "", data));
   return { id, existed: false };
 }

@@ -615,6 +615,21 @@ export class MailStore {
 
   // MARK: Schreiben
 
+  /** Copy only a plain draft from the connected sender. The original stays in IMAP. */
+  canReview(m: MailMessage): boolean {
+    return this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder)
+      && this.state.accounts.some((a) => a.id === m.accountId && a.email.toLowerCase() === m.from.address.toLowerCase())
+      && !m.hasAttachments && !m.attachments.length && !m.bcc.length && !m.cc.length && m.to.length === 1
+      && /^[^\s<>,;@"\\]+@[^\s<>,;@"\\]+$/u.test(m.to[0]!.address);
+  }
+
+  reviewCopy(m: MailMessage) {
+    if (!this.canReview(m) || this.state.sending) return;
+    if (draftHasText(this.state.drafts[NEW_DRAFT])) { this.notify("Finish the current message first."); return; }
+    const draft: MailDraft = { mode: "new", accountId: m.accountId, to: m.to[0]!.address, cc: "", bcc: "", showCc: false, subject: m.subject, text: m.text, initial: "", signature: false };
+    this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: draft }, composing: NEW_DRAFT, sendError: undefined });
+  }
+
   private defaultAccount(): string {
     return this.state.selection.accountId ?? this.state.open?.accountId ?? this.state.accounts[0]?.id ?? "";
   }
@@ -660,13 +675,19 @@ export class MailStore {
   }
 
   /** Senden. Bei einem Fehler bleibt der Entwurf, der Grund steht am Formular. */
-  async send(key: string, input: MailSendInput): Promise<boolean> {
+  async send(key: string, input: MailSendInput, afterSend?: () => Promise<boolean>): Promise<boolean> {
     if (!this.api || this.state.sending) return false;
     this.set({ sending: true, sendError: undefined });
     try {
       await this.api.send(input);
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
       this.toast("Sent", "info");
+      if (afterSend) {
+        try {
+          const updated = await afterSend();
+          this.toast(updated ? "Sent · Task completed and contact updated" : "Sent · Check the task and contact", updated ? "info" : "error");
+        } catch { this.toast("Sent · Task update failed. Do not send again.", "error"); }
+      }
       void this.refresh();
       return true;
     } catch (e) {
@@ -847,7 +868,7 @@ export class MailStore {
 /** Steht im Entwurf etwas, das verloren ginge? (Die vorbereitete Anrede oder das Zitat zählt mit, sobald Text da ist.) */
 export function draftHasText(d: MailDraft | undefined): boolean {
   if (!d) return false;
-  return d.mode === "new" ? !!(d.text.trim() || d.subject.trim() || d.to.trim()) : d.text.trim() !== d.initial.trim();
+  return d.mode === "new" ? !!(d.text.trim() || d.subject.trim() || d.to.trim() || d.cc.trim() || d.bcc.trim()) : d.text.trim() !== d.initial.trim();
 }
 
 let shared: MailStore | undefined;

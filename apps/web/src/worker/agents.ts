@@ -83,6 +83,9 @@ export type AgentAction =
   | { op: "taskSubtasks"; rowID: string }
   | { op: "addSubtask"; rowID: string; title: string }
   | { op: "fireRoutine"; id: string; cause: RunCause }
+  | { op: "callTranscribed"; id: string }
+  | { op: "callTasks"; email: string }
+  | { op: "finishCallTask"; email: string; task: domain.OpenCallTask }
   | { op: "routinesFlush"; nowMs?: number }
   /** Properties einer Datenbank (Kennung, Name, Art, Optionsnamen) für das Routine-Formular; `undefined`: gibt es nicht. */
   | { op: "databaseProperties"; id: string }
@@ -184,6 +187,11 @@ export class AgentHost {
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
       case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "callTranscribed": return this.routines.transcribed(a.id);
+      case "callTasks": return domain.openCallTasks(this.store, a.email);
+      case "finishCallTask": return this.checked(() => domain.finishCallTask({
+        store: this.store, agents: s, permissions: new Set(["tasks.write"]), actor: { kind: "user" },
+      }, a.email, a.task, Date.now()));
       case "searchTasks": {
         const q = a.q.trim().toLowerCase();
         const open = domain.listTasks(this.store, { kinds: ["row"], phases: ["open", "active", "waiting", "review"], limit: 1000 }).items;

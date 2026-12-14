@@ -45,14 +45,17 @@ const rowHeight = () => tokenPx("--control-lg", 40) + tokenPx("--space-half", 2)
 const isText = (el: Element | null) => !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable);
 const rowID = (id: string) => `mail-row-${id.replace(/[^\w-]/g, "_")}`;
 
+import type { StoreClient } from "../worker/client.js";
+
 export interface MailScreenProps {
+  client?: StoreClient | undefined;
   onNavigate: (r: Route) => void;
   /** Unterhaltung aus der Adresse (`#mail/<id>`): wird geöffnet, sobald Mail bereit ist; ohne sie steht die Liste. */
   threadId?: string | undefined;
   store?: MailStore;
 }
 
-export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailScreenProps) {
+export function MailScreen({ client, onNavigate, threadId, store = mailStore() }: MailScreenProps) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const root = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -273,7 +276,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
 
   const toast = <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
-  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><ComposeDialog store={store} />{toast}</>;
+  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><ComposeDialog store={store} client={client} />{toast}</>;
 
   if (!ready) {
     return (
@@ -649,6 +652,7 @@ function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Action
                 <Composer draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
+                  {last && store.canReview(last) ? <BasedButton label="Review draft copy" onClick={() => store.reviewCopy(last)} /> : null}
                   <BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} />
                   {many ? <BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /> : null}
                   <BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} />

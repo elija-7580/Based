@@ -69,8 +69,9 @@ export function meetingTools(ctx: ToolCtx): ToolDef[] {
         const out = [
           `# ${plainText(b.text) || "Untitled meeting"} (id: ${id})`,
           [day(info.startedAt ?? b.createdAt), length(info.duration), info.status].filter(Boolean).join(" · "),
+          info.attendees?.length ? `Attendees: ${info.attendees.join(", ")}` : "",
           info.speakers?.length ? `Speakers: ${info.speakers.map((s) => `${s.name} (${s.id})`).join(", ")}` : "",
-          info.context?.length ? `Context: ${info.context.map((c) => `${c.kind === "page" && c.pageID ? `page “${ctx.title(c.pageID)}”` : c.title || c.kind} (${c.id})`).join(", ")}` : "",
+          info.context?.length ? `Context: ${info.context.map((c) => `${c.kind === "page" && c.pageID ? `page “${ctx.title(c.pageID)}” [page id: ${c.pageID}]` : c.title || c.kind} (${c.id})`).join(", ")}` : "",
           "", `## Notes${notes ? ` (section id: ${notes})` : ""}`, meetingNotesText(store, id) || "(none)",
           "", `## Summary${summary ? ` (section id: ${summary})` : ""}`, meetingSummaryTexts(store, id).join("\n") || "(none)",
           "", segments ? `Transcript: ${segments} segments (read_meeting with part: transcript).` : "No transcript.",
