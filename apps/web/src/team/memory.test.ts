@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MAIN_AGENT_ID, type AgentSnapshot, type MemoryRecord } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { memoryGroups, sourceOf } from "./memory.js";
+import { memoryGroups, sourceOf, matchesMemory, origins } from "./memory.js";
 
 const snap = { agents: [{ id: "a1", name: "Researcher" }, { id: "a2", name: "Mail sorter" }] } as unknown as AgentSnapshot;
 const mem = (id: string, by: string | undefined, body = ""): MemoryRecord => ({ id, title: id, kind: "Notes", body, ...(by ? { by } : {}) });
@@ -24,4 +24,14 @@ describe("memory per agent", () => {
     expect(sourceOf("x\n\nSource: [Call notes](based://page/p1)\n\nSaved by: [A](based://agent/a1)")).toEqual({ id: "p1", title: "Call notes" });
     expect(sourceOf("About: [X](based://page/p2)")).toBeUndefined();
   });
+});
+
+it("prefers recorded runs to current squad membership, with literal search and chat links", () => {
+  const team = { ...snap, squads: [{ id: "q", data: { leaderID: "a1", memberIDs: [] } }], runs: [{ id: "r", data: { squadID: "other" } }] } as unknown as AgentSnapshot;
+  const m = mem("Übung@📌", "a1", "Run: [Open run](based://run/r)");
+  expect(matchesMemory(m, team, "übung@", "Notes", "run", "q")).toBe(false);
+  expect(matchesMemory(m, team, "übung@", "Notes", "run", "other")).toBe(true);
+  expect(matchesMemory(m, team, "", "", "page", "")).toBe(false);
+  expect(origins("Chat: [Open chat](based://chat/a%20b)")[0]?.id).toBe("a b");
+  expect(memoryGroups([m, { ...m, id: "pin", pinned: true }], team)[0]?.rows[0]?.id).toBe("pin");
 });

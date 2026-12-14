@@ -186,13 +186,25 @@ for (const theme of ["light", "dark"] as const) {
     await editor.pressSequentially("\nThird line.");
     await editor.press("ControlOrMeta+s");
     await expect(page.getByTestId("drive-text")).toContainText("Third line.");
-    // Esc mit Änderungen warnt erst, beim zweiten Mal verwirft es
+    // Audit A01/A-R1: Esc, Cancel und Zurück fragen mit Änderungen dasselbe (Save / Discard / Keep editing)
     await page.getByTestId("drive-text").click();
     await page.keyboard.press("Enter");
     await editor.pressSequentially(" Draft");
+    const ask = page.getByRole("dialog", { name: "Unsaved changes" });
     await editor.press("Escape");
+    await expect(ask).toBeVisible();
+    await shots(page, "unsaved", theme, browserName);
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await expect(editor).toHaveValue(/ Draft/);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await page.getByTestId("drive-file-back").click();
+    await expect(ask).toBeVisible();
+    await ask.getByRole("button", { name: "Keep editing" }).click();
     await expect(page.getByTestId("drive-text-editor")).toBeVisible();
     await editor.press("Escape");
+    await ask.getByRole("button", { name: "Discard" }).click();
     await expect(page.getByTestId("drive-text")).not.toContainText("Draft");
     await page.getByTestId("drive-file-back").click();
     await screen(page).getByRole("navigation", { name: "Folder path" }).getByRole("button", { name: "My Drive" }).click();
@@ -407,10 +419,9 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
   await expect(row(page, "logo.png")).toHaveCount(0);
   await expect(page.getByTestId("drive-count")).toHaveText("3 items");
 
-  // b setzt den Stern, 3 zeigt Starred, 1 führt zurück
-  await page.keyboard.press("j");
-  await page.keyboard.press("j");
+  // Audit A-R7: der Fokus geht auf die Zeile, die an die Stelle der verschobenen rückt
   await expect.poll(focused).toBe("notes.txt");
+  // b setzt den Stern, 3 zeigt Starred, 1 führt zurück
   await page.keyboard.press("b");
   await page.keyboard.press("3");
   await expect(row(page, "notes.txt")).toBeVisible();

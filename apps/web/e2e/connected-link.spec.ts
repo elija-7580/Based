@@ -27,6 +27,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     const person = await based<{ id: string }>(page, "customers", { op: "createContact", name: "Lena Haddad", email: "lena@example.com" });
+    // A chat is searchable in Quick Find, but cannot be a manual domain link.
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { chatCreate(title: string): Promise<unknown> } } }).__based.client.chatCreate("Spring chat"));
     const project = await based<{ id: string }>(page, "agents", { op: "createProject", name: "Spring launch" });
     await page.goto(`/#customer-${person.id}`);
     await expect(page.getByTestId("customer-name")).toHaveText("Lena Haddad");
@@ -41,6 +43,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.type("spring");
     const hit = dialog.getByRole("option", { name: /Spring launch/ });
     await expect(hit).toBeVisible();
+    await expect(dialog.getByRole("option", { name: /Spring chat/ })).toHaveCount(0);
     await expect(hit).toHaveAttribute("aria-selected", "true");
     await shots(page, "dialog", theme, browserName);
     await page.keyboard.press("Enter");

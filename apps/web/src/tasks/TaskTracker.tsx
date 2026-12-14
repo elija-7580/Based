@@ -15,6 +15,7 @@ import { useNow } from "../home/hooks.js";
 import { slots } from "../slots.js";
 import { AgentBadges } from "./AgentBadges.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
+import { idleFocus } from "../shell/idleFocus.js";
 
 const noop = () => () => undefined;
 
@@ -108,7 +109,8 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
   const field = target.matches("input, textarea") || target.isContentEditable;
   // Das Feld hat den Fokus, bevor der nächste Frame den Puffer abliefert: erst den Puffer, dann diese Taste.
   if (typeAhead && field && e.isTrusted) flushTypeAhead(typeAhead);
-  if (target !== document.body && !root.contains(target)) return;
+  // Der Fokus liegt auf der Hälfte selbst (die Hülle fängt ihn dort auf, wenn das fokussierte Element verschwand) – wie body
+  if (!idleFocus(target) && !root.contains(target)) return;
   if (typeAhead && performance.now() <= typeAhead.until && !field && (e.key.length === 1 || TYPE_AHEAD_KEYS.has(e.key))) {
     e.preventDefault(); e.stopPropagation();
     typeAhead.keys.push(e.key);
@@ -235,7 +237,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
     if (!shown) return;
     const t = setTimeout(() => {
       const a = document.activeElement;
-      if (body.current && (!a || a === document.body)) focusView(body.current);
+      if (body.current && idleFocus(a)) focusView(body.current);
     }, 0);
     return () => clearTimeout(t);
   }, [shown]);

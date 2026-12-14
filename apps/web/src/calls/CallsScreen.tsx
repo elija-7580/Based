@@ -4,6 +4,7 @@
 // Bereich „Calls“ (Elija 11.12.2026, Aufbau nach Vorbild Macro): alle Aufnahmen – Meetings und Sprachnotizen – in
 // einer Liste nach Datum, mit Suche in Titeln und Transkripten. Eine Aufnahme ist ein Meeting-Block; die Zeile führt
 // auf ihre Call-Seite (CallScreen.tsx). Lokal: aufgenommen wird auf diesem Gerät, es gibt keine Anrufe über Based.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedEmpty, BasedField, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -36,7 +37,8 @@ function audioDuration(file: Blob): Promise<number> {
   });
 }
 
-export function CallsScreen({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+export const CallsScreen = guarded("CallsScreen", CallsScreenContent);
+function CallsScreenContent({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const [calls, setCalls] = useState<CallListItem[]>();
   const [filter, setFilter] = useState<CallFilter>("all");
   const [query, setQuery] = useState("");

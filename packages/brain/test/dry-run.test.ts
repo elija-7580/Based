@@ -65,3 +65,14 @@ describe("Rückfrage mit Vorschau", () => {
     expect(openToolRequests(new AgentStore(store).runs())).toHaveLength(1);
   });
 });
+
+it("approval previews cannot execute unsupported actions or commit a change", () => {
+  const store = memoryStore();
+  const id = createPage(store, { title: "Test" });
+  const tools = new WorkspaceTools(store);
+  const revision = store.revision;
+  expect(tools.preview("append_markdown", { id, markdown: "Review", dry_run: false })).toContain("Review");
+  expect(tools.preview("undo_last", {})).toBeUndefined();
+  expect(tools.preview("send_mail", {})).toBeUndefined();
+  expect(store.revision).toBe(revision);
+});

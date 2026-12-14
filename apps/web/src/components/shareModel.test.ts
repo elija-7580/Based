@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { PageAccess, ShareLinkInfo } from "@based/sync";
-import { generalAccess, inviteMailto, isLocalURL, isTailnetURL, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
 import { isShareShortcut } from "./Share.js";
 
 const link = (id: string, kind: ShareLinkInfo["kind"], extra: Partial<ShareLinkInfo> = {}): ShareLinkInfo => ({ id, kind, role: "view", pageID: "p", label: null, active: true, ...extra });
@@ -42,4 +42,11 @@ describe("Teilen wie in Notion", () => {
     expect(isShareShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: "KeyS" })).toBe(false);
     expect(isShareShortcut({ metaKey: true, ctrlKey: false, altKey: true, shiftKey: true, code: "KeyS" })).toBe(false);
   });
+});
+
+it("keeps malformed local and public addresses out of the Share dialog", () => {
+  for (const raw of ["", "name@", "ü", "%", "/", "https://", "ftp://server", "https://user@example.com", "https://host/#secret"]) {
+    expect(shareHost(raw)).toBeUndefined();
+  }
+  expect(shareHost("http://localhost:3000/base")).toBe("localhost:3000");
 });

@@ -3,6 +3,7 @@
 // Vorlage: Swift legacy/App/Shared/Views/Library/LibraryView.swift. Die Einträge kommen aus dem Store-Worker
 // (`client.library()`), gefiltert und sortiert wird hier mit `filterLibrary` aus @based/core; die Liste ist
 // virtualisiert (nur sichtbare Zeilen im DOM).
+import { guarded } from "../shell/ViewBoundary.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { IconView } from "@based/editor";
 import { Button } from "@astryxdesign/core/Button";
@@ -60,7 +61,8 @@ interface Props {
   onSwitch?: (to: "drive" | "customers" | "library" | "graph" | "meetings") => void;
 }
 
-export function Library({ client, state, onOpenPage, onSwitch }: Props) {
+export const Library = guarded("Library", LibraryContent);
+function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
   const [items, setItems] = useState<LibraryItem[] | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [text, setText] = useState("");
@@ -152,6 +154,8 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
     }
   };
   const n = ids.length;
+  // Audit A04: Ausgewähltes, das der Filter gerade versteckt, wird genannt – Aktionen gelten sonst unbemerkt auch dafür.
+  const hidden = n - selectedRows.length;
   const things = (k: number) => `${k} ${k === 1 ? "item" : "items"}`;
   const allFavorite = n > 0 && items !== undefined && ids.every((id) => items.find((i) => i.id === id)?.favorite);
   // Kein Nachfragen (docs/quality/checklist.md: nur endgültiges Löschen fragt): der Hinweis „Moved to Trash · Undo“
@@ -240,7 +244,8 @@ export function Library({ client, state, onOpenPage, onSwitch }: Props) {
           startContent={
             <>
               <IconButton label="Clear selection" variant="ghost" icon={<Icon name="close" size={16} />} onClick={() => setSelected(new Set())} />
-              <strong data-testid="library-selected">{working ?? `${n} selected`}</strong>
+              <strong data-testid="library-selected">{working ?? (hidden > 0 ? `${n} selected · ${hidden} hidden by filter` : `${n} selected`)}</strong>
+              {hidden > 0 && !working ? <Button label="Only visible" variant="ghost" onClick={() => setSelected(new Set(selectedRows.map((r) => r.id)))} /> : null}
             </>
           }
           endContent={

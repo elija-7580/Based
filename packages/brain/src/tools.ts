@@ -332,6 +332,17 @@ export class WorkspaceTools implements ToolHost {
   }
 
   /** Was ein Aufruf ändern würde (Probelauf, nichts wird geschrieben); scheitert der Probelauf, keine Vorschau. */
+  /** UI preview. Never fall through to execution, including for remote or host tools. */
+  preview(name: string, input: JSONValue): string | undefined {
+    if (!this.dryable.has(name)) return undefined;
+    const def = this.def(name);
+    if (!def) return undefined;
+    try {
+      const args = checkArgs(def, this.takeDryRun(name, input).input);
+      return this.previewOf(name, def, args, this.opts.actor ?? this.store.actor ?? DEFAULT_ACTOR);
+    } catch { return undefined; }
+  }
+
   private previewOf(name: string, def: ToolDef, args: Args, actor: Author): string | undefined {
     try {
       const { changes } = this.store.withActor(actor, () => this.store.dryRun(`Preview: ${name}`, () => def.run(args, { actor })));

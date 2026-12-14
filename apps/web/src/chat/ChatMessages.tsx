@@ -1,6 +1,7 @@
 // BSD-159: Verlauf eines Chats aus Astryx-Bausteinen – Nachrichten des Nutzers als Blase, Antworten als Teile:
 // Thinking einklappbar, Text als Markdown (lokal gerendert, kein HTML, keine fremden Bilder), Tool-Karten mit Status
 // und Freigabe, Hinweise, Fehler mit Retry, Tokens/Kosten je Antwort (BSD-74).
+import { ChangePreview } from "../components/ChangePreview.js";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ChatMessage, ChatMessageBubble, ChatMessageList, ChatToolCalls, type ChatToolCallItem } from "@astryxdesign/core/Chat";
@@ -231,8 +232,8 @@ function ToolCard({ part, approval, onAnswer, undo }: { part: ChatPart; approval
       </div>
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
       {approval ? (
-        <BasedApproval testID="chat-approval" always={false} text={`Based wants to ${(TOOL_LABELS[part.toolName] ?? part.toolName).toLowerCase()}${part.detail ? ` “${part.detail}”` : ""}.`}
-          onAnswer={(c) => onAnswer(part.id, c !== "deny")} />
+        <><ChangePreview text={approval.preview} /><BasedApproval testID="chat-approval" always={false} text={`Based wants to ${(TOOL_LABELS[part.toolName] ?? part.toolName).toLowerCase()}${part.detail ? ` “${part.detail}”` : ""}.`}
+          onAnswer={(c) => onAnswer(part.id, c !== "deny")} /></>
       ) : null}
     </div>
   );

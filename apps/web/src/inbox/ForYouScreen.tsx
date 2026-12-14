@@ -6,6 +6,7 @@
 // Routine übernehmen, Done) und die Themen, rechts die Zeilen nach Wichtigkeit. Ein Klick öffnet den Vorschlag als
 // Dialog; erst dort wird etwas gestartet („Run“ ist die Zustimmung). Erledigtes und Verworfenes bleibt bis zum
 // Verlassen an seinem Platz stehen, mit Undo. Daten: Records `suggestion` (@based/brain inbox/).
+import { guarded } from "../shell/ViewBoundary.js";
 import {
   primaryAction, REFRESH_EVERY_MS, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, waitingAge,
   type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
@@ -31,7 +32,8 @@ const press = (run: () => void) => (e: KeyboardEvent) => {
   run();
 };
 
-export function ForYouScreen({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
+export const ForYouScreen = guarded("ForYouScreen", ForYouScreenContent);
+function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);

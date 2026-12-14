@@ -174,7 +174,9 @@ test("Quick Find: scheitert die Suche, hängt Enter nicht", async ({ page }) => 
   await page.keyboard.press("ControlOrMeta+k");
   await input.fill("kestrel");
   await page.keyboard.press("Enter");
-  await expect(qf.getByText(/No results for/)).toBeVisible();
+  // Codex H10: eine gescheiterte Suche sagt das ehrlich (mit Retry) statt „No results“; Enter hängt trotzdem nicht
+  await expect(qf.getByRole("status").filter({ hasText: "Couldn’t load all search results" })).toBeVisible();
+  await expect(qf.getByText(/No results for/)).toHaveCount(0);
   await expect(qf).toBeVisible();
   await input.fill("kestrel p");
   await expect(results).toHaveCount(1);

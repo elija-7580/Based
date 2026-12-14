@@ -50,10 +50,12 @@ export function useAddRow(view: DatabaseView) {
 }
 
 export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; onClose: () => void }) {
-  const { store, onOpenPage, locked } = useDB();
+  const { store, onOpenPage, locked, rowActions } = useDB();
+  const shared = rowActions?.menu?.(row.id) ?? [];
   return (
     <Popover anchor={anchor} onClose={onClose} role="menu" label="Row actions">
       {onOpenPage && <MenuItem icon={<Icon name="open" />} onClick={() => { onClose(); onOpenPage(row.id); }}>Open</MenuItem>}
+      {shared.map((a) => <MenuItem key={a.label} onClick={() => { onClose(); a.run(); }}>{a.label}</MenuItem>)}
       {!locked && (
         <>
           <MenuItem icon={<Icon name="copy" />} onClick={() => { duplicateRow(store, row.id); onClose(); }}>Duplicate</MenuItem>

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { codeOf, comboAccelerator, parseCombo } from "@based/ui";
-import { firstCombo, groupKeymap, hudFor, KEY_GROUPS, KEYMAP, listSupport, menuEntries, scopeOf, searchKeymap, visibleEntries } from "./keymap.js";
+import { areaOf, firstCombo, groupKeymap, hudFor, KEY_GROUPS, KEYMAP, listSupport, menuEntries, scopeOf, searchKeymap, visibleEntries } from "./keymap.js";
 import { matchShortcut } from "./shortcuts.js";
 
 /** Tastendruck (Mac) zu einer Kombination des Registers. */
@@ -111,5 +111,49 @@ describe("Tastatur-Register", () => {
       const order = [...block.matchAll(/command\(app, "([^"]+)"/g)].map((m) => m[1]);
       expect(order, menu).toEqual(entries.map((e) => e.id));
     }
+  });
+});
+
+it("scopes chat navigation and approval shortcuts to their own controls", () => {
+  const hints = (selector: string) => hudFor(scopeOf({ closest: s => s === selector }), { ai: true })[0]!.entries.map(e => e.keys);
+  expect(hints("[data-chat-results]")).toEqual(["Enter", "ArrowDown"]);
+  expect(hints("[data-squad-approval]")).toEqual(["A", "D"]);
+});
+
+describe("Audit A-R4: Anzeige und Suche passen zur Stelle", () => {
+  const at = (...sel: string[]) => ({ closest: (s: string) => (sel.some((x) => s.split(", ").includes(x)) ? {} : null) });
+
+  it("A07: Balken im Kalender und in der Zeitleiste zeigen Öffnen, Menü und Datumstasten, keine Tabellenbefehle", () => {
+    const scope = scopeOf(at(".dbui-tl-bar", "[role=grid]", "[data-row-id]"));
+    expect(scope).toBe("dates");
+    const ids = hudFor(scope, { ai: true })[0]!.entries.map((e) => e.id);
+    expect(ids).toContain("dates.open");
+    expect(ids).toContain("dates.menu");
+    expect(ids.some((id) => id.startsWith("db."))).toBe(false);
+    expect(scopeOf(at("[data-row-id]"))).toBe("cards");
+  });
+
+  it("A08: in Mail und Agents nennt die Anzeige die Tasten des Bereichs", () => {
+    const host = { closest: (s: string) => (s === "[data-key-area]" ? { getAttribute: () => "Mail" } : null) };
+    expect(areaOf(host)).toBe("Mail");
+    const mail = hudFor("list", { ai: true, area: "Mail" }).find((g) => g.title === "Mail")!.entries.map((e) => e.id);
+    expect(mail).toContain("mail.reply");
+    const agents = hudFor("global", { ai: true, area: "Agents" }).find((g) => g.title === "Agents")!.entries.map((e) => e.id);
+    expect(agents).toEqual(expect.arrayContaining(["team.run", "team.planStart"]));
+  });
+
+  it("A11: Suche findet Tasten in jeder Schreibweise", () => {
+    const find = (q: string) => searchKeymap(visibleEntries({ ai: true }), q).map((e) => e.id);
+    expect(find("Shift+F10")).toContain("db.menu");
+    expect(find("Mod+K")).toContain("quickFind");
+    expect(find("⌘K")).toContain("quickFind");
+    expect(find("cmd+k")).toContain("quickFind");
+    expect(find("Mod+Enter")).toContain("mail.send");
+    expect(find("search")).toContain("quickFind");
+  });
+
+  it("A12: Woche, Heute, Plan- und Projekt-Bearbeiten stehen im Register", () => {
+    const ids = KEYMAP.map((e) => e.id);
+    expect(ids).toEqual(expect.arrayContaining(["calendar.week", "calendar.today", "team.planEdit", "project.edit"]));
   });
 });

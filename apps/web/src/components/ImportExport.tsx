@@ -2,6 +2,7 @@
 // Import-Worker vorbereiten – mit Fortschritt und Abbrechen –, dann im Store-Worker schreiben und berichten.
 // Export: Seite als Markdown, HTML (eigenständige Datei oder ZIP mit Unterseiten/assets) oder PDF (Druckansicht);
 // Workspace als ZIP (Markdown oder HTML mit assets/) oder Based-Archiv, als Download.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
 import { useReturnFocus } from "@based/ui/native";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -76,7 +77,8 @@ type Phase =
   | { k: "error"; message: string };
 
 /** Import-Dialog. `onOpenPage` (optional) bietet an, die erste importierte Seite zu öffnen. */
-export function ImportDialog({ client, onClose, onOpenPage, initial = "pick" }: { client: StoreClient; onClose: () => void; onOpenPage?: (id: string) => void; initial?: "pick" | "notion" }) {
+export const ImportDialog = guarded("ImportDialog", ImportDialogContent);
+function ImportDialogContent({ client, onClose, onOpenPage, initial = "pick" }: { client: StoreClient; onClose: () => void; onOpenPage?: (id: string) => void; initial?: "pick" | "notion" }) {
   const [phase, setPhase] = useState<Phase>({ k: initial });
   const running = useRef<PreparingImport | undefined>(undefined);
   const files = useRef<HTMLInputElement>(null);
@@ -227,7 +229,8 @@ const WORKSPACE_FORMATS: { value: WorkspaceExportFormat; label: string; hint: st
 ];
 
 /** Export-Dialog: mit `pageID` die Seite, sonst der ganze Workspace. */
-export function ExportDialog({ client, pageID, onClose }: { client: StoreClient; pageID?: string; onClose: () => void }) {
+export const ExportDialog = guarded("ExportDialog", ExportDialogContent);
+function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient; pageID?: string; onClose: () => void }) {
   const formats = pageID ? PAGE_FORMATS : WORKSPACE_FORMATS;
   const [format, setFormat] = useState<WorkspaceExportFormat | PageFormat>("markdown");
   const [subpages, setSubpages] = useState(false);

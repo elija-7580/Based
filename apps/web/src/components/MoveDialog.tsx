@@ -1,6 +1,7 @@
 // „Move to…“: Ziel für eine oder mehrere Seiten wählen – Private, ein Teamspace oder eine andere Seite. Aus der
 // Seitenleiste (Seitenmenü) und der Library (Bulk-Aktion). Astryx-Dialog mit Suchfeld und Liste; die Ziele kommen aus
 // der Seitenleisten-Struktur, verschoben wird im Store-Worker (ein Undo-Schritt).
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { IconView } from "@based/editor";
 import { useReturnFocus } from "@based/ui/native";
@@ -58,7 +59,8 @@ export function moveTargets(outline: Outline, titles: ReadonlyMap<string, string
   return { sections, pages, more };
 }
 
-export function MoveDialog({ client, state, ids, onClose, onMoved }: { client: StoreClient; state: ShellState; ids: readonly string[]; onClose: () => void; onMoved?: (target: MoveTarget) => void }) {
+export const MoveDialog = guarded("MoveDialog", MoveDialogContent);
+function MoveDialogContent({ client, state, ids, onClose, onMoved }: { client: StoreClient; state: ShellState; ids: readonly string[]; onClose: () => void; onMoved?: (target: MoveTarget) => void }) {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   useReturnFocus(); // BSD-304
@@ -146,7 +148,8 @@ export function pickablePages(outline: Outline, titles: ReadonlyMap<string, stri
  * Feedback 14. 11.: Seite wählen (z. B. Home) mit Suche statt einer langen Auswahlliste. Einmal indexiert, sucht über
  * Titel und Pfad, tolerant (Wortanfänge, Abkürzungen, ein Tippfehler); höchstens 40 Treffer auf einmal.
  */
-export function PagePickerDialog({ state, title, onPick, onClose }: { state: ShellState; title: string; onPick: (page: PickedPage) => void; onClose: () => void }) {
+export const PagePickerDialog = guarded("PagePickerDialog", PagePickerDialogContent);
+function PagePickerDialogContent({ state, title, onPick, onClose }: { state: ShellState; title: string; onPick: (page: PickedPage) => void; onClose: () => void }) {
   const [query, setQuery] = useState("");
   useReturnFocus();
   const outline = state.outline;

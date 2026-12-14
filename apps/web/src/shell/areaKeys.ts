@@ -5,7 +5,7 @@
 // j/k und die Pfeile durch die Zeilen (der Fokus liegt auf der Zeile, Enter öffnet sie), Esc verlässt das
 // Suchfeld („/“, g, c und s gehören der Hülle; ins Suchfeld des Bereichs führt ⌘F). Auf einer Detailseite führt Esc zurück zur Liste. Nichts davon greift, solange ein Dialog oder Menü
 // offen ist oder getippt wird.
-import { useContext, useEffect, type RefObject } from "react";
+import { useContext, useEffect, useRef, type RefObject } from "react";
 import { ActivePane } from "./areaSidebar.js";
 
 const typingIn = (el: Element | null) => {
@@ -34,15 +34,19 @@ export function nextRow(key: string, at: number, count: number, typing: boolean)
 export function useListKeys(root: RefObject<HTMLElement | null>, rows: string) {
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const active = useContext(ActivePane);
+  const lastRow = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || !root.current || overlayOpen()) return;
       const active = document.activeElement;
       const inSearch = active instanceof HTMLInputElement && active.type === "search" && root.current.contains(active);
-      // Esc verlässt das Suchfeld (auch wenn das Feld die Taste selbst schon verbraucht hat).
+      // Esc verlässt das Suchfeld (auch wenn das Feld die Taste selbst schon verbraucht hat) – zur zuletzt gewählten
+      // Zeile oder der ersten (Audit A18/A-R7), nie ins Leere.
       if (e.key === "Escape" && inSearch) {
-        active.blur();
+        const list = [...root.current.querySelectorAll<HTMLElement>(rows)];
+        const to = (lastRow.current && list.includes(lastRow.current) ? lastRow.current : undefined) ?? list[0];
+        if (to) { to.focus(); to.scrollIntoView({ block: "nearest" }); } else active.blur();
         return;
       }
       if (e.defaultPrevented) return;
@@ -56,9 +60,11 @@ export function useListKeys(root: RefObject<HTMLElement | null>, rows: string) {
       list[next]!.focus();
       list[next]!.scrollIntoView({ block: "nearest" });
     };
+    const remember = (e: FocusEvent) => { const t = e.target; if (t instanceof HTMLElement && t.matches(rows)) lastRow.current = t; };
+    document.addEventListener("focusin", remember);
     // In der Fangphase: die Pfeil-Navigation der Hülle (shell/arrowNav.ts) und das Suchfeld verbrauchen Tasten sonst vorher.
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => { window.removeEventListener("keydown", onKey, true); document.removeEventListener("focusin", remember); };
   }, [root, rows, active]);
 }
 

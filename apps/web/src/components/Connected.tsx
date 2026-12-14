@@ -10,6 +10,11 @@
 // Bereich) wählt ein beliebiges Ding über dieselbe Suche wie @ und verbindet es in beide Richtungen (Record
 // `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
 // ändert man weiter dort, wo es steht.
+import { LinkedTask } from "./LinkedTask.js";
+import { readDeadline } from "../shell/readDeadline.js";
+import { LoadProblem, useRetry } from "../components/LoadProblem.js";
+import { guarded } from "../shell/ViewBoundary.js";
+import { domain } from "@based/brain";
 import { matchCombo, parseCombo } from "@based/ui";
 import { objectLink } from "@based/core";
 import { BasedButton, BasedIconButton, BasedLinkRow, BasedToast } from "@based/ui/astryx";
@@ -59,21 +64,29 @@ export interface ConnectedProps {
   readOnly?: boolean;
 }
 
-export function Connected({ client, id, empty, title, readOnly = false }: ConnectedProps) {
+export const Connected = guarded("Connected", ConnectedContent);
+function ConnectedContent({ client, id, empty, title, readOnly = false }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
   const [items, setItems] = useState<ConnectedItem[]>();
+  const [addingTask, setAddingTask] = useState(false);
   const [picking, setPicking] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
   const [version, setVersion] = useState(0);
+  const { failed, setFailed, retry, attempt } = useRetry();
   const loaded = useRef(false);
   // Neu, wenn sich Titel oder Struktur ändern (wie Backlinks), gebündelt statt bei jedem Tastendruck anderswo
   useEffect(() => {
     let alive = true;
-    const t = setTimeout(() => void client.connected(id).then((r) => { loaded.current = true; if (alive) setItems(r); }, () => alive && setItems([])), loaded.current ? 800 : 0);
+    const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
-  }, [client, id, state.titles, state.outline, version]);
-  const refresh = useCallback(() => { loaded.current = false; setVersion((v) => v + 1); }, []);
+  }, [client, id, state.titles, state.outline, version, attempt]);
+  const refresh = useCallback(() => { window.dispatchEvent(new Event("based:relations-changed")); }, []);
+  useEffect(() => {
+    const reload = () => { loaded.current = false; setVersion((v) => v + 1); };
+    window.addEventListener("based:relations-changed", reload);
+    return () => window.removeEventListener("based:relations-changed", reload);
+  }, []);
   // ⌥⌘L öffnet „Link…“ – nur im aktiven Bereich (Split), nicht aus einem Eingabefeld heraus
   useEffect(() => {
     if (!active || readOnly) return;
@@ -86,17 +99,21 @@ export function Connected({ client, id, empty, title, readOnly = false }: Connec
     return () => window.removeEventListener("keydown", onKey);
   }, [active, readOnly]);
   const closeToast = useCallback(() => setToast(undefined), []);
+  const changeFailed = () => { setToast({ text: "Couldn’t change the link. Check the connection and try again." }); refresh(); };
   const unlink = async (c: ConnectedItem) => {
-    if (!(await client.unlinkObjects(id, c.id))) return;
-    setToast({ text: `Unlinked ${c.title}`, undo: () => void client.linkObjects(id, c.id).then(refresh) });
+    if (!(await client.unlinkObjects(id, c.id).catch(() => false))) return changeFailed();
+    setToast({ text: `Unlinked ${c.title}`, undo: () => void client.linkObjects(id, c.id).then(r => r.ok ? refresh() : changeFailed(), changeFailed) });
     refresh();
   };
+  if (failed) return <LoadProblem what="connections" retry={retry} />;
   if (!items) return null;
   if (items.length === 0 && !empty && readOnly) return null;
   return (
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
       <div className="connected-head">
         <h2 className="t-section">Connected</h2>
+        {!readOnly && <BasedButton label="Create linked task…" variant="ghost" onClick={() => setAddingTask(true)} />}
+        {addingTask && <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} />}
         {readOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
       </div>
       {items.length === 0 ? <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p> : groupConnected(items).map((g) => (
@@ -114,13 +131,13 @@ export function Connected({ client, id, empty, title, readOnly = false }: Connec
         </div>
       ))}
       {picking ? (
-        <ObjectPicker client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...items.map((c) => c.id)]} testID="connected-link-dialog"
+        <ObjectPicker types={domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...items.map((c) => c.id)]} testID="connected-link-dialog"
           onClose={() => setPicking(false)}
           onPick={async (o) => {
             const r = await client.linkObjects(id, o.id);
             setPicking(false);
             if (!r.ok) { setToast({ text: r.error === "not-linkable" ? "This can't be linked." : "That item is gone." }); return; }
-            setToast(r.existed ? { text: `Already linked to ${o.title}` } : { text: `Linked ${o.title}`, undo: () => void client.unlinkObjects(id, o.id).then(refresh) });
+            setToast(r.existed ? { text: `Already linked to ${o.title}` } : { text: `Linked ${o.title}`, undo: () => void client.unlinkObjects(id, o.id).then(ok => ok ? refresh() : changeFailed(), changeFailed) });
             refresh();
           }} />
       ) : null}

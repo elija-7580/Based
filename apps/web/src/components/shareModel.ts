@@ -72,3 +72,13 @@ export function isLocalURL(url: string): boolean {
 
 /** Name des Geheimnisses im verschlüsselten Tresor des Geräts (shell/secrets.ts): der Server kennt nur den Hash. */
 export const linkSecretName = (linkID: string): string => `share.link.${linkID}`;
+
+/** Only build invitation URLs from a valid server base. */
+export function shareHost(base?: string): string | undefined {
+  if (!base) return;
+  try {
+    const url = new URL(base);
+    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password && !url.search && !url.hash) return url.host;
+  } catch { /* An incomplete server address can be corrected in Settings. */ }
+  return undefined;
+}

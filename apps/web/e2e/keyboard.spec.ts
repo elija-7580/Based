@@ -46,6 +46,10 @@ test("Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die 
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("row-peek")).toBeHidden();
+  // Audit A21: der Fokus geht an die Tabelle zurück, die Zelle bleibt gewählt
+  await expect(grid).toBeFocused();
+  await expect(active).toHaveAttribute("data-cell", /:0$/);
+  await expect(page.getByTestId("database-keys")).toContainText("edit");
 
   // Menü: erster Eintrag hat den Fokus, ↓ wandert, Esc gibt den Fokus an den Knopf zurück.
   const trigger = page.locator(".shell-database.full").getByRole("button", { name: "New page templates" });

@@ -20,7 +20,7 @@ export class BrainClient {
   exportSkills(ids?: string[]) { return this.call<ArrayBuffer>(ids ? { op: "exportSkills", ids } : { op: "exportSkills" }); }
   route(query: string, corrections: SkillCorrection[]) { return this.call<SkillRouting>({ op: "route", query, corrections }); }
   skillsByID(ids: string[]) { return this.call<SkillRecord[]>({ op: "skillsByID", ids }); }
-  memories() { return this.call<MemoryRecord[]>({ op: "memories" }); }
+  memories() { return this.call<(MemoryRecord & { createdAt?: number | undefined; pinned?: boolean })[]>({ op: "memories" }); }
   saveMemory(m: { title: string; kind: MemoryKind; body: string; updates?: string | undefined }) {
     return this.call<string>(m.updates ? { op: "saveMemory", title: m.title, kind: m.kind, body: m.body, updates: m.updates } : { op: "saveMemory", title: m.title, kind: m.kind, body: m.body });
   }
