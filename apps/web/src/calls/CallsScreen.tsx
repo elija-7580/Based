@@ -18,6 +18,7 @@ import type { CallListItem, CallSearchHit } from "../worker/calls.js";
 import { setJump } from "./jump.js";
 import { FILTERS, callRows, countLabel, groupCalls, rowDuration, rowTime, speakersLabel, statusBadge, type CallFilter, type CallRow } from "./model.js";
 import { useListKeys } from "../shell/areaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { CallsSidebar } from "./CallsSidebar.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import "./calls.css";
@@ -130,6 +131,7 @@ function CallsScreenContent({ client, state, onNavigate }: { client: StoreClient
 
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
+      <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Mod+F", label: "search" }]} />
       <CallsSidebar client={client} state={state} calls={calls} filter={filter} onFilter={setFilter} onNavigate={onNavigate} />
       <div className="column">
         <header className="trash-head">

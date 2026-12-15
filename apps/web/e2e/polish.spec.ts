@@ -1312,7 +1312,7 @@ test("Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stel
     await page.setViewportSize(size);
     await fresh(page);
     const seen: Array<{ left: number; bottom: number }> = [];
-    for (const [hash, id] of [["tasks", "tasks-keys"], ["team", "team-keys"], ["connections", "connections-keys"], ["calendar", "calendar-keys"], ["drive", "drive-keys"]] as const) {
+    for (const [hash, id] of [["tasks", "tasks-keys"], ["team", "team-keys"], ["connections", "connections-keys"], ["calendar", "calendar-keys"], ["drive", "drive-keys"], ["customers", "people-keys"], ["calls", "calls-keys"]] as const) {
       await page.goto("/#" + hash);
       const keys = page.getByTestId(id);
       await expect(keys).toBeVisible();
