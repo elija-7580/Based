@@ -133,7 +133,7 @@ test("Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Ein
   expect(page.url()).toBe(url);
 });
 
-test("Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-Klick erweitert", async ({ page }) => {
+test("@smoke Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-Klick erweitert", async ({ page }) => {
   await newPage(page);
   await editor(page).getByTestId("block-editor-tail").click();
   for (const t of ["one", "two", "three", "four"]) {
@@ -147,8 +147,16 @@ test("Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-K
   const two = (await fields.nth(1).boundingBox())!;
   const three = (await fields.nth(2).boundingBox())!;
   // links neben dem Editor (im Seitenrand) beginnen und nach unten ziehen – nur die Höhe zählt
-  const x = ed.x - 40;
-  expect(x).toBeGreaterThan(0);
+  // Die Plus- und Griffknöpfe ragen links aus dem Editor. Auch unsichtbar nehmen sie Klicks an.
+  const gutter = (await editor(page).locator(".bx2-block").nth(1).locator(":scope > .bx2-gutter").boundingBox())!;
+  const margin = (await page.locator("article.page").boundingBox())!;
+  const x = Math.floor((margin.x + Math.min(gutter.x, ed.x)) / 2);
+  expect(x).toBeGreaterThan(margin.x);
+  expect(x).toBeLessThan(ed.x);
+  expect(await page.evaluate(([px, py]) => {
+    const target = document.elementFromPoint(px!, py!);
+    return !!target?.closest("article.page") && !target.closest("button, .bx2-editor");
+  }, [x, two.y + 2])).toBe(true);
   await page.mouse.move(x, two.y + 2);
   await page.mouse.down();
   await page.mouse.move(x + 5, three.y + three.height - 2, { steps: 6 });
