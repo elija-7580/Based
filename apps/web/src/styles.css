@@ -250,6 +250,10 @@ input::placeholder { color: var(--muted); }
    erzeugen – so hat die Fläche nichts, wohin sie seitlich rollen könnte. Nur die Seite: andere Bildschirme (Library)
    haben eigene Leisten, die nicht abgeschnitten werden dürfen. */
 .panel > .page { overflow-x: clip; }
+/* Tastenleiste des Bereichs (shell/AreaKeys.tsx, 15.12.2026): fest am Fuß der Fläche, in jedem Bereich an derselben
+   Stelle und auf der Titelkante. Bei langem Inhalt bleibt sie stehen (sticky), der Inhalt rollt darunter weg. */
+.panel > .area-keys { position: sticky; bottom: 0; z-index: 1; flex: none; margin-top: auto; padding: var(--space-2) var(--space-6); background: var(--bg); border-top: 1px solid var(--line); }
+.panel > .area-keys:empty { display: none; }
 /* Geteilte Ansicht (Aufbau wie Macro, 11.12.2026): zwei Flächen nebeneinander, je ein Tab mit eigenem Verlauf. Ohne
    Teilung zählt die Hülle nicht (display: contents), die eine Fläche liegt wie bisher direkt in .main. Die aktive
    Hälfte trägt den Schatten des Panels, die andere nur eine Linie. Wird es zu eng, bleibt nur die aktive Hälfte. */
@@ -736,6 +740,8 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* 11.12.2026: dazu der Rand der Fläche (oben und unten je 12 px) – sonst lag die Leiste bei 1280 × 820 halb unter dem Rand. */
 .shell-database.full:has(+ .shell-database-keys) { height: calc(100vh - var(--space-8) * 4 - var(--control-sm) - var(--space-2) * 2 - var(--space-5)); }
 .shell-database-keys { padding-block: var(--space-2); }
+/* Tasks: die Tasten stehen im Fuß der Fläche (shell/AreaKeys.tsx); die Ansicht lässt ihm Platz. */
+.tasks-screen .shell-database.full { height: calc(100vh - var(--space-8) * 4 - var(--space-5)); }
 .shell-database.inline { margin-block: var(--space-2); }
 
 /* BSD-164: Tauri-Hülle „Based Next“ (data-shell="desktop", siehe desktop.ts). Die macOS-Titelleiste liegt im

@@ -7,7 +7,8 @@
 // Marker-Strich. Oben Suche (⌘F) und Agent-Filter. Das Board ist ein Tab-Stopp: H/L wechseln die Spalte, J/K die
 // Karte, Enter öffnet den Lauf, R startet einen gescheiterten neu, ⇧⌫ hält einen offenen an. Gerechnet in ./board.ts.
 import type { AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedEmpty, BasedField, BasedHints, BasedPicker } from "@based/ui/astryx";
+import { AreaKeys } from "../shell/AreaKeys.js";
+import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
@@ -170,7 +171,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
       <>
         <BasedEmpty icon={<Icon name="agent" />} title="No runs yet" description="Every task an agent works on shows up here: what needs you, what runs, what is done and what failed." testID="team-runs-empty"
           action={{ label: "Assign task", onClick: onAssign }} />
-        <BasedHints testID="team-keys" hints={[{ keys: tabKeys, label: "switch tab" }]} />
+        <AreaKeys testID="team-keys" hints={[{ keys: tabKeys, label: "switch tab" }]} />
       </>
     );
   }
@@ -230,7 +231,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
         </p>
       ) : null}
       {/* Höchstens sechs Tasten: bewegen, Spalte, öffnen, die eine Aktion der Karte, Suche, Reiter */}
-      <BasedHints testID="team-keys" hints={[
+      <AreaKeys testID="team-keys" hints={[
         { keys: "H / J / K / L", label: "move" }, { keys: "Enter", label: "open" }, { keys: "X", label: "select" },
         ...(picked.size ? [] : selected && canRetry(selected) ? [{ keys: "R", label: "retry" }] : selected && canStop(selected) ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
         { keys: "Mod+F", label: "search" }, { keys: tabKeys, label: "switch tab" },

@@ -6,7 +6,8 @@
 // (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { AreaKeys } from "../shell/AreaKeys.js";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey, useContext } from "react";
@@ -192,7 +193,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
         {search}{categoryPicker}
         {embedded ? <span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span> : null}
       </div>
-      <BasedHints testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
+      <AreaKeys testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
       {visible.length === 0 && !searching ? (
         <p className="t-desc conn-empty" data-testid="connections-empty">

@@ -1272,3 +1272,60 @@ test("Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt
   await expect(set).toHaveCount(0);
   await expect(row).toContainText("In progress");
 });
+
+test("Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.goto("/#tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  const typing = () => page.waitForFunction(() => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
+  await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+  await typing();
+  await page.keyboard.type("Angebot schreiben");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  const row = tracker.getByRole("row").filter({ hasText: "Angebot schreiben" });
+  await expect(tracker.locator("[role=grid][data-editing]")).toHaveCount(0);
+  await page.keyboard.press("j");
+  await expect(tracker.locator("[role=grid]")).toBeFocused();
+  // Ein Buchstabe ohne Befehl (A, Q) öffnete das Feld und ersetzte den Namen
+  await page.keyboard.press("a");
+  await page.keyboard.press("q");
+  await expect(tracker.locator("[role=grid][data-editing]")).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await page.keyboard.press("F2");
+  await typing();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Angebot senden");
+  await page.keyboard.press("Enter");
+  await expect(tracker.getByRole("row").filter({ hasText: "Angebot senden" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Angebot");
+  const hit = page.getByRole("option").filter({ hasText: "Angebot senden" });
+  await expect(hit).toBeVisible();
+  await expect(hit.locator(".qf-kind")).toHaveText("Task");
+});
+
+test("Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle", async ({ page }) => {
+  for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }]) {
+    await page.setViewportSize(size);
+    await fresh(page);
+    const seen: Array<{ left: number; bottom: number }> = [];
+    for (const [hash, id] of [["tasks", "tasks-keys"], ["team", "team-keys"], ["connections", "connections-keys"], ["calendar", "calendar-keys"], ["drive", "drive-keys"]] as const) {
+      await page.goto("/#" + hash);
+      const keys = page.getByTestId(id);
+      await expect(keys).toBeVisible();
+      const at = await keys.evaluate((el) => {
+        const foot = el.parentElement!, panel = foot.parentElement!;
+        const f = foot.getBoundingClientRect(), p = panel.getBoundingClientRect();
+        return { foot: foot.className, panel: panel.className, left: Math.round(el.getBoundingClientRect().left - p.left), bottom: Math.round(p.bottom - f.bottom) };
+      });
+      expect(at.foot, hash).toBe("area-keys");
+      expect(at.panel, hash).toContain("panel");
+      expect(at.bottom, hash).toBe(0);
+      seen.push({ left: at.left, bottom: at.bottom });
+    }
+    expect(new Set(seen.map((s) => s.left)).size).toBe(1);
+  }
+});

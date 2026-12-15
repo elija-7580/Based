@@ -86,6 +86,7 @@ import {
   pv,
   setValue,
   type Stamp,
+  isTaskTracker,
 } from "@based/core";
 import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_CHANGE_PAUSED, SyncClient, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
@@ -1538,6 +1539,7 @@ export class StoreHost {
         path: path.join(" / "),
         kind: b?.type === "databasePage" ? "database" : b?.parent.startsWith("d:") ? "row" : "page",
       };
+      if (hit.kind === "row" && isTaskTracker(store.blocks.get(store.databases.get(b?.parent.slice(2) ?? "")?.blockID ?? ""))) hit.task = true;
       if (h.snippet) hit.snippet = h.snippet;
       if (h.approx) hit.approx = true;
       return hit;

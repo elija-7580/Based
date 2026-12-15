@@ -7,7 +7,7 @@ import {
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
-import { DBContext, INLINE_PAGE_SIZE, RowNoun, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
+import { DBContext, INLINE_PAGE_SIZE, RowNoun, TypeToEdit, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
@@ -94,6 +94,8 @@ export interface DatabaseViewProps {
   peek?: PeekOptions | undefined;
   /** Wie die Einträge heißen, Einzahl und Mehrzahl („task“, „tasks“); Standard „page“, „pages“. */
   noun?: readonly [string, string] | undefined;
+  /** `false`: Zeichen auf einer Tabellenzelle öffnen kein Feld (nur Enter und F2), siehe `TypeToEdit`. Standard `true`. */
+  typeToEdit?: boolean | undefined;
 }
 
 /**
@@ -435,9 +437,11 @@ export function DatabaseView(props: DatabaseViewProps) {
     <DBContext.Provider value={ctx}>
       <ShellSlots.Provider value={slots}>
       <InlineView.Provider value={inline}>
+      <TypeToEdit.Provider value={props.typeToEdit !== false}>
       <div className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view">
         <Inner blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} />
       </div>
+      </TypeToEdit.Provider>
       </InlineView.Provider>
       </ShellSlots.Provider>
     </DBContext.Provider>

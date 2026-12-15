@@ -5,6 +5,7 @@
 // dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
 // der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
 import { guarded } from "../shell/ViewBoundary.js";
+import { AreaKeys } from "../shell/AreaKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import {
   briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
@@ -29,7 +30,7 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedHints, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { recentPages } from "../shell/storage.js";
 
@@ -346,7 +347,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
         ) : (
           <>
             <HomeList list={list} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
-            <span className="home-keys"><BasedHints testID="home-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }]} /></span>
+            <span className="home-keys"><AreaKeys testID="home-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }]} /></span>
           </>
         )}
       </div>

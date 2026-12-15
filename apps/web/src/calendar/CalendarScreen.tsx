@@ -4,6 +4,7 @@
 // Bereich „Calendar“ (Elija 11.12.2026: Aufbau wie Macro, ein Eintrag je Bereich in der Leiste): die Termine aller
 // verbundenen Kalender für heute und die nächsten Tage, ungekürzt. Dieselbe Liste wie auf der Startseite
 // (Agenda.tsx); verbunden wird unter Einstellungen → Connected accounts.
+import { AreaKeys } from "../shell/AreaKeys.js";
 import { useEffect, useMemo, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { CalendarEvent } from "@based/brain/calendar";
@@ -99,6 +100,7 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void 
   const settings = () => onNavigate({ name: "settings", page: "my-connections" });
   return (
     <div className="content" data-testid="calendar-screen">
+      <AreaKeys testID="calendar-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "N", label: "new event" }, { keys: "[ / ]", label: "week" }, { keys: "T", label: "today" }]} />
       <AreaSidebar label="Calendar">
         <AreaSection label="Calendars">
           <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} current={!only} onClick={() => setPicked(undefined)} testID="calendar-all" />

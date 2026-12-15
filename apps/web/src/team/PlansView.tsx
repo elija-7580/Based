@@ -8,7 +8,8 @@
 // Budget (B; ist es aufgebraucht, steht ein Hinweis mit „Raise budget“ im Plan) und Delete (⌘⌫, mit Rückfrage).
 // „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanDialogs.tsx).
 import type { AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedConfirm, BasedEmpty, BasedHints } from "@based/ui/astryx";
+import { AreaKeys } from "../shell/AreaKeys.js";
+import { BasedButton, BasedConfirm, BasedEmpty } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
@@ -188,7 +189,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       <BasedEmpty icon={<Icon name="graph" />} title="No plans yet" testID="team-plans-empty"
         description="A plan splits a goal into steps for several agents, in waves. The main agent makes one when you ask for bigger work, or any agent with the create_plan tool."
         action={{ label: "New plan", onClick: onNewPlan }} /* die Kappe N trägt der Knopf im Kopf – eine Taste, eine Kappe */ secondary={{ label: "Ask the main agent", onClick: () => onNavigate({ name: "chat" }) }} />
-      <BasedHints testID="team-keys" hints={[{ keys: "N", label: "new plan" }, { keys: TAB_KEYS, label: "switch tab" }]} />
+      <AreaKeys testID="team-keys" hints={[{ keys: "N", label: "new plan" }, { keys: TAB_KEYS, label: "switch tab" }]} />
       </>
     );
   }
@@ -287,7 +288,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       ) : null}
 
       {/* Höchstens sechs Tasten: in der Liste bewegen, öffnen, die eine Aktion des Stands, Budget, neu, Reiter; im Graphen seine Tasten */}
-      <BasedHints testID="team-keys" hints={[
+      <AreaKeys testID="team-keys" hints={[
         ...(inGraph
           ? [{ keys: "H / L", label: "waves" }, { keys: "J / K", label: "steps" }, { keys: "Enter", label: "open run" }, { keys: "Esc", label: "back to plans" }]
           : [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "graph" }]),
