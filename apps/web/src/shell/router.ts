@@ -467,28 +467,36 @@ export class History {
 
   /** Pair existing tabs without cloning either history. A new destination opens its own tab. */
   dock(target: { tab: string } | { route: Route }, side: "left" | "right") {
-    if ("route" in target && sameRoute(target.route, this.route)) return;
+    const split = this.split;
     const current = this.activeID;
     const match = "tab" in target
       ? this.tabs.find((t) => t.id === target.tab)
       : this.tabs.find((t) => sameRoute(t.route, target.route));
-    let id = match?.id;
-    let anchor = current;
-    if (match) {
-      if (id === current) {
-        const other = this.split && (this.split.active === "left" ? this.split.right : this.split.left);
-        const adjacent = other ?? this.tabs.slice(this.activeIndex + 1).concat(this.tabs.slice(0, this.activeIndex)).find((t) => !sameRoute(t.route, this.route));
-        if (!adjacent) return;
-        anchor = adjacent.id;
-      } else if (sameRoute(match.route, this.route)) return;
-    } else {
-      if ("tab" in target) return;
-      id = newTabID();
-      this.list.splice(this.activeIndex + 1, 0, { id, entries: [target.route], index: 0 });
+    if ("tab" in target && !match) return;
+    if (!split && "route" in target && sameRoute(target.route, this.route)) return;
+    const opposite = split?.[side === "left" ? "right" : "left"];
+    if (split && match?.id === split[side].id) return;
+    if (split && opposite && match?.id === opposite.id) {
+      this.pair = [split.right.id, split.left.id];
+      return this.changed();
     }
-    if (!id) return;
-    this.pair = side === "left" ? [id, anchor] : [anchor, id];
-    this.changed();
+    const adjacent = !split && match?.id === current
+      ? this.tabs.slice(this.activeIndex + 1).concat(this.tabs.slice(0, this.activeIndex)).find((t) => !sameRoute(t.route, this.route))
+      : undefined;
+    const anchor = opposite ?? adjacent ?? this.tabs[this.activeIndex]!;
+    const destination = "route" in target ? target.route : match!.route;
+    if (sameRoute(anchor.route, destination)) return;
+    // Replacing the focused pane must respect the same draft guard as changing tabs.
+    const place = () => {
+      if (this.activeID !== current || this.split !== split) return;
+      const id = match?.id ?? newTabID();
+      if (!match) this.list.splice(this.activeIndex + 1, 0, { id, entries: [destination], index: 0 });
+      this.pair = side === "left" ? [id, anchor.id] : [anchor.id, id];
+      if (split?.active === side) return this.activateNow(id);
+      this.changed();
+    };
+    if (split?.active === side) return this.guarded(place);
+    place();
   }
 
   /** Geteilte Ansicht auflösen; beide Tabs bleiben offen, der aktive bleibt aktiv. */

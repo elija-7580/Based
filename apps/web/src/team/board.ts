@@ -6,8 +6,8 @@
 // ist, ohne jeden Lauf zu öffnen. Verhalten nach Orcas Agent Dashboard (stablyai/orca, MIT): Spalten nach Zustand,
 // Vorschau des letzten Stands auf der Karte, Färbung nur für „schau hier hin“, Suche über Titel, Agent und Vorschau.
 // Kein Code übernommen. Rein, ohne DOM.
-import { openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
-import { elapsed } from "./model.js";
+import { needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
 export const BOARD_COLUMNS: readonly { id: BoardColumnID; label: string; empty: string }[] = [
@@ -100,9 +100,21 @@ export function liveActivity(snap: AgentSnapshot, now: number) {
     runID: r.id, agent: r.app, title: r.question, preview: r.effect, at: r.askedAt,
     kind: "request" as const, state: "Needs you · " + elapsed(now - r.askedAt),
   }));
-  const active = snap.runs.filter((r) => onBoard(r) && !["done", "cancelled", "failed"].includes(r.data.status));
+  const main = mainActivity(snap);
+  const tasks = main.tasks.map(({ id, title, data }) => {
+    const at = toMs(data.updatedAt);
+    const status = needsUser(data.state) ? "needsYou" : data.state === "received" ? "queued" : "running";
+    const label = data.state === "question" ? "Question" : data.state === "proposal" ? "Review plan"
+      : data.state === "received" ? "Queued" : data.state === "executing" ? "Executing" : "Planning";
+    return {
+      kind: "task" as const, taskID: id, title, at, agent: "Main agent", status,
+      state: label + " · " + elapsed(now - at), preview: data.question?.text ?? data.proposal?.[0] ?? data.waiting ?? "",
+    };
+  });
+  const active = [...main.runs, ...snap.runs.filter((r) => r.data.kind !== "main" && onBoard(r)
+    && !["done", "cancelled", "failed"].includes(r.data.status))];
   const unread = unreadByRun(snap);
-  const cards = active.map((r) => card(r, snap, now, unread)).sort((a, b) => a.at - b.at);
+  const cards = [...tasks, ...active.map((r) => card(r, snap, now, unread))].sort((a, b) => a.at - b.at);
   return [
     { label: "Needs you", id: "needsYou", items: [...requests, ...cards.filter((c) => c.status === "needsYou")].sort((a, b) => a.at - b.at) },
     { label: "Working", id: "running", items: cards.filter((c) => c.status === "running") },

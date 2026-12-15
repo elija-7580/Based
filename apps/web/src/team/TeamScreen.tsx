@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
 import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
@@ -89,9 +90,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     take();
     return onAssignRequest(take);
   }, []);
-  useEffect(() => {
-    if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const now = useNow(60_000);
   const agents = useMemo(() => (snap ? agentRows(snap, now) : []), [snap, now]);
@@ -154,14 +153,15 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
 
         {tab === "agents" ? (
           <>
-          {snap ? <AgentOverview snap={snap} now={now} onNavigate={onNavigate} /> : null}
+          {snap ? <AgentOverview snap={snap} now={now} onNavigate={onNavigate} runner={rt.runner} readOnly={state.status.state === "readonly"} />
+            : loadError ?? <p className="t-desc" role="status">Loading agents…</p>}
           <ul className="group" aria-label="Agents" data-testid="team-agents">
             {agents.map((a) => (
               <li key={a.id} className="row" aria-label={a.name} data-presence={a.presence} data-item={a.id} data-object={`agent:${a.id}`} data-target={target === a.id ? "" : undefined} tabIndex={target === a.id ? -1 : undefined}>
                 <span className="tile team-avatar"><Icon name="agent" /><PresenceDot presence={a.presence} /></span>
                 <span className="grow team-text">
                   <strong>{a.name}</strong>
-                  <span className="t-desc" data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `Idle · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>
+                  <span className="t-desc" data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${PRESENCE_LABEL[a.presence]} · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>
                 </span>
                 <Spark a={a} />
                 {open(a.open)}

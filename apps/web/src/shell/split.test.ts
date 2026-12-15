@@ -45,6 +45,27 @@ describe("geteilte Ansicht", () => {
     expect(h.split?.left.id).toBe(home);
   });
 
+  it("replaces only the drop side and keeps the displaced tab and its history", async () => {
+    const h = new History(fakeWindow("#home"), isolatedTabs);
+    h.navigate(page("draft"));
+    const draft = h.activeID;
+    h.dock({ route: { name: "tasks" } }, "right");
+    const tasks = h.split!.right.id;
+    h.setLeaveGuard({ needs: () => true, ask: async () => false });
+    h.dock({ route: { name: "library" } }, "left");
+    await Promise.resolve();
+    expect(h.tabs).toHaveLength(2);
+    expect(h.activeID).toBe(draft);
+    h.setLeaveGuard(undefined);
+    h.dock({ route: { name: "library" } }, "left");
+    expect(h.split).toMatchObject({ left: { route: { name: "library" } }, right: { id: tasks }, active: "left" });
+    expect(h.tabs.find((t) => t.id === draft)?.canBack).toBe(true);
+    h.dock({ tab: draft }, "right");
+    expect(h.split).toMatchObject({ left: { route: { name: "library" } }, right: { id: draft }, active: "left" });
+    h.dock({ route: page("draft") }, "left");
+    expect(h.split).toMatchObject({ left: { id: draft }, right: { route: { name: "library" } }, active: "right" });
+  });
+
   it("ignores stale tabs and duplicate views", () => {
     const h = new History(fakeWindow("#home"), isolatedTabs);
     h.dock({ tab: "gone" }, "right");

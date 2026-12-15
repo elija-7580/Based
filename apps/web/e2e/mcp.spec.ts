@@ -73,6 +73,11 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   await section.getByRole("radio", { name: "MCP servers" }).click();
   await expect(section.getByRole("button", { name: "Add MCP server" })).toBeVisible();
   await expect(section.getByRole("button", { name: "Connect iCloud", exact: true })).toHaveCount(0);
+  await expect(section.getByTestId("connections-available")).toHaveCount(0);
+  await section.getByRole("button", { name: "Browse integrations" }).click();
+  await expect(section.getByTestId("connections-available")).toBeVisible();
+  await section.getByRole("button", { name: "Hide integrations" }).click();
+  await expect(row.getByRole("button", { name: "Details for Tracker" })).toBeVisible();
   await row.getByText("Tracker", { exact: true }).click();
   await expect(dialog.getByLabel("Server address")).toHaveValue(URL);
   await expect(dialog.getByTestId("mcp-access")).toContainText("Chat only");
