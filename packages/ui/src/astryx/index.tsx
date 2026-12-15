@@ -20,6 +20,7 @@ export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./var
 export { BasedChip, type BasedChipProps } from "./chip.js";
 export { BasedNavRow, type BasedNavRowProps } from "./navrow.js";
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
+export { BasedListRow, type BasedListRowProps } from "./listrow.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 import { BasedKeys, visibleKeys } from "./keys.js";
 export { BasedKeys, kbdKeys } from "./keys.js";

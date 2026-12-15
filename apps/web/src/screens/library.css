@@ -21,7 +21,7 @@
 .lib-columns { flex: none; height: var(--space-6); color: var(--muted); border-bottom: 1px solid var(--line); border-radius: 0; }
 .lib-list { flex: 1; min-height: 0; }
 .lib-list .lib-row { border-bottom: 1px solid var(--line); border-radius: 0; cursor: default; }
-.lib-list .lib-row:hover { background: var(--surface-soft); }
+.lib-list .lib-row:hover { background: var(--surface-raised); }
 .lib-list .lib-row.selected { background: var(--selected); }
 .lib-check { display: inline-flex; align-items: center; justify-content: center; }
 .lib-icon { display: inline-flex; justify-content: center; color: var(--muted); }

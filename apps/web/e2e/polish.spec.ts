@@ -1041,7 +1041,7 @@ test("Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Age
   await expect(failed).toContainText("Failed · No model is set up.");
   await expect(page.getByTestId("home-row").filter({ hasText: "Draft the launch plan" })).not.toHaveAttribute("data-failed", "");
   await page.evaluate(() => { location.hash = "#team"; });
-  const needs = page.locator("li.row[data-status='needsYou'] .dot");
+  const needs = page.locator(".team-rows .based-row[data-status='needsYou'] .dot");
   await expect(needs).toHaveClass(/error-dot/);
 });
 
@@ -1107,7 +1107,7 @@ test("Agents in 900 × 600: der Name des Agenten bleibt lesbar", async ({ page }
   await fresh(page);
   await seedRuns(page);
   await page.evaluate(() => { location.hash = "#team"; });
-  const name = page.getByTestId("team-agents").locator("li.row strong").first();
+  const name = page.getByTestId("team-agents").locator(".based-row-title").first();
   await expect(name).toHaveText("Main agent");
   expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
@@ -1214,6 +1214,52 @@ test("Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel",
   const top = (await page.locator(".panel").first().boundingBox())!.y;
   // Ampel in tauri.conf.json: y 26 (Mitte), Knöpfe 12 px hoch → bis etwa 32 px
   expect(top).toBeGreaterThanOrEqual(36);
+});
+
+// 14.12.2026 (Listen und Datenbanken dichter): Tabellenzeile `md` hoch, Werkzeuge an der Zeile, ⌘D / ⌘⌫ mit Undo.
+test("Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createDatabase", rows: 3, title: "Dense" }));
+  await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+  const rows = page.locator(".dbui-vrow[data-row-id]");
+  await expect(rows).toHaveCount(3);
+  expect(await rows.first().evaluate((e) => e.getBoundingClientRect().height)).toBe(32);
+  // Werkzeuge erscheinen beim Überfahren, im Fenster
+  await rows.nth(1).hover();
+  const dup = rows.nth(1).getByRole("button", { name: /^Duplicate/ });
+  await expect(dup).toBeInViewport();
+  await dup.click();
+  await expect(rows).toHaveCount(4);
+  await rows.nth(1).hover();
+  await rows.nth(1).getByRole("button", { name: /^Delete/ }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId("deleted-bar")).toContainText("Deleted 1 page");
+  // Tastatur: Zelle wählen, ⌘D, ⌘⌫, Undo
+  await rows.first().locator(".dbui-cell").nth(1).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect(rows).toHaveCount(4);
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect(rows).toHaveCount(3);
+  await page.getByTestId("deleted-bar").getByRole("button", { name: /Undo/ }).click();
+  await expect(rows).toHaveCount(4);
+  await expect(page.getByTestId("database-keys")).toContainText("duplicate");
+});
+
+test("Listen: Home, Inbox und Agents teilen die dichte Zeile (md, Titel 14 px)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await seedRuns(page);
+  for (const hash of ["#home", "#notifications", "#team"]) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const row = page.locator(".based-row").first();
+    await expect(row, hash).toBeVisible();
+    const m = await row.evaluate((el) => ({ h: el.getBoundingClientRect().height, f: parseFloat(getComputedStyle(el.querySelector(".based-row-title")!).fontSize) }));
+    expect(m.h, hash).toBe(32);
+    expect(m.f, hash).toBeGreaterThanOrEqual(14);
+  }
 });
 
 // Elija 15.12.2026 („da passt das nicht vom allgemeinen Aufbau“): ein Gerüst für alle Bereiche – die Bereiche in der

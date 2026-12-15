@@ -120,3 +120,50 @@ describe("Autofill mit Vorschau (nach AppFlowys KI-Spalten)", () => {
     expect(all.find((x) => x.rowID === rows[0])).toMatchObject({ before: "Kept", after: "Short summary" });
   });
 });
+
+describe("KI-Spalte füllt neue Zeilen selbst (14.12.2026)", () => {
+  it("nur Zeilen ab dem Einschalten, mit Titel, leer, ruhig; ein Undo-Schritt je Zelle; überschreibt nichts", async () => {
+    const { autoFillCandidates, autoFillCell, AUTO_FILL_IDLE } = await import("./logic/autofill.js");
+    const { addRow, setPropertyAutofill, setRowTitle, setValue, pv } = await import("@based/core");
+    let t = 100;
+    const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => t });
+    const made = createDatabase(store, { parent: "w", title: "Ideas", sampleRows: 1, undoable: false });
+    const db0 = structuredClone(store.databases.get(made.databaseID)!);
+    db0.properties.push(sel);
+    store.transact("schema", (tx) => tx.put({ kind: "database", data: db0 }), { undoable: false });
+    const old = store.children("d:" + made.databaseID)[0]!;
+    setRowTitle(store, old, "Old row");
+    const db = () => store.databases.get(made.databaseID)!;
+    expect(autoFillCandidates(store, db(), t + 10)).toEqual([]);
+
+    t = 200;
+    setPropertyAutofill(store, made.databaseID, "s", { auto: true, instruction: "Pick the area" });
+    expect(db().properties.find((p) => p.id === "s")?.autofill).toEqual({ auto: true, instruction: "Pick the area", since: 200 });
+    const fresh = addRow(store, made.databaseID)!;
+    const blank = addRow(store, made.databaseID)!;
+    setRowTitle(store, fresh, "Fix the bike");
+    // noch nicht ruhig genug, dann ruhig: nur die neue Zeile mit Titel, nicht die alte und nicht die ohne Titel
+    expect(autoFillCandidates(store, db(), t)).toEqual([]);
+    const now = t + AUTO_FILL_IDLE;
+    const todo = autoFillCandidates(store, db(), now);
+    expect(todo.map((x) => x.rowID)).toEqual([fresh]);
+    expect(blank).toBeTruthy();
+    expect(autoFillCandidates(store, db(), now, new Set([`${fresh}:s`]))).toEqual([]);
+
+    const prompts: string[] = [];
+    const ai = { available: () => true, write: async (_s: string, p: string) => { prompts.push(p); return "Home"; } };
+    expect(await autoFillCell(store, todo[0]!.p, fresh, ai, new AbortController().signal)).toBe(true);
+    expect(prompts[0]).toContain("Instruction: Pick the area");
+    expect(store.blocks.get(fresh)!.values?.s).toEqual({ select: { _0: "o2" } });
+    store.undo();
+    expect(store.blocks.get(fresh)!.values?.s).toBeUndefined();
+    // Wert kam inzwischen von Hand: die Antwort der KI überschreibt ihn nicht
+    const slow = { available: () => true, write: async () => { setValue(store, fresh, "s", pv("select", "o1")); return "Home"; } };
+    expect(await autoFillCell(store, todo[0]!.p, fresh, slow, new AbortController().signal)).toBe(false);
+    expect(store.blocks.get(fresh)!.values?.s).toEqual({ select: { _0: "o1" } });
+
+    setPropertyAutofill(store, made.databaseID, "s", { auto: false });
+    expect(db().properties.find((p) => p.id === "s")?.autofill).toMatchObject({ auto: false, instruction: "Pick the area" });
+    expect(autoFillCandidates(store, db(), now + 10)).toEqual([]);
+  });
+});

@@ -178,6 +178,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.clear", label: "Clear the cells", keys: "Backspace", scope: "database", group: "Database table", hud: true },
   { id: "db.edges", label: "First or last row or column", keys: "Mod+Arrows", scope: "database", group: "Database table" },
   { id: "db.all", label: "Select all rows", keys: "Mod+A", scope: "database", group: "Database table" },
+  { id: "db.duplicate", label: "Duplicate the row (or the selected rows)", keys: "Mod+D", scope: "database", group: "Database table" },
+  { id: "db.delete", label: "Delete the row (or the selected rows)", keys: "Mod+Backspace", scope: "database", group: "Database table" },
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 

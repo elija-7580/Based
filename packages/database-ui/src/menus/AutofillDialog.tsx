@@ -6,7 +6,7 @@
 // Vorher füllte der Menüpunkt alle Zeilen ohne Vorschau und überschrieb Werte (Befund 25.11., based-ki-review-interface).
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { rowsOf, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
+import { rowsOf, setPropertyAutofill, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
 import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { applyAutofill, AUTOFILL_PRESETS, proposeAutofill, valueText, type AutofillProgress, type AutofillProposal, type AutofillWriter } from "../logic/autofill.js";
 
@@ -16,14 +16,22 @@ export function AutofillDialog({ store, db, p, ai, onClose }: { store: Workspace
   const rows = useMemo(() => rowsOf(store, db.id).filter((r) => r.props?.isTemplate !== true), [store, db.id]);
   const empty = useMemo(() => rows.filter((r) => !valueText(p, r.values?.[p.id]).trim()).length, [rows, p]);
   const [scope, setScope] = useState<"empty" | "all">(empty > 0 ? "empty" : "all");
-  const [instruction, setInstruction] = useState("");
+  const [instruction, setInstruction] = useState(p.autofill?.instruction ?? "");
+  // 14.12.2026: dieselbe Anweisung füllt künftig neue Zeilen selbst (KI-Spalte). Gespeichert wird beim Abschicken.
+  const [auto, setAuto] = useState(p.autofill?.auto === true);
+  const saveAuto = () => {
+    if (auto !== (p.autofill?.auto === true) || (auto && instruction.trim() !== (p.autofill?.instruction ?? "")))
+      setPropertyAutofill(store, db.id, p.id, { auto, instruction });
+  };
   const [phase, setPhase] = useState<Phase>({ at: "setup" });
   const abort = useRef<AbortController | null>(null);
   const isText = p.type === "text";
   const count = scope === "empty" ? empty : rows.length;
 
   const suggest = () => {
-    if (count === 0 || (isText && !instruction.trim())) return;
+    if (isText && !instruction.trim()) return;
+    saveAuto();
+    if (count === 0) { if (auto) onClose(); return; }
     const c = new AbortController();
     abort.current = c;
     setPhase({ at: "running", progress: { done: 0, total: count, filled: 0 } });
@@ -47,7 +55,8 @@ export function AutofillDialog({ store, db, p, ai, onClose }: { store: Workspace
   const actions = phase.at === "setup" ? (
     <>
       <BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={onClose} />
-      <BasedButton label={`Suggest for ${count} ${count === 1 ? "row" : "rows"}`} variant="primary" keys="Mod+Enter" disabled={count === 0 || (isText && !instruction.trim())} onClick={suggest} />
+      <BasedButton label={count === 0 && auto ? "Save" : `Suggest for ${count} ${count === 1 ? "row" : "rows"}`} variant="primary" keys="Mod+Enter"
+        disabled={(count === 0 && !auto) || (isText && !instruction.trim())} onClick={suggest} />
     </>
   ) : phase.at === "running" ? (
     <BasedButton label="Stop" keys="Escape" onClick={() => abort.current?.abort()} />
@@ -74,6 +83,8 @@ export function AutofillDialog({ store, db, p, ai, onClose }: { store: Workspace
           ) : null}
           <BasedSwitcher label="Which rows" value={scope} onChange={(v) => setScope(v as "empty" | "all")} fill testID="autofill-scope"
             items={[{ id: "empty", label: `Empty cells (${empty})` }, { id: "all", label: `All rows (${rows.length})` }]} />
+          <BasedCheck label="Fill new rows automatically" checked={auto} onChange={setAuto}
+            description="AI fills this column for every row added from now on, once it has a title." />
         </>
       ) : phase.at === "running" ? (
         <p role="status" aria-busy="true" data-testid="autofill-progress">{`Asking AI… ${phase.progress.done} of ${phase.progress.total}`}</p>

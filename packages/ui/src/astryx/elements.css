@@ -42,3 +42,39 @@
 .based-approval-text { flex: 1 1 14rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .based-approval-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .based-approval-receipt { color: var(--muted); user-select: none; }
+
+/* Listenzeile (BasedListRow, 14.12.2026): ein dichtes Zeilenmuster für Home, Inbox und Agents. Zeile `md`, keine
+   Fläche in Ruhe, überfahren `surface-raised`, gewählt `selected`; Aktionen nehmen beim Überfahren den Platz der Zeit
+   ein, ohne die Zeile zu verbreitern (elements.md, Abschnitt 5). */
+.based-row { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-md); cursor: default; user-select: none; -webkit-user-select: none; scroll-margin: var(--space-6) 0 var(--space-2); }
+.based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-md); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
+.based-row:hover { background: var(--surface-raised); }
+.based-row[aria-selected="true"] { background: var(--selected); }
+.based-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); height: calc(var(--control-md) - 2 * var(--space-2)); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
+.based-row-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: transparent; }
+.based-row[data-unread] .based-row-dot { background: var(--ink); }
+.based-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }
+.based-row-icon[data-tone="ink"] { color: var(--ink); }
+.based-row-icon[data-tone="danger"] { color: var(--danger); }
+.based-row-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: var(--type-ui-size); }
+.based-row[data-unread] .based-row-title { font-weight: var(--type-label-weight); }
+.based-row-desc { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.based-row-fill { flex: 1 1 0; }
+.based-row-extra { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); }
+.based-row-end { flex: none; position: relative; display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+.based-row-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.based-row-meta[data-tone="danger"] { color: var(--danger); }
+.based-row-actions { display: inline-flex; align-items: center; gap: var(--space-1); }
+.based-row[data-actions="hover"] .based-row-actions {
+  position: absolute; right: calc(-1 * var(--space-1)); top: 50%; translate: 0 -50%; border-radius: var(--radius-md); background: var(--surface-raised);
+  opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out);
+}
+.based-row[data-actions="hover"][aria-selected="true"] .based-row-actions { background: var(--selected); }
+.based-row[data-actions="hover"]:is(:hover, [aria-selected="true"], :focus-within) .based-row-actions { opacity: 1; pointer-events: auto; }
+.based-row[data-actions="hover"]:is(:hover, [aria-selected="true"], :focus-within) .based-row-meta { visibility: hidden; }
+.based-row-below { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-2) var(--space-2) calc(var(--space-2) + var(--marker-width) + var(--space-5) + var(--space-2)); }
+@media (hover: none) {
+  .based-row[data-actions="hover"] .based-row-actions { opacity: 1; pointer-events: auto; }
+  .based-row[data-actions="hover"] .based-row-meta { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { .based-row-actions { transition: none !important; } }

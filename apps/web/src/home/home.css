@@ -26,22 +26,7 @@
 .home-group { display: flex; flex-direction: column; }
 .home-group-label { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--bg); user-select: none; }
 .home-group-count { font-variant-numeric: tabular-nums; }
-.home-row {
-  position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); box-sizing: border-box;
-  padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); border-radius: var(--radius-md); cursor: default; user-select: none; min-width: 0;
-  scroll-margin: var(--space-6) 0 var(--space-2);
-}
-.home-row:hover { background: var(--surface-raised); }
-.home-row[aria-selected="true"] { background: var(--selected); }
-.home-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); bottom: var(--space-2); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
-.home-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }
-.home-row[data-kind="approval"] .home-row-icon, .home-row[data-kind="question"] .home-row-icon { color: var(--ink); }
-.home-row[data-failed] .home-row-icon { color: var(--danger); }
-.home-row-title { flex: 0 1 auto; min-width: 0; color: var(--ink); font-size: var(--type-ui-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-row[data-unseen] .home-row-title { font-weight: var(--type-label-weight); }
-.home-row-context { flex: 1 1 0; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-row-time { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-group[data-group="overdue"] .home-row-time { color: var(--danger); }
+/* Zeilen: gemeinsames Muster BasedListRow (.based-row in packages/ui/src/astryx/elements.css, 14.12.2026). */
 .home-keys { display: block; padding: 0 var(--space-2); }
 
 /* Leerzustand: frischer Workspace */

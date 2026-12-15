@@ -6,7 +6,7 @@ import {
   ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, ENUMS, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS, addOption, addProperty,
   changePropertyType, conversionLoss, deleteOption, deleteProperty, duplicateProperty, filledCellCount, makeRelationTwoWay, plainText,
   relationLimitViolations, renameProperty, setFilter, setGroupBy, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup,
-  setSorts, titleOf, updateOption, updateProperty, wouldCreateRollupCycle,
+  setPropertyAutofill, setSorts, titleOf, updateOption, updateProperty, wouldCreateRollupCycle,
   type DatabaseView, type PropertySchema,
 } from "@based/core";
 import { ShellSlots, useDB } from "../context.js";
@@ -236,6 +236,15 @@ export function PropertyMenu({ p, view, anchor, onClose, onAutofill }: { p: Prop
               <MenuItem icon={<Icon name="plus" />} onClick={() => { addProperty(store, db.id, "Property", "text", { after: p.id, showIn: view.id }); onClose(); }}>Insert right</MenuItem>
               {AUTOFILL_TYPES.has(p.type) && ai?.available() && onAutofill ? (
                 <MenuItem icon={<Icon name="sparkle" />} testID="property-autofill" onClick={() => { onAutofill(); onClose(); }}>Autofill with AI…</MenuItem>
+              ) : null}
+              {/* 14.12.2026: KI-Spalte füllt neue Zeilen selbst. Text ohne Anweisung: erst der Dialog (dort steht die Anweisung). */}
+              {AUTOFILL_TYPES.has(p.type) && ai?.available() ? (
+                <MenuItem icon={<Icon name="sparkle" />} selected={p.autofill?.auto === true} testID="property-autofill-new" onClick={() => {
+                  if (p.autofill?.auto) setPropertyAutofill(store, db.id, p.id, { auto: false });
+                  else if (p.type === "text" && !p.autofill?.instruction?.trim()) onAutofill?.();
+                  else setPropertyAutofill(store, db.id, p.id, { auto: true });
+                  onClose();
+                }}>Fill new rows with AI</MenuItem>
               ) : null}
               {!isTitle && <MenuItem icon={<Icon name="copy" />} onClick={() => { duplicateProperty(store, db.id, p.id); onClose(); }}>Duplicate property</MenuItem>}
               {!isTitle && <MenuItem icon={<Icon name="trash" />} danger onClick={remove} testID="property-delete">Delete property</MenuItem>}
