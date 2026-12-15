@@ -441,3 +441,19 @@ test("Etappe 1 (12. 12.): based://-Links öffnen die App (Schema in Info.plist, 
   assert.match(lib, /RunEvent::Opened/);
   assert.match(lib, /generate_handler!\[[^\]]*\btake_open_links\b[^\]]*\]/);
 });
+
+test("Meeting-Aufnahme 14. 12.: Mikrofon und Systemton – Rechte, Texte und Befehle der Hülle", () => {
+  const plist = readFileSync(new URL("../src-tauri/Info.plist", import.meta.url), "utf8");
+  assert.match(plist, /<key>NSMicrophoneUsageDescription<\/key>/);
+  assert.match(plist, /<key>NSAudioCaptureUsageDescription<\/key>/);
+  const ent = readFileSync(new URL("../src-tauri/Entitlements.plist", import.meta.url), "utf8");
+  assert.match(ent, /<key>com\.apple\.security\.device\.audio-input<\/key>\s*<true\/>/);
+  assert.equal(conf.bundle.macOS.entitlements, "Entitlements.plist");
+  const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  for (const cmd of ["system_audio_status", "system_audio_start", "system_audio_take", "system_audio_stop"]) {
+    assert.match(lib, new RegExp(`generate_handler!\\[[^\\]]*\\b${cmd}\\b`), cmd);
+  }
+  const cargo = readFileSync(new URL("../src-tauri/Cargo.toml", import.meta.url), "utf8");
+  const mac = cargo.split("[target.'cfg(target_os = \"macos\")'.dependencies]")[1]?.split("\n[")[0] ?? "";
+  assert.match(mac, /^cpal = "0\.18"$/m);
+});

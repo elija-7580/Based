@@ -3,6 +3,8 @@
 // Live-Stücke gehen jede Sekunde an den Transcriber; nach dem Stop gibt es je Spur eine Datei.
 import type { AudioCapture, AudioChunk, CaptureOptions, CapturedTrack } from "@based/brain";
 import type { AudioTrackRole } from "@based/core";
+import { isTauri } from "../desktop.js";
+import { nativeSystemAudioReady, startNativeSystemAudio, type NativeSystemTrack } from "./nativeSystemAudio.js";
 
 const media = (): MediaDevices | undefined => (typeof navigator === "undefined" ? undefined : navigator.mediaDevices);
 
@@ -10,9 +12,14 @@ export function canRecordAudio(): boolean {
   return typeof MediaRecorder !== "undefined" && typeof media()?.getUserMedia === "function";
 }
 
-/** Tab-/Systemton gibt es nur in Chromium über getDisplayMedia (Firefox und Safari liefern dort keinen Ton). */
+/**
+ * Tab-/Systemton gibt es im Browser nur in Chromium über getDisplayMedia (Firefox und Safari liefern dort keinen Ton).
+ * In der Mac-App nimmt die Hülle den Systemton selbst auf (macOS 14.2+, nativeSystemAudio.ts).
+ */
 export function canCaptureSystemAudio(): boolean {
-  if (!canRecordAudio() || typeof media()?.getDisplayMedia !== "function") return false;
+  if (!canRecordAudio()) return false;
+  if (isTauri()) return nativeSystemAudioReady();
+  if (typeof media()?.getDisplayMedia !== "function") return false;
   const ua = navigator.userAgent;
   return /Chrome\/|Chromium\/|Edg\//.test(ua) && !/Firefox\//.test(ua);
 }
@@ -56,8 +63,8 @@ class BrowserCapture implements AudioCapture {
   private readonly clock = new Clock();
   private stopped = false;
 
-  constructor(private readonly tracks: Track[], private readonly streams: MediaStream[], readonly warning: string | undefined, onChunk: (c: AudioChunk) => void) {
-    this.roles = tracks.map((t) => t.role);
+  constructor(private readonly tracks: Track[], private readonly streams: MediaStream[], readonly warning: string | undefined, onChunk: (c: AudioChunk) => void, private readonly native?: NativeSystemTrack) {
+    this.roles = [...tracks.map((t) => t.role), ...(this.native ? ["system" as const] : [])];
     for (const t of tracks) {
       t.recorder.ondataavailable = (e) => {
         if (e.data.size === 0) return;
@@ -71,12 +78,14 @@ class BrowserCapture implements AudioCapture {
   }
 
   pause() {
+    this.native?.pause();
     this.clock.pause();
     for (const t of this.tracks) if (t.recorder.state === "recording") t.recorder.pause();
   }
 
   resume() {
     this.clock.resume();
+    this.native?.resume();
     for (const t of this.tracks) if (t.recorder.state === "paused") t.recorder.resume();
   }
 
@@ -93,12 +102,19 @@ class BrowserCapture implements AudioCapture {
       t.recorder.addEventListener("stop", () => resolve(), { once: true });
       t.recorder.stop();
     }));
+    const system = this.native?.stop();
     await Promise.all(done);
     for (const s of this.streams) for (const tr of s.getTracks()) tr.stop();
-    return this.tracks.map((t) => {
+    const seconds = Math.round(duration * 100) / 100;
+    const out: CapturedTrack[] = this.tracks.map((t) => {
       const mime = (t.recorder.mimeType || "audio/webm").split(";")[0]!;
-      return { role: t.role, data: new Blob(t.parts, { type: mime }), mime, duration: Math.round(duration * 100) / 100, name: `${t.role === "system" ? "system" : "microphone"}.${extFor(mime)}` };
+      return { role: t.role, data: new Blob(t.parts, { type: mime }), mime, duration: seconds, name: `${t.role === "system" ? "system" : "microphone"}.${extFor(mime)}` };
     });
+    if (system) {
+      const r = await system;
+      out.push({ role: "system", data: r.data, mime: r.mime, duration: seconds, name: "system.wav" });
+    }
+    return out;
   }
 }
 
@@ -106,13 +122,28 @@ class BrowserCapture implements AudioCapture {
 export async function startBrowserCapture(opts: CaptureOptions): Promise<AudioCapture> {
   const devices = media();
   if (!devices || !canRecordAudio()) throw new Error("Recording isn't available in this browser.");
+  // Die Uhr gehört der Aufnahme, die erst nach dem Start des Systemtons entsteht; bis dahin zählt 0.
+  const clockRef: { seconds?: () => number } = {};
   const mic = await devices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const streams = [mic];
   const mime = pickMime();
   const recorder = (s: MediaStream) => new MediaRecorder(s, mime ? { mimeType: mime } : undefined);
   const tracks: Track[] = [{ role: "microphone", recorder: recorder(mic), parts: [], lastEnd: 0 }];
   let warning: string | undefined;
-  if (opts.systemAudio) {
+  let native: NativeSystemTrack | undefined;
+  if (opts.systemAudio && isTauri()) {
+    // Mac-App: Systemton aus der Hülle (Core-Audio-Tap), kein Teilen-Dialog.
+    try {
+      native = await startNativeSystemAudio({
+        seconds: () => clockRef.seconds?.() ?? 0,
+        onChunk: (c) => opts.onChunk({ role: "system", ...c }),
+        onWarning: opts.onWarning,
+      });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : typeof e === "string" ? e : "System audio couldn't start.";
+      warning = `${why} Only your microphone is recorded.`;
+    }
+  } else if (opts.systemAudio) {
     try {
       const shared = await devices.getDisplayMedia({ video: true, audio: true });
       streams.push(shared);
@@ -127,5 +158,7 @@ export async function startBrowserCapture(opts: CaptureOptions): Promise<AudioCa
       warning = "Sharing was cancelled, so only your microphone is recorded.";
     }
   }
-  return new BrowserCapture(tracks, streams, warning, opts.onChunk);
+  const capture = new BrowserCapture(tracks, streams, warning, opts.onChunk, native);
+  clockRef.seconds = () => capture.elapsed();
+  return capture;
 }

@@ -5,6 +5,7 @@ use tauri::{Emitter, Manager};
 
 mod anywhere;
 mod menu;
+mod system_audio;
 use menu::{CHECK_UPDATES, CLOSE_TAB, CLOSE_WINDOW, INSTALL_CLI, REPORT_PROBLEM};
 
 /// BSD-310: Label des zuletzt aktiven Fensters. Beim Klick ins Menü meldet macOS `is_focused` nicht immer
@@ -163,6 +164,29 @@ fn mic_users() -> Vec<String> {
     {
         Vec::new()
     }
+}
+
+/// Meeting-Aufnahme (14.12.2026): Systemton (was die anderen im Call sagen). "ok", "old-macos" oder "unsupported".
+#[tauri::command]
+fn system_audio_status() -> &'static str {
+    system_audio::status()
+}
+
+/// Startet die Aufnahme des Ausgangs; liefert die Abtastrate der abgeholten Daten (16 kHz).
+#[tauri::command]
+async fn system_audio_start() -> Result<u32, String> {
+    system_audio::start()
+}
+
+/// Was seit dem letzten Aufruf kam: mono i16 little endian, als rohe Bytes (ArrayBuffer im Web-Frontend).
+#[tauri::command]
+fn system_audio_take() -> tauri::ipc::Response {
+    tauri::ipc::Response::new(system_audio::take())
+}
+
+#[tauri::command]
+fn system_audio_stop() {
+    system_audio::stop()
 }
 
 #[cfg(target_os = "macos")]
@@ -468,7 +492,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             open_external, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
-            anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable
+            anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable,
+            system_audio_status, system_audio_start, system_audio_take, system_audio_stop
         ])
         .setup(|app| {
             create_main_window(app)?;

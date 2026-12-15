@@ -10,6 +10,7 @@ import type { MeetingHost, MeetingHostState } from "@based/editor";
 import type { AiConfig } from "../chat/aiConfig.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 import { canCaptureSystemAudio, canRecordAudio, startBrowserCapture } from "./capture.js";
+import { nativeSystemAudioReady, probeNativeSystemAudio } from "./nativeSystemAudio.js";
 import { isTauri } from "../desktop.js";
 import { AI_OPTION } from "../shell/ai.js";
 import { MeetingPlayer } from "./player.js";
@@ -109,6 +110,8 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     },
   });
   recorder.subscribe(notify);
+  // Mac-App: kann die Hülle Systemton aufnehmen? Danach zeigt der Meeting-Block den Schalter (vorgewählt).
+  if (isTauri()) void probeNativeSystemAudio().then(notify);
 
   // Warteschlange der Transkripte für später: nach dem Stop eintragen, am Strom (oder beim nächsten Start) nachholen.
   let fakeBattery: boolean | undefined;
@@ -227,6 +230,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     recordingPage: () => (recorder.getState().recording ? heldPage : undefined),
     canRecord: canRecordAudio,
     canCaptureSystemAudio,
+    systemAudioByDefault: () => isTauri() && nativeSystemAudioReady() && canRecordAudio(),
     hasTranscriber: () => { void probeServer(); return activeTranscriber() !== undefined; },
     hasSummaryEngine: () => script !== undefined || config?.activeModel() !== undefined,
     summaryAvailable: () => AI_OPTION || script !== undefined,
@@ -247,7 +251,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         const store = r.store;
         const meetingID = store.descendants(pageID).find((id) => store.blocks.get(id)?.type === "meeting");
         if (!meetingID) return false;
-        await this.start(store, meetingID, { systemAudio: false });
+        await this.start(store, meetingID, { systemAudio: this.systemAudioByDefault?.() ?? false });
         return recorder.getState().recording;
       } finally {
         r?.close();

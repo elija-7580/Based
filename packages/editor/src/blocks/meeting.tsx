@@ -48,7 +48,7 @@ export function MeetingBlock(props: MeetingBlockProps) {
   useStoreRevision(store);
   const hs = useHost(host);
   const [tab, setTab] = useState<Tab | undefined>();
-  const [systemAudio, setSystemAudio] = useState(false);
+  const [systemAudioChoice, setSystemAudio] = useState<boolean | undefined>(undefined);
   const panelID = useId();
   const block = store.blocks.get(id);
   const info: MeetingInfo = meetingInfo(store, id) ?? { status: "ready" };
@@ -88,6 +88,8 @@ export function MeetingBlock(props: MeetingBlockProps) {
     speakers > 0 ? `${speakers} speaker${speakers === 1 ? "" : "s"}` : undefined,
   ].filter((x) => x !== undefined);
   const canRecord = host !== undefined && editable && host.canRecord();
+  const nativeSystemAudio = host?.systemAudioByDefault?.() === true;
+  const systemAudio = systemAudioChoice ?? nativeSystemAudio;
   const start = () => {
     if (!host) return;
     crumb("meeting start");
@@ -116,7 +118,7 @@ export function MeetingBlock(props: MeetingBlockProps) {
               crumb("meeting stop");
               void host?.stop();
             }} />
-            <span className="bx-meet-muted">{hs.paused ? "Paused" : hs.roles.includes("system") ? "Microphone + shared audio" : "Microphone"}</span>
+            <span className="bx-meet-muted">{hs.paused ? "Paused" : hs.roles.includes("system") ? (nativeSystemAudio ? "Microphone + call audio" : "Microphone + shared audio") : "Microphone"}</span>
           </>
         ) : (
           <>
@@ -125,8 +127,10 @@ export function MeetingBlock(props: MeetingBlockProps) {
                 disabled={busyElsewhere || processing} onClick={start} />
             ) : null}
             {canRecord && host.canCaptureSystemAudio() ? (
-              <label className="bx-meet-check" title="Your browser asks which tab or screen to share; tick “Share audio” there.">
-                <input type="checkbox" checked={systemAudio} onChange={(e) => setSystemAudio(e.target.checked)} /> Include tab or system audio
+              <label className="bx-meet-check" title={nativeSystemAudio
+                ? "Records what your Mac plays, e.g. the other people in a Zoom, Meet or Teams call. macOS asks once."
+                : "Your browser asks which tab or screen to share; tick “Share audio” there."}>
+                <input type="checkbox" checked={systemAudio} onChange={(e) => setSystemAudio(e.target.checked)} /> {nativeSystemAudio ? "Include call audio" : "Include tab or system audio"}
               </label>
             ) : null}
             {busyElsewhere ? <span className="bx-meet-muted">Another meeting is recording.</span> : null}

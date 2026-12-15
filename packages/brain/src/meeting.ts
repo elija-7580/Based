@@ -120,6 +120,8 @@ export interface CaptureOptions {
   systemAudio: boolean;
   /** Live-Stücke für die Transkription. */
   onChunk: (chunk: AudioChunk) => void;
+  /** Hinweis, der erst während der Aufnahme entsteht (z. B. „vom Systemton kommt nichts“). */
+  onWarning?: ((message: string) => void) | undefined;
 }
 
 export type CaptureFactory = (opts: CaptureOptions) => Promise<AudioCapture>;
@@ -310,7 +312,13 @@ export class MeetingRecorder {
     };
     let capture: AudioCapture;
     try {
-      capture = await this.o.capture({ systemAudio: opts.systemAudio === true, onChunk });
+      capture = await this.o.capture({
+        systemAudio: opts.systemAudio === true,
+        onChunk,
+        onWarning: (warning) => {
+          if (box.session && this.session === box.session) this.set({ warning });
+        },
+      });
     } catch (e) {
       this.fail(store, meetingID, captureMessage(e, this.o.micBlockedHint));
       return;
