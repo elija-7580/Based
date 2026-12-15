@@ -1,4 +1,4 @@
-failure ec555731e9ef0bc8f2c8b14be2f1347827aa8211
+failure c6fcdb1b76195ed91f6bba50368f0f329bcf8efd
 
     Locator: getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Top page' }).getByTestId('page-tile')
     Expected: visible
@@ -55,7 +55,7 @@ failure ec555731e9ef0bc8f2c8b14be2f1347827aa8211
     [chromium] › e2e/customers.spec.ts:212:3 › Customers: 1 200 Firmen, lange Namen, suchen und sortieren (dark) 
     [chromium] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf 
   22 skipped
-  306 passed (17.8m)
+  306 passed (20.0m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/3 --grep-invert @perf
