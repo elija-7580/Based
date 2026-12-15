@@ -10,6 +10,10 @@ describe("viewKeyHints (Audit A20)", () => {
     expect(viewKeyHints("timeline").find((h) => h.keys === "Enter")?.label).toBe("open");
     expect(viewKeyHints("chart").find((h) => h.keys === "Enter")?.label).toBe("show rows");
   });
+  it("Liste nennt Duplizieren und Löschen wie die Tabelle, Board nicht", () => {
+    expect(viewKeyHints("list").map((h) => h.keys)).toEqual(expect.arrayContaining(["Mod+D", "Mod+Backspace"]));
+    expect(viewKeyHints("board").some((h) => h.keys === "Mod+D")).toBe(false);
+  });
   it("Ansichten ohne eigene Tasten zeigen keine Leiste", () => {
     expect(viewKeyHints("form")).toEqual([]);
     expect(viewKeyHints("dashboard")).toEqual([]);
