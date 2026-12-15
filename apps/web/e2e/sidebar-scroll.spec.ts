@@ -7,7 +7,7 @@ type Client = { command: (c: Record<string, unknown>) => Promise<unknown> };
 const command = (page: Page, c: Record<string, unknown>) =>
   page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c);
 
-test("Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus", async ({ page }) => {
+test("@smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
@@ -28,9 +28,14 @@ test("Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt u
   await expect.poll(() => tree.evaluate((el) => el.scrollTop)).toBe(0);
   const row = page.getByRole("treeitem", { name: "AAA parent" });
   await expect(row).toBeVisible();
+  // Die Zeile kann im Vorrat der virtuellen Liste liegen. Erst den Knopf in Sicht bringen,
+  // damit Playwright beim Klick nicht selbst scrollt und die Messung verfälscht.
+  const expand = row.getByRole("button", { name: "Expand" });
+  await expand.scrollIntoViewIfNeeded();
+  await expect(expand).toBeInViewport({ ratio: 1 });
   const before = (await row.boundingBox())!;
   const top0 = await tree.evaluate((el) => el.scrollTop);
-  await row.getByRole("button", { name: "Expand" }).click();
+  await expand.click();
   await expect(page.getByRole("treeitem", { name: "Child 1" })).toBeVisible();
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   expect(await tree.evaluate((el) => el.scrollTop)).toBe(top0);
