@@ -55,7 +55,7 @@ interface RowProps {
 const activeCellID = (rowID: string, col: number) => `dbui-active-${rowID}-${col}`;
 
 /** Gerät ohne schwebenden Zeiger (iPhone, iPad ohne Maus). Ohne `matchMedia` (Tests): nein. */
-const touchOnly = (): boolean => globalThis.matchMedia?.("(hover: none)")?.matches ?? false;
+export const touchOnly = (): boolean => globalThis.matchMedia?.("(hover: none)")?.matches ?? false;
 
 export type RowTool = "duplicate" | "delete";
 
@@ -142,7 +142,7 @@ function SelectionBar({ ids, onClear, onDeleted }: { ids: string[]; onClear: () 
 }
 
 /** Nach dem Löschen: Hinweis mit „Undo“ (⌘Z wirkt ohnehin). */
-function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
+export function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
   const { store } = useDB();
   return (
     <div className="dbui-selection-bar" role="status" data-testid="deleted-bar">
