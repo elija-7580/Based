@@ -197,7 +197,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   await open(page, "#connections");
   const screen = page.getByTestId("connections-screen");
   const current = screen.locator('[aria-current="true"]');
-  await expect(screen.getByTestId("connections-keys")).toContainText("move");
+  await expect(page.getByTestId("connections-keys")).toContainText("move");
 
   // j wählt die erste Zeile (seit Etappe 2 die Konten iCloud und Fastmail), weiter bis Google Calendar; Enter öffnet
   // deren Dialog; der Fokus steht im ersten Feld, Enter schickt ab
