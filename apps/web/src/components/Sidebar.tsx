@@ -20,7 +20,7 @@ import { download } from "./ImportExport.js";
 import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { isGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
-import { cleanNavPrefs, foldRail, RAIL_PITCH, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { areaSlot, useAreaSidebarFilled } from "../shell/areaSidebar.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
@@ -552,16 +552,17 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     };
   };
   const dropClass = (id: NavID) => (navDrop?.id === id ? ` nav-drop-${navDrop.side}` : "");
-  // Ein Knopf der Icon-Leiste: nur das Icon, der Name steht im Tooltip und für Screenreader im Label.
+  // Ein Knopf der Icon-Leiste: Bereiche oben mit Namen unter dem Icon (15.12.2026), Werkzeuge unten nur mit Icon; der
+  // Name steht zusätzlich im Tooltip (mit Taste) und für Screenreader im Label.
   // `named`: als Zeile im „More“-Menü, mit Namen neben dem Icon.
   const railButton = (n: NavEntry, list: "top" | "footer", named = false) => (
-    <button key={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+    <button key={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}
       // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
       // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
       onClick={(e) => { n.go(); if (e.detail > 0) e.currentTarget.blur(); }}>
       <Icon name={n.icon} filled={n.active && FILLABLE.has(n.icon)} {...(n.cut ? { cut: n.cut } : {})} {...(named ? { size: 16 } : {})} />
-      {named ? n.name : null}
+      {named ? n.name : list === "top" ? <span className="rail-label" aria-hidden="true">{n.name}</span> : null}
       {n.badge ? <span className="nav-icon-badge" aria-hidden="true">{n.badge}</span> : null}
       {n.key ? <span className="key-badge beside" aria-hidden="true">{n.key}</span> : null}
     </button>
@@ -595,7 +596,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   // „Show sidebar“: im schmalen Fenster oben links über der Seite, sonst (⌘\) oben in der Icon-Leiste. Überfahren
   // zeigt die Leiste schwebend, ein Klick stellt sie wieder hin (schmal: hält sie offen).
   // Platz oben: Höhe der Leiste ohne Rand (2 × 12), „Create“ (40 + 4 + 8), „Show sidebar“ und die Fußknöpfe.
-  const railFit = railHeight === undefined ? Infinity : Math.floor((railHeight - 24 - 52 - (railOnly ? RAIL_PITCH : 0) - layout.footer.length * RAIL_PITCH) / RAIL_PITCH);
+  const railFit = railHeight === undefined ? Infinity : Math.floor((railHeight - 24 - 52 - (railOnly ? RAIL_PITCH : 0) - layout.footer.length * RAIL_PITCH) / RAIL_PITCH_NAMED);
   const activeNav = layout.top.find((id) => entries[id].active);
   const fold = foldRail(layout.top, railFit, activeNav);
   const showButton = (className: string) => (
