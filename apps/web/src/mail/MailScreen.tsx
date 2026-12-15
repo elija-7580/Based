@@ -10,7 +10,7 @@
 // (j/k, Pfeile, Home/End, Enter, e, Esc) kommen aus shell/listKeys.ts, die eigenen stehen im Register
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
-import { AreaKeys } from "../shell/AreaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedKeys, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";

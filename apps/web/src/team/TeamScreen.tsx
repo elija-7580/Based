@@ -6,7 +6,7 @@
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
 import { onAssignRequest, takeAssign } from "./commands.js";
-import { AreaKeys } from "../shell/AreaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";

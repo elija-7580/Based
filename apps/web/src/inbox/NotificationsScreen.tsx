@@ -7,7 +7,7 @@
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
 import { INBOX_CATEGORIES, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
-import { AreaKeys } from "../shell/AreaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedMenu, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";

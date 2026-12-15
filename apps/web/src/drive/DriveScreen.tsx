@@ -6,7 +6,7 @@
 // Ablegen; Verschieben durch Ziehen auf einen Ordner oder „Move to…“; ein Klick öffnet die Datei in der Ansicht
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
-import { AreaKeys } from "../shell/AreaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
 import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";

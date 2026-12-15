@@ -7,7 +7,7 @@
 // Marker-Strich. Oben Suche (⌘F) und Agent-Filter. Das Board ist ein Tab-Stopp: H/L wechseln die Spalte, J/K die
 // Karte, Enter öffnet den Lauf, R startet einen gescheiterten neu, ⇧⌫ hält einen offenen an. Gerechnet in ./board.ts.
 import type { AgentSnapshot } from "@based/brain";
-import { AreaKeys } from "../shell/AreaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";

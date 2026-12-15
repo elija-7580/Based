@@ -7,7 +7,7 @@
 // er beim ersten Öffnen des Bereichs; er steht auch als Seite „Tasks“ im Seitenbaum. Trägt man in „Assignee“ einen
 // Agenten oder Squad ein, übernimmt der die Aufgabe (packages/brain agents/taskRows.ts).
 import { isTaskTracker, pv, setValue, valueCase, type FilterGroup, type WorkspaceStore } from "@based/core";
-import { AreaKeys } from "../shell/AreaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";

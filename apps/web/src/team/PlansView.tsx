@@ -8,7 +8,7 @@
 // Budget (B; ist es aufgebraucht, steht ein Hinweis mit „Raise budget“ im Plan) und Delete (⌘⌫, mit Rückfrage).
 // „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanDialogs.tsx).
 import type { AgentSnapshot } from "@based/brain";
-import { AreaKeys } from "../shell/AreaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedConfirm, BasedEmpty } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
