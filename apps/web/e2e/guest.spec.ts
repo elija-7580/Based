@@ -115,6 +115,8 @@ test("Nur-Lesen-Link: Seite sichtbar, Editor und Titel gesperrt (BSD-235)", asyn
   await expect(page.getByTestId("sync-guest")).toContainText("127.0.0.1");
   await expect(page.getByLabel("Token")).toHaveCount(0);
   if (process.env.BASED_SCREENSHOTS === "1" && test.info().project.name === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-guest-settings-sync-light.png" });
+  // Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
+  await page.getByTestId("area-sidebar").getByRole("button", { name: "Back" }).click();
   await page.getByRole("treeitem", { name: "Team Wiki" }).click();
   await expect(content).toContainText("Welcome to the shared wiki");
   if (process.env.BASED_SCREENSHOTS === "1" && test.info().project.name === "chromium") {
