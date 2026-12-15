@@ -531,7 +531,11 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
           break;
         }
         const p = props[active.col];
-        if (typeToEdit && e.key.length === 1 && !mod && !e.altKey && p && ["title", "text", "number", "url", "email", "phone", "place"].includes(p.type)) {
+        // Ohne `typeToEdit` (Tasks) schreibt ein Zeichen nur in einen noch leeren Namen: dort kann nichts überschrieben
+        // werden, und nach „New“ getippter Text kommt an, auch wenn das Feld noch nicht offen war (WebKit).
+        const cur = items[rowIndex(active.rowID)];
+        const blankTitle = p?.type === "title" && cur?.kind === "row" && !plainText(cur.row.text).trim();
+        if ((typeToEdit || blankTitle) && e.key.length === 1 && !mod && !e.altKey && p && ["title", "text", "number", "url", "email", "phone", "place"].includes(p.type)) {
           e.preventDefault();
           setRange(null);
           beginEdit(active.rowID, active.col, e.key);

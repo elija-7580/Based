@@ -9,7 +9,9 @@ import { useEffect, useMemo, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { taskBadges, type TaskBadge } from "./taskBadges.js";
 
-const HOSTS = ".dbui-card[data-row-id], .dbui-list-row[data-row-id]";
+// Tabelle (15.12.2026): dort hängt das Abzeichen in der Namenszelle – vorher sah man in „All tasks“ nicht, dass ein
+// Lauf gescheitert ist oder wartet. Die Zeile selbst ist ein Raster aus Zellen und nimmt kein weiteres Kind auf.
+const HOSTS = ".dbui-card[data-row-id], .dbui-list-row[data-row-id], [data-row-id] > .dbui-cell.title";
 const DOT: Record<TaskBadge["presence"], string> = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot", failed: "dot error-dot" };
 
 /** Sammelt die Karten und Zeilen unter `root` und hält für jede einen Platz für das Abzeichen bereit. */
@@ -23,7 +25,7 @@ function useHosts(root: RefObject<HTMLElement | null>, rows: ReadonlySet<string>
       frame = 0;
       const next = new Map<string, HTMLElement>();
       for (const item of el.querySelectorAll<HTMLElement>(HOSTS)) {
-        const id = item.dataset.rowId!;
+        const id = item.dataset.rowId ?? item.parentElement?.dataset.rowId ?? "";
         let slot = item.querySelector<HTMLElement>(":scope > .task-agent-slot");
         if (!rows.has(id)) { slot?.remove(); continue; }
         if (!slot) { slot = document.createElement("span"); slot.className = "task-agent-slot"; item.appendChild(slot); }

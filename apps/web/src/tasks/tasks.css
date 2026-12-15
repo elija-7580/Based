@@ -33,6 +33,9 @@
 .task-agent-text{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis}
 .task-agent[data-presence=failed] .task-agent-text,.task-agent[data-presence=needsYou] .task-agent-text{color:var(--danger)}
 .dbui-card > .task-agent-slot > .task-agent{align-self:flex-start;margin-top:var(--space-1)}
+/* Tabelle: nur Punkt und Stand, wer es ist steht in der Spalte Assignee */
+.dbui-cell.title > .task-agent-slot > .task-agent{flex:none;margin-left:auto}
+.dbui-cell.title > .task-agent-slot .task-agent-who{display:none}
 
 /* Kommentare und Verlauf unter einer Aufgabe (TaskActivity.tsx) */
 .task-activity{display:flex;flex-direction:column;gap:var(--space-3);margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid var(--line)}

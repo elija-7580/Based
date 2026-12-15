@@ -239,7 +239,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
       {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} onNavigate={onNavigate} /> : null}
       {editing?.kind === "plan" && snap ? <NewPlanDialog client={client} snap={snap} onClose={() => setEditing(undefined)} onCreated={(id) => onNavigate({ name: "team", plan: id })} /> : null}
       {editing?.kind === "assign" && snap ? (
-        <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} />
+        <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} ready={ui.ready} onSetup={() => { setEditing(undefined); onNavigate({ name: "settings", page: "agents" }); }} />
       ) : null}
     </div>
   );
@@ -380,7 +380,7 @@ function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
 // Elijá 13.12.2026 (Codex-Review F16/F23): eine Aufgabe an einen Agenten ist immer auch eine Aufgabe in Tasks – neu
 // angelegt oder eine bestehende gewählt. Das Ergebnis landet dort, das Projekt reist als Kennung (brain delegate.ts).
 type TaskHit = { id: string; title: string; status?: string };
-function AssignDialog({ client, snap, to, name, onClose }: { client: StoreClient; snap: AgentSnapshot; to: Assignee; name: string; onClose: () => void }) {
+function AssignDialog({ client, snap, to, name, onClose, ready, onSetup }: { client: StoreClient; snap: AgentSnapshot; to: Assignee; name: string; onClose: () => void; ready: boolean; onSetup: () => void }) {
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [task, setTask] = useState("");
   const [projectID, setProjectID] = useState(NONE);
@@ -420,6 +420,13 @@ function AssignDialog({ client, snap, to, name, onClose }: { client: StoreClient
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Assign task" variant="primary" onClick={send} busy={busy} keys="Mod+Enter" />
       </>}>
+      {/* Bedienung 15.12.2026: ohne Modell scheiterte die Aufgabe sofort nach dem Zuweisen – das steht jetzt vorher da */}
+      {!ready ? (
+        <p className="t-desc team-note" data-testid="team-assign-no-model">
+          No model is set up yet. The task is saved in Tasks, but the agent can't run it until you add one.{" "}
+          <BasedButton label="Set up a model" variant="ghost" onClick={onSetup} />
+        </p>
+      ) : null}
       <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode} onChange={(v) => { setMode(v as "new" | "existing"); setError(undefined); }} testID="team-assign-mode" />
       {mode === "new" ? (
         <BasedTextArea label="Task" value={task} onChange={(v) => { setTask(v); setError(undefined); }} rows={5} autoFocus required placeholder={"First line is the title.\nThen what should be done, and what a good result looks like."} {...(error ? { error } : {})} />
