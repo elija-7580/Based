@@ -1329,3 +1329,18 @@ test("Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stel
     expect(new Set(seen.map((s) => s.left)).size).toBe(1);
   }
 });
+
+test("Aufgabe an Agent ohne Modell: der Dialog sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.goto("/#team");
+  await page.getByRole("button", { name: "Assign a task to Main agent" }).click();
+  const dialog = page.getByTestId("team-assign-dialog");
+  await expect(dialog.getByTestId("team-assign-no-model")).toContainText("No model is set up yet");
+  await dialog.getByRole("textbox", { name: "Task" }).fill("Offene Aufgaben zusammenfassen");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/#tasks");
+  const row = page.getByTestId("tasks-tracker").getByRole("row").filter({ hasText: "Offene Aufgaben" });
+  await expect(row.getByTestId("task-agent-badge")).toContainText("Failed");
+});
