@@ -1,61 +1,61 @@
-success c48ca62edf97dd5eaa9bf8a590151301bba809b4
-  ✓  240 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (1.8s)
-  ✓  241 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (2.0s)
-  ✓  242 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) (6.2s)
-  ✓  243 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (3.9s)
-  ✓  238 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (22.4s)
-  ✓  244 [webkit] › e2e/objects.spec.ts:32:1 › Rechtsklick auf eine Zeile zeigt die Befehle des Dings, Copy link gibt die based-Adresse (4.5s)
-  ✓  246 [webkit] › e2e/objects.spec.ts:52:1 › Copy link in der Seitenleiste kopiert die based-Adresse, nicht die Fensteradresse (3.6s)
-  ✓  247 [webkit] › e2e/objects.spec.ts:61:1 › Eingefügter Seitenlink wird Erwähnung, ⌘K öffnet einen eingefügten Link (2.5s)
-  ✓  245 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (10.9s)
-  ✓  248 [webkit] › e2e/old-webkit-esc.spec.ts:31:1 › WebKit ohne :popover-open: Esc schließt den Side Peek ohne Fehler (3.8s)
-  ✓  250 [webkit] › e2e/old-webkit-esc.spec.ts:50:1 › WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne Fehler (2.7s)
-  ✓  249 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (4.9s)
-  -  252 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
-  ✓  251 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (8.4s)
-  ✓  254 [webkit] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (3.9s)
-  ✓  253 [webkit] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (22.4s)
-  ✓  255 [webkit] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (16.7s)
-  ✓  257 [webkit] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (4.1s)
-  ✓  258 [webkit] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (3.9s)
-  -  259 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light)
-  -  260 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark)
-  ✓  261 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (8.9s)
-  ✓  256 [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (24.1s)
-  ✓  262 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (6.0s)
-  ✓  263 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (5.2s)
-  ✓  264 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (6.5s)
-  ✓  266 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (5.8s)
-  ✓  265 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (13.0s)
-  ✓  268 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (5.8s)
-  ✓  267 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (8.9s)
-  ✓  270 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.2s)
-  ✓  269 [webkit] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (4.9s)
-  ✓  271 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.9s)
-  ✓  272 [webkit] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (8.2s)
-  ✓  273 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (10.4s)
-  ✓  274 [webkit] › e2e/overflow.spec.ts:259:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (7.1s)
-  ✓  276 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (7.4s)
-  ✓  275 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (12.1s)
-  ✓  278 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (4.1s)
-  ✓  277 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (5.7s)
-  ✓  279 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (5.6s)
-  ✓  281 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (4.2s)
-  ✓  280 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (11.4s)
-  ✓  282 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.9s)
-  ✓  283 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (1.8s)
-(node:27777) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success bfbf7996dba7d04728a89dfadfca20541977c2e2
+  ✓  261 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (8.5s)
+  ✓  263 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (5.1s)
+  ✓  264 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (5.1s)
+  ✓  265 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (5.0s)
+  ✓  262 [webkit] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (24.2s)
+  ✓  267 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (4.7s)
+  ✓  266 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (7.4s)
+  ✓  269 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.0s)
+  ✓  270 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.1s)
+  ✓  268 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.6s)
+  ✓  271 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (7.9s)
+  ✓  272 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (4.3s)
+  ✓  274 [webkit] › e2e/overflow.spec.ts:201:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (4.4s)
+  ✓  273 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (10.0s)
+  ✓  275 [webkit] › e2e/overflow.spec.ts:227:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.9s)
+  ✓  276 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (6.0s)
+  ✓  277 [webkit] › e2e/overflow.spec.ts:259:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.9s)
+  ✓  278 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.3s)
+  ✓  279 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.7s)
+  ✓  281 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (4.6s)
+  ✓  280 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (9.7s)
+  ✓  283 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (1.3s)
+  ✓  282 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.3s)
+  ✓  285 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.2s)
+(node:27721) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  285 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (5.2s)
-  ✓  284 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (10.9s)
-  ✓  286 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.9s)
-  ✓  287 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.9s)
-  ✓  288 [webkit] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (4.7s)
-  ✓  289 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (3.5s)
-  ✓  291 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (3.0s)
-  ✓  290 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (4.5s)
-  ✓  292 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.7s)
-  ✓  293 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.7s)
+  ✓  284 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (8.3s)
+  ✓  286 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.8s)
+  ✓  287 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.6s)
+  ✓  288 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.1s)
+  ✓  289 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.9s)
+  ✓  291 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (1.9s)
+  ✓  290 [webkit] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (3.8s)
+  ✓  292 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (1.9s)
+  ✓  293 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (3.0s)
+  ✓  294 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (1.6s)
 
+
+  1) [webkit] › e2e/keyboard-everywhere.spec.ts:42:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "treeitem"
+    Received: null
+
+       97 |   expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("sidebar-drive");
+       98 |   await page.keyboard.press("ArrowUp");
+    >  99 |   expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("treeitem");
+          |                                                                                   ^
+      100 |
+      101 |   // Enter öffnet die Seite, Esc geht in die Seite zurück
+      102 |   await page.getByRole("treeitem", { name: /Welcome/ }).focus();
+        at /home/runner/work/Based/Based/apps/web/e2e/keyboard-everywhere.spec.ts:99:83
+
+    Error Context: test-results/keyboard-everywhere-Seiten-873f7-net-Esc-zurück-in-die-Seite-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/keyboard-everywhere.spec.ts:42:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke 
   28 skipped
-  265 passed (16.5m)
+  264 passed (14.1m)

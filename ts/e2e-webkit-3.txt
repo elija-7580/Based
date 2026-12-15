@@ -1,61 +1,61 @@
-success c48ca62edf97dd5eaa9bf8a590151301bba809b4
-        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:56:28
-
-    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-light--webkit/error-context.md
-
-  2) [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) 
-
-    Error: expect(page).toHaveURL(expected) failed
-
-    Expected pattern: /#team$/
-    Received string:  "http://localhost:4173/#team-runs"
-    Timeout: 5000ms
-
-    Call log:
-      - Expect "toHaveURL" with timeout 5000ms
-        14 × locator resolved to <html lang="en" data-theme="light" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
-           - unexpected value "http://localhost:4173/#team-runs"
-
-
-      175 |     await expect(page.getByTestId("team-tab-runs")).toHaveAttribute("aria-current", /.+/);
-      176 |     await page.keyboard.press("1");
-    > 177 |     await expect(page).toHaveURL(/#team$/);
-          |                        ^
-      178 |
-      179 |     // nichts läuft waagrecht über
-      180 |     await page.keyboard.press("7");
-        at /home/runner/work/Based/Based/apps/web/e2e/runs-board.spec.ts:177:24
-
-    Error Context: test-results/runs-board-Agents-→-Runs-B-e1711-asten-Retry-und-Stop-light--webkit/error-context.md
-
-  3) [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' }) with timeout 5000ms
-      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
+success bfbf7996dba7d04728a89dfadfca20541977c2e2
+  ✓  272 [webkit] › e2e/tasks-area.spec.ts:491:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (7.0s)
+  ✓  274 [webkit] › e2e/team.spec.ts:316:1 › Team: Agent mit festen Skills und Verbindungen (2.9s)
+  ✓  275 [webkit] › e2e/team.spec.ts:329:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.0s)
+  ✓  276 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (4.3s)
+  ✓  277 [webkit] › e2e/team.spec.ts:343:1 › Dialog mit groß gezogenem Textfeld: Aktionen bleiben sichtbar, der Inhalt scrollt (2.5s)
+  ✓  278 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (3.4s)
+  ✓  279 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.9s)
+  ✓  280 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (3.7s)
+  ✓  282 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme dark bei System light (1.8s)
+  ✓  281 [webkit] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.2s)
+  ✓  283 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme light bei System dark (2.5s)
+  ✓  285 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (3.0s)
+  ✓  286 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (3.6s)
+  ✓  284 [webkit] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (10.3s)
+  ✓  287 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (4.0s)
+  ✓  288 [webkit] › e2e/welcome.spec.ts:106:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (4.3s)
+  ✓  289 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.4s)
+  ✓  290 [webkit] › e2e/welcome.spec.ts:131:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.2s)
+  ✓  291 [webkit] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.5s)
+  ✓  293 [webkit] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.8s)
+  ✓  292 [webkit] › e2e/welcome.spec.ts:143:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.3s)
+  -  295 [webkit] › e2e/welcome.spec.ts:172:1 › Willkommen: Bildschirmfotos
+  ✓  294 [webkit] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.2s)
+  ✓  297 [webkit] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.8s)
+  ✓  298 [webkit] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.7s)
+  ✓  296 [webkit] › e2e/welcome.spec.ts:215:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (8.4s)
+  ✓  299 [webkit] › e2e/welcome.spec.ts:250:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (5.1s)
+  ✓  300 [webkit] › e2e/welcome.spec.ts:289:1 › Vorlagen auch später über ⌘N: Journal (1.5s)
+  ✓  301 [webkit] › e2e/welcome.spec.ts:304:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (6.1s)
+  ✓  302 [webkit] › e2e/welcome.spec.ts:332:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (5.5s)
+  ✓  303 [webkit] › e2e/welcome.spec.ts:361:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.1s)
+  ✓  304 [webkit] › e2e/welcome.spec.ts:411:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.2s)
+  ✓  305 [webkit] › e2e/welcome.spec.ts:429:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.1s)
+  -  306 [webkit] › e2e/welcome.spec.ts:451:1 › Einstieg: Bildschirmfotos
+  ✓  307 [webkit] › e2e/welcome.spec.ts:502:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (3.6s)
+  ✓  308 [webkit] › e2e/welcome.spec.ts:541:1 › choosing an existing workspace starts no worker before credentials are checked (1.9s)
 
 
-      386 |     await page.keyboard.type(title);
-      387 |     await page.keyboard.press("Enter");
-    > 388 |     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
-          |                                                                       ^
-      389 |     await page.keyboard.press("Escape");
-      390 |   }
-      391 |   await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:388:71
+  1) [webkit] › e2e/report.spec.ts:231:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen 
 
-    Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit/error-context.md
+    Error: expect(received).toBe(expected) // Object.is equality
 
-  3 flaky
-    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ──────────────────
-    [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) 
-    [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
+    Expected: true
+    Received: false
+
+      243 |   await page.goto(`/#page-${other}`);
+      244 |   await expect(editor(page)).toBeVisible();
+    > 245 |   expect(await page.evaluate(([r, d, s, rr]) => (globalThis as unknown as { __basedReport: H }).__basedReport.load(r as string, d, s, rr as string), [other, b.state.doc, { type: "text", anchor: 1, head: 1, block: b.state.doc.blocks[1]!.id }, id] as const)).toBe(true);
+          |                                                                                                                                                                                                                                                                  ^
+      246 |   await expect(editor(page).locator("[data-editable-id]")).toHaveText(["One", "Two"]);
+      247 |   await expect(editor(page).locator("[data-editable-id]").nth(1)).toBeFocused();
+      248 |   await page.keyboard.type("!");
+        at /home/runner/work/Based/Based/apps/web/e2e/report.spec.ts:245:258
+
+    Error Context: test-results/report-Wiedergabe-Haken-im-a0a86-nwenden-Schreibmarke-setzen-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/report.spec.ts:231:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen 
   36 skipped
-  267 passed (14.3m)
+  270 passed (11.8m)
