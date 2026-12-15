@@ -2,7 +2,7 @@
 // Ansichts-Einstellungen und „New“. Eingehängt in Seiten (inline) oder als ganze Seite.
 import type { AutofillWriter } from "./logic/autofill.js";
 import { autoFillCandidates, autoFillCell, autoFillProperties } from "./logic/autofill.js";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   deleteView, duplicateView, renameView,
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
@@ -47,6 +47,8 @@ export interface PeekOptions {
 }
 
 export interface DatabaseViewProps {
+  /** The current toolbar's create action, including its scope, templates and write protection. */
+  createRowRef?: import("react").RefObject<(() => boolean) | null> | undefined;
   store: WorkspaceStore;
   databaseID: string;
   /** Anfangs (bzw. von außen gesteuert) gezeigte Ansicht; sonst die erste Ansicht des Blocks. */
@@ -208,7 +210,8 @@ function TemplateMenu({ anchor, onClose, onNew }: { anchor: Anchor; onClose: () 
   );
 }
 
-function Toolbar({ view, search, setSearch, onNew, settingsRequest, onSettingsShown, noun }: {
+function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest, onSettingsShown, noun }: {
+  createRowRef?: DatabaseViewProps["createRowRef"];
   noun?: readonly [string, string] | undefined;
   view: View; search: string; setSearch: (s: string) => void; onNew: (template?: string) => void; settingsRequest?: Anchor | null; onSettingsShown?: () => void;
 }) {
@@ -234,6 +237,13 @@ function Toolbar({ view, search, setSearch, onNew, settingsRequest, onSettingsSh
   const live = store.views.get(view.id) ?? view;
   const showsRows = view.type !== "dashboard";
   const isForm = view.type === "form";
+  useImperativeHandle(createRowRef, () => () => {
+    if (locked || !showsRows || isForm) return false;
+    setSearch("");
+    setSearching(false);
+    onNew();
+    return true;
+  });
   return (
     <div className="dbui-actions">
       {showsRows && chips.map(({ condition }) => (
@@ -351,7 +361,7 @@ function AutoFill() {
 /** `onOpenPage` der Shell (im Kontext steckt die Variante, die Zeilen als Peek öffnet). */
 const OuterOpenPage = createContext<((rowID: string) => void) | undefined>(undefined);
 
-function Inner({ blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun }: { noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
+function Inner({ createRowRef, blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun }: { createRowRef?: DatabaseViewProps["createRowRef"]; noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
   const ctx = useDB();
   const { store, db, version } = ctx;
   const views = useMemo(() => {
@@ -416,7 +426,7 @@ function Inner({ blockID, viewID, onViewChange, showTitle, peek: peekOptions, in
         {titled && <Title />}
         <div className="dbui-toolbar">
           <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} />
-          <Toolbar view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} noun={noun} />
+          <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} noun={noun} />
           {inline && outerOpen ? (
             <button type="button" className="dbui-icon-btn dbui-open-full" aria-label="Open as full page" title="Open as full page" onClick={() => outerOpen(blockID)}>
               <Icon name="open" size={14} />
@@ -468,7 +478,7 @@ export function DatabaseView(props: DatabaseViewProps) {
       <InlineView.Provider value={inline}>
       <TypeToEdit.Provider value={props.typeToEdit !== false}>
       <div className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view">
-        <Inner blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} />
+        <Inner createRowRef={props.createRowRef} blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} />
       </div>
       </TypeToEdit.Provider>
       </InlineView.Provider>

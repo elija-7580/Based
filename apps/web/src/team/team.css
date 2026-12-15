@@ -243,3 +243,25 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .squad-unit pre { max-height: 12rem; overflow: auto; }
 .memory-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .memory-controls .grow { flex: 1 1 16rem; white-space: normal; overflow-wrap: anywhere; }
+
+.agent-overview, .agent-lane, .agent-live-run { display: grid; min-width: 0; gap: var(--space-2); align-content: start; }
+.agent-overview-head, .agent-lane h3 { display: flex; align-items: center; gap: var(--space-2); }
+.agent-overview-head { justify-content: space-between; }
+.agent-overview :is(h2,h3) { margin: 0; }
+.agent-overview > h2 { margin-top: var(--space-4); }
+.agent-live { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); }
+.agent-lane { border-radius: var(--radius-xl); padding: var(--space-3); background: var(--surface-soft); }
+.agent-lane h3 .t-meta { margin-inline-start: auto; }
+.agent-live-run { gap: var(--space-1); background: var(--bg); box-shadow: var(--shadow-control); border-radius: var(--radius-lg); padding: var(--space-3); color: var(--ink); text-decoration: none; font-size: var(--type-ui-size); }
+a.agent-live-run:hover { background: var(--selected); }
+.agent-live-run > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agent-lane[data-status="needsYou"] .agent-live-run .t-meta { color: var(--danger); }
+.agent-overview + .group { margin-top: calc(-1 * var(--space-4)); }
+[data-testid="team-agents"] .row { flex-wrap: wrap; }
+[data-testid="team-agents"] .team-text { flex: 1 1 10rem; }
+
+.agent-request { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+.agent-request p { margin: 0; white-space: pre-wrap; }
+.agent-request-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.agent-request [role="alert"] { color: var(--danger); }
+.agent-live-run > strong, .agent-live-run > .t-desc { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

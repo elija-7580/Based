@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
+import { newTask, fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { BOARD_LIMIT, boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn, bulkOf } from "./board.js";
+import { agentRows } from "./model.js";
+import { liveActivity, BOARD_LIMIT, boardColumns, boardStart, canRetry, canStop, columnCount, moveOnBoard, unreadIn, bulkOf } from "./board.js";
 
 const NOW = 1_800_000_000_000;
 const min = (n: number) => fromMs(NOW - n * 60_000);
@@ -26,6 +27,38 @@ describe("Agents → Runs: Board", () => {
       run("chat", { kind: "chat", status: "running" }),
       run("loop", { status: "cancelled", loopGuard: true }),
     ],
+  });
+  it("shows approvals, running work and blocked steps separately, excluding finished runs and chat", () => {
+    const [review, working, queue] = liveActivity(s, NOW);
+    expect(review.items.map((c) => [c.kind === "task" ? c.taskID : c.runID, c.preview])).toEqual([["wait", "Wants to send mail"]]);
+    expect(working.items.map((c) => c.kind === "task" ? c.taskID : c.runID)).toEqual(["run-old", "run-new"]);
+    expect(queue.items.map((c) => c.state)).toEqual(["Waits for earlier steps"]);
+  });
+  it("includes app approvals without rendering private tool arguments", () => {
+    const app = run("external", { kind: "request", status: "needsYou", approval: { name: "create_page", callID: "c", arguments: { secret: "do not render" } } });
+    const [review] = liveActivity(snap({ runs: [app] }), NOW);
+    expect(review.items).toMatchObject([{ kind: "request", runID: "external" }]);
+    expect(JSON.stringify(review)).not.toContain("do not render");
+  });
+  it("counts a pending decision once and keeps independent tools and offline requests visible", () => {
+    const data = newTask("Plan today", min(10));
+    const state = snap({
+      tasks: [
+        { id: "p", title: "Plan", data: { ...data, state: "proposal", proposal: ["Review changes"] } },
+        { id: "q", title: "Check", data: { ...data, state: "question", question: { text: "When?", options: ["Now"] } } },
+        { id: "w", title: "Later", data: { ...data, waiting: "offline" } },
+        { id: "old", title: "Done", data: { ...data, state: "done" } },
+      ],
+      runs: [
+        run("main", { kind: "main", status: "running", taskID: "p" }),
+        run("independent", { status: "queued", taskID: "p", agentID: "other" }),
+      ],
+    });
+    const [review, working, queued] = liveActivity(state, NOW);
+    expect(review.items.map((i) => i.preview)).toEqual(["Review changes", "When?"]);
+    expect(working.items).toHaveLength(0);
+    expect(queued.items.map((i) => i.title)).toEqual(["independent", "Later"]);
+    expect(agentRows(state, NOW)[0]).toMatchObject({ presence: "needsYou", open: 3 });
   });
   const cols = boardColumns(s, NOW);
   const ids = (i: number) => cols[i]!.cards.map((c) => c.runID);

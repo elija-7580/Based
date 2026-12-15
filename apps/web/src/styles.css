@@ -109,7 +109,9 @@ input::placeholder { color: var(--muted); }
 .rail-label { font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); line-height: 1; letter-spacing: var(--type-meta-tracking); color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail .rail-named .nav-icon-badge { top: var(--space-1); right: var(--space-2); }
 .rail .icon-btn.rail-create { color: var(--ink); background: var(--surface-raised); margin-bottom: var(--space-2); }
-.key-badge.beside { position: absolute; left: 100%; top: 50%; transform: translate(calc(-1 * var(--space-2)), -50%); z-index: 3; }
+/* The rail is a scroll container. Keep the entire keycap inside its width. */
+.rail .key-badge.beside { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; padding-inline: var(--space-1); }
+:root[data-show-keys] .rail-btn:has(.key-badge) > :not(.key-badge) { visibility: hidden; }
 .sidebar-view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-1); }
 .sidebar[hidden] { display: none; }
 /* ⌘\ (11. 12. 2026): nur die Leiste des Bereichs verschwindet, die Icon-Leiste bleibt. Über „Show sidebar“ oben in
@@ -196,6 +198,7 @@ input::placeholder { color: var(--muted); }
 :root[data-show-keys] .key-badge { display: inline-flex; animation: fade-in var(--duration-fast) var(--ease-out); }
 .key-badge.above { position: absolute; left: 50%; top: 0; transform: translate(-50%, -110%); }
 .tab .key-badge { margin-left: var(--space-1); }
+:root[data-show-keys] .tab:has(.key-badge) > .tab-close:not(:focus-visible) { display: none; }
 @media (prefers-reduced-motion: reduce) { :root[data-show-keys] :is(.key-badge, .nav-item .key) { animation: none; } }
 /* Tastatur: Fokusrahmen im Seitenbaum liegt innen – die Zeile darunter schnitt ihn sonst ab. */
 .tree :is(.tree-header-label, .tree-row, .tree-create):focus-visible { outline-offset: calc(var(--marker-width) * -1); border-radius: var(--radius-md); }
@@ -258,7 +261,7 @@ input::placeholder { color: var(--muted); }
    Teilung zählt die Hülle nicht (display: contents), die eine Fläche liegt wie bisher direkt in .main. Die aktive
    Hälfte trägt den Schatten des Panels, die andere nur eine Linie. Wird es zu eng, bleibt nur die aktive Hälfte. */
 .panes { display: contents; }
-.panes.split { display: flex; flex: 1; min-width: 0; min-height: 0; gap: var(--space-2); container-type: inline-size; }
+.panes.split { display: flex; flex-wrap: nowrap; flex: 1; min-width: 0; min-height: 0; gap: 0; container-type: inline-size; }
 .panes.split > .panel { flex: 1 1 0; }
 .panes.split > .panel:not([data-active]) { --bg: var(--surface-soft); box-shadow: 0 0 0 1px var(--line); background: var(--bg); }
 @container (max-width: 45rem) { .panes.split > .panel:not([data-active]) { display: none; } }
@@ -604,8 +607,8 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .bx2-column + .bx2-column .dbui-root.inline .dbui-body[data-view-type="table"] :is(.dbui-table, .dbui-tfoot) { margin-left: calc(-1 * (var(--space-2) + var(--space-1))); }
 .bx2-column + .bx2-column .dbui-root.inline .dbui-load-more { --dbui-load-hang: calc(var(--space-7) - var(--space-1)); }
 .page.page-database .page-grid { max-width: none; grid-template-columns: minmax(0, 1fr); }
-.page.page-database .spacer-cell { display: none; }
-.page-grid { max-width: calc(var(--page-measure) + var(--margin-column) + var(--space-5)); margin: 0 auto; display: grid; grid-template-columns: var(--margin-column) minmax(0, 1fr); column-gap: var(--space-5); row-gap: var(--space-3); }
+
+.page-grid { max-width: var(--page-measure); display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--space-3); }
 .margin-note { text-align: right; padding-top: var(--space-1); }
 .meta-line { display: flex; gap: var(--space-4); margin-top: var(--space-2); flex-wrap: wrap; }
 .prose { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -618,8 +621,6 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .todo input { margin-top: var(--space-2); accent-color: var(--ink); }
 .todo.done span { color: var(--muted); text-decoration: line-through; }
 @media (max-width: 45rem) {
-  .page-grid { grid-template-columns: minmax(0, 1fr); }
-  .page-grid > .spacer-cell { display: none; }
   .margin-note { text-align: left; }
 }
 
@@ -1004,3 +1005,52 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .area-topbar ~ :is(.inbox, .lib) { padding-top: var(--space-3); }
 .area-topbar ~ .tasks-screen .page { padding: var(--space-3) var(--space-6) var(--space-6); }
 .area-topbar ~ .tasks-screen .page-grid { max-width: none; margin: 0; grid-template-columns: minmax(0, 1fr); }
+
+/* One leading edge, including the space the editor needs for its block handles. */
+.panel { --area-start: var(--space-8); }
+.panel > .page:not(.page-database),
+.panel .area-topbar ~ :is(.inbox, .lib, .content),
+.panel .area-topbar ~ .tasks-screen .page { padding-inline-start: var(--area-start); }
+.panel > .home { padding-inline-start: calc(var(--area-start) - var(--space-2)); }
+.panel > .home .home-inner { margin-inline: 0; }
+.panel .area-topbar ~ .tasks-screen .dbui-root:not(.inline) .dbui-body[data-view-type="table"] .dbui-scroll { margin-left: 0; }
+.area-split { margin-inline-start: auto; }
+@container topbar (max-width: 46rem) { .page-split { display: none; } }
+@container topbar (max-width: 62rem) {
+  .crumb-link > .crumb-label { display: none; }
+  .crumb:has(> .crumb-link) { flex: none; }
+}
+@container topbar (max-width: 44rem) {
+  .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
+  .topbar .spacer { visibility: hidden; }
+}
+/* Keep the page margin outside the editor hit area while leaving block handles in the gutter. */
+.panel > .page .shell-editor { margin-inline-start: 0; }
+.panel > .page .shell-editor .bx2-editor { padding-inline-start: 0; }
+@media (max-width: 49.99rem) { .page-split, .area-split, [data-testid="split-open"] { display: none; } }
+.panel > .page:not(.page-database) .page-cover { margin-inline-start: calc(-1 * var(--area-start)); }
+.panes.split .panel { --area-start: var(--space-5); }
+.panes.split .panel > .page:not(.page-database) { --area-start: var(--space-8); }
+.panes.split .tasks-head-actions { flex-wrap: wrap; }
+.panes.split .tasks-screen { min-width: 0; }
+.main[data-dock]::after {
+  content: "Open on the left"; position: absolute; z-index: 10; pointer-events: none;
+  inset: var(--space-4) 51% var(--space-4) var(--space-2); display: grid; place-items: center;
+  font-size: var(--type-label-size); font-weight: var(--type-label-weight); border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
+  box-shadow: inset 0 0 0 var(--space-half) var(--focus-ring);
+}
+.main[data-dock="right"]::after { content: "Open on the right"; inset-inline: 51% var(--space-4); }
+
+.panes.split > .panel[data-pane="left"] { flex-grow: var(--pane-share, 0.5); }
+.panes.split > .panel[data-pane="right"] { flex-grow: calc(1 - var(--pane-share, 0.5)); order: 2; }
+.panes.split > .pane-divider {
+  flex: 0 0 var(--space-2); cursor: col-resize; touch-action: none; user-select: none;
+  display: grid; place-items: center; order: 1;
+}
+.pane-divider::before { content: ""; height: var(--space-7); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--line); }
+.pane-divider:is(:hover, :focus-visible, :active)::before { background: var(--ink-2); }
+@container (max-width: 45rem) {
+  .panes.split > .pane-divider { display: none; }
+  .panes.split > .panel[data-pane][data-active] { flex-grow: 1; }
+}

@@ -3,7 +3,7 @@
 //
 // Bereich „Team“ (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Agenten (der Hauptagent zuerst) mit
 // Rolle und dem, was gerade läuft; Squads mit Leitung und Mitgliedern; die letzten Aufgaben mit Agent und Status.
-import { dependencyState, agentName, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { isFinished, needsUser, dependencyState, agentName, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
 /** Was ein Agent gerade tut: arbeitet, wartet auf dich, hat Wartendes, ruht. */
@@ -89,9 +89,32 @@ export function elapsed(ms: number): string {
   return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
 }
 
+/** A Home request can wait for an answer or a model before a run exists.
+ * Keep independent tool approvals and subagents visible alongside their parent. */
+export function mainActivity(snap: AgentSnapshot) {
+  const live = snap.runs.filter(({ data: r }) => r.kind === "main" && !r.loopGuard && !isRunFinished(r.status));
+  const running = new Set(live.map((r) => r.data.taskID));
+  const tasks = snap.tasks.filter(({ id, data }) => !isFinished(data.state) && (needsUser(data.state) || !running.has(id)));
+  const pending = new Set(tasks.map((t) => t.id));
+  const runs = live.filter(({ data: r }) => !r.taskID || !pending.has(r.taskID) || !!r.approval);
+  return { tasks, runs };
+}
+
 export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
   const live = (id: string) => ({ ...presenceOf(snap.runs, id), ...sparkOf(snap.runs, id, nowMs) });
   const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "Plans what you type on Home and does it", main: true, open: openRuns(snap.runs, (r) => ownerOf(r) === MAIN_AGENT_ID), ...live(MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
+  const { tasks: pending, runs: mainRuns } = mainActivity(snap);
+  main.open += pending.length + mainRuns.length;
+  if (main.presence !== "working" && main.open) {
+    const active = mainRuns.find((r) => r.data.status === "running");
+    const approval = mainRuns.find((r) => r.data.status === "needsYou");
+    const working = pending.some((t) => t.data.state === "understanding" || t.data.state === "executing");
+    const needs = pending.some((t) => needsUser(t.data.state));
+    main.presence = active || working ? "working" : approval || needs || main.now ? "needsYou" : "queued";
+    const run = active ?? (!working ? approval : undefined);
+    if (run) main.now = { runID: run.id, title: run.data.title || run.name, startedAt: toMs(run.data.startedAt) };
+    else if (working) delete main.now;
+  }
   return [main, ...(snap.agents ?? []).map((a: Rec<AgentData>) => ({
     id: a.id, name: a.name, detail: a.data.role ?? "No role yet", main: false, open: openRuns(snap.runs, (r) => r.data.agentID === a.id), ...live(a.id), ...(a.data.model ? { model: a.data.model } : {}),
   }))];

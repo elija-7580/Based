@@ -28,7 +28,7 @@ import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
 import "./tasks.css";
 import { PlanGraphSteps } from "./PlanGraphSteps.js";
 import { aiSetting } from "../shell/ai.js";
-import { requestCreate } from "../shell/createIntent.js";
+import { requestCreate, useCreateIntent } from "../shell/createIntent.js";
 
 type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
@@ -71,6 +71,12 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
     setTab(next);
     try { sessionStorage.setItem(TAB_KEY, next); } catch { /* nur für diese Sitzung */ }
   };
+  const [creating, setCreating] = useState(false);
+  useCreateIntent("task", () => {
+    if (state.status.state === "readonly") return;
+    if (tab !== "tasks") pick("tasks");
+    setCreating(true);
+  }, paneActive);
   return (
     <div className="tasks-screen" data-testid="tasks-screen" data-tab={tab}>
       {/* Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, darunter Ansichten und Projekte des Trackers */}
@@ -104,7 +110,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
             </span>
           </header>
           {tab === "tasks"
-            ? <TaskTracker client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
+            ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
             : <div className="tasks-requests"><Requests client={client} state={state} onReview={onReview} /></div>}
         </div>
       </article>

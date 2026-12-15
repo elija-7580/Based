@@ -23,6 +23,12 @@ test("⌘/Strg halten zeigt Plaketten, Loslassen blendet aus; ⌘/Strg+Taste lä
   await expect(searchKey).toBeVisible();
   await expect(searchKey).toHaveText(apple ? "⌘K" : "Ctrl+K");
   await expect(page.locator(".rail-tools .key-badge")).toHaveText([apple ? "⌘K" : "Ctrl+K", apple ? "⌘," : "Ctrl+,"]);
+  const settings = page.getByTestId("rail").getByRole("button", { name: "Settings" }).locator(".key-badge");
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  expect(await settings.evaluate((badge) => {
+    const b = badge.getBoundingClientRect(), rail = badge.closest(".rail")!.getBoundingClientRect();
+    return b.left >= rail.left && b.right <= rail.right && b.bottom <= rail.bottom;
+  })).toBe(true);
   await page.keyboard.up(mod);
   await expect.poll(() => shown(page)).toBe(false);
   await expect(searchKey).toBeHidden();
@@ -42,6 +48,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("ControlOrMeta+t"); // zweiter Tab, damit die Tab-Plaketten zu sehen sind
     await page.keyboard.down("Meta");
     await expect.poll(() => shown(page), { timeout: 3000 }).toBe(true);
+    await expect(page.locator(".tabbar .key-badge")).toHaveText(["⌘1", "⌘2"]);
     await page.waitForTimeout(200);
     await page.screenshot({ path: `../../docs/design/screens/web-key-hints-${theme}.png` });
     await page.keyboard.up("Meta");

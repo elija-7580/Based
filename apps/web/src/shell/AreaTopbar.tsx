@@ -5,7 +5,8 @@
 // Vorher hatten nur Seiten oben Zurück/Vor und einen Pfad; Bereiche (Inbox, Tasks, Agents, People …) begannen direkt
 // mit ihrem Titel, der je Bereich an anderer Stelle stand. Jetzt steht über jedem Bereich dieselbe Zeile wie über einer
 // Seite: Zurück/Vor (⌘[ ⌘]) und der Pfad „Bereich / Ort“. Der Bereich darin führt zu seiner Startansicht.
-import { BasedIconButton } from "@based/ui/astryx";
+import { hiddenRoute } from "./hiddenRoute.js";
+import { BasedMenu, BasedIconButton } from "@based/ui/astryx";
 import { useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
 import { NAV } from "./sidebarNav.js";
@@ -29,7 +30,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     // Detailseiten: die Liste als Zwischenglied (ersetzt den eigenen „‹ Customers“-/„‹ Calls“-Knopf der Seite)
     case "customer": return { area: name("customers"), root: { name: "customers" }, place: "Contact" };
     case "tasks": return { area: name("tasks"), root: { name: "tasks" } };
-    case "team": return { area: name("team"), root: { name: "team" }, place: TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
+    case "team": return { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, place: "Run" };
     case "project": return { area: name("team"), root: { name: "team" }, place: "Project" };
     // Coding und Chat sind Arbeitsflächen über die ganze Höhe mit eigenem Kopf: ohne gemeinsamen Kopf.
@@ -44,7 +45,21 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
   }
 }
 
-export function AreaTopbar({ route, history, onNavigate }: { route: Route; history: PaneHistory; onNavigate: (r: Route) => void }) {
+export function SplitMenu({ route, ai, homePage, onSplit }: {
+  route: Route; ai: boolean; homePage: string | undefined; onSplit: (r: Route) => void;
+}) {
+  const items = NAV.flatMap(({ id, name }) => {
+    if (id !== "tasks" && id !== "home" && id !== "team" && id !== "library" && id !== "notifications" && id !== "calendar") return [];
+    const dest: Route = id === "home" && homePage ? { name: "page", id: homePage } : { name: id };
+    if (route.name === id || routeToHash(route) === routeToHash(dest) || hiddenRoute(dest, ai)) return [];
+    return [{ label: name, onSelect: () => onSplit(dest) }];
+  });
+  return items.length ? <BasedMenu label="Split view" items={items} variant="ghost" align="end" /> : null;
+}
+
+export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
+  route: Route; history: PaneHistory; onNavigate: (r: Route) => void; splitMenu?: React.ReactNode;
+}) {
   useSyncExternalStore(history.subscribe, () => `${history.canBack}/${history.canForward}`);
   const raw = areaCrumbs(route);
   if (!raw) return null;
@@ -70,6 +85,7 @@ export function AreaTopbar({ route, history, onNavigate }: { route: Route; histo
         ))}
         <span className="crumb-current" aria-current="page">{c.place ?? c.area}</span>
       </nav>
+      {splitMenu ? <span className="area-split">{splitMenu}</span> : null}
     </header>
   );
 }

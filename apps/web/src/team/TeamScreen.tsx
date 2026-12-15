@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
@@ -26,6 +27,7 @@ import { RoutineDialog } from "./RoutineDialog.js";
 import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
+import { AgentOverview } from "./AgentOverview.js";
 import { RunsBoard } from "./RunsBoard.js";
 import { TeamSidebar } from "./TeamSidebar.js";
 import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
@@ -89,9 +91,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     take();
     return onAssignRequest(take);
   }, []);
-  useEffect(() => {
-    if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const now = useNow(60_000);
   const agents = useMemo(() => (snap ? agentRows(snap, now) : []), [snap, now]);
@@ -153,13 +153,16 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : null}
 
         {tab === "agents" ? (
+          <>
+          {snap ? <AgentOverview snap={snap} now={now} onNavigate={onNavigate} runner={rt.runner} readOnly={state.status.state === "readonly"} />
+            : loadError ?? <p className="t-desc" role="status">Loading agents…</p>}
           <ul className="team-rows" aria-label="Agents" data-testid="team-agents">
             {/* Dichtes Zeilenmuster (BasedListRow, 14.12.2026): eine Zeile je Agent, Aktionen stehen rechts. */}
             {agents.map((a) => (
               <BasedListRow key={a.id} as="li" ariaLabel={a.name} title={a.name} {...(target === a.id ? { tabIndex: -1 } : {})}
                 data={{ presence: a.presence, item: a.id, object: `agent:${a.id}`, target: target === a.id ? "" : undefined }}
                 icon={<span className="team-avatar"><Icon name="agent" size={16} /><PresenceDot presence={a.presence} /></span>}
-                description={<span data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>}
+                description={<span data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${PRESENCE_LABEL[a.presence]} · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>}
                 extra={<><Spark a={a} />{open(a.open)}</>} actionsShown="always" actions={<>
                   {a.now ? <BasedButton label="Watch" variant="ghost" ariaLabel={`Open what ${a.name} is working on`} onClick={() => onNavigate({ name: "agent", id: a.now!.runID })} /> : null}
                   {/* als Symbol: die Zeile hat in 900 × 600 keinen Platz für einen weiteren Textknopf (polish.spec) */}
@@ -171,6 +174,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
                 </>} />
             ))}
           </ul>
+          </>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
         ) : tab === "routines" ? (

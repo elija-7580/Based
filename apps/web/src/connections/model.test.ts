@@ -7,6 +7,11 @@ import { connectionSources, registerConnectionSource, type ConnectionItem, type 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
 const ago = () => "2 min ago";
 
+it("MCP search finds connected tools by type, not just marketplace offers", () => {
+  const tool = item({ id: "tool:internal", name: "Tracker" });
+  expect(searchConnections([tool, item({ id: "other", name: "Other" })], "MCP Tracker")).toEqual([tool]);
+});
+
 describe("Verbindungen: Zustand je Art", () => {
   it("Kalender: angehalten, lädt, verbunden mit Terminen, neu verbinden nach Fehler", () => {
     expect(calendarState({ paused: true, fetchedAt: 1, events: 3 }, ago)).toEqual({ state: "paused" });

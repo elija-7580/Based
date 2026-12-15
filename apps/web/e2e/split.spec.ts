@@ -96,7 +96,7 @@ test("Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälft
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Geteilte Ansicht in drei Größen (${theme}): nichts ragt hinaus; im kleinen Fenster bleibt die aktive Hälfte`, async ({ page, browserName }) => {
+  test(`Geteilte Ansicht in drei Größen (${theme}): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await ready(page);
     await page.getByRole("treeitem", { name: "Beta" }).click({ modifiers: ["Alt"] });
@@ -107,8 +107,8 @@ for (const theme of ["light", "dark"] as const) {
       await page.waitForTimeout(200);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}`).toBe(true);
       const shown = await page.locator(".panes.split > .panel").evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => (e as HTMLElement).dataset.pane));
-      // 900 × 600: neben den Leisten ist für zwei Hälften kein Platz (unter 720 px) – die aktive bleibt
-      expect(shown, `${width}`).toEqual(width < 1000 ? ["left"] : ["left", "right"]);
+      // At 900 the tree folds temporarily, keeping both tabs usable.
+      expect(shown, `${width}`).toEqual(["left", "right"]);
       for (const side of shown) {
         const b = (await pane(page, side as "left" | "right").boundingBox())!;
         expect(b.x + b.width, `${side} ${width}`).toBeLessThanOrEqual(width);
@@ -151,8 +151,41 @@ test("Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte", async (
   await page.waitForTimeout(200);
   await expect(pane(page, "right").getByTestId("team-agents")).toBeVisible();
   // rechts aktiv: jetzt wechselt „2“ dort auf Squads
-  await pane(page, "right").getByRole("heading", { name: "Agents" }).click();
+  await pane(page, "right").getByRole("heading", { name: "Agents", exact: true }).click();
   await expect(pane(page, "right")).toHaveAttribute("data-active", "");
   await page.locator("body").press("2");
   await expect(pane(page, "right").getByRole("button", { name: /New squad/ })).toBeVisible();
+});
+
+test("drag Tasks beside Home, resize, close and pair the existing tabs again", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const home = page.getByTestId("home");
+  await expect(home).toBeVisible();
+  const original = await home.elementHandle();
+  const panel = page.locator("main .panel").first();
+  const width = (await panel.boundingBox())!.width;
+  await page.getByTestId("rail").getByRole("button", { name: "Tasks" }).dragTo(panel, { targetPosition: { x: width - 18, y: 120 } });
+  await expect(pane(page, "right").getByTestId("tasks-tracker")).toBeVisible();
+  await expect(pane(page, "left")).toHaveAttribute("data-active", "");
+  expect(await original!.evaluate((node) => node.isConnected)).toBe(true);
+  const divider = page.getByRole("separator", { name: "Resize panes" });
+  await divider.press("ArrowRight");
+  await expect(divider).toHaveAttribute("aria-valuenow", "55");
+  expect((await panel.boundingBox())!.width).toBeGreaterThan(width / 2);
+  await divider.press("Enter");
+  await expect(divider).toHaveAttribute("aria-valuenow", "50");
+  await page.getByTestId("split-close").click();
+  await page.getByTestId("split-open").click();
+  await expect(page.locator(".tabbar .tab")).toHaveCount(2);
+  await expect(pane(page, "right").getByTestId("tasks-tracker")).toBeVisible();
+});
+
+test("Split view menu opens Tasks next to a page", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("button", { name: "Split view" }).click();
+  await page.getByRole("menuitem", { name: "Tasks", exact: true }).click();
+  await expect(pane(page, "left").getByLabel("Page title")).toHaveValue("Alpha");
+  await expect(pane(page, "right").getByTestId("tasks-tracker")).toBeVisible();
 });

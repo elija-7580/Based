@@ -42,3 +42,8 @@
 
 .setup-options { max-height: 36vh; overflow-y: auto; }
 .setup-description { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.conn-explain { margin: 0; max-width: var(--page-measure); }
+.conn-row { cursor: pointer; min-width: 0; }
+.conn-row:hover { background: var(--selected); }
+.conn-row .conn-side { flex-wrap: wrap; max-width: 100%; justify-content: flex-end; }
+.conn-row .conn-how { overflow-wrap: anywhere; }

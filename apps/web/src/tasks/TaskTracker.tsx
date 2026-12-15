@@ -9,9 +9,8 @@
 import { isTaskTracker, pv, setValue, valueCase, type FilterGroup, type WorkspaceStore } from "@based/core";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
-import { useCreateIntent } from "../shell/createIntent.js";
 import { useNow } from "../home/hooks.js";
 import { slots } from "../slots.js";
 import { AgentBadges } from "./AgentBadges.js";
@@ -96,15 +95,7 @@ function flushTypeAhead(t: TypeAhead) {
   requestAnimationFrame(() => flushTypeAhead(t));
 }
 
-/** Neue Aufgabe wie „New“ der Ansicht: in der Tabelle die Zeile unten (Titel gleich zum Tippen), sonst die Leiste. */
-function newTask(root: HTMLElement) {
-  const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent?.trim() === "New");
-  const grid = !!root.querySelector("[role=grid]");
-  (grid ? buttons.at(-1) : buttons[0])?.click();
-  if (grid) { const t = (typeAhead = { until: performance.now() + TYPE_AHEAD_MS, keys: [] }); requestAnimationFrame(() => flushTypeAhead(t)); }
-}
-
-function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore, databaseID: string, readOnly: boolean) {
+function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore, databaseID: string, readOnly: boolean, create: () => void) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   const target = e.target as HTMLElement;
   const field = target.matches("input, textarea") || target.isContentEditable;
@@ -134,7 +125,7 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     a.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
   } else if (key === "n" && !readOnly) {
     done();
-    newTask(root);
+    create();
   } else if (key === "e" && !readOnly) {
     const row = focusedRow(root), to = completedOption(store, databaseID);
     if (!row || !to) return;
@@ -199,7 +190,7 @@ export function projectScope(propertyID: string, optionID: string): FilterGroup 
   return { combinator: "and", items: [{ condition: { _0: { id: "tasks-project", propertyID, op: "equals", value: { options: { _0: [optionID] } } } } }] };
 }
 
-export function TaskTracker({ client, state, onCount, onNav, scope }: { client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void; scope?: FilterGroup | undefined }) {
+export function TaskTracker({ client, state, onCount, onNav, scope, creating, onCreated }: { creating: boolean; onCreated: () => void; client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void; scope?: FilterGroup | undefined }) {
   const [tracker, setTracker] = useState<{ blockID: string; trashed: boolean } | null>();
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState<string>();
@@ -233,15 +224,20 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
 
   // Beim Öffnen des Bereichs steht der Fokus in der Ansicht (wenn er sonst nirgends ist): j/k und die Pfeile gelten sofort.
   const body = useRef<HTMLDivElement>(null);
+  const paneActive = useContext(ActivePane);
   const shown = !!store && !!databaseID;
   useEffect(() => {
-    if (!shown) return;
+    if (!paneActive) return;
+    return () => { typeAhead = undefined; };
+  }, [paneActive]);
+  useEffect(() => {
+    if (!shown || !paneActive) return;
     const t = setTimeout(() => {
       const a = document.activeElement;
       if (body.current && idleFocus(a)) focusView(body.current);
     }, 0);
     return () => clearTimeout(t);
-  }, [shown]);
+  }, [shown, paneActive]);
 
   // Leiste des Bereichs: Ansichten und Projekte. Welche Ansicht offen ist, weiß die Datenbank-Ansicht selbst; hier
   // wird es an ihren Reitern abgelesen (aria-selected), damit Klick, Taste 1–9 und Leiste dasselbe zeigen.
@@ -272,17 +268,31 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
   useEffect(() => () => onNav?.(undefined), [onNav]);
 
   const readOnly = state.status.state === "readonly";
-  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
-  const paneActive = useContext(ActivePane);
-  // „Neu… → Task“ aus der Hülle (shell/createIntent.ts): sobald die Ansicht steht, wie Taste n.
-  useCreateIntent("task", () => requestAnimationFrame(() => requestAnimationFrame(() => { if (body.current) newTask(body.current); })), shown && !readOnly);
+  const createRow = useRef<(() => boolean) | null>(null);
+  const [createError, setCreateError] = useState(false);
+  const create = useCallback(() => {
+    if (!createRow.current?.()) { setCreateError(true); return; }
+    setCreateError(false);
+    if (body.current?.querySelector("[role=grid]")) {
+      const t = (typeAhead = { until: performance.now() + TYPE_AHEAD_MS, keys: [] });
+      requestAnimationFrame(() => flushTypeAhead(t));
+    }
+  }, []);
+  const handled = useRef(false);
+  useEffect(() => {
+    if (!creating) { handled.current = false; return; }
+    if (handled.current || (!shown && !failed && tracker !== null && !trashedNow)) return;
+    handled.current = true;
+    onCreated();
+    if (shown && paneActive && !readOnly) create();
+  }, [creating, shown, failed, tracker, trashedNow, paneActive, readOnly, create, onCreated]);
   useEffect(() => {
     if (!paneActive) return;
     if (!store || !databaseID) return;
-    const on = (e: KeyboardEvent) => { if (body.current) trackerKeys(e, body.current, store, databaseID, readOnly); };
+    const on = (e: KeyboardEvent) => { if (body.current) trackerKeys(e, body.current, store, databaseID, readOnly, create); };
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
-  }, [store, databaseID, readOnly, paneActive]);
+  }, [store, databaseID, readOnly, paneActive, create]);
 
   if (failed) return <p className="t-desc" role="alert">Couldn't open your tasks: {failed}</p>;
   if (tracker === null) return <p className="t-desc">Tasks can't be set up in this workspace.</p>;
@@ -298,7 +308,8 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
   if (!store || !blockID || !databaseID || !View) return <div className="screen-loading" role="status" aria-label="Loading tasks" />;
   return (
     <div className="page-body" data-testid="tasks-tracker" ref={body}>
-      <View store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
+      {createError ? <p role="alert" className="t-desc">Switch to an editable task view to create a task.</p> : null}
+      <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
       <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
       <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "F2", label: "rename" }, { keys: "E", label: "complete" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
