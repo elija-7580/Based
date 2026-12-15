@@ -114,6 +114,14 @@ export function App({ client, history }: { client: StoreClient; history: History
   const setAppearance = appearanceStore.set;
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const route = useSyncExternalStore(history.subscribe, () => history.route);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body && !document.querySelector('[aria-modal="true"]')) {
+        document.querySelector<HTMLElement>("main .panel[data-active], main .panel:not([data-pane])")?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [route]);
   const [quickFind, setQuickFind] = useState(false);
   // Seite wählen wie mit ⌘K (Board: Seite aufs Board legen) – dieselbe Suche, die gewählte Seite geht an den Fragenden.
   const pick = useSyncExternalStore(pagePick.subscribe, pagePick.get);
@@ -596,7 +604,7 @@ export function App({ client, history }: { client: StoreClient; history: History
             const take = on ? undefined : () => history.activate(t.id);
             return (
               <div key={t.id} className="panel" role={split ? "region" : undefined} aria-label={split ? (i === 0 ? "Left pane" : "Right pane") : undefined}
-                tabIndex={split ? -1 : undefined} data-pane={split ? side : undefined} data-active={split && on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
+                tabIndex={-1} data-pane={split ? side : undefined} data-active={split && on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
                 onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
                 <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, split ? history.pane(t.id) : history, on)}</Suspense>
                 <div className="area-keys" />

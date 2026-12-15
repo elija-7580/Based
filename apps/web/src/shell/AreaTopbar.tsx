@@ -30,7 +30,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     // Detailseiten: die Liste als Zwischenglied (ersetzt den eigenen „‹ Customers“-/„‹ Calls“-Knopf der Seite)
     case "customer": return { area: name("customers"), root: { name: "customers" }, place: "Contact" };
     case "tasks": return { area: name("tasks"), root: { name: "tasks" } };
-    case "team": return { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Overview" : TABS.find((t) => t.id === route.tab)?.label ?? "Overview" };
+    case "team": return { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, place: "Run" };
     case "project": return { area: name("team"), root: { name: "team" }, place: "Project" };
     // Coding und Chat sind Arbeitsflächen über die ganze Höhe mit eigenem Kopf: ohne gemeinsamen Kopf.

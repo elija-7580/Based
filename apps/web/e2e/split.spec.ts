@@ -151,7 +151,7 @@ test("Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte", async (
   await page.waitForTimeout(200);
   await expect(pane(page, "right").getByTestId("team-agents")).toBeVisible();
   // rechts aktiv: jetzt wechselt „2“ dort auf Squads
-  await pane(page, "right").getByRole("heading", { name: "Agents" }).click();
+  await pane(page, "right").getByRole("heading", { name: "Agents", exact: true }).click();
   await expect(pane(page, "right")).toHaveAttribute("data-active", "");
   await page.locator("body").press("2");
   await expect(pane(page, "right").getByRole("button", { name: /New squad/ })).toBeVisible();

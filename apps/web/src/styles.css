@@ -1015,7 +1015,18 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .panel > .home .home-inner { margin-inline: 0; }
 .panel .area-topbar ~ .tasks-screen .dbui-root:not(.inline) .dbui-body[data-view-type="table"] .dbui-scroll { margin-left: 0; }
 .area-split { margin-inline-start: auto; }
-@container topbar (max-width: 35rem) { .page-split { display: none; } }
+@container topbar (max-width: 46rem) { .page-split { display: none; } }
+@container topbar (max-width: 62rem) {
+  .crumb-link > .crumb-label { display: none; }
+  .crumb:has(> .crumb-link) { flex: none; }
+}
+@container topbar (max-width: 44rem) {
+  .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
+  .topbar .spacer { visibility: hidden; }
+}
+/* Keep the page margin outside the editor hit area while leaving block handles in the gutter. */
+.panel > .page .shell-editor { margin-inline-start: 0; }
+.panel > .page .shell-editor .bx2-editor { padding-inline-start: 0; }
 @media (max-width: 49.99rem) { .page-split, .area-split, [data-testid="split-open"] { display: none; } }
 .panel > .page:not(.page-database) .page-cover { margin-inline-start: calc(-1 * var(--area-start)); }
 .panes.split .panel { --area-start: var(--space-5); }
