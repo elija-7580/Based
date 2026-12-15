@@ -5,6 +5,7 @@
 // Farben und Schrift kommen zur Laufzeit aus den Design-Tokens (CSS-Variablen), keine Literale.
 // Design: Seiten der obersten Ebene gefüllt in Tinte, Seiten darunter als Ringe (docs/design/README.md). Der Marker
 // (Agent-Änderungen) bleibt frei, bis Records die Herkunft „Agent“ tragen.
+import { BasedShowMore } from "@based/ui/astryx";
 import { graphStep } from "./graphKeys.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { Button } from "@astryxdesign/core/Button";
@@ -176,7 +177,8 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!graph || !q) return [];
-    return graph.nodes.filter((n) => n.title.toLowerCase().includes(q)).slice(0, 200);
+    // Audit A13: alle Treffer werden markiert und sind erreichbar (vorher höchstens 200, gelistet 8)
+    return graph.nodes.filter((n) => n.title.toLowerCase().includes(q));
   }, [graph, query]);
 
   useEffect(() => {
@@ -359,11 +361,24 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     }
     dirty.current = true;
   };
+  // Fenster schließt oder App geht in den Hintergrund, bevor das Layout ruht: das aktuelle Bild merken.
+  useEffect(() => {
+    const keep = () => { const s = scene.current; if (s) rememberPositions(s.layout.positions()); };
+    const hidden = () => { if (document.visibilityState === "hidden") keep(); };
+    window.addEventListener("pagehide", keep);
+    document.addEventListener("visibilitychange", hidden);
+    return () => { window.removeEventListener("pagehide", keep); document.removeEventListener("visibilitychange", hidden); };
+  }, []);
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
     drag.current = undefined;
     const s = scene.current;
-    if (s && d?.kind === "node" && d.moved) s.layout.pin(-1, 0, 0);
+    if (s && d?.kind === "node" && d.moved) {
+      s.layout.pin(-1, 0, 0);
+      // Gezogenen Knoten sofort merken, nicht erst, wenn das Layout ruht: wer danach schließt oder neu lädt, findet ihn
+      // dort, wo er ihn hingelegt hat (Mac-Test 12.12.2026, „Positionen synchron speichern“).
+      rememberPositions(s.layout.positions());
+    }
     if (pending.current) { const r = pending.current; pending.current = undefined; apply(r); }
     if (!d || d.moved || d.kind !== "node" || !s) return;
     const node = s.graph.nodes[d.node];
@@ -455,11 +470,12 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
 
       <aside className="gx-side" aria-label="Graph options">
         <div className="gx-block">
-          <TextInput type="search" label="Find a page" placeholder="Find a page" value={query} onChange={setQuery} hasClear onEnter={() => { const m = matches[0]; if (m) { setSelected(m.id); centerOn(m.id); } }} />
+          <TextInput type="search" label="Find a page" placeholder="Find a page" value={query} onChange={setQuery} hasClear onEnter={() => { const at = matches.findIndex((x) => x.id === selected); const m = matches[(at + 1) % Math.max(1, matches.length)]; if (m) { setSelected(m.id); centerOn(m.id); } }} />
           {query.trim() ? (
             matches.length ? (
-              <ul className="gx-results" aria-label="Matching pages">
-                {matches.slice(0, 8).map((m) => (
+              <BasedShowMore items={matches} limit={8} noun="matches">{(list) => (
+              <ul className="gx-results" aria-label={`Matching pages, ${matches.length}`}>
+                {list.map((m) => (
                   <li key={m.id}>
                     <button type="button" className={"gx-result" + (selected === m.id ? " active" : "")} onClick={() => { setSelected(m.id); centerOn(m.id); }} onDoubleClick={() => onOpenPage(m.id)}>
                       <span className="gx-result-title">{m.title}</span>
@@ -467,8 +483,8 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
                     </button>
                   </li>
                 ))}
-                {matches.length > 8 ? <li className="t-desc gx-more">{matches.length - 8}{matches.length === 200 ? "+" : ""} more highlighted in the graph</li> : null}
-              </ul>
+                {matches.length > 8 && list.length <= 8 ? <li className="t-desc gx-more">{matches.length} matches highlighted in the graph · Enter goes to the next</li> : null}
+              </ul>)}</BasedShowMore>
             ) : <p className="t-desc">No page with that title in this view.</p>
           ) : null}
         </div>

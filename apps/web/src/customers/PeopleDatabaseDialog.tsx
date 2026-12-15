@@ -4,6 +4,7 @@
 // Etappe 4b (entschieden von Elijá am 13.12.2026: „Eigene DB verknüpfen“): deine Personen-Datenbank wählen und ihre
 // Spalten zuordnen. Based liest die Zeilen dann als Personen (Customers, @-Menü, Verlauf, Agenten, Telefonregister);
 // nichts wird kopiert. Den Vorschlag für die Zuordnung macht brain/crm/peopleSource.ts (guessColumns).
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog, BasedPicker, type BasedPickerOption } from "@based/ui/astryx";
 import { useEffect, useMemo, useState } from "react";
 import type { StoreClient } from "../worker/client.js";
@@ -14,7 +15,8 @@ const FIELDS: readonly { id: SourceField; label: string }[] = [
 ];
 const NONE = "";
 
-export function PeopleDatabaseDialog({ client, onClose, onDone }: { client: StoreClient; onClose: () => void; onDone: () => void }) {
+export const PeopleDatabaseDialog = guarded("PeopleDatabaseDialog", PeopleDatabaseDialogContent);
+function PeopleDatabaseDialogContent({ client, onClose, onDone }: { client: StoreClient; onClose: () => void; onDone: () => void }) {
   const [state, setState] = useState<PeopleSourceState>();
   const [dbID, setDB] = useState(NONE);
   const [columns, setColumns] = useState<SourceColumns>({});

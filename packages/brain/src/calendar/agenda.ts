@@ -57,12 +57,18 @@ function timeLabel(e: CalendarEvent, dayFrom: number, dayTo: number): string {
   return e.endMs > e.startMs ? `${clock(e.startMs)} – ${clock(e.endMs)}` : clock(e.startMs);
 }
 
-export function agenda(events: readonly CalendarEvent[], nowMs: number, opts: { days?: number; maxRows?: number } = {}): Agenda {
+/**
+ * `fromMs`: erster Tag eines anderen Fensters (andere Woche in der Kalender-Ansicht); dann heißen die Tage nach dem
+ * Datum, nicht „Today“/„Tomorrow“, und „jetzt“ bleibt `nowMs`.
+ */
+export function agenda(events: readonly CalendarEvent[], nowMs: number, opts: { days?: number; maxRows?: number; fromMs?: number } = {}): Agenda {
   const count = opts.days ?? AGENDA_DAYS, max = opts.maxRows ?? AGENDA_MAX_ROWS;
   const out: Agenda = { days: [], remainingToday: 0, hidden: 0, empty: true };
   let rows = 0;
+  const base = opts.fromMs ?? nowMs;
+  const shifted = dayStart(base) !== dayStart(nowMs);
   for (let i = 0; i < count; i++) {
-    const from = dayStart(nowMs, i), to = dayStart(nowMs, i + 1);
+    const from = dayStart(base, i), to = dayStart(base, i + 1);
     const entries: AgendaEntry[] = [];
     for (const e of events) {
       // Berührt den Tag: beginnt vor dessen Ende und endet nach dessen Beginn (ein Termin ohne Dauer zählt am Beginn).
@@ -70,7 +76,7 @@ export function agenda(events: readonly CalendarEvent[], nowMs: number, opts: { 
       if (!touches) continue;
       const past = e.allDay ? false : e.endMs <= nowMs && e.startMs < nowMs;
       const now = !e.allDay && e.startMs <= nowMs && e.endMs > nowMs;
-      if (i === 0 && !past) out.remainingToday++;
+      if (i === 0 && !past && !shifted) out.remainingToday++;
       if (!e.allDay && e.startMs > nowMs && (!out.next || e.startMs < out.next.startMs)) out.next = e;
       if (rows >= max) { out.hidden++; continue; }
       rows++;
@@ -78,7 +84,7 @@ export function agenda(events: readonly CalendarEvent[], nowMs: number, opts: { 
     }
     if (!entries.length) continue;
     entries.sort((a, b) => Number(b.event.allDay) - Number(a.event.allDay) || a.event.startMs - b.event.startMs);
-    const label = i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(from).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    const label = !shifted && i === 0 ? "Today" : !shifted && i === 1 ? "Tomorrow" : new Date(from).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
     out.days.push({ startMs: from, label, entries });
   }
   out.empty = out.days.length === 0;

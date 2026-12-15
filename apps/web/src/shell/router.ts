@@ -12,7 +12,7 @@ export type Route =
   | { name: "settings"; page?: string }
   | { name: "trash" }
   /** Vollseiten-Chat (BSD-159). */
-  | { name: "chat" }
+  | { name: "chat"; id?: string; message?: string }
   /** Aufträge des Hauptagenten (BSD-195). */
   | { name: "tasks" }
   /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph); `tab`: offener Reiter (#team-runs), fehlt für „Agents“. */
@@ -60,7 +60,7 @@ export function routeToHash(r: Route): string {
     case "meetings": return "meetings";
     case "settings": return r.page ? "prefs-" + enc(r.page) : "appearance";
     case "trash": return "trash";
-    case "chat": return "chat";
+    case "chat": return r.id ? "chat/" + enc(r.id) + (r.message ? "/" + enc(r.message) : "") : "chat";
     case "tasks": return "tasks";
     case "team": return r.plan ? "team-plan-" + enc(r.plan) : r.item ? `team-${r.tab ?? "agents"}/${enc(r.item)}` : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
     case "calendar": return "calendar";
@@ -82,6 +82,8 @@ export function routeToHash(r: Route): string {
 
 export function routeFromHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
+  const chat = /^chat\/([^/]+)(?:\/([^/]+))?$/.exec(h);
+  if (chat) return { name: "chat", id: dec(chat[1]!), ...(chat[2] ? { message: dec(chat[2]) } : {}) };
   if (h.startsWith("page-") && h.length > 5) {
     const [id, block] = h.slice(5).split("/");
     return { name: "page", id: dec(id!), ...(block ? { block: dec(block) } : {}) };
@@ -316,7 +318,28 @@ export class History {
     return t.index < t.entries.length - 1;
   }
 
+  /**
+   * Audit A-R1: Vor dem Verlassen der aktiven Ansicht fragt `needs()`, ob dort ein ungespeicherter Entwurf liegt;
+   * dann entscheidet `ask()` (Save/Discard/Keep editing). Ohne Entwurf geht alles wie bisher sofort.
+   */
+  setLeaveGuard(guard: { needs: () => boolean; ask: () => Promise<boolean> } | undefined) {
+    this.leaveGuard = guard;
+  }
+  private leaveGuard: { needs: () => boolean; ask: () => Promise<boolean> } | undefined;
+  private guarded(go: () => void): void {
+    const g = this.leaveGuard;
+    if (!g?.needs()) return go();
+    void g.ask().then((ok) => { if (ok) go(); });
+  }
+
   navigate(r: Route, opts: { replace?: boolean } = {}) {
+    if (sameRoute(r, this.route) && !opts.replace) return;
+    // Ersetzen (dieselbe Ansicht schreibt nur ihre Adresse fort) lässt den Entwurf stehen.
+    if (!opts.replace) return this.guarded(() => this.go(r));
+    this.go(r, opts);
+  }
+
+  private go(r: Route, opts: { replace?: boolean } = {}) {
     if (sameRoute(r, this.route) && !opts.replace) return;
     const tab = this.active;
     if (opts.replace || sameStop(r, this.route)) {
@@ -332,24 +355,30 @@ export class History {
 
   back() {
     if (!this.canBack) return;
-    this.active.index -= 1;
-    this.syncURL();
-    this.changed();
+    this.guarded(() => this.step(-1));
   }
   forward() {
     if (!this.canForward) return;
-    this.active.index += 1;
+    this.guarded(() => this.step(1));
+  }
+  private step(d: -1 | 1) {
+    if (d < 0 ? !this.canBack : !this.canForward) return;
+    this.active.index += d;
     this.syncURL();
     this.changed();
   }
 
   /** Einstellungen verlassen: zurück zum letzten Eintrag davor; gibt es keinen (Link direkt in die Einstellungen), zur Startseite. */
   leaveSettings() {
+    if (this.route.name !== "settings") return;
+    this.guarded(() => this.leaveSettingsNow());
+  }
+  private leaveSettingsNow() {
     const tab = this.active;
     if (this.route.name !== "settings") return;
     let i = tab.index - 1;
     while (i >= 0 && tab.entries[i]!.name === "settings") i -= 1;
-    if (i < 0) return this.navigate(this.home());
+    if (i < 0) return this.go(this.home());
     tab.index = i;
     this.syncURL();
     this.changed();
@@ -381,6 +410,13 @@ export class History {
   activate(id: string) {
     const i = this.list.findIndex((t) => t.id === id);
     if (i < 0 || i === this.activeIndex) return;
+    // In der geteilten Ansicht bleibt die andere Hälfte offen (nichts geht verloren); sonst verschwindet die Ansicht.
+    if (this.pair?.includes(id) && this.pair.includes(this.activeID)) return this.activateNow(id);
+    this.guarded(() => this.activateNow(id));
+  }
+  private activateNow(id: string) {
+    const i = this.list.findIndex((t) => t.id === id);
+    if (i < 0 || i === this.activeIndex) return;
     this.activeIndex = i;
     this.syncURL();
     this.changed();
@@ -388,6 +424,10 @@ export class History {
 
   /** Tab schließen; nach dem letzten öffnet ein neuer Tab mit der Startseite – die App bleibt offen. */
   close(id: string = this.activeID) {
+    if (id === this.activeID) return this.guarded(() => this.closeNow(id));
+    this.closeNow(id);
+  }
+  private closeNow(id: string) {
     const i = this.list.findIndex((t) => t.id === id);
     if (i < 0) return;
     const wasActive = i === this.activeIndex;

@@ -36,6 +36,9 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [status, setStatus] = useState<Status>("all");
   const [type, setType] = useState<string>(ALL);
   const [selected, setSelected] = useState<string>();
+  // Review 3, Restarbeit 3: Mehrfachauswahl (X, ⇧X bis hierher, ⌘A alle) – E erledigt alle auf einmal, ein Undo
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const anchor = useRef<string | undefined>(undefined);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   /** In diesem Besuch gelesen: bleibt unter „Unread“ stehen, bis man den Bereich verlässt. */
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
@@ -112,9 +115,37 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     }).catch(() => undefined);
   };
 
+  // Auswahl nur, was noch in der Liste steht
+  useEffect(() => { setPicked((p) => (([...p].some((k) => !keys.includes(k))) ? new Set([...p].filter((k) => keys.includes(k))) : p)); }, [keys]);
+  const doneMany = useCallback((pickedKeys: readonly string[]) => {
+    const ids = rows.filter((r) => pickedKeys.includes(r.key)).flatMap((r) => r.ids);
+    setPicked(new Set());
+    void client.agents<string[]>({ op: "inboxDone", ids }).then((done) => {
+      if (done.length) setToast({ ids: done, text: pickedKeys.length === 1 ? "Marked as done" : `Marked ${pickedKeys.length} as done` });
+    }).catch(() => undefined);
+  }, [client, rows]);
+
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
     if (el.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
+    if (status !== "suggestions" && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === "x" && !e.metaKey && !e.ctrlKey && selected) {
+        e.preventDefault();
+        const from = e.shiftKey && anchor.current && keys.includes(anchor.current) ? anchor.current : undefined;
+        setPicked((p) => {
+          const n = new Set(p);
+          if (from) { const a = keys.indexOf(from), b = keys.indexOf(selected); for (const key of keys.slice(Math.min(a, b), Math.max(a, b) + 1)) n.add(key); }
+          else if (n.has(selected)) n.delete(selected); else n.add(selected);
+          return n;
+        });
+        if (!from) anchor.current = selected;
+        return;
+      }
+      if (k === "a" && (e.metaKey || e.ctrlKey) && !e.shiftKey) { e.preventDefault(); setPicked(new Set(keys)); return; }
+      if (picked.size > 0 && k === "e" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); doneMany([...picked]); return; }
+      if (picked.size > 0 && e.key === "Escape") { e.preventDefault(); setPicked(new Set()); return; }
+    }
     // Enter und Leertaste auf einem Knopf gehören dem Knopf
     if ((e.key === "Enter" || e.key === " ") && el.closest("button, [role=button], [role=tab], [role=radio]")) return;
     const k = inboxKey(e);
@@ -167,6 +198,13 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           <h1 className="t-heading">Inbox</h1>
           <p className="t-meta" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>
         </div>
+          {picked.size > 0 ? (
+              <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
+                <span className="t-label">{picked.size} selected</span>
+                <BasedButton label="Mark done" keys="E" onClick={() => doneMany([...picked])} />
+                <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={() => setPicked(new Set())} />
+              </div>
+            ) : null}
         <div className="actions">
           {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
           <BasedMenu label="Clear" align="end" items={[
@@ -190,11 +228,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </div>
         ) : (
           <>
-            <ul className="inbox-list" role="listbox" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list" data-list-keys="open beside done">
+                        <ul className="inbox-list" role="listbox" aria-multiselectable="true" aria-label="Notifications" tabIndex={0} ref={listRef} aria-activedescendant={current ? `inbox-row-${current.key}` : undefined} data-testid="notifications-list" data-list-keys="open beside done select">
               {lines.map((line) => line.kind === "divider" ? (
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
-                <Row key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} expanded={expanded.has(line.row.key)}
+                <Row key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} picked={picked.has(line.row.key)} expanded={expanded.has(line.row.key)}
                   onSelect={() => setSelected(line.row.key)} onOpen={() => open(line.row)} onDone={() => done(line.row)}
                   onToggle={() => setExpanded((x) => { const n = new Set(x); if (n.has(line.row.key)) n.delete(line.row.key); else n.add(line.row.key); return n; })} />
               ))}
@@ -210,7 +248,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </>
         )}
       </div>}
-      {total > 0 && status !== "suggestions" ? <BasedHints testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 / 2 / 3" : "1 / 2", label: showSuggestions ? "all, unread or suggestions" : "all or unread" }]} /> : null}
+      {total > 0 && status !== "suggestions" ? <BasedHints testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 / 2 / 3" : "1 / 2", label: showSuggestions ? "all, unread or suggestions" : "all or unread" }]} /> : null}
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
         setReview(false);
@@ -221,7 +259,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   );
 }
 
-function Row({ row, now, selected, expanded, onSelect, onOpen, onDone, onToggle }: { row: InboxRow; now: number; selected: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
+function Row({ row, now, selected, picked, expanded, onSelect, onOpen, onDone, onToggle }: { row: InboxRow; now: number; selected: boolean; picked: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
   const h = row.head;
   const more = row.items.length - 1;
   const sub = [h.subject, h.body].filter(Boolean).join(" · ");
@@ -229,7 +267,7 @@ function Row({ row, now, selected, expanded, onSelect, onOpen, onDone, onToggle 
   return (
     <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={rowSummary(row)} className="inbox-row" title={h.title}
       icon={<Icon name={categoryIcon(h.category)} size={16} />} unread={row.unseen} description={sub || undefined} meta={shortAge(row.atMs, now)}
-      data={{ key: row.key, kind: h.kind }} onClick={onSelect} onDoubleClick={onOpen}
+      data={{ key: row.key, kind: h.kind, picked: picked ? "" : undefined }} onClick={onSelect} onDoubleClick={onOpen}
       extra={more > 0 ? (
         <span className="inbox-stack" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           <BasedButton label={expanded ? "Hide" : `+${more}`} variant="ghost" ariaLabel={expanded ? "Hide earlier notifications" : `Show ${more} earlier ${more === 1 ? "notification" : "notifications"}`} onClick={onToggle} />

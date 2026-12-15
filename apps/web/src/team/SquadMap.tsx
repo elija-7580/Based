@@ -6,50 +6,107 @@
 // Agent gerade tut (Präsenzpunkt, Titel, Laufzeit); eine laufende Übergabe ist als Marker-Linie hervorgehoben. Ein
 // Klick auf „Open“ in einer Kachel öffnet den Lauf, an dem der Agent sitzt (oder seine letzte Übergabe). Zeigt Agenten, nicht
 // Läufe: der Graph aus Läufen und Abhängigkeiten gehört zur Projekt-Ebene. Verhalten nach Vorbild Multica, ohne Code.
-import { useMemo } from "react";
+import { ChangePreview } from "../components/ChangePreview.js";
+import { guarded } from "../shell/ViewBoundary.js";
+import { pendingReviews } from "../inbox/approval.js";
+import type { StoreClient } from "../worker/client.js";
+import { useMemo, useState } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
-import { elapsed, PRESENCE_LABEL, squadMap, type SquadNode } from "./model.js";
+import { objectAttr } from "../shell/objects.js";
+import type { TasksUiState } from "../tasks/runtime.js";
+import { elapsed, squadMap, type SquadNode } from "./model.js";
 
 const DOT = { working: "dot agent", needsYou: "dot error-dot", queued: "dot team-dot-queued", idle: "dot" } as const;
 
-function Node({ n, lead, now, onNavigate }: { n: SquadNode; lead?: boolean; now: number; onNavigate: (r: Route) => void }) {
-  const target = n.now?.runID ?? n.lastRunID;
-  const line = n.now ? `${PRESENCE_LABEL[n.presence]}${n.presence === "working" ? ` · ${elapsed(now - n.now.startedAt)}` : ""} · ${n.now.title}` : n.role ?? PRESENCE_LABEL[n.presence];
-  const body = (
-    <>
-      <span className="tile team-avatar"><Icon name="agent" /><span className={DOT[n.presence]} aria-hidden="true" /></span>
-      <span className="team-text">
-        <strong>{n.name}{lead ? <span className="t-meta squad-lead-tag"> · lead</span> : null}</strong>
-        <span className="t-desc">{line}</span>
-      </span>
-    </>
-  );
+interface Actions {
+  client: StoreClient;
+  onNavigate: (r: Route) => void;
+  approvals: TasksUiState["approvals"];
+  decide: (run: string, call: string, ok: boolean) => void;
+}
+
+function Decision({ id, title, input, preview, answer }: {
+  id: string; title: string; input: string; preview?: string | undefined; answer(ok: boolean): Promise<unknown>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const submit = (allow: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    void answer(allow).catch(() => { setError(true); setBusy(false); });
+  };
+  return <section data-squad-approval="" aria-label="Approval needed" data-object={objectAttr("run", id)}
+    onKeyDown={e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || !["a", "d"].includes(e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      submit(e.key === "a");
+    }}>
+    <strong>{title}</strong>
+    <pre tabIndex={0} aria-label="Request details">{input}</pre>
+    <ChangePreview text={preview} />
+    <BasedButton label="Allow once" keys="A" disabled={busy} onClick={() => submit(true)} />
+    <BasedButton label="Deny" keys="D" variant="ghost" disabled={busy} onClick={() => submit(false)} />
+    {error && <p role="alert">Could not confirm. Check the latest request in Inbox.</p>}
+  </section>;
+}
+
+function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Actions & {
+  n: SquadNode; lead?: boolean; now: number; runs: AgentSnapshot["runs"];
+}) {
+  const run = n.current;
+  const line = [n.state, run?.data.title || n.role, n.now && n.presence === "working" && n.now.runID === run?.id ? elapsed(now - n.now.startedAt) : ""].filter(Boolean).join(" · ");
+  const open = () => onNavigate(run ? { name: "agent", id: run.id } : { name: "team", tab: "agents", item: n.id });
   return (
-    <span className="squad-node" data-presence={n.presence} data-lead={lead ? "" : undefined}>
-      {body}
-      {target ? <BasedButton label="Open" variant="ghost" ariaLabel={`${n.name}: ${line}. Open run`} onClick={() => onNavigate({ name: "agent", id: target })} /> : null}
-    </span>
+    <section className="squad-unit" aria-label={n.name}>
+      <section className="squad-node" data-object={objectAttr("agent", n.id)} data-presence={n.presence} data-lead={lead ? "" : undefined}
+        onClick={e => { if (!(e.target as Element).closest("button")) open(); }}>
+        <span className="tile team-avatar"><Icon name="agent" /><span className={DOT[n.presence]} aria-hidden="true" /></span>
+        <span className="team-text">
+          <strong>{n.name}{lead ? <small className="t-meta squad-lead-tag"> · lead</small> : null}</strong>
+          <span className="t-desc" title={line}>{line}</span>
+        </span>
+        <BasedButton label="Open" variant="ghost" ariaLabel={n.name + ": " + line + (run ? ". Open run" : ". Open agent")} onClick={open} />
+      </section>
+      {run?.data.taskRowID ? <BasedButton variant="ghost" label="Open task" onClick={() => onNavigate({ name: "page", id: run.data.taskRowID! })} /> : null}
+      {n.transfers.map(edge => <section key={edge.id} data-object={objectAttr("run", edge.id)}>
+        <BasedButton variant="ghost" label={edge.from + " → " + n.name} ariaLabel={"Open handoff: " + edge.title} onClick={() => onNavigate({ name: "agent", id: edge.id })} />
+        <p className="t-desc">{edge.title}</p>
+      </section>)}
+      {approvals.map(a => {
+        const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id && r.data.kind !== "request");
+        return owner && <Decision key={JSON.stringify([a.runID, a.callID])} id={owner.id}
+          title={owner.data.title + " · " + a.name} input={JSON.stringify(a.input, null, 2)}
+          answer={async ok => decide(a.runID, a.callID, ok)} />;
+      })}
+      {pendingReviews(runs.filter(r => r.data.agentID === n.id)).map(r =>
+        <Decision key={r.revision + r.id} id={r.id} title={r.app + " · " + r.question}
+          preview={r.preview} input={[r.tool, r.effect, r.details].filter(Boolean).join("\n")}
+          answer={ok => client.agents({ op: "reviewRequest", id: r.id, revision: r.revision, ok })} />)}
+    </section>
   );
 }
 
-export function SquadMap({ snap, squadID, now, onNavigate }: { snap: AgentSnapshot; squadID: string; now: number; onNavigate: (r: Route) => void }) {
+export const SquadMap = guarded("SquadMap", SquadMapContent);
+function SquadMapContent({ snap, squadID, now, ...actions }: Actions & { snap: AgentSnapshot; squadID: string; now: number }) {
+  const runs = snap.runs.filter(r => r.data.squadID === squadID);
   const m = useMemo(() => squadMap(snap, squadID, now), [snap, squadID, now]);
   if (!m) return null;
   return (
-    <section className="squad-map" aria-label={`${m.name} at work`} data-testid="squad-map">
+    <section className="squad-map" data-object={objectAttr("squad", squadID)} aria-label={`${m.name} at work`} data-testid="squad-map">
       <h2 className="t-section">{m.name}</h2>
       <div className="squad-canvas" role="group" aria-description={m.label}>
-        <span className="squad-top"><Node n={m.lead} lead now={now} onNavigate={onNavigate} /></span>
+        <span className="squad-top"><Node n={m.lead} lead now={now} {...actions} runs={runs} /></span>
         {m.members.length ? (
           <ul className="squad-members" style={{ ["--squad-cols" as string]: m.members.length }}>
             {m.members.map((n) => (
               <li key={n.id} className="squad-branch" data-live={n.live ? "" : undefined} data-testid="squad-member">
                 <span className="squad-edge" aria-hidden="true" />
                 <span className="t-meta squad-handoffs" data-testid="squad-handoffs">{n.handoffs ? `${n.handoffs} ${n.handoffs === 1 ? "handoff" : "handoffs"}` : "no handoffs"}{n.live ? " · now" : ""}</span>
-                <Node n={n} now={now} onNavigate={onNavigate} />
+                <Node n={n} now={now} {...actions} runs={runs} />
               </li>
             ))}
           </ul>

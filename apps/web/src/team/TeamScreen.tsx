@@ -202,7 +202,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             ))}
           </ul>
         )}
-        {tab === "squads" && snap ? squads.map((q) => <SquadMap key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
+        {tab === "squads" && snap ? squads.map((q) => <SquadMap client={client} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)} key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
 
         {tab === "analytics" || tab === "plans" || tab === "runtimes" || tab === "runs" || tab === "memory" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>

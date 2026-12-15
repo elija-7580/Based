@@ -35,12 +35,14 @@ import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
 import { registerTranscribeRoutes, type WhisperConfig } from "./transcribe.js";
 import { BrainIndex, registerBrainRoutes, type BrainIndexOptions } from "./brain-index.js";
+import { ImageIndex, type ImageIndexOptions } from "./image-index.js";
 import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
 import { Scheduler } from "./scheduler.js";
 import { shareTools } from "./share-tools.js";
 import { CardDav } from "./carddav.js";
 import { registerContactRoutes } from "./contacts-routes.js";
+import { ContactsSync, contactsFile, registerContactsSyncRoutes } from "./contacts-sync.js";
 import { principalOf, registerShareRoutes } from "./share-routes.js";
 import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
@@ -111,6 +113,8 @@ export interface AppOptions extends SyncServiceOptions {
   caldav?: CalDavAccountsOptions | false | undefined;
   /** Websuche und Seiten lesen (web-research.ts, /web/v1); `false` = keine Routen, kein Netz. */
   web?: WebResearchOptions | false | undefined;
+  /** Bilder im Abruf (`ImageIndex`): Texterkennung und/oder Modell für Bildinhalt, Dateien der abgeleiteten Daten. */
+  images?: Pick<ImageIndexOptions, "reader" | "embedder" | "textsFile" | "vectorsFile" | "pauseMs" | "retryMs"> | undefined;
 }
 
 export interface App {
@@ -125,6 +129,7 @@ export interface App {
   mail: MailService;
   /** CalDAV-Konten (iCloud …) und ihre Werkzeuge. */
   caldav: CalDavAccounts;
+  images: ImageIndex;
   /** Freigaben, Links, Veröffentlichen (docs/sharing.md). */
   share: ShareService;
   /** BSD-243: fällige Zeitpläne → Run-Records, auch ohne offene App. */
@@ -360,9 +365,17 @@ export function createApp(opts: AppOptions): App {
   // Telefonregister fürs iPhone (13.12.2026): Personen als CardDAV-Adressbuch, nur im Tailnet (carddav.ts)
   const carddav = new CardDav({ store: () => sync.store, ownerToken: opts.token });
   registerContactRoutes(router, carddav);
+  // Kontakte-Abgleich mit dem Handy in beide Richtungen (14.12.2026): Personen ↔ Adressbuch des iCloud-Kontos (contacts-sync.ts)
+  const contactsSync = opts.caldav === false ? undefined : new ContactsSync({
+    store: () => sync.store, caldav, log, file: contactsFile(typeof opts.db === "string" ? opts.db : undefined),
+    ...(opts.caldav && opts.caldav.fetch ? { fetch: opts.caldav.fetch } : {}),
+  });
+  if (contactsSync) { registerContactsSyncRoutes(router, contactsSync); contactsSync.start(); }
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
-  const brain = new BrainIndex({ store: sync.store, pages, log, ...(opts.brain ?? {}) });
+  // Bilder im Abruf: läuft nur, wenn ein Modell übergeben wird (noch keines im Katalog).
+  const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => referencedAssets(sync.store), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
+  const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
   registerOAuthRoutes(router);
@@ -383,6 +396,7 @@ export function createApp(opts: AppOptions): App {
     mail.start();
   }
   void brain.start();
+  void images.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
@@ -548,6 +562,7 @@ export function createApp(opts: AppOptions): App {
     brain,
     mail,
     caldav,
+    images,
     share,
     scheduler,
     collab,
@@ -599,10 +614,12 @@ export function createApp(opts: AppOptions): App {
       sync.close(); // offene Long-Polls antworten sofort
       share.close();
       scheduler.stop();
+      contactsSync?.stop();
       unobserveRequests();
       if (requestTimer) clearTimeout(requestTimer);
       brain.close();
       await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
+      images.close();
       pages.dispose();
       await collab.close();
       await new Promise<void>((resolve) => {

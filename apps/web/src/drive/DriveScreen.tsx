@@ -8,7 +8,7 @@
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedMenu, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -26,6 +26,7 @@ import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveKind, driveListing, KIND_FIL
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { sharedObjectActions } from "../shell/objects.js";
 
 const FileView = lazy(() => import("./FileView.js").then((m) => ({ default: m.FileView })));
 
@@ -178,6 +179,10 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
     showMenu(entries, at, { label: "Move to" });
   };
 
+  const shared = (it: DriveItem): MenuEntry[] => {
+    const acts = sharedObjectActions({ type: it.kind === "folder" ? "folder" : "file", id: it.id }, document.body);
+    return acts.length ? [{ separator: true }, ...acts.map((a): MenuEntry => ({ label: a.label, ...(a.icon ? { icon: a.icon } : {}), run: a.run }))] : [];
+  };
   const menuFor = (it: DriveItem, at: Element | { x: number; y: number }) => {
     // Rechtsklick auf eine ausgewählte Zeile gilt für die ganze Auswahl.
     const ids = picked.includes(it.id) && picked.length > 1 ? picked : [it.id];
@@ -194,6 +199,8 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
           { label: "Move to…", icon: "move", hint: "M", run: () => pickTarget(ids, at) },
           { label: it.starred ? "Remove star" : "Star", icon: "star", hint: "B", run: () => void star(ids, !it.starred) },
           ...(it.kind === "file" && !many ? [{ label: "Download", icon: "download", hint: "D", run: () => void download(it) } satisfies MenuEntry] : []),
+          // Review 3: die gemeinsamen Befehle des Dings (Connected, verknüpfte Aufgabe, Link) wie beim Rechtsklick anderswo
+          ...(many ? [] : shared(it)),
           { separator: true },
           { label: many ? `Move ${ids.length} items to Trash` : "Move to Trash", icon: "trash", hint: "E", danger: true, run: () => void trash(ids) },
         ];
@@ -399,14 +406,12 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
         {!listing ? (
           <div className="screen-loading" role="status" aria-label="Loading" />
         ) : listing.empty && listing.filtered && matches > 0 ? null : listing.empty ? (
-          <div className="drive-empty" data-testid="drive-empty">
-            <span className="tile"><Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} /></span>
-            <h2 className="t-section">{listing.empty.title}</h2>
-            <p className="t-desc">{listing.empty.text}</p>
-            {listing.missing ? <BasedButton label="Back to Drive" onClick={() => onNavigate({ name: "drive" })} />
-              : listing.filtered ? <BasedButton label="Clear" ariaLabel="Clear search and filter" onClick={() => { setQuery(""); setKind("all"); }} />
-              : tab === "drive" ? <BasedButton label="Upload files" icon={<Icon name="export" size={16} />} onClick={() => picker.current?.click()} /> : null}
-          </div>
+          // Gleicher Leerzustand wie in jedem Bereich (BasedEmpty, 14.12.2026), statt einer eigenen Fläche.
+          <BasedEmpty testID="drive-empty" icon={<Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} />}
+            title={listing.empty.title} description={listing.empty.text}
+            {...(listing.missing ? { action: { label: "Back to Drive", onClick: () => onNavigate({ name: "drive" }) } }
+              : listing.filtered ? { action: { label: "Clear search and filter", onClick: () => { setQuery(""); setKind("all"); } } }
+              : tab === "drive" ? { action: { label: "Upload files", keys: "U", onClick: () => picker.current?.click() } } : {})} />
         ) : (
           <div className="group drive-table" role="table" aria-label={inTrash ? "Files in Trash" : "Files"} data-location={listing.showLocation ? "" : undefined}>
             <div className="drive-head" role="row">

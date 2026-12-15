@@ -322,10 +322,21 @@ export const watchInboxLedger = {
   set: (ids: string[]) => write("based.watch.imported", ids.length ? ids : undefined),
 };
 
-/** BSD-281: angepinnte und ausgeblendete Einträge der Seitenleiste (pro Gerät). */
+/**
+ * BSD-281: angepinnte und ausgeblendete Einträge der Seitenleiste (pro Gerät). Seit 14.12.2026 mit `subscribe`: die
+ * Schalter je Bereich (Settings → Appearance → Areas) und das Kontextmenü der Leiste ändern dieselbe Wahl.
+ */
+const navPrefListeners = new Set<() => void>();
 export const sidebarNavPrefs = {
   get: (): unknown => read<unknown>("based.sidebar.nav", undefined),
-  set: (v: unknown) => write("based.sidebar.nav", v),
+  set: (v: unknown) => {
+    write("based.sidebar.nav", v);
+    navPrefListeners.forEach((f) => f());
+  },
+  subscribe: (f: () => void) => {
+    navPrefListeners.add(f);
+    return () => void navPrefListeners.delete(f);
+  },
 };
 
 /** BSD-235: eigene Gerätekennung je Gast-Zugang (nie die des Besitzers: gleiche Kennung = gleiche Stempel). */

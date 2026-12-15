@@ -131,6 +131,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   // mit ⌘\ und schwebt bei Bedarf über der Seite („Show sidebar“, ⌘\, Rand links); die Einstellung „ausgeblendet“
   // bleibt unberührt und gilt wieder, sobald das Fenster breiter ist.
   const narrow = useNarrowWindow();
+  // Elijá 14.12.2026: im schmalen Fenster bleibt die Icon-Leiste stehen (wie mit ⌘\), nur die Leiste des Bereichs
+  // klappt ein und schwebt bei Bedarf. Ganz ein klappt alles erst bei Handybreite.
+  const tiny = useNarrowWindow(TINY_WINDOW);
   const [pinned, setPinned] = useState(false);
   // Ein Ziel in der schwebenden Leiste gewählt: sie schließt – auch wenn es die schon offene Seite ist (die Route
   // ändert sich dann nicht, am Handy bliebe die Leiste über der Seite stehen).
@@ -139,8 +142,8 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   const onHome: Props["onHome"] = goHome ? () => { setPinned(false); goHome(); } : undefined;
   const folded = hidden || narrow;
   // Elija 11.12.2026 (Aufbau wie Macro): ⌘\ blendet nur die Leiste des Bereichs aus, die Icon-Leiste bleibt stehen.
-  // Im schmalen Fenster klappt weiter alles ein.
-  const railOnly = hidden && !narrow;
+  // Im schmalen Fenster ebenso; erst bei Handybreite klappt alles ein.
+  const railOnly = folded && !tiny;
   const floating = folded && (peek || pinned);
   const narrowRef = useRef(narrow);
   narrowRef.current = narrow;
@@ -160,7 +163,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
     return () => { document.removeEventListener("pointerdown", onDown, true); document.removeEventListener("keydown", onEsc); };
   }, [pinned]);
   const drag = useRef<{ x: number; w: number } | undefined>(undefined);
-  useEffect(() => applySidebar(width, narrow ? true : hidden ? "rail" : false), [width, narrow, hidden]);
+  useEffect(() => applySidebar(width, tiny ? true : folded ? "rail" : false), [width, tiny, folded]);
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!isSidebarToggle(e)) return;
@@ -433,11 +436,9 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   // BSD-281: oben Search, Home, Chat (+ Angepinntes), unten Library · Trash · Settings als Icon-Zeile; Rechtsklick pinnt/blendet aus
   const [navPrefs, setNavPrefs] = useState<NavPrefs>(() => cleanNavPrefs(sidebarNavPrefs.get()));
   const [navMenu, setNavMenu] = useState<{ id: NavID; x: number; y: number } | undefined>();
-  const changeNav = (f: (p: NavPrefs) => NavPrefs) => setNavPrefs((p) => {
-    const next = f(p);
-    sidebarNavPrefs.set(next);
-    return next;
-  });
+  const changeNav = (f: (p: NavPrefs) => NavPrefs) => sidebarNavPrefs.set(f(cleanNavPrefs(sidebarNavPrefs.get())));
+  // Eine Wahl, zwei Orte: das Menü hier und die Schalter je Bereich in den Einstellungen.
+  useEffect(() => sidebarNavPrefs.subscribe(() => setNavPrefs(cleanNavPrefs(sidebarNavPrefs.get()))), []);
   type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; /** Was die Zahl zählt, für Screenreader („3 unread“); Standard: Seiten. */ badgeLabel?: string; go: () => void };
   // Ungelesene Zeilen im Eingang: die Zahl an „Notifications“ (Stand kommt mit dem agents-Ereignis).
   const unread = useMemo(() => unreadCount(state.agents?.notifications ?? []), [state.agents?.notifications]);
@@ -610,14 +611,14 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   );
   return (
     <>
-    {narrow ? (
+    {tiny ? (
       <>
         <div className="sidebar-peek-zone" aria-hidden="true" data-testid="sidebar-peek-zone" onMouseEnter={peekOpen} onMouseLeave={peekClose} />
         {showButton("sidebar-show icon-btn ghost")}
       </>
     ) : null}
-    <nav className={"sidebar" + (narrow && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={narrow && !floating} data-picked={picked.size || undefined}
-      onMouseEnter={narrow ? peekOpen : undefined} onMouseLeave={narrow ? peekClose : undefined}>
+    <nav className={"sidebar" + (tiny && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={tiny && !floating} data-picked={picked.size || undefined}
+      onMouseEnter={tiny ? peekOpen : undefined} onMouseLeave={tiny ? peekClose : undefined}>
       <div className="rail" data-testid="rail" ref={railRef}>
         {railOnly ? (
           showButton("icon-btn ghost rail-btn rail-show")
@@ -986,9 +987,12 @@ function useMenuInWindow(ref: { current: HTMLElement | null }, at: { x: number; 
 function MoreMenu({ at, onClose, children }: { at: { x: number; y: number }; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // Audit A17/A-R7: Esc gibt den Fokus genau an den Knopf „More“ zurück (nicht an die Seite).
+    const active = document.activeElement;
+    const opener = (active instanceof HTMLElement && active.closest(".rail-more") ? active : document.querySelector<HTMLElement>(".rail-more button, button.rail-more"));
     ref.current?.querySelector<HTMLElement>("[aria-current=page], button")?.focus();
     const away = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.("[data-testid=rail-more-menu], .rail-more")) onClose(); };
-    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") { onClose(); opener?.focus({ preventScroll: true }); } };
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
@@ -1159,10 +1163,12 @@ function PageMenu({ menu, favorite, canNest, onClose, onFavorite, onRename, onAd
 /** Gibt es einen Zeiger, der schweben kann (Maus, Trackpad)? Ohne `matchMedia` (Tests): ja. */
 const canHover = (): boolean => globalThis.matchMedia?.("(hover: hover)")?.matches ?? true;
 
-/** BSD-309: Fenster schmaler als 860 px (dort klappt die Seitenleiste ein). */
+/** BSD-309: Fenster schmaler als 860 px (dort klappt die Leiste des Bereichs ein, die Icon-Leiste bleibt). */
 export const NARROW_WINDOW = "(max-width: 860px)";
-function useNarrowWindow(): boolean {
-  const query = () => globalThis.matchMedia?.(NARROW_WINDOW);
+/** Handybreite: dort klappt auch die Icon-Leiste ein und schwebt bei Bedarf. */
+export const TINY_WINDOW = "(max-width: 560px)";
+function useNarrowWindow(media = NARROW_WINDOW): boolean {
+  const query = () => globalThis.matchMedia?.(media);
   const [narrow, setNarrow] = useState(() => query()?.matches ?? false);
   useEffect(() => {
     const m = query();
@@ -1171,7 +1177,7 @@ function useNarrowWindow(): boolean {
     f();
     m.addEventListener("change", f);
     return () => m.removeEventListener("change", f);
-  }, []);
+  }, [media]);
   return narrow;
 }
 

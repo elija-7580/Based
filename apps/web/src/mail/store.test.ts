@@ -416,3 +416,43 @@ describe("MailStore", () => {
     expect(store.getState().cursor).toBe("t2");
   });
 });
+
+describe("Call follow-up from a draft", () => {
+  it("keeps the original and never overwrites existing work or drops attachments", async () => {
+    const f = fake();
+    f.api.folders = async () => [{ accountId: "a", path: "Drafts", name: "Drafts", role: "drafts", unread: 0, total: 1 }];
+    const store = await ready(f);
+    const draft = message(1, { from: { address: account.email }, folder: "Drafts", to: [{ address: "dana@example.org" }] });
+    expect(store.canReview({ ...draft, hasAttachments: true })).toBe(false);
+    expect(store.canReview({ ...draft, folder: "INBOX" })).toBe(false);
+    expect(store.canReview({ ...draft, to: [{ address: "dana@example.org,team@example.org" }] })).toBe(false);
+    store.compose("new");
+    store.updateDraft(NEW_DRAFT, { bcc: "team@example.org" });
+    store.reviewCopy(draft);
+    expect(store.getState().drafts[NEW_DRAFT]?.to).toBe("");
+    store.closeComposer(true);
+    store.reviewCopy(draft);
+    expect(store.getState().drafts[NEW_DRAFT]).toMatchObject({ to: "dana@example.org", text: draft.text, signature: false });
+    store.updateDraft(NEW_DRAFT, { text: "My edits" });
+    store.reviewCopy(draft);
+    expect(store.getState().drafts[NEW_DRAFT]?.text).toBe("My edits");
+    expect(f.calls).not.toContain("send");
+  });
+  it("waits for confirmation, retains failed mail, and separates write-back errors from send errors", async () => {
+    const f = fake(), store = await ready(f);
+    const input = { accountId: "a", to: [{ address: "dana@example.org" }], subject: "Pricing", text: "Here is the quote." };
+    let updates = 0;
+    const finish = async () => { updates++; throw new Error("offline"); };
+    store.compose("new");
+    f.failing.set("send", new MailError("Rejected", 422));
+    expect(await store.send(NEW_DRAFT, input, finish)).toBe(false);
+    expect(updates).toBe(0);
+    expect(store.getState().drafts[NEW_DRAFT]).toBeDefined();
+    f.failing.clear();
+    expect(await store.send(NEW_DRAFT, input, finish)).toBe(true);
+    expect(updates).toBe(1);
+    expect(store.getState().drafts[NEW_DRAFT]).toBeUndefined();
+    expect(store.getState().toast?.text).toContain("Do not send again");
+    expect(f.calls.filter((c) => c === "send")).toHaveLength(2);
+  });
+});

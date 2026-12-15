@@ -76,8 +76,12 @@ export function cleanNavPrefs(v: unknown): NavPrefs {
 /** Optionen: erweiterter Agenten-Modus und AI-Schalter (shell/ai.ts; fehlt `ai`, gilt an). */
 export interface NavOpts { advanced: boolean; ai?: boolean; /** Build-Kanal (shell/beta.ts); fehlt er, gilt der des Builds. */ channel?: Channel }
 
-/** Einträge, die nur mit eingeschalteter AI erscheinen. */
-export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "tasks", "team", "coding", "foryou"]);
+/**
+ * Einträge, die nur mit eingeschalteter AI erscheinen. Tasks gehört seit 14.12.2026 nicht mehr dazu (Elijá: der
+ * KI-Schalter soll keine Bereiche ausblenden, die auch ohne KI etwas tun); ohne AI fehlen dort nur Requests und Workflow.
+ * Bereiche schaltet man je Bereich ab (Einstellungen → Sidebar, „Show in sidebar“).
+ */
+export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "team", "coding", "foryou"]);
 
 /** Darf der Eintrag überhaupt erscheinen? Coding nur im erweiterten Agenten-Modus; Chat, Tasks, Coding nur mit AI. */
 export const navAvailable = (id: NavID, opts: NavOpts) =>
@@ -221,7 +225,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
 ];
 
 /** Befehle, die nur mit eingeschalteter AI erscheinen (Dashboard = Zeitbogen der Agenten). */
-const AI_COMMANDS = new Set(["chat", "tasks", "team", "coding", "dashboard", "foryou"]);
+const AI_COMMANDS = new Set(["chat", "team", "coding", "dashboard", "foryou"]);
 
 /**
  * Befehle passend zur Eingabe (Wortanfang in Name oder Suchwort); leere Eingabe: keine. Coding gibt es hier immer,

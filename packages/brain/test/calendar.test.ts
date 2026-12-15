@@ -133,6 +133,14 @@ describe("Agenda der Startseite", () => {
     expect(none.empty).toBe(true);
     expect(agendaSummary(none, now)).toBe("Nothing in your calendars for the next 7 days");
   });
+
+  it("andere Woche: ab fromMs, ohne Today/Tomorrow und ohne vergangen", () => {
+    const later = agenda(events, now, { fromMs: now + 86_400_000 });
+    expect(later.days[0]!.label).not.toBe("Today");
+    expect(later.days.some((d) => d.label === "Tomorrow")).toBe(false);
+    expect(later.remainingToday).toBe(0);
+    expect(later.days.flatMap((d) => d.entries).some((x) => x.event.id === "standup")).toBe(false);
+  });
 });
 
 describe("Werkzeug calendar_events", () => {

@@ -72,3 +72,14 @@ describe("object contract (Etappe 3)", () => {
     expect(readObjectAttr("based://person/c1")).toEqual({ type: "person", id: "c1" });
   });
 });
+
+it("reports unavailable sources alongside good hits and retries immediately", async () => {
+  const unavailable = vi.fn();
+  const list = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue([{ id: "1", title: "Test" }]);
+  registerObjectSource({ type: "person", list });
+  registerObjectSource({ type: "call", list: async () => [{ id: "2", title: "Testing" }] });
+  const dir = objectDirectory(() => undefined);
+  expect(await dir.search("test", unavailable)).toHaveLength(1);
+  expect(unavailable).toHaveBeenCalledWith("person");
+  expect(await dir.search("test", unavailable)).toHaveLength(2);
+});

@@ -5,6 +5,16 @@ import { chartNumber, chartPoints, formatNumber, propertyOf, type ChartPoint, ty
 import { useDB } from "../context.js";
 import { optionTone } from "../logic/values.js";
 import { EmptyState } from "./shared.js";
+import { BasedButton } from "@based/ui/astryx";
+import { rowTitle } from "./spans.js";
+
+/** Audit A10: jede Marke ist ein Knopf – Klick oder Enter zeigt die Zeilen dahinter unter dem Diagramm. */
+type Pick = ((p: ChartPoint) => void) | undefined;
+const pickable = (p: ChartPoint, fmt: (n: number) => string, onPick: Pick, picked: string | undefined) => onPick ? {
+  role: "button", tabIndex: 0, "aria-label": `${p.label}: ${fmt(p.value)}. Show rows`, "aria-pressed": picked === p.key, className: "dbui-chart-pick",
+  onClick: () => onPick(p),
+  onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p); } },
+} : {};
 
 const DEFAULT_CHART: NonNullable<DatabaseView["chart"]> = { kind: "bar", aggregate: "count", dateBucket: "month", showLegend: true, showValues: true, sortByValue: false };
 // Notion/Swift: small / medium / large / extra_large („xlarge“ aus älteren TS-Ständen gilt weiter)
@@ -38,18 +48,18 @@ function useWidth() {
 const tone = (p: ChartPoint) => (p.color ? `tone-${optionTone(p.color)}` : "tone-ink");
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
-function Bars({ pts, w, h, fmt, values }: { pts: ChartPoint[]; w: number; h: number; fmt: (n: number) => string; values: boolean }) {
+function Bars({ pts, w, h, fmt, values, onPick, picked }: { pts: ChartPoint[]; w: number; h: number; fmt: (n: number) => string; values: boolean; onPick?: Pick; picked?: string | undefined }) {
   const max = Math.max(1, ...pts.map((p) => p.value));
   const padB = 28, padT = 18, bw = w / Math.max(1, pts.length);
   return (
-    <svg width={w} height={h} role="img" aria-label="Bar chart" className="dbui-chart-svg">
+    <svg width={w} height={h} role="group" aria-label="Bar chart" className="dbui-chart-svg">
       <line x1={0} x2={w} y1={h - padB} y2={h - padB} className="axis" />
       {pts.map((p, i) => {
         const bh = ((h - padB - padT) * Math.max(0, p.value)) / max;
         const barW = Math.min(bw * 0.7, 56);
         const cx = i * bw + bw / 2, x = cx - barW / 2;
         return (
-          <g key={p.key} data-testid="chart-bar">
+          <g key={p.key} data-testid="chart-bar" {...pickable(p, fmt, onPick, picked)}>
             <title>{`${p.label}: ${fmt(p.value)}`}</title>
             <rect x={x} y={h - padB - bh} width={barW} height={bh} rx={4} className={"mark " + tone(p)} />
             {values && <text x={cx} y={h - padB - bh - 4} textAnchor="middle" className="value">{fmt(p.value)}</text>}
@@ -61,15 +71,15 @@ function Bars({ pts, w, h, fmt, values }: { pts: ChartPoint[]; w: number; h: num
   );
 }
 
-function HBars({ pts, w, fmt, values }: { pts: ChartPoint[]; w: number; fmt: (n: number) => string; values: boolean }) {
+function HBars({ pts, w, fmt, values, onPick, picked }: { pts: ChartPoint[]; w: number; fmt: (n: number) => string; values: boolean; onPick?: Pick; picked?: string | undefined }) {
   const max = Math.max(1, ...pts.map((p) => p.value));
   const row = 28, labelW = Math.min(160, w * 0.3), h = pts.length * row + 8;
   return (
-    <svg width={w} height={h} role="img" aria-label="Horizontal bar chart" className="dbui-chart-svg">
+    <svg width={w} height={h} role="group" aria-label="Horizontal bar chart" className="dbui-chart-svg">
       {pts.map((p, i) => {
         const bw = ((w - labelW - 60) * Math.max(0, p.value)) / max;
         return (
-          <g key={p.key} data-testid="chart-bar">
+          <g key={p.key} data-testid="chart-bar" {...pickable(p, fmt, onPick, picked)}>
             <title>{`${p.label}: ${fmt(p.value)}`}</title>
             <text x={labelW - 8} y={i * row + 19} textAnchor="end" className="label">{clip(p.label, 22)}</text>
             <rect x={labelW} y={i * row + 6} width={bw} height={row - 10} rx={4} className={"mark " + tone(p)} />
@@ -81,7 +91,7 @@ function HBars({ pts, w, fmt, values }: { pts: ChartPoint[]; w: number; fmt: (n:
   );
 }
 
-function Lines({ pts, w, h, fmt, values, area }: { pts: ChartPoint[]; w: number; h: number; fmt: (n: number) => string; values: boolean; area: boolean }) {
+function Lines({ pts, w, h, fmt, values, area, onPick, picked }: { pts: ChartPoint[]; w: number; h: number; fmt: (n: number) => string; values: boolean; area: boolean; onPick?: Pick; picked?: string | undefined }) {
   const max = Math.max(1, ...pts.map((p) => p.value));
   const padB = 28, padT = 18, padX = 24;
   const x = (i: number) => padX + (pts.length <= 1 ? (w - 2 * padX) / 2 : (i * (w - 2 * padX)) / (pts.length - 1));
@@ -89,12 +99,12 @@ function Lines({ pts, w, h, fmt, values, area }: { pts: ChartPoint[]; w: number;
   const line = pts.map((p, i) => `${x(i)},${y(p.value)}`).join(" ");
   const step = Math.max(1, Math.ceil(pts.length / Math.max(1, Math.floor(w / 80))));
   return (
-    <svg width={w} height={h} role="img" aria-label={area ? "Area chart" : "Line chart"} className="dbui-chart-svg">
+    <svg width={w} height={h} role="group" aria-label={area ? "Area chart" : "Line chart"} className="dbui-chart-svg">
       <line x1={0} x2={w} y1={h - padB} y2={h - padB} className="axis" />
       {area && pts.length > 0 && <polygon points={`${x(0)},${h - padB} ${line} ${x(pts.length - 1)},${h - padB}`} className="area" />}
       <polyline points={line} className="line" />
       {pts.map((p, i) => (
-        <g key={p.key} data-testid="chart-point">
+        <g key={p.key} data-testid="chart-point" {...pickable(p, fmt, onPick, picked)}>
           <title>{`${p.label}: ${fmt(p.value)}`}</title>
           <circle cx={x(i)} cy={y(p.value)} r={3.5} className="dot" />
           {values && <text x={x(i)} y={y(p.value) - 8} textAnchor="middle" className="value">{fmt(p.value)}</text>}
@@ -105,13 +115,13 @@ function Lines({ pts, w, h, fmt, values, area }: { pts: ChartPoint[]; w: number;
   );
 }
 
-function Pie({ pts, h, fmt, donut, values }: { pts: ChartPoint[]; h: number; fmt: (n: number) => string; donut: boolean; values: boolean }) {
+function Pie({ pts, h, fmt, donut, values, onPick, picked }: { pts: ChartPoint[]; h: number; fmt: (n: number) => string; donut: boolean; values: boolean; onPick?: Pick; picked?: string | undefined }) {
   const total = pts.reduce((a, p) => a + Math.max(0, p.value), 0) || 1;
   const r = h / 2 - 8, cx = h / 2, cy = h / 2, inner = donut ? r * 0.58 : 0;
   let a0 = -Math.PI / 2;
   const arc = (a: number, rr: number) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)] as const;
   return (
-    <svg width={h} height={h} role="img" aria-label={donut ? "Donut chart" : "Pie chart"} className="dbui-chart-svg">
+    <svg width={h} height={h} role="group" aria-label={donut ? "Donut chart" : "Pie chart"} className="dbui-chart-svg">
       {pts.map((p, i) => {
         const frac = Math.max(0, p.value) / total;
         const a1 = a0 + frac * Math.PI * 2;
@@ -122,7 +132,7 @@ function Pie({ pts, h, fmt, donut, values }: { pts: ChartPoint[]; h: number; fmt
           ? `M${x0},${y0} A${r},${r} 0 ${large} 1 ${x1},${y1} L${ix1},${iy1} A${inner},${inner} 0 ${large} 0 ${ix0},${iy0} Z`
           : `M${cx},${cy} L${x0},${y0} A${r},${r} 0 ${large} 1 ${x1},${y1} Z`;
         a0 = a1;
-        return <path key={p.key} d={d} className={"mark slice " + (p.color ? tone(p) : `tone-cycle-${i % 6}`)} data-testid="chart-slice"><title>{`${p.label}: ${fmt(p.value)}`}</title></path>;
+        return <g key={p.key} {...pickable(p, fmt, onPick, picked)}><path d={d} className={"mark slice " + (p.color ? tone(p) : `tone-cycle-${i % 6}`)} data-testid="chart-slice"><title>{`${p.label}: ${fmt(p.value)}`}</title></path></g>;
       })}
       {donut && values && <text x={cx} y={cy + 6} textAnchor="middle" className="total">{fmt(total)}</text>}
     </svg>
@@ -130,14 +140,20 @@ function Pie({ pts, h, fmt, donut, values }: { pts: ChartPoint[]; h: number; fmt
 }
 
 export function ChartLayout({ view, result, height }: { view: DatabaseView; result: QueryResult; height?: number }) {
-  const { engine, db } = useDB();
+  const { engine, db, onOpenPage } = useDB();
   const [ref, w] = useWidth();
+  // Audit A10: gewählter Wert → Liste seiner Zeilen unter dem Diagramm (Esc oder „Close“ zurück zur Marke)
+  const [drill, setDrill] = useState<string | undefined>();
+  const toggleDrill = (p: ChartPoint) => setDrill((k) => (k === p.key ? undefined : p.key));
   const c = view.chart ?? DEFAULT_CHART;
   const yProp = c.yPropertyID ? propertyOf(db, c.yPropertyID) : undefined;
   // Prozent wird in der Anzeige gerundet (der Wert ist ein Anteil – vorab auf zwei Stellen runden schnitte ihn ab)
   const fmt = (n: number) => (yProp ? formatNumber(yProp.numberFormat === "percent" ? n : Math.round(n * 100) / 100, yProp.numberFormat) : formatNumber(Math.round(n * 100) / 100));
   const pts = useMemo(() => (c.kind === "number" ? [] : themedPoints(chartPoints(engine, result.rows, db, c), c.colorTheme)), [engine, result, db, c]);
   const h = height ?? HEIGHTS[c.height ?? "medium"] ?? 300;
+  const pk = { onPick: toggleDrill, picked: drill };
+  const point = drill === undefined ? undefined : pts.find((p) => p.key === drill);
+  const byID = useMemo(() => new Map(result.rows.map((r) => [r.id, r])), [result]);
   let body: React.ReactNode;
   if (c.kind === "number") {
     body = (
@@ -147,12 +163,12 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
       </div>
     );
   } else if (pts.length === 0) body = <EmptyState>No data to chart.</EmptyState>;
-  else if (c.kind === "horizontalBar") body = <HBars pts={pts} w={w} fmt={fmt} values={c.showValues} />;
-  else if (c.kind === "line" || c.kind === "area") body = <Lines pts={pts} w={w} h={h} fmt={fmt} values={c.showValues} area={c.kind === "area"} />;
+  else if (c.kind === "horizontalBar") body = <HBars pts={pts} w={w} fmt={fmt} values={c.showValues} {...pk} />;
+  else if (c.kind === "line" || c.kind === "area") body = <Lines pts={pts} w={w} h={h} fmt={fmt} values={c.showValues} area={c.kind === "area"} {...pk} />;
   else if (c.kind === "pie" || c.kind === "donut") {
     body = (
       <div className="dbui-pie">
-        <Pie pts={pts} h={Math.min(h, w)} fmt={fmt} donut={c.kind === "donut"} values={c.showValues} />
+        <Pie pts={pts} h={Math.min(h, w)} fmt={fmt} donut={c.kind === "donut"} values={c.showValues} {...pk} />
         {c.showLegend && (
           <ul className="dbui-legend" aria-label="Legend">
             {pts.map((p, i) => <li key={p.key}><span className={"swatch " + (p.color ? tone(p) : `tone-cycle-${i % 6}`)} aria-hidden />{p.label}{c.showValues && <span className="dbui-data">{fmt(p.value)}</span>}</li>)}
@@ -160,11 +176,33 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
         )}
       </div>
     );
-  } else body = <Bars pts={pts} w={w} h={h} fmt={fmt} values={c.showValues} />;
+  } else body = <Bars pts={pts} w={w} h={h} fmt={fmt} values={c.showValues} {...pk} />;
+  const close = () => {
+    const key = drill;
+    setDrill(undefined);
+    // Fokus zurück auf die Marke, von der man kam
+    requestAnimationFrame(() => [...(ref.current?.querySelectorAll<HTMLElement>("[aria-pressed]") ?? [])].find((el) => el.getAttribute("aria-label")?.startsWith(`${pts.find((p) => p.key === key)?.label}:`))?.focus());
+  };
+  const rows = point ? (point.rowIDs ?? []).map((id) => byID.get(id)).filter((r): r is NonNullable<typeof r> => !!r) : [];
   return (
     <div className="dbui-chart" data-testid="chart" data-theme={c.colorTheme ?? "auto"} data-height={c.height ?? "medium"}>
       <div ref={ref}>{body}</div>
       {c.caption && <p className="dbui-hint">{c.caption}</p>}
+      {point ? (
+        <section className="dbui-chart-rows" aria-label={`Rows in ${point.label}`} data-testid="chart-rows" onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
+          <header className="dbui-chart-rows-head">
+            <span className="dbui-field-label">{point.label} · {rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
+            <BasedButton label="Close" variant="ghost" size="sm" keys="Escape" onClick={close} />
+          </header>
+          <ul className="dbui-chart-rows-list">
+            {rows.map((r) => (
+              <li key={r.id}>
+                {onOpenPage ? <BasedButton label={rowTitle(r)} variant="ghost" size="sm" ariaLabel={`Open ${rowTitle(r)}`} onClick={() => onOpenPage(r.id)} /> : <span>{rowTitle(r)}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

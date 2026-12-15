@@ -57,3 +57,6 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 .lib-list .lib-row { border-bottom: 0; border-radius: var(--radius-md); }
 .lib-list .lib-row .lib-check { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .lib-list .lib-row:is(:hover, :focus-within, .selected) .lib-check, .lib:has(.lib-bulk) .lib-check { opacity: 1; }
+
+/* Audit A14: Suche und Zustand über der Meeting-Liste */
+.meet-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

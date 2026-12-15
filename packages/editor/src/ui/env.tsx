@@ -76,7 +76,7 @@ export interface ObjectMentionRef {
 
 /** Dinge außerhalb der Seiten (Etappe 3): Suche fürs @-Menü, Titel einer Erwähnung, Öffnen. */
 export interface ObjectDirectory {
-  search(query: string): Promise<ObjectMentionRef[]>;
+  search(query: string, unavailable?: (type: string) => void): Promise<ObjectMentionRef[]>;
   /** Titel und Icon einer erwähnten Adresse; `undefined`, solange unbekannt (dann gilt der gespeicherte Text). */
   get(link: string): ObjectMentionRef | undefined;
   /** Klick auf die Erwähnung. */

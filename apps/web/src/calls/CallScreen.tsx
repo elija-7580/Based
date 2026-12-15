@@ -4,6 +4,7 @@
 // Seite einer Aufnahme (Bereich „Calls“, Aufbau nach Vorbild Macro): Titel, Sprecher und Zeit, Wiedergabe, die
 // Zusammenfassung und das Transkript, in dem ein Klick an die Stelle springt. Gelesen wird der Meeting-Block auf
 // seiner Seite (dieselben Records wie der Block im Editor); Notizen stehen weiter auf der Seite („Open notes“).
+import { guarded } from "../shell/ViewBoundary.js";
 import { Connected } from "../components/Connected.js";
 import {
   findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, plainText, speakerName, splitCitations, timecode, transcriptParagraphs, transcriptText,
@@ -59,7 +60,8 @@ function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
   return [ref, wide];
 }
 
-export function CallScreen({ client, state, callID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+export const CallScreen = guarded("CallScreen", CallScreenContent);
+function CallScreenContent({ client, state, callID, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const [found, setFound] = useState<Found>();
   useEffect(() => {
     if (!state.ready) return;

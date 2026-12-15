@@ -18,7 +18,8 @@ import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedHints, BasedMenu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Route } from "../shell/router.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
-import { generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { guarded } from "../shell/ViewBoundary.js";
 import "./share.css";
 
 interface Props {
@@ -67,10 +68,12 @@ async function copy(text: string): Promise<boolean> {
 
 const ROLE_HINT: Record<ShareRole, string> = { full: "Edit, share and delete", edit: "Edit, but not share", comment: "Read (comments come later)", view: "Read only" };
 
-function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: () => void }) {
+const SharePanel = guarded("SharePanel", SharePanelContent);
+
+function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onClose: () => void }) {
   const config = syncConfig.get();
   const url = config?.url, token = config?.token;
-  const api = useMemo(() => (url && token !== undefined ? new ShareAPI({ url, token }) : undefined), [url, token]);
+  const api = useMemo(() => (url && shareHost(url) && token !== undefined ? new ShareAPI({ url, token }) : undefined), [url, token]);
   const [tab, setTab] = useState<"share" | "publish">("share");
   const [access, setAccess] = useState<PageAccess | undefined>();
   const [error, setError] = useState<string | undefined>();
@@ -122,6 +125,12 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
   const done = <BasedButton label="Done" onClick={onClose} />;
   const heading = `Share “${title || "Untitled"}”`;
 
+  const host = shareHost(publicURL ?? url);
+  if ((url && !shareHost(url)) || (publicURL !== undefined && !host)) {
+    return <BasedDialog open onClose={onClose} title={heading} actions={<>{done}<BasedButton label="Open settings" variant="primary" onClick={() => { onClose(); onNavigate({ name: "settings", page: "sync" }); }} /></>}>
+      <Banner status="info" title="Invalid sharing address" description="Check the sync server address and its public sharing URL." />
+    </BasedDialog>;
+  }
   if (!config || !api) {
     return (
       <BasedDialog open onClose={onClose} title={heading} actions={<>{done}<BasedButton label="Open settings" variant="primary" onClick={() => { onClose(); onNavigate({ name: "settings", page: "sync" }); }} /></>}>
@@ -204,7 +213,7 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
 
   const tailnet = isTailnetURL(server), local = isLocalURL(server);
   const reach = publicURL
-    ? `Links open for anyone you send them to, through ${new URL(publicURL).host}. Everything else on your server stays private.`
+    ? `Links open for anyone you send them to, through ${host}. Everything else on your server stays private.`
     : local
       ? "This server runs on this computer only, so links won't open anywhere else."
       : tailnet ? "Your server is only in your Tailscale network. Links open only on devices in that network. To share with anyone, turn on the public share gate (see the server guide)." : undefined;
@@ -310,7 +319,7 @@ function SharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: (
   );
 
   return (
-    <BasedDialog open onClose={onClose} title={heading} subtitle={`Through ${new URL(publicURL ?? server).host}`} width={540} busy={busy} onSubmit={copyLink} testID="share-panel"
+    <BasedDialog open onClose={onClose} title={heading} subtitle={`Through ${host}`} width={540} busy={busy} onSubmit={copyLink} testID="share-panel"
       actions={<>
         <span className="share-foot" role="status" data-testid="share-status">
           {status ? <Text type="supporting" color="secondary">{status}</Text> : <BasedHints hints={[{ keys: "Enter", label: "invite" }, { keys: "Escape", label: "close" }]} />}

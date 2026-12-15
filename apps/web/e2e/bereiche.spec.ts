@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Durchgang „Funktionen je Bereich“ (Elijá 14.12.2026): Tasks hängt nicht mehr am KI-Schalter und hat „New task“ im
+// Kopf, Bereiche schaltet man je Bereich (Settings → Appearance → Areas), die Icon-Leiste bleibt im kleinen Fenster,
+// Calendar blättert wochenweise, Mail ohne Konto hat dieselbe Leiste und denselben Kopf wie jeder Bereich.
+
+async function ready(page: Page, hash = "", size = { width: 1280, height: 820 }) {
+  await page.setViewportSize(size);
+  await page.goto("/" + hash);
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+}
+
+const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
+const railNames = (page: Page) => nav(page).getByTestId("rail").locator(":scope > .rail-btn:not(.rail-create)").evaluateAll((bs) => bs.map((b) => (b.getAttribute("aria-label") ?? "").split(",")[0]!));
+
+test("ohne KI: Tasks bleibt, mit „New task“ im Kopf, ohne Requests und Workflow", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "false"));
+  await ready(page, "#tasks");
+  expect(await railNames(page)).toContain("Tasks");
+  const newTask = page.getByRole("button", { name: "New task" });
+  await expect(newTask).toBeVisible();
+  await expect(page.getByRole("button", { name: "Requests" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Workflow" })).toHaveCount(0);
+});
+
+test("Schalter je Bereich: Mail aus- und wieder einblenden, Leiste folgt sofort", async ({ page }) => {
+  await ready(page, "#prefs-appearance");
+  const section = page.getByTestId("settings-section-areas");
+  await expect(section).toBeVisible();
+  const mail = section.getByRole("switch", { name: /^Mail/ });
+  await expect(mail).toBeChecked();
+  expect(await railNames(page)).toContain("Mail");
+  await mail.click();
+  await expect(mail).not.toBeChecked();
+  await expect.poll(() => railNames(page)).not.toContain("Mail");
+  // Settings selbst lässt sich nicht abschalten
+  await expect(section.getByRole("switch", { name: /^Settings/ })).toHaveCount(0);
+  await mail.click();
+  await expect.poll(() => railNames(page)).toContain("Mail");
+  // Wahl bleibt nach dem Neuladen
+  await mail.click();
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  expect(await railNames(page)).not.toContain("Mail");
+});
+
+test("kleines Fenster: Icon-Leiste bleibt, nur ganz schmal klappt sie weg", async ({ page }) => {
+  await ready(page, "", { width: 800, height: 600 });
+  await expect(nav(page).getByTestId("rail")).toBeVisible();
+  // Zeiger weg vom linken Rand: dort öffnet er die Leiste absichtlich schwebend (Hover-Peek), je nach Lage der Maus
+  await page.mouse.move(400, 300);
+  await page.setViewportSize({ width: 500, height: 700 });
+  await expect(nav(page)).toBeHidden();
+});
+
+test("Mail ohne Server: Leiste, Kopf „Mail“, ein nächster Schritt", async ({ page }) => {
+  await ready(page, "#mail");
+  await expect(page.getByRole("heading", { name: "Mail", exact: true })).toBeVisible();
+  await expect(page.getByTestId("mail-empty")).toBeVisible();
+  await expect(page.getByTestId("mail-setup-nav")).toBeVisible();
+});
+
+test("Calendar: Wochen vor und zurück, „Today“ springt zurück", async ({ page }) => {
+  await page.goto("/#prefs-connections");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.evaluate(() => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const day = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`; };
+    const ev = (uid: string, title: string, lines: string[]) => ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${title}`, ...lines, "END:VEVENT"].join("\r\n");
+    const work = ["BEGIN:VCALENDAR", "X-WR-CALNAME:Work",
+      ev("1", "Standup", [`DTSTART:${day(1)}T090000`, `DTEND:${day(1)}T091500`]),
+      ev("2", "Planning next week", [`DTSTART:${day(9)}T100000`, `DTEND:${day(9)}T110000`]),
+      "END:VCALENDAR"].join("\r\n");
+    const g = globalThis as unknown as { __based: { calendarICS?: (u: string) => Promise<string> } };
+    g.__based.calendarICS = async () => work;
+  });
+  const section = page.getByTestId("settings-page");
+  await section.getByRole("button", { name: "Connect Google Calendar" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Calendar link").fill("https://calendar.test/work.ics");
+  await dialog.getByRole("button", { name: "Connect calendar" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.evaluate(() => { location.hash = "#calendar"; });
+  const screen = page.getByTestId("calendar-screen");
+  await expect(screen.getByTestId("calendar-count")).toContainText("next 7 days");
+  await expect(screen.getByText("Standup")).toBeVisible();
+  await expect(screen.getByRole("button", { name: "Today" })).toBeDisabled();
+  await screen.getByRole("button", { name: "Next week" }).click();
+  await expect(screen.getByTestId("calendar-count")).toContainText("–");
+  await expect(screen.getByText("Planning next week")).toBeVisible();
+  await expect(screen.getByText("Standup")).toHaveCount(0);
+  await screen.getByRole("button", { name: "Today" }).click();
+  await expect(screen.getByTestId("calendar-count")).toContainText("next 7 days");
+  await page.keyboard.press("]");
+  await expect(screen.getByText("Planning next week")).toBeVisible();
+});

@@ -6,6 +6,7 @@ import { ENUMS, plainText, titleOf, WIDGET_TYPES, type JSONValue } from "@based/
 const E = (k: keyof typeof ENUMS) => (ENUMS[k] as readonly string[]).join(", ");
 import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, paged, pageID, S, str, stringMap, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
+import { callFollowUp } from "../domain/callFollowUp.js";
 import type { ViewArgs } from "./databases.js";
 
 const VALUES = stringMap("Property name → plain text value (empty string clears; options by name; multi-select comma-separated; dates YYYY-MM-DD; checkboxes Yes/No)");
@@ -60,10 +61,30 @@ const ROWS_IN = (withID: boolean): JSONValue => ({
 
 const record = (a: Args, k: string): Record<string, string> => (a[k] && typeof a[k] === "object" && !Array.isArray(a[k]) ? (a[k] as Record<string, string>) : {});
 
-export function databaseTools(ctx: ToolCtx): ToolDef[] {
+export function databaseTools(ctx: ToolCtx, allowMeetings = false): ToolDef[] {
   const { store } = ctx;
   const dbs = ctx.databases;
+  const followUp: ToolDef = {
+    group: "databases", write: true,
+    spec: {
+      name: "call_follow_up",
+      description: "Create an open task linked to the call and optionally one verified CRM attendee. Repeats for the same passage return the existing task. Never sends mail.",
+      inputSchema: obj({ meeting_id: str("Completed call id"), database_id: dbID, title: str("Commitment"), source_quote: str("Unique verbatim passage in one transcript segment"), contact_email: str("Optional exact attendee email in Customers") }, ["meeting_id", "database_id", "title", "source_quote"]),
+    },
+    run: (a) => {
+      const email = optStr(a, "contact_email");
+      const meetingID = needStr(a, "meeting_id");
+      const page = store.containingPage(meetingID);
+      if (page) ctx.writable(page);
+      const db = dbs.db(needStr(a, "database_id"));
+      try {
+        const result = callFollowUp(store, { databaseID: db.id, meetingID, title: needStr(a, "title"), quote: needStr(a, "source_quote"), ...(email ? { contactEmail: email } : {}) });
+        return `${result.created ? "Created" : "Found existing"} follow-up (id: ${result.taskID}) from call ${meetingID} at ${result.stamp}. Nothing sent.`;
+      } catch (e) { throw new ToolError(e instanceof Error ? e.message : "Could not create the follow-up."); }
+    },
+  };
   return [
+    ...(allowMeetings ? [followUp] : []),
     {
       group: "databases", write: false,
       spec: { name: "list_databases", description: "Databases with ids, row counts and property schemas.", inputSchema: obj({ limit: limitSchema, offset: offsetSchema }) },

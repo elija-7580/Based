@@ -3,6 +3,7 @@
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
+mod anywhere;
 mod menu;
 use menu::{CHECK_UPDATES, CLOSE_TAB, CLOSE_WINDOW, INSTALL_CLI, REPORT_PROBLEM};
 
@@ -451,6 +452,8 @@ pub fn run() {
     tauri::Builder::default()
         .manage(FrontWindow(Mutex::new("main".to_string())))
         .manage(PendingLinks(Mutex::new(Vec::new())))
+        .manage(anywhere::AnywhereState::default())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_process::init())
@@ -463,7 +466,10 @@ pub fn run() {
         .plugin(tauri::plugin::Builder::<tauri::Wry, ()>::new("based-links").js_init_script(LINKS_JS.to_string()).build())
         // BSD-449: „Change folder…“ für Backups (Ordnerdialog, nur im Hauptfenster erlaubt)
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![open_external, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore, take_open_links])
+        .invoke_handler(tauri::generate_handler![
+            open_external, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
+            anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable
+        ])
         .setup(|app| {
             create_main_window(app)?;
             Ok(())

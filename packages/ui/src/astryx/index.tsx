@@ -33,6 +33,7 @@ export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProp
 import "./elements.css";
 export { BasedHints, type BasedHint, type BasedHintsProps } from "./hints.js";
 export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty.js";
+export { BasedShowMore, useBasedShowMore, type BasedShowMoreState } from "./more.js";
 export { approvalKey, BasedApproval, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
 export { BasedToken, tokenColor, type BasedTokenColor, type BasedTokenProps } from "./token.js";
 
@@ -57,7 +58,9 @@ export interface BasedButtonProps {
 }
 
 export function BasedButton({ label, variant, size = "md", type = "button", disabled = false, busy = false, icon, onClick, ariaLabel, keys }: BasedButtonProps) {
-  return <Button label={keys ? `${label} ${visibleKeys(keys)}` : label} {...(keys ? { children: <>{label}{" "}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel ? { "aria-label": ariaLabel } : {})} />;
+  // Mit Kappe nimmt Astryx `label` als aria-label (Kinder ≠ label) – ein eigener Name muss deshalb dort hinein, sonst
+  // hieße jeder „Select“-Knopf einer Liste gleich („Select X“).
+  return <Button label={keys ? `${ariaLabel ?? label} ${visibleKeys(keys)}` : label} {...(keys ? { children: <>{label}{" "}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel && !keys ? { "aria-label": ariaLabel } : {})} />;
 }
 
 export interface BasedIconButtonProps {

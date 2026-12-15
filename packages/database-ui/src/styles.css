@@ -482,8 +482,9 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 .dbui-option-choices { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .dbui-choice { border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 1px; }
 .dbui-choice[aria-pressed="true"] { border-color: var(--control-border); }
-.dbui-reorder { display: inline-flex; flex-direction: column; }
-.dbui-reorder .dbui-icon-btn { height: var(--space-3); }
+/* Audit A15: Hoch/Runter nebeneinander, je eine ganze Knopfhöhe (vorher übereinander, 12 px hoch) */
+.dbui-reorder { display: inline-flex; flex-direction: row; }
+.dbui-reorder .dbui-icon-btn { height: var(--control-sm); min-width: var(--space-5); }
 .dbui-config-section { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) 0; }
 .dbui-option-config { display: flex; gap: var(--space-2); align-items: center; }
 .dbui-option-config .dbui-pill { flex: none; max-width: calc(var(--space-8) * 2); }
@@ -645,6 +646,10 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 .dbui-tl-handle { position: absolute; top: 0; bottom: 0; width: var(--space-2); cursor: ew-resize; touch-action: none; border-radius: var(--radius-sm); }
 .dbui-tl-handle.start { left: 0; }
 .dbui-tl-handle.end { right: 0; }
+/* Audit A16: Griff 8 px sichtbar, Trefferfläche 16 px – nur nach außen erweitert, damit kurze Balken greifbar bleiben */
+.dbui-tl-handle::before { content: ""; position: absolute; top: 0; bottom: 0; width: var(--space-2); }
+.dbui-tl-handle.start::before { right: 100%; }
+.dbui-tl-handle.end::before { left: 100%; }
 .dbui-tl-handle:hover { background: var(--control-border); }
 .dbui-tl-empty { position: sticky; left: 0; }
 .dbui-tl-side { flex: none; width: calc(var(--space-8) * 4); display: flex; flex-direction: column; min-height: 0; background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-2); }
@@ -819,3 +824,10 @@ body.dbui-dragging, body.dbui-dragging * { cursor: grabbing !important; user-sel
 /* Autofill mit Vorschau (14.12.2026): fertige Anweisungen als Reihe, Vorschläge als Liste zum Abhaken. */
 .dbui-autofill-presets { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .dbui-autofill-review { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; max-height: calc(var(--space-8) * 8); overflow: auto; }
+/* Audit A10: Marken sind Knöpfe; darunter die Zeilen des gewählten Werts */
+.dbui-chart-svg .dbui-chart-pick { cursor: pointer; outline: none; }
+.dbui-chart-svg .dbui-chart-pick:focus-visible .mark, .dbui-chart-svg .dbui-chart-pick:focus-visible .dot { stroke: var(--focus-ring); stroke-width: var(--space-half); }
+.dbui-chart-svg .dbui-chart-pick[aria-pressed="true"] .mark { opacity: 0.8; }
+.dbui-chart-rows { margin-top: var(--space-3); padding-top: var(--space-2); }
+.dbui-chart-rows-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.dbui-chart-rows-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: calc(var(--control-md) * 10); overflow-y: auto; }

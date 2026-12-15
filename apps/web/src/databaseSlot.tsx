@@ -2,11 +2,11 @@
 // der Shell (showTitle aus), Inline-Datenbanken im Editor mit Titel und begrenzter Höhe.
 // Zeilen öffnen je Ansicht als Side Peek, Center Peek oder ganze Seite (database/RowPeek.tsx); die Formular-Ansicht
 // kommt aus Astryx-Formkomponenten (database/FormView.tsx).
-import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
 import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
-import { isTaskTracker, plainText } from "@based/core";
+import { isTaskTracker, plainText, viewsForBlock } from "@based/core";
 import { BasedHints } from "@based/ui/astryx";
 import { DatabaseView, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
 import "@based/database-ui/styles.css";
@@ -22,6 +22,8 @@ import { editorClient } from "./editorSlot.js";
 import { ASSET_URL_PREFIX } from "@based/editor";
 import type { DatabaseViewProps } from "./slots.js";
 import { useAssignees } from "./tasks/assignees.js";
+import { sharedObjectActions } from "./shell/objects.js";
+import { viewKeyHints } from "./database/viewKeys.js";
 
 /** Offener Peek je Datenbank-Block, pro Browser-Tab (überlebt Neuladen). */
 function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
@@ -52,6 +54,8 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
       const text = ids.map((id) => { const u = new URL(location.href); u.hash = routeToHash({ name: "page", id }); return u.toString(); }).join("\n");
       void navigator.clipboard?.writeText(text).catch(() => undefined);
     },
+    // Review 3: dieselben Befehle wie der Rechtsklick auf eine Seite (Connected, verknüpfte Aufgabe, Dev Log …)
+    menu: (rowID: string) => sharedObjectActions({ type: "page", id: rowID }, document.body).map((a) => ({ label: a.label, run: a.run })),
   }), [onOpenPage]);
   const files = useMemo(() => {
     const a = assets();
@@ -87,14 +91,19 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
   const tracker = isTaskTracker(store.blocks.get(store.databases.get(databaseID)?.blockID ?? blockID));
   const { assignees, version } = useAssignees(editorClient(), tracker);
   const wrap = useRef<HTMLDivElement>(null);
+  // Audit A20: die Tastenleiste folgt der gezeigten Ansicht (Board öffnet mit Enter, Tabelle bearbeitet)
+  const [viewID, setViewID] = useState<string>();
+  const shownView = (viewID ? store.views.get(viewID) : undefined)
+    ?? viewsForBlock(store, blockID)[0] ?? [...store.views.values()].find((v) => v.databaseID === databaseID && v.widgetOf === undefined);
+  const keyHints = viewKeyHints(shownView?.type);
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
   return (
     <>
     <div ref={wrap} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} />
+      <DatabaseView key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} onViewChange={setViewID} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
-      {fullPage && !tracker ? <div className="shell-database-keys"><BasedHints testID="database-keys" hints={[{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "Space", label: "open" }, { keys: "Mod+D", label: "duplicate" }, { keys: "Mod+Backspace", label: "delete" }, { keys: "Shift+F10", label: "row menu" }]} /></div> : null}
+      {fullPage && !tracker && keyHints.length ? <div className="shell-database-keys" data-view-type={shownView?.type}><BasedHints testID="database-keys" hints={keyHints} /></div> : null}
     </>
   );
 }

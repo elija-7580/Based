@@ -55,7 +55,8 @@ export function useTeamKeys(root: RefObject<HTMLElement | null>, o: { tabs: read
       const row = (doc.activeElement as HTMLElement | null)?.closest<HTMLElement>(ROWS) ?? undefined;
       const down = e.key === "j", up = e.key === "k";
       if (down || up) {
-        const next = rows[nextRow(rows.length, row ? rows.indexOf(row) : -1, down ? 1 : -1)];
+        // Fokus auf einem Knopf in der Zeile (z. B. nach einem Dialog zurück am Auslöser): erst die Zeile selbst wählen
+        const next = row && doc.activeElement !== row ? row : rows[nextRow(rows.length, row ? rows.indexOf(row) : -1, down ? 1 : -1)];
         if (!next) return;
         e.preventDefault();
         next.tabIndex = -1;

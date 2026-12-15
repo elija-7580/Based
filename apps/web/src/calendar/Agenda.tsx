@@ -8,18 +8,22 @@ import { agenda, agendaSummary, type CalendarEvent } from "@based/brain/calendar
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useNow } from "../home/hooks.js";
 import { calendarStore } from "./store.js";
+import { inCalendar, type CalendarPick } from "./view.js";
 
 /** So viele Zeilen zeigt die Startseite (der Rest steht als „+ n more“ darunter). */
 const HOME_ROWS = 6;
 
-/** `only`: Name eines Kalenders – dann stehen nur dessen Termine da (Leiste des Bereichs Calendar). */
-export function Agenda({ rows = HOME_ROWS, testID = "home-agenda", only, selected, onPick }: { rows?: number; testID?: string; only?: string; selected?: string | undefined; onPick?: ((e: CalendarEvent) => void) | undefined } = {}) {
+/** `only`: ein Kalender (Kennung und Name) – dann stehen nur dessen Termine da (Leiste des Bereichs Calendar). */
+export function Agenda({ rows = HOME_ROWS, testID = "home-agenda", only, selected, onPick, week }: { rows?: number; testID?: string; only?: CalendarPick; selected?: string | undefined; onPick?: ((e: CalendarEvent) => void) | undefined;
+  /** Andere Woche (Kalender-Ansicht): ab diesem Tag, mit diesen Terminen statt der geladenen nächsten sieben Tage. */
+  week?: { fromMs: number; events: CalendarEvent[]; loading?: boolean } | undefined } = {}) {
   const store = calendarStore();
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const now = useNow(60_000);
   // Beim Öffnen der Startseite und danach mit der Uhr: der Speicher holt höchstens alle zehn Minuten neu.
   useEffect(() => { void store.refresh(); }, [store, now]);
-  const a = useMemo(() => agenda(only === undefined ? s.events : s.events.filter((e) => e.calendar === only), now, { maxRows: rows }), [s.events, now, rows, only]);
+  const source = week ? week.events : s.events;
+  const a = useMemo(() => agenda(only === undefined ? source : source.filter((e) => inCalendar(e, only)), now, { maxRows: rows, ...(week ? { fromMs: week.fromMs } : {}) }), [source, now, rows, only, week]);
   if (!s.loaded || s.calendars.length + s.writable.length === 0) return null;
   const failed = s.calendars.filter((c) => c.error && c.fetchedAt === undefined);
   const waiting = s.loading && !s.writable.length && s.calendars.every((c) => c.fetchedAt === undefined);
@@ -29,7 +33,7 @@ export function Agenda({ rows = HOME_ROWS, testID = "home-agenda", only, selecte
       <div className="home-agenda-head">
         <span className="t-label">Calendar</span>
         <span className="t-meta" data-testid="agenda-summary">
-          {waiting ? "Loading your calendars…" : s.calendars.length > 0 && failed.length === s.calendars.length && !s.writable.length ? "Your calendars could not be loaded. See Settings → Connections." : agendaSummary(a, now)}
+          {week?.loading ? "Loading this week…" : week ? (a.empty ? "Nothing in your calendars this week" : `${a.days.reduce((n, d) => n + d.entries.length, 0)} events`) : waiting ? "Loading your calendars…" : s.calendars.length > 0 && failed.length === s.calendars.length && !s.writable.length ? "Your calendars could not be loaded. See Settings → Connections." : agendaSummary(a, now)}
         </span>
       </div>
       {a.days.map((d) => (

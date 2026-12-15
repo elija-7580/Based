@@ -6,7 +6,33 @@
 // Hier nur die reine Gruppierung für den Reiter „Memory“: je Agent seine Memories, neueste zuerst, mit Quelle.
 import { MAIN_AGENT_ID, type AgentSnapshot, type MemoryRecord } from "@based/brain";
 
+import { parseObjectLink } from "@based/core";
+
+export type Entry = MemoryRecord & { createdAt?: number | undefined; pinned?: boolean };
+
+export function origins(body: string) {
+  return body.split("\n").flatMap(line => {
+    const match = /^(?:Source|Chat|Run):\s*\[([^\]]*)\]\((based:\/\/[^)\s]+)\)/.exec(line.trim());
+    const ref = match && parseObjectLink(match[2]!);
+    return ref ? [{ ...ref, title: match[1] || ref.type }] : [];
+  });
+}
+
+export function matchesMemory(m: Entry, snap: AgentSnapshot | undefined, query: string, kind: string, source: string, squad: string) {
+  if (kind && kind !== m.kind) return false;
+  const links = origins(m.body);
+  if (source && !(source === "unknown" ? !links.length : links.some(l => l.type === source))) return false;
+  if (squad) {
+    const team = snap?.squads?.find(q => q.id === squad)?.data;
+    const run = links.find(l => l.type === "run");
+    const work = run && snap?.runs?.find(r => r.id === run.id);
+    if (work ? work.data.squadID !== squad : !team || !m.by || (team.leaderID !== m.by && !team.memberIDs.includes(m.by))) return false;
+  }
+  return (m.title + "\n" + m.body).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+}
+
 export interface MemoryRow {
+  entry: Entry;
   id: string;
   title: string;
   kind: string;
@@ -31,17 +57,21 @@ export function sourceOf(body: string): MemoryRow["source"] {
 }
 
 /** Je Agent (Hauptagent zuerst, dann nach Name) die Memories, die er gemerkt hat; `only`: nur dieser Agent. */
-export function memoryGroups(memories: readonly MemoryRecord[], snap: AgentSnapshot | undefined, only?: string): MemoryGroup[] {
+export function memoryGroups(memories: readonly Entry[], snap: AgentSnapshot | undefined, only?: string): MemoryGroup[] {
   const names = new Map<string, string>([[MAIN_AGENT_ID, "Main agent"], ...(snap?.agents ?? []).map((a) => [a.id, a.name] as [string, string])]);
   const by = new Map<string, MemoryRow[]>();
   // `memories()` liefert schon die neuesten zuerst
   for (const m of memories) {
-    if (!m.by || (only && m.by !== only)) continue;
+    const author = m.by ?? (origins(m.body).some(l => l.type === "chat") ? "chat" : undefined);
+    if (!author || (only && author !== only)) continue;
+    if (author === "chat") names.set(author, "Chat");
     const source = sourceOf(m.body);
-    const row: MemoryRow = { id: m.id, title: m.title || "Untitled", kind: m.kind, status: m.status ?? "Active", ...(source ? { source } : {}) };
-    by.set(m.by!, [...(by.get(m.by!) ?? []), row]);
+    const row: MemoryRow = { entry: m, id: m.id, title: m.title || "Untitled", kind: m.kind, status: m.status ?? "Active", ...(source ? { source } : {}) };
+    const group = by.get(author);
+    if (group) group.push(row);
+    else by.set(author, [row]);
   }
-  const groups = [...by].map(([agentID, rows]) => ({ agentID, name: names.get(agentID) ?? "Removed agent", rows }));
+  const groups = [...by].map(([agentID, rows]) => ({ agentID, name: names.get(agentID) ?? "Removed agent", rows: rows.sort((a, b) => Number(!!b.entry.pinned) - Number(!!a.entry.pinned)) }));
   if (only && !groups.length) groups.push({ agentID: only, name: names.get(only) ?? "Agent", rows: [] });
   return groups.sort((a, b) => (a.agentID === MAIN_AGENT_ID ? -1 : b.agentID === MAIN_AGENT_ID ? 1 : a.name.localeCompare(b.name)));
 }

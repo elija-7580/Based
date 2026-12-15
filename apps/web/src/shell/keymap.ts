@@ -9,7 +9,7 @@
 
 import { TABS as TEAM_TABS } from "../team/tabs.js";
 
-export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "table" | "menu" | "list" | "graph" | "area";
+export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "cards" | "dates" | "table" | "menu" | "list" | "graph" | "area" | "chatSearch" | "squadApproval";
 
 export interface KeyEntry {
   /** Stabile Kennung; für Einträge mit `command` zugleich die Kennung im Mac-Menü. */
@@ -106,7 +106,9 @@ export const KEYMAP: readonly KeyEntry[] = [
   // Bereich Calendar (calendar/CalendarScreen.tsx): Termine in Kalendern mit Schreibrecht (iCloud, CalDAV)
   { id: "calendar.new", label: "New event", keys: "N", scope: "area", area: "Calendar", group: "Calendar", ai: true },
   { id: "calendar.move", label: "Next or previous event you can edit", keys: "J / K", scope: "area", area: "Calendar", group: "Calendar", ai: true },
-  { id: "calendar.edit", label: "Edit the selected event", keys: "Enter", scope: "area", area: "Calendar", group: "Calendar", ai: true },
+  { id: "calendar.edit", label: "Edit the selected event", keys: "Enter", scope: "area", area: "Calendar", group: "Calendar", ai: true, hud: true },
+  { id: "calendar.week", label: "Previous or next week", keys: "[ / ]", scope: "area", area: "Calendar", group: "Calendar", ai: true, hud: true },
+  { id: "calendar.today", label: "Back to this week", keys: "T", scope: "area", area: "Calendar", group: "Calendar", ai: true, hud: true },
   // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
   { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
@@ -180,6 +182,17 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
+  // MARK: Karten und Balken der Datenbank (Board, Liste, Galerie; Audit A07: keine Tabellenbefehle dort)
+  { id: "cards.move", label: "Move between cards", keys: "Arrows", scope: "cards", group: "Database cards", hud: true },
+  { id: "cards.open", label: "Open the row", keys: "Enter", scope: "cards", group: "Database cards", hud: true },
+  { id: "cards.menu", label: "Row menu", keys: "Shift+F10", scope: "cards", group: "Database cards", hud: true },
+  // Kalender und Zeitleiste der Datenbank (packages/database-ui/src/layouts/Calendar.tsx, Timeline.tsx)
+  { id: "dates.open", label: "Open the row", keys: "Enter", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.move", label: "Move the dates", keys: "Alt+ArrowLeft / Alt+ArrowRight", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.start", label: "Timeline: change the start", keys: "Alt+ArrowUp / Alt+ArrowDown", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.end", label: "Timeline: change the end", keys: "Alt+Shift+ArrowLeft / Alt+Shift+ArrowRight", scope: "dates", group: "Database calendar and timeline", hud: true },
+  { id: "dates.menu", label: "Row menu", keys: "Shift+F10", scope: "dates", group: "Database calendar and timeline", hud: true },
+
   // MARK: Home (die gemeinsamen Listentasten stehen unter „Lists“)
   { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
   { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
@@ -219,6 +232,10 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.choose", label: "Choose", keys: "Enter", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.sub", label: "Open or leave a submenu", keys: "ArrowRight / ArrowLeft", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
+  { id: "chat.searchOpen", label: "Chat search: open first result", keys: "Enter", scope: "area", area: "Chat search", group: "Chat search", ai: true, hud: true },
+  { id: "chat.searchMove", label: "Chat search: focus results", keys: "ArrowDown", scope: "area", area: "Chat search", group: "Chat search", ai: true, hud: true },
+  { id: "squad.approve", label: "Allow focused squad request", keys: "A", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
+  { id: "squad.deny", label: "Deny focused squad request", keys: "D", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
   // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
   { id: "team.new", label: "New agent, squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.run", label: "Run the routine now", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
@@ -235,6 +252,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.planStart", label: "Plans: start the plan", keys: "Mod+Enter", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.planCancel", label: "Plans: cancel the running plan", keys: "Shift+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planRetry", label: "Plans: retry failed steps", keys: "Shift+R", scope: "area", area: "Agents", group: "Agents", ai: true },
+  { id: "team.planEdit", label: "Plans: edit the steps", keys: "E", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.planBudget", label: "Plans: set or raise the budget", keys: "B", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planDelete", label: "Plans: delete a draft or finished plan", keys: "Mod+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
   // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
@@ -246,6 +264,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
+  // MARK: Projekt (home/ProjectDetail.tsx; Audit A12)
+  { id: "project.edit", label: "Edit the project", keys: "E", scope: "area", area: "Project", group: "Project", hud: true },
   // MARK: Calls (shell/areaKeys.ts)
   { id: "calls.move", label: "Next or previous recording", keys: "J / K", scope: "area", area: "Calls", group: "Calls" },
   { id: "calls.open", label: "Open the recording", keys: "Enter", scope: "area", area: "Calls", group: "Calls" },
@@ -268,15 +288,35 @@ export const KEYMAP: readonly KeyEntry[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Simple table", "Graph", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Database cards", "Database calendar and timeline", "Simple table", "Graph", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
-/** Einträge passend zur Suche (Wörter in Beschriftung oder Abschnitt, in beliebiger Reihenfolge). */
+const KEY_WORDS: Record<string, string> = { mod: "⌘ cmd command ctrl control", shift: "⇧", alt: "⌥ option opt", enter: "↩ return", escape: "esc ⎋", backspace: "⌫ delete", arrowup: "↑ up", arrowdown: "↓ down", arrowleft: "← left", arrowright: "→ right", space: "spacebar" };
+const KEY_SYMBOL: Record<string, string> = { mod: "⌘", shift: "⇧", alt: "⌥", enter: "↩", escape: "⎋", backspace: "⌫", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→" };
+
+/**
+ * Suchtext eines Eintrags (Audit A11): Beschriftung, Abschnitt und die Tasten in jeder Schreibweise – „Mod+K“,
+ * „cmd+k“, „ctrl+k“, „⌘K“, „Shift+F10“, „⇧F10“.
+ */
+function keyHay(e: KeyEntry): string {
+  const combos = e.keys.toLowerCase().split(" / ");
+  const forms = combos.flatMap((c) => {
+    const parts = c.split("+");
+    const sym = parts.map((p) => KEY_SYMBOL[p] ?? p).join("");
+    const words = parts.flatMap((p) => (KEY_WORDS[p] ?? "").split(" ").filter(Boolean));
+    const alt = (KEY_WORDS[parts[0]!] ?? "").split(" ").filter(Boolean).map((w) => [w, ...parts.slice(1)].join("+"));
+    return [c, sym, ...words, ...alt];
+  });
+  return `${e.label} ${e.group} ${forms.join(" ")}`.toLowerCase();
+}
+
+/** Einträge passend zur Suche (Wörter in Beschriftung, Abschnitt oder Tasten, in beliebiger Reihenfolge). */
 export function searchKeymap(entries: readonly KeyEntry[], query: string): KeyEntry[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  // „⌘ K“ und „Shift + F10“ zählen wie „⌘K“ und „Shift+F10“
+  const words = query.toLowerCase().replace(/\s*\+\s*/g, "+").replace(/([⌘⇧⌥])\s+/g, "$1").split(/\s+/).filter(Boolean);
   if (!words.length) return [...entries];
-  return entries.filter((e) => { const hay = `${e.label} ${e.group}`.toLowerCase(); return words.every((w) => hay.includes(w)); });
+  return entries.filter((e) => { const hay = keyHay(e); return words.every((w) => hay.includes(w)); });
 }
 
 /** Nach Abschnitt gruppiert, in fester Reihenfolge; leere Abschnitte fallen weg. */
@@ -292,6 +332,11 @@ export interface ScopeTarget { closest(selector: string): unknown }
 /** An welcher Stelle steht der Fokus? Bestimmt, welche Tasten die Kurzanzeige beim Halten von ⌘ nennt. */
 export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (!el) return "global";
+  // Audit A07: Balken und Karten der Datenbank haben eigene Tasten, auch wenn sie in einer role=grid-Fläche liegen
+  if (el.closest(".dbui-tl-bar, .dbui-cal-entry")) return "dates";
+  if (el.closest("[data-row-id]") && !el.closest(".dbui-table")) return "cards";
+  if (el.closest("[data-squad-approval]")) return "squadApproval";
+  if (el.closest("[data-chat-results]")) return "chatSearch";
   if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
   if (el.closest(".bx2-cell")) return "table";
@@ -304,8 +349,9 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
 }
 
 const SCOPE_TITLE: Record<KeyScope, string> = {
+  chatSearch: "Chat search", squadApproval: "Squad approval",
   global: "Everywhere", sidebar: "In the sidebar", editor: "While writing", blocks: "With blocks selected",
-  database: "In a database table", table: "In a table", menu: "In menus and dialogs", list: "In a list", graph: "On the graph", area: "In this area",
+  database: "In a database table", cards: "On database cards", dates: "On a dated row", table: "In a table", menu: "In menus and dialogs", list: "In a list", graph: "On the graph", area: "In this area",
 };
 
 /**
@@ -322,12 +368,33 @@ export function listSupport(el: ScopeTarget | null | undefined): ReadonlySet<Lis
 }
 
 /** Kurzanzeige: die wichtigsten Tasten der Stelle, dazu (außer in Menüs) die wichtigsten von überall. */
-export function hudFor(scope: KeyScope, opts: { ai: boolean; list?: ReadonlySet<ListAction> | undefined }): { title: string; entries: KeyEntry[] }[] {
+/** Bereich der Stelle (Audit A08): der Bildschirm sagt es in `data-key-area` („Mail“, „Agents“, „Calendar“ …). */
+export function areaOf(el: ScopeTarget | null | undefined): string | undefined {
+  const host = el?.closest("[data-key-area]") as (ScopeTarget & { getAttribute?(n: string): string | null }) | null | undefined;
+  return host?.getAttribute?.("data-key-area") ?? undefined;
+}
+
+/** Bereich je Route (für `data-key-area` an der Hälfte, App.tsx). */
+export const KEY_AREA: Readonly<Record<string, string>> = {
+  home: "Home", tasks: "Tasks", team: "Agents", agent: "Agents", calendar: "Calendar", calls: "Calls", call: "Calls", meetings: "Calls",
+  mail: "Mail", foryou: "For you", notifications: "Notifications", project: "Project", drive: "Drive", connections: "Connections",
+};
+
+/** Wie viele Bereichstasten die Kurzanzeige höchstens nennt, wenn keiner als wichtig markiert ist. */
+const AREA_HUD_MAX = 6;
+
+/** Kurzanzeige: die wichtigsten Tasten der Stelle, die des Bereichs, dazu (außer in Menüs) die wichtigsten von überall. */
+export function hudFor(scope: KeyScope, opts: { ai: boolean; list?: ReadonlySet<ListAction> | undefined; area?: string | undefined }): { title: string; entries: KeyEntry[] }[] {
   const supported = (e: KeyEntry) => !(e.id in LIST_NEEDS) || !opts.list || opts.list.has(LIST_NEEDS[e.id]!);
   const pick = (s: KeyScope) => visibleEntries(opts).filter((e) => e.scope === s && e.hud && supported(e));
-  const here = { title: SCOPE_TITLE[scope], entries: pick(scope) };
-  if (scope === "global") return [here];
-  return scope === "menu" ? [here] : [here, { title: SCOPE_TITLE.global, entries: pick("global") }];
+  const focused = scope === "chatSearch" || scope === "squadApproval";
+  const here = { title: SCOPE_TITLE[scope], entries: focused ? pick("area").filter(e => e.area === SCOPE_TITLE[scope]) : pick(scope) };
+  if (scope === "menu") return [here];
+  const inArea = opts.area && !focused ? visibleEntries(opts).filter((e) => e.scope === "area" && e.area === opts.area) : [];
+  const marked = inArea.filter((e) => e.hud);
+  const area = inArea.length ? [{ title: opts.area!, entries: (marked.length ? marked : inArea).slice(0, AREA_HUD_MAX) }] : [];
+  if (scope === "global") return [...area, here];
+  return [here, ...area, { title: SCOPE_TITLE.global, entries: pick("global") }].filter((g) => g.entries.length);
 }
 
 /** Einträge fürs Mac-Menü, je Menü in Register-Reihenfolge. */
@@ -339,3 +406,9 @@ export function menuEntries(): Record<string, KeyEntry[]> {
 
 /** Erste Kombination eines Eintrags (für Menü und Tastendruck aus dem Menü). */
 export const firstCombo = (e: KeyEntry) => e.keys.split(" / ")[0]!;
+
+// Selection controls on multi-select lists. Keep this extension separate while the list registry is in flight.
+(KEYMAP as KeyEntry[]).push(
+  { id: "list.allVisible", label: "Select visible rows", keys: "Mod+A", scope: "list", group: LISTS },
+  { id: "list.range", label: "Select through this row", keys: "Shift+X", scope: "list", group: LISTS },
+);

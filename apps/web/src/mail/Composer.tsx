@@ -12,6 +12,9 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import { SignatureFrame } from "./Signature.js";
 import { draftHasText, mailStore, NEW_DRAFT, type MailDraft, type MailStore } from "./store.js";
 
+import type { StoreClient } from "../worker/client.js";
+import type { domain } from "@based/brain";
+
 const TITLE: Record<MailDraft["mode"], string> = { new: "New message", reply: "Reply", replyAll: "Reply all", forward: "Forward" };
 
 interface Problems { to?: string; cc?: string; bcc?: string }
@@ -42,12 +45,25 @@ export function draftInput(d: MailDraft, signature?: MailSignature | undefined):
 }
 
 /** Das Formular. `draftKey`: Unterhaltung oder `NEW_DRAFT`. */
-export function Composer({ draftKey, store = mailStore(), onClose }: { draftKey: string; store?: MailStore; onClose: () => void }) {
+export function Composer({ draftKey, store = mailStore(), onClose, client }: { client?: StoreClient | undefined; draftKey: string; store?: MailStore; onClose: () => void }) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const d = s.drafts[draftKey];
   const [problems, setProblems] = useState<Problems>({});
   const root = useRef<HTMLDivElement>(null);
   const mode = d?.mode;
+  const recipients = d && !d.cc && !d.bcc ? parseAddressList(d.to) : [];
+  const email = recipients.length === 1 ? recipients[0]!.address.toLowerCase() : "";
+  const [choices, setChoices] = useState<domain.OpenCallTask[]>([]);
+  const [selected, select] = useState<domain.OpenCallTask>();
+  useEffect(() => {
+    setChoices([]); select(undefined);
+    if (!client || !email.includes("@")) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void client.agents<domain.OpenCallTask[]>({ op: "callTasks", email }).then((rows) => { if (active) setChoices(rows); }, () => undefined);
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [client, email, d?.accountId]);
   // Antwort: die Einfügemarke steht oben, über dem Zitat – dort wird geschrieben.
   useEffect(() => {
     if (mode !== "reply" && mode !== "replyAll") return;
@@ -65,7 +81,11 @@ export function Composer({ draftKey, store = mailStore(), onClose }: { draftKey:
     if (p.cc || p.bcc) store.updateDraft(draftKey, { showCc: true });
     return Object.keys(p).length ? undefined : draftInput(d, signature);
   };
-  const send = () => { const input = check(); if (input) void store.send(draftKey, input); };
+  const send = () => {
+    const input = check();
+    if (input) void store.send(draftKey, input, selected && client && email
+      ? () => client.agents<boolean>({ op: "finishCallTask", email, task: selected }) : undefined);
+  };
   const save = () => { void store.saveDraft(draftKey, draftInput(d, signature)); };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!s.sending) send(); }
@@ -97,6 +117,12 @@ export function Composer({ draftKey, store = mailStore(), onClose }: { draftKey:
           <div className="mail-body">
             <BasedTextArea label="Message" placeholder="Write your message" value={d.text} onChange={(text) => set({ text })} rows={Math.min(18, Math.max(inline ? 6 : 10, lines + 1))} disabled={s.sending} autoFocus={d.mode === "reply" || d.mode === "replyAll"} />
           </div>
+          {choices.length ? <div className="mail-signature">
+            <BasedPicker label="After sending" value={selected?.taskID ?? "none"} defaultValue="none"
+              onChange={(id) => { if (!s.sending) select(choices.find((task) => task.taskID === id)); }}
+              options={[{ id: "none", label: "Leave tasks open" }, ...choices.map((task) => ({ id: task.taskID, label: "Complete " + task.title, description: task.source }))]} />
+            {selected ? <p className="t-desc">{selected.source} · Updates last contact after sending.</p> : null}
+          </div> : null}
           {hasSignature(signature) ? (
             <div className="mail-signature" data-testid="mail-composer-signature" data-on={signing ? "" : undefined}>
               <BasedCheck label="Signature" checked={signing} onChange={(on) => set({ signature: on })} disabled={s.sending}
@@ -124,7 +150,7 @@ export function Composer({ draftKey, store = mailStore(), onClose }: { draftKey:
 }
 
 /** Dialog „New message“. Schließen mit Text fragt nach; ohne Text schließt er einfach. */
-export function ComposeDialog({ store = mailStore() }: { store?: MailStore }) {
+export function ComposeDialog({ store = mailStore(), client }: { store?: MailStore; client?: StoreClient | undefined }) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const [asking, setAsking] = useState(false);
   const open = s.composing === NEW_DRAFT;
@@ -136,7 +162,7 @@ export function ComposeDialog({ store = mailStore() }: { store?: MailStore }) {
   return (
     <>
       <BasedDialog open={open && !asking} onClose={close} title="New message" form busy={s.sending} width={640} testID="mail-compose-dialog">
-        <Composer draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
+        <Composer client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
       </BasedDialog>
       <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="What you wrote will be lost. Choose “Save draft” in the message to keep it in Drafts." actionLabel="Discard"
         onConfirm={() => { store.closeComposer(true); }} />

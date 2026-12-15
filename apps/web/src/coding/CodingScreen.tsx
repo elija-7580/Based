@@ -1,6 +1,7 @@
 // BSD-223 Teil 4: Coding-Agenten (#coding) – Sitzungen mit Konsole (Transkript wie im Chat, Modus, Stopp,
 // Agentenwechsel), Freigabe-Inbox oben (jedes Gerät mit derselben Server-Verbindung sieht sie), CLI-Verlauf
 // (Claude Code, Codex) mit Fortsetzen und Setup-Doctor. Alles läuft auf dem based-server (`--coding-root`).
+import { guarded } from "../shell/ViewBoundary.js";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -29,7 +30,8 @@ type Pane = "sessions" | "history" | "setup";
 const STATE_DOT = { starting: "accent", idle: "success", running: "accent", failed: "error", closed: "neutral" } as const;
 const noop = () => {};
 
-export function CodingScreen() {
+export const CodingScreen = guarded("CodingScreen", CodingScreenContent);
+function CodingScreenContent() {
   const { connection, local, pending, turnOnLocal } = useCodingConnection();
   if (connection) return <CodingBody model={codingModelFor(connection)} />;
   // BSD-251: in der Desktop-App genügt der lokale Server – ein Klick, kein eigener Server nötig.

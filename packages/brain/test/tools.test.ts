@@ -196,7 +196,7 @@ describe("WorkspaceTools – Seiten", () => {
     const { tools } = setup();
     const write = tools.specs.map((s) => s.name).filter((n) => tools.isWrite(n));
     expect([...write].sort()).toEqual([
-      "add_log", "add_row", "add_rows", "append_markdown", "ask_main_agent", "assign_task", "cancel_plan", "create_database", "create_page", "create_plan", "create_project", "create_run", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_link", "crm_merge", "crm_save", "delete_forever", "delete_teamspace", "delete_view",
+      "add_log", "add_row", "add_rows", "append_markdown", "ask_main_agent", "assign_task", "call_follow_up", "cancel_plan", "create_database", "create_page", "create_plan", "create_project", "create_run", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_link", "crm_merge", "crm_save", "delete_forever", "delete_teamspace", "delete_view",
       "draw_board", "drive_add_file", "drive_create_folder", "drive_delete_forever", "drive_move", "drive_rename", "drive_restore", "drive_star", "drive_trash", "duplicate_page", "edit_blocks", "empty_trash", "find_replace", "move_page", "remember", "replace_page_content", "resolve_inbox", "resolve_notifications", "restore_page", "save_skill", "set_favorite", "settle_suggestion", "start_plan", "trash_page", "undo_last",
       "update_database", "update_meeting", "update_page", "update_plan", "update_project", "update_project_status", "update_row", "update_rows", "update_schedule", "update_teamspace", "update_view", "update_workspace",
     ]);

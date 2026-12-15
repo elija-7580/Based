@@ -53,3 +53,20 @@ describe("object menu", () => {
     expect(objectAt(document.getElementById("l"))?.ref).toEqual({ type: "person", id: "c1" });
   });
 });
+
+describe("Review 3: gemeinsame Befehle in eigenen Menüs", () => {
+  it("sharedObjectActions liefert die angemeldeten Befehle und Copy link, ohne Open und ohne Löschen", async () => {
+    const { registerObjectActions, setObjectContext, sharedObjectActions } = await import("./objects.js");
+    const copied: string[] = [];
+    setObjectContext({ open: () => undefined, copy: (t) => { copied.push(t); } });
+    const off = registerObjectActions("file", () => [{ label: "Connected…", run: () => undefined }, { label: "Delete", destructive: true, run: () => undefined }]);
+    const el = {} as HTMLElement;
+    const labels = sharedObjectActions({ type: "file", id: "f1" }, el).map((a) => a.label);
+    expect(labels).toEqual(["Connected…", "Copy link"]);
+    sharedObjectActions({ type: "file", id: "f1" }, el).at(-1)!.run();
+    expect(copied[0]).toContain("f1");
+    off();
+    setObjectContext(undefined);
+    expect(sharedObjectActions({ type: "file", id: "f1" }, el)).toEqual([]);
+  });
+});

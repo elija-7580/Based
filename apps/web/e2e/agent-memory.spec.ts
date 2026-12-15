@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { reviewShots } from "./reviewShots.js";
 
 // Etappe 7 (Plan „Based benutzbar machen“): Gedächtnis je Agent. Was ein Agent in seinem Lauf mit `remember` ablegt,
 // trägt „Saved by:“; Agents → Memory zeigt es je Agent mit Quelle, „Open“ und „Forget“. `remember` gibt es nur in
@@ -59,3 +60,24 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { name: "Elena prefers calls in the morning." }).first()).toBeVisible();
   });
 }
+
+for (const theme of ["light", "dark"]) test(`Memory edit, favorite and restore (${theme})`, async ({ page }) => {
+  await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.goto("/#team");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await remember(page, "Vienna", "Notes", "Übung@📌\n\n" + by);
+  await page.getByTestId("team-tab-memory").click();
+  await page.getByLabel("Search memories").fill("übung@");
+  const row = page.getByTestId("team-memory-row");
+  await row.getByText("Edit", { exact: true }).click();
+  await page.getByLabel("Memory title").fill("Vienna office");
+  await row.getByText("Save", { exact: true }).click();
+  await expect(row).toContainText("Vienna office");
+  await row.getByText("Pin", { exact: true }).click();
+  await expect(row).toContainText("Unpin");
+  await reviewShots(page, "agent-memory", theme);
+  await row.getByText("Forget", { exact: true }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByTestId("team-screen").getByRole("button", { name: "Undo" }).click();
+  await expect(row).toContainText("Vienna office");
+});

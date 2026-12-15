@@ -6,6 +6,9 @@ import { contentText, isPageLike, isTrashed, parseKey, containingPage, rowText, 
 import { SECTION_CHARS, type TextEmbedder } from "../semantic/index.js";
 import { textHash, VectorIndex } from "./vectors.js";
 
+/** Gelesene Schrift zu einer Bilddatei (Hash), falls es welche gibt. Abgeleitet, steht in keinem Record. */
+export type ImageTextSource = (assetHash: string) => string | undefined;
+
 export interface PageSection {
   /** Text, wie er eingebettet wird (mit Titel und Überschrift davor). */
   text: string;
@@ -18,7 +21,7 @@ export interface PageSection {
 const HEADINGS = new Set(["heading1", "heading2", "heading3", "heading4"]);
 
 /** Abschnitte einer Seite in Lesereihenfolge. Unterseiten gehören nicht dazu (eigene Seiten). */
-export function pageSections(store: WorkspaceStore, pageID: string, max = SECTION_CHARS): PageSection[] {
+export function pageSections(store: WorkspaceStore, pageID: string, max = SECTION_CHARS, imageText?: ImageTextSource): PageSection[] {
   const page = store.blocks.get(pageID);
   if (!page) return [];
   const title = titleOf(store, pageID) || "Untitled";
@@ -44,7 +47,10 @@ export function pageSections(store: WorkspaceStore, pageID: string, max = SECTIO
     for (const id of store.children("b:" + parent)) {
       const b = store.blocks.get(id);
       if (!b || b.trashedAt !== undefined || isPageLike(b)) continue;
-      const text = contentText(store, b);
+      let text = contentText(store, b);
+      // Schrift im Bild (Texterkennung, recall/images.ts) zählt zum Abschnitt des Bildes.
+      const read = imageText && b.type === "image" && b.props?.asset ? imageText(b.props.asset.id) : undefined;
+      if (read) text += (text.trim() ? " – " : "") + read;
       if (HEADINGS.has(b.type)) {
         flush();
         heading = text.replace(/\s+/g, " ").trim();
@@ -63,6 +69,8 @@ export function pageSections(store: WorkspaceStore, pageID: string, max = SECTIO
 export interface IndexerOptions {
   /** Seiten, die nicht in den Index gehören (z. B. Bereiche, die der Server nicht lesen darf). */
   include?: (pageID: string) => boolean;
+  /** Schrift in Bildern mit einbetten (muss dieselbe Quelle sein, die `Recall` für Auszüge bekommt). */
+  imageText?: ImageTextSource | undefined;
 }
 
 export class SemanticIndexer {
@@ -110,6 +118,11 @@ export class SemanticIndexer {
     };
   }
 
+  /** Eine Seite vormerken (z. B. wenn in einem ihrer Bilder Schrift gelesen wurde). */
+  enqueue(pageID: string): void {
+    this.queue.add(pageID);
+  }
+
   touch(keys: Iterable<RecordKeyString>): void {
     for (const key of keys) {
       const { kind, id } = parseKey(key);
@@ -132,7 +145,7 @@ export class SemanticIndexer {
       this.index.removePage(pageID);
       return 0;
     }
-    const sections = pageSections(this.store, pageID);
+    const sections = pageSections(this.store, pageID, undefined, this.opts.imageText);
     const hashes = sections.map((s) => textHash(s.text));
     const known = new Map<number, number>();
     for (const h of this.index.hashesOf(pageID)) known.set(h, (known.get(h) ?? 0) + 1);

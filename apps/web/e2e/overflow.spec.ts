@@ -252,9 +252,10 @@ test("Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen", async ({ page, 
   expect(found).toEqual([]);
 });
 
-// BSD-309: Schmales Fenster (halbe Bildschirmbreite am Mac, Mindestbreite 640 px): Die Seitenleiste klappt ein und
-// schwebt auf „Show sidebar“ (oder ⌘\) über der Seite – Seitenbaum erreichbar, nach dem Öffnen einer Seite wieder zu;
-// die gespeicherte Einstellung „ausgeblendet“ ändert sich dabei nicht. Kopf von Home und Seite bleiben einzeilig.
+// BSD-309: Schmales Fenster (halbe Bildschirmbreite am Mac, Mindestbreite 640 px): Die Leiste des Bereichs klappt ein
+// und schwebt auf „Show sidebar“ (oder ⌘\) über der Seite – Seitenbaum erreichbar, nach dem Öffnen einer Seite wieder
+// zu; die Icon-Leiste bleibt stehen (Elijá 14.12.2026). Die gespeicherte Einstellung „ausgeblendet“ ändert sich dabei
+// nicht. Kopf von Home und Seite bleiben einzeilig.
 test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", async ({ page }) => {
   await page.goto("/");
   await ready(page);
@@ -262,32 +263,37 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
   for (const [w, h] of [[720, 900], [640, 800]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await go(page, "#home");
-    await page.mouse.move(w / 2, h / 2); // nicht am linken Rand (dort schwebt die Leiste beim Überfahren herein)
+    await page.mouse.move(w / 2, h / 2); // nicht über der Leiste (dort schwebt der Seitenbaum beim Überfahren herein)
     const sidebar = page.getByRole("navigation", { name: "Workspace" });
-    await expect(sidebar).toBeHidden();
+    const tree = sidebar.getByRole("treeitem", { name: "Narrow window page" });
+    await expect(sidebar).toBeVisible();
+    await expect(sidebar).toHaveClass(/rail-only/);
+    await expect(sidebar.getByTestId("rail")).toBeVisible();
+    await expect(tree).toBeHidden();
     // Home-Kopf in einer Zeile: alle Knöpfe auf derselben Höhe
     const tops = await page.locator(".home-notes-row").first().locator(":scope > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
     expect(Math.max(...tops) - Math.min(...tops), `Home-Kopf ${w}`).toBeLessThan(6);
     await expect(page.getByRole("button", { name: "New database" })).toBeVisible();
-    // Show sidebar → schwebend mit Seitenbaum; Seite öffnen schließt sie
+    // Show sidebar → Seitenbaum schwebt; Seite öffnen schließt ihn
     await page.getByTestId("sidebar-show").click();
-    await expect(sidebar).toBeVisible();
-    await expect(sidebar).toHaveClass(/peek/);
+    await expect(sidebar).toHaveClass(/view-peek/);
+    await expect(tree).toBeVisible();
     if (SHOTS && test.info().project.name === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-narrow-sidebar-light-${w}x${h}.png` });
-    await sidebar.getByRole("treeitem", { name: "Narrow window page" }).click();
+    await tree.click();
     await expect(page.getByLabel("Page title")).toHaveValue("Narrow window page");
     await page.mouse.move(w / 2, h / 2);
-    await expect(sidebar).toBeHidden();
+    await expect(tree).toBeHidden();
     // Kopfzeile der Seite einzeilig
     const head = page.locator("header.topbar").first();
     const box = (await head.boundingBox())!;
     expect(box.height, `Kopfzeile ${w}`).toBeLessThan(64);
     // ⌘\ öffnet und Escape schließt
     await page.keyboard.press("ControlOrMeta+Backslash");
-    await expect(sidebar).toBeVisible();
+    await expect(tree).toBeVisible();
     await page.keyboard.press("Escape");
     await page.mouse.move(w / 2, h / 2);
-    await expect(sidebar).toBeHidden();
+    await expect(tree).toBeHidden();
+    await expect(sidebar.getByTestId("rail")).toBeVisible();
   }
   if (SHOTS && test.info().project.name === "chromium") {
     await page.evaluate(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "dark" })));

@@ -51,19 +51,77 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#customers-people");
     await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
     await page.getByRole("button", { name: "Import and export" }).click();
-    await page.getByRole("menuitem", { name: /Contacts on your iPhone/ }).click();
+    await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
     const dialog = page.getByTestId("phone-dialog");
+    // Abgleich mit iCloud (14.12.): ohne Konto unter Connections ein Weg dorthin
+    await expect(dialog.getByTestId("phone-sync-empty")).toContainText("Add your iCloud account under Connections");
+    await expect(dialog.getByRole("button", { name: "Add iCloud…" })).toBeVisible();
+    // das nur lesbare Adressbuch über Tailscale liegt eingeklappt darunter
+    await dialog.getByRole("button", { name: "Without iCloud: read-only address book…" }).click();
     await expect(dialog.getByTestId("phone-qr")).toBeVisible();
     await expect(dialog.getByLabel("User name")).toHaveValue("based");
     await expect(dialog.getByLabel("Server")).toHaveValue(/\/carddav\/principal\/$/);
     // die Person kommt per Sync auf den Server; der Zähler zählt, was dort liegt
     await expect(dialog.getByTestId("phone-count")).toContainText(/(person|people) with a phone number or email/);
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+      await dialog.getByTestId("phone-readonly").scrollIntoViewIfNeeded();
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
         await page.setViewportSize(size);
         await page.waitForTimeout(300);
         await page.screenshot({ path: `../../docs/design/screens/web-phone-contacts-${theme}-${size.width}.png` });
       }
     }
+  });
+}
+
+test("Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(([url, token]) => {
+    if (!sessionStorage.getItem("phone-init")) { localStorage.setItem("based.sync", JSON.stringify({ url, token })); sessionStorage.setItem("phone-init", "1"); }
+  }, [serverURL, TOKEN] as const);
+  await page.goto("/#customers-people");
+  await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
+  await page.getByRole("button", { name: "Import and export" }).click();
+  await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
+  await page.getByTestId("phone-dialog").getByRole("button", { name: "Add iCloud…" }).click();
+  await expect(page.getByTestId("phone-dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toContainText("iCloud");
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (${theme})`, async ({ page, browserName }) => {
+    test.setTimeout(90_000);
+    // Ein echtes iCloud-Konto gibt es im Test nicht: die Antworten des Servers stehen hier fest (Server-Test: apps/server/test/contacts-sync.test.ts).
+    let account = { id: "acc1", name: "iCloud", user: "me@icloud.com", enabled: false, linked: 0 } as Record<string, unknown>;
+    await page.route("**/contacts/v1/sync**", async (route) => {
+      const req = route.request();
+      if (req.method() === "PUT") account = { ...account, enabled: true, book: "card", linked: 214, lastRunMs: Date.now(), report: { added: 187, updated: 0, archived: 0, addedOnPhone: 26, updatedOnPhone: 0, deletedOnPhone: 0, linked: 27 } };
+      if (req.method() === "POST") account = { ...account, error: "40 contacts disappeared at once. Nothing was deleted; confirm to apply.", report: { added: 0, updated: 0, archived: 0, addedOnPhone: 0, updatedOnPhone: 0, deletedOnPhone: 0, linked: 0, held: { inBased: 40, onPhone: 0 } } };
+      await route.fulfill({ json: req.method() === "GET" ? { accounts: [account] } : account });
+    });
+    await page.addInitScript(([url, token, t]) => {
+      if (!sessionStorage.getItem("phone-init")) { localStorage.setItem("based.sync", JSON.stringify({ url, token })); sessionStorage.setItem("phone-init", "1"); }
+      localStorage.setItem("based.appearance", JSON.stringify({ theme: t }));
+    }, [serverURL, TOKEN, theme] as const);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto("/#customers-people");
+    await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
+    await page.getByRole("button", { name: "Import and export" }).click();
+    await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
+    const dialog = page.getByTestId("phone-dialog");
+    await expect(dialog.getByTestId("phone-sync-status")).toHaveText("Off");
+    await dialog.getByRole("button", { name: "Turn on" }).click();
+    await expect(dialog.getByTestId("phone-sync-status")).toHaveText(/^214 people in step · synced just now$/);
+    await expect(dialog.getByTestId("phone-sync-report")).toHaveText("Last change: 187 contacts came from your phone, 26 people went to your phone.");
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+      for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `../../docs/design/screens/web-phone-sync-${theme}-${size.width}.png` });
+      }
+    }
+    await dialog.getByRole("button", { name: "Sync now" }).click();
+    await expect(dialog.getByTestId("phone-sync-error")).toContainText("40 contacts disappeared at once");
+    await expect(dialog.getByRole("button", { name: "Apply deletions" })).toBeVisible();
   });
 }

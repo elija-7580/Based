@@ -26,6 +26,9 @@ export interface DBContextValue {
 export interface RowActions {
   openInTabs?: ((rowIDs: string[]) => void) | undefined;
   copyLinks?: ((rowIDs: string[]) => void) | undefined;
+  /** Review 3 / Register: Befehle, die die App für jedes Ding kennt (Connected, verknüpfte Aufgabe, Link …) – stehen
+   *  im Zeilenmenü jeder Ansicht unter den eigenen. */
+  menu?: ((rowID: string) => Array<{ label: string; run: () => void }>) | undefined;
 }
 
 export const DBContext = createContext<DBContextValue | null>(null);
