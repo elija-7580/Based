@@ -1,34 +1,33 @@
-success c40ad1b1be33a23ed937fbb3ccb72faf58a37448
-  ✓  290 [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen (retry #1) (2.7s)
-  ✓  292 [webkit] › e2e/editor-ai.spec.ts:104:1 › Ohne Auswahl: „Continue writing“ schreibt weiter und fügt unter der Zeile ein (4.2s)
-  ✓  291 [webkit] › e2e/editor-bookmark.spec.ts:67:1 › Bookmark: „Fetch preview“ holt Titel und Beschreibung nur auf Klick; bleibt nach dem Neuladen (6.9s)
-  ✓  294 [webkit] › e2e/editor-bookmark.spec.ts:96:1 › Bookmark im Browser-Tab: kein Knopf „Fetch preview“ (fremde Seiten nur aus der Desktop-App) (3.5s)
-  -  295 [webkit] › e2e/editor-bookmark.spec.ts:104:1 › Bildschirmfotos: Bookmark mit Vorschau
-  ✓  296 [webkit] › e2e/editor-default.spec.ts:39:1 › frisches Gerät: Block-Editor (2.4s)
-  ✓  293 [webkit] › e2e/editor-corpus.spec.ts:67:1 › Swift-Korpus: jeder Blocktyp erscheint im Block-Editor, Öffnen und Neuladen ändern keinen Record (7.3s)
-  ✓  297 [webkit] › e2e/editor-default.spec.ts:44:1 › früher „New editor: aus“ (bewusst false): einmalig auf den Block-Editor umgestellt, alter Schlüssel weg (3.1s)
-  ✓  298 [webkit] › e2e/editor-embed.spec.ts:7:1 › Embed: YouTube eingebettet (ohne Cookies, sandbox) (3.2s)
-  -  300 [webkit] › e2e/editor-html-block.spec.ts:11:1 › Bildschirmfotos: HTML-Block
-  -  301 [webkit] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher
-  ✓  302 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, light) (2.2s)
-  ✓  299 [webkit] › e2e/editor-default.spec.ts:61:1 › früher Notausgang „Old editor“ an: Block-Editor, Schlüssel weg, kein Schalter mehr in Diagnostics (3.4s)
-  ✓  303 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, light) (1.9s)
-  ✓  305 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, light) (3.1s)
-  ✓  306 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (1.8s)
-  ✓  304 [webkit] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (8.4s)
-  ✓  307 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (2.0s)
-  ✓  309 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (2.4s)
-  ✓  308 [webkit] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (4.6s)
-  ✓  310 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (4.3s)
-  ✓  311 [webkit] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (4.8s)
-  ✓  312 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (3.0s)
-  -  313 [webkit] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
-  ✓  314 [webkit] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (2.5s)
-  ✓  315 [webkit] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (1.7s)
-  ✓  316 [webkit] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (2.4s)
+success 41ddbd5df09d648fdad4fc9226cf343351027794
 
 
-  1) [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen 
+  1) [webkit] › e2e/anywhere.spec.ts:42:3 › write anywhere: ask, see the result, insert (light) ────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 1
+
+    - Array [
+    -   "Friday at 10 works for me. See you then!",
+    - ]
+    + Array []
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      61 |     // Enter fügt ein.
+      62 |     await page.keyboard.press("Enter");
+    > 63 |     await expect.poll(async () => (await calls(page)).inserted).toEqual(["Friday at 10 works for me. See you then!"]);
+         |                                                                 ^
+      64 |   });
+      65 | }
+      66 |
+        at /home/runner/work/Based/Based/apps/web/e2e/anywhere.spec.ts:63:65
+
+    Error Context: test-results/anywhere-write-anywhere-ask-see-the-result-insert-light--webkit/error-context.md
+
+  2) [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen 
 
     Error: expect(locator).toBeHidden() failed
 
@@ -55,7 +54,8 @@ success c40ad1b1be33a23ed937fbb3ccb72faf58a37448
 
     Error Context: test-results/editor-ai-Nachschärfen-zwe-6fe5f-ürzel-stehen-an-den-Knöpfen-webkit/error-context.md
 
-  1 flaky
+  2 flaky
+    [webkit] › e2e/anywhere.spec.ts:42:3 › write anywhere: ask, see the result, insert (light) ─────
     [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen 
   26 skipped
-  288 passed (15.7m)
+  287 passed (15.4m)
