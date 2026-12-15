@@ -230,7 +230,10 @@ function ImportSection({ client, navigate }: SettingsSectionProps) {
       <Row label="Export" hint="Everything as Markdown, HTML or a lossless Based archive">
         <BasedButton label="Export workspace…" onClick={() => setOpen("export")} />
       </Row>
-      {open === "import" ? <ImportDialog client={client} onClose={() => setOpen(undefined)} onOpenPage={(id) => navigate({ name: "page", id })} /> : null}
+      {open === "import" ? <ImportDialog client={client} onClose={() => setOpen(undefined)} onOpenPage={(id) => navigate({ name: "page", id })}
+        // Seit 15.12.2026 ersetzen die Einstellungen die Leiste: nach „Done“ geht es in die Library, wo Seitenbaum und
+        // Liste das Importierte zeigen (vorher blieb man in den Einstellungen, der Baum stand daneben).
+        onDone={() => navigate({ name: "library" })} /> : null}
       {open === "export" ? <ExportDialog client={client} onClose={() => setOpen(undefined)} /> : null}
     </Group>
   );

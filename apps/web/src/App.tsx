@@ -599,6 +599,7 @@ export function App({ client, history }: { client: StoreClient; history: History
                 tabIndex={split ? -1 : undefined} data-pane={split ? side : undefined} data-active={split && on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
                 onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
                 <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, split ? history.pane(t.id) : history, on)}</Suspense>
+                <div className="area-keys" />
               </div>
             );
           })}

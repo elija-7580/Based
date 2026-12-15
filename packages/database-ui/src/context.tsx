@@ -36,6 +36,10 @@ export const DBContext = createContext<DBContextValue | null>(null);
 /** Wie die Zeilen dieser Ansicht heißen (Einzahl, Mehrzahl), z. B. „task“/„tasks“ im Bereich Tasks. Standard „page“. */
 export const RowNoun = createContext<readonly [string, string] | undefined>(undefined);
 
+/** Ob ein Zeichen auf einer Tabellenzelle sofort ins Feld schreibt (Standard). Aus, wo Buchstaben Befehle des Bereichs
+ *  sind (Tasks: E, N, X …): dort öffnen nur Enter und F2 das Feld, ein Vertipper überschreibt nichts. */
+export const TypeToEdit = createContext(true);
+
 /** Was die Shell für die Formular-Ansicht bekommt (gerendert im DBContext der Datenbank). */
 export interface FormRenderProps {
   store: WorkspaceStore;

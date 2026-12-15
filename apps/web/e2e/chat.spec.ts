@@ -153,7 +153,8 @@ test("Vollseite und zurück ins Panel", async ({ page }) => {
   const full = page.getByTestId("chat-page");
   await expect(full).toBeVisible();
   await expect(full.getByText("Answer from Home.")).toBeVisible();
-  await expect(full.getByRole("listitem").filter({ hasText: "Asked on Home" })).toBeVisible();
+  // Die Chat-Liste steht seit 15.12.2026 in der Leiste des Bereichs, nicht mehr als zweite Spalte im Inhalt.
+  await expect(page.getByTestId("chat-side").getByRole("listitem").filter({ hasText: "Asked on Home" })).toBeVisible();
   await full.getByRole("button", { name: "Open as side panel" }).click();
   await expect(panel(page)).toBeVisible();
 });

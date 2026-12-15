@@ -215,6 +215,9 @@ export const propertySchema = z.looseObject({
   statusGroups: z.array(statusGroup).optional(), numberFormat: numberFormat.optional(), formula: z.string().optional(),
   relation: relationConfig.optional(), rollup: rollupConfig.optional(), idPrefix: z.string().optional(),
   dateFormat: z.string().optional(), description: z.string().optional(),
+  /** KI-Spalte (14.12.2026, nur TS-Stack): `auto` = neue Zeilen füllt die KI selbst, mit `instruction`; nur Zeilen, die
+   *  ab `since` (Swift-Zeit) angelegt wurden – das Einschalten füllt keine alten Zeilen nach. Offen für weitere Felder. */
+  autofill: z.looseObject({ auto: z.boolean().optional(), instruction: z.string().optional(), since: swiftDate.optional() }).optional(),
 });
 
 export const database = z.looseObject({

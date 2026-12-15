@@ -39,8 +39,13 @@
 .routine-runs .row { min-width: 0; }
 /* Tastatur (j/k): die gewählte Zeile trägt den einen Fokusrahmen, innen wie im Seitenbaum. */
 [data-testid="team-screen"] .group > .row:focus-visible { outline-offset: calc(var(--marker-width) * -1); border-radius: var(--radius-lg); }
+.team-rows > .based-row:focus-visible, .team-rows > .based-row:focus { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
 /* Agenten sichtbar bei der Arbeit: Präsenzpunkt an der Kachel, „N working“ im Kopf, sieben Tage als Balken. */
 .team-avatar { position: relative; }
+/* Agenten und Squads als dichte Zeilen (BasedListRow, 14.12.2026) statt Kacheln in einer Gruppe. */
+.team-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.team-rows .team-avatar { display: inline-flex; }
+.team-rows .team-avatar .dot { box-shadow: none; }
 .team-avatar .dot { position: absolute; right: calc(var(--space-half) * -1); bottom: calc(var(--space-half) * -1); box-shadow: 0 0 0 var(--space-half) var(--surface); }
 .team-dot-queued { background: var(--muted); }
 .team-working { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); color: var(--ink); }
@@ -228,7 +233,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .plan-step-deps { display: flex; flex-direction: column; gap: var(--space-1); }
 .plan-step-remove { display: flex; justify-content: flex-end; }
 /* Codex-Review F04–F06: Ziel eines Links auf Agent, Squad oder Routine */
-.team-routines .row[data-target], [data-testid=team-agents] .row[data-target], [data-testid=team-squads] .row[data-target] { background: var(--selected); }
+.team-routines .row[data-target], [data-testid=team-agents] .based-row[data-target], [data-testid=team-squads] .based-row[data-target] { background: var(--selected); }
 
 .squad-unit { min-width: 0; max-width: 18rem; overflow-wrap: anywhere; }
 .squad-unit .squad-node { cursor: pointer; }

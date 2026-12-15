@@ -1,13 +1,14 @@
 // BSD-155: Einstieg – eine Datenbank mit ihren Ansichten als Tabs, Filter-Chips, Sortierung, Suche,
 // Ansichts-Einstellungen und „New“. Eingehängt in Seiten (inline) oder als ganze Seite.
 import type { AutofillWriter } from "./logic/autofill.js";
+import { autoFillCandidates, autoFillCell, autoFillProperties } from "./logic/autofill.js";
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   deleteView, duplicateView, renameView,
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
-import { DBContext, INLINE_PAGE_SIZE, RowNoun, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
+import { DBContext, INLINE_PAGE_SIZE, RowNoun, TypeToEdit, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
@@ -96,6 +97,8 @@ export interface DatabaseViewProps {
   peek?: PeekOptions | undefined;
   /** Wie die Einträge heißen, Einzahl und Mehrzahl („task“, „tasks“); Standard „page“, „pages“. */
   noun?: readonly [string, string] | undefined;
+  /** `false`: Zeichen auf einer Tabellenzelle öffnen kein Feld (nur Enter und F2), siehe `TypeToEdit`. Standard `true`. */
+  typeToEdit?: boolean | undefined;
 }
 
 /**
@@ -328,6 +331,33 @@ function Peek({ state, view, search, options, onChange }: { state: PeekState; vi
   })}</>;
 }
 
+/** Zellen, die die KI in dieser Sitzung schon zu füllen versucht hat (über alle Ansichten derselben Datenbank). */
+const autoFillTried = new Set<string>();
+
+/** KI-Spalten füllen neue Zeilen selbst (14.12.2026): solange die Datenbank offen ist, alle 1,5 s nachsehen. */
+function AutoFill() {
+  const { store, db, version, locked } = useDB();
+  const { ai } = useContext(ShellSlots);
+  const on = !locked && !!ai?.available() && autoFillProperties(db).length > 0;
+  const [tick, setTick] = useState(0);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    abort.current = new AbortController();
+    const t = setInterval(() => setTick((n) => n + 1), 1500);
+    return () => { clearInterval(t); abort.current?.abort(); abort.current = null; };
+  }, [on]);
+  useEffect(() => {
+    const signal = abort.current?.signal;
+    if (!on || !ai || !signal) return;
+    for (const { rowID, p } of autoFillCandidates(store, db, store.now(), autoFillTried).slice(0, 3)) {
+      autoFillTried.add(`${rowID}:${p.id}`);
+      void autoFillCell(store, p, rowID, ai, signal).catch(() => undefined);
+    }
+  }, [on, ai, store, db, version, tick]);
+  return null;
+}
+
 /** `onOpenPage` der Shell (im Kontext steckt die Variante, die Zeilen als Peek öffnet). */
 const OuterOpenPage = createContext<((rowID: string) => void) | undefined>(undefined);
 
@@ -407,6 +437,7 @@ function Inner({ createRowRef, blockID, viewID, onViewChange, showTitle, peek: p
       <div className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={active.type}>
         <RowNoun.Provider value={noun}><ViewBody key={active.id} view={active} search={search} requestEdit={requestEdit} /></RowNoun.Provider>
       </div>
+      <AutoFill />
       {peek && peekView && peekOptions && (
         <OuterOpenPage.Provider value={outerOpen}>
           <Peek state={peek} view={peekView} search={peekView.id === active.id ? search : ""} options={peekOptions} onChange={setPeek} />
@@ -445,9 +476,11 @@ export function DatabaseView(props: DatabaseViewProps) {
     <DBContext.Provider value={ctx}>
       <ShellSlots.Provider value={slots}>
       <InlineView.Provider value={inline}>
+      <TypeToEdit.Provider value={props.typeToEdit !== false}>
       <div className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view">
         <Inner createRowRef={props.createRowRef} blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} />
       </div>
+      </TypeToEdit.Provider>
       </InlineView.Provider>
       </ShellSlots.Provider>
     </DBContext.Provider>

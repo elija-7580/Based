@@ -46,6 +46,8 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const cmd = (c: unknown) => page.evaluate((x) => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<unknown> } } }).__based.client.command(x), c);
   const patch = (p: Record<string, unknown>) => page.evaluate((x) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest(x), p);
+  // Die Einstellungen ersetzen seit 15.12.2026 die Leiste (kein Seitenbaum daneben): ob die Seite da ist, sagt der Workspace.
+  const hasPage = (title: string) => page.evaluate(async (t) => (await (globalThis as unknown as { __based: { client: { library(): Promise<{ title: string }[]> } } }).__based.client.library()).some((i) => i.title === t), title);
   const openSettings = async () => {
     await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
     await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
@@ -56,7 +58,7 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   const id = await cmd({ op: "createPage", title: "Precious notes" }) as string;
-  await expect(page.getByRole("treeitem", { name: "Precious notes" })).toBeVisible();
+  await expect.poll(() => hasPage("Precious notes")).toBe(true);
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   await openSettings();
   await patch({ status: "running", enabled: true, url: serverURL, token: TOKEN });
@@ -69,7 +71,7 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
 
   await cmd({ op: "trash", ids: [id] });
   await cmd({ op: "emptyTrash" });
-  await expect(page.getByRole("treeitem", { name: "Precious notes" })).toHaveCount(0);
+  await expect.poll(() => hasPage("Precious notes")).toBe(false);
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   // warten, bis der Server die Löschung hat (Vorschau des neuesten Stands zeigt die Seite als „kommt zurück“)
   const auth = { headers: { Authorization: `Bearer ${TOKEN}` } };
@@ -86,7 +88,7 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
   if (browserName === "chromium") await page.screenshot({ path: join(screens, "web-settings-backups-restore-light.png") });
   await dialog.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByTestId("backup-message")).toContainText("Restored the backup");
-  await expect(page.getByRole("treeitem", { name: "Precious notes" })).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => hasPage("Precious notes"), { timeout: 20_000 }).toBe(true);
 
   if (browserName === "chromium") {
     for (const theme of ["light", "dark"] as const) {
@@ -132,7 +134,7 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
     if (browserName === "chromium") await page.screenshot({ path: join(screens, `web-settings-backups-restore-damaged-${theme}.png`) });
     await page.keyboard.press("Escape");
     await expect(ask).toHaveCount(0);
-    await expect(page.getByRole("treeitem", { name: "Precious notes" })).toBeVisible();
+    await expect.poll(() => hasPage("Precious notes")).toBe(true);
   }
   await page.evaluate(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "light" })));
 });

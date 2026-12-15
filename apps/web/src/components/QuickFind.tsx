@@ -349,13 +349,13 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
               onMouseMove={() => setSelected(i)}
               onClick={() => open(i)}
             >
-              <span className="tile"><Icon name={h.kind === "page" ? "page" : "database"} size={18} /></span>
+              <span className="tile"><Icon name={h.task ? "check" : h.kind === "page" ? "page" : "database"} size={18} /></span>
               <span className="grow">
                 <strong><Highlight text={h.title} query={query} /></strong>
                 {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
                 {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} /></span> : null}
               </span>
-              {objects ? <span className="t-desc qf-kind">{KIND_NOUN[h.kind]}</span> : null}
+              {objects ? <span className="t-desc qf-kind">{h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
             </li>
           ))}
           {!incomplete && !waiting && hits && hits.length === 0 && commands.length === 0 && others.length === 0 ? (

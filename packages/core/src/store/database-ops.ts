@@ -860,6 +860,22 @@ export function updateProperty(store: WorkspaceStore, databaseID: string, proper
   store.transact(name, (tx) => updProp(tx, store, databaseID, propertyID, f));
 }
 
+/** KI-Spalte (14.12.2026): neue Zeilen selbst füllen an/aus, mit Anweisung. Beim Einschalten zählt die Zeit als `since`
+ *  (nur danach angelegte Zeilen); `null` schaltet aus und vergisst die Anweisung nicht (bleibt für den Dialog). */
+export function setPropertyAutofill(store: WorkspaceStore, databaseID: string, propertyID: string, cfg: { auto: boolean; instruction?: string } | null) {
+  updateProperty(store, databaseID, propertyID, (p) => {
+    const prev = p.autofill ?? {};
+    const on = cfg?.auto === true;
+    const next: NonNullable<PropertySchema["autofill"]> = { ...prev, auto: on };
+    if (cfg?.instruction !== undefined) {
+      if (cfg.instruction.trim()) next.instruction = cfg.instruction.trim();
+      else delete next.instruction;
+    }
+    if (on && !prev.auto) next.since = store.now();
+    p.autofill = next;
+  }, cfg?.auto ? "Fill new rows with AI" : "Stop filling new rows");
+}
+
 const unescapeFormula = (s: string) => s.replace(/\\(.)/g, "$1");
 const escapeFormula = (s: string) => s.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
 

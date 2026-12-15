@@ -61,8 +61,10 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   route: Route; history: PaneHistory; onNavigate: (r: Route) => void; splitMenu?: React.ReactNode;
 }) {
   useSyncExternalStore(history.subscribe, () => `${history.canBack}/${history.canForward}`);
-  const c = areaCrumbs(route);
-  if (!c) return null;
+  const raw = areaCrumbs(route);
+  if (!raw) return null;
+  // „Agents / Agents“, „People / People“: heißt der Ort wie der Bereich, steht nur der Bereich da (15.12.2026).
+  const c: NonNullable<ReturnType<typeof areaCrumbs>> = raw.place === raw.area && !raw.mid ? { area: raw.area, root: raw.root } : raw;
   return (
     <header className="topbar area-topbar t-desc" data-testid="area-topbar">
       <div className="history-buttons">

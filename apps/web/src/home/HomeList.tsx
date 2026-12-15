@@ -6,6 +6,7 @@
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
 import { useEffect, useRef } from "react";
+import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { objectAttr } from "../shell/objects.js";
 
@@ -55,14 +56,13 @@ export function HomeList({ list, nowMs, selected, onSelect, onOpen }: Props) {
             // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
             const failed = it.card?.state === "failed";
             return (
-              <div key={it.key} id={rowID(it.key)} role="option" aria-selected={it.key === selected} className="home-row" data-testid="home-row" data-object={homeObject(it)}
-                data-kind={it.kind} data-failed={failed ? "" : undefined} data-agent={it.agent ? "" : undefined} data-unseen={it.unseen ? "" : undefined} data-key={it.key}
-                onClick={() => onSelect(it.key)} onDoubleClick={() => onOpen(it)}>
-                <span className="home-row-icon" aria-hidden="true"><Icon name={failed ? "stop" : KIND_ICON[it.kind]} size={16} /></span>
-                <span className="home-row-title" title={it.title}>{it.title}</span>
-                {it.context ? <span className="home-row-context t-desc">{failed && it.context !== "Failed" ? `Failed · ${it.context}` : it.context}</span> : null}
-                {time ? <span className="home-row-time t-meta">{time}</span> : null}
-              </div>
+              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID="home-row" title={it.title}
+                icon={<Icon name={failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
+                description={it.context ? (failed && it.context !== "Failed" ? `Failed · ${it.context}` : it.context) : undefined}
+                {...(time ? { meta: time, metaTone: g.id === "overdue" ? "danger" as const : "muted" as const } : {})}
+                agent={!!it.agent} unread={!!it.unseen}
+                data={{ object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
+                onClick={() => onSelect(it.key)} onDoubleClick={() => onOpen(it)} />
             );
           })}
         </div>

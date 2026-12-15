@@ -7,7 +7,8 @@
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
 import { INBOX_CATEGORIES, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
-import { BasedButton, BasedCheck, BasedDialog, BasedHints, BasedIconButton, BasedMenu, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
+import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedListRow, BasedMenu, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -248,7 +249,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </>
         )}
       </div>}
-      {total > 0 && status !== "suggestions" ? <BasedHints testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 / 2 / 3" : "1 / 2", label: showSuggestions ? "all, unread or suggestions" : "all or unread" }]} /> : null}
+      {total > 0 && status !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 / 2 / 3" : "1 / 2", label: showSuggestions ? "all, unread or suggestions" : "all or unread" }]} /> : null}
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
         setReview(false);
@@ -262,34 +263,24 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 function Row({ row, now, selected, picked, expanded, onSelect, onOpen, onDone, onToggle }: { row: InboxRow; now: number; selected: boolean; picked: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
   const h = row.head;
   const more = row.items.length - 1;
+  const sub = [h.subject, h.body].filter(Boolean).join(" · ");
+  // Dichtes Zeilenmuster (14.12.2026): eine Zeile wie Home; Betreff und Text dahinter, ganz in der Vorschau.
   return (
-    <li id={`inbox-row-${row.key}`} role="option" aria-selected={selected} aria-label={rowSummary(row)} className="inbox-row" data-key={row.key} data-picked={picked ? "" : undefined} data-unread={row.unseen ? "" : undefined} data-kind={h.kind}
-      onClick={onSelect} onDoubleClick={onOpen}>
-      <span className="inbox-dot" aria-hidden="true" />
-      <span className="tile"><Icon name={categoryIcon(h.category)} /></span>
-      <span className="inbox-text">
-        <span className="inbox-line1">
-          <span className="inbox-title">{h.title}</span>
-          <span className="t-meta inbox-time">{shortAge(row.atMs, now)}</span>
-          <span className="inbox-row-actions" onClick={(e) => e.stopPropagation()}>
-            <BasedIconButton label="Mark done" tooltip="Mark done (E)" icon={<Icon name="check" />} onClick={onDone} />
-          </span>
+    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={rowSummary(row)} className="inbox-row" title={h.title}
+      icon={<Icon name={categoryIcon(h.category)} size={16} />} unread={row.unseen} description={sub || undefined} meta={shortAge(row.atMs, now)}
+      data={{ key: row.key, kind: h.kind, picked: picked ? "" : undefined }} onClick={onSelect} onDoubleClick={onOpen}
+      extra={more > 0 ? (
+        <span className="inbox-stack" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <BasedButton label={expanded ? "Hide" : `+${more}`} variant="ghost" ariaLabel={expanded ? "Hide earlier notifications" : `Show ${more} earlier ${more === 1 ? "notification" : "notifications"}`} onClick={onToggle} />
         </span>
-        {h.subject ? <span className="inbox-subject">{h.subject}</span> : null}
-        {h.body ? <span className="t-desc inbox-body">{h.body}</span> : null}
-        {more > 0 ? (
-          <span className="inbox-stack" onClick={(e) => e.stopPropagation()}>
-            <BasedButton label={expanded ? "Hide" : `${more} more`} variant="ghost" ariaLabel={expanded ? "Hide earlier notifications" : `Show ${more} earlier ${more === 1 ? "notification" : "notifications"}`} onClick={onToggle} />
-          </span>
-        ) : null}
-        {expanded ? row.items.slice(1).map((i) => (
-          <span key={i.id} className="inbox-earlier">
-            <span className="inbox-line1"><span className="inbox-subject">{i.title}</span><span className="t-meta inbox-time">{shortAge(i.atMs, now)}</span></span>
-            {i.body ? <span className="t-desc inbox-body">{i.body}</span> : null}
-          </span>
-        )) : null}
-      </span>
-    </li>
+      ) : undefined}
+      actions={<BasedIconButton label="Mark done" tooltip="Mark done (E)" icon={<Icon name="check" />} onClick={onDone} />}
+      below={expanded ? row.items.slice(1).map((i) => (
+        <span key={i.id} className="inbox-earlier">
+          <span className="inbox-line1"><span className="inbox-subject">{i.title}</span><span className="t-meta inbox-time">{shortAge(i.atMs, now)}</span></span>
+          {i.body ? <span className="t-desc inbox-body">{i.body}</span> : null}
+        </span>
+      )) : undefined} />
   );
 }
 

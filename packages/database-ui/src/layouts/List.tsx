@@ -2,7 +2,7 @@
 import { cardKeys } from "../cardKeys.js";
 import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { plainText, propertyOf, valueCase, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
+import { dbops, deleteRows, plainText, propertyOf, valueCase, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
 import { CellView } from "../cells/CellView.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { InlineView, RowNoun, useDB } from "../context.js";
@@ -11,6 +11,8 @@ import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
 import { Icon, type Anchor } from "../ui.js";
 import { CardBody, cardProperties, EmptyState, GroupHeader, groupProperty, RowMenu, useAddRow } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
+import { DeletedBar, touchOnly, type RowTool } from "./Table.js";
+import { BasedIconButton } from "@based/ui/astryx";
 
 type DragRow = ReturnType<typeof useRowDrag>["row"];
 /** Feld einer Listenzeile direkt bearbeiten (F28): derselbe Editor wie in der Tabelle, am Feld verankert. */
@@ -26,15 +28,23 @@ function RowIcon({ row }: { row: Block }) {
   return <span className="dbui-list-icon" aria-hidden>{emoji ?? <Icon name="file" size={16} />}</span>;
 }
 
-const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit }: {
+const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool }: {
   row: Block; props: PropertySchema[]; agent: boolean; icons: boolean; onMenu: (row: Block, el: HTMLElement) => void;
   groupID: string | null; drag: DragRow; drop: string | undefined; onEdit: EditProp | undefined;
+  onTool: ((row: Block, tool: RowTool) => void) | undefined;
 }) {
   const { db, onOpenPage } = useDB();
   const title = propertyOf(db, "title") ?? db.properties.find((p) => p.type === "title")!;
   return (
     <div className="dbui-list-row" role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
-      onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
+      onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}
+      // ⌘D / ⌘⌫ wie in der Tabelle (15.12.2026), solange der Fokus auf dem Namen der Zeile steht.
+      onKeyDown={(e) => {
+        if (!onTool || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !(e.target as Element).matches(".dbui-list-title")) return;
+        const tool: RowTool | null = e.key.toLowerCase() === "d" ? "duplicate" : e.key === "Backspace" ? "delete" : null;
+        if (!tool) return;
+        e.preventDefault(); e.stopPropagation(); onTool(row, tool);
+      }}>
       {agent ? <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" /> : <span className="dbui-agent-bar off" aria-hidden />}
       <button type="button" className="dbui-list-title" onClick={() => onOpenPage?.(row.id)}>{icons && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
       <span className="dbui-list-props">
@@ -47,6 +57,13 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
           </span>
         ) : <span key={p.id} className="dbui-list-prop" title={p.name}><CellView row={row} prop={p} compact /></span>)}
       </span>
+      {/* Aktionen direkt an der Zeile wie in der Tabelle (15.12.2026): blenden beim Überfahren und mit Fokus ein. */}
+      {onTool && (
+        <span className="dbui-list-tools">
+          <BasedIconButton size="sm" label={`Duplicate ${plainText(row.text) || "Untitled"}`} tooltip="Duplicate (⌘D)" icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
+          <BasedIconButton size="sm" label={`Delete ${plainText(row.text) || "Untitled"}`} tooltip="Delete (⌘⌫)" icon={<Icon name="trash" size={14} />} onClick={() => onTool(row, "delete")} />
+        </span>
+      )}
       <button type="button" className="dbui-row-handle" aria-label="Row actions" onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
     </div>
   );
@@ -130,18 +147,33 @@ export function ListLayout({ view, result }: { view: DatabaseView; result: Query
   const onEdit = useMemo<EditProp | undefined>(() => (locked ? undefined : (row, prop, el) => setEditing({ rowID: row.id, propID: prop.id, anchor: el })), [locked]);
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const editProp = editing ? propertyOf(db, editing.propID) : undefined;
+  const [deleted, setDeleted] = useState(0);
+  const wrap = useRef<HTMLDivElement>(null);
+  /** Duplizieren oder Löschen aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫; nach dem Löschen steht der Fokus auf der Nachbarzeile. */
+  const tool = useRef<(row: Block, t: RowTool) => void>(() => undefined);
+  tool.current = (row, t) => {
+    if (t === "duplicate") { dbops.duplicateRows(store, [row.id]); return; }
+    const order = result.rows.map((r) => r.id);
+    const k = order.indexOf(row.id);
+    const next = order[k + 1] ?? order[k - 1];
+    deleteRows(store, [row.id]);
+    setDeleted(1);
+    if (next) requestAnimationFrame(() => wrap.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(next)}"] .dbui-list-title`)?.focus());
+  };
+  const onTool = useMemo(() => (locked || touchOnly() ? undefined : (row: Block, t: RowTool) => tool.current(row, t)), [locked]);
   return (
-    <>
+    <div className="dbui-list-wrap" ref={wrap}>
+      {deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
       <Virtual items={items} label={view.name} testID="list-scroll" container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : LIST_ROW)} render={(it) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
         if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={() => addRow(it.groupID)}><Icon name="plus" size={14} />New</button>;
-        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={onEdit} />;
+        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={onEdit} onTool={onTool} />;
         return null;
       }} />
       {result.rows.length === 0 && <EmptyState>No {noun?.[1] ?? "pages"}.</EmptyState>}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {editing && editRow && editProp && <CellEditor row={editRow} prop={editProp} anchor={editing.anchor} onClose={() => { const el = editing.anchor; setEditing(null); if (el instanceof HTMLElement) el.focus(); }} />}
-    </>
+    </div>
   );
 }
 

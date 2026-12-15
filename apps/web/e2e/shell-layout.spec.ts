@@ -49,8 +49,9 @@ test("Seitenleiste: Breite ziehen (gemerkt), ⌘\\ blendet aus und ein", async (
   await page.keyboard.press("ControlOrMeta+Backslash");
   await expect(view).toBeHidden();
   await expect(page.getByTestId("rail")).toBeVisible();
-  expect(Math.round((await sidebar.boundingBox())!.width)).toBe(56);
-  expect(Math.round((await page.locator(".main").boundingBox())!.x)).toBe(56);
+  // Icon-Leiste mit Namen unter den Icons (15.12.2026): 64 breit
+  expect(Math.round((await sidebar.boundingBox())!.width)).toBe(64);
+  expect(Math.round((await page.locator(".main").boundingBox())!.x)).toBe(64);
   await expect(page.getByTestId("sidebar-show")).toBeVisible();
   await page.getByTestId("sidebar-show").click();
   await expect(view).toBeVisible();
@@ -99,6 +100,8 @@ test("Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite", as
   // seit #34 öffnet ⌘, „Appearance“; Home liegt unter „Pages“
   await page.getByRole("navigation", { name: "Settings pages" }).getByText("Pages", { exact: true }).click();
   await expect(page.getByTestId("settings-section-start-page")).toBeVisible();
+  // Die Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
+  await page.getByTestId("area-sidebar").getByRole("button", { name: "Back" }).click();
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
   const pageID = decodeURIComponent(new URL(page.url()).hash.replace(/^#\/?page-/, ""));

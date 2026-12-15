@@ -10,8 +10,10 @@ export interface ViewHint { keys: string; label: string }
 export function viewKeyHints(type: string | undefined): ViewHint[] {
   switch (type ?? "table") {
     case "table":
-      return [{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "Space", label: "open" }, { keys: "Shift+F10", label: "row menu" }, { keys: "Mod+C", label: "copy" }];
-    case "board": case "gallery": case "list":
+      return [{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "Space", label: "open" }, { keys: "Mod+D", label: "duplicate" }, { keys: "Mod+Backspace", label: "delete" }, { keys: "Shift+F10", label: "row menu" }];
+    case "list":
+      return [{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Mod+D", label: "duplicate" }, { keys: "Mod+Backspace", label: "delete" }, { keys: "Shift+F10", label: "row menu" }];
+    case "board": case "gallery":
       return [{ keys: "Arrows", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Shift+F10", label: "row menu" }];
     case "calendar": case "timeline":
       return [{ keys: "Enter", label: "open" }, { keys: "Alt+ArrowLeft / Alt+ArrowRight", label: "move dates" }, { keys: "Shift+F10", label: "row menu" }];

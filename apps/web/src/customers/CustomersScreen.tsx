@@ -26,6 +26,7 @@ import { CustomersSidebar } from "./CustomersSidebar.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import "./customers.css";
 import { useCreateIntent } from "../shell/createIntent.js";
 
@@ -358,6 +359,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
 
   return (
     <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined} ref={rootRef} data-arrow-nav="off">
+      <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "Mod+F", label: "search" }]} />
       <CustomersSidebar data={data} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <header className="trash-head">

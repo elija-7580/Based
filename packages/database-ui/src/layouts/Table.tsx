@@ -10,15 +10,16 @@ import { dbops, deleteRows, personLabel, plainText,
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
-import { InlineView, RowNoun, ShellSlots, useDB } from "../context.js";
-import { BasedButton, BasedKeys, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
+import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
+import { BasedButton, BasedIconButton, BasedKeys, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { Icon, MenuItem, Popover, type Anchor } from "../ui.js";
 import { EmptyState, GroupHeader, groupProperty, RowMenu, useAddRow } from "./shared.js";
 
-export const ROW_HEIGHT = 36;
+// Zeile in Bedienhöhe `md` (32 px, 14.12.2026: dichter, wie Notion/Linear); vorher 36.
+export const ROW_HEIGHT = 32;
 const GROUP_HEIGHT = 44;
 const GUTTER = 48; // Auswahl-Kästchen + Zeilen-Menü (BSD-213)
 
@@ -42,6 +43,8 @@ interface RowProps {
   onMenu: (row: Block, el: HTMLElement) => void;
   onOpen: ((id: string) => void) | undefined;
   onToggle: (row: Block, p: PropertySchema) => void;
+  /** Werkzeuge am Ende der Zeile (14.12.2026): Duplizieren, Löschen (das Menü bleibt am Griff links). Fehlt: gesperrt, keine Werkzeuge. */
+  onTool: ((row: Block, tool: RowTool) => void) | undefined;
   /** BSD-213: Zeile ausgewählt (Kästchen); `onSelect(row, shift)`. Fehlt: keine Auswahl (gesperrt). */
   selected: boolean;
   onSelect: ((row: Block, shift: boolean) => void) | undefined;
@@ -52,9 +55,11 @@ interface RowProps {
 const activeCellID = (rowID: string, col: number) => `dbui-active-${rowID}-${col}`;
 
 /** Gerät ohne schwebenden Zeiger (iPhone, iPad ohne Maus). Ohne `matchMedia` (Tests): nein. */
-const touchOnly = (): boolean => globalThis.matchMedia?.("(hover: none)")?.matches ?? false;
+export const touchOnly = (): boolean => globalThis.matchMedia?.("(hover: none)")?.matches ?? false;
 
-const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, activeCol, range, agent, wrap, onCell, onMenu, onOpen, onToggle, selected, onSelect }: RowProps) {
+export type RowTool = "duplicate" | "delete";
+
+const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, activeCol, range, agent, wrap, onCell, onMenu, onOpen, onToggle, onTool, selected, onSelect }: RowProps) {
   const [c0, c1] = range ? range.split(":").map(Number) as [number, number] : [-1, -2];
   return (
     <>
@@ -83,6 +88,16 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           )}
         </div>
       ); })}
+      {/* Aktionen direkt an der Zeile (14.12.2026): rechts im sichtbaren Bereich, blendet beim Überfahren und in der
+          Zeile mit der aktiven Zelle ein; nimmt keinen Platz in der Zeile ein (elements.md, Abschnitt 5). */}
+      {onTool && (
+        <div className="dbui-row-tools" role="gridcell" aria-label="Row tools">
+          <span className="dbui-row-tools-in" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            <BasedIconButton size="sm" label={`Duplicate ${plainText(row.text) || "Untitled"}`} tooltip="Duplicate (⌘D)" icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
+            <BasedIconButton size="sm" label={`Delete ${plainText(row.text) || "Untitled"}`} tooltip="Delete (⌘⌫)" icon={<Icon name="trash" size={14} />} onClick={() => onTool(row, "delete")} />
+          </span>
+        </div>
+      )}
     </>
   );
 });
@@ -127,7 +142,7 @@ function SelectionBar({ ids, onClear, onDeleted }: { ids: string[]; onClear: () 
 }
 
 /** Nach dem Löschen: Hinweis mit „Undo“ (⌘Z wirkt ohnehin). */
-function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
+export function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
   const { store } = useDB();
   return (
     <div className="dbui-selection-bar" role="status" data-testid="deleted-bar">
@@ -169,6 +184,7 @@ function HeaderCell({ p, width, view, onResize }: { p: PropertySchema; width: nu
     <div role="columnheader" className="dbui-th" style={{ width }}>
       <button type="button" className="dbui-th-btn" onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
         <span className="dbui-clip">{p.name}</span>
+        {p.autofill?.auto ? <span className="dbui-th-auto" title="AI fills new rows" data-testid="column-autofill">Auto</span> : null}
       </button>
       <span className="dbui-resize" role="separator" tabIndex={0} aria-valuemin={MIN_COLUMN_WIDTH} aria-valuenow={Math.round(width)}
         aria-valuetext={`${Math.round(width)} pixels`} onKeyDown={resizeKey} onBlur={() => { original.current = null; }}
@@ -276,6 +292,7 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
   // BSD-255: inline in einer Seite nur die ersten Zeilen, „Load more“ holt die nächsten (kein eigener Scroller).
   const inline = useContext(InlineView);
   const noun = useContext(RowNoun);
+  const typeToEdit = useContext(TypeToEdit);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   const all = useMemo(() => flatten(result, { collapsed, newRow: !locked }), [result, collapsed, locked]);
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
@@ -348,6 +365,24 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
     if (p && p.type !== "checkbox" && isEditable(p.type) && !locked) setEditing({ rowID: row.id, col, anchor: el });
   }, [props, locked]);
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ row, anchor: el }), []);
+  /** Zeile duplizieren oder löschen – aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫. Gewählte Zeilen zählen mit. */
+  const rowAction = useRef<(rowID: string, tool: "duplicate" | "delete") => void>(() => undefined);
+  rowAction.current = (rowID, tool) => {
+    if (locked) return;
+    const ids = selected.has(rowID) ? [...selected] : [rowID];
+    if (tool === "duplicate") { dbops.duplicateRows(store, ids); return; }
+    // Nach dem Löschen steht die aktive Zelle auf der nächsten Zeile (sonst auf der vorigen).
+    if (active && ids.includes(active.rowID)) {
+      const order = visibleOrder.filter((id) => !ids.includes(id) || id === active.rowID);
+      const k = order.indexOf(active.rowID);
+      const next = order[k + 1] ?? order[k - 1];
+      setActive(next && next !== active.rowID ? { rowID: next, col: active.col } : null);
+    }
+    deleteRows(store, ids);
+    setSelected(new Set());
+    setDeleted(ids.length);
+  };
+  const onTool = useCallback((row: Block, tool: RowTool) => rowAction.current(row.id, tool), []);
   const onToggle = useCallback((row: Block, p: PropertySchema) => {
     const c = valueCase(row.values?.[p.id]);
     setValue(store, row.id, p.id, pv("checkbox", !(c?.[0] === "checkbox" && c[1] === true)));
@@ -454,7 +489,8 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
         vertical(n);
         break;
       }
-      case "Enter": e.preventDefault(); setRange(null); beginEdit(active.rowID, active.col); break;
+      // F2 öffnet das Feld wie Enter (Tabellenkalkulation); in Tasks der Weg zum Namen, weil Enter dort die Aufgabe öffnet.
+      case "Enter": case "F2": e.preventDefault(); setRange(null); beginEdit(active.rowID, active.col); break;
       // BSD-238: Tab/⇧Tab wandern durch die Zellen (am Rand weiter in die nächste Zeile, am Ende raus aus dem Raster).
       case "Tab": {
         if (mod || e.altKey) break;
@@ -474,12 +510,20 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
       }
       case "Backspace": case "Delete": {
         e.preventDefault();
+        // ⌘⌫: die Zeile (bzw. die gewählten Zeilen) löschen, mit „Undo“ in der Leiste darüber.
+        if (mod && !locked) { rowAction.current(active.rowID, "delete"); break; }
         if (isMulti(range)) { clearRange(range); break; }
         const p = props[active.col];
         if (p && !locked && isEditable(p.type)) setValue(store, active.rowID, p.id, null);
         break;
       }
       default: {
+        if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d" && !locked) {
+          // ⌘D: Zeile duplizieren (wie Blöcke im Editor)
+          e.preventDefault();
+          rowAction.current(active.rowID, "duplicate");
+          break;
+        }
         if (mod && !e.altKey && e.key.toLowerCase() === "a" && !locked) {
           // ⌘A: alle Zeilen wählen (wie Notion), für Sammelaktionen
           e.preventDefault();
@@ -487,7 +531,11 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
           break;
         }
         const p = props[active.col];
-        if (e.key.length === 1 && !mod && !e.altKey && p && ["title", "text", "number", "url", "email", "phone", "place"].includes(p.type)) {
+        // Ohne `typeToEdit` (Tasks) schreibt ein Zeichen nur in einen noch leeren Namen: dort kann nichts überschrieben
+        // werden, und nach „New“ getippter Text kommt an, auch wenn das Feld noch nicht offen war (WebKit).
+        const cur = items[rowIndex(active.rowID)];
+        const blankTitle = p?.type === "title" && cur?.kind === "row" && !plainText(cur.row.text).trim();
+        if ((typeToEdit || blankTitle) && e.key.length === 1 && !mod && !e.altKey && p && ["title", "text", "number", "url", "email", "phone", "place"].includes(p.type)) {
           e.preventDefault();
           setRange(null);
           beginEdit(active.rowID, active.col, e.key);
@@ -707,10 +755,13 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
           }
           if (it.kind !== "row") return null;
           return (
-            <div key={vi.key} role="row" className={"dbui-vrow" + (wrap ? " wrap" : "") + (selected.has(it.row.id) ? " selected" : "")} aria-selected={selected.has(it.row.id) || undefined} style={style} data-index={vi.index} data-row-id={it.row.id}
+            <div key={vi.key} role="row" className={"dbui-vrow" + (wrap ? " wrap" : "") + (selected.has(it.row.id) ? " selected" : "")} aria-selected={selected.has(it.row.id) || undefined} style={style} data-index={vi.index} data-row-id={it.row.id} data-active={active?.rowID === it.row.id ? "" : undefined}
+              // Rechtsklick auf die Zeile = Zeilenmenü wie in Liste, Board und Kalender (15.12.2026); im offenen
+              // Zelleneditor bleibt das Menü für Text (Kopieren, Einsetzen).
+              onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable='true']")) return; e.preventDefault(); setMenu({ row: it.row, anchor: { x: e.clientX, y: e.clientY } }); }}
               aria-rowindex={vi.index + 2} ref={wrap ? virtualizer.measureElement : undefined}>
               <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active?.rowID === it.row.id ? active.col : -1} range={rangeOf(it.row.id)} agent={isAgentEdit(it.row)} wrap={wrap}
-                onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} />
+                onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} onTool={locked || touchOnly() ? undefined : onTool} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} />
             </div>
           );
         })}

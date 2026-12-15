@@ -90,7 +90,8 @@ test("Relation zu einer anderen Datenbank: Ziel wählen, verknüpfen, sichtbar a
   await expect(db.getByRole("columnheader", { name: "Relation" })).toBeVisible();
 
   // Zeile verknüpfen
-  const cell = db.getByRole("row").filter({ hasText: "Book the van" }).getByRole("gridcell").last();
+  // letzte Spalte (nach ihr folgt nur noch die Zelle mit den Werkzeugen der Zeile, 14.12.2026)
+  const cell = db.getByRole("row").filter({ hasText: "Book the van" }).locator(".dbui-cell").last();
   await cell.click();
   const pages = page.getByRole("listbox", { name: "Pages" });
   await expect(pages.getByRole("option")).toHaveText(["Moving house", "Website relaunch", "Untitled"]);
@@ -110,8 +111,8 @@ test("Relation zu einer anderen Datenbank: Ziel wählen, verknüpfen, sichtbar a
   await expect(page.getByLabel("Rollup relation")).toBeVisible();
   await page.getByRole("button", { name: "Apply" }).click();
   await page.keyboard.press("Escape");
-  await expect(db.getByRole("row").filter({ hasText: "Book the van" }).getByRole("gridcell").last()).toContainText("Moving house");
-  const relCell = db.getByRole("row").filter({ hasText: "Book the van" }).getByRole("gridcell").nth(-2);
+  await expect(db.getByRole("row").filter({ hasText: "Book the van" }).locator(".dbui-cell").last()).toContainText("Moving house");
+  const relCell = db.getByRole("row").filter({ hasText: "Book the van" }).locator(".dbui-cell").nth(-2);
   await expect(relCell.locator(".dbui-relation")).toHaveText("Moving house");
   // BSD-669: ein Rahmen zur Zeit (elements.md Abschnitt 3) – nach dem Schließen des Property-Menüs nicht zugleich die
   // aktive Zelle und der Knopf „+“ im Spaltenkopf
@@ -133,7 +134,7 @@ test("Relation zu einer anderen Datenbank: Ziel wählen, verknüpfen, sichtbar a
   if (testInfo.project.name === "chromium") {
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    const after = db.getByRole("row").filter({ hasText: "Book the van" }).getByRole("gridcell").nth(-2);
+    const after = db.getByRole("row").filter({ hasText: "Book the van" }).locator(".dbui-cell").nth(-2);
     await expect(after.locator(".dbui-relation")).toHaveText("Moving house");
   }
 

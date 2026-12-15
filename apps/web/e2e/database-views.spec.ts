@@ -813,3 +813,43 @@ test("Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeite
   const cards = () => gallery.locator(".dbui-card .dbui-card-text").allTextContents();
   await expect.poll(async () => (await cards()).findIndex((t) => t.includes("A1")) < (await cards()).findIndex((t) => t.includes("A2"))).toBe(true);
 });
+
+// 15.12.2026 (Listen und Datenbanken dichter): die Liste hat dieselben Werkzeuge an der Zeile wie die Tabelle –
+// „Duplicate“ und „Delete“ beim Überfahren, ⌘D / ⌘⌫ auf dem Namen, „Undo“ nach dem Löschen.
+test("Liste: Duplizieren und Löschen an der Zeile und per Taste, Undo, Tastenleiste nennt beides", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await seedDatabase(page, {
+    title: "List tools",
+    properties: [title, status],
+    rows: [{ title: "A1" }, { title: "A2" }, { title: "A3" }],
+    views: [{ id: "vl", name: "List", type: "list", extra: { properties: [{ id: "st", visible: true }] } }],
+  });
+  const list = page.getByTestId("list-scroll");
+  const rows = list.locator(".dbui-list-row");
+  const row = (t: string) => list.locator(".dbui-list-row", { hasText: t });
+  await expect(rows).toHaveCount(3);
+  expect(await rows.first().evaluate((e) => e.getBoundingClientRect().height)).toBe(32);
+  // Werkzeuge sind ohne Zeiger unsichtbar und erscheinen beim Überfahren
+  const dup = row("A2").getByRole("button", { name: "Duplicate A2" });
+  await expect(row("A2").locator(".dbui-list-tools")).toHaveCSS("opacity", "0");
+  await row("A2").hover();
+  await expect(row("A2").locator(".dbui-list-tools")).toHaveCSS("opacity", "1");
+  if (process.env.BASED_SCREENSHOTS === "1") await shots(page, "web-db-list-tools");
+  await dup.click();
+  await expect(rows).toHaveCount(4);
+  await row("A3").hover();
+  await row("A3").getByRole("button", { name: "Delete A3" }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId("deleted-bar")).toContainText("Deleted 1 page");
+  await page.getByTestId("deleted-bar").getByRole("button", { name: /Undo/ }).click();
+  await expect(rows).toHaveCount(4);
+  // Tastatur: Fokus auf dem Namen, ⌘D dupliziert, ⌘⌫ löscht und der Fokus bleibt in der Liste
+  await row("A1").locator(".dbui-list-title").focus();
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect(rows).toHaveCount(5);
+  await row("A3").locator(".dbui-list-title").focus();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect(rows).toHaveCount(4);
+  await expect(list.locator(".dbui-list-title:focus")).toHaveCount(1);
+  await expect(page.getByTestId("database-keys")).toContainText("duplicate");
+});
