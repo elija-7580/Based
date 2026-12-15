@@ -230,6 +230,14 @@ export function installArrowNav(win: Window = window): () => void {
         : dir === "left" && area.contains(active) ? sidebar.querySelector<HTMLElement>(".rail button[aria-current=page]") ?? sidebar.querySelector<HTMLElement>(".rail button")
         : undefined;
       if (to) { e.preventDefault(); focusTo(to); return; }
+      // → am rechten Rand der Bereichsleiste geht in den Inhalt (erstes Bedienelement unter dem Kopf), wie in Linear;
+      // seit 15.12.2026 stehen auch die Einstellungsseiten in dieser Leiste.
+      const beside = area?.contains(active) && dir === "right" ? spatialTarget(active, dir) : undefined;
+      if (area?.contains(active) && dir === "right" && (!beside || !area.contains(beside))) {
+        const panel = doc.querySelector<HTMLElement>("main .panel[data-active], main .panel:not([data-pane])");
+        const first = panel && [...panel.querySelectorAll<HTMLElement>(TABBABLE)].find((el) => !el.closest(".area-topbar") && visible(el));
+        if (first) { e.preventDefault(); focusTo(first); return; }
+      }
     }
     // Im Baum sind ←/→ schon vergeben (oben); ↑/↓ am Rand des Baums gehen weiter zu Search/Home bzw. zur Fußzeile.
     const t = spatialTarget(active, dir);

@@ -110,6 +110,8 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
 
 /** Höhe eines Knopfs der Icon-Leiste samt Abstand (40 + 4 px). */
 export const RAIL_PITCH = 44;
+/** Abstand der Bereiche oben in der Icon-Leiste: Icon mit Namen darunter (52) plus Lücke (4), seit 15. 12. 2026. */
+export const RAIL_PITCH_NAMED = 56;
 
 /**
  * Passen nicht alle Bereiche in die Icon-Leiste (kleines Fenster, viele Bereiche), stehen die letzten hinter „More“

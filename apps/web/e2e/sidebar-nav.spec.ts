@@ -26,7 +26,8 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   await expect(nav(page).getByRole("button", { name: "Graph" })).toHaveCount(0);
   // Die Leiste ist schmal (ein Icon-Knopf breit), der Seitenbaum steht daneben
   const rail = (await nav(page).getByTestId("rail").boundingBox())!;
-  expect(rail.width).toBe(56);
+  // seit 15.12.2026 mit Namen unter den Icons: 64 breit
+  expect(rail.width).toBe(64);
   expect((await nav(page).getByRole("tree", { name: "Pages" }).boundingBox())!.x).toBeGreaterThanOrEqual(rail.x + rail.width);
 
   // Create öffnet die Liste „New…“
@@ -109,11 +110,13 @@ for (const theme of ["light", "dark"] as const) {
       const rail = page.getByTestId("rail");
       // Nach dem Größenwechsel faltet die Leiste neu (ein Zeichnen später): erst warten, bis nichts mehr hinausragt.
       await expect.poll(() => rail.getByRole("button").evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().bottom))), `${width}`).toBeLessThanOrEqual(height);
-      const boxes = await rail.getByRole("button").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute("aria-label"), x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      const boxes = await rail.getByRole("button").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute("aria-label"), named: e.classList.contains("rail-named"), x: r.x, y: r.y, w: r.width, h: r.height }; }));
       expect(boxes.length, `${width}`).toBeGreaterThanOrEqual(10);
+      // Bereiche mit Namen (15.12.2026) sind 56 × 52; passen sie mit Namen nicht alle hinein (900 × 600), reine Icons 40 × 40
+      expect(boxes.some((b) => b.named), `${width}`).toBe(height >= 700);
       for (const [i, b] of boxes.entries()) {
-        expect(Math.round(b.w), `${b.name} ${width}`).toBe(40);
-        expect(Math.round(b.h), `${b.name} ${width}`).toBe(40);
+        expect(Math.round(b.w), `${b.name} ${width}`).toBe(b.named ? 56 : 40);
+        expect(Math.round(b.h), `${b.name} ${width}`).toBe(b.named ? 52 : 40);
         expect(b.y + b.h, `${b.name} ${width}`).toBeLessThanOrEqual(height);
         if (i > 0) expect(b.y, `${b.name} ${width}`).toBeGreaterThanOrEqual(boxes[i - 1]!.y + boxes[i - 1]!.h);
       }

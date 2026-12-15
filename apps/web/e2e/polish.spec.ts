@@ -1215,3 +1215,60 @@ test("Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel",
   // Ampel in tauri.conf.json: y 26 (Mitte), Knöpfe 12 px hoch → bis etwa 32 px
   expect(top).toBeGreaterThanOrEqual(36);
 });
+
+// Elija 15.12.2026 („da passt das nicht vom allgemeinen Aufbau“): ein Gerüst für alle Bereiche – die Bereiche in der
+// Icon-Leiste tragen ihren Namen, neben der Icon-Leiste steht genau eine Leiste (auch in Einstellungen und Chat), um
+// den Inhalt liegt kein Fokusrahmen, und der Pfad wiederholt den Bereich nicht.
+test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  const rail = page.getByTestId("rail");
+  for (const name of ["Inbox", "Home", "Library", "Tasks", "Mail", "Calendar"]) {
+    await expect(rail.locator(".rail-label", { hasText: new RegExp(`^${name}$`) })).toBeVisible();
+  }
+  // Namen passen in die Kachel (nicht gekürzt)
+  const cut = await rail.locator(".rail-label").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(cut).toEqual([]);
+
+  await page.goto("/#settings");
+  const side = page.getByTestId("area-sidebar");
+  await expect(side.getByRole("button", { name: "Back" })).toBeVisible();
+  await expect(side.getByText("Appearance", { exact: true })).toBeVisible();
+  await expect(page.locator(".sidebar .tree")).toBeHidden();
+  await expect(page.locator(".panel .settings-nav")).toHaveCount(0);
+
+  await page.goto("/#team");
+  await expect(page.getByTestId("area-topbar").getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Agents");
+  await page.locator("main .panel").first().focus();
+  expect(await page.locator("main .panel").first().evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+
+  await page.goto("/#library");
+  const crumb = page.getByTestId("area-topbar").locator(".crumb-label").first();
+  expect(await crumb.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+// Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Aufgabe zeigte nur „Search… / New page“ – die Tabelle hatte als
+// einzige Ansicht kein Zeilenmenü am Rechtsklick. Jetzt dasselbe Zeilenmenü wie am „⋯“, mit Status direkt setzen.
+test("Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.goto("/#tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+  await page.waitForFunction(() => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
+  await page.keyboard.type("Angebot schreiben");
+  await page.keyboard.press("Enter");
+  const row = tracker.getByRole("row").filter({ hasText: "Angebot schreiben" });
+  await expect(row).toBeVisible();
+  await page.keyboard.press("Escape");
+  await row.getByRole("gridcell").filter({ hasText: "Angebot schreiben" }).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Row actions" });
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole("menu", { name: "Context menu" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /^Open/ })).toBeVisible();
+  await menu.getByRole("menuitem", { name: /^Status/ }).click();
+  const set = page.getByRole("menu", { name: "Set Status" });
+  await set.getByRole("menuitem", { name: "In progress" }).click();
+  await expect(set).toHaveCount(0);
+  await expect(row).toContainText("In progress");
+});
