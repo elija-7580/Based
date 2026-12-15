@@ -1261,3 +1261,117 @@ test("Listen: Home, Inbox und Agents teilen die dichte Zeile (md, Titel 14 px)",
     expect(m.f, hash).toBeGreaterThanOrEqual(14);
   }
 });
+
+// Elija 15.12.2026 („da passt das nicht vom allgemeinen Aufbau“): ein Gerüst für alle Bereiche – die Bereiche in der
+// Icon-Leiste tragen ihren Namen, neben der Icon-Leiste steht genau eine Leiste (auch in Einstellungen und Chat), um
+// den Inhalt liegt kein Fokusrahmen, und der Pfad wiederholt den Bereich nicht.
+test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  const rail = page.getByTestId("rail");
+  for (const name of ["Inbox", "Home", "Library", "Tasks", "Mail", "Calendar"]) {
+    await expect(rail.locator(".rail-label", { hasText: new RegExp(`^${name}$`) })).toBeVisible();
+  }
+  // Namen passen in die Kachel (nicht gekürzt)
+  const cut = await rail.locator(".rail-label").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(cut).toEqual([]);
+
+  await page.goto("/#settings");
+  const side = page.getByTestId("area-sidebar");
+  await expect(side.getByRole("button", { name: "Back" })).toBeVisible();
+  await expect(side.getByText("Appearance", { exact: true })).toBeVisible();
+  await expect(page.locator(".sidebar .tree")).toBeHidden();
+  await expect(page.locator(".panel .settings-nav")).toHaveCount(0);
+
+  await page.goto("/#team");
+  await expect(page.getByTestId("area-topbar").getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Agents");
+  await page.locator("main .panel").first().focus();
+  expect(await page.locator("main .panel").first().evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+
+  await page.goto("/#library");
+  const crumb = page.getByTestId("area-topbar").locator(".crumb-label").first();
+  expect(await crumb.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+// Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Aufgabe zeigte nur „Search… / New page“ – die Tabelle hatte als
+// einzige Ansicht kein Zeilenmenü am Rechtsklick. Jetzt dasselbe Zeilenmenü wie am „⋯“, mit Status direkt setzen.
+test("Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.goto("/#tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+  await page.waitForFunction(() => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
+  await page.keyboard.type("Angebot schreiben");
+  await page.keyboard.press("Enter");
+  const row = tracker.getByRole("row").filter({ hasText: "Angebot schreiben" });
+  await expect(row).toBeVisible();
+  await page.keyboard.press("Escape");
+  await row.getByRole("gridcell").filter({ hasText: "Angebot schreiben" }).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Row actions" });
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole("menu", { name: "Context menu" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /^Open/ })).toBeVisible();
+  await menu.getByRole("menuitem", { name: /^Status/ }).click();
+  const set = page.getByRole("menu", { name: "Set Status" });
+  await set.getByRole("menuitem", { name: "In progress" }).click();
+  await expect(set).toHaveCount(0);
+  await expect(row).toContainText("In progress");
+});
+
+test("Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.goto("/#tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  const typing = () => page.waitForFunction(() => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
+  await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+  await typing();
+  await page.keyboard.type("Angebot schreiben");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  const row = tracker.getByRole("row").filter({ hasText: "Angebot schreiben" });
+  await expect(tracker.locator("[role=grid][data-editing]")).toHaveCount(0);
+  await page.keyboard.press("j");
+  await expect(tracker.locator("[role=grid]")).toBeFocused();
+  // Ein Buchstabe ohne Befehl (A, Q) öffnete das Feld und ersetzte den Namen
+  await page.keyboard.press("a");
+  await page.keyboard.press("q");
+  await expect(tracker.locator("[role=grid][data-editing]")).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await page.keyboard.press("F2");
+  await typing();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Angebot senden");
+  await page.keyboard.press("Enter");
+  await expect(tracker.getByRole("row").filter({ hasText: "Angebot senden" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("Angebot");
+  const hit = page.getByRole("option").filter({ hasText: "Angebot senden" });
+  await expect(hit).toBeVisible();
+  await expect(hit.locator(".qf-kind")).toHaveText("Task");
+});
+
+test("Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle", async ({ page }) => {
+  for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }]) {
+    await page.setViewportSize(size);
+    await fresh(page);
+    const seen: Array<{ left: number; bottom: number }> = [];
+    for (const [hash, id] of [["tasks", "tasks-keys"], ["team", "team-keys"], ["connections", "connections-keys"], ["calendar", "calendar-keys"], ["drive", "drive-keys"]] as const) {
+      await page.goto("/#" + hash);
+      const keys = page.getByTestId(id);
+      await expect(keys).toBeVisible();
+      const at = await keys.evaluate((el) => {
+        const foot = el.parentElement!, panel = foot.parentElement!;
+        const f = foot.getBoundingClientRect(), p = panel.getBoundingClientRect();
+        return { foot: foot.className, panel: panel.className, left: Math.round(el.getBoundingClientRect().left - p.left), bottom: Math.round(p.bottom - f.bottom) };
+      });
+      expect(at.foot, hash).toBe("area-keys");
+      expect(at.panel, hash).toContain("panel");
+      expect(at.bottom, hash).toBe(0);
+      seen.push({ left: at.left, bottom: at.bottom });
+    }
+    expect(new Set(seen.map((s) => s.left)).size).toBe(1);
+  }
+});

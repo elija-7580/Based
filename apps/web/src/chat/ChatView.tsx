@@ -1,6 +1,7 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Highlight } from "../components/QuickFind.js";
 import { copyText } from "../shell/copyText.js";
 import { linkOf, objectAttr } from "../shell/objects.js";
@@ -351,6 +352,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   );
 
   const showSettings = pane === "settings";
+  const sideShown = useAreaSidebarShown();
   return (
     <BrainChatContext.Provider value={brain}>
     <AnswerHooksContext.Provider value={answerHooks}>
@@ -374,9 +376,19 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
       <div className="chat-body">
         {mode === "page" && !showSettings ? (
-          <aside className="chat-side" aria-label="Chats">
-            <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
-          </aside>
+          // Elija 15.12.2026: Die Chats stehen in der Leiste des Bereichs (statt Seitenbaum links und einer zweiten
+          // Chat-Liste im Inhalt). Nur ohne sichtbare Leiste (⌘\, schmales Fenster) bleibt die Liste im Inhalt.
+          sideShown ? (
+            <AreaSidebar label="Chats">
+              <div className="chat-side chat-side-area" data-testid="chat-side">
+                <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+              </div>
+            </AreaSidebar>
+          ) : (
+            <aside className="chat-side" aria-label="Chats" data-testid="chat-side">
+              <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+            </aside>
+          )
         ) : null}
         <div className="chat-main">
           {showSettings ? (

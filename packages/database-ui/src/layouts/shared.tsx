@@ -49,12 +49,42 @@ export function useAddRow(view: DatabaseView) {
     addRow(store, db.id, { values: newRowValues(db, scoped(view, scope), groupProperty(db, view), groupID), ...(position ? { position } : {}) });
 }
 
+// Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Zeile öffnet überall dieses Menü (auch in der Tabelle). Wie in
+// Linear und Notion setzt man dort Status, Priorität und andere Auswahl-Felder direkt, ohne die Zelle zu treffen –
+// Unterseite im selben Menü (Pfeil, „Back“), höchstens vier Felder, die Reihenfolge der Datenbank.
 export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; onClose: () => void }) {
-  const { store, onOpenPage, locked, rowActions } = useDB();
+  const { store, db, onOpenPage, locked, rowActions } = useDB();
   const shared = rowActions?.menu?.(row.id) ?? [];
+  const [sub, setSub] = useState<string | undefined>(undefined);
+  const pickable = locked ? [] : db.properties.filter((p) => (p.type === "status" || p.type === "select") && (p.options?.length ?? 0) > 0).slice(0, 4);
+  const currentOf = (p: PropertySchema) => {
+    const c = valueCase(row.values?.[p.id]);
+    return c && (c[0] === "select" || c[0] === "status") ? c[1] as string : undefined;
+  };
+  const open = sub ? pickable.find((p) => p.id === sub) : undefined;
+  if (open) {
+    const cur = currentOf(open);
+    return (
+      <Popover anchor={anchor} onClose={onClose} role="menu" label={`Set ${open.name}`}>
+        <MenuItem icon={<Icon name="chevronLeft" />} label={`Back from ${open.name}`} onClick={() => setSub(undefined)}>{open.name}</MenuItem>
+        <MenuSeparator />
+        {(open.options ?? []).map((o) => (
+          <MenuItem key={o.id} selected={o.id === cur} testID={`row-set-${o.id}`}
+            onClick={() => { setValue(store, row.id, open.id, o.id === cur ? null : pv(open.type, o.id)); onClose(); }}>
+            <OptionPill name={o.name} color={o.color} status={open.type === "status"} />
+          </MenuItem>
+        ))}
+      </Popover>
+    );
+  }
   return (
     <Popover anchor={anchor} onClose={onClose} role="menu" label="Row actions">
       {onOpenPage && <MenuItem icon={<Icon name="open" />} onClick={() => { onClose(); onOpenPage(row.id); }}>Open</MenuItem>}
+      {pickable.map((p) => {
+        const cur = p.options?.find((o) => o.id === currentOf(p));
+        return <MenuItem key={p.id} more hint={cur?.name ?? "Empty"} testID={`row-prop-${p.id}`} onClick={() => setSub(p.id)}>{p.name}</MenuItem>;
+      })}
+      {shared.length > 0 && <MenuSeparator />}
       {shared.map((a) => <MenuItem key={a.label} onClick={() => { onClose(); a.run(); }}>{a.label}</MenuItem>)}
       {!locked && (
         <>

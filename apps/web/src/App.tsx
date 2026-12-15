@@ -593,10 +593,11 @@ export function App({ client, history }: { client: StoreClient; history: History
               <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} tabIndex={-1} data-pane={side} data-active={on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
                 onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
                 <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, history.pane(t.id), on)}</Suspense>
+                <div className="area-keys" />
               </div>
             );
           }) : (
-            <div key="main" className="panel" onScroll={keepPanelStill} data-key-area={KEY_AREA[route.name]}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(route, history, true)}</Suspense></div>
+            <div key="main" className="panel" onScroll={keepPanelStill} data-key-area={KEY_AREA[route.name]}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(route, history, true)}</Suspense><div className="area-keys" /></div>
           )}
         </div>
         <div ref={swipeHint} className="swipe-hint" aria-hidden="true" data-side="">

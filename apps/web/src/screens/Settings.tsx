@@ -19,6 +19,7 @@ import { devViewPref } from "../shell/storage.js";
 import { listedSettingsPages, resolveSettingsPage, searchSettings, SETTINGS_GROUPS, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
+import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
 import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
@@ -69,6 +70,11 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   // mit einem Weg zurück. Ohne gewählte Seite steht die Liste da.
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
   const narrowMode = !narrow ? "" : pageID === undefined ? " narrow-nav" : " narrow-page";
+  // Elija 14./15.12.2026: In den Einstellungen blieb links der Seitenbaum stehen und daneben kam eine zweite Leiste mit
+  // den Einstellungsseiten. Wie in Linear und Notion ersetzen die Einstellungsseiten jetzt die Leiste des Bereichs
+  // („Back“ oben führt zurück in die App). Nur ohne sichtbare Leiste (⌘\, schmales Fenster) stehen sie im Inhalt.
+  const sideShown = useAreaSidebarShown();
+  const inSidebar = sideShown && !narrow;
 
   // Suche: ersetzt die Seitenliste durch Treffer (Seiten, Abschnitte, einzelne Einstellungen). ↓/↑ wandern, Enter
   // öffnet, Escape leert. Bewusst nicht in ⌘K – dort stehen Seiten und Befehle, keine Einstellungen.
@@ -163,10 +169,12 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   );
 
   return (
+    <>
+    {inSidebar ? <AreaSidebar label="Settings pages"><div className="settings-nav settings-nav-side">{nav}</div></AreaSidebar> : null}
     <Layout
       height="fill"
       className={"settings-screen" + narrowMode}
-      start={<LayoutPanel label="Settings pages" role="navigation" width={236} padding={3} className="settings-nav">{nav}</LayoutPanel>}
+      {...(inSidebar ? {} : { start: <LayoutPanel label="Settings pages" role="navigation" width={236} padding={3} className="settings-nav">{nav}</LayoutPanel> })}
       content={
         <LayoutContent padding={8} label={kit ? "Design kit" : page.title}>
           {kit ? <AstryxKit /> : (
@@ -208,5 +216,6 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
         </LayoutContent>
       }
     />
+    </>
   );
 }

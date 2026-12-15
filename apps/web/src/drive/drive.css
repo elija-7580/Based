@@ -1,6 +1,6 @@
 /* Bereich „Drive“ (Elija 11.12.2026): Dateizeilen als Liste mit Spalten, Ordnerpfad, Auswahl-Leiste und die Ansicht
    einer geöffneten Datei. Nur Tokens; Spaltenbreiten in rem, damit sie mit der Schrift wachsen. */
-.drive { position: relative; min-height: 100%; }
+.drive { position: relative; flex: 1 0 auto; }
 .drive-column { max-width: calc(var(--page-measure) * 1.35 + var(--space-7)); gap: var(--space-4); }
 .drive-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .drive-search { flex: 1 1 12rem; min-width: 10rem; max-width: 20rem; margin-left: auto; }

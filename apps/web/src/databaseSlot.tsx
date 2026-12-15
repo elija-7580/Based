@@ -100,7 +100,7 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
   return (
     <>
     <div ref={wrap} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} onViewChange={setViewID} />
+      <DatabaseView key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} onViewChange={setViewID} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {fullPage && !tracker && keyHints.length ? <div className="shell-database-keys" data-view-type={shownView?.type}><BasedHints testID="database-keys" hints={keyHints} /></div> : null}

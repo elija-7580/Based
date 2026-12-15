@@ -78,7 +78,7 @@ type Phase =
 
 /** Import-Dialog. `onOpenPage` (optional) bietet an, die erste importierte Seite zu öffnen. */
 export const ImportDialog = guarded("ImportDialog", ImportDialogContent);
-function ImportDialogContent({ client, onClose, onOpenPage, initial = "pick" }: { client: StoreClient; onClose: () => void; onOpenPage?: (id: string) => void; initial?: "pick" | "notion" }) {
+function ImportDialogContent({ client, onClose, onOpenPage, onDone, initial = "pick" }: { client: StoreClient; onClose: () => void; onOpenPage?: (id: string) => void; /** „Done“ nach einem Import (nicht Abbrechen): z. B. aus den Einstellungen dorthin, wo man das Importierte sieht. */ onDone?: () => void; initial?: "pick" | "notion" }) {
   const [phase, setPhase] = useState<Phase>({ k: initial });
   const running = useRef<PreparingImport | undefined>(undefined);
   const files = useRef<HTMLInputElement>(null);
@@ -165,7 +165,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, initial = "pick" }: 
           </div>
         </>
       ) : null}
-      {phase.k === "done" ? <ImportReport summary={phase.summary} report={phase.report} onClose={onClose} onMore={() => setPhase({ k: "pick" })} onOpenPage={onOpenPage} /> : null}
+      {phase.k === "done" ? <ImportReport summary={phase.summary} report={phase.report} onClose={onClose} onDone={onDone} onMore={() => setPhase({ k: "pick" })} onOpenPage={onOpenPage} /> : null}
     </Dialog>
   );
 }
@@ -188,7 +188,7 @@ export const IMPORT_SOURCES: readonly { app: string; how: string }[] = [
   { app: "Based", how: "A Based archive from Settings → Import & export → Export workspace." },
 ];
 
-function ImportReport({ summary, report, onClose, onMore, onOpenPage }: { summary: ImportSummary; report?: string | undefined; onClose: () => void; onMore: () => void; onOpenPage?: ((id: string) => void) | undefined }) {
+function ImportReport({ summary, report, onClose, onDone, onMore, onOpenPage }: { summary: ImportSummary; report?: string | undefined; onClose: () => void; onDone?: (() => void) | undefined; onMore: () => void; onOpenPage?: ((id: string) => void) | undefined }) {
   const shown = summary.warnings.slice(0, 50);
   const first = summary.rootIDs[0];
   return (
@@ -207,7 +207,7 @@ function ImportReport({ summary, report, onClose, onMore, onOpenPage }: { summar
         {report ? <CopyReport report={report} /> : null}
         <BasedButton label="Import more…" variant="ghost" onClick={onMore} />
         {first && onOpenPage ? <BasedButton label="Open" onClick={() => { onClose(); onOpenPage(first); }} /> : null}
-        <BasedButton label="Done" variant="primary" onClick={onClose} />
+        <BasedButton label="Done" variant="primary" onClick={() => { onClose(); onDone?.(); }} />
       </div>
     </>
   );

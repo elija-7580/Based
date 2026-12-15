@@ -5,6 +5,13 @@ import { readFileSync } from "node:fs";
 // Quick Find mit Volltext (Text aus dem Seiteninhalt), Import eines Notion-HTML-Exports (fixtures/import, als ZIP)
 // und Export (Seite als Markdown, Workspace als Based-Archiv) als Download.
 
+// Seit 15.12.2026 ersetzen die Einstellungsseiten die Leiste (statt neben dem Seitenbaum zu stehen); „Done“ nach
+// einem Import führt in die Library, wo der Seitenbaum steht.
+async function leaveSettings(page: Page) {
+  await expect(page.getByTestId("settings-page")).toHaveCount(0);
+  await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
+}
+
 async function fresh(page: Page) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
@@ -91,6 +98,7 @@ test("Import eines Notion-HTML-Exports (ZIP) legt die Seiten an", async ({ page 
   await expect(dialog.getByTestId("import-summary")).toContainText("attached file");
   await expect(dialog.getByText(/not imported — file storage/)).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done" }).click();
+  await leaveSettings(page);
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: "Home" })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: "People" })).toBeVisible();
@@ -119,6 +127,7 @@ test("Import eines Obsidian-Vaults (ZIP): Ordner, Wikilinks als Erwähnungen, Bi
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "Garden.zip", mimeType: "application/zip", buffer: vault });
   await expect(dialog.getByTestId("import-summary")).toHaveText("Imported 4 pages, 1 attached file.");
   await dialog.getByRole("button", { name: "Done" }).click();
+  await leaveSettings(page);
   await expect(page.getByRole("treeitem", { name: "Garden" })).toBeVisible();
   const hits = await quickFind(page, "Tomato seeds");
   await expect(hits.first()).toContainText("Seeds");
@@ -238,6 +247,7 @@ test("Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260)", async (
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "Hobby.enex", mimeType: "application/xml", buffer: Buffer.from(enex) });
   await expect(dialog.getByTestId("import-summary")).toContainText("1 database");
   await dialog.getByRole("button", { name: "Done" }).click();
+  await leaveSettings(page);
   await expect(page.getByRole("treeitem", { name: "Hobby" })).toBeVisible();
   const hits = await quickFind(page, "basil");
   await expect(hits.first()).toContainText("Garden log");
@@ -255,6 +265,7 @@ test("OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260)", a
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "outline.opml", mimeType: "text/x-opml", buffer: Buffer.from(opml) });
   await expect(dialog.getByTestId("import-summary")).toContainText("Imported 1 page");
   await dialog.getByRole("button", { name: "Done" }).click();
+  await leaveSettings(page);
   await page.getByRole("treeitem", { name: "Outline" }).click();
   await expect(page.getByTestId("page-content")).toContainText("Beta");
   { await page.getByRole("button", { name: "Page menu" }).click(); await page.getByRole("menuitem", { name: "Export…" }).click(); }
@@ -286,6 +297,7 @@ test("Word-Dokument (.docx) importieren (BSD-260)", async ({ page }) => {
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "report.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: docx });
   await expect(dialog.getByTestId("import-summary")).toHaveText("Imported 1 page, 1 attached file.");
   await dialog.getByRole("button", { name: "Done" }).click();
+  await leaveSettings(page);
   await page.getByRole("treeitem", { name: "Quarterly report" }).click();
   const content = page.getByTestId("page-content");
   await expect(content.getByRole("heading", { name: "Summary" })).toBeVisible();
@@ -303,6 +315,7 @@ test("JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7)
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "people.jsonl", mimeType: "application/jsonl", buffer: Buffer.from(jsonl) });
   await expect(dialog.getByTestId("import-summary")).toContainText("Imported");
   await dialog.getByRole("button", { name: "Done" }).click();
+  await leaveSettings(page);
   await page.getByRole("treeitem", { name: "people" }).click();
   await expect(page.getByText("Alan").first()).toBeVisible();
   await expect(page.getByText("math").first()).toBeVisible();
@@ -343,6 +356,7 @@ test("Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "joplin.jex", mimeType: "application/octet-stream", buffer: jex });
   await expect(dialog.getByTestId("import-summary")).toHaveText("Imported 4 pages.");
   await dialog.getByRole("button", { name: "Done" }).click();
+  await leaveSettings(page);
   await expect(page.getByRole("treeitem", { name: "joplin" })).toBeVisible();
   const hits = await quickFind(page, "Flour and eggs");
   await expect(hits.first()).toContainText("Pancakes");
@@ -446,6 +460,7 @@ test("BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importi
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "Workspace 2026-11-14.based.zip", mimeType: "application/zip", buffer: bytes });
   await expect(dialog.getByTestId("import-summary")).toContainText(/came back from Trash or deletion/, { timeout: 30_000 });
   await dialog.getByRole("button", { name: "Done" }).click();
+  await leaveSettings(page);
   await expect(page.getByRole("treeitem", { name: "Archive parent" })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: "Archive tasks" })).toBeVisible();
   expect((await topLevel()).map((i) => i.title).sort()).toEqual(before);
