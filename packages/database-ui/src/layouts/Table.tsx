@@ -708,6 +708,9 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
           if (it.kind !== "row") return null;
           return (
             <div key={vi.key} role="row" className={"dbui-vrow" + (wrap ? " wrap" : "") + (selected.has(it.row.id) ? " selected" : "")} aria-selected={selected.has(it.row.id) || undefined} style={style} data-index={vi.index} data-row-id={it.row.id}
+              // Rechtsklick auf die Zeile = Zeilenmenü wie in Liste, Board und Kalender (15.12.2026); im offenen
+              // Zelleneditor bleibt das Menü für Text (Kopieren, Einsetzen).
+              onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable='true']")) return; e.preventDefault(); setMenu({ row: it.row, anchor: { x: e.clientX, y: e.clientY } }); }}
               aria-rowindex={vi.index + 2} ref={wrap ? virtualizer.measureElement : undefined}>
               <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active?.rowID === it.row.id ? active.col : -1} range={rangeOf(it.row.id)} agent={isAgentEdit(it.row)} wrap={wrap}
                 onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} />

@@ -44,9 +44,9 @@ async function importSkills(page: Page) {
   await file.setInputFiles(SKILLS.map((s) => ({ name: s.name, mimeType: "text/markdown", buffer: Buffer.from(s.text) })));
   await expect(page.getByRole("status").filter({ hasText: "Imported" })).toContainText("weekly-review");
   await expect(page.getByRole("switch", { name: "weekly-newsletter" })).toBeChecked();
-  // Der Brain liegt als echte Seite im Workspace.
-  await expect(page.getByRole("treeitem", { name: "Agent Brain" })).toBeVisible();
   await page.goto("/#home");
+  // Der Brain liegt als echte Seite im Workspace (Seitenbaum: außerhalb der Einstellungen, seit 15.12.2026).
+  await expect(page.getByRole("treeitem", { name: "Agent Brain" })).toBeVisible();
 }
 
 async function skillFlow(page: Page) {

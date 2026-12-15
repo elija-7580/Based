@@ -1246,3 +1246,29 @@ test("Gerüst: Namen in der Icon-Leiste, eine Leiste je Bereich, kein Rahmen um 
   const crumb = page.getByTestId("area-topbar").locator(".crumb-label").first();
   expect(await crumb.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+// Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Aufgabe zeigte nur „Search… / New page“ – die Tabelle hatte als
+// einzige Ansicht kein Zeilenmenü am Rechtsklick. Jetzt dasselbe Zeilenmenü wie am „⋯“, mit Status direkt setzen.
+test("Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await fresh(page);
+  await page.goto("/#tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+  await page.waitForFunction(() => { const a = document.activeElement as HTMLElement | null; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
+  await page.keyboard.type("Angebot schreiben");
+  await page.keyboard.press("Enter");
+  const row = tracker.getByRole("row").filter({ hasText: "Angebot schreiben" });
+  await expect(row).toBeVisible();
+  await page.keyboard.press("Escape");
+  await row.getByRole("gridcell").filter({ hasText: "Angebot schreiben" }).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Row actions" });
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole("menu", { name: "Context menu" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /^Open/ })).toBeVisible();
+  await menu.getByRole("menuitem", { name: /^Status/ }).click();
+  const set = page.getByRole("menu", { name: "Set Status" });
+  await set.getByRole("menuitem", { name: "In progress" }).click();
+  await expect(set).toHaveCount(0);
+  await expect(row).toContainText("In progress");
+});

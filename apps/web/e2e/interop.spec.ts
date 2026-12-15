@@ -5,10 +5,10 @@ import { readFileSync } from "node:fs";
 // Quick Find mit Volltext (Text aus dem Seiteninhalt), Import eines Notion-HTML-Exports (fixtures/import, als ZIP)
 // und Export (Seite als Markdown, Workspace als Based-Archiv) als Download.
 
-// Seit 15.12.2026 ersetzen die Einstellungsseiten die Leiste (statt neben dem Seitenbaum zu stehen): wer nach dem
-// Import den Seitenbaum sehen will, geht mit „Back“ aus den Einstellungen.
+// Seit 15.12.2026 ersetzen die Einstellungsseiten die Leiste (statt neben dem Seitenbaum zu stehen); „Done“ nach
+// einem Import führt in die Library, wo der Seitenbaum steht.
 async function leaveSettings(page: Page) {
-  await page.getByTestId("area-sidebar").getByRole("button", { name: "Back" }).click();
+  await expect(page.getByTestId("settings-page")).toHaveCount(0);
   await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
 }
 
