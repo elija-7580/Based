@@ -7,7 +7,8 @@
 // er beim ersten Öffnen des Bereichs; er steht auch als Seite „Tasks“ im Seitenbaum. Trägt man in „Assignee“ einen
 // Agenten oder Squad ein, übernimmt der die Aufgabe (packages/brain agents/taskRows.ts).
 import { isTaskTracker, pv, setValue, valueCase, type FilterGroup, type WorkspaceStore } from "@based/core";
-import { BasedButton, BasedHints } from "@based/ui/astryx";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
+import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useCreateIntent } from "../shell/createIntent.js";
@@ -127,7 +128,7 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     if (inView) a.dispatchEvent(new KeyboardEvent("keydown", { key: key === "j" ? "ArrowDown" : "ArrowUp", bubbles: true, cancelable: true }));
     else focusView(root);
   } else if (key === "Enter" && !e.shiftKey && inView && a.matches("[role=grid]")) {
-    // Tabelle: Enter auf dem Namen öffnet die Aufgabe (Leertaste der Tabelle); der Name selbst ändert sich durch Tippen.
+    // Tabelle: Enter auf dem Namen öffnet die Aufgabe (Leertaste der Tabelle); der Name ändert sich mit F2 (Buchstaben sind hier Befehle und schreiben nicht).
     if (!document.getElementById(a.getAttribute("aria-activedescendant") ?? "")?.classList.contains("title")) return;
     done();
     a.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
@@ -300,7 +301,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope }: { client: 
       <View store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
       <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
-      <BasedHints testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "E", label: "complete" }, { keys: "X", label: "select" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
+      <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: "F2", label: "rename" }, { keys: "E", label: "complete" }, { keys: "N", label: "new task" }, { keys: "1–9", label: "switch view" }]} />
     </div>
   );
 }

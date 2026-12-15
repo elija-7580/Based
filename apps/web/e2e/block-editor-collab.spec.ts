@@ -51,6 +51,8 @@ async function connect(page: Page, serverURL: string) {
   const live = page.getByRole("switch", { name: /Real-time text/ });
   await live.click();
   await expect(live).toBeChecked();
+  // Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
+  await page.getByTestId("area-sidebar").getByRole("button", { name: "Back" }).click();
 }
 
 const pulled = async (serverURL: string, text: string) => {

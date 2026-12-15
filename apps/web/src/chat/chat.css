@@ -26,6 +26,9 @@
 .chat-body { flex: 1; min-height: 0; display: flex; }
 .chat-side { width: calc(var(--sidebar-width) + var(--space-5)); flex: none; overflow: auto; padding: 0 var(--space-3) var(--space-4); border-right: 1px solid var(--line); }
 .chat-history-empty { padding: var(--space-3); }
+/* In der Leiste des Bereichs (15.12.2026): ohne eigene Breite, Linie und Rand – die Leiste gibt beides vor. */
+.chat-side.chat-side-area { width: auto; border-right: 0; padding: 0; overflow: visible; }
+@container chat-body (max-width: 44rem) { .chat-side.chat-side-area { width: auto; } }
 /* 12. 12.: Im schmalen Fenster (900 px mit Seitenleiste) wird die Chat-Liste schmaler, damit die Eingabe Platz behält. */
 .chat-body { container: chat-body / inline-size; }
 @container chat-body (max-width: 44rem) {

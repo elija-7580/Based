@@ -7,11 +7,12 @@
 // Dialog; erst dort wird etwas gestartet („Run“ ist die Zustimmung). Erledigtes und Verworfenes bleibt bis zum
 // Verlassen an seinem Platz stehen, mit Undo. Daten: Records `suggestion` (@based/brain inbox/).
 import { guarded } from "../shell/ViewBoundary.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import {
   primaryAction, REFRESH_EVERY_MS, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, waitingAge,
   type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
 } from "@based/brain";
-import { BasedButton, BasedDialog, BasedHints, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { clock, useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
@@ -278,7 +279,7 @@ export function SuggestionQueue({ client, state, onNavigate }: { client: StoreCl
           {rows.map((s) => <SuggestionRow key={s.id} s={s} now={now} onOpen={() => setOpenID(s.id)} onUndo={() => undo(s.id)} onDismiss={() => settle(s, "dismissed")} />)}
         </ul>
       )}
-      <BasedHints testID="inbox-suggestions-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "D", label: "dismiss" }, { keys: "U", label: "undo" }]} />
+      <AreaKeys testID="inbox-suggestions-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "D", label: "dismiss" }, { keys: "U", label: "undo" }]} />
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="inbox-suggestions-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
       {opened ? <Detail s={opened} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
         onStop={() => { setOpenID(undefined); act(() => client.agents({ op: "suggestionStop", id: opened.id })); }} onNavigate={(r) => { setOpenID(undefined); onNavigate(r); }} /> : null}

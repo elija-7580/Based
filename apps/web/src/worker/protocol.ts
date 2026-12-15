@@ -155,6 +155,8 @@ export interface QuickFindHit {
   path: string;
   snippet?: string;
   kind: "page" | "database" | "row";
+  /** Die Zeile ist eine Aufgabe (Zeile eines Aufgaben-Trackers): ⌘K nennt sie „Task“ statt „Row“. */
+  task?: true;
   /** Kein genauer Treffer (Tippfehler, andere Wortform, ein Begriff fehlt). */
   approx?: true;
 }

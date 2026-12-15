@@ -3,6 +3,7 @@
 // Needs you, „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedApproval } from "@based/ui/astryx";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -10,7 +11,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { isRunFinished, toMs, type StoredChatEvent } from "@based/brain";
 import { agentDetail, runLanes } from "@based/brain/home";
-import { BasedButton, BasedHints, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
@@ -167,7 +168,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {retryable ? <BasedButton label="Retry" keys="R" onClick={retry} /> : null}
             {!finished ? <BasedButton label="Stop" keys="Shift+Backspace" onClick={stop} /> : null}
           </span>
-          <BasedHints testID="agent-keys" hints={[
+          <AreaKeys testID="agent-keys" hints={[
             ...(approvals.length && r.kind !== "request" ? [{ keys: "A / D", label: "allow or deny" }] : []),
             ...(retryable ? [{ keys: "R", label: "retry" }] : []),
             ...(!finished ? [{ keys: "Shift+Backspace", label: "stop" }] : []),

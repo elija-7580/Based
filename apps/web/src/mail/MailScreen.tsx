@@ -10,6 +10,7 @@
 // (j/k, Pfeile, Home/End, Enter, e, Esc) kommen aus shell/listKeys.ts, die eigenen stehen im Register
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
+import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedKeys, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
@@ -300,6 +301,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
 
   return (
     <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} ref={root}>
+      <AreaKeys testID="mail-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "archive" }, { keys: "R", label: "reply" }, { keys: "C", label: "new message" }, { keys: "/", label: "search" }]} />
       <MailSidebar s={s} store={store} />
       <div className="mail-main" data-list-keys="open done select">
         <ThreadList s={s} store={store} act={act} compact={compact} tabs={!sideShown} />

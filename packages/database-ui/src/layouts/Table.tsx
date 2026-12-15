@@ -10,7 +10,7 @@ import { dbops, deleteRows, personLabel, plainText,
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
-import { InlineView, RowNoun, ShellSlots, useDB } from "../context.js";
+import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { BasedButton, BasedKeys, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
@@ -276,6 +276,7 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
   // BSD-255: inline in einer Seite nur die ersten Zeilen, „Load more“ holt die nächsten (kein eigener Scroller).
   const inline = useContext(InlineView);
   const noun = useContext(RowNoun);
+  const typeToEdit = useContext(TypeToEdit);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   const all = useMemo(() => flatten(result, { collapsed, newRow: !locked }), [result, collapsed, locked]);
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
@@ -454,7 +455,8 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
         vertical(n);
         break;
       }
-      case "Enter": e.preventDefault(); setRange(null); beginEdit(active.rowID, active.col); break;
+      // F2 öffnet das Feld wie Enter (Tabellenkalkulation); in Tasks der Weg zum Namen, weil Enter dort die Aufgabe öffnet.
+      case "Enter": case "F2": e.preventDefault(); setRange(null); beginEdit(active.rowID, active.col); break;
       // BSD-238: Tab/⇧Tab wandern durch die Zellen (am Rand weiter in die nächste Zeile, am Ende raus aus dem Raster).
       case "Tab": {
         if (mod || e.altKey) break;
@@ -487,7 +489,7 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
           break;
         }
         const p = props[active.col];
-        if (e.key.length === 1 && !mod && !e.altKey && p && ["title", "text", "number", "url", "email", "phone", "place"].includes(p.type)) {
+        if (typeToEdit && e.key.length === 1 && !mod && !e.altKey && p && ["title", "text", "number", "url", "email", "phone", "place"].includes(p.type)) {
           e.preventDefault();
           setRange(null);
           beginEdit(active.rowID, active.col, e.key);
@@ -708,6 +710,9 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
           if (it.kind !== "row") return null;
           return (
             <div key={vi.key} role="row" className={"dbui-vrow" + (wrap ? " wrap" : "") + (selected.has(it.row.id) ? " selected" : "")} aria-selected={selected.has(it.row.id) || undefined} style={style} data-index={vi.index} data-row-id={it.row.id}
+              // Rechtsklick auf die Zeile = Zeilenmenü wie in Liste, Board und Kalender (15.12.2026); im offenen
+              // Zelleneditor bleibt das Menü für Text (Kopieren, Einsetzen).
+              onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable='true']")) return; e.preventDefault(); setMenu({ row: it.row, anchor: { x: e.clientX, y: e.clientY } }); }}
               aria-rowindex={vi.index + 2} ref={wrap ? virtualizer.measureElement : undefined}>
               <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active?.rowID === it.row.id ? active.col : -1} range={rangeOf(it.row.id)} agent={isAgentEdit(it.row)} wrap={wrap}
                 onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} />
