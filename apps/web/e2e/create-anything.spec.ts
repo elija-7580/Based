@@ -103,3 +103,17 @@ test("⌘K: Seiten-Treffer tragen „Page“", async ({ page }) => {
   const hit = page.getByRole("listbox", { name: "Results" }).getByRole("option").filter({ hasText: "Welcome to Based" }).first();
   await expect(hit.locator(".qf-kind")).toHaveText("Page");
 });
+
+test("New task returns from Requests and creates just one editable row", async ({ page }) => {
+  await ready(page, "#tasks");
+  await page.getByTestId("tasks-nav-requests").click();
+  await expect(page.getByTestId("tasks-screen")).toHaveAttribute("data-tab", "requests");
+  await create(page, "New task");
+  const tracker = page.getByTestId("tasks-tracker");
+  await expect(tracker).toBeVisible();
+  await page.waitForFunction(() => document.activeElement?.matches("input,textarea,[contenteditable=true]"));
+  await page.keyboard.type("Call the venue");
+  await page.keyboard.press("Enter");
+  await expect(tracker.getByRole("row").filter({ hasText: "Call the venue" })).toHaveCount(1);
+  await expect(page.getByTestId("tasks-count")).toHaveText("1 open");
+});

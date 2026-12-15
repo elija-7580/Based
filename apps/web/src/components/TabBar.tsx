@@ -3,7 +3,8 @@
 import { BasedIconButton } from "@based/ui/astryx";
 import { useState, useSyncExternalStore, type DragEvent } from "react";
 import { Icon, type IconName } from "../icons.js";
-import type { History, Route } from "../shell/router.js";
+import { sameRoute, type History, type Route } from "../shell/router.js";
+import { beginDock } from "../shell/docking.js";
 import { keyLabel } from "../shell/keyHints.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 
@@ -72,6 +73,7 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
   const [drop, setDrop] = useState<{ id: string; after: boolean } | undefined>();
   if (tabs.length < 2) return null;
 
+  const neighbor = tabs.find((t) => !sameRoute(t.route, history.route));
   const onDragOver = (e: DragEvent<HTMLDivElement>, id: string) => {
     if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
     e.preventDefault();
@@ -100,7 +102,7 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
     <div className="tabbar" role="tablist" aria-label="Tabs">
       {tabs.map((t, i) => {
         // BSD-270: ⌘1–⌘8 für die ersten Tabs, ⌘9 immer für den letzten (Plakette nur beim Halten von ⌘)
-        const digit = i === tabs.length - 1 ? 9 : i < 8 ? i + 1 : undefined;
+        const digit = i < 8 ? i + 1 : i === tabs.length - 1 ? 9 : undefined;
         const title = routeTitle(t.route, titles);
         const selected = t.id === active;
         const mark = drop?.id === t.id ? (drop.after ? " drop-after" : " drop-before") : "";
@@ -116,7 +118,7 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
             title={title}
             draggable
             data-tab-id={t.id}
-            onClick={() => history.activate(t.id)}
+            onClick={(e) => e.altKey ? history.dock({ tab: t.id }, "right") : history.activate(t.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
@@ -135,6 +137,7 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
             }}
             onDragStart={(e) => {
               noteDragStart(e);
+              beginDock(e, { tab: t.id });
               e.dataTransfer.setData(DRAG_TYPE, t.id);
               e.dataTransfer.effectAllowed = "move";
             }}
@@ -167,6 +170,8 @@ export function TabBar({ history, titles }: { history: History; titles: Readonly
       </button>
       {split ? (
         <BasedIconButton label="Close split view" testID="split-close" icon={<Icon name="collapse" size={18} />} onClick={() => history.closeSplit()} />
+      ) : neighbor ? (
+        <BasedIconButton label="Pair with another tab" tooltip={"Open beside this tab: " + routeTitle(neighbor.route, titles)} testID="split-open" icon={<Icon name="split" size={18} />} onClick={() => history.dock({ tab: neighbor.id }, "right")} />
       ) : null}
     </div>
   );

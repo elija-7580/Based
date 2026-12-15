@@ -6,7 +6,7 @@
 // ist, ohne jeden Lauf zu öffnen. Verhalten nach Orcas Agent Dashboard (stablyai/orca, MIT): Spalten nach Zustand,
 // Vorschau des letzten Stands auf der Karte, Färbung nur für „schau hier hin“, Suche über Titel, Agent und Vorschau.
 // Kein Code übernommen. Rein, ohne DOM.
-import { agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
@@ -92,6 +92,22 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
     runID: r.id, title, agentID, agent: agentName(agentID, snap.agents ?? []), status: d.status, kind: d.kind,
     state, preview: same(preview, title) ? "" : preview, origin, costEUR: d.costEUR ?? 0, at: ended ?? started, unread: [...(unread.get(r.id) ?? []), ...(d.taskID ? unread.get(`task:${d.taskID}`) ?? [] : [])],
   };
+}
+
+/** The landing page includes pending app approvals too. Decisions stay in Inbox. */
+export function liveActivity(snap: AgentSnapshot, now: number) {
+  const requests = openToolRequests(snap.runs).map((r) => ({
+    runID: r.id, agent: r.app, title: r.question, preview: r.effect, at: r.askedAt,
+    kind: "request" as const, state: "Needs you · " + elapsed(now - r.askedAt),
+  }));
+  const active = snap.runs.filter((r) => onBoard(r) && !["done", "cancelled", "failed"].includes(r.data.status));
+  const unread = unreadByRun(snap);
+  const cards = active.map((r) => card(r, snap, now, unread)).sort((a, b) => a.at - b.at);
+  return [
+    { label: "Needs you", id: "needsYou", items: [...requests, ...cards.filter((c) => c.status === "needsYou")].sort((a, b) => a.at - b.at) },
+    { label: "Working", id: "running", items: cards.filter((c) => c.status === "running") },
+    { label: "Queued", id: "queued", items: cards.filter((c) => c.status === "queued") },
+  ] as const;
 }
 
 export interface BoardFilter {

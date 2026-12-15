@@ -135,5 +135,10 @@ test("Aufbau: People eigener Bereich, Drive in der Library-Leiste, ein Seitenkop
     await expect(title).toBeVisible();
     xs.push(Math.round((await title.boundingBox())!.x));
   }
+  await page.goto("/#library");
+  await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
+  const pageTitle = page.getByLabel("Page title");
+  await expect(pageTitle).toBeVisible();
+  xs.push(Math.round((await pageTitle.boundingBox())!.x));
   expect(new Set(xs).size, xs.join(", ")).toBe(1);
 });

@@ -32,6 +32,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import type { SyncState } from "../worker/protocol.js";
 import { HybridImportPill } from "./NotionHybrid.js";
 import { movedToTrash } from "../shell/trashUndo.js";
+import { beginDock } from "../shell/docking.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
 import { linkOf } from "../shell/objects.js";
@@ -62,6 +63,7 @@ export const SYNC_LABEL: Record<SyncState, string> = {
 };
 
 interface Props {
+  split: boolean;
   client: StoreClient;
   state: ShellState;
   route: Route;
@@ -91,7 +93,7 @@ interface Menu {
 /** Sprung-Taste des Bereichs (g + Buchstabe, shell/goKeys.ts) für den Tooltip. */
 const jumpOf = (id: NavID) => NAV.find((d) => d.id === id)?.jump;
 
-export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
+export function Sidebar({ split, client, state, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
   const { outline, titles, status } = state;
   const [expanded, setExpanded] = useState<Set<string>>(expandedPages.get);
   const [collapsed, setCollapsed] = useState<Set<string>>(collapsedSections.get);
@@ -130,7 +132,8 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
   // BSD-309: schmales Fenster (unter 860 px, z. B. halbe Bildschirmbreite am Mac): Die Seitenleiste ist eingeklappt wie
   // mit ⌘\ und schwebt bei Bedarf über der Seite („Show sidebar“, ⌘\, Rand links); die Einstellung „ausgeblendet“
   // bleibt unberührt und gilt wieder, sobald das Fenster breiter ist.
-  const narrow = useNarrowWindow();
+  // Make space for two usable panes. Do not overwrite the user's sidebar preference.
+  const narrow = useNarrowWindow(split ? `(max-width: ${width + 740}px)` : NARROW_WINDOW);
   // Elijá 14.12.2026: im schmalen Fenster bleibt die Icon-Leiste stehen (wie mit ⌘\), nur die Leiste des Bereichs
   // klappt ein und schwebt bei Bedarf. Ganz ein klappt alles erst bei Handybreite.
   const tiny = useNarrowWindow(TINY_WINDOW);
@@ -419,6 +422,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
         onDragStart={(e) => {
           noteDragStart(e);
           dragging.current = row.id;
+          beginDock(e, { route: { name: "page", id: row.id } });
           e.dataTransfer.setData(DRAG_TYPE, row.id);
           e.dataTransfer.effectAllowed = "move";
         }}
@@ -514,6 +518,7 @@ export function Sidebar({ client, state, route, homePage, onHome: goHome, onNavi
       onDragStart: (e: DragEvent<HTMLElement>) => {
         noteDragStart(e);
         navDragging.current = id;
+        if (id !== "search") beginDock(e, { route: id === "home" && homePage ? { name: "page", id: homePage } : { name: id } });
         e.dataTransfer.setData(NAV_DRAG_TYPE, id);
         e.dataTransfer.effectAllowed = "move";
       },

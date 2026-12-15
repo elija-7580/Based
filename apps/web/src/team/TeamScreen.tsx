@@ -25,6 +25,7 @@ import { RoutineDialog } from "./RoutineDialog.js";
 import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
+import { AgentOverview } from "./AgentOverview.js";
 import { RunsBoard } from "./RunsBoard.js";
 import { TeamSidebar } from "./TeamSidebar.js";
 import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
@@ -152,13 +153,15 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : null}
 
         {tab === "agents" ? (
+          <>
+          {snap ? <AgentOverview snap={snap} now={now} onNavigate={onNavigate} /> : null}
           <ul className="group" aria-label="Agents" data-testid="team-agents">
             {agents.map((a) => (
               <li key={a.id} className="row" aria-label={a.name} data-presence={a.presence} data-item={a.id} data-object={`agent:${a.id}`} data-target={target === a.id ? "" : undefined} tabIndex={target === a.id ? -1 : undefined}>
                 <span className="tile team-avatar"><Icon name="agent" /><PresenceDot presence={a.presence} /></span>
                 <span className="grow team-text">
                   <strong>{a.name}</strong>
-                  <span className="t-desc" data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>
+                  <span className="t-desc" data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `Idle · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>
                 </span>
                 <Spark a={a} />
                 {open(a.open)}
@@ -172,6 +175,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
               </li>
             ))}
           </ul>
+          </>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
         ) : tab === "routines" ? (

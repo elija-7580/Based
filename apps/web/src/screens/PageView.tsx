@@ -38,6 +38,7 @@ import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 
 interface Props {
+  splitMenu?: React.ReactNode;
   client: StoreClient;
   state: ShellState;
   pageID: string;
@@ -88,7 +89,7 @@ function useLastEdited(store: WorkspaceStore | undefined, pageID: string, revisi
 }
 
 export const PageView = guarded("PageView", PageViewContent);
-function PageViewContent({ client, state, pageID, history, onOpenPage, onNavigate, focusBlock }: Props) {
+function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage, onNavigate, focusBlock }: Props) {
   const [replica, setReplica] = useState<PageReplica | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [exporting, setExporting] = useState(false);
@@ -277,6 +278,7 @@ function PageViewContent({ client, state, pageID, history, onOpenPage, onNavigat
           <span className="crumb-current" aria-current="page" title={title || "Untitled"}>{title || "Untitled"}</span>
         </nav>
         <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : isGuest() && state.status.state === "memory" ? "Shared link" : SYNC_LABEL[state.status.state]}</span>
+        {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
         {page && !trashed ? (
           <>
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
@@ -366,7 +368,6 @@ function PageViewContent({ client, state, pageID, history, onOpenPage, onNavigat
         data-full-width={format.fullWidth ? "" : undefined} data-locked={format.locked ? "" : undefined}>
         {store && page && page.props?.cover ? <PageCoverBand store={store} pageID={pageID} readOnly={readOnly} position={typeof page.props?.format?.coverPosition === "number" ? page.props.format.coverPosition : 0.5} /> : null}
         <div className="page-grid">
-          <div className="spacer-cell" />
           <div className="page-head" data-object={"page:" + pageID}>
             {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen. */}
             {loading && state.status.state !== "readonly" ? <div className="page-icon-row" aria-hidden="true" /> : null}
@@ -418,7 +419,6 @@ function PageViewContent({ client, state, pageID, history, onOpenPage, onNavigat
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
           </div>
-          <div className="spacer-cell" />
           <div className="page-body" data-testid="page-content">{body}</div>
         </div>
       </article>

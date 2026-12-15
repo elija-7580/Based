@@ -280,6 +280,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(main).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
     await expect(main.getByTestId("team-agent-now")).toContainText(/^Working · <1 min · Find sources/);
     await expect(page.getByTestId("team-working")).toHaveText("1 working");
+    const overview = page.getByTestId("agent-overview");
+    await expect(overview.getByRole("region", { name: "Working", exact: true }).getByRole("link")).toContainText("Find sources");
+    await expect(overview.getByRole("region", { name: "Needs you" })).toContainText("No decisions pending");
     await fits(page);
     await shots(page, "working", theme, browserName);
 

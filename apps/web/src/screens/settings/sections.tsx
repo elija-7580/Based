@@ -511,19 +511,22 @@ function WritingSection(_: SettingsSectionProps) {
  * AI-Schalter (shell/ai.ts): Chat, Hauptagent, Aufträge, Coding, „Ask AI“, Modelle und MCP-Connections. MCP (Based als
  * Server), Skills, Memories, Suche und Meeting-Transkripte laufen immer. In Beta-Builds gibt es den Abschnitt nicht.
  */
-function AiSwitchSection(_: SettingsSectionProps) {
+function AiSwitchSection({ navigate }: SettingsSectionProps) {
   const on = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   return (
     <Group>
       <Switch
         label="AI features"
-        description="Chat, agents, coding and Ask AI. Tasks stay; hide areas under Appearance → Areas. Off: Home is a page and nothing is sent to a model. MCP, skills, memories, search and meeting transcripts work either way."
+        description="Show Agents, chat and external MCP tools. When off, Home is a page and nothing is sent to a model. Tasks, local search and access to Based from other MCP apps stay available."
         value={on}
         onChange={aiSetting.set}
         labelPosition="start"
         labelSpacing="spread"
         width="100%"
       />
+      {on ? <Row label="Agent overview" hint="See active runs, pending decisions and every agent.">
+        <BasedButton label="Open overview" variant="secondary" onClick={() => navigate({ name: "team" })} />
+      </Row> : null}
     </Group>
   );
 }

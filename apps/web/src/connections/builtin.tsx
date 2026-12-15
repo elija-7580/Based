@@ -190,6 +190,10 @@ function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(mes
   };
   return (
     <ConnectionForm submit="Save" busy={busy} disabled={!name.trim()} onSubmit={save}>
+      <p className="t-desc" data-testid="mcp-access">
+        {c.data.transport === "http" ? "Remote MCP server" : "Local MCP process"} · {c.data.enabled ? c.data.exposeToAgents ? "Chat and permitted agents" : "Chat only" : "Paused"}
+        {c.data.transport === "http" && c.data.auth === "oauth" && c.data.url ? " · " + hostOf(c.data.url) : ""}
+      </p>
       <BasedField label="Name" value={name} onChange={setName} required {...(error ? { error } : {})} />
       {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Server address" type="url" value={url} onChange={setURL} autoComplete="off" required /> : null}
       {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Token" type="password" value={token} onChange={setToken} autoComplete="off" placeholder={c.data.secretRef ? "Saved. Enter a new token to replace it" : "Optional"} /> : null}

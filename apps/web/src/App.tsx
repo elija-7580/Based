@@ -34,6 +34,9 @@ import { objectAt, objectFromLink, objectMenu, routeOfObject, setObjectContext, 
 import { copyText } from "./shell/copyText.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
+import { isGuest } from "./shell/guest.js";
+import { PaneDivider } from "./shell/PaneDivider.js";
+import { dockHandlers } from "./shell/docking.js";
 import { TabBar } from "./components/TabBar.js";
 import { PageView } from "./screens/PageView.js";
 import { HomePlain } from "./screens/HomePlain.js";
@@ -51,7 +54,7 @@ import type { History, PaneHistory, Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
-import { AreaTopbar } from "./shell/AreaTopbar.js";
+import { AreaTopbar, SplitMenu } from "./shell/AreaTopbar.js";
 import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
@@ -187,6 +190,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // ⌥-Klick: daneben, in der geteilten Ansicht (wie Macro; ⇧-Klick wählt in der Seitenleiste schon mehrere Seiten)
   const navigate = useCallback((r: Route) => (wantsNewTab() ? void history.openTab(r, { background: true }) : wantsSplit() ? history.openBeside(r) : history.navigate(r)), [history]);
   const split = useSyncExternalStore(history.subscribe, () => history.split);
+  const activeTab = useSyncExternalStore(history.subscribe, () => history.activeID);
   const openPage = useCallback((id: string) => navigate({ name: "page", id }), [navigate]);
   // Home kann eine Seite sein (Einstellungen → My settings → Home, oder Rechtsklick → „Set as Home“); sonst das Dashboard.
   const homeChoice = useSyncExternalStore(startPage.subscribe, startPage.get);
@@ -498,6 +502,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   const screenFor = (route: Route, paneHistory: PaneHistory, main: boolean) => {
     const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
     const hidden = hiddenRoute(route, ai);
+    const splitMenu = main && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
     let screen;
   if (state.error) {
     screen = (
@@ -509,13 +514,13 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (tourOpen && main) {
     screen = <WelcomeTourScreen onClose={welcomeTour.close} onNavigate={navigate} />;
   } else if (route.name === "page") {
-    screen = <PageView key={route.id} client={client} state={state} pageID={route.id} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />;
+    screen = <PageView splitMenu={splitMenu} key={route.id} client={client} state={state} pageID={route.id} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />;
   } else if (route.name === "trash") {
     screen = <Trash client={client} state={state} onOpenPage={openPage} />;
   } else if (!ai && wantsHome && !(welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page))) {
     // Ohne AI: Home zeigt die Home-Seite (oder lädt, bis sie angelegt ist); AI-Routen (alte Tabs, Links) landen hier.
     screen = homePage
-      ? <PageView key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />
+      ? <PageView splitMenu={splitMenu} key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />
       : state.ready && (homeEmpty || ["error", "offline"].includes(state.status.sync ?? state.status.state))
         ? <HomePlain state={state} onNewPage={() => void newPage()} onQuickFind={() => setQuickFind(true)} />
         : <div className="screen-loading" role="status" aria-label="Loading" />;
@@ -574,30 +579,30 @@ export function App({ client, history }: { client: StoreClient; history: History
     // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.
     const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || !!state.error || (tourOpen && main) || hidden
       || (route.name === "home" && !!welcome);
-    const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} /> : null;
+    const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} splitMenu={splitMenu} /> : null;
     return <ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify(route)}>{head}{screen}</ViewBoundary></ActivePane.Provider>;
   };
 
   return (
     <div className="shell" data-testid="based-root" data-ready={state.ready ? "" : undefined}>
-      <Sidebar client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette(true); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} />
-      <main className="main">
+      <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette(true); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} />
+      <main className="main" {...dockHandlers(history)}>
         <TabBar history={history} titles={state.titles} />
         <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
-          {split ? (["left", "right"] as const).map((side) => {
-            const t = split[side];
-            const on = split.active === side;
-            // Zeiger oder Fokus in der anderen Hälfte macht sie zur aktiven – noch bevor der Klick dort ankommt.
+          {(split ? [split.left, split.right] : [{ id: activeTab, route }]).map((t, i) => {
+            const side = i === 0 ? "left" : "right";
+            const on = !split || split.active === side;
+            // Keep the same keyed panel mounted while opening, moving or closing its neighbor.
             const take = on ? undefined : () => history.activate(t.id);
             return (
-              <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} tabIndex={-1} data-pane={side} data-active={on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
+              <div key={t.id} className="panel" role={split ? "region" : undefined} aria-label={split ? (i === 0 ? "Left pane" : "Right pane") : undefined}
+                tabIndex={split ? -1 : undefined} data-pane={split ? side : undefined} data-active={split && on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
                 onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
-                <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, history.pane(t.id), on)}</Suspense>
+                <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, split ? history.pane(t.id) : history, on)}</Suspense>
               </div>
             );
-          }) : (
-            <div key="main" className="panel" onScroll={keepPanelStill} data-key-area={KEY_AREA[route.name]}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(route, history, true)}</Suspense></div>
-          )}
+          })}
+          {split ? <PaneDivider /> : null}
         </div>
         <div ref={swipeHint} className="swipe-hint" aria-hidden="true" data-side="">
           <span className="swipe-back"><Icon name="back" size={18} /></span>

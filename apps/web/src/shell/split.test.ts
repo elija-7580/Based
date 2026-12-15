@@ -24,6 +24,35 @@ const page = (id: string): Route => ({ name: "page", id });
 const isolatedTabs: TabsStorage = { load: () => undefined, save: () => undefined };
 
 describe("geteilte Ansicht", () => {
+  it("docks Home and Tasks on either side, retaining histories and active tab", () => {
+    const h = new History(fakeWindow("#home"), isolatedTabs);
+    const home = h.activeID;
+    h.dock({ route: { name: "tasks" } }, "right");
+    expect(h.split).toMatchObject({ left: { id: home }, right: { route: { name: "tasks" } }, active: "left" });
+    const tasks = h.split!.right.id;
+    h.activate(tasks);
+    h.navigate(page("task-1"));
+    h.closeSplit();
+    h.dock({ tab: home }, "right");
+    expect(h.split).toMatchObject({ left: { id: tasks, canBack: true }, right: { id: home } });
+    h.back();
+    expect(h.route).toEqual({ name: "tasks" });
+    h.dock({ tab: tasks }, "right");
+    expect(h.split).toMatchObject({ right: { id: tasks, canForward: true }, active: "right" });
+    h.closeSplit();
+    h.dock({ route: { name: "home" } }, "left");
+    expect(h.tabs).toHaveLength(2);
+    expect(h.split?.left.id).toBe(home);
+  });
+
+  it("ignores stale tabs and duplicate views", () => {
+    const h = new History(fakeWindow("#home"), isolatedTabs);
+    h.dock({ tab: "gone" }, "right");
+    h.dock({ tab: h.activeID }, "left");
+    h.dock({ route: h.route }, "right");
+    expect(h.split).toBeUndefined();
+    expect(h.tabs).toHaveLength(1);
+  });
   it("openBeside legt einen Tab rechts daneben an; der Fokus bleibt links", () => {
     const h = new History(fakeWindow("#page-a"), isolatedTabs);
     h.openBeside(page("b"));

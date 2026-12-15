@@ -465,6 +465,32 @@ export class History {
     this.changed();
   }
 
+  /** Pair existing tabs without cloning either history. A new destination opens its own tab. */
+  dock(target: { tab: string } | { route: Route }, side: "left" | "right") {
+    if ("route" in target && sameRoute(target.route, this.route)) return;
+    const current = this.activeID;
+    const match = "tab" in target
+      ? this.tabs.find((t) => t.id === target.tab)
+      : this.tabs.find((t) => sameRoute(t.route, target.route));
+    let id = match?.id;
+    let anchor = current;
+    if (match) {
+      if (id === current) {
+        const other = this.split && (this.split.active === "left" ? this.split.right : this.split.left);
+        const adjacent = other ?? this.tabs.slice(this.activeIndex + 1).concat(this.tabs.slice(0, this.activeIndex)).find((t) => !sameRoute(t.route, this.route));
+        if (!adjacent) return;
+        anchor = adjacent.id;
+      } else if (sameRoute(match.route, this.route)) return;
+    } else {
+      if ("tab" in target) return;
+      id = newTabID();
+      this.list.splice(this.activeIndex + 1, 0, { id, entries: [target.route], index: 0 });
+    }
+    if (!id) return;
+    this.pair = side === "left" ? [id, anchor] : [anchor, id];
+    this.changed();
+  }
+
   /** Geteilte Ansicht auflösen; beide Tabs bleiben offen, der aktive bleibt aktiv. */
   closeSplit() {
     if (!this.pair) return;

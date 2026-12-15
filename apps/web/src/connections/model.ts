@@ -81,7 +81,7 @@ function matches(query: string, hay: readonly (string | undefined)[]): boolean {
 }
 
 export const searchConnections = (items: readonly ConnectionItem[], query: string): ConnectionItem[] =>
-  items.filter((i) => matches(query, [i.name, i.detail, STATE_LABEL[i.state], i.stateText, GROUPS.find((g) => g.id === i.group)?.title]));
+  items.filter((i) => matches(query, [i.name, i.detail, i.id.startsWith("tool:") ? "MCP server" : undefined, STATE_LABEL[i.state], i.stateText, GROUPS.find((g) => g.id === i.group)?.title]));
 
 export const searchOffers = (offers: readonly ConnectionOffer[], query: string): ConnectionOffer[] =>
   offers.filter((o) => matches(query, [o.name, o.purpose, ...(o.keywords ?? []), GROUPS.find((g) => g.id === o.group)?.title, o.category, o.access === "write" ? "write edit" : undefined]));

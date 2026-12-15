@@ -27,6 +27,8 @@ export interface PageEditorProps {
 }
 
 export interface DatabaseViewProps {
+  /** The current toolbar's create action, including its scope, templates and write protection. */
+  createRowRef?: import("react").RefObject<(() => boolean) | null> | undefined;
   store: WorkspaceStore;
   /** Block der Datenbankseite (`databasePage`) bzw. der Inline-Datenbank. */
   blockID: string;

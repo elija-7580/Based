@@ -70,6 +70,15 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   await expect(row.getByTestId("connection-state")).toHaveText("Connected");
   await expect(row.getByTestId("connection-detail")).toHaveText("mcp.test · 2 tools · chat only");
 
+  await section.getByRole("radio", { name: "MCP servers" }).click();
+  await expect(section.getByRole("button", { name: "Add MCP server" })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Connect iCloud", exact: true })).toHaveCount(0);
+  await row.getByText("Tracker", { exact: true }).click();
+  await expect(dialog.getByLabel("Server address")).toHaveValue(URL);
+  await expect(dialog.getByTestId("mcp-access")).toContainText("Chat only");
+  await page.keyboard.press("Escape");
+  await section.getByRole("radio", { name: "All connections" }).click();
+
   // Chat: das Skript ruft das schreibende Werkzeug; „Ask before edits“ fragt.
   await page.waitForFunction(() => "__basedChat" in globalThis);
   await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(s: unknown): void } }).__basedChat.useScript([
