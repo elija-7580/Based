@@ -987,9 +987,12 @@ function useMenuInWindow(ref: { current: HTMLElement | null }, at: { x: number; 
 function MoreMenu({ at, onClose, children }: { at: { x: number; y: number }; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // Audit A17/A-R7: Esc gibt den Fokus genau an den Knopf „More“ zurück (nicht an die Seite).
+    const active = document.activeElement;
+    const opener = (active instanceof HTMLElement && active.closest(".rail-more") ? active : document.querySelector<HTMLElement>(".rail-more button, button.rail-more"));
     ref.current?.querySelector<HTMLElement>("[aria-current=page], button")?.focus();
     const away = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest?.("[data-testid=rail-more-menu], .rail-more")) onClose(); };
-    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") { onClose(); opener?.focus({ preventScroll: true }); } };
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };

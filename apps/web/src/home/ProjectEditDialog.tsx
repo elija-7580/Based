@@ -4,6 +4,7 @@
 // Projekt bearbeiten (Codex-Review F22, 13.12.2026): Name, Ziel, Stand und Budget standen im Record und waren für
 // Agenten über `update_project` änderbar, für Menschen nur über den Hauptagenten. Jetzt direkt in der Projektseite
 // (Taste E), über dieselbe Aktion `updateProject` wie die Einstellungen.
+import { guarded } from "../shell/ViewBoundary.js";
 import type { ProjectData, ProjectStatus, Rec } from "@based/brain";
 import { BasedButton, BasedDialog, BasedField, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useState } from "react";
@@ -19,7 +20,8 @@ export function parseBudget(text: string): number | null | undefined {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined;
 }
 
-export function ProjectEditDialog({ client, project, onClose }: { client: StoreClient; project: Rec<ProjectData>; onClose: () => void }) {
+export const ProjectEditDialog = guarded("ProjectEditDialog", ProjectEditDialogContent);
+function ProjectEditDialogContent({ client, project, onClose }: { client: StoreClient; project: Rec<ProjectData>; onClose: () => void }) {
   const [name, setName] = useState(project.name);
   const [goal, setGoal] = useState(project.data.goal ?? "");
   const [status, setStatus] = useState<ProjectStatus>(project.data.status);

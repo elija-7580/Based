@@ -38,7 +38,13 @@ test("Rechtsklick auf eine Zeile zeigt die Befehle des Dings, Copy link gibt die
   await spyClipboard(page);
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Context menu" });
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Open$/, /^Open in new tab/, /^Open in split view/, /^Copy link/]);
+  // Öffnen steht vorn, Kopieren hinten; dazwischen die Befehle aus dem Register (Connected, Aufgabe, Dev Log …)
+  const items = menu.getByRole("menuitem");
+  await expect(items.first()).toHaveText(/^Open$/);
+  await expect(items.nth(1)).toHaveText(/^Open in new tab/);
+  await expect(items.nth(2)).toHaveText(/^Open in split view/);
+  await expect(items.last()).toHaveText(/^Copy link/);
+  await expect(menu.getByRole("menuitem", { name: /^Connected/ })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Copy link" }).click();
   await expect.poll(() => copied(page)).toEqual([`based://page/${id}`]);
 });

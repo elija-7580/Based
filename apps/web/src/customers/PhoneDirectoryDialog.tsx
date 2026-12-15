@@ -8,6 +8,7 @@
 //
 // Darunter, eingeklappt, das Telefonregister vom 13.12.: ein eigenes, nur lesbares Adressbuch über Tailscale
 // (apps/server/src/carddav.ts) – für alle ohne iCloud-Kontakte. Beides zugleich zeigt jede Person doppelt.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog, BasedField } from "@based/ui/astryx";
 import qrcode from "qrcode-generator";
 import { useCallback, useEffect, useState } from "react";
@@ -47,7 +48,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T | undefi
   return r?.ok ? (await r.json() as T) : undefined;
 }
 
-export function PhoneDirectoryDialog({ onClose, onConnections }: { onClose: () => void; onConnections: () => void }) {
+export const PhoneDirectoryDialog = guarded("PhoneDirectoryDialog", PhoneDirectoryDialogContent);
+function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () => void; onConnections: () => void }) {
   const [accounts, setAccounts] = useState<SyncAccount[]>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState<string>();

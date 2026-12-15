@@ -1,5 +1,6 @@
 // Teamspace anlegen oder bearbeiten (Name, Icon) und löschen. Astryx-Dialoge; geschrieben wird im Store-Worker in das
 // Workspace-Record (`teamspaces: [{id, name, icon?, createdAt}]`, wie die Swift-App).
+import { guarded } from "../shell/ViewBoundary.js";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
@@ -19,7 +20,8 @@ export interface TeamspaceEdit {
   icon?: string;
 }
 
-export function TeamspaceDialog({ client, teamspace, onClose, onSaved }: { client: StoreClient; teamspace: TeamspaceEdit; onClose: () => void; onSaved?: (id: string) => void }) {
+export const TeamspaceDialog = guarded("TeamspaceDialog", TeamspaceDialogContent);
+function TeamspaceDialogContent({ client, teamspace, onClose, onSaved }: { client: StoreClient; teamspace: TeamspaceEdit; onClose: () => void; onSaved?: (id: string) => void }) {
   const [name, setName] = useState(teamspace.name);
   const [icon, setIcon] = useState<string | undefined>(teamspace.icon);
   const [busy, setBusy] = useState(false);
@@ -70,7 +72,8 @@ export function TeamspaceDialog({ client, teamspace, onClose, onSaved }: { clien
 }
 
 /** Löschen bestätigen: die Seiten bleiben und wandern nach Private. */
-export function DeleteTeamspaceDialog({ client, id, name, pages, onClose }: { client: StoreClient; id: string; name: string; pages: number; onClose: () => void }) {
+export const DeleteTeamspaceDialog = guarded("DeleteTeamspaceDialog", DeleteTeamspaceDialogContent);
+function DeleteTeamspaceDialogContent({ client, id, name, pages, onClose }: { client: StoreClient; id: string; name: string; pages: number; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <AlertDialog

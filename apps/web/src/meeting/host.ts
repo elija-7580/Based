@@ -123,6 +123,12 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   };
   let lastStore: WorkspaceStore | undefined;
   let draining = false;
+  const completed = (store: WorkspaceStore, id: string) => {
+    const info = meetingInfo(store, id);
+    if (info?.status === "done" && !info.transcribePending && !recorder.errorFor(id)) {
+      void client.agents({ op: "callTranscribed", id }).catch(() => undefined);
+    }
+  };
   const drain = async (force = false) => {
     if (draining || recorder.getState().recording) return;
     const list = pendingTranscripts.get();
@@ -135,7 +141,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         try {
           r = await client.openPage(p.page);
           const info = meetingInfo(r.store, p.meeting);
-          if (info?.transcribePending) await recorder.finalize(r.store, p.meeting, { force: true });
+          if (info?.transcribePending) { await recorder.finalize(r.store, p.meeting, { force: true }); completed(r.store, p.meeting); }
           if (!meetingInfo(r.store, p.meeting)?.transcribePending) queue(undefined, p.meeting, false);
         } catch {
           queue(undefined, p.meeting, false);
@@ -157,6 +163,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   setTimeout(() => void drain(), 10_000);
   const remember = (store: WorkspaceStore, meetingID: string) => {
     if (meetingInfo(store, meetingID)?.transcribePending) queue(store.containingPage(meetingID), meetingID, true);
+    else completed(store, meetingID);
   };
 
   const player = new MeetingPlayer({
@@ -278,6 +285,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     },
     async transcribeNow(store, meetingID) {
       await recorder.finalize(store, meetingID, { force: true });
+      completed(store, meetingID);
       if (!meetingInfo(store, meetingID)?.transcribePending) queue(undefined, meetingID, false);
     },
     pendingReason: () => (meetingTranscribePref.get() === "plugged-in" ? "when this device is plugged in" : "comes later"),

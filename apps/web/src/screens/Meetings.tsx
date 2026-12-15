@@ -3,7 +3,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BasedChip, BasedField } from "@based/ui/astryx";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { Icon } from "../icons.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -33,21 +34,39 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
     client.meetings().then((m) => { if (live) setItems(m); }, () => { if (live) setItems([]); });
     return () => { live = false; };
   }, [client, state.ready, state.titles, state.outline]);
+  // Audit A14: alte Notizen finden – nach Titel oder Seite suchen, nach Zustand filtern
+  const [text, setText] = useState("");
+  const [status, setStatus] = useState<string | undefined>();
+  const statuses = useMemo(() => [...new Set((items ?? []).map((m) => m.status))], [items]);
+  const shown = useMemo(() => {
+    const q = text.trim().toLowerCase();
+    return (items ?? []).filter((m) => (!status || m.status === status) && (!q || `${m.title} ${m.pageTitle}`.toLowerCase().includes(q)));
+  }, [items, text, status]);
+  const filtered = text.trim() !== "" || status !== undefined;
 
   return (
     <div className="lib" data-testid="meetings" data-loaded={items ? "" : undefined}>
       <header className="lib-head">
         <LibraryTabs value="meetings" onNavigate={onSwitch} />
         <h1 className="t-heading">Meetings</h1>
-        <p className="t-meta" role="status" aria-live="polite">{items === undefined ? "Loading…" : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>
+        <p className="t-meta" role="status" aria-live="polite">{items === undefined ? "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>
         <span className="grow" />
         <Button variant="secondary" label="New meeting" onClick={onNewMeeting} />
       </header>
+      {items && items.length > 0 ? (
+        <div className="meet-find" role="group" aria-label="Find meetings">
+          <BasedField label="Search meetings" labelHidden placeholder="Search meetings" value={text} onChange={setText} />
+          {statuses.length > 1 ? statuses.map((st) => (
+            <BasedChip key={st} label={STATUS[st] ?? st} pressed={status === st} onChange={(on) => setStatus(on ? st : undefined)} />
+          )) : null}
+        </div>
+      ) : null}
+      {items && items.length > 0 && shown.length === 0 ? <p className="t-desc">No meeting matches. <Button variant="ghost" label="Clear search" onClick={() => { setText(""); setStatus(undefined); }} /></p> : null}
       {items && items.length === 0 ? (
         <EmptyState title="No meeting notes yet" description="Start one with ⌘N → Meeting notes or /meet on any page. Recordings, notes and summaries show up here." />
       ) : (
         <List density="compact" hasDividers edge="flush" header={<span className="sr-only">All meeting notes</span>}>
-          {(items ?? []).map((m) => (
+          {shown.map((m) => (
             <ListItem key={m.meetingID} label={m.title} onClick={() => onOpenPage(m.pageID)}
               description={`${m.pageTitle} · ${new Date(m.atMs).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${m.duration ? ` · ${minutes(m.duration)}` : ""}`}
               startContent={<Icon name="mic" size={16} />} endContent={<span className="t-meta">{STATUS[m.status] ?? m.status}</span>} />

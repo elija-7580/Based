@@ -472,12 +472,16 @@ export class StoreClient {
     return this.request<ChatInfo>({ type: "chat", action: title ? { op: "create", title } : { op: "create" } });
   }
 
+  searchChats(q: string, titlesOnly: boolean, limit?: number) {
+    return this.request<import("../chat/search.js").ChatHit[]>({ type: "chat", action: { op: "searchChats", q, titlesOnly, ...(limit ? { limit } : {}) } });
+  }
+
   chatLoad(id: string): Promise<ChatLoaded> {
     return this.request<ChatLoaded>({ type: "chat", action: { op: "load", id } });
   }
 
-  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: ChatMeta): Promise<{ events: number }> {
-    return this.request<{ events: number }>({ type: "chat", action: meta ? { op: "save", id, base, events, meta } : { op: "save", id, base, events } });
+  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: ChatMeta, expectedEvents?: number): Promise<{ events: number }> {
+    return this.request<{ events: number }>({ type: "chat", action: { op: "save", id, base, events, ...(meta ? { meta } : {}), ...(expectedEvents !== undefined ? { expectedEvents } : {}) } });
   }
 
   chatRename(id: string, title: string): Promise<void> {
@@ -498,6 +502,14 @@ export class StoreClient {
 
   chatToolSpecs(): Promise<ToolCatalog> {
     return this.request<ToolCatalog>({ type: "chat", action: { op: "toolSpecs" } });
+  }
+
+  workspaceJob(job: import("../shell/workspaceJobs.js").Job, input: JSONValue, options: { preview?: boolean; undo?: string } = {}): Promise<ToolResult> {
+    return this.request({ type: "chat", action: { op: "human", job, input, ...options } });
+  }
+
+  chatPreview(name: string, input: JSONValue): Promise<string | undefined> {
+    return this.request({ type: "chat", action: { op: "preview", name, input } });
   }
 
   /** Ein Agent-Werkzeug im Worker ausführen (eine Transaktion auf dem echten Store). */
@@ -671,6 +683,8 @@ export class PageReplica {
   readonly store: WorkspaceStore;
   refs = 1;
   /** Gesendet, aber noch nicht bestätigt: Echos davon überschreiben neuere Eingaben nicht. */
+  // Records are immutable. Retain references, send only prior versions of edited records.
+  private baseline = new Map<RecordKeyString, WireRecord>();
   private inflight = new Map<RecordKeyString, number>();
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
@@ -678,6 +692,7 @@ export class PageReplica {
 
   constructor(private readonly client: StoreClient, data: PageRecords) {
     this.pageID = data.pageID;
+    for (const r of data.records) this.baseline.set(recordKey(r), r);
     // BSD-30: gleiche Form wie der Worker – so schickt eine Schema-Änderung nur die geänderte Property zurück
     this.store = new WorkspaceStore({ node: data.node, persistence: new ReplicaPersistence(data.records), propertyRecords: data.propertyRecords === true, resumeClock: false });
     this.unobserve = this.store.observe((c) => {
@@ -701,7 +716,11 @@ export class PageReplica {
           else this.inflight.set(key, n);
         }
       };
+      const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
+      for (const r of upserts) this.baseline.set(recordKey(r), r);
+      for (const key of deletions) this.baseline.delete(key);
       const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
+      if (expected.length && c.origin !== "derived") req.expected = expected;
       if (c.origin === "derived") req.derived = true;
       this.client.request(req).then(
         () => {
@@ -725,6 +744,8 @@ export class PageReplica {
       return WorkspaceStore.sameContent(this.store.record(key), r);
     });
     const del = deletions.filter((k) => !this.inflight.has(k));
+    for (const r of take) this.baseline.set(recordKey(r), r);
+    for (const key of del) this.baseline.delete(key);
     if (take.length || del.length) this.store.applyRemote(take, del);
   }
 

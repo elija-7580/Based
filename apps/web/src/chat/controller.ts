@@ -20,9 +20,10 @@ export interface ChatBackend {
   chatList(): Promise<ChatInfo[]>;
   chatCreate(title?: string): Promise<ChatInfo>;
   chatLoad(id: string): Promise<ChatLoaded>;
-  chatSave(id: string, base: number, events: StoredChatEvent[]): Promise<{ events: number }>;
+  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: undefined, expectedEvents?: number): Promise<{ events: number }>;
   chatDelete(id: string): Promise<void>;
   chatToolSpecs(): Promise<ToolCatalog>;
+  chatPreview?(name: string, input: JSONValue): Promise<string | undefined>;
   chatTool(name: string, input: JSONValue): Promise<{ text: string; isError: boolean }>;
   /** „Undo“ an einer Agenten-Aktion (fehlt in Hosts ohne Store, z. B. Tests): Kennung aus dem Werkzeug-Ergebnis. */
   chatUndoTool?(token: string): Promise<{ text: string; isError: boolean }>;
@@ -91,6 +92,7 @@ export interface EngineContext {
 export type EngineFactory = (ctx: EngineContext) => Promise<ChatEngine | undefined> | ChatEngine | undefined;
 
 export interface PendingApproval {
+  preview?: string;
   call: ToolCall;
   resolve: (ok: boolean) => void;
 }
@@ -304,7 +306,7 @@ export class ChatController {
     const id = this.state.chatID;
     if (!id || index < 0 || this.state.running) throw new Error("Can't change the chat while Based is answering.");
     await this.saving;
-    const r = await this.o.backend.chatSave(id, index, []);
+    const r = await this.o.backend.chatSave(id, index, [], undefined, this.stored.get(id));
     this.stored.set(id, r.events);
     if (this.state.chatID === id) this.set({ events: this.state.events.slice(0, index), plan: undefined });
   }
@@ -586,13 +588,31 @@ export class ChatController {
     return r.message.content;
   }
 
-  /** Ereignisse an den offenen Chat anhängen (z. B. Entscheidung über einen Memory-Vorschlag). */
+  /** Keep only the selected turn. The other models never enter the transcript. */
+  async acceptComparison(expected: string | undefined, prompt: string, answer: import("./compare.js").Comparison) {
+    const view = this.view;
+    await this.saving;
+    if (view !== this.view || expected !== this.state.chatID || this.state.loading || this.state.running || this.state.error) {
+      throw new Error("The conversation changed or is unavailable. Reopen comparison in the intended chat.");
+    }
+    const events: StoredChatEvent[] = [
+      { type: "userMessage", text: prompt, at: Date.now() }, { type: "started", model: answer.model },
+      { type: "text", text: answer.text }, ...answer.usage, { type: "result", text: answer.text, isError: false },
+    ];
+    const id = expected ?? (await this.o.backend.chatCreate()).id;
+    const base = this.stored.get(id) ?? 0;
+    const result = await this.o.backend.chatSave(id, base, events, undefined, base);
+    this.stored.set(id, result.events);
+    if (view === this.view) this.set({ chatID: id, events: [...this.state.events, ...events], lastRoute: undefined });
+    return id;
+  }
+
   async appendEvents(events: StoredChatEvent[]): Promise<void> {
     const id = this.state.chatID;
     if (!id || events.length === 0) return;
     await this.saving;
     const base = this.stored.get(id) ?? (await this.o.backend.chatLoad(id)).events.length;
-    const r = await this.o.backend.chatSave(id, base, events);
+    const r = await this.o.backend.chatSave(id, base, events, undefined, base);
     this.stored.set(id, r.events);
     if (this.state.chatID === id) this.set({ events: [...this.state.events, ...events] });
   }
@@ -638,6 +658,7 @@ export class ChatController {
     }
     const prior = before;
     const start = base;
+    let expectedEvents = start;
     const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now() }];
     if (req.variants?.length || req.label) turn.push({ type: "answerVariants", variants: req.variants ?? [], ...(req.label ? { label: req.label } : {}) });
     const show = () => {
@@ -649,7 +670,8 @@ export class ChatController {
     const save = () => {
       const snapshot = [...turn];
       this.saving = this.saving.then(async () => {
-        const r = await this.o.backend.chatSave(id, start, snapshot);
+        const r = await this.o.backend.chatSave(id, start, snapshot, undefined, expectedEvents);
+        expectedEvents = r.events;
         this.stored.set(id, r.events);
       }).catch((e: unknown) => {
         if (live()) this.set({ error: "Couldn't save this chat: " + message(e) });
@@ -691,7 +713,12 @@ export class ChatController {
       mode: this.permission(),
       approve: (call) => new Promise<boolean>((resolve) => {
         if (signal.aborted) return resolve(false);
-        this.set({ approvals: [...this.state.approvals, { call, resolve }] });
+        const approval = { call, resolve };
+        this.set({ approvals: [...this.state.approvals, approval] });
+        void this.o.backend.chatPreview?.(call.name, call.arguments).then(preview => {
+          if (!preview || signal.aborted || !this.state.approvals.includes(approval)) return;
+          this.set({ approvals: this.state.approvals.map(a => a === approval ? { ...a, preview } : a) });
+        }, () => undefined);
       }),
       rules,
       onPlanned: plan.record,

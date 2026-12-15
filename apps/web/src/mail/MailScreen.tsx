@@ -26,6 +26,7 @@ import { folderAccount, MAIL_VIEWS, MailSidebar, useAreaSidebarShown, viewLabel 
 import { mailStore, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
+import { idleFocus } from "../shell/idleFocus.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
 const COMPACT_REM = 44;
@@ -45,14 +46,17 @@ const rowHeight = () => tokenPx("--control-lg", 40) + tokenPx("--space-half", 2)
 const isText = (el: Element | null) => !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable);
 const rowID = (id: string) => `mail-row-${id.replace(/[^\w-]/g, "_")}`;
 
+import type { StoreClient } from "../worker/client.js";
+
 export interface MailScreenProps {
+  client?: StoreClient | undefined;
   onNavigate: (r: Route) => void;
   /** Unterhaltung aus der Adresse (`#mail/<id>`): wird geöffnet, sobald Mail bereit ist; ohne sie steht die Liste. */
   threadId?: string | undefined;
   store?: MailStore;
 }
 
-export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailScreenProps) {
+export function MailScreen({ client, onNavigate, threadId, store = mailStore() }: MailScreenProps) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const root = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -94,24 +98,34 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
     // Steht der Fokus schon in der Zeile (auf ihr oder einem ihrer Werkzeuge), bleibt er dort. Nach einem Sprung
     // (Home, End) rendert die Liste die Zeile erst nach dem Rollen: ein paar Bilder lang warten.
     let tries = 0;
+    // Bis zum nächsten Bild kann sich alles geändert haben (WebKit: Klick auf „Undo“ lässt den Fokus fallen, dann „/“):
+    // ein inzwischen gewähltes Textfeld und ein inzwischen anderer Zeiger gewinnen – sonst holte die alte
+    // Zeile den Fokus aus der Suche zurück und zwei Zeilen rissen ihn sich gegenseitig weg.
+    const before = document.activeElement;
     const run = () => {
+      const cursor = store.getState().cursor;
+      const now = document.activeElement;
+      if ((now !== before && isText(now)) || (cursor && cursor !== id)) return;
       const el = document.getElementById(rowID(id));
-      if (!el) { if (tries++ < 12 && store.getState().cursor === id) requestAnimationFrame(run); return; }
+      if (!el) { if (tries++ < 12 && cursor === id) requestAnimationFrame(run); return; }
       if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
     };
-    requestAnimationFrame(run);
+    // Gleich versuchen (steht die Zeile schon da, kommt die Auffangstelle der Hülle – shell/arrowNav.ts – nicht dazwischen
+    // und fokussiert eine ältere Zeile), sonst ein paar Bilder lang warten.
+    run();
   }, [store]);
 
   // Fokus folgt dem Zeiger, solange er in der Liste (oder nirgends) steht und die Liste zu sehen ist.
   useEffect(() => {
     const a = document.activeElement;
-    if (s.cursor && !store.getState().openId && (!a || a === document.body || a.closest(".mail-rows"))) focusRow(s.cursor);
+    if (s.cursor && !store.getState().openId && (idleFocus(a) || a!.closest(".mail-rows"))) focusRow(s.cursor);
   }, [s.cursor, focusRow, store]);
 
   // Geschlossen (Esc, Zurück, archiviert): der Fokus geht zurück auf die Zeile. Geöffnet: die Lesefläche ersetzt die
   // Liste, der Fokus geht mit – außer er steht schon in der Lesefläche (Knopf „Next“, „Archive“).
   const wasOpen = useRef<string | undefined>(undefined);
-  useEffect(() => {
+  // Layout-Effekt: der Fokus steht auf der Zeile, bevor die Hülle den verschwundenen Fokus der Lesefläche auffängt
+  useLayoutEffect(() => {
     if (wasOpen.current && !s.openId) focusRow(store.getState().cursor ?? wasOpen.current);
     else if (s.openId && s.openId !== wasOpen.current) {
       requestAnimationFrame(() => {
@@ -202,7 +216,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
       const t = e.target instanceof Element ? e.target : null;
       if (!el || e.defaultPrevented || e.isComposing || e.altKey) return;
       // Die Mail-Leiste der Hülle (Ordner, Konten) zählt mit: nach einem Klick auf „Archive“ gelten j, e und / weiter.
-      if (t && t !== document.body && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]")) return;
+      if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]")) return;
       if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu]")) return;
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
@@ -226,7 +240,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
       const inReader = !!t?.closest(".mail-reader");
       // Ein Knopf oder Reiter mit Fokus behält Enter und die Pfeile für sich (auch die Werkzeuge in einer Zeile).
       const onControl = !!t?.closest("button, a, [role=tab]");
-      const onRow = !t || t === document.body || (!!t.closest("[role=row]") && !onControl);
+      const onRow = idleFocus(t) || (!!t?.closest("[role=row]") && !onControl);
       // Gemeinsame Listen-Tasten (shell/listKeys.ts). Tasten mit Namen (Pfeile, Home/End, Enter) gelten nur auf einer
       // Zeile; die Buchstaben j, k und e auch in der Lesefläche. x nimmt die Zeile in die Mehrfachauswahl (nur in der Liste).
       const index = st.threads.findIndex((x) => x.id === (st.cursor ?? st.openId));
@@ -273,7 +287,7 @@ export function MailScreen({ onNavigate, threadId, store = mailStore() }: MailSc
 
   const toast = <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
-  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><ComposeDialog store={store} />{toast}</>;
+  const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><ComposeDialog store={store} client={client} />{toast}</>;
 
   if (!ready) {
     return (
@@ -649,6 +663,7 @@ function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Action
                 <Composer draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
+                  {last && store.canReview(last) ? <BasedButton label="Review draft copy" onClick={() => store.reviewCopy(last)} /> : null}
                   <BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} />
                   {many ? <BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /> : null}
                   <BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} />

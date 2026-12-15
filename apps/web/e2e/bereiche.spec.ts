@@ -49,6 +49,8 @@ test("Schalter je Bereich: Mail aus- und wieder einblenden, Leiste folgt sofort"
 test("kleines Fenster: Icon-Leiste bleibt, nur ganz schmal klappt sie weg", async ({ page }) => {
   await ready(page, "", { width: 800, height: 600 });
   await expect(nav(page).getByTestId("rail")).toBeVisible();
+  // Zeiger weg vom linken Rand: dort öffnet er die Leiste absichtlich schwebend (Hover-Peek), je nach Lage der Maus
+  await page.mouse.move(400, 300);
   await page.setViewportSize({ width: 500, height: 700 });
   await expect(nav(page)).toBeHidden();
 });

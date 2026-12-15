@@ -2,17 +2,20 @@
 // Agenten laufen hier auf dem echten WorkspaceStore (WorkspaceTools) – jede Änderung ist eine Transaktion, wird
 // gespeichert, gesynct und erscheint in offenen Seiten. Die Engine selbst (Netz, API-Schlüssel) läuft im
 // Hauptthread; der Schlüssel kommt nie hierher.
+import { jobs, type Job } from "../shell/workspaceJobs.js";
+import { searchChats } from "../chat/search.js";
 import { parseKey, type SearchIndex, type StoreChange, type WorkspaceStore } from "@based/core";
 import { CHAT_TYPE, ChatStore, importLegacyChats, pagePathCandidates, type HistoryHost, type ChatInfo, type ChatMeta, type StoredChatEvent, type ToolResult, type ToolSpec } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import type { WorkspaceTools } from "@based/brain/tools";
 
 export type ChatAction =
+  | { op: "searchChats"; q: string; titlesOnly: boolean; limit?: number }
   | { op: "list" }
   | { op: "create"; title?: string }
   | { op: "load"; id: string }
   /** Ereignisse ab `base` ersetzen (der laufende Turn schreibt nur seinen eigenen Teil neu). */
-  | { op: "save"; id: string; base: number; events: StoredChatEvent[]; meta?: ChatMeta }
+  | { op: "save"; id: string; base: number; events: StoredChatEvent[]; meta?: ChatMeta; expectedEvents?: number }
   | { op: "rename"; id: string; title: string }
   /** Oben anheften oder lösen. */
   | { op: "pin"; id: string; pinned: boolean }
@@ -22,6 +25,8 @@ export type ChatAction =
   | { op: "toolSpecs" }
   /** „Undo“ an einer Agenten-Aktion im Chat (Kennung aus dem Ergebnis des Werkzeugs). */
   | { op: "undoTool"; token: string }
+  | { op: "human"; job: Job; input: JSONValue; preview?: boolean; undo?: string }
+  | { op: "preview"; name: string; input: JSONValue }
   | { op: "tool"; name: string; input: JSONValue }
   /** BSD-245: Seitenpfade für Pfad-Regeln (`Titel/Titel`, mit Bereich davor). */
   | { op: "pagePaths"; id: string }
@@ -45,6 +50,7 @@ export interface ToolCatalog {
 
 export class ChatHost {
   readonly chats: ChatStore;
+  private manual?: Promise<WorkspaceTools>;
   private toolsLoad: Promise<WorkspaceTools> | undefined;
   private ids = new Set<string>();
   private dirty = false;
@@ -73,6 +79,7 @@ export class ChatHost {
 
   handle(a: ChatAction): unknown {
     switch (a.op) {
+      case "searchChats": return searchChats(this.chats.list(), id => this.chats.load(id), a.q, a.titlesOnly, a.limit);
       case "list": return this.chats.list();
       case "create": return this.checked(() => this.chats.create(a.title ? { title: a.title } : {}));
       case "load": {
@@ -80,7 +87,13 @@ export class ChatHost {
         if (!info) throw new Error("This chat no longer exists.");
         return { info, events: this.chats.load(a.id) } satisfies ChatLoaded;
       }
-      case "save": return this.checked(() => this.chats.save(a.id, a.base, a.events, a.meta));
+      case "save": return this.checked(() => {
+        // save replaces the entire tail. Check in the same worker action so a synced turn cannot be truncated.
+        if (a.expectedEvents !== undefined && this.chats.get(a.id)?.events !== a.expectedEvents) {
+          throw new Error("Chat changed elsewhere. Reopen it before saving another answer.");
+        }
+        return this.chats.save(a.id, a.base, a.events, a.meta);
+      });
       case "rename": return this.checked(() => this.chats.rename(a.id, a.title));
       case "pin": return this.checked(() => this.chats.setPinned(a.id, a.pinned));
       case "fork": return this.checked(() => this.chats.fork(a.id, a.upTo, a.title));
@@ -91,6 +104,20 @@ export class ChatHost {
         return { specs: h.specs, write: h.specs.map((s) => s.name).filter((n) => t.isWrite(n)), listed: h.listed, undoSession: t.undoSessionID } satisfies ToolCatalog;
       });
       case "undoTool": return this.tools().then((t) => t.undoByToken(a.token) satisfies ToolResult);
+      case "human": {
+        if (!Object.hasOwn(jobs, a.job)) throw new Error("Unknown action");
+        if (this.store.isReadOnly) throw new Error("Workspace is read-only.");
+        // Separate catalog and undo session. Never grant the model additional tools.
+        this.manual ??= import("@based/brain/tools").then(m => new m.WorkspaceTools(this.store, {
+          groups: ["brain", "team", "databases"], actor: { kind: "user", name: "You" },
+        }));
+        return this.manual.then(t => {
+          if (a.undo) return t.undoByToken(a.undo);
+          if (a.preview) return { text: t.preview(a.job, a.input) ?? "", isError: false };
+          return t.call(a.job, a.input);
+        });
+      }
+      case "preview": return this.tools().then(t => t.preview(a.name, a.input));
       case "tool": return this.tools().then((t) => t.callSync(a.name, a.input) satisfies ToolResult);
       case "pagePaths": return pagePathCandidates(this.store, a.id);
       case "importLegacy": return this.checked(() => importLegacyChats(this.chats));

@@ -1,6 +1,7 @@
 // BSD-153: die Shell auf echten Daten – Seitenleiste (Struktur aus dem Store-Worker), Quick Find, Seiten, Papierkorb,
 // Einstellungen. Home ist die Startseite nach Mockup v10 (Zeitbogen, Auftragskarten; BSD-162/197) mit Agent- und
 // Projekt-Detail (BSD-133).
+import { ViewBoundary } from "./shell/ViewBoundary.js";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
@@ -25,10 +26,11 @@ import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { ActivePane } from "./shell/areaSidebar.js";
+import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
-import { objectAt, objectFromLink, objectMenu, routeOfObject, type ObjectContext } from "./shell/objects.js";
+import { objectAt, objectFromLink, objectMenu, routeOfObject, setObjectContext, type ObjectContext } from "./shell/objects.js";
 import { copyText } from "./shell/copyText.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
@@ -310,6 +312,21 @@ export function App({ client, history }: { client: StoreClient; history: History
     await meetingHost()?.startOnPage(id);
   }, [client, openPage]);
 
+  // „Write anywhere“ (Mac-App, opt-in): Tastenkürzel in jedem Programm; geschrieben wird hier, mit Modell und
+  // Gedächtnis. Eigener Chunk – der Browser und die Handy-Hülle laden ihn nie.
+  useEffect(() => {
+    if (!isTauri() || isPageWindow()) return;
+    let stop: (() => void) | undefined, gone = false;
+    void import("./desktop/anywhereStart.js").then((m) => {
+      if (gone) return;
+      stop = m.startAnywhereService(client);
+    }, () => undefined);
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, [client]);
+
   // Feedback 18. 11.: Mac-App – startet eine Meeting-App (Zoom, Teams, Meet …) das Mikrofon, fragt ein kleines Fenster
   // oben rechts, ob Based transkribieren soll. „Start transcribing“: neues Meeting, Fenster nach vorn, Aufnahme läuft.
   useEffect(() => {
@@ -341,6 +358,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     open: (r: Route, how?: "tab" | "split") => (how === "tab" ? void history.openTab(r, { background: true }) : how === "split" ? history.openBeside(r) : history.navigate(r)),
     copy: (text: string) => void copyText(text),
   }), [history]);
+  useEffect(() => { setObjectContext(objectCtx); return () => setObjectContext(undefined); }, [objectCtx]);
   // Rechtsklick (Plan „Based benutzbar machen“, Etappe 1): auf einem Ding (Zeile mit `data-object`) dessen Befehle,
   // gleich in jedem Bereich; auf freier Fläche nur, was dort passt (Apple HIG: Kontextmenüs zeigen nur Passendes –
   // Zurück/Vor/Einstellungen stehen im Kopf und im Menü „Go“). In Textfeldern stehen nur die Text-Einträge.
@@ -511,7 +529,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "team") {
     screen = <TeamScreen client={client} state={state} onNavigate={navigate} planID={route.plan} tabID={route.tab} itemID={route.item} />;
   } else if (route.name === "mail") {
-    screen = <MailScreen onNavigate={navigate} threadId={route.thread} />;
+    screen = <MailScreen client={client} onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
     screen = <CalendarScreen onNavigate={navigate} />;
   } else if (route.name === "calls") {
@@ -557,7 +575,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || !!state.error || (tourOpen && main) || hidden
       || (route.name === "home" && !!welcome);
     const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} /> : null;
-    return <ActivePane.Provider value={main}>{head}{screen}</ActivePane.Provider>;
+    return <ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify(route)}>{head}{screen}</ViewBoundary></ActivePane.Provider>;
   };
 
   return (
@@ -572,13 +590,13 @@ export function App({ client, history }: { client: StoreClient; history: History
             // Zeiger oder Fokus in der anderen Hälfte macht sie zur aktiven – noch bevor der Klick dort ankommt.
             const take = on ? undefined : () => history.activate(t.id);
             return (
-              <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} tabIndex={-1} data-pane={side} data-active={on ? "" : undefined}
+              <div key={t.id} className="panel" role="region" aria-label={side === "left" ? "Left pane" : "Right pane"} tabIndex={-1} data-pane={side} data-active={on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
                 onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
                 <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, history.pane(t.id), on)}</Suspense>
               </div>
             );
           }) : (
-            <div key="main" className="panel" onScroll={keepPanelStill}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(route, history, true)}</Suspense></div>
+            <div key="main" className="panel" onScroll={keepPanelStill} data-key-area={KEY_AREA[route.name]}><Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(route, history, true)}</Suspense></div>
           )}
         </div>
         <div ref={swipeHint} className="swipe-hint" aria-hidden="true" data-side="">
@@ -586,7 +604,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           <span className="swipe-forward"><Icon name="forward" size={18} /></span>
         </div>
       </main>
-      {ai ? <Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense> : null}
+      {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={state.notice} onDismiss={client.dismissNotice} />
       <PromptHost />
       <ServerChangeDialog client={client} status={state.status} />

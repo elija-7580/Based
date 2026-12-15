@@ -2,6 +2,7 @@
 // beta, dann die Wahl (screens/Welcome.tsx). Jeder Schritt mit „Skip“, ←/→ und Return (der Weiter-Knopf hat den
 // Fokus). Hilfe → „Show Welcome Tour“ (bzw. ⌘K) öffnet ihn erneut, nur zum Lesen (WelcomeTourScreen).
 // Nur vorhandene Elemente (docs/design/elements.md): BasedButton, Tastenkappe, Flächen `surface-raised` mit Kachel.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedKeys } from "@based/ui/astryx";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { LogoIntro } from "../components/LogoIntro.js";
@@ -116,7 +117,8 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
 }
 
 /** Wiederaufruf (Hilfe → Show Welcome Tour, ⌘K): nur lesen, ohne die Wahl am Ende; legt nichts an. */
-export function WelcomeTourScreen({ onClose, onNavigate }: { onClose: () => void; onNavigate: (r: Route) => void }) {
+export const WelcomeTourScreen = guarded("WelcomeTourScreen", WelcomeTourScreenContent);
+function WelcomeTourScreenContent({ onClose, onNavigate }: { onClose: () => void; onNavigate: (r: Route) => void }) {
   const env = tourEnv(true);
   const [step, setStep] = useState<TourStepID>("welcome");
   const s = step === "start" ? "welcome" : step;

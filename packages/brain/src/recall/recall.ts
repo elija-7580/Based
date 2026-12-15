@@ -11,7 +11,8 @@ import type { MemoryRecord } from "../memory/suggestions.js";
 import type { TextEmbedder } from "../semantic/index.js";
 import { contentWords } from "../semantic/text.js";
 import { EDGE_WEIGHT, type RelationGraph } from "./graph.js";
-import { pageSections } from "./indexer.js";
+import { imageOfHit, type ImageEmbedder } from "./images.js";
+import { pageSections, type ImageTextSource } from "./indexer.js";
 import type { VectorIndex } from "./vectors.js";
 
 /** Konstante der Reciprocal Rank Fusion (üblicher Wert; dämpft den Abstand zwischen den ersten Rängen). */
@@ -23,6 +24,8 @@ const MAX_TERMS = 6;
 const APPROX_WEIGHT = 0.5;
 /** Bedeutung zählt mehr als ein einzelnes Wort, wenn das Modell sich sicher ist. */
 const VECTOR_WEIGHT = 1.5;
+/** Ein Bild, das zur Anfrage passt, zählt wie ein Worttreffer: das Modell sieht nur das Bild, nicht die Seite. */
+const IMAGE_WEIGHT = 1;
 /** Was weniger als diesen Anteil des besten Treffers erreicht, wird nicht gezeigt (Rauschen). */
 const SHOW_FRACTION = 0.25;
 
@@ -78,13 +81,17 @@ export interface RecallResult {
   connected: RecallConnected[];
   /** Ob die Bedeutungssuche mitlief (lokales Modell geladen und Index nicht leer). */
   semantic: boolean;
+  /** Ob Bilder nach ihrem Inhalt durchsucht wurden. */
+  images?: boolean;
 }
 
 export interface RecallDeps {
   search: () => SearchIndex;
   graph: () => RelationGraph;
   /** Vektor-Index und Modell, wenn eingeschaltet und geladen. */
-  vectors?: (() => { index: VectorIndex; embedder: TextEmbedder; calibration?: VectorCalibration | undefined } | undefined) | undefined;
+  vectors?: (() => { index: VectorIndex; embedder: TextEmbedder; calibration?: VectorCalibration | undefined; imageText?: ImageTextSource | undefined } | undefined) | undefined;
+  /** Bild-Vektoren und ihr Modell, wenn eingeschaltet und geladen (recall/images.ts). */
+  images?: (() => { index: VectorIndex; embedder: ImageEmbedder } | undefined) | undefined;
 }
 
 const flat = (s: string, max = 220) => {
@@ -183,7 +190,7 @@ export class Recall {
           const sections = new Map<string, ReturnType<typeof pageSections>>();
           fuse(hits.map((h) => {
             let s = sections.get(h.pageID);
-            if (!s) sections.set(h.pageID, (s = pageSections(this.store, h.pageID)));
+            if (!s) sections.set(h.pageID, (s = pageSections(this.store, h.pageID, undefined, vec.imageText)));
             const sec = s[h.chunk];
             return { pageID: h.pageID, snippet: sec?.body ? flat(sec.body) : undefined, blockID: sec?.blockID, weight: Math.min(1, (h.score - cal.floor) / cal.span) };
           }), VECTOR_WEIGHT);
@@ -192,6 +199,24 @@ export class Recall {
       } catch (e) {
         if (opts.signal?.aborted) throw e;
         // Modell nicht nutzbar: die Wortsuche trägt allein.
+      }
+    }
+
+    let pictures = false;
+    const img = q ? this.deps.images?.() : undefined;
+    if (img && img.index.size > 0) {
+      try {
+        const qv = await img.embedder.embedQuery(q, opts.signal);
+        const cal = img.embedder.calibration;
+        const hits = img.index.search(qv, 20, { filter: (id) => !hidden.has(id) }).filter((h) => h.score > cal.floor);
+        fuse(hits.map((h) => {
+          const im = imageOfHit(this.store, img.index, h.pageID, h.chunk);
+          return { pageID: h.pageID, snippet: `Image: ${im?.caption || im?.name || "untitled"}`, blockID: im?.blockID, weight: Math.min(1, (h.score - cal.floor) / cal.span) };
+        }), IMAGE_WEIGHT);
+        pictures = true;
+      } catch (e) {
+        if (opts.signal?.aborted) throw e;
+        // Bildmodell nicht nutzbar: die anderen Quellen tragen.
       }
     }
 
@@ -249,7 +274,7 @@ export class Recall {
       .map(([id, v]) => ({ id, title: titleOf(this.store, id) || "Untitled", via: [...v.from].filter((f) => shown.has(f)).map((f) => titleOf(this.store, f) || "Untitled").slice(0, 4) }))
       .filter((c) => c.via.length >= 2);
 
-    return { query: q, ...(about ? { about: { id: about, title: titleOf(this.store, about) || "Untitled" } } : {}), memories: memoryHits, pages, connected, semantic };
+    return { query: q, ...(about ? { about: { id: about, title: titleOf(this.store, about) || "Untitled" } } : {}), memories: memoryHits, pages, connected, semantic, ...(pictures ? { images: true } : {}) };
   }
 
   /** Knapper Text für das Modell: volle IDs nur bei Treffern, Nachbarn nur als Titel. */

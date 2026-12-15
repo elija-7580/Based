@@ -10,6 +10,7 @@ import { setBlockEditorProbe, type BlockEditorProbeTarget } from "@based/editor"
 import { isTauri } from "../desktop.js";
 import { diagnosticsLog } from "./diagnostics.js";
 import { hangBundle } from "./hangs.js";
+import { idleFocus } from "./idleFocus.js";
 
 /** Ab Build (vite.config.ts): Version der App und Commit. */
 export const BUILD = { version: __BASED_VERSION__, commit: __BASED_COMMIT__ };
@@ -224,7 +225,8 @@ export function layoutSnapshot(win: Window = globalThis as unknown as Window): L
     for (const r of [...sel.getRangeAt(0).getClientRects()].slice(0, 20)) if (visible(r, win)) items.push({ kind: "selection", label: "text selection", rect: rect(r) });
   }
   const active = doc.activeElement;
-  if (active && active !== doc.body && !excluded(active)) {
+  // Die Hälfte selbst mit Fokus (Auffangstelle der Hülle) ist kein Bedienelement, das etwas überdecken könnte.
+  if (active && !idleFocus(active) && !excluded(active)) {
     const r = active.getBoundingClientRect();
     if (visible(r, win)) items.push({ kind: "focus", label: describeElement(active), rect: rect(r) });
   }

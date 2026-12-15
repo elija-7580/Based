@@ -5,6 +5,7 @@
 // die bestehenden Verbindungen in drei Gruppen (Mail & calendar, Agent tools, AI models) mit ihrem Zustand
 // (connected, paused, reconnect), darunter, was sich noch verbinden lässt. Die Suche filtert beides. Woher die Zeilen
 // kommen, steht in ./sources.ts (Registry) und ./builtin.tsx; gerechnet wird in ./model.ts.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
@@ -39,7 +40,8 @@ export interface ConnectionsScreenProps {
   navigate?: (route: Route) => void;
 }
 
-export function ConnectionsScreen({ client, embedded = false, setup, navigate }: ConnectionsScreenProps) {
+export const ConnectionsScreen = guarded("ConnectionsScreen", ConnectionsScreenContent);
+function ConnectionsScreenContent({ client, embedded = false, setup, navigate }: ConnectionsScreenProps) {
   registerBuiltinConnections(client);
   registerServerAgentConnections();
   const version = useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);

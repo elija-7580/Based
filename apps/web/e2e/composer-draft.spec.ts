@@ -35,3 +35,16 @@ test("Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text", 
   await expect(field).toHaveValue("");
   await expect(page.getByTestId("composer-error")).toHaveCount(0);
 });
+
+test("an unsent Home prompt survives reload offline in the same tab", async ({ page }) => {
+  await page.goto("/#home");
+  const field = page.getByLabel("Tell Based", { exact: true });
+  await field.fill("name@ 🌍");
+  await page.reload();
+  await expect(field).toHaveValue("name@ 🌍");
+  await page.context().setOffline(true);
+  await field.fill("updated offline");
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(field).toHaveValue("updated offline");
+});

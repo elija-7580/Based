@@ -259,9 +259,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("ControlOrMeta+f");
     await expect(search).toBeFocused();
     // Tastatur: Esc verlässt die Suche, j/k wandern durch die Zeilen, Enter öffnet, Esc führt zurück
+    // Audit A18: Esc legt den Fokus auf die erste Zeile (oder die zuletzt gewählte), nie ins Leere
     await page.keyboard.press("Escape");
     await expect(search).not.toBeFocused();
-    await page.keyboard.press("j");
     await expect(list.locator("a.row").first()).toBeFocused();
     await page.keyboard.press("j");
     await expect(list.locator("a.row").nth(1)).toBeFocused();

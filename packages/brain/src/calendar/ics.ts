@@ -18,6 +18,8 @@ export interface CalendarEvent {
   location?: string;
   /** Name des Kalenders, aus dem der Termin kommt (setzt der Aufrufer). */
   calendar?: string;
+  /** Kennung des Kalenders (Abo-ID bzw. CalDAV-Adresse; setzt der Aufrufer). Namen können doppelt sein (Audit A06). */
+  calendarID?: string;
   /** Einladende und Eingeladene mit Adresse (ORGANIZER, ATTENDEE), ohne Räume und Geräte. Höchstens `ICS_MAX_PEOPLE`. */
   people?: EventPerson[];
   /** Nur bei Kalendern mit Schreibrecht (CalDAV): Adresse der Datei, zum Ändern. */

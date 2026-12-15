@@ -67,6 +67,8 @@ export interface WorkspaceToolsOptions {
   brain?: () => AgentBrain;
   /** Vektor-Index und Modell für die Suche nach Bedeutung, wenn eingeschaltet und geladen. */
   vectors?: RecallDeps["vectors"];
+  /** Bild-Vektoren für `recall` (Fotos nach ihrem Inhalt finden), wenn der Host ein Modell dafür hat. */
+  images?: RecallDeps["images"];
   /**
    * BSD-522: Als wer die Werkzeuge schreiben (Herkunft: Seite „ai“/„mixed“, Autor je Block). Ohne: wer gerade am Store
    * eingetragen ist (z. B. der MCP-Client), sonst „Based agent“ – diese Werkzeuge benutzen immer Agenten.
@@ -134,7 +136,7 @@ export class WorkspaceTools implements ToolHost {
     const groups = opts.groups ? new Set(opts.groups) : undefined;
     const extra = opts.extra?.(this.ctx) ?? [];
     const hostOwn = new Set(extra.map((d) => d.spec.name));
-    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
+    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx, !groups || groups.has("pages")), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);
@@ -330,6 +332,17 @@ export class WorkspaceTools implements ToolHost {
   }
 
   /** Was ein Aufruf ändern würde (Probelauf, nichts wird geschrieben); scheitert der Probelauf, keine Vorschau. */
+  /** UI preview. Never fall through to execution, including for remote or host tools. */
+  preview(name: string, input: JSONValue): string | undefined {
+    if (!this.dryable.has(name)) return undefined;
+    const def = this.def(name);
+    if (!def) return undefined;
+    try {
+      const args = checkArgs(def, this.takeDryRun(name, input).input);
+      return this.previewOf(name, def, args, this.opts.actor ?? this.store.actor ?? DEFAULT_ACTOR);
+    } catch { return undefined; }
+  }
+
   private previewOf(name: string, def: ToolDef, args: Args, actor: Author): string | undefined {
     try {
       const { changes } = this.store.withActor(actor, () => this.store.dryRun(`Preview: ${name}`, () => def.run(args, { actor })));
@@ -449,7 +462,7 @@ export class WorkspaceTools implements ToolHost {
       },
       graph,
       brain,
-      recall: () => new Recall(store, brain(), { search: () => this.index(), graph, vectors: () => this.opts.vectors?.() }),
+      recall: () => new Recall(store, brain(), { search: () => this.index(), graph, vectors: () => this.opts.vectors?.(), images: () => this.opts.images?.() }),
       callSync: (name: string, input: Args, actor?: Author) => this.callSync(name, input, actor),
     };
   }

@@ -5,6 +5,9 @@
 // das @-Menü im Editor – Seiten und Aufgaben über die Seitensuche des Workers, alles andere (Personen, Firmen, Calls,
 // Dateien, Projekte, Agenten, Läufe, Pläne) über das Objekt-Verzeichnis. Für „Connected → Link…“ und überall, wo
 // ein bestehendes Ding gebraucht wird. Ganz per Tastatur: tippen, ↑/↓, ↩ wählt, Esc schließt.
+import { readDeadline } from "../shell/readDeadline.js";
+import { LoadProblem, useRetry } from "../components/LoadProblem.js";
+import { guarded } from "../shell/ViewBoundary.js";
 import { parseObjectLink } from "@based/core";
 import { BasedButton, BasedDialog, BasedField, BasedLinkRow } from "@based/ui/astryx";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
@@ -49,11 +52,15 @@ export function mergeHits(pages: readonly PickedObject[], objects: readonly Pick
   return out;
 }
 
-export function ObjectPicker({ client, title, subtitle, types, exclude = [], action, onPick, onClose, testID }: ObjectPickerProps) {
+export const ObjectPicker = guarded("ObjectPicker", ObjectPickerContent);
+function ObjectPickerContent({ client, title, subtitle, types, exclude = [], action, onPick, onClose, testID }: ObjectPickerProps) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<PickedObject[]>([]);
   const [at, setAt] = useState(0);
+  const [pickError, setPickError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { failed, setFailed, retry, attempt } = useRetry();
+  const [loading, setLoading] = useState(true);
   const listID = useId();
   const allowed = (t: string) => (types ? types.includes(t) : t !== "mail");
   const excludeKey = exclude.join(",");
@@ -61,26 +68,32 @@ export function ObjectPicker({ client, title, subtitle, types, exclude = [], act
   const seq = useRef(0);
   useEffect(() => {
     const n = ++seq.current;
+    setHits([]);
+    setLoading(true);
+    setFailed(false);
+    const unavailable = () => { if (n === seq.current) setFailed(true); return []; };
     const t = setTimeout(() => {
       const query = q.trim();
-      const pages = allowed("page") && query ? client.findPages(query, 8).then((ps) => ps.filter((p) => p.kind !== "database").map((p): PickedObject => ({ id: p.id, type: "page", title: p.title || "Untitled" }))) : Promise.resolve([]);
+      const pages = allowed("page") && query ? readDeadline(client.findPages(query, 8)).then((ps) => ps.filter((p) => p.kind !== "database").map((p): PickedObject => ({ id: p.id, type: "page", title: p.title || "Untitled" }))) : Promise.resolve([]);
       const dir = objectSearch();
-      const objects = dir ? dir.search(query).then((refs) => refs.flatMap((r): PickedObject[] => {
+      const objects = dir ? dir.search(query, (type) => { if (allowed(type)) unavailable(); }).then((refs) => refs.flatMap((r): PickedObject[] => {
         const ref = parseObjectLink(r.link);
         return ref && allowed(ref.type) ? [{ id: ref.id, type: ref.type, title: r.title }] : [];
       })) : Promise.resolve([]);
-      void Promise.all([pages.catch(() => []), objects.catch(() => [])]).then(([p, o]) => {
+      void Promise.all([pages.catch(unavailable), objects.catch(unavailable)]).then(([p, o]) => {
         if (n !== seq.current) return;
+        setLoading(false);
         setHits(mergeHits(p, o, new Set(exclude)));
         setAt(0);
       });
     }, q ? 120 : 0);
-    return () => clearTimeout(t);
-  }, [client, q, excludeKey, typesKey]);
+    return () => { ++seq.current; clearTimeout(t); };
+  }, [client, q, excludeKey, typesKey, attempt]);
   const choose = async (o: PickedObject | undefined) => {
     if (!o || busy) return;
     setBusy(true);
-    try { await onPick(o); } finally { setBusy(false); }
+    setPickError(false);
+    try { await onPick(o); } catch { setPickError(true); } finally { setBusy(false); }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(hits.length - 1, i + 1)); }
@@ -92,10 +105,12 @@ export function ObjectPicker({ client, title, subtitle, types, exclude = [], act
     <BasedDialog open onClose={onClose} title={title} {...(subtitle ? { subtitle } : {})} busy={busy} onSubmit={() => void choose(current)} {...(testID ? { testID } : {})}
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={action} variant="primary" keys="Enter" busy={busy} disabled={!current} onClick={() => void choose(current)} /></>}>
       <BasedField label="Search" labelHidden type="search" value={q} onChange={setQ} placeholder="Find a page, task, person, file, project, agent…" autoFocus onKeyDown={onKeyDown} />
-      {hits.length === 0 ? <p className="t-desc">{q.trim() ? "Nothing found." : "Type to search."}</p> : (
+      {pickError && <p role="alert">Couldn’t save. Check the connection and try again.</p>}
+      {failed && <LoadProblem what="some results" retry={retry} />}
+      {loading ? <p role="status">Searching…</p> : failed && !hits.length ? null : hits.length === 0 ? <p className="t-desc">{q.trim() ? "Nothing found." : "Type to search."}</p> : (
         <div className="backlinks-list object-picker-list" role="listbox" id={listID} aria-label="Results" aria-activedescendant={current ? `${listID}-${at}` : undefined}>
           {hits.map((h, i) => (
-            <BasedLinkRow key={`${h.type}:${h.id}`} id={`${listID}-${i}`} option selected={i === at} label={h.title} meta={objectNoun(h.type)}
+            <BasedLinkRow object={`${h.type}:${h.id}`} key={`${h.type}:${h.id}`} id={`${listID}-${i}`} option selected={i === at} label={h.title} meta={objectNoun(h.type)}
               icon={<Icon name={OBJECT_ICON[h.type] ?? "link"} size={18} />} onClick={() => { setAt(i); void choose(h); }} testID="object-picker-hit" />
           ))}
         </div>

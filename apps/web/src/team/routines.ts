@@ -53,6 +53,17 @@ export const ROUTINE_PRESETS: readonly RoutinePreset[] = [
     id: "before-meetings", name: "Prepare before meetings", when: "", trigger: { kind: "event", event: "calendar.event", leadMinutes: DEFAULT_LEAD_MINUTES }, description: "15 minutes before a calendar event: the notes that belong to it, on one page.",
     prompt: "Prepare me for the calendar event that starts soon. Search my pages for notes about its topic and the people in its title. Create one page titled “Prep:” plus the event title, with the two or three most useful notes (one line each) and the open questions. If you find nothing related, do nothing and say so. Do not change any existing page.",
   },
+  {
+    id: "call-follow-up", name: "Follow up after calls", when: "", trigger: { kind: "event", event: "call.transcribed" },
+    description: "After transcription, link tasks to the call, check availability and draft an email for review.",
+    prompt: [
+      "If no meeting id was supplied, ask which call and do nothing else. Read the meeting and its full transcript. Use the language of the call.",
+      "Identify commitments by speaker and timestamp. Use crm_search and person_context only for unambiguous attendees. Check relevant context pages and existing tasks. Never guess a recipient, amount or date.",
+      "For each clear commitment I made, find my Tasks tracker with list_databases and use call_follow_up with database_id, title, meeting_id and source_quote copied from a single transcript segment. Reuse existing tasks. Only pass contact_email for a unique matching attendee. Leave tasks open.",
+      "Check calendar_events for proposed times and report conflicts. Do not book, invite, change deals, post to chat or send mail. If one recipient is verified and a follow-up was promised, check Drafts for duplicates first, then use mail_draft once for review. Otherwise show a draft in the result. Do not claim attachments.",
+      "Return a short team summary, linked task ids, proposed times, draft status and open questions. List sources with timestamps and document names. Keep private notes out of shared text. Report skipped actions and missing connections.",
+    ].join(" "),
+  },
 ];
 
 /** Namen zu den Kennungen eines Auslösers (Datenbank, Property). `undefined` an einer Stelle heißt: gibt es nicht mehr. */
@@ -114,6 +125,7 @@ export function causeText(r: Pick<RunData, "trigger">): string {
     case "page.created": return `New page ${x}`;
     case "row.created": return `New row ${x}`;
     case "row.changed": return `Row ${x} changed`;
+    case "call.transcribed": return `Call transcribed: ${x}`;
     case "calendar.event": return `Event ${x}`;
     case MAIL_EVENT: return `Mail ${x}`;
     default: return c.subjectTitle ? `Event ${x}` : "Event";
@@ -140,6 +152,7 @@ export const START_OPTIONS: readonly { id: StartKind; label: string }[] = [
   { id: "row.created", label: "When a row is added" },
   { id: "row.changed", label: "When a row changes" },
   { id: "calendar.event", label: "Before a calendar event" },
+  { id: "call.transcribed", label: "After a call is transcribed" },
   { id: MAIL_EVENT, label: "When mail arrives" },
 ];
 export const OTHER_START = { id: "other", label: "An event this version does not know" } as const;

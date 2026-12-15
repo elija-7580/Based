@@ -5,6 +5,7 @@
 // Management-Plattform). „Starts“ wählt die Uhr oder ein Ereignis; je nach Wahl kommen die Felder dazu (Datenbank,
 // Property, „Becomes“, Minuten vor einem Termin). Beim Ändern zeigt der zweite Reiter die letzten Läufe mit ihrem
 // Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
+import { guarded } from "../shell/ViewBoundary.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -34,7 +35,8 @@ export interface RoutineDialogProps {
   onNavigate: (r: Route) => void;
 }
 
-export function RoutineDialog({ client, snap, id, preset, onClose, onNavigate }: RoutineDialogProps) {
+export const RoutineDialog = guarded("RoutineDialog", RoutineDialogContent);
+function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }: RoutineDialogProps) {
   const cur = id ? snap.schedules.find((x) => x.id === id) : undefined;
   const [form, setForm] = useState<RoutineForm>(() => routineForm(cur, preset));
   const [error, setError] = useState<{ field: string; message: string }>();

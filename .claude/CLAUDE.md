@@ -43,7 +43,7 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
   Mehrere Arbeitsordner: `BASED_E2E_PORT=<port>`, Playwright mit `--trace off`.
 - **Vor dem Merge nach main:** der CI-Job `ts-fast` muss grün sein (Branch `ci-logs`, `ts-fast/status.txt`; für
   Pushes auf `nightly/**` unter `branch-<name>/`). Den vollen Lauf (`--e2e`, ~20 min) nicht in jeder Schicht
-  wiederholen: in der CI läuft er als Matrix (Chromium/WebKit × 2 Shards), Ergebnis in `ts/status.txt`
+  wiederholen: in der CI läuft er als Matrix (Chromium/WebKit × 3 Shards), Ergebnis in `ts/status.txt`
   (grün | rot | abgebrochen).
 - **Zeitmessungen** (`@perf` in Playwright, `expectWithinBudget` aus `packages/core/test/perf-budget.ts` in
   Unit-Tests): lokal gelten die Schwellen, in der CI nur Warnung. Eine rote Zeitmessung erst wiederholen und

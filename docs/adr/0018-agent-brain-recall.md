@@ -95,3 +95,22 @@ acht Probeanfragen.
 - Derselbe Index im Browser-Worker statt des TF-IDF-Index (`LocalSemanticIndex`), damit ⌘K und „Related pages“
   dieselbe Suche nutzen.
 - Volltext über SQLite FTS5 (BSD-515) als Wort-Quelle, sobald dort entschieden ist.
+
+## Nachtrag 2026-12-02: Bilder im Abruf (Gerüst, Modelle offen)
+
+Elija (2.12.): Based soll Notion auch für Entwickler-Logs und Fotos ersetzen; die Suche soll Fotos nach ihrem Inhalt
+und Screenshots nach ihrer Schrift finden („Beides“).
+
+- **Schrift im Bild** (`ImageTextReader`): der gelesene Text liegt je Bilddatei (SHA-256) in `<db>.imagetext` und
+  zählt in `pageSections` zum Abschnitt des Bildes. Er wird vom vorhandenen Text-Modell eingebettet; `recall` zeigt
+  ihn als Auszug mit der Block-ID des Bildes. Höchstens 2 000 Zeichen je Bild.
+- **Bildinhalt** (`ImageEmbedder`, gemeinsamer Raum für Bild und Text): je Bild ein Vektor in einem zweiten
+  `VectorIndex` (`<db>.imgvectors`). Die Anfrage wird mit dem Text-Teil desselben Modells eingebettet; die Treffer
+  gehen als weitere Rangliste in die Fusion (Gewicht 1). Jedes Modell bringt seine gemessene Schwelle mit.
+- Beides ist abgeleitet: nie synchronisiert, jederzeit neu berechenbar, kein Record ändert sich. Dateien kommen aus
+  dem Asset-Speicher des Servers; fehlt eine noch (Block gesynct, Upload läuft), wartet die Seite und wird nachgeholt.
+- Code: `packages/brain/src/recall/images.ts` (`ImageIndexer`, `ImageTexts`), `apps/server/src/image-index.ts`
+  (`ImageIndex`). Ohne Modell läuft nichts.
+
+Offen: welche Modelle (Größe, Lizenz, Sprachen, Laufzeit über ONNX wie E5), ihre Schwellen aus echten Bildern, der
+Schalter in den Einstellungen, Bilder auf Boards und in Datei-Spalten, und der MCP-Zugang über stdio (`main.ts`).

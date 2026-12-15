@@ -427,7 +427,7 @@ test("Elija 12. 12.: Links mit target=_blank gehen über open_external, nicht ü
   const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
   assert.match(lib, /a\.removeAttribute\("target"\)/);
   assert.match(lib, /invoke\("open_external", \{ url: p\.url \}\)/);
-  assert.match(lib, /generate_handler!\[open_external,/);
+  assert.match(lib, /generate_handler!\[[^\]]*\bopen_external\b[^\]]*\]/);
   assert.match(lib, /js_init_script\(LINKS_JS/);
   assert.match(lib, /\.on_new_window\(/);
   const def = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
@@ -439,7 +439,7 @@ test("Etappe 1 (12. 12.): based://-Links öffnen die App (Schema in Info.plist, 
   assert.match(plist, /<key>CFBundleURLSchemes<\/key>\s*<array>\s*<string>based<\/string>/);
   const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
   assert.match(lib, /RunEvent::Opened/);
-  assert.match(lib, /take_open_links\]\)/);
+  assert.match(lib, /generate_handler!\[[^\]]*\btake_open_links\b[^\]]*\]/);
 });
 
 test("Meeting-Aufnahme 14. 12.: Mikrofon und Systemton – Rechte, Texte und Befehle der Hülle", () => {

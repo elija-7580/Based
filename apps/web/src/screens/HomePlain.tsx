@@ -4,6 +4,7 @@
 // Feedback 20. 11.: Home ohne AI und ohne Home-Seite. Früher rückte nach Löschen oder Zurücksetzen sofort die nächste
 // Seite nach; jetzt bleibt Home leer, bis man selbst eine Seite wählt. Kopf wie andere App-Screens (Trash), darunter
 // die drei Wege: Seite wählen, neue Seite, suchen.
+import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedKeys } from "@based/ui/astryx";
 import { useState } from "react";
 import { PagePickerDialog } from "../components/MoveDialog.js";
@@ -11,7 +12,8 @@ import { Icon } from "../icons.js";
 import { startPage } from "../shell/storage.js";
 import type { ShellState } from "../worker/client.js";
 
-export function HomePlain({ state, onNewPage, onQuickFind }: { state: ShellState; onNewPage: () => void; onQuickFind: () => void }) {
+export const HomePlain = guarded("HomePlain", HomePlainContent);
+function HomePlainContent({ state, onNewPage, onQuickFind }: { state: ShellState; onNewPage: () => void; onQuickFind: () => void }) {
   const [picking, setPicking] = useState(false);
   return (
     <div className="content" data-testid="home-plain">
