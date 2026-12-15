@@ -1,61 +1,61 @@
-success bfbf7996dba7d04728a89dfadfca20541977c2e2
-  ✓  278 [webkit] › e2e/drive.spec.ts:355:1 › Drive: eine Datei, die es nicht gibt, und ein Ordner, der weg ist (2.8s)
-  ✓  279 [webkit] › e2e/database-views.spec.ts:761:1 › Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeiten (8.3s)
-  ✓  280 [webkit] › e2e/drive.spec.ts:367:1 › Drive: sehr lange Namen in Liste, Pfad und Dateiansicht (8.6s)
-  ✓  282 [webkit] › e2e/drive.spec.ts:396:1 › Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht (3.7s)
-  ✓  281 [webkit] › e2e/database-views.spec.ts:819:1 › Liste: Duplizieren und Löschen an der Zeile und per Taste, Undo, Tastenleiste nennt beides (6.3s)
-  ✓  283 [webkit] › e2e/drive.spec.ts:484:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben (2.9s)
-  ✓  284 [webkit] › e2e/editor-ai.spec.ts:25:1 › Leertaste auf leerer Zeile: AI schreibt, Insert fügt ein, ⌘Z nimmt es in einem Schritt zurück (2.9s)
-  ✓  285 [webkit] › e2e/drive.spec.ts:525:1 › Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums (4.5s)
-  ✓  287 [webkit] › e2e/drive.spec.ts:567:1 › Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort (3.8s)
-  ✓  286 [webkit] › e2e/editor-ai.spec.ts:43:1 › Auswahl → Ask AI → Make shorter → Replace selection; Discard lässt alles stehen (6.4s)
-  ✓  288 [webkit] › e2e/drive.spec.ts:593:1 › Drive retries an initial read failure with the keyboard (2.9s)
-  ✓  289 [webkit] › e2e/editor-ai.spec.ts:70:1 › /Ask AI im Slash-Menü öffnet das Feld; Escape schließt ohne Änderung (2.9s)
-  ✓  291 [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen (2.9s)
-  ✓  290 [webkit] › e2e/editor-bookmark.spec.ts:67:1 › Bookmark: „Fetch preview“ holt Titel und Beschreibung nur auf Klick; bleibt nach dem Neuladen (6.7s)
-  ✓  292 [webkit] › e2e/editor-ai.spec.ts:104:1 › Ohne Auswahl: „Continue writing“ schreibt weiter und fügt unter der Zeile ein (3.8s)
-  ✓  293 [webkit] › e2e/editor-bookmark.spec.ts:96:1 › Bookmark im Browser-Tab: kein Knopf „Fetch preview“ (fremde Seiten nur aus der Desktop-App) (3.9s)
-  -  295 [webkit] › e2e/editor-bookmark.spec.ts:104:1 › Bildschirmfotos: Bookmark mit Vorschau
-  ✓  296 [webkit] › e2e/editor-default.spec.ts:39:1 › frisches Gerät: Block-Editor (2.3s)
-  ✓  294 [webkit] › e2e/editor-corpus.spec.ts:67:1 › Swift-Korpus: jeder Blocktyp erscheint im Block-Editor, Öffnen und Neuladen ändern keinen Record (6.9s)
-  ✓  297 [webkit] › e2e/editor-default.spec.ts:44:1 › früher „New editor: aus“ (bewusst false): einmalig auf den Block-Editor umgestellt, alter Schlüssel weg (3.2s)
-  ✓  298 [webkit] › e2e/editor-embed.spec.ts:7:1 › Embed: YouTube eingebettet (ohne Cookies, sandbox) (3.4s)
-  -  300 [webkit] › e2e/editor-html-block.spec.ts:11:1 › Bildschirmfotos: HTML-Block
-  -  301 [webkit] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher
-  ✓  299 [webkit] › e2e/editor-default.spec.ts:61:1 › früher Notausgang „Old editor“ an: Block-Editor, Schlüssel weg, kein Schalter mehr in Diagnostics (2.9s)
-  ✓  302 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, light) (2.7s)
-  ✓  304 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, light) (1.9s)
-  ✓  305 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, light) (2.9s)
-  ✓  306 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (2.2s)
-  ✓  303 [webkit] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (8.4s)
-  ✓  307 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (1.6s)
-  ✓  309 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (2.4s)
-  ✓  308 [webkit] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (4.4s)
-  ✓  310 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (3.9s)
-  ✓  311 [webkit] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (4.9s)
-  ✓  312 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (2.9s)
-  -  313 [webkit] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
-  ✓  314 [webkit] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (3.3s)
-  ✓  315 [webkit] › e2e/editor-notion.spec.ts:50:1 › Titel und Text: Enter teilt, ↓ und ↑ wechseln (3.4s)
-  ✓  316 [webkit] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (3.3s)
-  ✓  317 [webkit] › e2e/editor-notion.spec.ts:69:1 › Enter im Titel nimmt die leere erste Zeile, statt eine weitere anzulegen (3.4s)
-  ✓  319 [webkit] › e2e/editor-notion.spec.ts:79:1 › Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text (4.0s)
-  ✓  318 [webkit] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (5.0s)
-  ✓  320 [webkit] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (2.3s)
-  ✓  321 [webkit] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (3.5s)
-  -  322 [webkit] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht
-  ✓  323 [webkit] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (2.1s)
-  ✓  324 [webkit] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (3.4s)
-  ✓  325 [webkit] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (3.8s)
-  ✓  326 [webkit] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (2.6s)
-  ✓  327 [webkit] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (4.3s)
-  ✓  328 [webkit] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (4.6s)
-  ✓  329 [webkit] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (2.4s)
-  ✓  330 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (3.2s)
-  ✓  331 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (4.7s)
-  -  332 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
-  -  333 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
-  -  334 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+failure ec555731e9ef0bc8f2c8b14be2f1347827aa8211
+    Error: expect(locator).toBeVisible() failed
 
+    Locator: getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Top page' }).getByTestId('page-tile')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Top page' }).getByTestId('page-tile') with timeout 5000ms
+      - waiting for getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Top page' }).getByTestId('page-tile')
+
+
+      124 |   await expect(nav).toContainText("Kid 0");
+      125 |   // Seiten ohne eigenes Icon tragen auch im Pfad ihre Kachel (Elija 23.11.2026, „Farbe automatisch“)
+    > 126 |   await expect(nav.getByRole("button", { name: "Top page" }).getByTestId("page-tile")).toBeVisible();
+          |                                                                                        ^
+      127 |   await nav.getByRole("button", { name: "Top page" }).click();
+      128 |   const menu = page.getByTestId("crumb-menu");
+      129 |   await expect(menu.getByRole("menuitem")).toHaveCount(7); // Seite selbst, fünf Unterseiten, „2 more“
+        at /home/runner/work/Based/Based/apps/web/e2e/editor-notion.spec.ts:126:88
+
+    Error Context: test-results/editor-notion-Breadcrumb-K-236a6-e-mit-ihren-Unterseiten-auf-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Top page' }).getByTestId('page-tile')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Top page' }).getByTestId('page-tile') with timeout 5000ms
+      - waiting for getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Top page' }).getByTestId('page-tile')
+
+
+      124 |   await expect(nav).toContainText("Kid 0");
+      125 |   // Seiten ohne eigenes Icon tragen auch im Pfad ihre Kachel (Elija 23.11.2026, „Farbe automatisch“)
+    > 126 |   await expect(nav.getByRole("button", { name: "Top page" }).getByTestId("page-tile")).toBeVisible();
+          |                                                                                        ^
+      127 |   await nav.getByRole("button", { name: "Top page" }).click();
+      128 |   const menu = page.getByTestId("crumb-menu");
+      129 |   await expect(menu.getByRole("menuitem")).toHaveCount(7); // Seite selbst, fünf Unterseiten, „2 more“
+        at /home/runner/work/Based/Based/apps/web/e2e/editor-notion.spec.ts:126:88
+
+    Error Context: test-results/editor-notion-Breadcrumb-K-236a6-e-mit-ihren-Unterseiten-auf-webkit-retry1/error-context.md
+
+  6 failed
+    [webkit] › e2e/contacts-sales.spec.ts:54:3 › Kontakte: Beziehung, Rolle, In Kontakt bleiben, Verlauf, Dublette (light) 
+    [webkit] › e2e/contacts-sales.spec.ts:54:3 › Kontakte: Beziehung, Rolle, In Kontakt bleiben, Verlauf, Dublette (dark) 
+    [webkit] › e2e/crawl.spec.ts:339:1 › keyboard and hostile text crawl in an isolated workspace ──
+    [webkit] › e2e/customers.spec.ts:212:3 › Customers: 1 200 Firmen, lange Namen, suchen und sortieren (light) 
+    [webkit] › e2e/customers.spec.ts:212:3 › Customers: 1 200 Firmen, lange Namen, suchen und sortieren (dark) 
+    [webkit] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf 
   30 skipped
-  304 passed (16.1m)
+  299 passed (22.8m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=1/3 --grep-invert @perf
