@@ -1,30 +1,9 @@
-failure 666f8df099ab2cd4ae6b5ec283d7c2969c9d7cd9
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+success c48ca62edf97dd5eaa9bf8a590151301bba809b4
+        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:56:28
 
-    Error: expect(locator).toBeVisible() failed
+    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-light--webkit/error-context.md
 
-    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' }) with timeout 5000ms
-      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
-
-
-      386 |     await page.keyboard.type(title);
-      387 |     await page.keyboard.press("Enter");
-    > 388 |     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
-          |                                                                       ^
-      389 |     await page.keyboard.press("Escape");
-      390 |   }
-      391 |   await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:388:71
-
-    Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit-retry1/error-context.md
-
-  3) [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) 
+  2) [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) 
 
     Error: expect(page).toHaveURL(expected) failed
 
@@ -34,7 +13,7 @@ failure 666f8df099ab2cd4ae6b5ec283d7c2969c9d7cd9
 
     Call log:
       - Expect "toHaveURL" with timeout 5000ms
-        13 × locator resolved to <html lang="en" data-theme="light" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
+        14 × locator resolved to <html lang="en" data-theme="light" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
            - unexpected value "http://localhost:4173/#team-runs"
 
 
@@ -49,13 +28,34 @@ failure 666f8df099ab2cd4ae6b5ec283d7c2969c9d7cd9
 
     Error Context: test-results/runs-board-Agents-→-Runs-B-e1711-asten-Retry-und-Stop-light--webkit/error-context.md
 
-  2 failed
-    [webkit] › e2e/polish.spec.ts:1070:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab 
-    [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
-  1 flaky
+  3) [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' }) with timeout 5000ms
+      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
+
+
+      386 |     await page.keyboard.type(title);
+      387 |     await page.keyboard.press("Enter");
+    > 388 |     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
+          |                                                                       ^
+      389 |     await page.keyboard.press("Escape");
+      390 |   }
+      391 |   await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:388:71
+
+    Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit/error-context.md
+
+  3 flaky
+    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ──────────────────
     [webkit] › e2e/runs-board.spec.ts:51:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) 
+    [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
   36 skipped
-  265 passed (17.8m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf
+  267 passed (14.3m)
