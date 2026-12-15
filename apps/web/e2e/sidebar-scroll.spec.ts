@@ -39,5 +39,12 @@ test("Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt u
   await row.getByRole("button", { name: "Collapse" }).click();
   await expect(page.getByRole("treeitem", { name: "Child 1" })).toHaveCount(0);
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-  expect(await tree.evaluate((el) => el.scrollTop)).toBe(top0);
+  // Diagnose (15.12.2026, nur vorübergehend): in der CI stand die Liste hier bei 68 statt 0
+  const why = await tree.evaluate((el) => {
+    const items = [...el.querySelectorAll<HTMLElement>("[role=treeitem]")];
+    const sel = items.find((i) => i.getAttribute("aria-selected") === "true");
+    const a = document.activeElement as HTMLElement | null;
+    return JSON.stringify({ top: el.scrollTop, h: el.clientHeight, sh: el.scrollHeight, n: items.length, first: items[0]?.textContent?.slice(0, 20), lastItem: items.at(-1)?.textContent?.slice(0, 20), selected: sel?.textContent?.slice(0, 20), selY: sel?.getBoundingClientRect().top, focus: a ? a.tagName + "." + a.className + ":" + (a.getAttribute("aria-label") ?? a.textContent?.slice(0, 20)) : null, hash: location.hash });
+  });
+  expect(await tree.evaluate((el) => el.scrollTop), why).toBe(top0);
 });
