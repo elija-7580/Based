@@ -19,7 +19,7 @@
 import { derivedID, personRef, plainText, type Block, type Database, type WorkspaceStore } from "@based/core";
 import { isRunFinished, MAIN_AGENT_ID, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
-import { statusGroup, statusProperty, taskRowDatabase } from "./taskRows.js";
+import { rowAgents, statusGroup, statusProperty, taskRowDatabase } from "./taskRows.js";
 import { COMMENT_ASSIGNEE } from "./taskComments.js";
 import { workflowAssignee } from "./taskWorkflow.js";
 
@@ -149,6 +149,9 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   if (dup) return { status: "duplicate", run: dup };
   // Field assignments have one identity on every replica. Comments and repeated workflow steps remain independent.
   const id = cmd.source.kind === "field" ? derivedID("task-assignment", cmd.rowID, value) : undefined;
-  const run = agents.assign(who.to, cmd.brief({ row, db }), { ...(id ? { id } : {}), taskRowID: cmd.rowID, assignee: value, ...(cmd.projectID ? { projectID: cmd.projectID } : {}) });
+  const run = agents.assign(who.to, cmd.brief({ row, db }), {
+    ...(id ? { id } : {}), taskRowID: cmd.rowID, assignee: value, ...(cmd.projectID ? { projectID: cmd.projectID } : {}),
+    ...(id && rowAgents(row, db).includes(value) ? { fromPersonField: true } : {}),
+  });
   return { status: "assigned", run };
 }

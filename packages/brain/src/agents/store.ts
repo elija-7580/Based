@@ -77,6 +77,7 @@ export interface AssignOptions {
   squadID?: string;
   /** Aufgabe (Zeile eines Trackers), für die der Lauf arbeitet, und der Personen-Wert, über den er vergeben wurde. */
   taskRowID?: string;
+  fromPersonField?: boolean;
   assignee?: string;
   /** Agenten-Graph (graph.ts): feste Lauf-ID, Titel, Abhängigkeiten (Lauf-IDs), Welle, Rolle, Plan und Knoten. */
   id?: string;
@@ -567,7 +568,7 @@ export class AgentStore {
     if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
     const agents = this.agents();
     const graph = graphFields(opts);
-    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...graph };
+    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...graph };
     const profile = (id: string) => {
       if (id === MAIN_AGENT_ID) return { name: "Main agent", data: undefined as AgentData | undefined };
       const a = agents.find((x) => x.id === id);
@@ -675,7 +676,7 @@ export class AgentStore {
           const detail = budget.available > 0 ? ` — next request needs up to ${formatEUR(eur)}, only ${formatEUR(budget.available)} left` : " reached";
           throw new Error("Stopped: " + budget.reason + detail);
         }
-        hold = { eur, until: now + 300 };
+        hold = { eur, until: fromMs(this.nowMs()) + 300 };
       } else if (Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
     }
     if (patch.reserveUSD === null && !current.data.budgetHold && Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
@@ -700,6 +701,8 @@ export class AgentStore {
       if (patch.subscriptionShare !== undefined) d.subscriptionShare = patch.subscriptionShare;
       if (patch.lease === null) delete d.lease;
       else if (patch.lease) d.lease = patch.lease;
+      if (patch.expectedApproval?.server && patch.status === "failed") d.declinedApprovalID = patch.expectedApproval.server;
+      else if (patch.status) delete d.declinedApprovalID;
       if (patch.approval === null) delete d.approval;
       else if (patch.approval) d.approval = patch.approval;
       if (patch.resume === null) delete d.resume;

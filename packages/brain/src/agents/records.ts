@@ -54,6 +54,7 @@ export interface RunData {
   modelRef?: string;
   /** Distinguishes an explicit retry from an offline replay of the initial queue entry. */
   retryCount?: number;
+  declinedApprovalID?: string;
   durationMs?: number;
   usage: Usage3;
   /** Kosten in € (aus `usage.costUSD` mit dem Kurs zum Zeitpunkt des Schreibens). */
@@ -73,6 +74,7 @@ export interface RunData {
   squadID?: string;
   /** Aufgabe (Zeile eines Aufgaben-Trackers), für die der Lauf arbeitet (11.12.2026, agents/taskRows.ts). */
   taskRowID?: string;
+  fromPersonField?: boolean;
   /** Personen-Wert, über den die Aufgabe vergeben wurde (`agent:<id>` oder `squad:<id>`). */
   assignee?: string;
   /** Routinen (11.12.2026): warum der Lauf entstand – Uhr, „Run now“ oder Ereignis (`RunCause`, routines.ts). */

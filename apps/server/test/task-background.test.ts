@@ -117,6 +117,9 @@ it("a delayed second device cannot override the result with its own copy of the 
   expect(reply.status).toBe(200);
   expect(reply.body?.restamped).toContainEqual({ kind: "block", id: copy!.id });
   await app.scheduler.cycle();
+  const legacy = { ...data, id: "48000000-0000-4000-8000-000000004200" };
+  expect((await push({ kind: "block", data: legacy })).status).toBe(200);
+  await app.scheduler.cycle();
   expect(agents.runs()).toHaveLength(1);
   expect(agents.run(copy!.id)?.data.status).toBe("done");
   expect(engine.requests).toHaveLength(1);
@@ -163,4 +166,68 @@ it("does not accept late stream output after timeout, releases the budget and pr
   await new Promise((resolve) => setImmediate(resolve));
   expect(agents.runs()[0]?.data.result).toBe("Finished");
   expect(attached(app.sync.store, row)).not.toContain("Late");
+});
+
+it("a queued run arriving before the task waits for the row and finishes on the next sync push", async () => {
+  const engine = new ScriptedEngine({ script: [{ text: "Delivered" }] });
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: 3_600_000, agentEngine: () => () => engine });
+  apps.push(app);
+  const store = app.sync.store;
+  const tracker = createTaskTracker(store, { parent: "w" });
+  const device = new WorkspaceStore({ node: "tablet", persistence: new MemoryPersistence(), propertyRecords: store.propertyRecords });
+  const db = store.databases.get(tracker.databaseID)!;
+  device.applyRemote([store.record(`block:${db.blockID}`)!, { kind: "database", data: db }]);
+  const row = addRow(device, db.id)!;
+  device.setText(row, "Delayed");
+  const unassigned = device.record(`block:${row}`)!;
+  setValue(device, row, tracker.properties.assignee, pv("person", [agentPerson(MAIN_AGENT_ID)]));
+  const [run] = new TaskRowAgents(device, new AgentStore(device)).assignRow(row);
+  const push = (id: string) => post(app.url + "/sync/v2/push", { records: [device.record(`block:${id}`)] });
+  expect((await push(run!.id)).status).toBe(200);
+  await app.scheduler.cycle();
+  expect(engine.requests).toHaveLength(0);
+  expect((await post(app.url + "/sync/v2/push", { records: [unassigned] })).status).toBe(200);
+  await app.scheduler.cycle();
+  expect(engine.requests).toHaveLength(0);
+  expect((await push(row)).status).toBe(200);
+  await vi.waitFor(() => expect(attached(store, row)).toContain("Delivered"));
+  expect(engine.requests).toHaveLength(1);
+});
+
+it("keeps the server transcript and costs on a stale cancellation and protects the next approval", async () => {
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, agentEngine: () => () => undefined });
+  apps.push(app);
+  const store = app.sync.store;
+  const agents = new AgentStore(store, () => now);
+  const row = task(store, agentPerson(MAIN_AGENT_ID));
+  const [run] = new TaskRowAgents(store, agents).assignRow(row);
+  const id = run!.id;
+  const original = store.blocks.get(id)!;
+  const push = (data: unknown) => post(app.url + "/sync/v2/push", { records: [{ kind: "block", data: { ...original, props: { run: data } } }] });
+  agents.updateRun(id, { status: "running", chatID: "abc", modelRef: "claude/auto", addUsage: { costUSD: 2, inputTokens: 10, outputTokens: 5 } });
+  expect((await push({ ...run!.data, status: "cancelled" })).status).toBe(200);
+  expect(agents.run(id)?.data).toMatchObject({ status: "cancelled", chatID: "abc", modelRef: "claude/auto", usage: { costUSD: 2 } });
+  agents.retryRun(id);
+  const approval = { callID: "same", name: "create_page", arguments: { title: "B" }, server: "question-b" };
+  const current = agents.updateRun(id, { status: "needsYou", approval })!.data;
+  expect((await push({ ...current, status: "failed", approval: undefined, declinedApprovalID: "question-a" })).status).toBe(200);
+  expect(agents.run(id)?.data.status).toBe("needsYou");
+  expect((await post(app.url + "/sync/v2/push", { records: [], deletions: [{ kind: "block", id }] })).status).toBe(200);
+  expect(agents.run(id)?.data.approval).toEqual(approval);
+  expect((await push({ ...current, status: "queued", approval: undefined, resume: { ...approval, ok: true }, chatID: "stale" })).status).toBe(200);
+  expect(agents.run(id)?.data).toMatchObject({ status: "queued", resume: { ...approval, ok: true }, chatID: "abc" });
+});
+
+it("uses the scheduler clock to reserve a shared budget across two assignments", async () => {
+  const clock = () => Date.UTC(2030, 11, 17);
+  const app = await startApp({ nowMillis: clock, scheduleEvery: false });
+  apps.push(app);
+  const agents = new AgentStore(app.sync.store, clock);
+  agents.saveMain((d) => { d.monthlyBudgetEUR = 1; d.eurPerUSD = 1; });
+  const a = agents.assign({ agentID: MAIN_AGENT_ID }, "First");
+  const b = agents.assign({ agentID: MAIN_AGENT_ID }, "Second");
+  agents.updateRun(a.id, { reserveUSD: 1 });
+  expect(() => agents.updateRun(b.id, { reserveUSD: 1 })).toThrow();
+  agents.updateRun(a.id, { reserveUSD: null });
+  expect(agents.updateRun(b.id, { reserveUSD: 1 })?.data.budgetHold?.eur).toBe(1);
 });

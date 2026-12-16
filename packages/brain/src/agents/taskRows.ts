@@ -19,7 +19,7 @@ import { putMarkdownBlocks } from "../tools/base.js";
 import { COMMENT_ASSIGNEE, replyCommentID, replyFromRun } from "./taskComments.js";
 import { parseWorkflowAssignee, readWorkflow, WORKFLOW_ASSIGNEE } from "./taskWorkflow.js";
 import { AssignLookup, assignTask, type AssignTaskCommand } from "./taskAssignment.js";
-import { isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData } from "./records.js";
+import { AGENT_TYPE, MAIN_AGENT_ID, SQUAD_TYPE, isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData, type SquadData } from "./records.js";
 import type { AgentStore } from "./store.js";
 
 /** Höchstens so viel Text der Aufgabe geht in den Auftrag. */
@@ -29,9 +29,19 @@ const RESULT_MAX = 20_000;
 /** Kennung des Blocks, mit dem das Ergebnis eines Laufs in der Aufgabe beginnt (aus der Kennung des Laufs abgeleitet). */
 export const taskResultBlockID = (runID: string) => runID.slice(0, -4) + "7A5C";
 
-export function taskOutputID(run: Rec<RunData>): string {
-  if (run.data.status === "failed") return derivedID("task-failure", run.id, String(run.data.retryCount ?? 0));
-  return run.data.assignee?.startsWith(COMMENT_ASSIGNEE) ? replyCommentID(run.id) : taskResultBlockID(run.id);
+export function taskOutputID(store: WorkspaceStore, run: Rec<RunData>): string {
+  const comment = run.data.assignee?.startsWith(COMMENT_ASSIGNEE);
+  const first = comment ? replyCommentID(run.id) : taskResultBlockID(run.id);
+  const old = store.blocks.get(first);
+  // Before separate failure IDs existed, a failed attempt occupied the success slot. Keep the old text intact.
+  const legacyFailure = old && (comment
+    ? (old.props as { comment?: { body?: string } } | undefined)?.comment?.body?.startsWith("I could not finish:")
+    : plainText(old.text).endsWith(" could not finish"));
+  if (run.data.status === "failed") {
+    if (!run.data.retryCount && legacyFailure) return first;
+    return derivedID("task-failure", run.id, String(run.data.retryCount ?? 0));
+  }
+  return legacyFailure ? derivedID("task-recovery", run.id) : first;
 }
 
 const isRow = (b: Block | undefined): b is Block => !!b && b.parent.startsWith("d:") && b.trashedAt === undefined && b.props?.isTemplate !== true;
@@ -110,18 +120,61 @@ export class TaskRowAgents {
   private seen = new Map<string, string | undefined>();
   private runs = new Set<string>();
   private queued = false;
+  // Sync can split row, schema, profile and run across pushes. Retry only rows waiting for the arriving record.
+  private waiting = new Map<string, Set<string>>();
+  private pendingRuns = new Map<string, Set<string>>();
 
   constructor(private readonly store: WorkspaceStore, private readonly agents: AgentStore, private readonly opts: {
     /** Wartezeit, bevor ein Ergebnis eingetragen wird, dessen Lauf woanders endete (ms) – wer ihn ausgeführt hat, trägt selbst ein. */
     remoteDelayMs?: () => number;
     server?: boolean;
+    wake?: () => void;
     onError?: (e: unknown) => void;
   } = {}) {}
+
+  private waitFor(key: string, row: string) {
+    if (!this.opts.server) return;
+    let rows = this.waiting.get(key);
+    if (!rows) this.waiting.set(key, rows = new Set());
+    rows.add(row);
+  }
+
+  ready(run: Rec<RunData>): boolean {
+    const rowID = run.data.taskRowID;
+    if (!rowID) return true;
+    const row = this.store.blocks.get(rowID);
+    const db = taskRowDatabase(this.store, row);
+    const ref = run.data.assignee && personRef(run.data.assignee);
+    if (row && db) {
+      if (isRunFinished(run.data.status) || !ref || run.data.parentID) return true;
+      // Explicit task.assign does not set the field. Field-driven runs must wait for that same field on this replica.
+      const status = statusProperty(db);
+      const open = !status || statusGroup(row, status) !== (status.statusGroups?.length ?? 0) - 1;
+      const assigned = !run.data.fromPersonField || rowAgents(row, db).includes(run.data.assignee!);
+      const leader = ref.kind === "agent" ? ref.id : dataOf<SquadData>(this.store.blocks.get(ref.id), SQUAD_TYPE)?.leaderID;
+      const profile = leader === MAIN_AGENT_ID || (leader && dataOf(this.store.blocks.get(leader), AGENT_TYPE));
+      if (open && assigned && profile && leader === run.data.agentID && (ref.kind !== "squad" || ref.id === run.data.squadID)) return true;
+      this.waitFor("block:" + rowID, rowID);
+      this.waitFor("block:" + ref.id, rowID);
+      if (leader && !profile) this.waitFor("block:" + leader, rowID);
+      this.waitFor("database:" + db.id, rowID);
+    }
+    let ids = this.pendingRuns.get(rowID);
+    if (!ids) this.pendingRuns.set(rowID, ids = new Set());
+    ids.add(run.id);
+    if (!db) { this.rows.add(rowID); this.schedule(); }
+    return false;
+  }
 
   /** Vom Store-Beobachter: merkt sich berührte Zeilen und Läufe, gearbeitet wird nach der Transaktion. */
   noteChange(change: StoreChange) {
     if (change.origin === "load" || change.origin === "derived") return;
     for (const key of change.keys) {
+      const waiting = this.waiting.get(key);
+      if (waiting) {
+        this.waiting.delete(key);
+        for (const row of waiting) this.rows.add(row);
+      }
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
       const b = this.store.blocks.get(id);
@@ -175,7 +228,25 @@ export class TaskRowAgents {
     if (store.isReadOnly) return [];
     const row = store.blocks.get(rowID);
     const db = taskRowDatabase(store, row);
-    if (!row || !db || !plainText(row.text).trim()) return [];
+    if (!isRow(row)) {
+      if (!row) this.waitFor("block:" + rowID, rowID);
+      return [];
+    }
+    const dbID = row.parent.slice(2);
+    if (!db) {
+      const schema = store.databases.get(dbID);
+      if (!schema) this.waitFor("database:" + dbID, rowID);
+      else if (!store.blocks.has(schema.blockID)) this.waitFor("block:" + schema.blockID, rowID);
+      return [];
+    }
+    if (this.opts.server && Object.keys(row.values ?? {}).some((id) => !db.properties.some((p) => p.id === id))) this.waitFor("database:" + dbID, rowID);
+    const pending = this.pendingRuns.get(rowID);
+    if (pending) {
+      this.pendingRuns.delete(rowID);
+      for (const id of pending) this.report(id);
+      this.opts.wake?.();
+    }
+    if (!plainText(row.text).trim()) return [];
     // einmal lesen für alle Zuweisungen dieser Zeile (Läufe, Agenten, Squads)
     const lookup = new AssignLookup(this.agents);
     const flow = this.workflowRun(row, db, lookup);
@@ -204,7 +275,11 @@ export class TaskRowAgents {
     try {
       const r = assignTask(this.store, this.agents, cmd, lookup);
       if (r.status === "assigned") return r.run;
-      if (r.status === "rejected" && (r.reason === "unknown-agent" || r.reason === "unknown-squad")) this.opts.onError?.(new Error(r.message));
+      if (r.status === "rejected" && (r.reason === "unknown-agent" || r.reason === "unknown-squad")) {
+        const ref = personRef(cmd.assignee);
+        if (ref) this.waitFor("block:" + ref.id, cmd.rowID);
+        this.opts.onError?.(new Error(r.message));
+      }
     } catch (e) { this.opts.onError?.(e); }
     return undefined;
   }
@@ -236,7 +311,8 @@ export class TaskRowAgents {
     if (store.isReadOnly || !run || !isRunFinished(run.data.status) || typeof run.data.taskRowID !== "string") return false;
     const row = store.blocks.get(run.data.taskRowID);
     const db = taskRowDatabase(store, row);
-    const first = taskOutputID(run);
+    if (this.opts.server && !db) { this.ready(run); return false; }
+    const first = taskOutputID(store, run);
     if (!row || !db || store.blocks.has(first) || run.data.status === "cancelled") return false;
     // Lauf aus einer @Erwähnung: antwortet als Kommentar, die Aufgabe bleibt, wie sie ist (taskComments.ts).
     if (typeof run.data.assignee === "string" && run.data.assignee.startsWith(COMMENT_ASSIGNEE)) return replyFromRun(this.agents, run);

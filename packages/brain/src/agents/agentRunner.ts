@@ -81,6 +81,7 @@ export interface AgentRunnerOptions {
   /** Höchstens so viele Läufe gleichzeitig (Standard 2). */
   concurrency?: number;
   runTimeoutMs?: number;
+  canStart?: (run: Rec<RunData>) => boolean;
   now?: () => number;
   onChange?: () => void;
   /** Welche Werkzeuge schreiben (für „Ask before edits“). */
@@ -207,6 +208,7 @@ export class AgentRunner {
     const budgets = this.o.backend.plans ? planBudgets(await this.o.backend.plans().catch(() => []), runs) : undefined;
     const holds = runs.filter((r) => r.data.budgetHold && toMs(r.data.budgetHold.until) > this.now());
     const queued = startableRuns(runs).filter((r) => {
+      if (this.o.canStart && !this.o.canStart(r)) return false;
       if (r.data.resume?.server && this.o.approvals !== "defer") return false;
       if (!isServerOwner(this.owner) && causeOf(r.data)?.serverCalendar === true) return false;
       if (r.data.planID && budgets?.get(r.data.planID)?.level === "stop") return false;

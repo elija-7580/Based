@@ -50,7 +50,7 @@ export function getRunText(store: WorkspaceStore, id: string): string {
   if (d.taskRowID) {
     const via = d.assignee?.startsWith(COMMENT_ASSIGNEE) ? "comment" : d.assignee?.startsWith(WORKFLOW_ASSIGNEE) ? "workflow" : "assignment";
     out.push(`Task: ${d.taskRowID}`, `Trigger: ${via} ${d.assignee ?? d.agentID}`);
-    const block = taskOutputID(r);
+    const block = taskOutputID(store, r);
     if (via === "comment" && store.blocks.has(block)) out.push(`Result comment: ${block}`);
     else if (store.blocks.get(block)?.parent === "b:" + d.taskRowID) out.push(`Result block: ${block}`);
   }

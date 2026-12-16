@@ -95,7 +95,7 @@ export function replyFromRun(agents: AgentStore, run: Rec<RunData>): boolean {
   const a = run.data.assignee;
   if (store.isReadOnly || typeof a !== "string" || !a.startsWith(COMMENT_ASSIGNEE) || typeof run.data.taskRowID !== "string") return false;
   if (!isRunFinished(run.data.status) || run.data.status === "cancelled") return false;
-  const id = taskOutputID(run);
+  const id = taskOutputID(store, run);
   if (store.blocks.has(id)) return false;
   const result = (run.data.result ?? "").trim().slice(0, COMMENT_MAX);
   const body = run.data.status === "done" ? result || "Done." : `I could not finish: ${result || "the run failed."}`;

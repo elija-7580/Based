@@ -129,3 +129,22 @@ describe("Agent als Zuständiger", () => {
     expect(taskRuns(agents, r)).toEqual([]);
   });
 });
+
+it("recognises a failure written before separate failure IDs and delivers a retry next to it", async () => {
+  const { store, agents, link, tracker } = setup();
+  const row = addRow(store, tracker.databaseID)!;
+  store.setText(row, "Old result");
+  setValue(store, row, tracker.properties.assignee, pv("person", [agentPerson(MAIN_AGENT_ID)]));
+  await tick();
+  const run = agents.runs()[0]!;
+  agents.updateRun(run.id, { status: "done", result: "Old failure" });
+  await tick();
+  store.setText(taskResultBlockID(run.id), "Main agent could not finish");
+  agents.updateRun(run.id, { status: "failed", result: "Old failure" });
+  expect(link.report(run.id)).toBe(false);
+  agents.retryRun(run.id);
+  agents.updateRun(run.id, { status: "done", result: "Recovered" });
+  await tick();
+  const lines = store.children("b:" + row).map((id) => plainText(store.blocks.get(id)!.text));
+  expect(lines).toEqual(["Main agent could not finish", "Old failure", "Result from Main agent", "Recovered"]);
+});

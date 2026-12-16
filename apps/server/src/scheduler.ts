@@ -58,6 +58,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore): AgentRunB
 export class Scheduler {
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly agents: AgentStore;
+  private readonly tasks: TaskRowAgents | undefined;
   private readonly now: () => number;
   /** Teil 2: führt Läufe aus, wenn ein Modell eingerichtet ist. */
   readonly runner: AgentRunner | undefined;
@@ -74,10 +75,13 @@ export class Scheduler {
     this.now = opts.now ?? Date.now;
     this.agents = new AgentStore(store, this.now);
     this.projects = opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
+    this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {
+      server: true, wake: () => this.wakeRunner(), onError: () => opts.log?.warning("scheduler: task assignment failed"),
+    }) : undefined;
     this.runner = opts.engine
       ? new AgentRunner({
         backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + randomUUID(), now: this.now,
-        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000,
+        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
         approvals: "defer", ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
@@ -93,9 +97,7 @@ export class Scheduler {
     if (this.timer) return;
     if (!this.store.isReadOnly) this.agents.reconcileDelegations();
     this.routines.prime();
-    const tasks = this.runner ? new TaskRowAgents(this.store, this.agents, {
-      server: true, onError: () => this.opts.log?.warning("scheduler: task assignment failed"),
-    }) : undefined;
+    const tasks = this.tasks;
     this.unobserve = this.store.observe((c) => {
       this.routines.note(c);
       if (!tasks || this.store.isReadOnly) return;
