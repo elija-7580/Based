@@ -4,7 +4,7 @@ import { blockEditor, editorBlock, expectEditable, focusEditorEnd } from "./edit
 // BSD-101: „Copy link to block“ im Blockmenü; ein Block-Link (#page-<id>/<block>) öffnet die Seite, scrollt zum Block
 // und hebt ihn kurz hervor.
 
-type Client = { command: (c: Record<string, unknown>) => Promise<unknown> };
+type Client = { command: (c: Record<string, unknown>) => Promise<unknown>; settled(): Promise<void> };
 const command = (page: Page, c: Record<string, unknown>) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c);
 
 test("Link zu einem Block kopieren und öffnen", async ({ page, context, browserName }) => {
@@ -32,11 +32,16 @@ test("Link zu einem Block kopieren und öffnen", async ({ page, context, browser
     expect(copied).toContain(`#page-${pageID}/${blockID}`);
   }
 
-  await page.waitForTimeout(600);
+  // Wait for the worker to commit the edits even on a busy CI runner.
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: Client } }).__based.client.settled());
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
   // Wait for the previous editor to unmount before testing a cold block deep link.
+  await expect(page).toHaveURL(/#home$/);
+  await expect(page.getByTestId("home")).toBeVisible();
   await expect(blockEditor(page)).toHaveCount(0);
   await page.evaluate(([p, b]) => { location.hash = `page-${p}/${b}`; }, [pageID, blockID!]);
+  await expect(page).toHaveURL((url) => url.hash === `#page-${pageID}/${blockID}`);
+  await expectEditable(page);
   const again = editorBlock(page, blockID!);
   await expect(again).toBeInViewport();
   await expect(again).toHaveClass(/bx2-flash/);
