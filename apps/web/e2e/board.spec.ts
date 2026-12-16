@@ -445,6 +445,12 @@ for (const theme of ["light", "dark"] as const) {
       }
       const tools = (await page.locator(".wb-tools").boundingBox())!, options = (await page.locator(".wb-options").boundingBox())!;
       expect(options.y + options.height, `Optionen über der Leiste ${w}`).toBeLessThanOrEqual(tools.y);
+      if (w === 390) {
+        for (const sel of [".wb-history", ".wb-corner"]) {
+          const controls = (await board.locator(sel).boundingBox())!;
+          expect(controls.y + controls.height, sel).toBeLessThanOrEqual(options.y);
+        }
+      }
       if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-draw-${w}x${h}-${theme}.png` });
     }
   });

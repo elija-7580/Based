@@ -55,7 +55,7 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   await expect(createEvent).toBeEnabled();
   await createEvent.click();
   const editor = page.getByTestId("event-dialog");
-  await expect(editor.getByLabel("Title", { exact: true })).toBeVisible();
+  await expect(editor.getByLabel("Title")).toBeVisible();
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(editor).toBeHidden();
   await expect(grid).toBeVisible();

@@ -168,10 +168,13 @@ export function installArrowNav(win: Window = window): () => void {
   // or a route change needs a fallback. Never steal focus from an editor.
   let route = win.location.hash;
   let frame = 0;
-  const recovery = new MutationObserver(() => {
-    const moved = route !== win.location.hash;
+  const recover = (navigation = false) => {
+    // A hash jump can blur a still-mounted control after React's commit. Check
+    // focus at paint, even when no nodes were removed during the transition.
+    const moved = navigation || route !== win.location.hash;
     route = win.location.hash;
-    if (frame || doc.activeElement !== doc.body || (!moved && (!trail[0] || trail[0].isConnected))) return;
+    if (!moved && (frame || doc.activeElement !== doc.body || !trail[0] || trail[0].isConnected)) return;
+    if (frame) win.cancelAnimationFrame(frame);
     frame = win.requestAnimationFrame(() => {
       frame = 0;
       if (doc.activeElement !== doc.body) return;
@@ -190,7 +193,10 @@ export function installArrowNav(win: Window = window): () => void {
         panel.focus({ preventScroll: true });
       }
     });
-  });
+  };
+  const onHashChange = () => recover(true);
+  win.addEventListener("hashchange", onHashChange);
+  const recovery = new MutationObserver(() => recover());
   recovery.observe(doc.body, { childList: true, subtree: true });
   const capture = (e: KeyboardEvent) => {
     // Eine Liste mit gewählter Zeile ohne Fokus (Fläche statt Rahmen, z. B. Connections: `data-row` + aria-current)
@@ -251,6 +257,7 @@ export function installArrowNav(win: Window = window): () => void {
   win.addEventListener("pointerdown", onPointer, true);
   return () => {
     recovery.disconnect();
+    win.removeEventListener("hashchange", onHashChange);
     if (frame) win.cancelAnimationFrame(frame);
     win.removeEventListener("keydown", capture, true);
     win.removeEventListener("keydown", onKey);

@@ -73,7 +73,7 @@
   .portfolio-foot { column-gap: var(--space-2); }
 }
 @container home (max-width: 46rem) {
-  .home-main > .home-notes { display: none; }
+  .home-main > .home-notes { flex: none; }
   .home-main .home-agenda { padding-block: var(--space-1) var(--space-2); }
 }
 @media (max-height: 44rem) {

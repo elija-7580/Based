@@ -239,7 +239,14 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       if (isText(t)) {
         if (e.key !== "Escape") return;
         done();
-        if (t?.closest(".mail-composer")) { store.closeComposer(); requestAnimationFrame(() => el.querySelector<HTMLElement>(".mail-reply button")?.focus()); }
+        if (t?.closest(".mail-composer")) {
+          const mode = st.composing && st.drafts[st.composing]?.mode;
+          store.closeComposer();
+          requestAnimationFrame(() => {
+            if (store.getState().openId !== st.openId || store.getState().composing) return;
+            el.querySelector<HTMLElement>(`[data-mail-compose="${mode || "reply"}"] button`)?.focus();
+          });
+        }
         else { (t as HTMLElement).blur(); focusRow(st.cursor ?? st.threads[0]?.id); }
         return;
       }
@@ -711,9 +718,9 @@ function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Action
                 <div className="mail-reply" data-testid="mail-reply">
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                   {last && store.canReview(last) ? <BasedButton label="Review draft copy" onClick={() => store.reviewCopy(last)} /> : null}
-                  <BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} />
-                  {many ? <BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /> : null}
-                  <BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} />
+                  <span data-mail-compose="reply"><BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
+                  {many ? <span data-mail-compose="replyAll"><BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
+                  <span data-mail-compose="forward"><BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                 </div>
               )}
             </>

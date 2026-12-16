@@ -199,13 +199,13 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
   const current = screen.locator('[aria-current="true"]');
   await expect(page.getByTestId("connections-keys")).toContainText("move");
 
-  // j wählt die erste Zeile (seit Etappe 2 die Konten iCloud und Fastmail), weiter bis Google Calendar; Enter öffnet
-  // deren Dialog; der Fokus steht im ersten Feld, Enter schickt ab
-  await page.keyboard.press("j");
-  await expect(current).toHaveAttribute("aria-label", "iCloud");
-  await page.keyboard.press("j");
-  await page.keyboard.press("j");
-  await expect(current).toHaveAttribute("aria-label", "Google Calendar");
+  // Bis zur Kalender-Verbindung muss jede sichtbare Konto- und Adressbuchzeile genau einmal erreichbar sein.
+  const sequence = ["iCloud", "Fastmail", "Google Contacts", "iCloud Contacts", "Infomaniak Contacts", "Google Calendar"];
+  for (const name of sequence) {
+    await page.keyboard.press("j");
+    await expect(current).toHaveAttribute("aria-label", name);
+    await expect(current).toBeInViewport();
+  }
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Calendar link")).toBeFocused();

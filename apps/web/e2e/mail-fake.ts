@@ -12,6 +12,8 @@ import type { DeliveryEntry, MailDeliveryApi, MailSendInput } from "@based/brain
 
 export interface MailFakeOptions {
   scheduled?: boolean;
+  /** Home already checks account metadata before the user opens Mail. */
+  accountsError?: { message: string; status: number };
   /** Mit wie vielen Konten die Attrappe startet (0: leerer Zustand, „Add account“ legt das erste an). */
   accounts: 0 | 1 | 2;
   /** Zusätzliche einfache Unterhaltungen (zum Blättern). */
@@ -124,7 +126,7 @@ export function installMailFake(opts: MailFakeOptions) {
 
   if (opts.inboxZero) for (const m of messages) if (m.folder === "INBOX") m.folder = "Archive";
 
-  const control: MailFakeControl = { calls: [], fail: {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive };
+  const control: MailFakeControl = { calls: [], fail: opts.accountsError ? { accounts: opts.accountsError } : {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive };
   let seq = 1;
   let events: unknown[] = [];
   let waiters: (() => void)[] = [];

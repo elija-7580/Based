@@ -47,7 +47,10 @@ test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeicher
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const p = await agents<{ id: string }>(page, { op: "createProject", name: "Spring launch" });
   await page.goto(`/#project-${p.id}`);
-  await expect(page.getByTestId("project-detail")).toContainText("No goal yet");
+  const detail = page.getByTestId("project-detail");
+  await expect(detail.getByRole("heading", { name: "Spring launch", exact: true })).toBeVisible();
+  await expect(detail.getByText("No goal set", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Active", { exact: true })).toBeVisible();
   await page.keyboard.press("e");
   const dialog = page.getByTestId("project-edit-dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
@@ -65,8 +68,13 @@ test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeicher
   await rules.fill("deny based.mail_send\nask based.create_page");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByTestId("project-detail")).toContainText("paused · Ship the beta to 50 testers");
+  // Der Stand steht neben dem Prüfmodus, das Ziel unter dem Projektnamen.
+  await expect(detail.getByText("Paused", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Ship the beta to 50 testers", { exact: true })).toBeVisible();
+  await expect(detail.getByText("No goal set", { exact: true })).toHaveCount(0);
   await page.keyboard.press("e");
+  await expect(dialog.getByRole("textbox", { name: "Goal" })).toHaveValue("Ship the beta to 50 testers");
+  await expect(dialog.getByRole("radio", { name: "Paused" })).toBeChecked();
   await expect(dialog.getByRole("textbox", { name: /Budget/ })).toHaveValue("0");
   await expect(dialog.getByRole("checkbox", { name: "Block outgoing email" })).toBeChecked();
   await expect(rules).toHaveValue("deny based.mail_send\nask based.create_page");

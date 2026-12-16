@@ -105,6 +105,15 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   for (const id of ["projects", "team", "chat", "mail", "calendar", "calls", "customers", "settings"]) {
     await expect(page.getByTestId("phone-" + id)).toBeVisible();
   }
+  await page.getByTestId("phone-calendar").tap();
+  await expect(page).toHaveURL(/#calendar/);
+  const calendar = page.getByTestId("calendar-screen");
+  const timeGrid = calendar.locator('[aria-label="Time grid"]');
+  await expect(timeGrid).toBeVisible();
+  await expect(timeGrid).toHaveAttribute("data-count", "1");
+  await expect(calendar.getByRole("button", { name: "New event", exact: true })).toBeEnabled();
+  await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("phone-more").tap();
   await page.getByTestId("phone-projects").tap();
   await expect(page.getByTestId("projects")).toBeVisible();
   await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");

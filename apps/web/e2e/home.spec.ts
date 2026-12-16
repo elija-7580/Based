@@ -541,7 +541,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 // Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): Home zeigt zuerst die Notizen – neu anlegen, importieren,
-// zuletzt geöffnet. Seit dem Umbau zur einen Liste (11.12.2026) stehen sie rechts über dem Composer.
+// zuletzt geöffnet. Die Notizen gehören zur Hauptspalte, der Composer steht daneben.
 for (const theme of ["light", "dark"] as const) {
   test(`Home: Notizen neben der Liste – neu anlegen, zuletzt geöffnet (${theme})`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
@@ -573,9 +573,11 @@ for (const theme of ["light", "dark"] as const) {
     expect(inRecent).toMatch(/^[0-4] rgb\(\d+, \d+, \d+\) 20$/);
     expect(await tintOf(page.getByRole("navigation", { name: "Workspace" }).getByRole("treeitem", { name: "Projects" }))).toBe(inRecent);
 
-    // Die Notizen stehen über dem Composer und überdecken ihn nicht
+    // Notizen und Composer sind gleichzeitig sichtbar, ohne einander zu überdecken.
     const n = (await notes.boundingBox())!, dock = (await page.locator(".home-dock").boundingBox())!;
-    expect(n.y + n.height).toBeLessThanOrEqual(dock.y + 1);
+    await expect(notes).toBeInViewport();
+    await expect(page.locator(".home-dock")).toBeInViewport();
+    expect(n.x + n.width).toBeLessThanOrEqual(dock.x + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 
     // Eine Seite aus „Recent“ öffnet sie

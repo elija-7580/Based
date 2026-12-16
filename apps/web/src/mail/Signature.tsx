@@ -7,7 +7,7 @@
 // geschrieben. Gespeichert wird über `updateAccount`; der Server bereinigt das HTML und leitet die Textfassung ab.
 import { hasSignature, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, type SignatureSlot, type MailAccount, type MailAccountPatch } from "@based/brain/mail";
 import { BasedButton, BasedDialog, BasedKeys, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { mailDocument } from "./body.js";
 import { mailStore, type MailStore } from "./store.js";
 
@@ -41,6 +41,16 @@ const KINDS = [{ id: "plain", label: "Plain text" }, { id: "html", label: "HTML"
 function SignatureForm({ account, store, onClose }: { account: MailAccount; store: MailStore; onClose: () => void }) {
   const [slot, setSlot] = useState<SignatureSlot>("signature");
   const [edits, setEdits] = useState<Partial<Record<SignatureSlot, { kind: Kind; text: string; html: string }>>>({});
+  const form = useRef<HTMLDivElement>(null);
+  // The context chooser now precedes the editor. Return to the text field when the dialog
+  // opens and when a slot changes, even in browsers that focus the first dialog button.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const editor = form.current?.querySelector("textarea");
+      if (editor && document.activeElement !== editor) editor.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [slot]);
   const current = account[slot];
   const { kind, text, html } = edits[slot] ?? { kind: current?.html ? "html" : "plain", text: current?.text ?? "", html: current?.html ?? "" };
   const edit = (change: Partial<{ kind: Kind; text: string; html: string }>) => {
@@ -88,7 +98,7 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
   };
 
   return (
-    <div className="mail-form" data-testid="mail-signature-form" onKeyDown={onKey}>
+    <div ref={form} className="mail-form" data-testid="mail-signature-form" onKeyDown={onKey}>
       <div className="mail-form-fields">
         <BasedPicker label="Use for" value={slot} options={SIGNATURE_CONTEXTS.map(context => ({ ...context,
           description: context.id === "signature" ? "New messages and fallback" : "Overrides the default",

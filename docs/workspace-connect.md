@@ -63,3 +63,17 @@ Unter **Calendar → Share availability** Dauer, Wochentage und Uhrzeiten einste
 - [iPhone, Apple Watch und Teilen-Erweiterung](../apps/mobile/ios/README.md)
 - [Unterstützte Importe](import-sources.md)
 - [MCP und Agentenwerkzeuge](mcp.md)
+
+## Kalender mit Tastatur und Touch bedienen
+
+| Aktion | Tastatur |
+| --- | --- |
+| Tag, Woche, Monat, Jahr, Liste | D, W, M, Y, L |
+| Zurück, weiter, heute | [, ], T |
+| Termin anlegen, sichtbare Termine suchen | N, F |
+| Nächster oder vorheriger Termin, Auswahl öffnen | J, K, Eingabe |
+| Uhrzeit im Textfeld ändern | Pfeil auf oder ab für eine Minute, mit Umschalttaste für 15 Minuten |
+
+Auf dem Handy öffnet ein Tipp auf einen Termin dessen Details. Start, Ende und Datum lassen sich dort ändern. In Tag, Monat und Liste wechselt ein horizontaler Wisch den Zeitraum. Eine freie halbe Stunde wird werktags zwischen 9 und 18 Uhr vorgeschlagen, sobald alle verbundenen Kalender geprüft sind. Ausgeblendete Kalender zählen bei der Prüfung mit. Der Vorschlag öffnet einen Entwurf. Erst **Create** speichert ihn.
+
+Eine Übersicht über die Werkzeuge für externe KI-Clients findest du unter [MCP-Funktionen](mcp-capabilities.md).

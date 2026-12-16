@@ -23,10 +23,28 @@ async function create(page: Page, title: string) {
 test("⌘N zeigt jede Objektart nach den festen Ziffern 1–4", async ({ page }) => {
   await ready(page);
   await page.keyboard.press("ControlOrMeta+n");
-  const options = page.getByTestId("new-palette").getByRole("option");
-  await expect(options.nth(0)).toContainText("New page");
-  await expect(options.nth(3)).toContainText("New database");
-  for (const [i, name] of ["New task", "New person", "New company", "New event", "Upload a file"].entries()) await expect(options.nth(4 + i)).toContainText(name);
+  const palette = page.getByTestId("new-palette");
+  const options = palette.getByRole("option");
+  // Die festen Ziffern 1–4 bleiben erhalten. Der Eingang belegt Ziffer 5 vor den Objektarten.
+  const commands = [
+    "New page", "New AI chat", "New meeting notes", "New database", "Save to Inbox",
+    "New task", "New person", "New company", "New event", "Upload a file",
+    "New agent", "New squad", "New routine", "New plan",
+  ];
+  for (const [i, name] of commands.entries()) {
+    await expect(options.nth(i).locator("strong")).toHaveText(name);
+    if (i < 9) await expect(options.nth(i).locator(".qf-digit")).toHaveText(String(i + 1));
+  }
+  // 5 öffnet eine leere Erfassung. Erst eine Eingabe darf das Speichern erlauben.
+  await page.keyboard.press("5");
+  await expect(palette).toBeHidden();
+  const capture = page.getByRole("dialog", { name: "Save to Inbox" });
+  const save = capture.getByRole("button", { name: "Save to Inbox" });
+  await expect(save).toBeDisabled();
+  await capture.getByLabel("Note or link").fill("A sample note");
+  await expect(save).toBeEnabled();
+  await capture.getByRole("button", { name: "Cancel" }).click();
+  await expect(capture).toBeHidden();
 });
 
 test("⌘N → New task: Tasks öffnet mit einer neuen Zeile zum Tippen", async ({ page }) => {

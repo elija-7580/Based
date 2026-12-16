@@ -146,13 +146,13 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
       <div className="mail-form-fields">
       {target ? <p className="t-desc">Mail and credentials are stored on {serverLabel(target)}.</p> : null}
       {account?.state === "reconnect" ? <p className="mail-form-alert" role="alert">{account.stateText ?? "This account cannot connect."}{google ? "" : " Check the password and the server settings."}</p> : null}
-      {offerGoogle ? <div>
-        <BasedButton label={google ? "Sign in to Gmail again" : "Sign in with Google"} variant="secondary" disabled={busy} onClick={() => { setPassword(""); setSignIn(true); }} />
-      </div> : null}
       {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu. */}
       <div onBlur={() => { if (!editing && step === 2 && validEmail(email.trim())) applyEmail(); }}>
         <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); if (errors.email) setErrors({}); }} placeholder="you@example.com" autoComplete="email" autoFocus={!editing} disabled={editing || busy} {...err("email")} onEnter={() => void submit()} />
       </div>
+      {offerGoogle ? <div>
+        <BasedButton label={google ? "Sign in to Gmail again" : "Sign in with Google"} variant="secondary" disabled={busy} onClick={() => { setPassword(""); setSignIn(true); }} />
+      </div> : null}
       {step === 2 ? (
         <>
           {!google && preset ? (

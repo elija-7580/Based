@@ -60,13 +60,33 @@ export async function sendSaved(id: string): Promise<ReportSendResult> {
   const saved = await store.load(id);
   if (!saved) return { kind: "rejected", status: 404 };
   const result = await sendBundle(saved.bundle, saved.screenshot);
-  await store.queue(id, result.kind === "later").catch(() => undefined);
+  await store.queue(id, result.kind === "later");
+  if (result.kind === "later") retryLater(result.reason);
   diagnosticsLog.add(result.kind === "sent" ? "info" : "warning", `problem report ${id}: ${result.kind === "sent" ? `sent${result.duplicate ? " (already there)" : ""}` : result.kind === "later" ? `queued (${result.reason})` : result.kind}`);
   reportsChanged();
   return result;
 }
 
 let flushing: Promise<void> | undefined;
+let installed: Window | undefined;
+let scheduled: number | undefined;
+let failures = 0;
+
+// A server outage may end without an "online" event. WebKit can keep the document alive when
+// navigating from a hash route to the home page. Do not rely on a fresh startup to drain the queue.
+function schedule(delayMs: number) {
+  if (!installed) return;
+  if (scheduled !== undefined) installed.clearTimeout(scheduled);
+  scheduled = installed.setTimeout(() => {
+    scheduled = undefined;
+    void flushReportOutbox();
+  }, delayMs);
+}
+
+function retryLater(reason: string) {
+  const delay = Math.min(300_000, 5_000 * 2 ** Math.min(failures++, 6));
+  schedule(reason === "rate limited" ? Math.max(60_000, delay) : delay);
+}
 
 /** Warteschlange abarbeiten (Start, wieder online). Hält bei „später“ an, damit das Ratenlimit nicht leerläuft. */
 export function flushReportOutbox(): Promise<void> {
@@ -75,9 +95,11 @@ export function flushReportOutbox(): Promise<void> {
       const ids = await (await reportStore()).queued();
       for (const id of ids) {
         const r = await sendSaved(id);
-        if (r.kind === "later") break;
+        if (r.kind === "later") return;
       }
+      failures = 0;
     } catch (e) {
+      retryLater("storage");
       diagnosticsLog.add("warning", `report outbox: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       flushing = undefined;
@@ -86,12 +108,10 @@ export function flushReportOutbox(): Promise<void> {
   return flushing;
 }
 
-let installed = false;
-
 /** Einmal beim Start: Warteschlange nach dem Laden senden und erneut, sobald das Netz zurück ist. */
 export function installReportOutbox(win: Window = globalThis as unknown as Window, delayMs = 4000) {
   if (installed) return;
-  installed = true;
-  win.setTimeout(() => void flushReportOutbox(), delayMs);
+  installed = win;
+  schedule(delayMs);
   win.addEventListener("online", () => void flushReportOutbox());
 }

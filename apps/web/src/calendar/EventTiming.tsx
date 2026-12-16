@@ -13,6 +13,24 @@ const repeats = [
 const units = { daily: "days", weekly: "weeks", monthly: "months", yearly: "years" };
 const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+/** Touch devices use the system's localized picker. On desktop the time field accepts
+ * keyboard adjustments and partially typed values before validation. */
+function CalendarField({ kind, ...field }: {
+  kind: "date" | "time";
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
+}) {
+  const [touch] = useState(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse), (max-width: 40rem)").matches);
+  if (!touch) return <BasedField {...field} />;
+  return <label className="event-picker">
+    <span>{field.label}</span>
+    <input type={kind} value={field.value} onChange={e=>field.onChange(e.currentTarget.value)} />
+  </label>;
+}
+
 export function repeatLabel(rule: EventRecurrence) {
   const pace = rule.interval && rule.interval > 1 ? "every " + rule.interval + " " + units[rule.frequency] : rule.frequency;
   const days = rule.weekdays?.length ? " on " + rule.weekdays.map((n) => dayNames[n]).join(", ") : "";
@@ -55,7 +73,7 @@ export function RepeatPicker({ value, onChange, day }: { value: RepeatDraft; onC
       <div className="event-clock-row">
         <BasedField label={"Every (" + units[value.frequency] + ")"} inputMode="numeric" value={value.interval}
           onChange={(v) => onChange({ ...value, interval: v })} />
-        <BasedField label="Last date" placeholder="No end date" value={value.until} onChange={(v) => onChange({ ...value, until: v })} />
+        <CalendarField kind="date" label="Last date" placeholder="No end date" value={value.until} onChange={(v) => onChange({ ...value, until: v })} />
       </div>
       {value.frequency === "weekly" ? <div className="event-strip" role="group" aria-label="Repeat on">
         {[1,2,3,4,5,6,0].map((d) => <BasedCheck key={d} label={dayNames[d]!} checked={anchor === d || value.additionalDays.includes(d)}
@@ -145,12 +163,12 @@ export function EventTiming({ time, change, onEditing }: {
   return <>
     <div className="event-dates" data-timed={time.allDay ? undefined : ""}>
       <div className="event-start">
-        <BasedField label="Date" value={time.day} placeholder="YYYY-MM-DD" onChange={(day) => shift({ day })} />
-        {!time.allDay ? <BasedField label="Start" value={time.from} placeholder="09:00" onChange={(from) => shift({ from })} onKeyDown={key("from")} /> : null}
+        <CalendarField kind="date" label="Date" value={time.day} placeholder="YYYY-MM-DD" onChange={(day) => shift({ day })} />
+        {!time.allDay ? <CalendarField kind="time" label="Start" value={time.from} placeholder="09:00" onChange={(from) => shift({ from })} onKeyDown={key("from")} /> : null}
       </div>
       <div className="event-start">
-        <BasedField label="End date" value={time.endDay} placeholder="YYYY-MM-DD" onChange={(endDay) => patch({ ...time, endDay })} />
-        {!time.allDay ? <BasedField label="End" value={time.to} placeholder="10:00" onChange={(to) => patch({ ...time, to })} onKeyDown={key("to")} /> : null}
+        <CalendarField kind="date" label="End date" value={time.endDay} placeholder="YYYY-MM-DD" onChange={(endDay) => patch({ ...time, endDay })} />
+        {!time.allDay ? <CalendarField kind="time" label="End" value={time.to} placeholder="10:00" onChange={(to) => patch({ ...time, to })} onKeyDown={key("to")} /> : null}
       </div>
     </div>
     <div className="event-strip">
