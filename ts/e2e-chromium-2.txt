@@ -1,33 +1,34 @@
-success 69bfd231a51b15c9e0ccd6dce5fea2120bb281c4
-  ✓  308 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.4s)
+success cd130a18fd6a8646b4396f8222fb5ff28b29a3fd
+  ✓  282 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (9.7s)
+  ✓  284 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (4.0s)
+  ✓  285 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (2.5s)
+  ✓  287 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.6s)
+  ✓  286 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.2s)
+  ✓  289 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.9s)
+  ✓  288 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.2s)
+  ✓  290 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.0s)
+  ✓  292 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.4s)
+  -  293 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  291 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.8s)
+  ✓  294 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.7s)
+  ✓  295 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (5.9s)
+  ✓  296 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.7s)
+(node:13327) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  298 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.7s)
+  ✓  297 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.5s)
+  ✓  299 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.8s)
+  ✓  300 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.7s)
+  ✓  301 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.4s)
+  ✓  303 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.5s)
+  ✓  302 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (3.4s)
+  ✓  305 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (3.1s)
+  ✓  304 [chromium] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (4.2s)
+  ✓  306 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.9s)
+  ✓  307 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (3.1s)
 
 
-  1) [chromium] › e2e/go-keys.spec.ts:57:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
-      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-
-
-      73 |   await page.keyboard.press("g");
-      74 |   await page.keyboard.press("d");
-    > 75 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
-         |                                                                                        ^
-      76 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
-      77 |   await page.keyboard.press("s");
-      78 |   await page.keyboard.press("c");
-        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:75:88
-
-    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
-
-  2) [chromium] › e2e/home.spec.ts:461:3 › Screenshots Startseite (dark) ───────────────────────────
+  1) [chromium] › e2e/home.spec.ts:461:3 › Screenshots Startseite (light) ──────────────────────────
 
     Error: expect(locator).toHaveAttribute(expected) failed
 
@@ -39,7 +40,7 @@ success 69bfd231a51b15c9e0ccd6dce5fea2120bb281c4
     Call log:
       - Expect "toHaveAttribute" getByTestId('home-task-card') with timeout 10000ms
       - waiting for getByTestId('home-task-card')
-        24 × locator resolved to <article class="task-cardx" aria-live="polite" data-phase="received" aria-label="Task card" data-testid="home-task-card" data-task-id="d445aea3-4ad7-48e3-87d3-e66743bfe156">…</article>
+        24 × locator resolved to <article class="task-cardx" aria-live="polite" data-phase="received" aria-label="Task card" data-testid="home-task-card" data-task-id="9b619b1a-10fd-4d8c-8336-b66e0738b200">…</article>
            - unexpected value "received"
 
 
@@ -52,10 +53,9 @@ success 69bfd231a51b15c9e0ccd6dce5fea2120bb281c4
       508 |     await expect(card(page)).toHaveAttribute("data-phase", "question", { timeout: 10_000 });
         at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:505:30
 
-    Error Context: test-results/home-Screenshots-Startseite-dark--chromium/error-context.md
+    Error Context: test-results/home-Screenshots-Startseite-light--chromium/error-context.md
 
-  2 flaky
-    [chromium] › e2e/go-keys.spec.ts:57:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
-    [chromium] › e2e/home.spec.ts:461:3 › Screenshots Startseite (dark) ────────────────────────────
+  1 flaky
+    [chromium] › e2e/home.spec.ts:461:3 › Screenshots Startseite (light) ───────────────────────────
   5 skipped
-  299 passed (9.6m)
+  300 passed (11.6m)

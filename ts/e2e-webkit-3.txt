@@ -1,61 +1,61 @@
-success 69bfd231a51b15c9e0ccd6dce5fea2120bb281c4
-  ✓  260 [webkit] › e2e/tasks-area.spec.ts:215:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (7.5s)
-  ✓  261 [webkit] › e2e/tasks-area.spec.ts:289:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (11.9s)
-  ✓  259 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (28.1s)
-  ✓  262 [webkit] › e2e/tasks-area.spec.ts:289:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (6.4s)
-  ✓  263 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (15.5s)
-  ✓  264 [webkit] › e2e/tasks-area.spec.ts:333:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (15.5s)
-  ✓  266 [webkit] › e2e/tasks-area.spec.ts:333:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (7.7s)
-  ✓  267 [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (3.3s)
-  ✓  265 [webkit] › e2e/team.spec.ts:164:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (26.8s)
-  ✓  268 [webkit] › e2e/tasks-area.spec.ts:394:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (11.4s)
-  ✓  270 [webkit] › e2e/tasks-area.spec.ts:419:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (6.5s)
-  ✓  271 [webkit] › e2e/tasks-area.spec.ts:446:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (6.2s)
-  ✓  269 [webkit] › e2e/team.spec.ts:164:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (14.5s)
-  ✓  272 [webkit] › e2e/tasks-area.spec.ts:466:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (9.7s)
-  ✓  273 [webkit] › e2e/team.spec.ts:267:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (10.1s)
-  ✓  274 [webkit] › e2e/tasks-area.spec.ts:491:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (9.0s)
-  ✓  275 [webkit] › e2e/team.spec.ts:267:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (9.0s)
-  ✓  277 [webkit] › e2e/team.spec.ts:305:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (5.3s)
-  ✓  276 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (7.9s)
-  ✓  278 [webkit] › e2e/team.spec.ts:319:1 › Team: Agent mit festen Skills und Verbindungen (5.6s)
-  ✓  279 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (5.5s)
-  ✓  280 [webkit] › e2e/team.spec.ts:332:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.4s)
-  ✓  282 [webkit] › e2e/team.spec.ts:346:1 › Dialog mit groß gezogenem Textfeld: Aktionen bleiben sichtbar, der Inhalt scrollt (5.2s)
-  ✓  281 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (7.4s)
-  ✓  284 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme dark bei System light (3.9s)
-  ✓  285 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme light bei System dark (4.0s)
-  ✓  283 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (12.1s)
-  ✓  286 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (4.7s)
-  ✓  287 [webkit] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (7.8s)
-  ✓  288 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (7.5s)
-  ✓  289 [webkit] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (5.4s)
-  ✓  290 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (8.4s)
-  ✓  292 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (5.5s)
-  ✓  293 [webkit] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (3.0s)
-  ✓  294 [webkit] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (3.1s)
-  ✓  295 [webkit] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.7s)
-  ✓  291 [webkit] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (22.3s)
-  ✓  296 [webkit] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (9.3s)
-  ✓  297 [webkit] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (9.6s)
-  ✓  299 [webkit] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (3.8s)
-  ✓  298 [webkit] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (6.8s)
-  ✓  300 [webkit] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.7s)
-  -  301 [webkit] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
-  ✓  302 [webkit] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (9.0s)
-  ✓  303 [webkit] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (9.7s)
-  ✓  304 [webkit] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (2.9s)
-  ✓  305 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (7.7s)
-  ✓  306 [webkit] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (9.7s)
-  ✓  307 [webkit] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (8.2s)
-  ✓  308 [webkit] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.7s)
-  ✓  309 [webkit] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.9s)
-  -  310 [webkit] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
-  ✓  311 [webkit] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (6.4s)
-  ✓  312 [webkit] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (2.8s)
-  ✓  313 [webkit] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (4.9s)
+success cd130a18fd6a8646b4396f8222fb5ff28b29a3fd
+  ✓  281 [webkit] › e2e/team.spec.ts:346:1 › Dialog mit groß gezogenem Textfeld: Aktionen bleiben sichtbar, der Inhalt scrollt (3.7s)
+  ✓  282 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (3.8s)
+  ✓  284 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (5.2s)
+  ✓  283 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (7.9s)
+  ✓  285 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme dark bei System light (2.5s)
+  ✓  287 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme light bei System dark (3.4s)
+  ✓  286 [webkit] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (6.1s)
+  ✓  288 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (3.8s)
+  ✓  289 [webkit] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (4.1s)
+  ✓  290 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (5.8s)
+  ✓  292 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (5.5s)
+  ✓  293 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.6s)
+  ✓  291 [webkit] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (14.7s)
+  ✓  294 [webkit] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.8s)
+  ✓  296 [webkit] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.3s)
+  ✓  297 [webkit] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.5s)
+  ✓  295 [webkit] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (7.4s)
+  ✓  299 [webkit] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (3.4s)
+  ✓  298 [webkit] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (6.2s)
+  ✓  300 [webkit] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (5.0s)
+  -  302 [webkit] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
+  ✓  301 [webkit] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (5.0s)
+  ✓  303 [webkit] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (7.2s)
+  ✓  304 [webkit] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (7.3s)
+  ✓  305 [webkit] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (2.3s)
+  ✓  306 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (6.9s)
+  ✓  307 [webkit] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (7.1s)
+  ✓  308 [webkit] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.7s)
+  ✓  309 [webkit] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.2s)
+  ✓  310 [webkit] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.8s)
+  -  311 [webkit] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
+  ✓  312 [webkit] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (4.9s)
+  ✓  313 [webkit] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (2.3s)
+  ✓  314 [webkit] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (4.2s)
 
-  Slow test file: [webkit] › e2e/polish.spec.ts (5.3m)
-  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+
+  1) [webkit] › e2e/polish.spec.ts:1259:1 › Listen: Home, Inbox und Agents teilen die dichte Zeile (md, Titel 14 px) 
+
+    Error: #home
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 32
+    Received: 0
+
+      1266 |     await expect(row, hash).toBeVisible();
+      1267 |     const m = await row.evaluate((el) => ({ h: el.getBoundingClientRect().height, f: parseFloat(getComputedStyle(el.querySelector(".based-row-title")!).fontSize) }));
+    > 1268 |     expect(m.h, hash).toBe(32);
+           |                       ^
+      1269 |     expect(m.f, hash).toBeGreaterThanOrEqual(14);
+      1270 |   }
+      1271 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1268:23
+
+    Error Context: test-results/polish-Listen-Home-Inbox-u-cb553-ichte-Zeile-md-Titel-14-px--webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/polish.spec.ts:1259:1 › Listen: Home, Inbox und Agents teilen die dichte Zeile (md, Titel 14 px) 
   36 skipped
-  277 passed (21.0m)
+  276 passed (14.6m)
