@@ -3,7 +3,7 @@
 // Entf), Agent-Strich für von Agenten geänderte Zeilen.
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, personLabel, plainText,
+import { dbops, deleteRows, isTaskTracker, personLabel, plainText,
   CALCULATION_LABELS, calculationOptions, calculationText, propertyOf, pv, setCalculation, setColumnWidth, setColumnWidths, setValue, valueCase,
   setValues, visiblePropertyIDs, type Block, type DatabaseView, type PropertySchema, type QueryResult,
 } from "@based/core";
@@ -403,7 +403,18 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
     return () => cancelAnimationFrame(id);
   }, [pendingEdit, rowIndex, virtualizer, props, beginEdit]);
 
-  useEffect(() => { if (requestEdit) setPendingEdit(requestEdit.rowID); }, [requestEdit]);
+  useLayoutEffect(() => {
+    if (!requestEdit) return;
+    const { rowID } = requestEdit;
+    // A visible task title can accept native keystrokes immediately. Only wait for
+    // the virtualizer when the new cell actually needs to scroll into the DOM.
+    const col = props.findIndex(p => p.type === "title");
+    if (col >= 0 && isTaskTracker(store.blocks.get(db.blockID)) && cellEl(rowID, col)) {
+      setPendingEdit(null);
+      setActive({ rowID, col });
+      beginEdit(rowID, col);
+    } else setPendingEdit(rowID);
+  }, [requestEdit]);
 
   const newRow = (groupID: string | null) => {
     const id = addRow(groupID);

@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { useEffect, useState } from "react";
+import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedSwitcher } from "@based/ui/astryx";
+import { Icon } from "../icons.js";
+import { openExternal } from "../desktop.js";
+import { copyText } from "../shell/copyText.js";
+import { githubLink } from "./githubLink.js";
+import "./githubReview.css";
+
+type Link = NonNullable<ReturnType<typeof githubLink>>;
+interface Summary {
+  title: string; body: string | null; state: string; merged?: boolean; draft?: boolean;
+  user: { login: string }; labels: { name: string }[]; additions?: number; deletions?: number;
+  head?: { ref: string; sha: string }; base?: { ref: string }; changed_files?: number;
+  requested_reviewers?: { login: string }[];
+}
+interface FileChange { filename: string; additions: number; deletions: number; patch?: string }
+interface Check { name: string; conclusion: string | null; status: string }
+interface Comment { user: { login: string }; body: string; created_at: string }
+
+async function load<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch("https://api.github.com/repos/" + path, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]), credentials: "omit", redirect: "error",
+    referrerPolicy: "no-referrer", headers: { Accept: "application/vnd.github+json" },
+  });
+  if (!response.ok) throw new Error(response.status === 404 ? "This item is private or unavailable." :
+    response.status === 403 || response.status === 429 ? "GitHub limited access. Try again later." : "GitHub could not load this item.");
+  return response.json() as Promise<T>;
+}
+
+function Review({ link }: { link: Link }) {
+  const [tab, setTab] = useState("summary");
+  const [item, setItem] = useState<Summary>();
+  const [checks, setChecks] = useState<Check[] | null>();
+  const [files, setFiles] = useState<FileChange[] | null>();
+  const [comments, setComments] = useState<Comment[] | null>();
+  const [error, setError] = useState("");
+  const route = link.repo + (link.pull ? "/pulls/" : "/issues/") + link.number;
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    void load<Summary>(route, signal).then(result => {
+      if (signal.aborted) return;
+      setItem(result);
+      if (result.head && /^[0-9a-f]{40}$/i.test(result.head.sha)) {
+        void load<{ check_runs: Check[] }>(link.repo + "/commits/" + result.head.sha + "/check-runs?per_page=100", signal)
+          .then(data => setChecks(data.check_runs)).catch(() => setChecks(null));
+      }
+      void load<Comment[]>(link.repo + "/issues/" + link.number + "/comments?per_page=50", signal)
+        .then(setComments).catch(() => setComments(null));
+    }).catch((e: unknown) => {
+      if (!signal.aborted) setError(e instanceof Error ? e.message : "Connection unavailable.");
+    });
+    return () => controller.abort();
+  }, [route, link.repo, link.number]);
+  useEffect(() => {
+    if (tab !== "changes" || files !== undefined) return;
+    const controller = new AbortController();
+    void load<FileChange[]>(route + "/files?per_page=100", controller.signal)
+      .then(setFiles).catch(() => { if (!controller.signal.aborted) setFiles(null); });
+    return () => controller.abort();
+  }, [route, tab, files]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!item) return <p role="status">Loading from GitHub…</p>;
+  const failed = checks?.filter(c => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion)) ?? [];
+  const pending = checks?.filter(c => c.status !== "completed").length ?? 0;
+  return <article className="gh-review">
+    {link.pull && <BasedSwitcher label="Pull request" value={tab} onChange={setTab} items={[
+      { id: "summary", label: "Summary" }, { id: "changes", label: "Changes +" + item.additions + " −" + item.deletions },
+    ]} />}
+    <div className="gh-meta"><strong>{item.merged ? "Merged" : item.state === "closed" ? "Closed" : item.draft ? "Draft" : "Open"}</strong>
+      <span>{item.user.login}</span>{item.head && <span>{item.head.ref} → {item.base?.ref}</span>}</div>
+    <h3 className="t-heading">{item.title}</h3>
+    {tab === "summary" ? <>
+      <div className="gh-status">
+        {link.pull && <>
+          <div>Reviewers · {item.requested_reviewers?.map(r => r.login).join(", ") || "None requested"}</div>
+          <div className={failed.length ? "gh-minus" : ""}>{checks === null ? "Checks unavailable" : !checks ? "Loading checks…" :
+            !checks.length ? "No checks" : [failed.length ? failed.length + " unsuccessful" : "", pending ? pending + " pending" : "",
+              checks.length === 1 ? "1 check" : checks.length + " checks"].filter(Boolean).join(" · ")}</div>
+          {failed.map((c,i) => <div key={i} className="gh-minus">{c.name} · {c.conclusion}</div>)}
+        </>}
+        <div className="t-desc">{item.labels.map(l => l.name).join(" · ") || "No labels"}</div>
+      </div>
+      {item.body && <p>{item.body}</p>}
+      <strong>Comments</strong>
+      {comments === null ? "Comments unavailable" : !comments ? "Loading…" : !comments.length ? "No comments yet" :
+        comments.map((c,i) => <section key={i}><strong>{c.user.login}</strong> · {new Date(c.created_at).toLocaleDateString()}<p>{c.body}</p></section>)}
+      {comments?.length === 50 && <span>Showing the first 50 comments.</span>}
+    </> : files === null ? "File changes unavailable" : !files ? "Loading changes…" : <>
+      <span>{files.length} of {item.changed_files} files</span>
+      {files.map(f => <section key={f.filename}>
+        <strong>{f.filename}</strong> <span className="gh-plus">+{f.additions}</span> <span className="gh-minus">−{f.deletions}</span>
+        {f.patch ? <pre>{f.patch.split("\n").map((line,i) => <span key={i} className={line.startsWith("+") ? "gh-plus" : line.startsWith("-") ? "gh-minus" : ""}>{line}{"\n"}</span>)}</pre> : <p>Diff unavailable</p>}
+      </section>)}
+    </>}
+  </article>;
+}
+
+export function GithubReview({ text, launcher = false }: { text: string; launcher?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [url, setURL] = useState("");
+  const [message, setMessage] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const candidate = githubLink(text);
+  const link = githubLink(url);
+  if (!candidate && !launcher) return null;
+  const show = () => { setMessage(""); setURL(candidate?.url ?? ""); setOpen(true); };
+  return <>
+    {launcher ? <BasedIconButton label="Open GitHub link" tooltip="Open GitHub link" icon={<Icon name="branch" size={16} />} onClick={show} /> :
+      <BasedButton icon={<Icon name="branch" size={16} />} label={candidate!.repo + " #" + candidate!.number} onClick={show} />}
+    {open && <BasedDialog open onClose={() => setOpen(false)} width={720} title={link ? link.repo + " #" + link.number : "GitHub"} testID="github-review"
+      actions={link && <>
+        <BasedButton variant="ghost" label="Refresh" onClick={() => { setMessage(""); setRefresh(refresh + 1); }} />
+        <BasedButton label="Copy link" onClick={() => void copyText(link.url).then(ok => setMessage(ok ? "Link copied" : "Could not copy link"))} />
+        <BasedButton variant="primary" label="Open on GitHub" onClick={() => void openExternal(link.url).catch(() => setMessage("Could not open GitHub"))} />
+      </>}>
+      {link ? <Review key={link.url + refresh} link={link} /> :
+        <LinkInput onOpen={setURL} />}
+      {message && <span role="status">{message}</span>}
+    </BasedDialog>}
+  </>;
+}
+
+function LinkInput({ onOpen }: { onOpen: (url: string) => void }) {
+  const [value, setValue] = useState("");
+  const link = githubLink(value);
+  const submit = () => { if (link) onOpen(link.url); };
+  return <>
+    <BasedField label="Public pull request or issue" autoFocus placeholder="https://github.com/owner/repo/pull/123" value={value} onChange={setValue} onEnter={submit} />
+    <BasedButton label="Load from GitHub" variant="primary" disabled={!link} onClick={submit} />
+  </>;
+}

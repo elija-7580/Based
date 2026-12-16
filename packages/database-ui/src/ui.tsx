@@ -105,6 +105,15 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     setStyle({ top, left, ...(maxHeight !== undefined ? { maxHeight } : {}), ...(matchWidth ? { minWidth: Math.max(r.width, 200) } : {}) });
   }, [anchor, cover, matchWidth, host, layoutKey]);
 
+  // Focus a newly placed task field before the next keyboard event. Calling focus
+  // on the initially hidden popover is a no-op in WebKit.
+  useLayoutEffect(() => {
+    if (style.visibility === "hidden") return;
+    const el = ref.current;
+    const title = el?.querySelector<HTMLInputElement>("input[data-task-title-row]");
+    if (title && !el?.contains(document.activeElement)) title.focus({ preventScroll: true });
+  }, [style.visibility]);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
