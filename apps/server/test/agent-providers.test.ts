@@ -7,12 +7,13 @@ import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type RunData } from "@based/brain";
+import { serverProvider } from "../../web/src/ai/serverProvider.js";
 import { spawnAgent } from "@based/brain/acp-node";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ServerAgents, type ServerProviderStatus } from "../src/agent-engine.js";
-import { get, startApp } from "./helpers.js";
+import { get, post, startApp, TOKEN } from "./helpers.js";
 
 const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
 const agent = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [FAKE], env: {}, icon: "", enabled: true, note: "" });
@@ -39,17 +40,18 @@ function host(o: { claude?: boolean; codex?: "chatgpt" | "none" }) {
   return { home, env: { PATH: `${bin}:${process.env.PATH}` }, approvedEnv: {} };
 }
 
-async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string> }) {
+async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string>; keys?: boolean }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agents-")));
   const coding = new CodingSessions({
     agents: () => [agent("claude"), agent("codex"), agent("gemini"), { ...agent("goose"), command: "goose-not-installed" }],
     roots: [root],
     connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }),
   });
-  const codingHost = host(o);
+  const h = host(o);
+  const codingHost = o.keys ? { ...h, env: { ...h.env, ANTHROPIC_API_KEY: "fixture-secret", OPENAI_API_KEY: "fixture-secret" }, approvedEnv: { claude: ["ANTHROPIC_API_KEY"], codex: ["OPENAI_API_KEY"] } } : h;
   const now = Date.now();
   const make = (store: WorkspaceStore) => new ServerAgents(store, { env: o.env ?? {}, coding, codingHost });
-  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, coding, codingHost, agentEngine: (store) => make(store).engine(), agentProviders: (store) => () => make(store).status() });
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, coding, codingHost, agentEngine: (store) => make(store).engine(), agentModels: make });
   apps.push(app);
   return { app, now, coding };
 }
@@ -62,6 +64,73 @@ function schedule(app: Awaited<ReturnType<typeof server>>["app"], now: number, i
 const runsOf = (app: { sync: { store: WorkspaceStore } }) => listRecords<RunData>(app.sync.store, RUN_TYPE);
 
 describe("Agenten auf dem Server mit Abo", () => {
+  it("G1: frisches Gerät und Scheduler wählen das angemeldete Abo vor einem Serverschlüssel", async () => {
+    const { app, now } = await server({ codex: "chatgpt", env: { BASED_ANTHROPIC_API_KEY: "fixture" } });
+    const device = await post(app.url + "/devices", { name: "phone" });
+    const r = await get(app.url + "/agents/v1/providers", { Authorization: "Bearer " + device.body!.token });
+    expect(r.body?.model).toEqual({ ready: true, source: "plan", ref: "chatgpt/auto" });
+    expect(JSON.stringify(r.body)).not.toContain("fixture");
+    // Zwei tsconfigs (Server ohne DOM, Web mit DOM). Das echte Web-Modul erst zur Testzeit laden.
+    const client = await vi.importActual<{ pairedChat(connection: { url: string; token: string }): Promise<unknown> }>("../../web/src/ai/modelTestClient.ts");
+    expect(await client.pairedChat({ url: app.url, token: String(device.body!.token) })).toEqual({
+      before: "pending", current: "chatgpt/auto", text: "Hi there",
+    });
+    schedule(app, now, "44444444-4444-4444-8444-444444444450", "hello");
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app).some((x) => x.data.status === "done"));
+    expect(runsOf(app)[0]!.data).toMatchObject({ result: "Hi there", model: expect.stringContaining("ChatGPT") });
+  });
+
+  it("rejects API credentials passed to subscription sessions even when both CLIs appear signed in", async () => {
+    const { app, now } = await server({ claude: true, codex: "chatgpt", keys: true });
+    const providers = (await get(app.url + "/agents/v1/providers")).body!.providers as ServerProviderStatus[];
+    for (const id of ["chatgpt", "claude"]) {
+      expect(providers.find((p) => p.id === id)).toMatchObject({ ready: false, summary: expect.stringContaining("BASED_CODING_ENV") });
+    }
+    expect(JSON.stringify(providers)).not.toContain("fixture-secret");
+    schedule(app, now, "44444444-4444-4444-8444-444444444448", "hello");
+    await app.scheduler.cycle();
+    await waitFor(() => runsOf(app)[0]?.data.status === "failed");
+    expect(runsOf(app)[0]?.data.result).toContain("BASED_CODING_ENV");
+  });
+
+  it("G1: nur die gewählte Serverroute streamt für den Owner, ohne den Schlüssel zu übertragen", async () => {
+    const requests: string[] = [];
+    const app = await startApp({
+      nowMillis: () => 1_800_000_000_000, scheduleEvery: false,
+      agentModels: store => new ServerAgents(store, {
+        env: { BASED_OPENAI_API_KEY: "fixture-secret", BASED_AGENT_MODEL: "openai/mock" },
+        fetch: async (_url, init) => {
+          requests.push(String(init.body));
+          return new Response('data: {"choices":[{"delta":{"content":"Grüße"}}]}\n\ndata: [DONE]\n\n', { headers: { "Content-Type": "text/event-stream" } });
+        },
+      }),
+    });
+    apps.push(app);
+    const status = (await get(app.url + "/agents/v1/providers")).body;
+    expect(status?.model).toEqual({ ready: true, source: "server", ref: "openai/mock" });
+    expect(JSON.stringify(status)).not.toContain("fixture-secret");
+    const endpoint = app.url + "/agents/v1/model";
+    const request = { ref: "openai/other", messages: [], tools: [], maxTokens: 10 };
+    expect((await post(endpoint, request, {})).status).toBe(401);
+    expect((await post(endpoint, request)).status).toBe(409);
+    expect((await post(endpoint, {})).status).toBe(400);
+    const client = serverProvider({ url: app.url, token: TOKEN }, "openai/mock");
+    const deltas: unknown[] = [];
+    const result = await client.stream([{ role: "user", content: "Hello" }], {
+      model: "mock", tools: [], maxTokens: 10, onEvent: event => deltas.push(event),
+    });
+    expect(deltas).toContainEqual({ type: "textDelta", text: "Grüße" });
+    expect(result.message.content).toBe("Grüße");
+    expect(requests).toHaveLength(1);
+    expect(JSON.parse(requests[0]!)).toMatchObject({ model: "mock" });
+  });
+
+  it("G1: kein Login liefert genau einen Schritt, eine installierte CLI reicht nicht", async () => {
+    const { app } = await server({ codex: "none" });
+    expect((await get(app.url + "/agents/v1/providers")).body?.model).toEqual({ ready: false, fix: expect.stringContaining("Run `claude` once") });
+  });
+
   it("Claude-Abo: geplanter Lauf geht als Claude-Code-Sitzung durch und endet; die Sitzung wird danach geschlossen", async () => {
     const { app, now, coding } = await server({ claude: true, codex: "none" });
     expect(app.scheduler.executes).toBe(true);

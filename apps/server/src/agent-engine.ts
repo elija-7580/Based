@@ -77,6 +77,8 @@ export interface ServerProviderStatus {
   fix: string | undefined;
   /** Führt Läufe aus, die keinen Anbieter nennen. */
   isDefault: boolean;
+  /** Auf dem Server bestimmt, nur für die Standardroute. */
+  model?: string;
 }
 
 export interface ServerAgentConfig {
@@ -102,6 +104,18 @@ const splitRef = (ref: string | undefined): { kind: string; model: string } | un
   const slash = ref?.indexOf("/") ?? -1;
   return ref && slash > 0 && ref.length > slash + 1 ? { kind: ref.slice(0, slash), model: ref.slice(slash + 1) } : undefined;
 };
+
+/** Eine Entscheidung für Status, Chat und Hintergrundläufe. Eine installierte CLI allein belegt keinen Login. */
+export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
+  const active = providers.find(p => p.isDefault && p.ready && p.model);
+  if (active) return { ready: true, ref: active.id + "/" + active.model, source: active.kind === "plan" ? "plan" : "server" } as const;
+  const login = providers.find(p => p.fix === "claude" || p.fix === "codex login");
+  const missing = providers.find(p => p.fix?.startsWith("BASED_AGENT_MODEL="));
+  const plan = login ?? providers.find(p => p.kind === "plan" && p.fix);
+  const blocked = providers.find(p => p.kind === "plan" && p.summary.includes("BASED_CODING_ENV"));
+  const fix = login?.summary ?? blocked?.summary ?? (missing ? "Set " + missing.fix + " on the server." : plan?.fix ?? "Sign in to your plan on the Based server.");
+  return { ready: false, fix } as const;
+}
 
 /** Anbieter und Engines des Servers: wer eingerichtet ist, wer Standard ist, welche Engine ein Lauf bekommt. */
 export class ServerAgents {
@@ -140,15 +154,20 @@ export class ServerAgents {
     return first && bare ? { kind: first, model: bare } : undefined;
   }
 
-  /** Standard-Anbieter: ausdrücklich gewählt, sonst ein API-Key, sonst die erste angemeldete CLI. */
-  private async defaultChoice(): Promise<{ kind: string; model: string } | undefined> {
-    const d = this.defaultRef();
-    if (d) return d;
-    const plan = this.plan;
-    if (!plan) return undefined;
-    if ((await claudeStatusOf(plan.coding, plan.host)).ready) return { kind: "claude", model: "auto" };
-    if ((await chatgptStatusOf(plan.coding, plan.host)).ready) return { kind: "chatgpt", model: "auto" };
-    return { kind: "claude", model: "auto" };
+  private async defaultChoice() {
+    const model = resolveServerModel(await this.status());
+    if (model.ready) return splitRef(model.ref);
+    if (this.plan) throw new Error(model.fix);
+    return undefined;
+  }
+
+  /** Nur die gerade angebotene Route. Keine Anbieteradresse oder Zugangsdaten aus der Anfrage. */
+  async chatProvider(ref: string) {
+    const model = resolveServerModel(await this.status());
+    if (!model.ready || model.source !== "server" || model.ref !== ref) return undefined;
+    const choice = splitRef(ref)!;
+    const provider = this.provider(choice.kind);
+    return provider && { provider, model: choice.model };
   }
 
   /** Weitere Agenten-CLIs dieses Servers (Gemini, OpenCode, Copilot …): alles außer Claude Code und Codex. */
@@ -226,7 +245,7 @@ export class ServerAgents {
   /** Zustand aller Anbieter für die Oberfläche (Verbindungen). Nennt nie einen Schlüssel. */
   async status(): Promise<ServerProviderStatus[]> {
     const plan = this.plan;
-    const def = await this.defaultChoice();
+    const def = this.defaultRef();
     const out: ServerProviderStatus[] = [];
     const noRoot = "Start based-server with --coding-root <folder> (the Docker setup does this).";
     if (plan) {
@@ -244,14 +263,20 @@ export class ServerAgents {
     const keyed = new Set(this.keyed());
     const key = (id: string, name: string, variable: string) => {
       const ready = keyed.has(id);
-      const needsModel = ready && id !== "anthropic" && def?.kind === id && !def.model;
+      const needsModel = ready && id !== "anthropic" && (def?.kind !== id || !def.model.trim());
       out.push({ id, name, kind: "key", ready, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
     };
     key("anthropic", "Anthropic API", "BASED_ANTHROPIC_API_KEY");
     for (const p of KEY_PROVIDERS) key(p.id, p.name, `BASED_${p.id.toUpperCase()}_API_KEY`);
     key("ollama", "Ollama", "BASED_OLLAMA_URL");
     key("compatible", "OpenAI-compatible server", "BASED_COMPATIBLE_URL");
-    for (const p of out) p.isDefault = def?.kind === p.id;
+    const plans = out.filter(p => p.ready && (p.id === "claude" || p.id === "chatgpt"));
+    const keyedDefault = out.find(p => p.kind === "key" && p.ready && p.id === def?.kind && def.model.trim());
+    const active = plans.find(p => p.id === def?.kind) ?? plans[0] ?? keyedDefault ?? out.find(p => p.ready && p.id === "anthropic");
+    if (active) {
+      active.isDefault = true;
+      active.model = (active.id === def?.kind && def.model.trim()) || (active.kind === "plan" ? "auto" : DEFAULT_AGENT_MODEL);
+    }
     return out;
   }
 }

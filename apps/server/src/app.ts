@@ -26,8 +26,9 @@ import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
+import { registerModelStream } from "./model-stream.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
-import type { ServerProviderStatus } from "./agent-engine.js";
+import { resolveServerModel, type ServerAgents, type ServerProviderStatus } from "./agent-engine.js";
 import { TerminalSockets } from "./terminal-ws.js";
 import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
@@ -101,6 +102,7 @@ export interface AppOptions extends SyncServiceOptions {
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
   agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
+  agentModels?: (store: WorkspaceStore) => ServerAgents;
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
   /** Abo-Verbrauch (Claude, ChatGPT) für `GET /agents/v1/usage` (plan-usage.ts); ohne: leere Liste. */
   planUsage?: (() => Promise<PlanUsage[]>) | undefined;
@@ -189,6 +191,7 @@ export function createApp(opts: AppOptions): App {
   const scheduler = new Scheduler(sync.store, { log, ledger, projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
+  const models = opts.agentModels?.(sync.store);
   const agentProviders = opts.agentProviders?.(sync.store);
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
@@ -428,7 +431,11 @@ export function createApp(opts: AppOptions): App {
     enabled: !!scheduler.projects && opts.scheduleEvery !== false && !sync.store.isReadOnly,
     ...(scheduler.projects ? { model: scheduler.projects.model.label } : {}), github: github(),
   }));
-  router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, calendarTriggers: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
+  router.add("GET", "/agents/v1/providers", async () => {
+    const providers = models ? await models.status() : await agentProviders?.() ?? [];
+    return json({ executes: scheduler.executes, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
+  });
+  if (models) registerModelStream(router, models);
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 
   // MARK: Backups (BSD-274)
