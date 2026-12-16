@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+async function openAgenda(page: Page) {
+  await page.goto("/#calendar");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const screen = page.getByTestId("calendar-screen");
+  await expect(screen.getByRole("button", { name: "New event" })).toBeEnabled();
+  await screen.getByText("List", { exact: true }).click();
+  await expect(screen.getByTestId("calendar-agenda")).toBeVisible();
+  return screen;
+}
+
+async function dateInBrowser(page: Page, ahead = 0) {
+  return page.evaluate((days) => {
+    const date = new Date();
+    return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() + days)).toISOString().slice(0, 10);
+  }, ahead);
+}
+
+test("Agenda creates a repeating event, isolates an exception and can edit the whole series", async ({ page }) => {
+  const screen = await openAgenda(page);
+  const editor = page.getByTestId("event-dialog");
+  const agenda = screen.getByTestId("calendar-agenda");
+  const title = editor.getByLabel("Title");
+  const today = await dateInBrowser(page);
+  await screen.getByRole("button", { name: "New event" }).click();
+  await title.fill("Design review");
+  await editor.getByLabel("Date", { exact: true }).fill(today);
+  await editor.getByLabel("Start", { exact: true }).fill("09:30");
+  await editor.getByRole("button", { name: /^Duration/ }).click();
+  await page.getByRole("menuitem", { name: "1h 30m" }).click();
+  await expect(editor.getByLabel("End", { exact: true })).toHaveValue("11:00");
+  await editor.getByRole("button", { name: /^Repeat/ }).click();
+  await page.getByRole("menuitem", { name: "Daily" }).click();
+  await editor.getByLabel("Last date").fill(await dateInBrowser(page, 2));
+  await editor.getByLabel("Location").fill("Vienna");
+  await editor.getByLabel("Notes").fill("Agenda for the team");
+  await editor.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(editor).toBeHidden();
+  const reviews = agenda.getByText("Design review", { exact: true });
+  await expect(reviews).toHaveCount(3);
+
+  await reviews.nth(1).click();
+  await expect(editor.getByLabel("Notes")).toHaveValue("Agenda for the team");
+  await title.fill("One-off review");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(reviews).toHaveCount(2);
+  await agenda.getByText("One-off review", { exact: true }).click();
+  await editor.getByText("Entire series", { exact: true }).click();
+  await expect(title).toHaveValue("Design review");
+  await expect(editor.getByLabel("Date", { exact: true })).toHaveValue(today);
+  await title.fill("Group review");
+  await title.press("Control+Enter");
+  await expect(editor).toBeHidden();
+  await expect(agenda.getByText("Group review", { exact: true })).toHaveCount(2);
+  await expect(agenda.getByText("One-off review", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await openAgenda(page);
+  await expect(agenda.getByText("Group review", { exact: true })).toHaveCount(2);
+  await expect(agenda.getByText("One-off review", { exact: true })).toBeVisible();
+});
+
+test("Calendar editor validates links and fits a phone viewport", async ({ page }) => {
+  const screen = await openAgenda(page);
+  await screen.getByRole("button", { name: "New event" }).click();
+  const editor = page.getByTestId("event-dialog");
+  await editor.getByLabel("Title").fill("Travel");
+  await editor.getByLabel("Link").fill("file:///tmp/meeting");
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect.poll(() => editor.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await editor.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(editor.getByRole("alert")).toContainText("HTTP or HTTPS");
+  await editor.getByLabel("Link").fill("https://example.org/meeting");
+  await editor.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(editor).toBeHidden();
+});

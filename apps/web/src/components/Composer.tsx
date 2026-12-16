@@ -4,11 +4,12 @@
 // bleibt er die Vorschau auf Home wie bisher.
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
+import { useDictation } from "./useDictation.js";
 import { ObjectPicker } from "./ObjectPicker.js";
 import { capabilities } from "../shell/capabilities.js";
 import { insertMention, startsMention } from "../shell/composeMention.js";
 import { composerDraft } from "../shell/composerDraft.js";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
 
 export interface ComposerOption { name: string; desc: string; icon: IconName; meta?: string }
@@ -96,17 +97,24 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
     onDraftChange?.(t);
   };
   const ref = useRef<HTMLDivElement>(null);
+  const menuID = useId();
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const closeMenu = () => {
+    setOpen(null);
+    trigger.current?.focus({ preventScroll: true });
+  };
   const [mention, setMention] = useState<[number, number] | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
   // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
   // änderten sonst nur das Label und gingen nie mit.
-  const menus = MENUS.filter((m) => !hide.includes(m.key) && (!live || (options?.[m.key]?.length ?? 0) > 0)).map((m) => ({ ...m, options: options?.[m.key] ?? m.options, foot: foot?.[m.key] ?? m.foot }));
+  const menus = MENUS.filter((m) => !hide.includes(m.key) && (!live || (options?.[m.key]?.length ?? 0) > 0)).map((m) => ({ ...m, ...(live && m.key === "compute" ? { title: "Model", hint: "Choose how Based answers" } : {}), options: options?.[m.key] ?? m.options, foot: foot?.[m.key] ?? m.foot }));
 
   const [sending, setSending] = useState(false);
+  const dictation = useDictation(field, setText, !live || disabled || sending, draftKey);
   const [failed, setFailed] = useState<string>();
   const submit = () => {
-    if (!onSubmit || disabled || sending || !text.trim()) return;
+    if (!onSubmit || disabled || sending || dictation.active || !text.trim()) return;
     setFailed(undefined);
     const sent = text;
     const done = (ok: boolean | void) => {
@@ -139,14 +147,19 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(null);
+    const list = ref.current?.querySelector<HTMLElement>(".popover");
+    const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]') ?? list?.querySelector<HTMLElement>('[role="option"]');
+    selected?.focus({ preventScroll: true });
+    if (list && selected) list.scrollTop = Math.max(0, selected.offsetTop + selected.offsetHeight - list.clientHeight);
+    const outside = (e: Event) => {
+      const target = e.target as Node;
+      if (!list?.contains(target) && !trigger.current?.contains(target)) setOpen(null);
     };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
     return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
     };
   }, [open]);
 
@@ -162,6 +175,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
           setMention(null);
           requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(next.cursor, next.cursor); });
         }} />}
+      {dictation.status}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
         {live ? (
@@ -175,6 +189,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
             disabled={disabled}
             autoFocus={autoFocus}
             onChange={(e) => {
+              dictation.cancel();
               const { value, selectionStart } = e.target;
               setText(value);
               if (client && startsMention(value, selectionStart, e.nativeEvent as InputEvent)) setMention([selectionStart - 1, selectionStart]);
@@ -191,7 +206,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
         )}
         <div className="composer-bar">
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
-          {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled}
+          {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
             onClick={() => { if (field.current) setMention([field.current.selectionStart, field.current.selectionEnd]); }} />}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach ? (
@@ -200,27 +215,55 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
             </button>
           ) : null}
           {menus.map((m) => (
-            <button key={m.key} type="button" className="pill" aria-haspopup="listbox" aria-expanded={open === m.key} onClick={() => setOpen(open === m.key ? null : m.key)}>
+            <button key={m.key} type="button" className="pill" data-option={m.key} aria-haspopup="listbox" aria-expanded={open === m.key}
+              aria-controls={open === m.key ? menuID : undefined}
+              title={m.title + ": " + picked[m.key]}
+              onClick={(e) => { trigger.current = e.currentTarget; setOpen(open === m.key ? null : m.key); }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  trigger.current = e.currentTarget;
+                  setOpen(m.key);
+                }
+              }}>
               <span className="pill-icon"><Icon name={m.icon} size={15} /></span>
               <span className="sr-only">{m.title}: </span>
-              {picked[m.key]}
+              <span className="pill-label">{picked[m.key]}</span>
               <Icon name="chevron" size={14} />
             </button>
           ))}
           {showDetails ? <span className="details">{details ?? "model auto · ask before edits"}</span> : null}
+          {live && dictation.button}
           {busy && onStop ? (
             <button type="button" className={"icon-btn stop" + (showDetails ? "" : " push")} aria-label="Stop" title="Stop the answer" onClick={onStop}>
               <Icon name="stop" size={16} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sending || !text.trim())}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sending || dictation.active || !text.trim())}>
             <Icon name="send" size={18} />
           </button>
         </div>
       </form>
       {failed ? <p className="t-desc composer-error" role="alert" data-testid="composer-error">{failed}</p> : null}
       {menu ? (
-        <div className="popover" role="listbox" aria-label={menu.title} style={{ left: `calc(var(--space-8) * ${menus.indexOf(menu) * 2 + 1})` }}>
+        <div className="popover" role="listbox" id={menuID} aria-label={menu.title}
+          style={live ? undefined : { left: `calc(var(--space-8) * ${menus.indexOf(menu) * 2 + 1})` }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              closeMenu();
+              return;
+            }
+            if (e.key === "Tab") { closeMenu(); return; }
+            const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
+            if (!items.length) return;
+            const current = items.indexOf(document.activeElement as HTMLElement);
+            const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
+              : e.key === "ArrowDown" ? (current + 1) % items.length
+                : e.key === "ArrowUp" ? (current + items.length - 1) % items.length : undefined;
+            if (next !== undefined) { e.preventDefault(); items[next]?.focus(); }
+          }}>
           <div className="popover-head">
             <strong>{menu.title}</strong>
             <span className="t-desc">{menu.hint}</span>
@@ -231,11 +274,12 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
               type="button"
               role="option"
               className="option"
+              tabIndex={-1}
               aria-selected={picked[menu.key] === o.name}
               onClick={() => {
                 setPicked({ ...pickedState, [menu.key]: o.name });
                 onPick?.(menu.key, o.name);
-                setOpen(null);
+                closeMenu();
               }}
             >
               <span className="tile"><Icon name={o.icon} /></span>

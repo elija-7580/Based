@@ -5,12 +5,20 @@
 // Umbenennen, Löschen). Eine Aufnahme ist ein Meeting-Block (packages/core/src/model/meeting.ts) – kein neues
 // Datenformat. Sprachnotizen (Apple Watch, „Record a voice note“) sind Meeting-Blöcke mit dem Titel „Voice note — …“.
 import {
-  appendTranscript, applyMeetingSummary, createMeeting, createPage, isTrashed, meetingSummaryTexts, plainText, renamePage, setMeetingTitle,
-  titleOf, trashPages, type Block, type TranscriptSegment, type WorkspaceStore,
+  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingSummaryTexts, plainText, renamePage, setMeetingTitle,
+  titleOf, trashPages, updateMeeting, type Block, type TranscriptSegment, type WorkspaceStore,
 } from "@based/core";
+import { domain } from "@based/brain";
+import { normalizeEmail } from "@based/brain/crm/domains";
 
 export type CallsQuery =
   | { op: "list" }
+  /** Open or create notes for one calendar occurrence. Never starts recording. */
+  | { op: "eventNotes"; eventID: string; startMs: number; title: string }
+  | { op: "contacts"; id: string }
+  | { op: "attendees"; id: string; expected: string[]; attendees: string[] }
+  | { op: "followUp"; id: string; segmentID: string; quote: string; title: string; contact?: { id: string; email: string } }
+  | { op: "followUpSource"; id: string; taskID: string }
   /** Treffer in Titeln und Transkripten (Antwort: CallSearchHit[], in der Reihenfolge der Liste). */
   | { op: "search"; query: string }
   /** Seite, auf der die Aufnahme steht (Antwort: { pageID } oder undefined, wenn es sie nicht mehr gibt). */
@@ -163,6 +171,29 @@ function createCall(store: WorkspaceStore, voiceNote: boolean): { id: string; pa
   return store.blocks.has(id) ? { id, pageID } : undefined;
 }
 
+/** The occurrence key survives a rename. Do not store calendar IDs, URLs or attendees in the notes. */
+function eventNotes(store: WorkspaceStore, q: Extract<CallsQuery, { op: "eventNotes" }>): { id: string; pageID: string } | undefined {
+  if (!q.eventID.trim() || !Number.isSafeInteger(q.startMs)) throw new Error("The calendar event is missing a valid identifier or time.");
+  const key = [q.eventID, String(q.startMs)];
+  const id = derivedID("calendar-meeting", ...key);
+  const existing = store.blocks.get(id);
+  if (existing) {
+    const pageID = existing.type === "meeting" && !isTrashed(store, id) ? store.containingPage(id) : undefined;
+    return pageID ? { id, pageID } : undefined;
+  }
+  const pageID = derivedID("calendar-notes", ...key);
+  const page = store.blocks.get(pageID);
+  if (page && (page.type !== "page" || isTrashed(store, pageID))) return undefined;
+  if (store.isReadOnly) throw new Error("Open a writable workspace to create meeting notes.");
+  const title = q.title.trim() || "Meeting notes";
+  store.atomic("Create meeting notes", () => {
+    if (!page) createPage(store, { id: pageID, title });
+    createMeeting(store, { id, parent: "b:" + pageID, title });
+  });
+  if (store.isReadOnly || !store.blocks.has(id)) throw new Error("Couldn’t save meeting notes. Check your workspace and try again.");
+  return { id, pageID };
+}
+
 const SEED_TOPICS = [
   "Weekly sync with Northwind", "Pricing review", "Onboarding call with Acme", "Roadmap planning", "Interview debrief",
   "Design critique", "Quarterly numbers", "Support escalation", "Partner intro", "Idea for the capture flow",
@@ -209,6 +240,42 @@ function seedCalls(store: WorkspaceStore, count: number, longTitle: boolean): st
 export function callsRequest(store: WorkspaceStore, q: CallsQuery): unknown {
   switch (q.op) {
     case "list": return listCalls(store);
+    case "eventNotes": return eventNotes(store, q);
+    case "contacts": return domain.callContacts(store, q.id);
+    case "attendees": {
+      const block = store.blocks.get(q.id);
+      if (!block || block.type !== "meeting" || isTrashed(store, q.id)) throw new Error("This meeting no longer exists.");
+      if (store.isReadOnly) throw new Error("Open a writable workspace to edit attendees.");
+      const current = block.props?.meeting?.attendees ?? [];
+      if (current.length !== q.expected.length || current.some((a, i) => a !== q.expected[i])) {
+        throw new Error("Attendees changed. Reopen the list to review the latest names.");
+      }
+      for (const a of q.attendees) {
+        if (current.includes(a)) continue; // Keep imported names and original display formatting.
+        if (normalizeEmail(a) !== a || q.attendees.some((b) => b !== a && normalizeEmail(b) === a)
+          || q.attendees.indexOf(a) !== q.attendees.lastIndexOf(a)) throw new Error("Enter a new attendee email.");
+      }
+      if (q.attendees.length !== current.length || q.attendees.some((a, i) => a !== current[i])) {
+        updateMeeting(store, q.id, (m) => { m.attendees = [...q.attendees]; }, { name: "Edit attendees" });
+      }
+      if (store.isReadOnly) throw new Error("Couldn’t save attendees. Check your workspace and try again.");
+      return true;
+    }
+    case "followUpSource": return domain.callTaskSource(store, q.id, q.taskID);
+    case "followUp": {
+      if (store.isReadOnly) throw new Error("Open a writable workspace to create tasks.");
+      const result = store.atomic("Create meeting follow-up", () => {
+        const tracker = ensureWorkspaceTasks(store);
+        if (!tracker) throw new Error("Restore the Tasks database first.");
+        const task = domain.callFollowUp(store, {
+          meetingID: q.id, databaseID: tracker.databaseID, title: q.title, quote: q.quote, segmentID: q.segmentID,
+          ...(q.contact ? { personID: q.contact.id, contactEmail: q.contact.email } : {}),
+        });
+        return { ...task, title: titleOf(store, task.taskID) };
+      });
+      if (!result || store.isReadOnly) throw new Error("Couldn’t save the task. Check your workspace and try again.");
+      return result;
+    }
     case "search": return searchCalls(store, q.query);
     case "get": {
       const b = store.blocks.get(q.id);

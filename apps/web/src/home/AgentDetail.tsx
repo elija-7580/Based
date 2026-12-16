@@ -27,6 +27,8 @@ import { Timeline } from "./Timeline.js";
 import { RunLanesView } from "./RunLanes.js";
 import { ResultReview } from "./ResultReview.js";
 import { composeFollowUp, type ResultNote } from "./resultNotes.js";
+import { ApprovalDetails } from "./ApprovalDetails.js";
+import { canAlwaysAllow } from "./projectPolicy.js";
 import "./home.css";
 
 interface Props {
@@ -109,7 +111,10 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   };
   const r = d.run.data;
   const here = ui.active.includes(runID);
+  const waiting = r.kind === "main" && r.status === "running" && d.task?.data.state === "delegated";
   const approvals = ui.approvals.filter((a) => a.runID === runID);
+  const canRemember = (a: typeof approvals[number]) =>
+    r.approval?.callID === a.callID && canAlwaysAllow(d.run, a.name, snap.main.permissions.rules);
   const openChat = (id: string) => act(async () => { await chatController(client).open(id); openChatPanel(); });
   const continueInChat = () => act(async () => {
     if (!d.task) return;
@@ -150,8 +155,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
         </Breadcrumbs>
         <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           <span className="t-meta" data-testid="agent-status" style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>
-            <span className={r.status === "running" || r.status === "queued" ? "pulse" : r.status === "needsYou" ? "pulse needs" : r.status === "failed" ? "dot error-dot" : r.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
-            {r.status === "running" && here ? "running in this tab" : d.status}
+            <span className={r.status === "running" && !waiting ? "pulse" : r.status === "needsYou" ? "pulse needs" : r.status === "failed" ? "dot error-dot" : r.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
+            {waiting ? "Waiting for specialists" : r.status === "running" && here ? "running in this tab" : d.status}
           </span>
           <Heading level={1}>{d.title}</Heading>
           {r.external && r.status !== "cancelled" && <BasedButton label="Update external run…" onClick={() => setReporting(true)} />}
@@ -208,16 +213,25 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>
+                <ApprovalDetails input={a.input} />
                 {r.kind === "request"
                   ? <BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: runID })} />
-                  : <BasedApproval testID="run-approval" denyLabel="No" text={`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}
-                  onAnswer={(c) => c === "always"
-                    ? act(async () => {
-                      const rules = snap.main.permissions.rules.trim();
-                      await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${a.name}` } });
-                      rt.agents.approve(runID, a.callID, true);
-                    })
-                    : rt.agents.approve(runID, a.callID, c === "allow")} />}
+                  : <BasedApproval testID="run-approval" denyLabel="No"
+                    always={canRemember(a)}
+                    text={`${d.title} wants to use ${a.name.replace(/_/g, " ")}.`}
+                    onAnswer={async (choice) => {
+                      if (choice === "always") {
+                        const rules = snap.main.permissions.rules;
+                        if (!canRemember(a)) throw new Error("Only a one-time approval is available.");
+                        try {
+                          await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${a.name}` } });
+                        } catch (e) {
+                          setError(e instanceof Error ? e.message : String(e));
+                          throw e;
+                        }
+                      }
+                      await rt.agents.approve(runID, a.callID, choice !== "deny");
+                    }} />}
               </section>
             ))}
             <section className="panel-box" aria-label="Who works here">
@@ -225,8 +239,9 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
               <ul className="plain-list who-tree">
                 {d.tree.map((n) => (
                   <li key={n.id} style={{ ["--depth" as string]: n.depth }}>
-                    <span className={n.status === "running" ? "pulse" : n.status === "needsYou" ? "pulse needs" : n.status === "failed" ? "dot error-dot" : n.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
+                    <span className={n.status === "running" && !(waiting && n.id === runID) ? "pulse" : n.status === "needsYou" ? "pulse needs" : n.status === "failed" ? "dot error-dot" : n.status === "done" ? "dot synced-dot" : "dot"} aria-hidden="true" />
                     <span className="grow">{n.id === runID ? <strong>{n.label}</strong> : <button type="button" className="arc-link" onClick={() => onNavigate({ name: "agent", id: n.id })}>{n.label}</button>}</span>
+                    {n.status === "queued" && <span className="t-meta">Queued</span>}
                   </li>
                 ))}
               </ul>

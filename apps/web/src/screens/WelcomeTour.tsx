@@ -11,7 +11,8 @@ import { Icon } from "../icons.js";
 import { useTranscriptionSetup } from "../meeting/useTranscription.js";
 import { downloadPercent, megabytes, type TranscribeModelChoice, type TranscriptionStep } from "../meeting/whisper.js";
 import { featureVisible } from "../shell/beta.js";
-import type { TourStepID } from "../shell/firstRun.js";
+import { firstRun, type TourStepID } from "../shell/firstRun.js";
+import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import { skipTarget, stepAfter, tourStepText, tourSteps, type TourEnv } from "./welcomeTourSteps.js";
 import "./welcome.css";
@@ -58,7 +59,16 @@ interface StepProps {
 /** Ein Schritt des Einstiegs (alles außer der Wahl am Ende). */
 export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
   const steps = tourSteps(env);
-  const t = tourStepText(step, env);
+  const workspace = aiEnabled() && step === "welcome" && !env.revisit;
+  const t: ReturnType<typeof tourStepText> = workspace ? {
+    title: "Welcome to Based",
+    lead: "Plan your day, delegate work and see which projects need a decision.",
+    points: [
+      { icon: "folder", title: "Set a goal", text: "Create a project and choose which actions, data and budget the agent can use." },
+      { icon: "agent", title: "Review the work", text: "Connect a model to delegate tasks. Decisions and results come back to Home." },
+      { icon: "calendar", title: "Plan your day", text: "Keep tasks, meeting notes and project pages together. Connect your calendar when you’re ready." },
+    ],
+  } : tourStepText(step, env);
   const root = useRef<HTMLElement>(null);
   const first = steps[0] === step;
   const last = steps.at(-1) === step;
@@ -108,9 +118,10 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
       ) : null}
       <footer className="tour-actions">
         {first ? null : <BasedButton label="Back" variant="ghost" onClick={back} />}
+        {workspace ? <BasedButton label="Open workspace" variant="primary" onClick={() => { firstRun.done(); onNavigate({ name: "home" }); }} /> : null}
         <span className="grow" />
         {env.revisit && last ? null : <BasedButton label={env.revisit ? "Close" : "Skip"} variant="ghost" onClick={skip} />}
-        <span className="tour-next"><BasedButton label={env.revisit && last ? "Done" : "Continue"} variant="primary" onClick={next} /></span>
+        <span className="tour-next"><BasedButton label={workspace ? "Continue tour" : env.revisit && last ? "Done" : "Continue"} variant={workspace ? "secondary" : "primary"} onClick={next} /></span>
       </footer>
     </section>
   );

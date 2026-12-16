@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
+import { useEffect, useRef, useState } from "react";
+import { copyText } from "../shell/copyText.js";
+import { isTauri } from "../desktop.js";
+import { serverAccess } from "../mail/store.js";
+import { ConnectionForm } from "./builtin.js";
+import { googleClientProblem, waitAtServer } from "./oauth.js";
+import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "./sources.js";
+
+const providers = { google: "Google Contacts", icloud: "iCloud Contacts", infomaniak: "Infomaniak Contacts" };
+type Provider = keyof typeof providers;
+type Server = NonNullable<Awaited<ReturnType<typeof serverAccess>>>;
+interface Account {
+  id: string; provider?: Provider; name: string; user: string; enabled: boolean;
+  book?: string; linked: number; error?: string; report?: { held?: unknown };
+}
+interface Book { id: string; name: string }
+const source = "/contacts/v1/sources/";
+const sync = "/contacts/v1/sync";
+
+async function request<T>(server: Server, path: string, method = "GET", payload?: object): Promise<T> {
+  const response = await fetch(server.url.replace(/\/+$/, "") + path, { method,
+    headers: { Authorization: "Bearer " + server.token, ...(payload ? { "Content-Type": "application/json" } : {}) },
+    ...(payload ? { body: JSON.stringify(payload) } : {}), redirect: "error", cache: "no-store" });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(response.status === 404 ? "Update your Based server to connect this address book." : data.error || "Could not connect. Try again.");
+  }
+  return await response.json() as T;
+}
+
+function ContactForm({ provider, onDone, onCancel }: {
+  provider: Provider; onDone(message?: string): void; onCancel(): void;
+}) {
+  const google = provider === "google";
+  const [copied, setCopied] = useState(false);
+  const [server, setServer] = useState<Server>();
+  const [user, setUser] = useState("");
+  const [secret, setSecret] = useState("");
+  const [books, setBooks] = useState<Book[]>();
+  const [book, setBook] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const abort = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    void serverAccess().then((s) => {
+      if (s) setServer(s);
+      else setFailure("Connect a Based server in Settings → Sync before adding an address book.");
+    });
+    return () => abort.current?.abort();
+  }, []);
+  const redirect = server ? server.url.replace(/\/+$/, "") + "/oauth/callback" : "";
+  const problem = google ? googleClientProblem(user) : undefined;
+  const save = async () => {
+    if (!server || busy) return;
+    setFailure(undefined);
+    setBusy(true);
+    const stop = new AbortController();
+    abort.current = stop;
+    let popup: Window | null = null;
+    try {
+      if (google) {
+        if (!isTauri()) {
+          popup = window.open("about:blank", "_blank", "popup,width=520,height=720");
+          if (!popup) throw new Error("Allow the Google sign-in window and try again.");
+          popup.opener = null;
+        }
+        const grant = await request<{ url: string; state: string }>(server, source + "google/start", "POST",
+          { clientID: user, clientSecret: secret, redirect });
+        if (stop.signal.aborted) return;
+        if (new URL(grant.url).origin !== "https://accounts.google.com") throw new Error("Invalid Google sign-in address.");
+        if (popup) popup.location.replace(grant.url);
+        else await (await import("@tauri-apps/plugin-opener")).openUrl(grant.url);
+        const code = await waitAtServer(server, grant.state, stop.signal);
+        if (stop.signal.aborted) return;
+        await request(server, source + "google/finish", "POST", { state: grant.state, code });
+      } else {
+        const added = await request<Account | { choices: Book[] }>(server, source + "carddav", "POST",
+          { provider, user, password: secret, ...(book ? { book } : {}) });
+        if ("choices" in added) {
+          setBooks(added.choices);
+          setBook(added.choices[0]?.id ?? "");
+          return;
+        }
+      }
+      if (!stop.signal.aborted) onDone("Address book connected. Turn on sync when you’re ready to share contacts in both directions.");
+    } catch (e) {
+      if (!stop.signal.aborted) setFailure(e instanceof Error ? e.message : "Unable to connect this address book.");
+    } finally { popup?.close(); setBusy(false); }
+  };
+  return (
+    <ConnectionForm submit={google ? "Sign in with Google" : "Connect address book"} busy={busy}
+      disabled={!server || !secret || !user.trim() || (google ? !!problem : !user.includes("@"))}
+      onSubmit={() => void save()} onCancel={onCancel}>
+      <p className="t-desc">Contacts only. Sync starts paused. Your Based server stores credentials encrypted.</p>
+      {google ? <>
+        <p className="t-desc">Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>. Create a web OAuth client and register this redirect address.</p>
+        {redirect ? <div>
+          <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
+          <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect address"} onClick={() => void copyText(redirect).then(setCopied)} />
+        </div> : null}
+      </> : <p className="t-desc">Use your account email and an app password from {provider === "icloud" ?
+        <a href="https://account.apple.com/" target="_blank" rel="noopener noreferrer">Apple Account</a> :
+        <a href="https://manager.infomaniak.com/" target="_blank" rel="noopener noreferrer">Infomaniak Manager</a>}.</p>}
+      <BasedField label={google ? "Web client ID" : "Account email"} type={google ? "text" : "email"} value={user}
+        onChange={(value) => { setUser(value); setFailure(undefined); setBooks(undefined); setBook(""); }}
+        autoFocus autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+      <BasedField label={google ? "Client secret" : "App password"} type="password" value={secret}
+        onChange={(value) => { setSecret(value); setFailure(undefined); }} autoComplete="off" required disabled={busy} />
+      {books ? <BasedPicker label="Address book" value={book} onChange={setBook} options={books.map((b) => ({ id: b.id, label: b.name }))} /> : null}
+      {failure ? <p className="t-desc" role="alert">{failure}</p> : null}
+    </ConnectionForm>
+  );
+}
+
+export function contactsConnectionSource(): ConnectionSource {
+  let version = 0, outstanding = 0;
+  let accounts: Account[] = [];
+  const listeners = new Set<() => void>();
+  const refresh = async () => {
+    const revision = ++outstanding;
+    const server = await serverAccess();
+    const data = server && await request<{ accounts: Account[] }>(server, sync).catch(() => undefined);
+    if (revision !== outstanding) return;
+    accounts = data?.accounts?.filter((a) => a.provider) ?? [];
+    version++;
+    for (const fn of listeners) fn();
+  };
+  const run = async (path: string, method: string, payload?: object) => {
+    const server = await serverAccess();
+    if (!server) throw new Error("Connect to your Based server first.");
+    await request(server, path, method, payload);
+    await refresh();
+  };
+  return {
+    id: "contacts", subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    getVersion: () => version, refresh: () => { void refresh(); },
+    offers: () => (Object.keys(providers) as Provider[]).map((provider): ConnectionOffer => ({
+      id: "contacts:" + provider, group: "accounts", name: providers[provider], icon: "person",
+      purpose: "Sync one address book with People in both directions. Review deletions before applying them.",
+      access: "write", how: provider === "google" ? "Google sign-in" : "App password", keywords: ["carddav", "contacts", "people", "phone"],
+      Form: ({ onDone, onCancel }) => <ContactForm provider={provider} onCancel={onCancel}
+        onDone={(message) => { void refresh(); onDone(message); }} />,
+    })),
+    items: () => accounts.map((a): ConnectionItem => {
+      const path = sync + "/" + encodeURIComponent(a.id);
+      return {
+        id: "contacts:" + a.id, group: "accounts", name: a.name, icon: "person",
+        detail: [a.user, a.book, a.error || a.linked + " linked"].filter(Boolean).join(" · "),
+        state: !a.enabled ? "paused" : a.report?.held ? "paused" : a.error ? "reconnect" : "connected",
+        ...(a.enabled && a.report?.held ? { stateText: "Review deletions in People" } : {}),
+        actions: [
+          ...(a.enabled ? [
+            { id: "sync", label: "Sync now", run: () => run(path + "/run", "POST", {}) },
+            { id: "pause", label: "Pause sync", run: () => run(path, "PUT", { enabled: false }) },
+          ] : [{ id: "enable", label: "Enable sync for", danger: true,
+            confirm: "This copies contacts in both directions. People with email or phone numbers can be uploaded to this address book, including people from other linked accounts. Deletions wait for your approval.",
+            run: () => run(path, "PUT", { enabled: true }) }]),
+          { id: "remove", label: "Disconnect", danger: true, confirm: "Remove the stored credentials and stop sync. Existing contacts stay in both address books.",
+            run: () => run(source + encodeURIComponent(a.id), "DELETE") },
+        ],
+      };
+    }),
+  };
+}

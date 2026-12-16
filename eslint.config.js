@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", "**/dist-sidecar/**", "**/target/**", "**/.build/**", "legacy/**", "spikes/**", "**/playwright-report/**", "**/test-results/**", "apps/website/public/**"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "**/dist-sidecar/**", "apps/desktop/.cache/preview-*/**", "apps/desktop/.cache/portable-sidecar/**", "**/target/**", "**/.build/**", "legacy/**", "spikes/**", "**/playwright-report/**", "**/test-results/**", "apps/website/public/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ["**/*.{js,mjs,cjs}"], languageOptions: { globals: globals.node } },

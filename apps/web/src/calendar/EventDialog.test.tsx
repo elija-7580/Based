@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { LOCAL_CALENDAR, changeWorkspaceEvent, workspaceEvents, type CalendarEvent, type EventChange } from "@based/brain/calendar";
+import type { StoreClient } from "../worker/client.js";
+import { EventDialog } from "./EventDialog.js";
+import { initRepeat, readRepeat } from "./EventTiming.js";
+
+const mocks = vi.hoisted(() => ({ run: vi.fn(), open: vi.fn() }));
+vi.mock("./caldav.js", () => ({ caldavStore: () => ({ run: mocks.run }) }));
+vi.mock("../desktop.js", () => ({ openExternal: mocks.open }));
+
+const seriesFields = {
+  title: "Design review", allDay: false, zone: "Europe/Vienna", free: true, notes: "Team notes",
+  startMs: Date.parse("2026-06-01T09:00:00Z"), endMs: Date.parse("2026-06-01T10:00:00Z"),
+};
+const event: CalendarEvent = {
+  ...seriesFields, id: "a", calendarID: LOCAL_CALENDAR.id, ref: "a:version:date", calendar: LOCAL_CALENDAR.name,
+  title: "Special review", notes: "New location", url: "https://example.org/meeting", seriesID: "a", seriesFields,
+  startMs: Date.parse("2026-06-08T09:00:00Z"), endMs: Date.parse("2026-06-08T10:00:00Z"),
+  recurrence: { frequency: "weekly", interval: 1 },
+};
+
+const agents = vi.fn(async () => []);
+const client = { agents } as unknown as StoreClient;
+const props = { client, calendars: [LOCAL_CALENDAR], onClose: vi.fn() };
+const proto = HTMLDialogElement.prototype;
+const { showModal, close } = proto;
+let root: Root;
+let element: HTMLElement;
+beforeEach(() => {
+  vi.clearAllMocks();
+  proto.showModal = function () { this.open = true; };
+  proto.close = function () { this.open = false; };
+  element = document.createElement("div");
+  document.body.append(element);
+  root = createRoot(element);
+});
+afterEach(() => {
+  root.unmount();
+  element.remove();
+  Object.assign(proto, { showModal, close });
+});
+function save() {
+  flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { ctrlKey: true, key: "Enter", cancelable: true })));
+}
+
+it("shows guests, notes and the actual link in a read-only calendar without enabling writes", () => {
+  flushSync(() => root.render(<EventDialog {...props} readOnly event={{ ...event, people: [{ email: "guest@example.org" }] }} />));
+  for (const text of [event.title, event.notes, event.url, "guest@example.org"]) expect(document.body.textContent).toContain(text);
+  expect(document.querySelector("input")).toBeNull();
+  save();
+  expect(agents).not.toHaveBeenCalled();
+});
+
+it("schedules the selected task at the dragged times", () => {
+  const { startMs, endMs } = event;
+  flushSync(() => root.render(<EventDialog {...props} defaultStart={startMs} defaultEnd={endMs}
+    defaultTask={{ id: "task-id", label: "Draft" }} />));
+  save();
+  expect(agents).toHaveBeenCalledWith({ op: "calendarChange", change: {
+    kind: "create", fields: expect.objectContaining({ title: "Draft", taskID: "task-id", startMs, endMs }),
+  } });
+});
+
+it("updates only the selected occurrence by default and leaves recurrence untouched", () => {
+  flushSync(() => root.render(<EventDialog {...props} event={event} />));
+  save();
+  const { title, startMs, endMs, notes, url, free, zone, allDay } = event;
+  expect(agents).toHaveBeenCalledWith({ op: "calendarChange", change: {
+    kind: "update", ref: event.ref, scope: "occurrence", fields: { title, startMs, endMs, notes, url, free, zone, allDay, location: "", taskID: "" },
+  } });
+});
+
+it("switches to the original series, preserving its first date and avoiding accidental copies of exceptions", () => {
+  flushSync(() => root.render(<EventDialog {...props} event={event} />));
+  const allDates = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Entire series");
+  expect(allDates).toBeDefined();
+  flushSync(() => allDates!.click());
+  save();
+  expect(agents).toHaveBeenCalledWith({ op: "calendarChange", change: {
+    kind: "update", ref: event.ref, scope: "series", fields: expect.objectContaining({ ...seriesFields, url: "", recurrence: event.recurrence }),
+  } });
+});
+
+it("sends the inclusive last date and explicit free/busy, link and notes through CalDAV", () => {
+  const remote = { id: "remote", name: "Work", readOnly: false };
+  const appointment = { ...seriesFields, calendarID: remote.id, id: "remote-id", ref: "remote-ref", allDay: true,
+    startMs: new Date(2026, 10, 4).getTime(), endMs: new Date(2026, 10, 6).getTime() };
+  flushSync(() => root.render(<EventDialog {...props} event={appointment} calendars={[remote]} />));
+  save();
+  expect(mocks.run).toHaveBeenCalledWith("calendar_update_event", {
+    id: "remote-ref", title: appointment.title, notes: appointment.notes, location: "", url: "", free: true,
+    start: "2026-11-04", end: "2026-11-05",
+  });
+  expect(agents).not.toHaveBeenCalled();
+});
+
+it("anchors weekly recurrences on the first date and validates interval and end", () => {
+  const day = "2026-06-01";
+  const original = { frequency: "weekly" as const, interval: 2, weekdays: [1, 5] };
+  const draft = initRepeat(original, day);
+  expect(readRepeat(draft, day)).toEqual(original);
+  expect(readRepeat(draft, "2026-06-02")).toEqual({ ...original, weekdays: [2, 5] });
+  expect(readRepeat({ ...draft, until: "2026-05-01" }, day)).toBeTypeOf("string");
+  expect(readRepeat({ ...draft, interval: "1000" }, day)).toBeTypeOf("string");
+  expect(readRepeat({ ...draft, frequency: "none" }, day)).toBeNull();
+});
+
+it("creates an actual series from the picker, then removes one occurrence without deleting the others", async () => {
+  const store = new WorkspaceStore({ node: "editor", persistence: new MemoryPersistence() });
+  const localClient = { agents: async ({ change }: { change?: EventChange }) => change ? changeWorkspaceEvent(store, change) : [] } as unknown as StoreClient;
+  const fromMs = new Date(2026, 11, 7, 9).getTime();
+  const range = { fromMs, toMs: new Date(2026, 11, 10, 9).getTime() };
+  const click = (label: string) => {
+    const item = [...document.querySelectorAll<HTMLElement>("button, [role='menuitem']")].find((el) => el.textContent?.trim() === label);
+    expect(item, label).toBeDefined();
+    flushSync(() => item!.click());
+  };
+  flushSync(() => root.render(<EventDialog {...props} client={localClient} defaultStart={fromMs} defaultTitle="Study" />));
+  click("Repeat: Never");
+  click("Daily");
+  save();
+  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledWith("Event created."));
+  const events = workspaceEvents(store, range);
+  expect(events).toHaveLength(3);
+  flushSync(() => root.render(<EventDialog {...props} client={localClient} event={events[1]} />));
+  click("Delete");
+  click("Delete occurrence");
+  await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledWith("Occurrence deleted."));
+  expect(workspaceEvents(store, range).map((e) => e.id)).toEqual([events[0]!.id, events[2]!.id]);
+});

@@ -1,147 +1,238 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-//
-// Bereich „Calendar“ (Elija 11.12.2026: Aufbau wie Macro, ein Eintrag je Bereich in der Leiste): die Termine aller
-// verbundenen Kalender für heute und die nächsten Tage, ungekürzt. Dieselbe Liste wie auf der Startseite
-// (Agenda.tsx); verbunden wird unter Einstellungen → Connected accounts.
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { useEffect, useMemo, useState, useSyncExternalStore, useContext } from "react";
-import { ActivePane } from "../shell/areaSidebar.js";
-import type { CalendarEvent } from "@based/brain/calendar";
-import { BasedButton, BasedEmpty, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
+import { useEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
+import type { StoreClient } from "../worker/client.js";
+import { deviceZone, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
+import { calendarViewPref, calendarExtraZone, calendarRolling, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
+import { derivedID } from "@based/core";
+import { CalendarFiles } from "./CalendarFiles.js";
+import { BookingDialog } from "./BookingDialog.js";
+import { BasedCheck, BasedDialog, BasedButton, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedSwitcher, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { commandVisible } from "../shell/beta.js";
-import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
+import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
-import { Agenda } from "./Agenda.js";
+import { useNow } from "../home/hooks.js";
 import { calendarStore } from "./store.js";
 import { caldavStore } from "./caldav.js";
 import { EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCreateIntent } from "../shell/createIntent.js";
-import { editableRows, shownWeek, type CalendarPick } from "./view.js";
+import { inCalendar, type CalendarPick } from "./view.js";
+import { changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
+import "./planner.css";
 
-/** Beginn der Woche `offset` ab heute (sieben Tage ab heute 0:00, wie die Liste „next 7 days“). */
-export function weekStart(nowMs: number, offset: number): number {
-  const d = new Date(nowMs);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + offset * 7);
-  return d.getTime();
+const EMPTY: CalendarEvent[] = [];
+const modes=views.map(id=>({id,label:id.charAt(0).toUpperCase()+id.slice(1)}));
+const zoneChoices = ["UTC","Europe/Vienna","Europe/London","Europe/Zurich","America/New_York","America/Chicago","America/Los_Angeles","Asia/Dubai","Asia/Kolkata","Asia/Singapore","Asia/Tokyo","Australia/Sydney"];
+export function weekStart(nowMs:number, offset:number) { return nextDay(nowMs,offset*7); }
+
+function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload:number) {
+  const store=calendarStore(), dav=caldavStore();
+  const s=useSyncExternalStore(store.subscribe,store.getState);
+  const remote=useSyncExternalStore(dav.subscribe,dav.getState);
+  const revision=useSyncExternalStore(client.subscribe,()=>client.getState().agents?.workspaceCalendarRevision);
+  const zone=deviceZone();
+  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean}>();
+  const key=JSON.stringify([fromMs,toMs,zone,revision,reload]);
+  useEffect(()=>{void store.refresh();void dav.load(true);},[store,dav]);
+  useEffect(()=>{
+    let active=true;
+    // CalDAV limits the requested interval. Split large views and merge events spanning a boundary.
+    const parts:Promise<CalendarEvent[]>[]=[
+      client.agents<CalendarEvent[]>({op:"calendarRange",fromMs,toMs,zone}),
+      store.eventsBetween(fromMs,toMs).then(rows=>rows.filter(e=>e.calendarID!==LOCAL_CALENDAR.id)),
+    ];
+    if(remote.accounts.length) for(let start=fromMs; start<toMs; start=nextDay(start,91))
+      parts.push(dav.eventsBetween(start,Math.min(toMs,nextDay(start,91))));
+    void Promise.allSettled(parts).then(results=>{
+      if(!active) return;
+      const map=new Map<string,CalendarEvent>();
+      let failed=false;
+      for (const part of results) {
+        if(part.status==="rejected" || !Array.isArray(part.value)) {failed=true;continue;}
+        for(const e of part.value) map.set(eventKey(e),e);
+      }
+      const events=Array.from(map.values()).sort((a,b)=>a.startMs-b.startMs||a.title.localeCompare(b.title));
+      setResult({key,events,failed});
+    });
+    return ()=>{active=false;};
+  },[client,store,dav,remote.accounts,s.events,fromMs,toMs,zone,key]);
+  const current=result?.key===key?result:undefined;
+  const incomplete=!current || current.failed || s.loading || !s.loaded || !remote.loaded || !!remote.failed ||
+    s.calendars.some(c=>!!c.error || c.paused || !c.fetchedAt);
+  return {s,events:current?.events??EMPTY,loading:!current||!s.loaded,incomplete};
 }
-const weekLabel = (fromMs: number) => {
-  const to = new Date(fromMs); to.setDate(to.getDate() + 6);
-  const f = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  return `${f(new Date(fromMs))} – ${f(to)}`;
-};
 
-/** Mehr Termine hat keine Woche; die Liste rollt. */
-const ALL_ROWS = 500;
-
-export function CalendarScreen({ onNavigate }: { onNavigate: (r: Route) => void }) {
-  const store = calendarStore();
-  const s = useSyncExternalStore(store.subscribe, store.getState);
-  useEffect(() => { void store.refresh(); }, [store]);
-  useEffect(() => { void caldavStore().load(true); }, []);
+export function CalendarScreen({ client, onNavigate }: { client: StoreClient; onNavigate: (r: Route) => void }) {
+  const now=useNow(60_000);
+  const today=startOfDay(now);
+  const [day,setDay]=useState(today);
+  const [view,setView]=useState<View>(()=>(calendarViewPref.get()|| (window.innerWidth<620?"day":"week")) as View);
+  const rolling=useSyncExternalStore(calendarRolling.subscribe,calendarRolling.get);
+  const first=useSyncExternalStore(weekStartPref.subscribe,weekStartPref.get)??1;
+  const zone=useSyncExternalStore(calendarExtraZone.subscribe,calendarExtraZone.get);
+  const [reload,refresh]=useState(0);
+  const {from,to}=range(day,view,first,rolling);
+  const offerStart=view==="week"||view==="list"?from:day;
+  const {s,events,loading,incomplete}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload);
+  const [panel,setPanel]=useState<"filters"|"booking"|"files">();
+  const [tasks,setTasks]=useState<Task[]>();
+  const [showTasks,setShowTasks]=useState(false);
+  const [taskError,setTaskError]=useState(false);
+  const task=useRef<Task | undefined>(undefined);
+  const [query,setQuery]=useState("");
+  const [search,setSearch]=useState(false);
+  const [dialog,setDialog]=useState<Editor>();
+  const [notice,showToast]=useState<string>();
+  const [sel,setSel]=useState<string>();
+  const [moving,setMoving]=useState(false);
   const count = s.calendars.length + s.writable.length;
-  const canWrite = s.writable.some((c) => !c.readOnly);
-  // Tastatur (11.12.2026: alles tastaturbasiert): n neu, j/k wählt einen änderbaren Termin, Enter ändert ihn.
-  const [dialog, setDialog] = useState<{ event?: CalendarEvent } | undefined>();
-  // „Neu… → Event“ aus der Hülle (shell/createIntent.ts); ohne beschreibbaren Kalender zeigt die Seite „Connect“.
-  useCreateIntent("event", () => { if (canWrite) setDialog({}); }, s.loaded);
-  const [sel, setSel] = useState<string | undefined>();
-  // Andere Wochen (14.12.2026: bisher zeigte der Kalender nur die nächsten sieben Tage): [ und ] blättern, T heute.
-  const [offset, setOffset] = useState(0);
-  const [loadedWeek, setWeek] = useState<{ fromMs: number; events: CalendarEvent[] }>();
-  const wantFrom = weekStart(Date.now(), offset);
-  useEffect(() => {
-    if (offset === 0) { setWeek(undefined); return; }
-    let alive = true;
-    const fromMs = weekStart(Date.now(), offset), toMs = weekStart(Date.now(), offset + 1);
-    void Promise.all([store.eventsBetween(fromMs, toMs).catch(() => []), caldavStore().eventsBetween(fromMs, toMs).catch(() => [])])
-      .then(([a, b]) => { if (alive) setWeek({ fromMs, events: [...a, ...b] }); });
-    return () => { alive = false; };
-  }, [offset, store, s.events]);
-  // Audit A05: nur die Antwort für die angefragte Woche zählt; bis dahin „Loading“ statt der alten Termine.
-  const week = offset === 0 ? undefined : shownWeek(wantFrom, loadedWeek);
-  // Leiste des Bereichs: alle Kalender oder einer davon, per Kennung (A06: Namen können doppelt sein).
-  // Ein entfernter Kalender fällt zurück auf „alle“.
-  const [picked, setPicked] = useState<string | undefined>();
-  const choices: CalendarPick[] = useMemo(() => [...s.writable, ...s.calendars].map((c) => ({ id: c.id, name: c.name })), [s.writable, s.calendars]);
-  const only = choices.find((c) => c.id === picked);
-  const [notice, showToast] = useState<string | undefined>();
-  // Audit A02: j/k und Enter gehen über genau die Termine, die die Liste gerade zeigt.
-  const editable = useMemo(() => editableRows(week ? week.events : s.events, only, Date.now()), [week?.events, s.events, only]);
-  useEffect(() => { if (sel !== undefined && !editable.some((e) => e.id === sel)) setSel(undefined); }, [editable, sel]);
-  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
-  const paneActive = useContext(ActivePane);
-  useEffect(() => {
-    if (!paneActive) return;
-    const on = (e: KeyboardEvent) => {
-      if (dialog || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (k === "n" && canWrite) { e.preventDefault(); setDialog({}); }
-      else if ((k === "j" || k === "k") && editable.length) {
-        e.preventDefault();
-        const i = editable.findIndex((x) => x.id === sel);
-        setSel(editable[Math.max(0, Math.min(editable.length - 1, i < 0 ? 0 : i + (k === "j" ? 1 : -1)))]!.id);
-      } else if (k === "Enter" && sel) { const ev = editable.find((x) => x.id === sel); if (ev) { e.preventDefault(); setDialog({ event: ev }); } }
-      else if (k === "Escape" && sel) setSel(undefined);
-      else if (k === "[" || k === "]") { e.preventDefault(); setOffset((o) => o + (k === "]" ? 1 : -1)); }
-      else if (k === "t" && offset !== 0) { e.preventDefault(); setOffset(0); }
-    };
-    window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
-  }, [dialog, canWrite, editable, sel, paneActive, offset]);
-  const pick = (ev: CalendarEvent) => {
-    setSel(ev.id);
-    if (ev.locked) showToast("This event has guests or repeats. Change it in your calendar app.");
-    else setDialog({ event: ev });
+  const hasLocal=s.writable.some(c=>c.id===LOCAL_CALENDAR.id&&!c.readOnly);
+  const external=count-Number(hasLocal);
+  const canWrite=s.writable.some(c=>!c.readOnly);
+  const create=(extra:Editor={})=>setDialog({...(day!==today?{defaultStart:atMinutes(day,540)}:{}),...extra});
+  useCreateIntent("event",()=>{if(canWrite) create();},s.loaded);
+  useEffect(()=>{
+    if(!showTasks) return;
+    let active=true;
+    setTaskError(false);
+    void client.agents<Task[]>({op:"calendarTasks"}).then(rows=>{if(active)setTasks(rows);},()=>{if(active)setTaskError(true);});
+    return ()=>{active=false;};
+  },[client,showTasks,reload]);
+  const hidden = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
+  const choices: CalendarPick[] = useMemo(() => [...s.writable, ...s.calendars].map(({ id, name }) => ({ id, name })), [s.writable, s.calendars]);
+  const included = useMemo(() => choices.filter((c) => !hidden.includes(derivedID("visible-calendar", c.id))), [choices, hidden]);
+  const only = included.length === 1 ? included[0] : undefined;
+  const toggle = (id: string) => {
+    const key = derivedID("visible-calendar", id);
+    hiddenCalendarIDs.set(hidden.includes(key) ? hidden.filter((x) => x !== key) : [...hidden, key]);
   };
-  const settings = () => onNavigate({ name: "settings", page: "my-connections" });
-  return (
-    <div className="content" data-testid="calendar-screen">
-      <AreaKeys testID="calendar-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "edit" }, { keys: "N", label: "new event" }, { keys: "[ / ]", label: "week" }, { keys: "T", label: "today" }]} />
-      <AreaSidebar label="Calendar">
+  const visible=useMemo(()=>{
+    const q=query.trim().toLowerCase();
+    return events.filter(e=>e.startMs<to && e.endMs>from && (included.length===choices.length || included.some(c=>inCalendar(e,c))) &&
+      (!q || [e.title,e.location,e.calendar,e.notes].some(v=>v?.toLowerCase().includes(q))));
+  },[events,from,to,query,included,choices]);
+  const go=(d:number,v:View)=>{
+    setDay(d);setSel(undefined);
+    if(v!==view){setView(v);calendarViewPref.set(v);}
+  };
+  const pick=(event:CalendarEvent)=>{
+    setSel(eventKey(event));
+    setDialog({event,readOnly:!event.ref || !!event.locked || !s.writable.some(c=>c.id===event.calendarID&&!c.readOnly)});
+  };
+  const move=async(item:CalendarEvent,a:number,b:number)=>{
+    if(moving || !hasLocal) return;
+    setMoving(true);
+    try {
+      await client.agents({op:"calendarChange",change:changeTime(item,a,b)});
+      refresh(n=>n+1);
+      showToast(item.seriesID?"Occurrence moved":"Event updated");
+    } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");}
+    finally {setMoving(false);}
+  };
+  const paneActive=useContext(ActivePane);
+  useEffect(()=>{
+    if(!paneActive) return;
+    const on=(e:KeyboardEvent)=>{
+      if(dialog || panel || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
+      const k=e.key.toLowerCase();
+      if(k==="n" && canWrite) create();
+      else if((k==="j" || k==="k") && visible.length && view!=="year"){
+        const i=visible.findIndex(x=>eventKey(x)===sel);
+        setSel(eventKey(visible[Math.max(0,Math.min(visible.length-1,i<0?0:i+(k==="j"?1:-1)))]!));
+      } else if(k==="enter" && sel) {const ev=visible.find(x=>eventKey(x)===sel);if(ev)pick(ev);}
+      else if(k==="escape" && search) {setSearch(false);setQuery("");}
+      else if(k==="escape") setSel(undefined);
+      else if(k==="[" || k==="]") go(shift(day,view,k==="]"?1:-1),view);
+      else if(k==="t") go(today,view);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown",on);
+    return ()=>window.removeEventListener("keydown",on);
+  });
+  const settings=()=>onNavigate({name:"settings",page:"my-connections"});
+  const unit=view==="list"?"week":view;
+  const title=titleFor(view,day,from,to);
+  return <div className="content cal-planner" data-testid="calendar-screen">
+    <AreaKeys testID="calendar-keys" hints={[{keys:"J / K",label:"move"},{keys:"Enter",label:"open"},{keys:"N",label:"new event"},{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+    <AreaSidebar label="Calendar">
+      <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
-          <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} current={!only} onClick={() => setPicked(undefined)} testID="calendar-all" />
-          {s.writable.map((c) => (
-            <BasedNavRow key={c.id} label={c.name} icon={<Icon name="calendar" size={16} />} current={only?.id === c.id} onClick={() => setPicked(c.id)} />
-          ))}
-          {s.calendars.map((c) => (
-            <BasedNavRow key={c.id} label={c.name} icon={<Icon name="calendar" size={16} />} count={c.events} current={only?.id === c.id} onClick={() => setPicked(c.id)} />
-          ))}
+          <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} current={included.length === choices.length} onClick={() => hiddenCalendarIDs.set([])} testID="calendar-all" />
+          {choices.map((c) => <div key={c.id} className="calendar-source"><BasedCheck label={c.name} checked={included.includes(c)} onChange={() => toggle(c.id)} /></div>)}
         </AreaSection>
         {commandVisible("calls") ? <AreaSection label="Meetings">
-          <BasedNavRow label="Calls" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "calls" })} />
+          <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} />
+          <BasedNavRow label="Voice notes" icon={<Icon name="mic" size={16} />} onClick={() => onNavigate({ name: "calls", voice: true })} />
         </AreaSection> : null}
         <AreaSection label="Accounts">
-          <BasedNavRow label={count === 0 ? "Connect a calendar" : "Manage calendars"} icon={<Icon name={count === 0 ? "plus" : "settings"} size={16} />} onClick={settings} />
+          <BasedNavRow label={external === 0 ? "Connect a calendar" : "Manage calendars"} icon={<Icon name={count === 0 ? "plus" : "settings"} size={16} />} onClick={settings} />
         </AreaSection>
       </AreaSidebar>
-      <div className="column">
-        <header className="trash-head">
-          <div className="trash-title">
-            <h1 className="t-heading">Calendar</h1>
-            <p className="t-meta" data-head-count="" data-testid="calendar-count">{!s.loaded ? "" : count === 0 ? "No calendars connected" : `${count === 1 ? "1 calendar" : `${count} calendars`} · ${offset === 0 ? "next 7 days" : weekLabel(weekStart(Date.now(), offset))}`}</p>
-          </div>
-          {count > 0 ? (
-            <span className="calendar-week" role="group" aria-label="Week">
-              <BasedIconButton label="Previous week" tooltip="Previous week ([)" icon={<Icon name="back" size={16} />} onClick={() => setOffset((o) => o - 1)} />
-              <BasedButton label="Today" variant="ghost" disabled={offset === 0} keys="T" onClick={() => setOffset(0)} />
-              <BasedIconButton label="Next week" tooltip="Next week (])" icon={<Icon name="forward" size={16} />} onClick={() => setOffset((o) => o + 1)} />
-            </span>
-          ) : null}
-          {canWrite ? <BasedButton label="New event" variant="primary" onClick={() => setDialog({})} /> : null}
-          <BasedButton label={count === 0 ? "Connect a calendar" : "Manage calendars"} variant={count === 0 ? "primary" : "secondary"} onClick={settings} />
-        </header>
-        {s.loaded && count === 0 ? (
-          <BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect iCloud to see and change your events here, or any calendar with its iCalendar link to read it. Events show here and on Home, and agents can use them." action={{ label: "Connect a calendar", onClick: settings }} testID="calendar-empty" />
-        ) : (
-          <Agenda rows={ALL_ROWS} testID="calendar-agenda" selected={sel} onPick={pick} {...(only ? { only } : {})} {...(week ? { week } : {})} />
-        )}
+    <div className="cal-workbench">
+      <header className="cal-toolbar">
+        <div className="cal-heading">
+          <h1 className="t-heading">{title}</h1>
+          <span className="t-meta" data-testid="calendar-count">{loading ? "Loading…" : count===0 ? "No calendars connected" :
+            included.length+" of "+count+" calendars · "+(from===today && (view==="week"||view==="list")?"next 7 days":visible.length+(visible.length===1?" event":" events"))}
+            {from!==today && view==="week"?<span className="cal-date-alt">{title}</span>:null}</span>
+        </div>
+        <div className="cal-step">
+          <BasedIconButton label={"Previous "+unit} icon={<Icon name="back" size={16}/>} onClick={()=>go(shift(day,view,-1),view)} />
+          <BasedButton label="Today" variant="ghost" disabled={today===day} onClick={()=>go(today,view)} />
+          <BasedIconButton label={"Next "+unit} icon={<Icon name="forward" size={16}/>} onClick={()=>go(shift(day,view,1),view)} />
+        </div>
+        {canWrite?<BasedButton label="New event" variant="primary" onClick={()=>create()} />:null}
+      </header>
+      <div className="cal-toolbar cal-controls">
+        <BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />
+        <div className="cal-actions">
+          <BasedIconButton label="Search events" icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");}} />
+          <BasedIconButton label="Calendars" icon={<Icon name="calendar" size={16}/>} onClick={()=>setPanel("filters")} />
+          {hasLocal?<BasedIconButton label="Schedule a task" icon={<Icon name="tasks" size={16}/>} pressed={showTasks} onClick={()=>setShowTasks(!showTasks)} />:null}
+          <BasedButton label="Share availability" variant="ghost" onClick={()=>setPanel("booking")} disabled={loading} />
+        </div>
       </div>
-      <BasedToast open={notice !== undefined} onClose={() => showToast(undefined)} testID="calendar-toast">{notice ?? ""}</BasedToast>
-      {dialog ? <EventDialog event={dialog.event} calendars={s.writable} onClose={(m) => { setDialog(undefined); if (m) showToast(m); }} /> : null}
+      {search?<BasedField label="Search visible dates" value={query} onChange={setQuery} placeholder="Title, location, calendar or notes" autoFocus />:null}
+      {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc">Some calendars could not be checked.</span>
+        <BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} /></div>:null}
+      <div className="cal-body">
+        {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
+          s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
+          <CalendarGrid {...{day,first,from,now,view,zone,task,go,move}} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
+            color={id=>Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
+        {showTasks && hasLocal ? <aside className="cal-tasks" aria-label="Schedule a task">
+          <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
+          <span className="t-meta">{taskError?"Could not load your tasks.":!tasks?"Loading…":!tasks.length?"No open tasks.":"Choose a task or drag it onto the calendar."}</span>
+          {tasks?.map(row=><div key={row.id} draggable className="cal-task" onDragStart={e=>{
+            task.current=row;e.dataTransfer.setData("application/x-based-task","schedule");e.dataTransfer.effectAllowed="copyMove";
+          }} onDragEnd={()=>{task.current=undefined;}}>
+            <BasedNavRow label={row.label} icon={<Icon name="tasks" size={16}/>} onClick={()=>create({scheduleTask:true,defaultTask:row})} />
+          </div>)}
+          <BasedButton label="Schedule a task" variant="ghost" onClick={()=>create({scheduleTask:true})} />
+        </aside>:null}
+      </div>
     </div>
-  );
+    <BasedToast open={notice!==undefined} onClose={()=>showToast(undefined)} testID="calendar-toast">{notice??""}</BasedToast>
+    {panel==="filters"?<BasedDialog open title="Calendars" onClose={()=>setPanel(undefined)}
+      actions={<><BasedButton label="Show all" variant="ghost" onClick={()=>hiddenCalendarIDs.set([])}/><BasedButton label="Done" variant="primary" onClick={()=>setPanel(undefined)}/></>}>
+      <div className="calendar-transfer">
+        <p className="t-desc">Hidden calendars still count toward availability.</p>
+        {choices.map(c=><BasedCheck key={c.id} label={c.name+(s.writable.some(w=>w.id===c.id&&!w.readOnly)?"":" · Read only")} checked={included.includes(c)} onChange={()=>toggle(c.id)}/>)}
+        <BasedCheck label="Start the week on the selected day" checked={rolling} onChange={v=>calendarRolling.set(v)}/>
+        <BasedPicker label="Second time zone" value={zone||"off"} options={[{id:"off",label:"Off"},...zoneChoices.map(id=>({id,label:id.replaceAll("_"," ")}))]} onChange={id=>calendarExtraZone.set(id==="off"?"":id)} />
+        <BasedButton label="Import & export" onClick={()=>setPanel("files")} />
+        <BasedButton label={external?"Manage calendars":"Connect a calendar"} onClick={()=>{setPanel(undefined);settings();}}/>
+        {commandVisible("calls")?<BasedButton label="Meetings" variant="ghost" onClick={()=>onNavigate({name:"meetings"})} />:null}
+      </div>
+    </BasedDialog>:null}
+    {panel==="files"?<CalendarFiles client={client} visible={visible} year={new Date(day).getFullYear()} writable={hasLocal}
+      close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null}
+    {panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null}
+    {dialog?<EventDialog client={client} {...dialog} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={m=>{setDialog(undefined);if(m){showToast(m);refresh(n=>n+1);}}}/>:null}
+  </div>;
 }

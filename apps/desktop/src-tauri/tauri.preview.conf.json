@@ -1,0 +1,23 @@
+{
+  "productName": "Based Preview",
+  "identifier": "com.friedrich-ulrich.based.preview",
+  "build": {
+    "frontendDist": "../.cache/preview-web",
+    "beforeBuildCommand": null
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "resources": {
+      "../dist-sidecar/based-server.cjs": null,
+      "../dist-sidecar/node_modules/": null,
+      "../dist-sidecar/node/": null,
+      "../dist-sidecar/whisper/": null,
+      "../.cache/preview-sidecar/based-server.cjs": "based-server.cjs",
+      "../.cache/preview-sidecar/based-server.cjs.LEGAL.txt": "based-server.cjs.LEGAL.txt",
+      "../.cache/preview-sidecar/node_modules/": "node_modules/",
+      "../.cache/preview-sidecar/node/": "node/",
+      "../.cache/preview-sidecar/whisper/": "whisper/"
+    }
+  },
+  "plugins": { "updater": { "endpoints": [] } }
+}

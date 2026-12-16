@@ -65,3 +65,17 @@
 .tour-extra { display: flex; }
 /* BSD-620: Nach einem Mausklick setzt der Einstieg den Fokus ohne Rahmen; die erste Taste zeigt ihn wieder. */
 [data-quiet-focus] :focus-visible { outline: none; box-shadow: none; }
+
+.workspace-start { min-height: 100%; box-sizing: border-box; }
+.workspace-start .column { max-width: 35rem; margin-inline: auto; padding-block: clamp(var(--space-5), 12dvh, 10rem); }
+.workspace-start .welcome-choices { gap: var(--space-2); }
+.workspace-start .welcome-choices > button { min-height: 2.75rem; }
+.workspace-start .welcome-head h1 { letter-spacing: -.03em; text-wrap: balance; }
+@media (max-width: 40rem) {
+  .workspace-start .column { padding-block: var(--space-6); }
+  .welcome .tour-actions > .grow { display: none; }
+  .welcome .tour-actions { justify-content: space-between; row-gap: var(--space-2); }
+  .welcome .tour-actions:has(.tour-next button[data-variant="secondary"]) > button:first-child { width: 100%; min-height: 2.75rem; }
+  .welcome .welcome-choices { grid-template-columns: minmax(0, 1fr); }
+  .welcome .welcome-choices.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

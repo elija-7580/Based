@@ -7,7 +7,7 @@ import { ChatHost, type ChatLoaded, type ToolCatalog } from "../worker/chat.js";
 import { AiConfig } from "./aiConfig.js";
 import { ChatController, type ChatBackend, type ChatRules } from "./controller.js";
 
-function setup(turns: ScriptStep[][], rulesText?: string) {
+function setup(turns: ScriptStep[][], rulesText?: string | (() => Promise<ChatRules | undefined>)) {
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
   const search = attachSearchIndex(store);
   const host = new ChatHost(store, () => search.index);
@@ -24,7 +24,7 @@ function setup(turns: ScriptStep[][], rulesText?: string) {
   const values = new Map<string, string>();
   const storage = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => void values.set(k, v) };
   const config = new AiConfig({ storage, secrets: () => new SecretStore(memoryKV()) });
-  const rules = rulesText === undefined ? undefined : async (): Promise<ChatRules> => {
+  const rules = typeof rulesText === "function" ? rulesText : rulesText === undefined ? undefined : async (): Promise<ChatRules> => {
     const perms = Permissions.from(rulesText);
     return async (c) => {
       const t = targetPage(c.arguments);
@@ -59,6 +59,32 @@ describe("Plan-Modus im Chat", () => {
     expect(config.getState().settings.permission).toBe("free");
     const notices = c.getState().events.filter((e) => e.type === "notice").map((e) => (e as { text: string }).text);
     expect(notices).toContain("Ran the plan: 1 step.");
+  });
+
+  it("blocks tools on a policy load failure and keeps a reviewed plan available for retry", async () => {
+    let offline = true;
+    const { c, idle, config, titles } = setup([[{ tool: "create_page", input: { title: "Only once" } }]], async () => {
+      if (offline) throw new Error("worker unavailable");
+      return undefined;
+    });
+    config.setPermission("free");
+    c.send("create it");
+    await idle();
+    expect(c.getState().events.at(-1)).toMatchObject({ type: "failed", message: expect.stringContaining("agent permissions") });
+    expect(titles()).not.toContain("Only once");
+    offline = false;
+    config.setPermission("plan");
+    c.send("make a plan");
+    await idle();
+    offline = true;
+    await c.runPlan();
+    expect(c.getState().error).toContain("agent permissions");
+    expect(c.getState().plan).toBeDefined();
+    expect(titles()).not.toContain("Only once");
+    offline = false;
+    await c.runPlan();
+    expect(titles()).toContain("Only once");
+    expect(c.getState().error).toBeUndefined();
   });
 
   it("Verwerfen führt nichts aus", async () => {

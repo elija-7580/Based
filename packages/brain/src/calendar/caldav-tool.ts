@@ -12,7 +12,7 @@ import type { JSONValue } from "@based/core";
 import type { ToolHost, ToolResult } from "../engine.js";
 import type { ToolSpec } from "../messages.js";
 import { CalDavError, type CalDavClient, eventICS, hasGuests, isRecurring, replaceEvent, uidOf, type CalDavCalendar, type CalDavObject, type EventDraft } from "./caldav.js";
-import { eventsInWindow, type CalendarEvent } from "./ics.js";
+import { deviceZone, eventsInWindow, fromWall, wallAt, type CalendarEvent } from "./ics.js";
 
 export interface CalDavAccountInfo { id: string; name: string; user: string; server: string }
 export type CalDavCalendarInfo = CalDavCalendar & { account: string };
@@ -42,9 +42,11 @@ const FIND_MAX_LINES = 200;
 const DRAFT_PROPS = {
   title: { type: "string", description: "Title of the event." },
   start: { type: "string", description: "Start: ISO date-time with offset (`2026-12-12T14:00:00+01:00`), or a date (`2026-12-12`) for an all-day event." },
-  end: { type: "string", description: "End, same form as start. Default: one hour after start (all-day: the same day)." },
+  end: { type: "string", description: "End, same form as start. For an all-day event specify the last day inclusive. Defaults to one hour or one day." },
   location: { type: "string" },
   notes: { type: "string", description: "Description text." },
+  url: { type: "string", description: "A web meeting link. Empty string removes a previous link." },
+  free: { type: "boolean", description: "Whether this event leaves the time available for other appointments." },
 } as const;
 
 export const CALDAV_TOOL_SPECS: ToolSpec[] = [
@@ -116,9 +118,10 @@ const str = (v: JSONValue | undefined) => (typeof v === "string" && v.trim() ? v
 export function parseWhen(v: string): { ms: number; allDay: boolean } | undefined {
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
     const ms = Date.parse(`${v}T00:00:00Z`);
-    return Number.isNaN(ms) ? undefined : { ms, allDay: true };
+    return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== v ? undefined : { ms, allDay: true };
   }
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(v)
+    || !parseWhen(v.slice(0, 10))) return undefined;
   const ms = Date.parse(v);
   return Number.isNaN(ms) ? undefined : { ms, allDay: false };
 }
@@ -130,7 +133,7 @@ function label(e: CalendarEvent, zone: string | undefined): string {
   };
   // Ganztägige Termine liefert `eventsInWindow` ab Mitternacht in `zone`.
   if (e.allDay) return `${fmt(e.startMs, true).slice(0, -6)} all day`;
-  const sameDay = e.endMs - e.startMs < 86_400_000;
+  const sameDay = fmt(e.endMs, true).slice(0, -6) === fmt(e.startMs, true).slice(0, -6);
   return `${fmt(e.startMs, true)}–${fmt(e.endMs, !sameDay)}`;
 }
 
@@ -162,25 +165,38 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
     let endMs: number;
     if (str(a.end)) {
       const e = parseWhen(str(a.end)!);
-      if (!e) return "end must be an ISO date-time with offset or a date (YYYY-MM-DD).";
+      if (!e || e.allDay !== s.allDay) return "Use the same time or date format for both start and end.";
       endMs = e.allDay ? e.ms + 86_400_000 : e.ms; // ganztägig: Ende einschließlich des genannten Tages
     } else if (base && !str(a.start)) endMs = base.endMs;
-    else if (base) endMs = s.ms + (base.endMs - base.startMs);
+    else if (base && base.allDay === s.allDay) endMs = s.ms + (base.endMs - base.startMs);
     else endMs = s.ms + (s.allDay ? 86_400_000 : 3_600_000);
-    if (endMs < s.ms) return "end is before start.";
+    if (endMs <= s.ms) return "end must be after start.";
     const location = a.location !== undefined ? str(a.location) : base?.location;
     const description = a.notes !== undefined ? str(a.notes) : base?.notes;
-    return { title, startMs: s.ms, endMs, allDay: s.allDay, ...(location ? { location } : {}), ...(description ? { description } : {}) };
+    let url: string | undefined;
+    if (a.url !== undefined) {
+      if (typeof a.url !== "string") return "Use a web link.";
+      url = a.url.trim();
+      if (url) {
+        try {
+          const u = new URL(url);
+          if (!/^https?:$/.test(u.protocol) || u.username || u.password || url.length > 2048) return "Use a web link without credentials.";
+        } catch { return "Use a valid web link."; }
+      }
+    }
+    return { title, startMs: s.ms, endMs, allDay: s.allDay, ...(url !== undefined ? { url } : {}),
+      ...(typeof a.free === "boolean" ? { free: a.free } : {}), ...(location ? { location } : {}), ...(description ? { description } : {}) };
   };
 
   const current = (obj: CalDavObject): (CalendarEvent & { notes?: string | undefined }) | undefined => {
-    const text = obj.ics.replace(/\r?\n[ \t]/g, "");
+    const text = obj.ics.replace(/\r?\n[ \t]/g, "").split(/^BEGIN:VEVENT\s*$/im)[1] ?? "";
     const start = /^DTSTART[^:]*:(\d{4})(\d{2})(\d{2})/m.exec(text);
     const y = start ? Date.UTC(+start[1]!, +start[2]! - 1, +start[3]!) : now();
-    const ev = eventsInWindow(obj.ics, { fromMs: y - 2 * 86_400_000, toMs: y + 400 * 86_400_000, ...(zone ? { zone } : {}) })[0];
-    if (!ev) return undefined;
-    const notes = /^DESCRIPTION[^:]*:(.*)$/m.exec(text)?.[1]?.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
-    return { ...ev, ...(notes ? { notes } : {}) };
+    // All-day CalDAV drafts are encoded with UTC midnight as the calendar date.
+    // Keeping this read in UTC prevents a title edit in Vienna from shifting yesterday's date.
+    const allDay = /^DTSTART[^:]*:\d{8}\s*$/m.test(text);
+    return eventsInWindow(obj.ics, { fromMs: y - 2 * 86_400_000, toMs: y + 400 * 86_400_000,
+      ...(allDay ? { zone: "UTC" } : zone ? { zone } : {}) })[0];
   };
 
   async function run(name: string, a: Args): Promise<ToolResult> {
@@ -193,10 +209,12 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         return ok(cals.map((c) => `- ${c.name} (${acc.get(c.account) ?? c.account}${c.readOnly ? ", read-only" : ""}) id: ${c.url}`).join("\n"));
       }
       case CALDAV_FIND_TOOL: {
-        const from = str(a.from) ? parseWhen(str(a.from)!)?.ms : now();
+        const input = str(a.from) ? parseWhen(str(a.from)!) : { ms: now(), allDay: false };
+        const viewer = zone ?? deviceZone();
+        const from = input?.allDay ? fromWall(input.ms, viewer) : input?.ms;
         if (from === undefined) return fail("from must be an ISO date or date-time.");
         const days = Math.min(FIND_MAX_DAYS, Math.max(1, typeof a.days === "number" ? Math.floor(a.days) : 7));
-        const to = from + days * 86_400_000;
+        const to = fromWall(wallAt(from, viewer) + days * 86_400_000, viewer);
         let cals = await api.calendars();
         if (str(a.calendar)) {
           const c = await pick(str(a.calendar), false);
@@ -211,7 +229,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
             for (const e of eventsInWindow(obj.ics, { fromMs: from, toMs: to, ...(zone ? { zone } : {}) })) {
               if (q && !`${e.title} ${e.location ?? ""}`.toLowerCase().includes(q)) continue;
               const guests = (e.people ?? []).filter((p) => !p.organizer).map((p) => p.email);
-              rows.push({ e, line: `- ${label(e, zone)}: ${e.title}${e.location ? ` (${e.location})` : ""} [${cal.name}]${repeats ? " (repeats)" : ""}${guests.length ? ` guests: ${guests.join(", ")}` : ""} id: ${obj.url}` });
+              rows.push({ e, line: `- ${label(e, zone)}: ${e.title}${e.location ? ` (${e.location})` : ""} [${cal.name}]${repeats ? " (repeats)" : ""}${e.free ? " (free)" : ""}${guests.length ? ` guests: ${guests.join(", ")}` : ""} id: ${obj.url}` });
             }
           }
         }
@@ -246,7 +264,8 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
           if (hasGuests(got.obj.ics)) return fail("This event has guests; a change would notify them. Ask the user to change it, or to approve it through calendar_invite with the guest list.");
           const d = draftFrom(a, base);
           if (typeof d === "string") return fail(d);
-          await api.put(got.obj.url, replaceEvent(got.obj.ics, uid, d, now()), got.obj.etag);
+          const unchangedTime = base.allDay === d.allDay && base.startMs === d.startMs && base.endMs === d.endMs;
+          await api.put(got.obj.url, replaceEvent(got.obj.ics, uid, d, now(), unchangedTime), got.obj.etag);
           return ok(`Updated "${d.title}".`);
         }
         const guests = Array.isArray(a.guests) ? a.guests.filter((g): g is string => typeof g === "string").map((g) => g.trim()).filter(Boolean) : [];
@@ -255,7 +274,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         const account = (await api.accounts()).find((x) => x.id === got.cal.account);
         const organizer = account && /@/.test(account.user) ? account.user : undefined;
         const d = draftFrom({}, base) as EventDraft;
-        await api.put(got.obj.url, replaceEvent(got.obj.ics, uid, { ...d, attendees: guests, ...(organizer ? { organizer } : {}) }, now()), got.obj.etag);
+        await api.put(got.obj.url, replaceEvent(got.obj.ics, uid, { ...d, attendees: guests, ...(organizer ? { organizer } : {}) }, now(), true), got.obj.etag);
         return ok(`Invited ${guests.join(", ")} to "${d.title}". The calendar server sends the invitations.`);
       }
       default: {
@@ -264,6 +283,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         const got = await load(id);
         if (typeof got === "string") return fail(got);
         if (got.cal.readOnly) return fail(`${got.cal.name} is read-only.`);
+        if (isRecurring(got.obj.ics)) return fail("Deleting this calendar file would remove the entire series. Choose an occurrence or series in your calendar provider.");
         const title = current(got.obj)?.title ?? "the event";
         await api.delete(got.obj.url, got.obj.etag);
         return ok(`Deleted "${title}".`);

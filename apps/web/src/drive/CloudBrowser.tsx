@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { useEffect, useRef, useState } from "react";
+import { driveIndex, driveTrashed, formatBytes } from "@based/core";
+import { BasedButton, BasedChip, BasedConfirm, BasedEmpty, BasedField, BasedLinkRow, BasedPicker, BasedShowMore } from "@based/ui/astryx";
+import { Icon } from "../icons.js";
+import { copyText } from "../shell/copyText.js";
+import type { Route } from "../shell/router.js";
+import type { ShellState, StoreClient } from "../worker/client.js";
+import { connectKDrive, disconnectKDrive, kDriveStatus, listCloudFiles, readCloudFile, setKDriveChat, uploadCloudFile } from "./cloud.js";
+import { driveSources, type CloudEntry, type CloudList, type DriveSource } from "./cloudTypes.js";
+import { listComputer, readComputer, saveComputer } from "./computer.js";
+import { DriveSidebar, StoragePicker } from "./DriveSidebar.js";
+import type { DriveRoute } from "./route.js";
+
+interface Props {
+  client: StoreClient; state: ShellState; route: DriveRoute; source: DriveSource;
+  onNavigate: (route: Route) => void; onLibrary?: () => void;
+  google?: { connected: boolean; onOpen: () => void };
+}
+const problem = (err: unknown) => err instanceof Error ? err.message : "The storage service is unavailable.";
+
+export function CloudBrowser(props: Props) {
+  const { source, state, route, onNavigate, onLibrary, google } = props;
+  const [trail, setTrail] = useState<CloudEntry[]>([]);
+  const folder = route.cloudFolder;
+  const known = trail.findIndex((entry) => entry.id === folder);
+  const current = !folder ? [] : known < 0 ? [{ id: folder, name: "Folder", folder: true }] : trail.slice(0, known + 1);
+  const go = (id?: string) => onNavigate({ name: "drive", source, ...(id ? { cloudFolder: id } : {}) });
+  return <div className="content drive" data-testid="drive-screen">
+    <DriveSidebar snap={state.drive} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} />
+    <div className="column drive-column">
+      <header className="trash-head">
+        <h1 className="t-heading" data-testid="drive-title">{driveSources[source]}</h1>
+        <StoragePicker route={route} onNavigate={onNavigate} google={google} />
+      </header>
+      {current.length > 0 && <nav className="drive-path" aria-label="Folder path">
+        <BasedButton label={driveSources[source]} variant="ghost" onClick={() => go()} />
+        {current.map((f, i) => <span key={f.id} className="drive-crumb">
+          <Icon name="forward" size={16} />
+          {i === current.length - 1 ? <span className="drive-here" aria-current="page">{f.name}</span> :
+            <BasedButton label={f.name} variant="ghost" onClick={() => go(f.id)} />}
+        </span>)}
+      </nav>}
+      <CloudFolder key={folder ?? ""} {...props} into={current.at(-1)?.name ?? driveSources[source]}
+        open={(item) => { setTrail([...current, item]); go(item.id); }} />
+    </div>
+  </div>;
+}
+
+function CloudFolder({ client, state, source, route, onNavigate, google, open, into }: Props & { open: (item: CloudEntry) => void; into: string }) {
+  const folder = route.cloudFolder;
+  const [directory, setDirectory] = useState<CloudList>();
+  const [version, refresh] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string>();
+  const [note, setNote] = useState<string>();
+  const [query, setQuery] = useState("");
+  const [selected, select] = useState<CloudEntry>();
+  const [account, setAccount] = useState<Awaited<ReturnType<typeof kDriveStatus>>>();
+  const [confirm, setConfirm] = useState<{ name: string; run: () => Promise<void> }>();
+  const [copy, setCopy] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const writable = state.ready && state.status.state !== "readonly";
+  const computer = source === "computer";
+  const retry = () => { select(undefined); refresh((n) => n + 1); };
+  const ix = computer && state.drive && driveIndex(state.drive);
+  const files = ix && state.drive ? state.drive.files.filter((f) => !driveTrashed(ix, f)) : [];
+  useEffect(() => {
+    let alive = true;
+    setError(undefined);
+    setLoading(true);
+    setDirectory(undefined);
+    const load = async () => {
+      if (source === "google" && !google) return;
+      if (source === "kdrive") {
+        const status = await kDriveStatus();
+        if (alive) setAccount(status);
+        if (!status) return;
+      }
+      const page = source === "computer" ? await listComputer(folder) : await listCloudFiles(client, source, folder);
+      if (alive) setDirectory(page);
+    };
+    void load().catch((e: unknown) => { if (alive) setError(problem(e)); }).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [client, source, folder, version, google?.connected]);
+
+  const act = async (f: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true); setNote(undefined); setError(undefined);
+    try { await f(); } catch (e) { setError(problem(e)); }
+    finally { setBusy(false); }
+  };
+  const importCopy = async (entry: CloudEntry) => {
+    const file = source === "computer" ? await readComputer(entry) : await readCloudFile(client, source, entry);
+    const asset = await client.assetPut(file.name, await file.arrayBuffer(), file.type || undefined);
+    const item = await client.drive<{ id: string }>({ op: "addFile", asset: { ...asset } });
+    onNavigate({ name: "drive", file: item.id });
+  };
+  const savePage = async (entry: CloudEntry) => {
+    if (!entry.url) return;
+    const url = entry.url.replaceAll("(", "%28").replaceAll(")", "%29");
+    const res = await client.chatTool("create_page", { title: entry.name, markdown: "[Open in " + driveSources[source] + "](" + url + ")" });
+    const id = /\(id: ([^)]+)\)/.exec(res.text)?.[1];
+    if (res.isError || !id) throw new Error("Could not save this link as a page.");
+    onNavigate({ name: "page", id });
+  };
+
+  if (!loading && source === "kdrive" && !account) return <KDriveSetup onDone={() => {
+    if (folder) onNavigate({ name: "drive", source });
+    else retry();
+  }} />;
+  if (!loading && source === "google" && !google) return <BasedEmpty title="Google Drive is disabled"
+    description="Enable AI connections in Settings to use your Google Drive connection." icon={<Icon name="drive" />}
+    action={{ label: "Settings", onClick: () => onNavigate({ name: "settings", page: "agents" }) }} />;
+  const entries = directory?.entries.filter((e) => e.name.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
+  const picked = files.find((f) => f.id === copy);
+  return <>
+    <div className="drive-bar">
+      {directory && !computer && writable && <BasedButton label="Upload" icon={<Icon name="plus" size={16} />} disabled={busy} onClick={() => picker.current?.click()} />}
+      <input type="file" hidden ref={picker} onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file && source !== "computer") setConfirm({ name: file.name, run: async () => {
+          await uploadCloudFile(client, source, file, folder);
+          setNote("Uploaded " + file.name); retry();
+        } });
+      }} />
+      <BasedButton label="Refresh" variant="ghost" disabled={busy || loading} onClick={retry} />
+      {source === "google" && <BasedButton label="Connections" variant="ghost" onClick={() => onNavigate({ name: "connections" })} />}
+      {source === "kdrive" && account && <>
+        <BasedChip label="Chat read access" pressed={account.allowChat}
+          onChange={(on) => void act(async () => { await setKDriveChat(on); setAccount({ ...account, allowChat: on }); })} />
+        <BasedButton label="Disconnect" variant="ghost" disabled={busy} onClick={() => void act(async () => { await disconnectKDrive(); retry(); })} />
+      </>}
+      {computer && <BasedButton label="Folder settings" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync" })} />}
+      {!!directory?.entries.length && <div className="drive-search">
+        <BasedField label="Filter loaded files" type="search" labelHidden value={query} onChange={setQuery} placeholder="Filter loaded files" />
+      </div>}
+    </div>
+    {source === "kdrive" && account && <p className="t-desc">kDrive {account.driveID} · {account.allowChat ? "General chat can list and read files on this drive." : "Only you can browse this drive in Based."}</p>}
+    {computer && folder && directory && writable && files.length > 0 && <div className="drive-bar">
+      <BasedPicker label="From My Drive" value={copy} options={[{ id: "", label: "Choose file" }, ...files.map((f) => ({ id: f.id, label: f.name }))]} onChange={setCopy} />
+      <BasedButton label="Save a copy here" disabled={!picked || busy} onClick={() => {
+        if (picked) setConfirm({ name: picked.name, run: async () => {
+          await saveComputer(folder, picked.name, picked.asset.id); setNote("Saved " + picked.name); retry();
+        } });
+      }} />
+    </div>}
+    {(loading || busy) && <p role="status" className="t-desc">{loading ? "Loading storage…" : "Working…"}</p>}
+    {error && <p role="alert" className="t-desc">{error}</p>}
+    {note && <p role="status" className="t-desc">{note}</p>}
+    {directory && !entries.length && <p className="t-desc">{query ? "No matches in the loaded files." :
+      computer && !folder ? "Choose a folder in the Mac app’s local server settings. Based only shows approved folders." : "This folder is empty."}</p>}
+    {selected && <section className="cloud-file" aria-label="Selected file">
+      <strong>{selected.name}</strong>
+      <div className="drive-bar">
+        {writable && <BasedButton label="Import a copy" disabled={busy} onClick={() => void act(() => importCopy(selected))} />}
+        {selected.url && <>
+          <BasedButton label="Copy link" disabled={busy} onClick={() => void act(async () => {
+            if (!await copyText(selected.url!)) throw new Error("Could not copy the link.");
+            setNote("Link copied. Paste it into a page.");
+          })} />
+          {writable && <BasedButton label="Save link as page" disabled={busy} onClick={() => void act(() => savePage(selected))} />}
+          <a className="t-desc" target="_blank" rel="noreferrer" href={selected.url}>Open original</a>
+        </>}
+        <BasedButton label="Close" variant="ghost" onClick={() => select(undefined)} />
+      </div>
+      <p className="t-desc">{selected.url ? "A link keeps the original access settings. " : ""}Import stores a separate copy in My Drive.</p>
+    </section>}
+    <div className="cloud-entries" aria-label="Files and folders">
+      <BasedShowMore items={entries} limit={30} noun="entries">
+        {(shown) => shown.map((entry) => <BasedLinkRow key={entry.id} label={entry.name} testID="cloud-entry"
+          icon={<Icon name={entry.folder ? "folder" : "page"} size={16} />}
+          meta={entry.folder ? "Folder" : entry.size === undefined ? "File" : formatBytes(entry.size)}
+          onClick={() => entry.folder ? open(entry) : select(entry)} />)}
+      </BasedShowMore>
+    </div>
+    {directory?.more && source !== "computer" && <BasedButton label="Load more" disabled={busy} onClick={() => void act(async () => {
+      const page = await listCloudFiles(client, source, folder, directory.more);
+      setDirectory({ entries: [...directory.entries, ...page.entries], more: page.more });
+    })} />}
+    {directory?.truncated && <p className="t-desc">Only the first 1,000 entries are available. Open a smaller folder to see more.</p>}
+    <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Save an external copy?"
+      description={confirm ? "Copy “" + confirm.name + "” to “" + into + "” in " + driveSources[source] + "? Anyone with access to that folder may see the file." : ""}
+      actionLabel="Save copy" danger={false} busy={busy} onConfirm={() => confirm && act(confirm.run)} />
+  </>;
+}
+
+function KDriveSetup({ onDone }: { onDone: () => void }) {
+  const [driveID, setID] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true); setError(undefined);
+    try {
+      await connectKDrive({ driveID: driveID.trim(), email: email.trim(), password, allowChat: false });
+      setPassword(""); onDone();
+    } catch (err) { setError(problem(err)); }
+    finally { setBusy(false); }
+  };
+  return <form className="fields kdrive-setup" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <p className="t-desc">Connect a WebDAV-enabled kDrive. Your application password is stored encrypted on this device. Chat access starts off.</p>
+    <BasedField label="kDrive ID" value={driveID} onChange={setID} required hint="The number after /drive/ in your kDrive URL." />
+    <BasedField label="Infomaniak email" type="email" value={email} onChange={setEmail} required />
+    <BasedField label="Application password" type="password" value={password} onChange={setPassword} required autoComplete="off" />
+    {error && <p role="alert" className="t-desc">{error}</p>}
+    <div className="drive-bar"><BasedButton label="Connect kDrive" variant="primary" type="submit" busy={busy} disabled={!email || !password || !driveID} /></div>
+  </form>;
+}

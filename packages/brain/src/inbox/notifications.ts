@@ -23,7 +23,7 @@ export const NOTIFICATION_TYPE = "notification";
  * meldet sich von selbst (Werkzeug `notify_user`); mention – ein Agent hat auf eine @Erwähnung an einer Aufgabe
  * geantwortet (12.12.2026).
  */
-export type NotificationKind = "runFinished" | "runFailed" | "needsYou" | "taskQuestion" | "routineFinished" | "routineFailed" | "due" | "event" | "ping" | "mention";
+export type NotificationKind = "capture" | "runFinished" | "runFailed" | "needsYou" | "taskQuestion" | "routineFinished" | "routineFailed" | "due" | "event" | "ping" | "mention";
 /** unseen → seen → done; „done“ räumt die Benachrichtigung aus dem Eingang (Undo stellt den Stand davor her). */
 export type NotificationState = "unseen" | "seen" | "done";
 
@@ -36,6 +36,12 @@ export interface NotificationTarget {
 }
 
 export interface NotificationData {
+  captureID?: string;
+  captureSuggestion?: { filename?: string; folder?: string };
+  /** Display receipt only. The server never accepts this synced field as authority to copy a file. */
+  captureFiling?: { status: "pending" | "copied" | "failed"; filename: string; folder: string; reason?: string };
+  captureSummaryBy?: string;
+  captureFile?: { id: string; name: string; mime?: string; size: number };
   v: 1;
   kind: NotificationKind | (string & {});
   state: NotificationState;
@@ -240,8 +246,9 @@ export function eventNotifications(events: readonly CalendarEvent[], nowMs: numb
 // MARK: Anzeige (Zeilen, Filter, Gruppen)
 
 /** Filter im Eingang, in dieser Reihenfolge. Jede Art gehört zu genau einer Gruppe; unbekannte zu „agents“. */
-export type InboxCategory = "agents" | "approvals" | "routines" | "tasks" | "calendar";
+export type InboxCategory = "captures" | "agents" | "approvals" | "routines" | "tasks" | "calendar";
 export const INBOX_CATEGORIES: readonly { id: InboxCategory; label: string }[] = [
+  { id: "captures", label: "Captures" },
   { id: "approvals", label: "Needs you" },
   { id: "agents", label: "Agents" },
   { id: "routines", label: "Routines" },
@@ -251,6 +258,7 @@ export const INBOX_CATEGORIES: readonly { id: InboxCategory; label: string }[] =
 
 export function inboxCategory(kind: string): InboxCategory {
   switch (kind) {
+    case "capture": return "captures";
     case "needsYou": case "taskQuestion": return "approvals";
     case "routineFinished": case "routineFailed": return "routines";
     case "due": return "tasks";
@@ -270,6 +278,7 @@ export function kindLabel(kind: string): string {
     case "routineFailed": return "Failed";
     case "due": return "Task";
     case "event": return "Event";
+    case "capture": return "Capture";
     case "ping": return "Ping";
     case "mention": return "Reply";
     default: return "Update";

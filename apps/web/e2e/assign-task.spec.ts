@@ -55,10 +55,21 @@ test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeicher
   await dialog.getByRole("radio", { name: "Paused" }).click();
   await dialog.getByRole("textbox", { name: /Budget/ }).fill("abc");
   await expect(dialog).toContainText("Enter an amount");
-  await dialog.getByRole("textbox", { name: /Budget/ }).fill("20");
+  await dialog.getByRole("textbox", { name: /Budget/ }).fill("0");
+  await dialog.getByRole("checkbox", { name: "Block outgoing email" }).check();
+  await dialog.getByRole("button", { name: "Edit rules" }).click();
+  const rules = dialog.getByRole("textbox", { name: "Project rules" });
+  await expect(rules).toHaveValue("deny based.mail_send");
+  await rules.fill("deny based.mail_send\ninvalid");
+  await expect(dialog.getByRole("button", { name: /^Save/ })).toBeDisabled();
+  await rules.fill("deny based.mail_send\nask based.create_page");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("project-detail")).toContainText("paused · Ship the beta to 50 testers");
+  await page.keyboard.press("e");
+  await expect(dialog.getByRole("textbox", { name: /Budget/ })).toHaveValue("0");
+  await expect(dialog.getByRole("checkbox", { name: "Block outgoing email" })).toBeChecked();
+  await expect(rules).toHaveValue("deny based.mail_send\nask based.create_page");
 });
 
 /** Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-<name>-<theme>-<breite>.png, drei Größen, hell und dunkel. */

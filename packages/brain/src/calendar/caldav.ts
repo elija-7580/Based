@@ -172,6 +172,8 @@ export interface EventDraft {
   allDay?: boolean | undefined;
   location?: string | undefined;
   description?: string | undefined;
+  url?: string | undefined;
+  free?: boolean | undefined;
   /** Gäste (E-Mail-Adressen). Der Server verschickt dann Einladungen – das braucht immer die Zustimmung des Menschen. */
   attendees?: readonly string[] | undefined;
   organizer?: string | undefined;
@@ -179,7 +181,7 @@ export interface EventDraft {
 
 /** Text für eine iCalendar-Zeile: Sonderzeichen maskiert, auf 75 Bytes gefaltet. */
 function prop(name: string, value: string): string {
-  const v = value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const v = value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n?|\n/g, "\\n");
   const line = `${name}:${v}`;
   const out: string[] = [];
   let cur = "";
@@ -200,6 +202,12 @@ function eventLines(uid: string, d: EventDraft, nowMs: number, sequence = 0): st
   ];
   if (d.location) lines.push(prop("LOCATION", d.location));
   if (d.description) lines.push(prop("DESCRIPTION", d.description));
+  if (d.url) {
+    const u = new URL(d.url);
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error("Choose a web link.");
+    lines.push("URL:" + u.href);
+  }
+  if (d.free) lines.push("TRANSP:TRANSPARENT");
   if (sequence) lines.push(`SEQUENCE:${sequence}`);
   if (d.attendees?.length) {
     if (d.organizer) lines.push(`ORGANIZER:mailto:${d.organizer}`);
@@ -217,24 +225,39 @@ export function eventICS(uid: string, d: EventDraft, nowMs: number): string {
  * Einen bestehenden Termin ändern: der erste VEVENT ohne RECURRENCE-ID wird ersetzt, alles andere (Zeitzonen,
  * Ausnahmen, Alarme anderer Termine) bleibt. Wiederkehrende Termine lehnt der Aufrufer vorher ab.
  */
-export function replaceEvent(ics: string, uid: string, d: EventDraft, nowMs: number): string {
+export function replaceEvent(ics: string, uid: string, d: EventDraft, nowMs: number, preserveTimes = false): string {
   const text = ics.replace(/\r?\n[ \t]/g, "");
-  const m = /BEGIN:VEVENT\r?\n([\s\S]*?)END:VEVENT\r?\n?/.exec(text);
+  const m = /^BEGIN:VEVENT\r?\n([\s\S]*?)^END:VEVENT\r?\n?/im.exec(text);
   if (!m) return eventICS(uid, d, nowMs);
   const seq = Number(/^SEQUENCE:(\d+)/m.exec(m[1]!)?.[1] ?? 0) + 1;
   const alarms = (m[1]!.match(/BEGIN:VALARM[\s\S]*?END:VALARM\r?\n?/g) ?? []).map((x) => x.trim());
   // Ohne neue Gästeliste bleiben Einladende und Gäste, wie sie sind.
-  const people = d.attendees ? [] : m[1]!.split(/\r?\n/).filter((l) => /^(ORGANIZER|ATTENDEE)[;:]/.test(l));
+  const properties = m[1]!.replace(/BEGIN:VALARM[\s\S]*?END:VALARM\r?\n?/gi, "").split(/\r?\n/);
+  const people = d.attendees ? [] : properties.filter((l) => /^(ORGANIZER|ATTENDEE)[;:]/i.test(l));
+  // Keep third-party fields such as color, categories, availability and video-conference metadata.
+  const extra = properties.filter((l) =>
+    !!l && !/^(UID|DTSTAMP|DTSTART|DTEND|DURATION|SUMMARY|LOCATION|DESCRIPTION|SEQUENCE|ORGANIZER|ATTENDEE|LAST-MODIFIED)[;:]/i.test(l)
+      && !(d.url !== undefined && /^URL[;:]/i.test(l)) && !(d.free !== undefined && /^TRANSP[;:]/i.test(l)));
   const lines = eventLines(uid, d, nowMs, seq);
-  lines.splice(lines.length - 1, 0, ...people, ...alarms.flatMap((a) => a.split(/\r?\n/)));
+  // A notes or attendee edit must keep the provider's original TZID, floating time or DURATION.
+  if (preserveTimes) {
+    const timing = /^(DTSTART|DTEND|DURATION)[;:]/i;
+    const originalTimes = properties.filter((line) => timing.test(line));
+    if (originalTimes.length) lines.splice(lines.findIndex((line) => timing.test(line)), 2, ...originalTimes);
+  }
+  lines.splice(lines.length - 1, 0, ...extra, ...people, ...alarms.flatMap((a) => a.split(/\r?\n/)));
   return text.slice(0, m.index).replace(/\r?\n/g, "\r\n") + lines.join("\r\n") + "\r\n" + text.slice(m.index + m[0].length).replace(/\r?\n/g, "\r\n");
 }
 
 /** Hat die Datei Wiederholungen (RRULE, RDATE oder Ausnahmen)? Die ändert die KI nicht. */
-export const isRecurring = (ics: string) => /^(RRULE|RDATE|RECURRENCE-ID)[:;]/m.test(ics.replace(/\r?\n[ \t]/g, ""));
+export const isRecurring = (ics: string) => {
+  // Clock changes in VTIMEZONE carry their own yearly RRULEs.
+  const events = ics.replace(/\r?\n[ \t]/g, "").replace(/^BEGIN:VTIMEZONE\s*$[\s\S]*?^END:VTIMEZONE\s*$/gim, "");
+  return /^(RRULE|RDATE|RECURRENCE-ID)[:;]/im.test(events);
+};
 
 /** Hat der Termin Gäste außer dem Einladenden? Änderungen daran benachrichtigen sie. */
-export const hasGuests = (ics: string) => /^ATTENDEE[;:]/m.test(ics.replace(/\r?\n[ \t]/g, ""));
+export const hasGuests = (ics: string) => /^ATTENDEE[;:]/im.test(ics.replace(/\r?\n[ \t]/g, ""));
 
 /** UID des ersten Termins einer Datei. */
 export const uidOf = (ics: string) => /^UID:(.+)$/m.exec(ics.replace(/\r?\n[ \t]/g, ""))?.[1]?.trim();

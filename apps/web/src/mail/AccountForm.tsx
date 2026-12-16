@@ -3,13 +3,15 @@
 //
 // Mail-Konto verbinden oder ändern: der Inhalt des Dialogs „Add email account“ (Mail-Bereich und, sobald es sie gibt,
 // die Seite „Connections“). Zuerst die Adresse; kennt Based den Anbieter, sind die Serverdaten gesetzt und bleiben
-// zugeklappt. Gmail und iCloud nehmen nur ein App-Passwort – das steht dann in einem Satz dabei, mit dem Link dorthin.
+// zugeklappt. Gmail kann auch über Google angemeldet werden, ein App-Passwort bleibt möglich.
 // Geprüft wird die Anmeldung vom Server (`addAccount`); lehnt er ab, steht der Grund am betroffenen Feld.
 import { accountPlan, guessMailSettings, hasSignature, invalidAddresses, mailPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState, type ReactNode } from "react";
 import { addAccount, addedMessage } from "../connections/linkedAccounts.js";
 import { serverLabel } from "../connections/model.js";
+import { GoogleMailForm } from "./GoogleMailForm.js";
+import { supportsGmailLabels } from "./gmail.js";
 import { errorField, mailStore } from "./store.js";
 
 export interface AccountFormProps {
@@ -41,6 +43,8 @@ function readServer(s: ServerText, what: string): { value?: MailServerSettings; 
 
 export function AccountForm({ account, onDone, onCancel, onSignature, extraActions }: AccountFormProps) {
   const editing = !!account;
+  const google = account?.auth === "google";
+  const [signIn, setSignIn] = useState(false);
   const [target] = useState(() => mailStore().serverURL());
   const [email, setEmail] = useState(account?.email ?? "");
   const [password, setPassword] = useState("");
@@ -99,7 +103,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
     try {
       if (target !== mailStore().serverURL()) throw new Error("The mail server changed. Reopen this form before saving.");
       if (account) {
-        const patch: MailAccountPatch = { senderName: senderName.trim() || undefined, user: user.trim() || account.email, imap: i.value, smtp: s.value, ...(password ? { password } : {}) };
+        const patch: MailAccountPatch = google ? { senderName: senderName.trim() } : { senderName: senderName.trim(), user: user.trim() || account.email, imap: i.value, smtp: s.value, ...(password ? { password } : {}) };
         await mailStore().updateAccount(account.id, patch);
         onDone(`Saved ${account.name}.`);
       } else {
@@ -134,18 +138,24 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
 
   /** Kalender, den dieselbe Anmeldung mit verbindet (iCloud, Fastmail) – nur beim Anlegen. */
   const linkedCalendar = !editing && step === 2 ? accountPlan(email.trim())?.calendar : undefined;
+  if (signIn) return <GoogleMailForm target={target} accountID={account?.id} email={validEmail(email.trim()) ? email.trim() : undefined} onBack={() => setSignIn(false)} onDone={onDone} />;
+  const offerGoogle = account ? supportsGmailLabels(account) && account.user.toLowerCase() === account.email.toLowerCase()
+    : step === 1 || /^(?:imap|imap4)\.(?:gmail|googlemail)\.com$/i.test(imap.host);
   return (
     <div className="mail-form" data-testid="mail-account-form">
       <div className="mail-form-fields">
       {target ? <p className="t-desc">Mail and credentials are stored on {serverLabel(target)}.</p> : null}
-      {account?.state === "reconnect" ? <p className="mail-form-alert" role="alert">{account.stateText ?? "This account cannot connect."} Check the password and the server settings.</p> : null}
+      {account?.state === "reconnect" ? <p className="mail-form-alert" role="alert">{account.stateText ?? "This account cannot connect."}{google ? "" : " Check the password and the server settings."}</p> : null}
+      {offerGoogle ? <div>
+        <BasedButton label={google ? "Sign in to Gmail again" : "Sign in with Google"} variant="secondary" disabled={busy} onClick={() => { setPassword(""); setSignIn(true); }} />
+      </div> : null}
       {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu. */}
       <div onBlur={() => { if (!editing && step === 2 && validEmail(email.trim())) applyEmail(); }}>
         <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); if (errors.email) setErrors({}); }} placeholder="you@example.com" autoComplete="email" autoFocus={!editing} disabled={editing || busy} {...err("email")} onEnter={() => void submit()} />
       </div>
       {step === 2 ? (
         <>
-          {preset ? (
+          {!google && preset ? (
             <p className="t-desc mail-form-note" data-testid="mail-preset-note">
               {preset.appPassword && !/app(?:lication)?[- ](?:specific )?password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password. ` : null}
               {preset.note ? `${preset.note} ` : null}
@@ -154,20 +164,20 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
               {!preset.appPassword && !preset.note ? `Server settings for ${preset.provider} are filled in.` : null}
             </p>
           ) : null}
-          <BasedField label={preset?.appPassword ? "App password" : "Password"} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
-            {...(editing ? { hint: "Leave empty to keep the current password." } : { hint: "Stored on your Based server only." })} {...err("password")} onEnter={() => void submit()} />
+          {!google ? <BasedField label={preset?.appPassword ? "App password" : "Password"} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
+            {...(editing ? { hint: "Leave empty to keep the current password." } : { hint: "Stored on your Based server only." })} {...err("password")} onEnter={() => void submit()} /> : null}
           <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Optional" hint="Shown as the sender of your mail." autoComplete="name" disabled={busy} onEnter={() => void submit()} />
           {account && onSignature ? (
             <div className="mail-form-toggle" data-testid="mail-account-signature">
               <BasedButton label="Signature…" variant="ghost" disabled={busy} onClick={onSignature} />
-              <span className="t-desc mail-form-summary">{hasSignature(account.signature) ? (account.signature.html ? "HTML signature" : account.signature.text.split("\n")[0]) : "None yet"}</span>
+              <span className="t-desc mail-form-summary">{hasSignature(account.signature) ? (account.signature.html ? "HTML signature" : account.signature.text.split("\n")[0]) : account.replySignature || account.forwardSignature ? "Custom signatures" : "None yet"}</span>
             </div>
           ) : null}
-          <div className="mail-form-toggle">
+          {!google ? <div className="mail-form-toggle">
             <BasedButton label={settingsOpen ? "Hide server settings" : "Server settings"} variant="ghost" onClick={() => setSettingsOpen(!settingsOpen)} />
             {!settingsOpen ? <span className="t-desc mail-form-summary">{imap.host || "No IMAP server yet"}</span> : null}
-          </div>
-          {settingsOpen ? (
+          </div> : null}
+          {!google && settingsOpen ? (
             <div className="mail-form-settings" data-testid="mail-server-settings">
               <BasedField label="User name" value={user} onChange={setUser} placeholder={email.trim() || "Same as the email address"} hint="Only if it differs from the email address." autoComplete="off" disabled={busy} {...err("user")} onEnter={() => void submit()} />
               {server("IMAP", imap, setImap, "imap")}

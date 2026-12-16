@@ -21,6 +21,21 @@ export function embedTarget(raw: string): EmbedTarget | undefined {
   if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
   const host = u.hostname.replace(/^www\./, "").replace(/^m\./, "");
   const parts = u.pathname.split("/").filter(Boolean);
+  // Use only the public document identifier. Never forward edit parameters, account
+  // selectors, credentials or arbitrary redirect targets to a preview frame.
+  if (u.protocol === "https:" && !u.username && !u.password && !u.port) {
+    const kind = parts[0] ?? "";
+    const slot = parts[1] === "u" && /^\d+$/.test(parts[2] ?? "") ? 3 : 1;
+    const file = parts[slot + 1];
+    if (parts[slot] === "d" && file && ID.test(file)) {
+      if (u.hostname === "drive.google.com" && kind === "file") {
+        return { provider: "Google Drive", src: "https://drive.google.com/file/d/" + file + "/preview", aspect: 4 / 3 };
+      }
+      if (u.hostname === "docs.google.com" && ["document", "spreadsheets", "presentation", "drawings"].includes(kind)) {
+        return { provider: "Google Drive", src: "https://docs.google.com/" + kind + "/d/" + file + "/preview", aspect: kind === "presentation" ? 16 / 9 : 4 / 3 };
+      }
+    }
+  }
   // YouTube (ohne Cookies)
   if (host === "youtube.com" || host === "youtu.be" || host === "youtube-nocookie.com") {
     let id: string | undefined;

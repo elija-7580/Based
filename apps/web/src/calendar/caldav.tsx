@@ -84,7 +84,7 @@ class CalDavStore {
   }
 
   /** Ein Werkzeug des Servers ausführen (Anlegen, Ändern, Löschen aus der Ansicht); danach neu laden. */
-  async run(name: string, input: Record<string, string>): Promise<string> {
+  async run(name: string, input: Record<string, string | boolean>): Promise<string> {
     const r = await this.call<{ text: string; isError: boolean }>("POST", "/calendar/v1/tool", { name, input });
     if (r.isError) throw new Error(r.text.replace(/^Calendar failed: /, ""));
     await this.loadEvents();

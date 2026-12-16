@@ -172,7 +172,7 @@ export function rowPhase(status: PropertySchema | undefined, optionID: string | 
 
 export function requestPhase(s: RequestState): TaskPhase {
   switch (s) {
-    case "received": case "understanding": case "executing": return "active";
+    case "received": case "understanding": case "executing": case "delegated": return "active";
     case "question": case "proposal": return "waiting";
     case "done": return "done";
     case "failed": return "failed";
@@ -241,7 +241,11 @@ function subtree(ix: TaskIndex, root: Rec<RunData>): Rec<RunData>[] {
 export function assignmentView(ix: TaskIndex, root: Rec<RunData>): TaskView {
   const runs = subtree(ix, root);
   const latest = runs.reduce((a, b) => (b.data.startedAt > a.data.startedAt ? b : a), root);
-  const st = latest.data.status;
+  // In einem Squad darf die jüngste Rückgabe ihre noch offenen Geschwister nicht verdecken.
+  const statuses = new Set(runs
+    .filter((r) => !ix.children.get(r.id)?.some((c) => r.data.endedAt !== undefined && c.data.startedAt >= r.data.endedAt))
+    .map((r) => r.data.status));
+  const st = (["needsYou", "running", "queued", "failed", "cancelled"] as const).find((status) => statuses.has(status)) ?? latest.data.status;
   const phase: TaskPhase = st === "queued" ? "open" : st === "running" ? "active" : st === "needsYou" ? "waiting" : st === "done" ? "done" : st === "failed" ? "failed" : "cancelled";
   const who = root.data.squadID && root.data.assignee === `squad:${root.data.squadID}` ? `squad:${root.data.squadID}` : `agent:${root.data.agentID}`;
   return {

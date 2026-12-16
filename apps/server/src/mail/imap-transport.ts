@@ -116,7 +116,7 @@ class ImapSession implements MailSession {
   /** Pause, bevor nach einem Abbruch der wartenden Verbindung neu gewartet wird. */
   private readonly rearmMs = 30_000;
 
-  constructor(private readonly client: ImapFlow, private readonly make: (idle: boolean) => ImapFlow, private readonly maxMessageBytes: number) {
+  constructor(private readonly client: ImapFlow, private readonly make: (idle: boolean) => Promise<ImapFlow>, private readonly maxMessageBytes: number) {
     client.on("error", () => undefined);
     client.on("close", () => this.dropped());
   }
@@ -200,10 +200,38 @@ class ImapSession implements MailSession {
     });
   }
 
-  fetchSource(path: string, uid: number): Promise<Buffer | undefined> {
+  fetchSource(path: string, uid: number, validity?: string): Promise<Buffer | undefined> {
     return this.inBox(path, async () => {
-      const m = await this.client.fetchOne(String(uid), { uid: true, source: { maxLength: this.maxMessageBytes } }, { uid: true });
+      const mailbox = this.client.mailbox;
+      if (validity && (!mailbox || mailbox.uidValidity.toString() !== validity)) return undefined;
+      const m = await this.client.fetchOne(String(uid), { uid: true, size: true, source: { maxLength: this.maxMessageBytes + 1 } }, { uid: true });
+      if (m && m.source && (m.source.length > this.maxMessageBytes || (m.size ?? 0) > m.source.length)) {
+        throw new MailTransportError("oversize", "imap");
+      }
       return m && m.source ? m.source : undefined;
+    });
+  }
+
+  gmailLabels(path: string, uids: readonly number[], validity: string, change?: { label: string; add: boolean }): Promise<string[][]> {
+    return this.inBox(path, async () => {
+      const box = this.client.mailbox;
+      if (!box || box.uidValidity.toString() !== validity || !this.client.capabilities.has("X-GM-EXT-1")) {
+        throw new MailTransportError("other", "imap");
+      }
+      const messages = await this.client.fetchAll([...uids], { uid: true, labels: true }, { uid: true });
+      if (messages.length !== uids.length || messages.some(m => !m.labels)) throw new MailTransportError("other", "imap");
+      // A removed label can also be the selected mailbox, so its UIDs can disappear on STORE.
+      if (change) {
+        const options = { uid: true, useLabels: true };
+        const ok = change.add ? await this.client.messageFlagsAdd([...uids], [change.label], options)
+          : await this.client.messageFlagsRemove([...uids], [change.label], options);
+        if (!ok) throw new MailTransportError("other", "imap");
+        for (const { labels } of messages) {
+          if (change.add) labels!.add(change.label);
+          else labels!.delete(change.label);
+        }
+      }
+      return messages.map(m => [...m.labels!]);
     });
   }
 
@@ -219,6 +247,14 @@ class ImapSession implements MailSession {
       const r = await this.client.messageMove([...uids], destination, { uid: true });
       if (!r) throw new MailTransportError("other", "imap");
       return r.uidMap && r.uidMap.size > 0 ? r.uidMap : undefined;
+    });
+  }
+
+  hasMessageId(path: string, id: string): Promise<boolean> {
+    return this.inBox(path, async () => {
+      const found = await this.client.search({ header: { "Message-ID": id } }, { uid: true });
+      if (!Array.isArray(found)) throw new MailTransportError("other", "imap");
+      return found.length > 0;
     });
   }
 
@@ -239,7 +275,8 @@ class ImapSession implements MailSession {
     let active = true;
     let again: ReturnType<typeof setTimeout> | undefined;
     const arm = async (): Promise<void> => {
-      const idler = this.make(true);
+      const idler = await this.make(true).catch(() => undefined);
+      if (!idler || !active || this.dead || this.closedByUs) return;
       idler.on("error", () => undefined);
       try {
         await idler.connect();
@@ -297,13 +334,14 @@ export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTranspo
   const connectTimeout = opts.connectTimeoutMs ?? 15_000;
   const commandTimeout = opts.commandTimeoutMs ?? 60_000;
   const tls: ConnectionOptions = { minVersion: "TLSv1.2", ...(opts.tls ?? {}) };
-  const imap = (creds: MailCredentials, idle: boolean) => new ImapFlow({
+  const imap = async (creds: MailCredentials, idle: boolean) => new ImapFlow({
     host: creds.imap.host,
     port: creds.imap.port,
     secure: creds.imap.secure,
     // Ohne TLS von Anfang an ist STARTTLS Pflicht – kann der Server es nicht, scheitert die Verbindung.
     ...(creds.imap.secure ? {} : { doSTARTTLS: true }),
-    auth: { user: creds.user, pass: creds.password },
+    auth: creds.accessToken ? { user: creds.user, accessToken: await creds.accessToken() }
+      : { user: creds.user, pass: creds.password },
     tls,
     logger: false,
     emitLogs: false,
@@ -315,12 +353,13 @@ export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTranspo
     // Die wartende Verbindung führt sonst nichts aus: gleich ins IDLE (imapflow wartet sonst 15 s).
     ...(idle ? { maxIdleTime: 5 * 60_000, autoIdleDelay: 500 } : { disableAutoIdle: true }),
   });
-  const smtp = (creds: MailCredentials) => createTransport({
+  const smtp = async (creds: MailCredentials) => createTransport({
     host: creds.smtp.host,
     port: creds.smtp.port,
     secure: creds.smtp.secure,
     ...(creds.smtp.secure ? {} : { requireTLS: true }),
-    auth: { user: creds.user, pass: creds.password },
+    auth: creds.accessToken ? { type: "OAuth2", user: creds.user, accessToken: await creds.accessToken() }
+      : { user: creds.user, pass: creds.password },
     tls,
     connectionTimeout: connectTimeout,
     greetingTimeout: connectTimeout,
@@ -331,7 +370,7 @@ export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTranspo
   });
   return {
     async connect(creds) {
-      const client = imap(creds, false);
+      const client = await imap(creds, false);
       // Vor `connect` anmelden: ein Fehler-Ereignis ohne Zuhörer würde den Prozess beenden.
       client.on("error", () => undefined);
       try {
@@ -343,7 +382,7 @@ export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTranspo
       return new ImapSession(client, (idle) => imap(creds, idle), opts.maxMessageBytes ?? 25 << 20);
     },
     async verifySmtp(creds) {
-      const t = smtp(creds);
+      const t = await smtp(creds);
       try {
         await t.verify();
       } catch (e) {
@@ -353,7 +392,7 @@ export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTranspo
       }
     },
     async sendMail(creds, mail: OutgoingMail) {
-      const t = smtp(creds);
+      const t = await smtp(creds);
       try {
         await t.sendMail({ envelope: { from: mail.from, to: mail.to }, raw: mail.raw });
       } catch (e) {

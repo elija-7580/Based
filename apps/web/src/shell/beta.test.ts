@@ -85,7 +85,7 @@ describe("Beta-Gate: Einstellungen", () => {
       expect(settingsPageVisible(id, "dev"), id).toBe(true);
     }
     const beta = SETTINGS_PAGES.filter((p) => settingsPageVisible(p.id, "beta")).map((p) => p.id);
-    expect(beta).toEqual(["appearance", "editor", "meetings", "language", "workspace", "import", "sync", "billing", "account", "ai-apps", "updates", "diagnostics", "about"]);
+    expect(beta).toEqual(["sync", "workspace", "import", "appearance", "editor", "meetings", "language", "account", "ai-apps", "updates", "diagnostics", "billing", "about"]);
     expect(SETTINGS_PAGES.filter((p) => settingsPageVisible(p.id, "dev")).length).toBe(SETTINGS_PAGES.length);
   });
 });

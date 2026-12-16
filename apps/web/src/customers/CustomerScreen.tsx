@@ -5,6 +5,8 @@
 // Overview (Pipelines, Beziehungen zu anderen Personen, Angaben), People (nur Firma), Timeline (was zuletzt war –
 // beim Lesen aus Aufnahmen, Deals, Beziehungen und Kontakt zusammengesetzt), Calls (Aufnahmen mit diesen Personen)
 // und Notes – die Notizen sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
+import { personVCard } from "@based/brain/crm";
+import { saveFile } from "./download.js";
 import { JobMenu } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
@@ -29,6 +31,7 @@ import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, 
 import { NetworkView } from "./Network.js";
 import { PrivateNote } from "./PrivateNote.js";
 import { Timeline } from "./Timeline.js";
+import { MeetingTasks } from "./MeetingTasks.js";
 import "./customers.css";
 
 type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
@@ -240,6 +243,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
           {aiEnabled() ? <BasedButton label="Ask Based" onClick={ask} /> : null}
           {item.archived ? <BasedButton label="Restore" onClick={() => void update({ archived: false })} /> : null}
           <BasedMenu label="More" variant="ghost" items={[
+            ...(detail.kind === "person" ? [{ label: "Export vCard", description: "Download contact details as .vcf", onSelect: () => saveFile("contact.vcf", personVCard(detail.person)) }] : []),
             { label: "Open as page", description: "All properties, including your own", onSelect: () => onOpenPage(recordID) },
             item.archived
               ? { label: company ? "Restore company" : "Restore person", description: company ? "Brings back the company and its people" : "Back into the list", onSelect: () => void update({ archived: false }) }
@@ -254,6 +258,8 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
 
         {tab === "overview" ? (
           <>
+            {detail.kind === "person" && !fromDB && !item.archived && detail.person.email && detail.person.id === recordID ?
+              <MeetingTasks key={recordID + detail.person.email} client={client} state={state} personID={recordID} email={detail.person.email} onNavigate={onNavigate} /> : null}
             {extras?.duplicates.length ? (
               <section className="cust-section cust-list" aria-label="Possible duplicates" data-testid="customer-duplicates">
                 <h2 className="t-section">Possible duplicates</h2>

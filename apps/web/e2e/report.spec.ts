@@ -202,6 +202,7 @@ test("Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ans
   expect(await log.getByTestId("diagnostics-log").evaluate((el) => getComputedStyle(el).userSelect)).not.toBe("none");
 
   // Entwickler-Ansicht: Schalter per Tastatur
+  await page.getByRole("button", { name: "Show developer tools" }).click();
   const sw = page.getByRole("switch", { name: "Developer view" });
   await sw.focus();
   await page.keyboard.press("Space");

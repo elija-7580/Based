@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Sprung aus der Suche: die Liste merkt die Fundstelle, die Call-Seite holt sie beim Öffnen einmal ab.
-let pending: { id: string; seconds: number } | undefined;
+// Suche oder Aufgabe: die Call-Seite holt die Fundstelle beim Öffnen einmal ab.
+export type CallJump = number | { taskID: string; sourceExpected?: boolean };
+let pending: { id: string; target: CallJump } | undefined;
 
-export function setJump(id: string, seconds: number) {
-  pending = { id, seconds };
+export function setJump(id: string, target: CallJump) {
+  pending = { id, target };
 }
 
-export function takeJump(id: string): number | undefined {
+export function takeJump(id: string): CallJump | undefined {
   if (pending?.id !== id) return undefined;
-  const s = pending.seconds;
+  const s = pending.target;
   pending = undefined;
   return s;
 }

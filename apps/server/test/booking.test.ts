@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { EventEmitter } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+import { Script } from "node:vm";
+import { afterEach, expect, it, vi } from "vitest";
+import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
+import { createApp, type App } from "../src/app.js";
+import { silentLogger } from "../src/log.js";
+import { TOKEN } from "./helpers.js";
+
+const root = "/calendar/v1/booking-links";
+const path = "/share/v1/booking";
+const startMs = Date.UTC(2027, 0, 10, 10);
+const slot = { startMs, endMs: startMs + 1800000 };
+const next = { startMs: slot.endMs, endMs: slot.endMs + 1800000 };
+const input = { title: "Intro", zone: "Europe/Vienna", slots: [slot, next] };
+const visitor = { name: "A. Guest", email: "guest@example.com", startMs, key: "v".repeat(25) };
+let app: App;
+afterEach(async () => { vi.restoreAllMocks(); await app?.close(); });
+
+function fixture(shareURL = "https://share.example") {
+  let now = startMs - 86400000;
+  app = createApp({ token: TOKEN, db: ":memory:", compactEvery: false, scheduleEvery: false, log: silentLogger, shareURL, nowMillis: () => now });
+  const call = async (method: string, url: string, value?: object, scope: "owner" | "none" | "public" = "owner") => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(value ?? {}))]), {
+      method, url, headers: scope === "owner" ? { authorization: "Bearer " + TOKEN } : {},
+    });
+    let status = 0, body = "";
+    const headers: Record<string, string> = {};
+    const res = Object.assign(new EventEmitter(), {
+      setHeader(key: string, value: string) { headers[key] = value; },
+      writeHead(code: number) { status = code; },
+      end(value: Buffer) { body = value?.toString() ?? ""; },
+    });
+    await (scope === "public" ? app.router.handlePublic : app.router.handle)(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+    return { status, body, headers, data: () => JSON.parse(body) };
+  };
+  const create = async (singleUse = true) => {
+    const result = await call("POST", root, { ...input, singleUse });
+    expect(result.status).toBe(201);
+    const data = result.data();
+    return { id: data.id, url: data.url, secret: new URL(data.url).hash.slice(1) };
+  };
+  const reserve = (secret: string, opts = {}) => call("POST", path + "/reserve", { ...visitor, secret, ...opts }, "public");
+  const slots = (secret: string) => call("POST", path + "/slots", { secret }, "public");
+  return { create, reserve, slots, call, advance: (ms: number) => { now += ms; } };
+}
+
+it("keeps ownership routes private and exposes only the public title and chosen times", async () => {
+  const { call, create, slots } = fixture();
+  expect((await call("POST", root, input, "none")).status).toBe(401);
+  expect((await call("GET", root, {}, "public")).status).toBe(404);
+  expect((await call("POST", root, { ...input, slots: [slot, slot] })).status).toBe(400);
+  const link = await create();
+  expect(link.url.split("#")[0]).toBe("https://share.example" + path);
+  expect((await call("GET", root)).body).not.toContain(link.secret);
+  const page = await call("GET", path, {}, "public");
+  expect(page.status).toBe(200);
+  expect(page.headers["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
+  expect(page.headers["Referrer-Policy"]).toBe("no-referrer");
+  expect(page.body).not.toContain(link.secret);
+  expect(() => new Script(page.body.match(/<script[^>]*>([^]*?)<\/script>/)![1]!)).not.toThrow();
+  changeWorkspaceEvent(app.sync.store, { kind: "create", fields: { ...slot, title: "Private customer", allDay: false } });
+  expect((await slots(link.secret)).data()).toEqual({ title: "Intro", slots: [next] });
+  expect((await slots("invalid")).status).toBe(410);
+});
+
+it("refuses unsafe gateways and never uses an untrusted request host", async () => {
+  const { call } = fixture("http://outside.example");
+  expect((await call("GET", root)).data().configured).toBe(false);
+  expect((await call("POST", root, input)).status).toBe(503);
+});
+
+it("checks collisions across links, syncs exactly once and handles a lost confirmation", async () => {
+  const { create, reserve, slots } = fixture();
+  const first = await create(), second = await create(false);
+  expect((await reserve(first.secret, { startMs: startMs + 1 })).status).toBe(409);
+  expect((await reserve(first.secret, { email: "wrong" })).status).toBe(400);
+  const results = await Promise.all([reserve(first.secret), reserve(second.secret)]);
+  expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  const winner = results[0]!.status === 201 ? first : second;
+  expect((await reserve(winner.secret)).data()).toEqual({ title: "Intro", ...slot });
+  expect(workspaceEvents(app.sync.store)).toHaveLength(1);
+  expect(workspaceEvents(app.sync.store)[0]?.title).toContain(visitor.email);
+  expect(app.sync.info().seq).toBeGreaterThan(0);
+  if (winner === first) expect((await slots(first.secret)).status).toBe(410);
+  expect((await reserve(second.secret, { startMs: next.startMs })).status).toBe(201);
+  expect(workspaceEvents(app.sync.store)).toHaveLength(2);
+  expect((await slots(second.secret)).body).not.toContain(visitor.email);
+});
+
+it("refuses a revoked or expired link without deleting existing events", async () => {
+  const { create, reserve, slots, call, advance } = fixture();
+  const a = await create(false), b = await create();
+  expect((await reserve(a.secret)).status).toBe(201);
+  await call("DELETE", root + "/" + a.id);
+  expect((await slots(a.secret)).status).toBe(410);
+  expect((await reserve(a.secret, { startMs: next.startMs })).status).toBe(410);
+  advance(2 * 86400000);
+  expect((await slots(b.secret)).status).toBe(410);
+  expect(workspaceEvents(app.sync.store)).toHaveLength(1);
+});
+
+it("checks changed provider availability and fails closed on an outage or disconnection", async () => {
+  const { create, reserve } = fixture();
+  const accounts = vi.spyOn(app.caldav, "accounts").mockReturnValue([{ id: "cal", user: "test", server: "https://dav.example", name: "Cal" }]);
+  vi.spyOn(app.caldav, "credentials").mockReturnValue({ server: "https://dav.example", user: "test", password: "fake" });
+  const calendars = [{ id: "calendar", name: "Private", readOnly: true }];
+  const events = vi.spyOn(app.caldav, "events").mockResolvedValue({ calendars, events: [] });
+  const link = await create();
+  events.mockResolvedValueOnce({ calendars, events: [{ id: "other", title: "Private", allDay: false, ...slot }] });
+  expect((await reserve(link.secret)).status).toBe(409);
+  events.mockRejectedValueOnce(new Error("provider unavailable"));
+  expect((await reserve(link.secret)).status).toBe(503);
+  accounts.mockReturnValue([]);
+  expect((await reserve(link.secret)).status).toBe(503);
+  expect(workspaceEvents(app.sync.store)).toEqual([]);
+});
+
+it("uses the offer zone for all-day exceptions and considers recurring events on the actual reserved date", async () => {
+  const { create, reserve, slots } = fixture();
+  const day = 86_400_000;
+  changeWorkspaceEvent(app.sync.store, { kind: "create", fields: {
+    title: "Flexible", allDay: false, ...slot, free: true,
+  } });
+  const link = await create(false);
+  expect((await slots(link.secret)).data().slots).toHaveLength(2);
+  changeWorkspaceEvent(app.sync.store, { kind: "create", fields: {
+    title: "Regular", allDay: false, zone: "Europe/Vienna", recurrence: { frequency: "weekly" },
+    startMs: startMs - day * 7, endMs: slot.endMs - day * 7,
+  } });
+  expect((await slots(link.secret)).data().slots).toEqual([next]);
+  expect((await reserve(link.secret)).status).toBe(409);
+  changeWorkspaceEvent(app.sync.store, { kind: "create", fields: {
+    title: "Time off", allDay: true, zone: "Pacific/Auckland",
+    startMs: Date.parse("2027-01-10T00:00:00+13:00"), endMs: Date.parse("2027-01-11T00:00:00+13:00"),
+  } });
+  expect((await reserve(link.secret, { startMs: next.startMs })).status).toBe(409);
+});

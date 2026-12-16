@@ -5,7 +5,7 @@ import { plainText, putMarkdownBlocks, sortKeys } from "@based/core";
 import { DEVLOG_TITLE, LOG_KINDS, PAGE_LINK } from "../agentbrain/store.js";
 import { MEMORY_KINDS, looksSensitive } from "../memory/suggestions.js";
 import { Recall } from "../recall/recall.js";
-import { needStr, obj, optStr, pageID, str, ToolError, type Args, type ToolDef } from "./base.js";
+import { needStr, obj, offsetSchema, optNum, optStr, pageID, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 import { agentsWorkFreely } from "./requests.js";
 
@@ -80,9 +80,28 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
     },
     {
       group: "brain", write: false,
-      spec: { name: "about_me", description: "The user's profile (“About me” in the Agent Brain) and their standing preferences. Read it once at the start of a task that depends on who the user is.", inputSchema: obj({}) },
-      run: () => {
+      spec: {
+        name: "about_me",
+        description: "Profile and preferences, or view=memories for paged active memories with ids to correct via remember(replaces).",
+        inputSchema: obj({
+          view: { type: "string", enum: ["profile", "memories"] },
+          type: { type: "string", enum: [...MEMORY_KINDS] }, about: str("Filter by linked page id."),
+          limit: { type: "integer", minimum: 1, maximum: 50, description: "Default 20" }, offset: offsetSchema,
+        }),
+      },
+      run: (a) => {
         const brain = ctx.brain();
+        if (a.view === "memories") {
+          const about = optStr(a, "about");
+          if (about !== undefined) ctx.page(about);
+          const offset = optNum(a, "offset", 0), limit = optNum(a, "limit", 20);
+          const active = brain.activeMemories().filter((m) => (!a.type || a.type === m.kind) && (!about || m.about?.includes(about)));
+          const memories = active.slice(offset, offset + limit).map((m) => ({
+            id: m.id, fact: m.title, type: m.kind, about: m.about ?? [], has_detail: !!m.body.trim(),
+          }));
+          return JSON.stringify({ memories, total: active.length, nextOffset: offset + limit < active.length ? offset + limit : null });
+        }
+        if (["type", "about", "limit", "offset"].some((key) => a[key] !== undefined)) throw new ToolError("Use view=memories for filters and pagination.");
         // Die Vorlage („## Role“ …) ohne eigenen Text ist kein Profil.
         const raw = brain.about().trim();
         const about = raw.split("\n").some((l) => l.trim() && !/^#{1,6}\s/.test(l.trim())) ? raw : "";
@@ -130,6 +149,9 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         const fact = needStr(a, "fact");
         const detail = optStr(a, "detail");
         const replaces = optStr(a, "replaces");
+        if (replaces !== undefined && !ctx.brain().activeMemories().some((m) => m.id === replaces)) {
+          throw new ToolError("Only an active memory can be replaced. Refresh about_me with view=memories.");
+        }
         const r = ctx.brain().remember({
           fact, kind: optStr(a, "type") as (typeof MEMORY_KINDS)[number] | undefined, about: Array.isArray(a.about) ? (a.about as string[]) : undefined, source: optStr(a, "source"), replaces, detail,
           review: looksSensitive(`${fact} ${detail ?? ""}`), by: savedBy(a.saved_by),

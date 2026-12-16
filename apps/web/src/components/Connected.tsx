@@ -11,6 +11,7 @@
 // `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
 // ändert man weiter dort, wo es steht.
 import { LinkedTask } from "./LinkedTask.js";
+import { setJump } from "../calls/jump.js";
 import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -101,8 +102,9 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
   const closeToast = useCallback(() => setToast(undefined), []);
   const changeFailed = () => { setToast({ text: "Couldn’t change the link. Check the connection and try again." }); refresh(); };
   const unlink = async (c: ConnectedItem) => {
-    if (!(await client.unlinkObjects(id, c.id).catch(() => false))) return changeFailed();
-    setToast({ text: `Unlinked ${c.title}`, undo: () => void client.linkObjects(id, c.id).then(r => r.ok ? refresh() : changeFailed(), changeFailed) });
+    const token = await client.unlinkWithUndo(id, c.id).catch(() => undefined);
+    if (!token) return changeFailed();
+    setToast({ text: `Unlinked ${c.title}`, undo: () => void client.undoUnlink(token).then(ok => ok ? refresh() : changeFailed(), changeFailed) });
     refresh();
   };
   if (failed) return <LoadProblem what="connections" retry={retry} />;
@@ -123,7 +125,10 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
             {g.items.map((c) => (
               <li key={c.id}>
                 <BasedLinkRow label={c.title} meta={connectionLabel(c)} icon={<Icon name={OBJECT_ICON[c.type] ?? "link"} size={18} />} object={objectAttr(c.type, c.id)}
-                  onClick={() => pushOpenLinks([objectLink({ type: c.type, id: c.id })])}
+                  onClick={() => {
+                    if (c.type === "call" && c.linked) setJump(c.id, { taskID: id });
+                    pushOpenLinks([objectLink({ type: c.type, id: c.id })]);
+                  }}
                   {...(c.linked && !readOnly ? { action: <BasedIconButton label={`Unlink ${c.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(c)} testID="connected-unlink" /> } : {})} />
               </li>
             ))}

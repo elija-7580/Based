@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { personVCard } from "@based/brain/crm";
 import { describe, expect, it } from "vitest";
 import type { CallListItem } from "../worker/calls.js";
 import type { CompanyItem, PersonItem } from "../worker/customers.js";
@@ -125,7 +126,7 @@ describe("CSV", () => {
     const csv = companiesCSV([{ id: "1", name: "Acme, Inc.", domains: ["acme.com", "acme.io"], archived: false, people: 0, lastMs: Date.UTC(2026, 0, 2) }]);
     expect(parseCSV(csv)).toEqual([["Company", "Domains", "Last interaction", "Description", "Archived"], ["Acme, Inc.", "acme.com; acme.io", "2026-01-02T00:00:00.000Z", "", ""]]);
     expect(companiesFromCSV(csv.replace("Company,Domains", "Company,Domains"))).toMatchObject({ rows: [{ name: "Acme, Inc.", domains: ["acme.com", "acme.io"] }] });
-    expect(parseCSV(peopleCSV([pe("a", "Jane", "jane@acme.com", "Acme")]))[1]).toEqual(["Jane", "jane@acme.com", "", "Acme", "", "", ""]);
+    expect(parseCSV(peopleCSV([pe("a", "Jane", "jane@example.org", "Acme")]))[1]).toEqual(["Jane", "jane@example.org", "", "Acme", "", "", "", ""]);
   });
 });
 
@@ -161,6 +162,23 @@ describe("Netz einer Person", () => {
 });
 
 describe("vCard", () => {
+  it("round trips the public CRM fields through vCard and CSV, skipping groups", async () => {
+    const { contactsFromVCard } = await import("./vcard.js");
+    const props = { title: "Design", phone: "+1 202 555 0101", linkedin: "https://www.linkedin.com/in/example-test-contact" };
+    const person = { ...pe("a", "Jörg", "joerg@example.org", "A; GmbH"), ...props };
+    const rows = [{ name: "Jörg", email: "joerg@example.org", company: "A; GmbH", ...props }];
+    expect(contactsFromCSV(peopleCSV([person]))).toEqual({ rows, skipped: 0 });
+    const group = "BEGIN:VCARD\nKIND:group\nFN:Friends\nEND:VCARD";
+    expect(contactsFromVCard(personVCard(person) + group)).toEqual({ rows, skipped: 1 });
+    expect(personVCard({ ...person, phone: "+43123\r\nNOTE:private" })).not.toContain("\nNOTE:");
+  });
+  it("recognizes Google numbered columns and phone-only contacts", async () => {
+    const { contactsFromVCard } = await import("./vcard.js");
+    const text = "First Name,Last Name,E-mail 1 - Value,E-mail 2 - Value,Phone 1 - Value,Organization 1 - Title,Organization 1 - Name\nA,Doe,,a@example.com,123456,Owner,Acme\n,,,,654321,,";
+    const phone = { name: "654321", phone: "654321" };
+    expect(contactsFromCSV(text)).toEqual({ rows: [{ name: "A Doe", email: "a@example.com", phone: "123456", title: "Owner", company: "Acme" }, phone], skipped: 0 });
+    expect(contactsFromVCard("BEGIN:VCARD\nTEL:tel:654321\nEND:VCARD")).toEqual({ rows: [phone], skipped: 0 });
+  });
   it("liest Name, erste Adresse, Nummer, Firma, Rolle, LinkedIn – aus iCloud- und Google-Exporten", async () => {
     const { contactsFromVCard } = await import("./vcard.js");
     const text = [

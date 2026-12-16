@@ -42,7 +42,7 @@ export function CallsSidebar({ client, state, calls: given, filter, onFilter, cu
         {FILTERS.map((f) => (
           <BasedNavRow key={f.id} label={f.id === "all" ? "All calls" : f.label} icon={<Icon name={f.id === "voice" ? "mic" : "phone"} size={16} />}
             count={calls.filter((c) => matchesFilter(c, f.id)).length} current={filter === f.id}
-            onClick={() => (onFilter ? onFilter(f.id) : onNavigate({ name: "calls" }))} testID={"calls-view-" + f.id} />
+            onClick={() => (onFilter ? onFilter(f.id) : onNavigate(f.id === "meetings" ? { name: "meetings" } : f.id === "voice" ? { name: "calls", voice: true } : { name: "calls" }))} testID={"calls-view-" + f.id} />
         ))}
       </AreaSection>
       {calls.length > 0 ? (

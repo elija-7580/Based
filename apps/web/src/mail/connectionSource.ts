@@ -6,12 +6,9 @@ import { serverLabel } from "../connections/model.js";
 import type { ConnectionItem, ConnectionSource } from "../connections/sources.js";
 import type { MailAccount } from "@based/brain/mail";
 import { createElement, type ComponentType } from "react";
+import { AddMailConnection } from "./AddMailConnection.js";
 import { AccountForm } from "./AccountForm.js";
 import { mailStore, type MailStore } from "./store.js";
-
-function AddMailAccount(props: { onDone(message?: string): void; onCancel(): void }) {
-  return createElement(AccountForm, props);
-}
 
 export function createMailConnectionSource(store: () => MailStore = mailStore): ConnectionSource {
   let version = 0;
@@ -63,7 +60,7 @@ export function createMailConnectionSource(store: () => MailStore = mailStore): 
       }));
     },
     offers() {
-      return [{ id: "mail", group: "accounts", name: "Email (IMAP)", purpose: "Read and answer your mail in Based. Works with Gmail, iCloud, Outlook and any account that offers IMAP.", icon: "mail", keywords: ["gmail", "icloud", "outlook", "imap", "mail"], Form: AddMailAccount }];
+      return [{ id: "mail", group: "accounts", name: "Email (IMAP)", purpose: "Read and answer your mail in Based. Sign in with Google for Gmail or use a password for iCloud and other IMAP accounts.", icon: "mail", keywords: ["gmail", "icloud", "outlook", "imap", "mail"], Form: AddMailConnection }];
     },
   };
 }

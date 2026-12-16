@@ -224,8 +224,9 @@ class FakeSession implements MailSession {
     return this.box.folder(path).messages.filter((m) => m.uid >= fromUid).map((m) => ({ uid: m.uid, flags: [...m.flags] }));
   }
 
-  async fetchSource(path: string, uid: number): Promise<Buffer | undefined> {
+  async fetchSource(path: string, uid: number, validity?: string): Promise<Buffer | undefined> {
     this.step("source", path);
+    if (validity && String(this.box.folder(path).uidValidity) !== validity) return undefined;
     return this.box.folder(path).messages.find((m) => m.uid === uid)?.raw;
   }
 
@@ -249,6 +250,11 @@ class FakeSession implements MailSession {
     }
     from.messages = from.messages.filter((m) => !map.has(m.uid));
     return map;
+  }
+
+  async hasMessageId(path: string, id: string): Promise<boolean> {
+    this.step("envelopes", path);
+    return this.box.folder(path).messages.some(m => m.envelope.messageId?.toLowerCase() === id.toLowerCase());
   }
 
   async append(path: string, raw: Buffer, flags: readonly string[]): Promise<{ uid?: number | undefined }> {

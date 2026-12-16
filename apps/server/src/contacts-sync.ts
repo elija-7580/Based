@@ -15,11 +15,13 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { WorkspaceStore } from "@based/core";
 import { CalDavError, type CalDavFetch } from "@based/brain/calendar";
 import { CardDavClient, carddavServerFor, syncContacts, type ContactsSyncReport, type ContactsSyncState } from "@based/brain/crm";
+import { ContactSources, type StoredContactSource } from "./contact-sources.js";
 import type { CalDavAccounts } from "./caldav.js";
 import type { Logger } from "./log.js";
 import { error, json, type Router } from "./router.js";
 
 interface AccountSync {
+  source?: StoredContactSource;
   enabled: boolean;
   /** Name des Adressbuchs (Anzeige). */
   bookName?: string | undefined;
@@ -30,6 +32,7 @@ interface AccountSync {
 }
 
 export interface ContactsSyncStatus {
+  provider?: StoredContactSource["provider"];
   id: string;
   name: string;
   user: string;
@@ -48,6 +51,7 @@ export interface ContactsSyncOptions {
   log: Logger;
   file?: string | undefined;
   fetch?: CalDavFetch | undefined;
+  googleFetch?: typeof fetch;
   intervalMs?: number | undefined;
   /** Wartezeit nach einer Änderung in Based. */
   debounceMs?: number | undefined;
@@ -69,9 +73,11 @@ export class ContactsSync {
   private first: ReturnType<typeof setTimeout> | undefined;
   private unobserve: (() => void) | undefined;
   private readonly fetchFn: CalDavFetch;
+  readonly sources: ContactSources;
 
   constructor(private readonly o: ContactsSyncOptions) {
     this.fetchFn = o.fetch ?? nodeFetch;
+    this.sources = new ContactSources(this.fetchFn, o.file?.replace(/(\.json)?$/, ".key"), o.googleFetch, o.now);
     if (o.file && existsSync(o.file)) {
       try { this.accounts = (JSON.parse(readFileSync(o.file, "utf8")) as { accounts?: Record<string, AccountSync> }).accounts ?? {}; } catch { this.accounts = {}; }
     }
@@ -106,9 +112,12 @@ export class ContactsSync {
   }
 
   status(): ContactsSyncStatus[] {
-    return this.o.caldav.accounts().map((a) => {
+    const separate = Object.entries(this.accounts).flatMap(([id, s]) => s.source ?
+      [{ id, name: this.sources.label(s.source), user: s.source.user }] : []);
+    return [...this.o.caldav.accounts(), ...separate].map((a) => {
       const s = this.accounts[a.id];
       return {
+        ...(s?.source ? { provider: s.source.provider } : {}),
         id: a.id, name: a.name, user: a.user, enabled: s?.enabled === true, linked: Object.keys(s?.state.cards ?? {}).length,
         ...(s?.bookName ? { book: s.bookName } : {}), ...(s?.lastRunMs ? { lastRunMs: s.lastRunMs } : {}),
         ...(s?.error ? { error: s.error } : {}), ...(s?.report ? { report: s.report } : {}),
@@ -116,9 +125,24 @@ export class ContactsSync {
     });
   }
 
+  register({ id, source, book, bookName }: Awaited<ReturnType<ContactSources["finish"]>>) {
+    const prior = this.accounts[id];
+    const state = prior?.state.book === book ? prior.state : { cards: {}, book };
+    this.accounts[id] = { enabled: false, source, state, bookName };
+    this.save();
+    return this.status().find((a) => a.id === id)!;
+  }
+
+  removeSource(id: string) {
+    if (!this.accounts[id]?.source) return false;
+    delete this.accounts[id];
+    this.save();
+    return true;
+  }
+
   /** Ein- oder ausschalten; beim Einschalten gleich abgleichen. Ausschalten behält die Zuordnung (kein Doppeltes beim Wiedereinschalten). */
   async setEnabled(id: string, enabled: boolean): Promise<ContactsSyncStatus | undefined> {
-    if (!this.o.caldav.accounts().some((a) => a.id === id)) return undefined;
+    if (!this.status().some((a) => a.id === id)) return undefined;
     const s = this.accounts[id] ?? { enabled: false, state: { cards: {} } };
     s.enabled = enabled;
     this.accounts[id] = s;
@@ -132,21 +156,21 @@ export class ContactsSync {
   }
 
   /** Abgleich eines Kontos; nie zwei zugleich. Fehler landen im Status, nicht beim Aufrufer. */
-  async run(id: string, o: { allowDeletes?: boolean } = {}): Promise<void> {
+  async run(id: string, o: { allowDeletes?: boolean; approvedDeletions?: string } = {}): Promise<void> {
     const job = (this.queue ?? Promise.resolve()).then(() => this.runOnce(id, o));
     this.queue = job.catch(() => undefined);
     await job;
   }
 
-  private async runOnce(id: string, o: { allowDeletes?: boolean }) {
+  private async runOnce(id: string, o: { allowDeletes?: boolean; approvedDeletions?: string }) {
     const s = this.accounts[id];
     const creds = this.o.caldav.credentials(id);
     if (!s?.enabled) return;
-    if (!creds) { s.error = "This account is no longer connected."; this.save(); return; }
+    if (!creds && !s.source) { s.error = "This account is no longer connected."; this.save(); return; }
     const now = this.o.now ?? Date.now;
     try {
-      const client = new CardDavClient({ server: carddavServerFor(creds.server), user: creds.user, password: creds.password }, this.fetchFn);
-      if (!s.state.book) {
+      const client = creds && new CardDavClient({ server: carddavServerFor(creds.server), user: creds.user, password: creds.password }, this.fetchFn);
+      if (client && !s.state.book) {
         const books = await client.addressBooks();
         // iCloud hat genau eines („card“); sonst das erste, bevorzugt eines mit „Default“/„Contacts“ im Namen.
         const book = books.find((b) => /default|contacts|kontakte|card/i.test(b.name)) ?? books[0];
@@ -154,16 +178,19 @@ export class ContactsSync {
         s.state = { cards: {}, book: book.url };
         s.bookName = book.name;
       }
-      const r = await syncContacts(this.o.store(), client.book(s.state.book!), s.state, o);
+      const active = () => this.accounts[id] === s && s.enabled;
+      const book = s.source ? await this.sources.book(id, s.source, s.state.book!) : client!.book(s.state.book!);
+      if (!active()) return;
+      const r = await syncContacts(this.o.store(), book, s.state, { ...o, holdAllDeletes: !!s.source, active });
       s.state = r.state;
       s.report = r.report.unchanged ? s.report : r.report;
-      s.error = r.report.held ? `${r.report.held.inBased + r.report.held.onPhone} contacts disappeared at once. Nothing was deleted; confirm to apply.` : undefined;
+      s.error = r.report.held ? `Review deletions before applying them. Based: ${r.report.held.inBased} · Address book: ${r.report.held.onPhone}.` : undefined;
       s.lastRunMs = now();
       if (!r.report.unchanged) this.o.log.info("contacts sync", { account: id, ...flat(r.report) });
     } catch (e) {
       s.error = e instanceof CalDavError ? e.message : "The contacts sync failed.";
       s.lastRunMs = now();
-      this.o.log.warning("contacts sync failed", { account: id, error: e instanceof Error ? e.message : String(e) });
+      this.o.log.warning("contacts sync failed", { account: id, error: e instanceof Error ? e.name : "unknown" });
     }
     this.save();
   }
@@ -172,6 +199,27 @@ export class ContactsSync {
 const flat = (r: ContactsSyncReport) => ({ added: r.added, updated: r.updated, archived: r.archived, addedOnPhone: r.addedOnPhone, updatedOnPhone: r.updatedOnPhone, deletedOnPhone: r.deletedOnPhone, linked: r.linked });
 
 export function registerContactsSyncRoutes(router: Router, sync: ContactsSync) {
+  const enroll = (path: string, handler: (data: Record<string, string>) => Promise<unknown>) => {
+    router.add("POST", "/contacts/v1/sources/" + path, async ({ body }) => {
+      try {
+        const fields: unknown = JSON.parse(body.toString("utf8"));
+        if (!fields || typeof fields !== "object" || Array.isArray(fields)) return error("Invalid request", 400);
+        const data: Record<string, string> = {};
+        for (const [key, value] of Object.entries(fields)) if (typeof value === "string") data[key] = value;
+        return json(await handler(data));
+      } catch (e) {
+        return e instanceof CalDavError ? error(e.message, 400) : error("Could not connect to the contact provider.", 502);
+      }
+    }, { bodyLimit: 16 * 1024 });
+  };
+  enroll("carddav", async (d) => {
+    if (d.provider !== "icloud" && d.provider !== "infomaniak") throw new CalDavError("Choose iCloud or Infomaniak.", 400);
+    const result = await sync.sources.addDav(d.provider, d.user?.trim() ?? "", d.password ?? "", d.book);
+    return "choices" in result ? result : sync.register(result);
+  });
+  enroll("google/start", async (d) => sync.sources.begin(d.clientID?.trim() ?? "", d.clientSecret?.trim() ?? "", d.redirect ?? ""));
+  enroll("google/finish", async (d) => sync.register(await sync.sources.finish(d.state ?? "", d.code ?? "")));
+  router.add("DELETE", "/contacts/v1/sources/:id", ({ params }) => sync.removeSource(params.id!) ? json({ removed: true }) : error("no such contact source", 404));
   router.add("GET", "/contacts/v1/sync", async () => json({ accounts: sync.status() }));
   router.add("PUT", "/contacts/v1/sync/:id", async ({ params, body }) => {
     let enabled: unknown;
@@ -181,10 +229,14 @@ export function registerContactsSyncRoutes(router: Router, sync: ContactsSync) {
     return s ? json(s) : error("no such account", 404);
   });
   router.add("POST", "/contacts/v1/sync/:id/run", async ({ params, body }) => {
-    let allowDeletes = false;
-    try { allowDeletes = body.length ? (JSON.parse(body.toString("utf8")) as { allowDeletes?: unknown }).allowDeletes === true : false; } catch { return error("JSON body expected", 400); }
+    let allowDeletes = false, approvedDeletions: string | undefined;
+    try {
+      const data = (body.length ? JSON.parse(body.toString("utf8")) : {}) as { allowDeletes?: unknown; approvedDeletions?: unknown };
+      allowDeletes = data.allowDeletes === true;
+      if (typeof data.approvedDeletions === "string") approvedDeletions = data.approvedDeletions;
+    } catch { return error("JSON body expected", 400); }
     if (!sync.status().some((a) => a.id === params.id)) return error("no such account", 404);
-    await sync.run(params.id!, { allowDeletes });
+    await sync.run(params.id!, { allowDeletes, ...(approvedDeletions ? { approvedDeletions } : {}) });
     return json(sync.status().find((a) => a.id === params.id));
   });
 }

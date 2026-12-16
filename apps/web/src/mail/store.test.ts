@@ -456,3 +456,98 @@ describe("Call follow-up from a draft", () => {
     expect(f.calls.filter((c) => c === "send")).toHaveLength(2);
   });
 });
+
+it("Home counts live suggestions only across connected accounts and opens the first waiting one", async () => {
+  const { pendingMail } = await import("../home/mailBrief.js");
+  const s = {
+    availability: "ready" as const, offline: false, accounts: [
+      account, { ...account, id: "paused", state: "paused" as const, replyReviewCount: 7 },
+      { ...account, id: "two", replyReviewCount: 2 }, { ...account, id: "three", replyReviewCount: 1 },
+    ],
+  };
+  expect(pendingMail(s)).toEqual({ count: 3, first: "two" });
+  expect(pendingMail({ ...s, accounts: [account] })).toEqual({ count: 0, first: undefined });
+  expect(pendingMail({ ...s, offline: true }).count).toBe(0);
+  expect(pendingMail({ ...s, availability: "no-server" }).count).toBe(0);
+  expect(pendingMail({ ...s, error: "Could not refresh" }).count).toBe(0);
+});
+
+it("moving an open thread to a custom folder leaves its sent messages in place", async () => {
+  const f = fake();
+  f.add(12, { threadId: "t2", folder: "Sent" });
+  const store = await ready(f);
+  await store.open("t2");
+  expect(store.getState().open?.messages).toHaveLength(2);
+  expect(await store.move("t2", "Clients/Planning", "Moved")).toBe(true);
+  const thread = await f.api.thread("t2");
+  expect(thread.messages.map(m => m.folder).sort()).toEqual(["Clients/Planning", "Sent"]);
+});
+
+it("retains an unreadable file draft without calling send", async () => {
+  const f = fake();
+  const store = await ready(f);
+  store.compose("new");
+  const file = new File(["minutes"], "notes.txt");
+  Object.defineProperty(file, "arrayBuffer", { value: async () => { throw new Error("File removed"); } });
+  store.updateDraft(NEW_DRAFT, { files: [file] });
+  expect(draftHasText(store.getState().drafts[NEW_DRAFT])).toBe(true);
+  expect(await store.send(NEW_DRAFT, { accountId: "a", subject: "Meeting", to: [{ address: "alex@example.org" }], text: "Notes" })).toBe(false);
+  expect(f.calls).not.toContain("send");
+  expect(store.getState().drafts[NEW_DRAFT]?.files).toHaveLength(1);
+  expect(store.getState().sendError).toContain("notes.txt");
+});
+
+describe("scheduled delivery", () => {
+  const input = { accountId: "a", to: [{ address: "me@example.org" }], subject: "Plan", text: "Private memo" };
+  const timing = { delay: 10, zone: "Europe/Vienna" } as const;
+  const entry = { id: "id", accountId: "a", zone: timing.zone, at: Date.now() + 10_000, recipients: 1, first: "me@example.org", subject: input.subject, files: 0, state: "queued" } as const;
+  it("a lost response preserves the draft, a retry uses the same operation, Undo restores the exact draft", async () => {
+    const f = fake(), ids: string[] = [], cancelled: string[] = [];
+    f.api.delivery = {
+      list: async () => [], copy: async () => input, cancel: async id => { cancelled.push(id); },
+      enqueue: async request => {
+        ids.push(request.id);
+        expect(request.input.attachments?.[0]?.base64).toBe("SGVsbG8=");
+        if (ids.length === 1) throw new MailError("No connection", 0);
+        return { ...entry, id: request.id };
+      },
+    };
+    const store = await ready(f);
+    store.compose("new");
+    const files = [new File(["Hello"], "hello.txt")];
+    store.updateDraft(NEW_DRAFT, { to: "me@example.org", text: input.text, subject: input.subject, files });
+    expect(await store.schedule(NEW_DRAFT, input, timing)).toBe(false);
+    expect(store.getState().sendError).toContain("Check Scheduled");
+    expect(store.getState().drafts.new?.text).toBe(input.text);
+    expect(await store.schedule(NEW_DRAFT, input, timing)).toBe(true);
+    expect(ids[1]).toBe(ids[0]);
+    expect(store.getState().drafts.new).toBeUndefined();
+    expect(store.getState().toast?.undo).toBe(true);
+    await store.undo();
+    expect(cancelled).toEqual([ids[0]]);
+    expect(store.getState().composing).toBe("new");
+    expect(store.getState().drafts.new?.files).toBe(files);
+    expect(await store.schedule(NEW_DRAFT, input, timing)).toBe(true);
+    expect(ids[2]).not.toBe(ids[1]);
+  });
+  it("does not overwrite a second draft on undo or restore", async () => {
+    const f = fake();
+    f.api.delivery = {
+      list: async () => [], copy: async () => ({ ...input, html: "<p>Hello</p>" }),
+      cancel: async () => undefined, enqueue: async () => entry,
+    };
+    const store = await ready(f);
+    store.compose("new");
+    await store.schedule(NEW_DRAFT, input, timing);
+    store.compose("new");
+    store.updateDraft(NEW_DRAFT, { text: "New changes" });
+    await store.undo();
+    await expect(store.restoreDelivery(entry.id)).rejects.toThrow(/Finish/);
+    expect(store.getState().drafts.new?.text).toBe("New changes");
+    store.closeComposer(true);
+    await store.restoreDelivery(entry.id);
+    expect(store.getState().drafts.new?.restoredHTML).toBe("<p>Hello</p>");
+    store.updateDraft(NEW_DRAFT, { text: "Edited" });
+    expect(store.getState().drafts.new?.restoredHTML).toBeUndefined();
+  });
+});

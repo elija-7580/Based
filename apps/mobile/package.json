@@ -4,10 +4,17 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
-  "description": "Tauri-2-Hülle fürs iPhone um apps/web (ADR 0011: Start mit Tauri Mobile). Bauen nur auf dem Mac: docs/mobile.md.",
+  "description": "Based für iPhone und iPad mit WebKit, Share Extension und Apple Watch. Build auf dem Mac siehe docs/mobile.md.",
   "scripts": {
     "typecheck": "node -e \"JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8'))\"",
     "test": "node --test test/config.test.mjs",
+    "ios:generate": "./ios/generate.sh",
+    "ios:build": "./ios/build.sh",
+    "ios:archive": "./ios/generate.sh && python3 ios/release.py unsigned",
+    "ios:export": "./ios/generate.sh && python3 ios/release.py export",
+    "ios:testflight": "./ios/generate.sh && python3 ios/release.py testflight",
+    "ios:test": "./ios/test.sh",
+    "ios:source": "python3 ios/source.py",
     "tauri": "tauri"
   },
   "devDependencies": {

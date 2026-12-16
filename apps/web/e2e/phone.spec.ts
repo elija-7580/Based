@@ -79,3 +79,37 @@ test("Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token", async ({ page
   await expect(url).toHaveValue("https://mac.example.ts.net:8443");
   await expect(page.getByLabel("Token")).toHaveValue("bdo_abc123");
 });
+
+test("phone tabs, creation, workspace destinations and returning to a wide screen", async ({ page }) => {
+  await page.goto("/#home");
+  const shell = page.getByTestId("based-root");
+  await expect(shell).toHaveAttribute("data-ready", "");
+  const tabs = page.getByTestId("phone-tabs");
+  await expect(tabs.getByRole("button")).toHaveCount(4);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const targets = await page.locator(".phone-bar button").evaluateAll(items => items.map(item => {
+      const box = item.getBoundingClientRect();
+      return box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+    }));
+    expect(targets).toEqual([true, true, true, true, true]);
+  }
+  await page.getByTestId("phone-notifications").tap();
+  await expect(page.getByTestId("phone-notifications")).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("phone-tasks").tap();
+  await expect(page.getByTestId("phone-tasks")).toHaveAttribute("aria-current", "page");
+  await page.getByTestId("phone-create").tap();
+  await expect(page.getByTestId("new-palette")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("phone-more").tap();
+  for (const id of ["projects", "team", "chat", "mail", "calendar", "calls", "customers", "settings"]) {
+    await expect(page.getByTestId("phone-" + id)).toBeVisible();
+  }
+  await page.getByTestId("phone-projects").tap();
+  await expect(page.getByTestId("projects")).toBeVisible();
+  await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(tabs).toHaveCount(0);
+  await expect(shell).not.toHaveAttribute("data-phone", "");
+  await expect(page.getByTestId("projects")).toBeVisible();
+});

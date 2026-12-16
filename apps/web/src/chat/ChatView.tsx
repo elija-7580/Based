@@ -16,7 +16,7 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, ComputeLevel, PermissionMode } from "@based/brain";
-import { BasedChip, BasedField, BasedIconButton } from "@based/ui/astryx";
+import { BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../components/ImportExport.js";
@@ -30,7 +30,7 @@ import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { relative } from "../shell/format.js";
 import { AiSettingsSection, PERMISSIONS } from "./AiSettingsSection.js";
-import { aiConfig, type AiConfig } from "./aiConfig.js";
+import { aiConfig, providerInfo, type AiConfig } from "./aiConfig.js";
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
@@ -38,6 +38,9 @@ import { researchQuestion, transcriptOf, type ChatController } from "./controlle
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import { BasedButton } from "@based/ui/astryx";
 import { CompareDialog } from "./CompareDialog.js";
+import { ChatMark, ChatScope } from "./ChatScope.js";
+import { groupChats } from "./projectThread.js";
+import { useSnapshot } from "../shell/useSnapshot.js";
 import "./chat.css";
 
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
@@ -98,11 +101,10 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
   const [menuFor, setMenuFor] = useState<string>();
   const { retry, attempt } = useRetry();
   const search = useChatSearch(client, query, false, undefined, attempt);
+  const runs = useSyncExternalStore(client.subscribe, client.getState).agents?.runs;
   const importer = <>{extra}{onImport ? <ImportOldChats onImport={onImport} /> : null}</>;
   if (chats.length === 0) return <><p className="t-desc chat-history-empty">No chats yet.</p>{importer}</>;
-  const found = matchChats(chats, query);
-  const pinned = found.filter((c) => c.pinned);
-  const rest = found.filter((c) => !c.pinned);
+  const { pinned, recent, agent } = groupChats(chats, runs ?? [], current);
   const openMenu = (c: ChatInfo, at: HTMLElement) => {
     setMenuFor(c.id);
     showMenu([
@@ -118,7 +120,7 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
     <div key={c.id} data-object={objectAttr("chat", c.id)}>
     <ListItem
       label={c.title || "New chat"}
-      description={[relative(new Date(fromSwift(c.updatedAt))), usageLine(c.usage)].filter(Boolean).join(" · ")}
+      description={relative(new Date(fromSwift(c.updatedAt)))}
       isSelected={c.id === current}
       onClick={() => onOpen(c.id)}
       endContent={
@@ -150,7 +152,12 @@ export function ChatHistoryList({ client, chats, current, onOpen, onDelete, onIm
         </div>
       ))}</List> : <>
     {pinned.length > 0 ? <List density="compact" header={<span className="t-meta">Pinned</span>}>{pinned.map(row)}</List> : null}
-    {rest.length > 0 ? <List density="compact" header={<span className="t-meta">Chats</span>}>{rest.map(row)}</List> : null}
+    {recent.length > 0 && <BasedShowMore items={recent} limit={8} noun="chats">
+      {(shown) => <List density="compact" header={<span className="t-meta">Recent chats</span>}>{shown.map(row)}</List>}
+    </BasedShowMore>}
+    {agent.length > 0 && <BasedShowMore items={agent} limit={0} noun="agent transcripts">
+      {(shown) => shown.length > 0 ? <List density="compact" header={<span className="t-meta">Agent transcripts</span>}>{shown.map(row)}</List> : null}
+    </BasedShowMore>}
     </>}
     {importer}
     </>
@@ -188,7 +195,19 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   }, [controller]);
   const route = history?.route;
   const destination = route?.name === "chat" ? route : undefined;
-  const ready = useSyncExternalStore(client.subscribe, client.getState).ready;
+  const { ready, agents } = useSyncExternalStore(client.subscribe, client.getState);
+  const loadError = useSnapshot(client, "agents", ready && mode === "page" && !agents);
+  const view = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(mode === "panel");
+  useEffect(() => {
+    const el = view.current;
+    if (!el || mode === "panel") return;
+    const measure = () => setCompact(el.clientWidth < 640 || document.documentElement.hasAttribute("data-phone"));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [mode]);
   useEffect(() => {
     if (ready && destination?.id) {
       openHit(destination.id, destination.message);
@@ -303,9 +322,9 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
         const want = cmd.arg.toLowerCase();
         const lvl = LEVELS.find((l) => l.name.toLowerCase() === want || l.level === want);
         const m = models.find((x) => x.ref.toLowerCase() === want) ?? models.find((x) => x.ref.toLowerCase().includes(want));
-        if (lvl && models.length > 1) { config.setCompute(lvl.level); toast.show(`Model: ${lvl.name}.`); }
+        if (lvl && routing) { config.setCompute(lvl.level); toast.show(`Model: ${lvl.name}.`); }
         else if (want && m) { config.setModel(m.ref); toast.show(`Model: ${m.ref}.`); }
-        else toast.show(`Models: ${[...(models.length > 1 ? LEVELS.map((l) => l.name.toLowerCase()) : []), ...models.map((x) => x.ref)].join(", ") || "none set up"}.`);
+        else toast.show(`Models: ${[...(routing ? LEVELS.map((l) => l.name.toLowerCase()) : []), ...models.map((x) => x.ref)].join(", ") || "none set up"}.`);
         break;
       }
       case "chats": setPane("history"); break;
@@ -325,9 +344,12 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
 
   const models = config.models().filter((m) => m.usable);
   const active = config.activeModel();
-  const localModel = models.find((m) => m.kind === "ollama");
+  const localModel = models.find((m) => config.isLocal(m));
   const [submitRequest, setSubmitRequest] = useState(0);
-  const computeLevel = config.getState().settings.compute;
+  // Automatic routing is only available for non-subscription providers (AiConfig.modelFor).
+  const routable = models.filter((m) => !providerInfo(m.kind).viaServer);
+  const computeLevel = routable.length ? ai.settings.compute : undefined;
+  const routing = routable.length > 1 || !!computeLevel;
   const computeLevelName = computeLevel ? ({ auto: "Auto", low: "Fast", high: "Deep" } as const)[computeLevel] : undefined;
   // BSD-242: Low/Auto/High vor den einzelnen Modellen (die Wahl eines Modells schaltet das Routing aus).
   const LEVELS: { name: string; level: ComputeLevel; desc: string; icon: ComposerOption["icon"] }[] = [
@@ -335,8 +357,9 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
     { name: "Fast", level: "low", desc: "Smallest model, quick answers", icon: "fast" },
     { name: "Deep", level: "high", desc: "Strongest model, long reasoning", icon: "deep" },
   ];
-  const levelOptions: ComposerOption[] = models.length > 1 ? LEVELS.map((l) => ({ name: l.name, desc: l.desc, icon: l.icon })) : [];
-  const computeOptions: ComposerOption[] = [...levelOptions, ...models.map((m) => ({ name: m.ref, desc: m.kind === "ollama" ? "On this computer" : m.kind === "chatgpt" ? "Your ChatGPT plan via Codex" : m.kind === "claude" ? "Your Claude plan via Claude Code" : "Your API key", icon: (m.kind === "ollama" ? "fast" : "model") as ComposerOption["icon"] }))];
+  const levelOptions: ComposerOption[] = routing ? LEVELS.map((l) => ({ name: l.name, desc: l.desc, icon: l.icon })) : [];
+  const computeOptions: ComposerOption[] = [...levelOptions, ...models.map((m) => ({ name: m.ref, desc: config.isLocal(m) ? "On this device" : m.kind === "chatgpt" ? "Your ChatGPT plan via Codex" : m.kind === "claude" ? "Your Claude plan via Claude Code" : providerInfo(m.kind).name, icon: (config.isLocal(m) ? "fast" : "model") as ComposerOption["icon"] }))];
+  computeOptions.push({ name: models.length ? "Manage models…" : "Set up a model…", desc: "Subscriptions, API keys and local models", icon: "pick" });
   const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
@@ -346,28 +369,42 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
     <BasedEmpty
       icon={<Icon name="chat" />}
       title="No model set up"
-      description="Add an API key or a local model to start chatting. Nothing is sent anywhere until you do."
+      description="Connect ChatGPT or Claude, add an API key, or choose a local model."
       action={{ label: "Set up a model", variant: "primary", onClick: () => setPane("settings") }}
     />
   );
 
   const showSettings = pane === "settings";
   const sideShown = useAreaSidebarShown();
+  const historyToggle = mode === "panel" || (!sideShown && compact);
+  const showHistory = historyToggle && pane === "history";
+  useEffect(() => {
+    if (pane !== "history" || historyToggle) return;
+    setPane("chat");
+    const side = sideShown ? document.querySelector("[data-testid=area-sidebar]") : view.current;
+    side?.querySelector<HTMLInputElement>(".chat-history-search input")?.focus();
+  }, [pane, historyToggle, sideShown]);
+  const scope = mode === "page" && history && !showSettings && !showHistory && !cli
+    ? <ChatScope snap={agents} history={history} /> : null;
   return (
     <BrainChatContext.Provider value={brain}>
     <AnswerHooksContext.Provider value={answerHooks}>
-    <section className={`chat-view chat-${mode}`} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
+    <section ref={view} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
       <header className="chat-head">
-        <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : pane === "history" && mode === "panel" ? "Chats" : title}</span>
+        {!compact && <ChatMark />}
+        <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>
         <span className="chat-head-actions">
-          {mode === "panel" ? (
-            <IconButton variant="ghost" label="Chats" icon={<Icon name="history" size={18} />} onClick={() => setPane(pane === "history" ? "chat" : "history")} />
+          {historyToggle && !showSettings ? (
+            <IconButton variant="ghost" label={showHistory ? "Back to chat" : "Chats"} icon={<Icon name={showHistory ? "back" : "history"} size={18} />} onClick={() => setPane(pane === "history" ? "chat" : "history")} />
           ) : null}
           {/* BSD-300: Im leeren neuen Chat gibt es nichts neu anzufangen – Knopf aus statt ohne Wirkung. */}
-          {!cli && pane === "chat" && <BasedButton label="Compare" variant="ghost" disabled={s.loading || s.running} onClick={() => setComparing(true)} />}
-          <IconButton variant="ghost" label="New chat" icon={<Icon name="plus" size={18} />} isDisabled={!cli && pane === "chat" && t.items.length === 0 && !s.chatID} onClick={() => { controller.newChat(); setCli(undefined); setPane("chat"); }} />
-          <IconButton variant="ghost" label="Chat settings" icon={<Icon name="settings" size={18} />} onClick={() => setPane(showSettings ? "chat" : "settings")} />
-          {onToggleMode ? (
+          {!cli && pane === "chat" && (compact ?
+            <BasedIconButton label="Compare" tooltip="Compare models" icon={<Icon name="model" size={18} />} disabled={s.loading || s.running} onClick={() => setComparing(true)} />
+            : <BasedButton label="Compare" variant="ghost" disabled={s.loading || s.running} onClick={() => setComparing(true)} />)}
+          {!showSettings && <IconButton variant="ghost" label="New chat" icon={<Icon name="plus" size={18} />} isDisabled={!cli && pane === "chat" && t.items.length === 0 && !s.chatID} onClick={() => { controller.newChat(); setCli(undefined); setPane("chat"); }} />}
+          {showSettings ? <BasedButton label="Back to chat" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => setPane("chat")} /> :
+          <IconButton variant="ghost" label="Chat settings" icon={<Icon name="settings" size={18} />} onClick={() => setPane("settings")} />}
+          {!showSettings && onToggleMode && (mode === "panel" || !compact) ? (
             <IconButton variant="ghost" label={mode === "panel" ? "Open as page" : "Open as side panel"} icon={<Icon name={mode === "panel" ? "expand" : "collapse"} size={18} />} onClick={onToggleMode} />
           ) : null}
           {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
@@ -375,7 +412,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
       </header>
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
       <div className="chat-body">
-        {mode === "page" && !showSettings ? (
+        {mode === "page" && !showSettings && !historyToggle ? (
           // Elija 15.12.2026: Die Chats stehen in der Leiste des Bereichs (statt Seitenbaum links und einer zweiten
           // Chat-Liste im Inhalt). Nur ohne sichtbare Leiste (⌘\, schmales Fenster) bleibt die Liste im Inhalt.
           sideShown ? (
@@ -392,8 +429,8 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
         ) : null}
         <div className="chat-main">
           {showSettings ? (
-            <div className="chat-scroll"><AiSettingsSection config={config} compact={mode === "panel"} /></div>
-          ) : pane === "history" && mode === "panel" ? (
+            <div className="chat-scroll"><AiSettingsSection config={config} compact={compact} /></div>
+          ) : showHistory ? (
             <div className="chat-scroll">
               <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </div>
@@ -436,12 +473,13 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 />
               ) : null}
               {mode === "panel" ? <ViewContextBar /> : null}
+              {loadError}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
               {s.editing !== undefined ? <EditingBar onCancel={() => { controller.cancelEdit(); fillComposer(inputID, ""); }} /> : null}
               {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
-                if (e.metaKey || e.ctrlKey || e.altKey) return;
+                if (e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
                 const stop = () => { e.preventDefault(); e.stopPropagation(); };
                 if (slash.items.length > 0) {
                   if (e.key === "ArrowDown") { stop(); slash.move(1); return; }
@@ -457,28 +495,29 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 if (e.key === "ArrowUp" && draft === "" && lastUser > 0 && !s.running) { stop(); startEdit(lastUser); return; }
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
+                {scope && <div className="chat-contexts">{scope}</div>}
                 <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
                 <Composer client={client} key={draftKey} draftKey={draftKey}
                   onDraftChange={(text) => { setDraft(text); brain?.setDraft(text); }}
                   showDetails={mode === "page" || !!total}
                   inputID={inputID}
-                  autoFocus
-                  placeholder={s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : "Ask your notes, or tell Based what to do. / for commands"}
+                  autoFocus={!globalThis.document?.documentElement.hasAttribute("data-phone")}
+                  placeholder={!s.ready ? "Choose a model to start" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask your notes, or tell Based what to do. / for commands"}
                   submitRequest={submitRequest}
                   onSubmit={(text) => {
                     if (runCommand(text)) return;
                     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
-                    if (brain && !brain.gate(text, controller.reach())) return false;
+                    if (brain && !brain.gate(text, controller.reach(text))) return false;
                     brain?.captureSend(text);
                     void controller.send(text);
                   }}
                   busy={s.running}
                   onStop={() => controller.stop()}
-                  disabled={!s.ready}
+                  disabled={!s.ready || s.loading}
                   hide={["agent"]}
-                  options={{ compute: computeOptions.length > 0 ? computeOptions : [{ name: "Set up a model…", desc: "Add a key or a local model", icon: "pick" }], permission: permissionOptions }}
-                  foot={{ compute: "Models come from your providers in chat settings.", permission: "Every change by Based is one undo step." }}
-                  picked={{ compute: computeLevelName ? `${computeLevelName}${s.lastRoute?.model ? ` · ${s.lastRoute.model}` : ""}` : active?.ref ?? (s.ready ? "Scripted" : "No model"), permission: permissionName }}
+                  options={{ compute: computeOptions, permission: permissionOptions }}
+                  foot={{ compute: s.lastRoute?.model ? "Last routed answer: " + s.lastRoute.model : "Add providers in chat settings.", permission: "Every change by Based is one undo step." }}
+                  picked={{ compute: computeLevelName ?? active?.ref ?? (s.ready ? "Scripted" : "No model"), permission: permissionName }}
                   onPick={(key, name) => {
                     if (key === "compute") {
                       const lvl = LEVELS.find((l) => l.name === name);

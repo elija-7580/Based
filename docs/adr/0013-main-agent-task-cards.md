@@ -48,3 +48,17 @@ Option B.
   stay small.
 - Implementation: BSD-195 (record, state machine, event stream), BSD-196 (plan schema, executor, undo, golden set),
   BSD-160 (runs, projects, permissions, budget), then the start page cards (BSD-162/197), skill router, redact.
+
+## Optional result review (2026-12-16)
+
+With `autoReview` enabled, a request delegated from a project returns to the main agent after every linked
+subagent has finished successfully. Review runs on the assigned planner, either the active web app or the configured project server, including on restart.
+The planner sends the project goal, request, prior clarification answers and step reports from that project
+to its selected model. The review never loads linked pages or opens tools. A single response of at most
+512 tokens suggests a next step or asks for missing input. The user still decides whether to accept the result.
+
+The store checks project status, the `review_results` permission, task lease, input fingerprint and budget.
+It records the start before calling the provider. Missing evidence, more than 24 steps, over 12,000 input
+characters, incompatible engines, interrupted calls and changed inputs fall back to manual review.
+After a crash, an expired lease on an already started review permits manual recovery only. Leases coordinate
+runners sharing a current store. They do not provide a distributed lock across disconnected replicas.

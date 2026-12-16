@@ -30,15 +30,16 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     // Detailseiten: die Liste als Zwischenglied (ersetzt den eigenen „‹ Customers“-/„‹ Calls“-Knopf der Seite)
     case "customer": return { area: name("customers"), root: { name: "customers" }, place: "Contact" };
     case "tasks": return { area: name("tasks"), root: { name: "tasks" } };
-    case "team": return { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
+    case "team": return route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, place: "Run" };
-    case "project": return { area: name("team"), root: { name: "team" }, place: "Project" };
+    case "project": return { area: "Projects", root: { name: "team", tab: "projects" }, place: "Overview" };
     // Coding und Chat sind Arbeitsflächen über die ganze Höhe mit eigenem Kopf: ohne gemeinsamen Kopf.
     case "coding": case "chat": return undefined;
     case "mail": return { area: name("mail"), root: { name: "mail" } };
     case "calendar": return { area: name("calendar"), root: { name: "calendar" } };
-    case "calls": case "meetings": return { area: name("calendar"), root: { name: "calendar" }, place: "Calls" };
-    case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: { label: "Calls", route: { name: "calls" } }, place: "Recording" };
+    case "meetings": return { area: name("calendar"), root: { name: "calendar" }, place: "Meetings" };
+    case "calls": return { area: name("calendar"), root: { name: "calendar" }, place: route.voice ? "Voice notes" : "Calls" };
+    case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: { label: "Calls", route: { name: "calls" } }, place: "Details" };
     case "connections": return { area: name("settings"), root: { name: "settings" }, place: "Connections" };
     case "trash": return { area: name("trash"), root: { name: "trash" } };
     default: return undefined;
@@ -49,11 +50,13 @@ export function SplitMenu({ route, ai, homePage, onSplit }: {
   route: Route; ai: boolean; homePage: string | undefined; onSplit: (r: Route) => void;
 }) {
   const items = NAV.flatMap(({ id, name }) => {
-    if (id !== "tasks" && id !== "home" && id !== "team" && id !== "library" && id !== "notifications" && id !== "calendar") return [];
-    const dest: Route = id === "home" && homePage ? { name: "page", id: homePage } : { name: id };
-    if (route.name === id || routeToHash(route) === routeToHash(dest) || hiddenRoute(dest, ai)) return [];
-    return [{ label: name, onSelect: () => onSplit(dest) }];
+    if (id !== "tasks" && id !== "home" && id !== "team" && id !== "library" && id !== "notifications" && id !== "calendar" && id !== "mail" && id !== "customers" && id !== "calls") return [];
+    const dest: Route = id === "calls" ? { name: "meetings" } : id === "home" && homePage ? { name: "page", id: homePage } : { name: id };
+    if ((id === "calls" && hiddenRoute({ name: "calls" }, ai)) || route.name === id || routeToHash(route) === routeToHash(dest) || hiddenRoute(dest, ai)) return [];
+    return [{ label: id === "calls" ? "Meetings" : name, onSelect: () => onSplit(dest) }];
   });
+  if (ai && !(route.name === "team" && route.tab === "projects")) items.unshift({ label: "Projects", onSelect: () => onSplit({ name: "team", tab: "projects" }) });
+  if (ai && route.name !== "chat") items.push({ label: "Chat", onSelect: () => onSplit({ name: "chat" }) });
   return items.length ? <BasedMenu label="Split view" items={items} variant="ghost" align="end" /> : null;
 }
 
@@ -76,7 +79,7 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
           <span key={l.label} className="crumb">
             {/* Führt der Teil dorthin, wo man schon ist (Library → Pages), ist er Text statt eines toten Links. */}
             {routeToHash(l.route) === routeToHash(route) ? <span className="crumb-label">{l.label}</span> : (
-              <a className="crumb-link" href={"#" + routeToHash(l.route)} onClick={(e) => { e.preventDefault(); onNavigate(l.route); }}>
+              <a className="crumb-link" aria-label={l.label} href={"#" + routeToHash(l.route)} onClick={(e) => { e.preventDefault(); onNavigate(l.route); }}>
                 <span className="crumb-label">{l.label}</span>
               </a>
             )}

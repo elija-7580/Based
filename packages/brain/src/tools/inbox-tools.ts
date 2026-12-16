@@ -56,7 +56,7 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
           ...section("Open suggestions (For you)", snap.suggestions.filter((s) => isWaiting(s.data)).map((s) => `- ${s.data.title} (${s.data.kind}, id: ${s.id})`), 10),
           ...section("Finished by agents in the last 24 hours", runs.filter((r) => (r.data.status === "done" || r.data.status === "failed") && r.data.endedAt !== undefined && toMs(r.data.endedAt) > now - 86_400_000).map((r) => `${runLine(r)}${r.data.status === "failed" ? " [failed]" : ""}`), 10),
         ];
-        const more = "Not in this list: calendar events (calendar_events) and mail (mail_list), if those tools are available to you.";
+        const more = "Not in this list: calendar events (workspace_calendar_find and calendar_events) and mail (mail_list), if those tools are available to you.";
         return out.length ? `${out.join("\n")}\n\n${more}` : `Nothing is due, waiting or unread right now.\n\n${more}`;
       },
     },

@@ -6,9 +6,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { RulesPlannerEngine, TaskRunner } from "@based/brain";
+import { MAIN_AGENT_ID, RulesPlannerEngine, scheduleRunID, TaskRunner, toMs } from "@based/brain";
 import { StoreClient } from "./client.js";
-import { clientTaskBackend } from "../tasks/runtime.js";
+import { clientRunBackend, clientTaskBackend, TasksRuntime } from "../tasks/runtime.js";
+import { AiConfig } from "../chat/aiConfig.js";
+import { ServerRuntime } from "../chat/serverRuntime.js";
 import { StoreHost } from "./host.js";
 import type { Endpoint, Event, RequestMessage } from "./protocol.js";
 
@@ -43,6 +45,45 @@ function setup(file: string) {
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 describe("Aufträge über den Store-Worker", () => {
+  it("uses the same schedule slot ID as the server and never queues one slot twice", async () => {
+    const { client } = setup(":memory:");
+    await client.init({});
+    const backend = clientRunBackend(client);
+    await client.agents({ op: "createSchedule", name: "Daily", when: "every 2h", prompt: "Check deadlines" });
+    const [row] = await backend.schedules();
+    const at = row!.data.nextAt!;
+    const now = toMs(at) + 1;
+    const [first, duplicate] = await Promise.all([backend.fireDueSchedule!(row!.id, now), backend.fireDueSchedule!(row!.id, now)]);
+    expect(first?.id).toBe(scheduleRunID(row!.id, at));
+    expect(duplicate).toBeUndefined();
+    expect(await backend.runs()).toHaveLength(1);
+  });
+
+  it("Serverfrage nach Neustart ohne lokales Modell anzeigen, nur zur Ausführung auf dem Server freigeben", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-server-approval-"));
+    dirs.push(dir);
+    const file = join(dir, "w.sqlite");
+    const a = setup(file);
+    await a.client.init({});
+    const pending = { callID: "mail-1", name: "mail_send", arguments: { subject: "Draft", to: "client@example.org" }, server: "run:example" };
+    const run = await clientRunBackend(a.client).createRun({ title: "Offer", agentID: MAIN_AGENT_ID, kind: "schedule", status: "needsYou", approval: pending });
+    a.host.stop();
+    const { client } = setup(file);
+    await client.init({});
+    const server = new ServerRuntime({ server: () => undefined });
+    server.note({ executes: true, providers: [{ ready: true }] });
+    const runtime = new TasksRuntime(client, new AiConfig(), () => server);
+    await runtime.agentsTick();
+    expect(runtime.getState().approvals).toEqual([{ runID: run.id, callID: pending.callID, name: pending.name, input: pending.arguments }]);
+    runtime.agents.approve(run.id, pending.callID, true);
+    await expect.poll(async () => (await clientRunBackend(client).runs())[0]?.data.status).toBe("queued");
+    server.note(undefined);
+    await runtime.agentsTick();
+    expect((await clientRunBackend(client).runs())[0]!.data).toMatchObject({ status: "queued", resume: { ...pending, ok: true } });
+    expect(runtime.getState().approvals).toEqual([]);
+    expect(runtime.getState().active).toEqual([]);
+  });
+
   it("Auftrag zuerst gespeichert, nach Neustart fortgesetzt; Plan ist ein ⌘Z-Schritt; Liste folgt", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-tasks-"));
     dirs.push(dir);

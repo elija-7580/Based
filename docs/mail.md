@@ -1,6 +1,6 @@
 # Mail
 
-Stand 11.12.2026. Based liest und schreibt Mail über IMAP und SMTP: Posteingang lesen, antworten, archivieren – und
+Stand 16.12.2026. Based liest und schreibt Mail über IMAP und SMTP: Posteingang lesen, antworten, archivieren – und
 Agenten und Routinen sortieren und fassen zusammen. Die Verbindung zum Mailserver hält der Based-Server
 (`apps/server/src/mail`; in der Mac-App der mitgelieferte lokale Server), nicht der Browser. App, Werkzeuge und Server
 sprechen dieselbe Schnittstelle `MailApi` (`packages/brain/src/mail/types.ts`).
@@ -8,14 +8,38 @@ sprechen dieselbe Schnittstelle `MailApi` (`packages/brain/src/mail/types.ts`).
 Noch nichts davon ist gegen ein echtes Gmail- oder iCloud-Konto gelaufen. Getestet ist der Dienst mit einem Postfach
 im Arbeitsspeicher und der echte Transport gegen einen IMAP- und einen SMTP-Server im selben Prozess (siehe „Tests“).
 
+## Funktionsumfang der aktuellen Version
+
+| Aufgabe | In Mail | Über den Agenten |
+| --- | --- | --- |
+| Konten | IMAP und SMTP, mehrere Postfächer, Konten wechseln, pausieren, neu verbinden | Bestehende Verbindungen nutzen. Kein Zugriff auf Passwörter oder die Einrichtung |
+| Posteingang | Gemeinsamer Eingang, Unterhaltungen, Einzelansicht, bereinigtes HTML, Bilder auf Wunsch | `mail_list` und `mail_read` liefern Zusammenfassungen, Text und Anhangnamen |
+| Suchen | Freitext, Feldfilter, Markierungen, Datumsgrenzen, Anhänge | Gleiche Suchsyntax in `mail_list.query`, Ordner über `list_folders` |
+| Ordnen | Gelesen-Status, Flagge, Archiv, Papierkorb, Verschieben und Mehrfachauswahl mit Rückgängig | `mail_mark` und `mail_move` für Nachrichten oder Unterhaltungen und Ordnerpfade |
+| Schreiben | Verfassen, Antworten, Allen antworten, Weiterleiten, Cc und Bcc, Text und HTML-Signaturen je Kontext | `mail_draft` für neue Entwürfe und Antworten mit Cc und Signatur. `mail_send` wartet auf Freigabe |
+| Tägliche Prüfung | Bis zu fünf Vorschläge pro Gruppe, korrigieren, verwerfen oder einzeln bestätigen | Zeitplan je Konto, Eingang prüfen und lokale Antworten vorschlagen. Dieser Lauf darf nichts versenden |
+| Dateien | Anhänge auswählen, entfernen, in Entwürfen speichern, senden, herunterladen und gezielt weiterleiten | Namen und Größen lesen. Keine automatische Übernahme oder Weitergabe von Dateien |
+| Offene Formate | Original über **Details → Download .eml** sichern, [EML und MBOX importieren und eine Auswahl als MBOX exportieren](mail-import.md) | Kein direkter Dateiexport oder Zugriff auf den Rohinhalt |
+
+### Suche und Ordner
+
+Die Suche wertet bis zu zwölf Begriffe im aktuellen Ordner aus. Mehrere Bedingungen müssen
+auf dieselbe Nachricht zutreffen. Beispielsweise findet `from:lisa subject:"Projekt Wien" has:attachment`
+passende Nachrichten mit Anhang. Weitere Filter sind `to:` einschließlich Cc, `is:read`,
+`is:unread`, `is:flagged` und `is:answered`. Die Datumsfilter `after:2026-12-01` und
+`before:2027-01-01` umfassen den Dezember in UTC, einschließlich der unteren Grenze.
+In der Unterhaltung oder nach einer Mehrfachauswahl desselben Kontos öffnet **Move to**
+die verfügbaren Zielordner. Die App verschiebt die Nachrichten aus dem gewählten Ordner.
+Für Ordner mit eigenem Namen braucht der Agent den exakten Pfad und die Konto-ID.
+
 ## Verbinden
 
-Ein Konto braucht Adresse, Passwort und die Server für eingehende (IMAP) und ausgehende Mail (SMTP). Vor dem Speichern
+Für die Anmeldung gibt es [Google OAuth für Gmail](mail-google.md) oder Zugangsdaten für IMAP und SMTP. Vor dem Speichern
 meldet sich der Server bei beiden an; lehnt einer ab, sagt die Meldung, welches Feld nicht stimmt.
 
-| Anbieter | IMAP | SMTP | Passwort |
+| Anbieter | IMAP | SMTP | Anmeldung |
 | --- | --- | --- | --- |
-| Gmail | `imap.gmail.com`, 993, TLS | `smtp.gmail.com`, 465, TLS | **App-Passwort**, nicht das Google-Passwort: Google-Konto → Sicherheit → Bestätigung in zwei Schritten einschalten → App-Passwörter. In den Gmail-Einstellungen muss IMAP erlaubt sein |
+| Gmail | `imap.gmail.com`, 993, TLS | `smtp.gmail.com`, 465, TLS | **Sign in with Google** oder ein Google-App-Passwort mit Bestätigung in zwei Schritten |
 | iCloud | `imap.mail.me.com`, 993, TLS | `smtp.mail.me.com`, 587, STARTTLS | **App-spezifisches Passwort**: account.apple.com → Anmeldung und Sicherheit → App-spezifische Passwörter |
 | andere (Fastmail, mailbox.org, eigener Server …) | laut Anbieter, meist 993 mit TLS | meist 465 mit TLS oder 587 mit STARTTLS | laut Anbieter |
 
@@ -26,8 +50,7 @@ dazugehört). Gelingt nur ein Dienst, bleibt er, und die Antwort nennt den Grund
 legt Mail- und Kalenderkonten mit demselben Login zu einer Zeile zusammen, `DELETE /accounts/v1/:login` entfernt
 beide. Die Einzelrouten `/mail/v1/accounts` und `/calendar/v1/accounts` bleiben für alle anderen Anbieter.
 
-Anmeldung mit Google- oder Microsoft-Konto (OAuth) gibt es noch nicht; Microsoft 365 lässt für die meisten Konten keine
-Passwort-Anmeldung mehr zu und geht deshalb vorerst nicht.
+Bei Gmail verwaltet der Based-Server die Berechtigung für IMAP und SMTP. Die Anmeldung für Google-Kalender und Kontakte erfolgt separat.
 
 Verschlüsselt wird immer: „TLS“ heißt TLS von Anfang an, sonst ist STARTTLS Pflicht – bietet der Server es nicht an,
 kommt keine Verbindung zustande, statt dass das Passwort im Klartext über die Leitung geht. Zertifikate werden
@@ -37,14 +60,14 @@ geprüft (mindestens TLS 1.2); ein selbstsigniertes Zertifikat wird abgelehnt.
 
 | Was | Wo |
 | --- | --- |
-| Konten, Ordner, Köpfe der Nachrichten, geöffnete Inhalte | `<db>.mail.sqlite` neben der Datenbank des Servers |
-| Schlüssel für die Passwörter | `<db>.mail.key` (32 zufällige Bytes, Rechte 0600) |
+| Konten, Ordner, Köpfe der Nachrichten, geöffnete Inhalte, geplante Mails | `<db>.mail.sqlite` neben der Datenbank des Servers |
+| Schlüssel für Passwörter und geplante Mails | `<db>.mail.key` (32 zufällige Bytes, Rechte 0600) |
 | Die Mails selbst | beim Anbieter; Based hält nur eine Kopie zum schnellen Anzeigen |
 
 - Nichts davon liegt im Workspace, nichts geht durch den Sync, nichts steht in Backups oder Exporten. Jeder Server
   (jedes Gerät mit lokalem Server) verbindet seine Konten selbst.
-- `<db>.mail.sqlite` ist abgeleitet und darf gelöscht werden: die Mails kommen beim nächsten Abgleich wieder, nur die
-  Konten müssen neu eingetragen werden.
+- Bewahre `<db>.mail.sqlite` und `<db>.mail.key` auf. Das Löschen entfernt lokale Einstellungen und geplante
+  Nachrichten. Bereits beim Anbieter gespeicherte Nachrichten kann Based nach erneutem Verbinden wieder abrufen.
 - Passwörter stehen mit AES-256-GCM verschlüsselt in der SQLite-Datei, an das Konto gebunden. Der Schlüssel liegt in
   der eigenen Datei, damit eine Kopie der SQLite-Datei allein kein Passwort verrät. Wer beide Dateien hat, kann die
   Passwörter lesen – das schützt vor einer verirrten Kopie, nicht vor jemandem mit Zugriff auf den Rechner. Fehlt der
@@ -124,13 +147,15 @@ der ab, wird zurückgestellt und der Aufruf scheitert mit einer lesbaren Meldung
   Eine verschobene Nachricht bekommt eine neue Kennung; die alte führt bis zum Neustart des Servers weiter zu ihr.
 - **Senden**: Absender mit Namen, eigene `Message-ID`, bei einer Antwort `In-Reply-To` und `References`; das Original
   wird als beantwortet markiert. Die Kopie legt der Server in „Gesendet“ ab – außer bei Gmail, das tut es selbst.
-  Bcc-Empfänger stehen nur im Umschlag und in der eigenen Kopie. Nur Text, noch keine Anhänge.
+  Bcc-Empfänger stehen nur im Umschlag und in der eigenen Kopie. Die Nachricht enthält optional eine HTML-Fassung und ausgewählte Anhänge.
+- **[Versand planen und zurücknehmen](mail-scheduling.md)** mit 10 oder 30 Sekunden Wartezeit oder einem eigenen Termin.
+  Unter „Scheduled“ lassen sich wartende Nachrichten abbrechen und als Kopie bearbeiten.
 - **Entwurf**: wird mit `\Draft` in „Drafts“ abgelegt (jedes Speichern legt einen neuen an).
 
 ### HTML und Anhänge
 
-Fremdes HTML verlässt den Server nur bereinigt: keine Skripte, Formulare, Rahmen, eingebetteten Objekte, SVG,
-Ereignis-Attribute, `javascript:`-Adressen; in Stilen kein `@import`, kein `expression()`, `url()` nur für http(s) und
+Für die Leseansicht bereinigt der Server fremdes HTML. Skripte, Formulare, eingebettete Objekte, SVG,
+Ereignis-Attribute und `javascript:`-Adressen werden entfernt. Für Stile sind `@import` und `expression()` gesperrt. `url()` gilt nur für http(s) und
 data:-Bilder. Links öffnen neu mit `rel="noopener noreferrer"`. Eingebettete Bilder (`cid:`) werden zu data:-Adressen
 (je Bild bis 512 KiB, je Mail bis 2 MiB; größere bleiben Anhänge). Bleiben Bilder aus dem Netz, steht
 `remoteImages: true` an der Nachricht – die App zeigt das HTML ohnehin nur in einem iframe mit `sandbox` und ohne Netz,
@@ -139,13 +164,27 @@ bis der Mensch Bilder erlaubt. HTML über 1 MiB wird nicht gezeigt, nur der Text
 Anhänge liefert `GET /mail/v1/messages/:id/attachments/:att` immer als Datei zum Speichern aus
 (`application/octet-stream`, `nosniff`), mit einem Dateinamen ohne Pfad.
 
+Über **Attach files** lassen sich bis zu 20 Dateien mit insgesamt 15 MiB auswählen. Der
+Browser liest die Dateien erst bei **Save draft** oder **Send**. Beim Weiterleiten wählst
+du ursprüngliche Anhänge einzeln aus. Ein Entwurf mit Dateien nutzt `POST /mail/v1/outbox/drafts`,
+der Versand `POST /mail/v1/outbox/send`. Ältere Server kennen diese Pfade nicht und brechen
+ab, damit keine Nachricht mit fehlenden Anhängen verschickt wird. Beim Anbieter können
+kleinere Größenlimits gelten. Es erfolgt kein automatischer Upload nach Drive.
+
+Der Export `GET /mail/v1/messages/:id/source` lädt die ursprünglichen Bytes per IMAP.
+Eine EML-Datei kann vertrauliche Kopfzeilen, aktive Links und unbereinigte Anhänge enthalten.
+Prüfe sie vor der Weitergabe. Die geschützte Leseansicht bleibt vom Rohdatenexport getrennt.
+
 ### Signaturen
 
-Jedes Konto kann eine Signatur haben (`MailAccount.signature = { text, html? }`): immer eine Textfassung und, für das
-Branding (Logo, Tabelle, Farben, Links), auf Wunsch eine HTML-Fassung.
+Jedes Konto hat Platz für eine Standardsignatur (`signature`), eine kurze Antwortsignatur
+(`replySignature`) und eine eigene Signatur für Weiterleitungen (`forwardSignature`). Leere
+Sonderfelder übernehmen den Standard. In **Mail → Signature… → Use for** kannst du die Felder
+bearbeiten und gemeinsam speichern. Vor dem Versand kannst du die Auswahl für eine einzelne Mail
+ändern oder die Signatur ausschalten. Die Signaturen unterstützen reinen Text und HTML.
 
-- **Wo sie liegt:** beim Konto in `<db>.mail.sqlite` (Spalte `mail_accounts.signature`, JSON). Ältere Dateien bekommen
-  die Spalte beim Öffnen dazu (`MailStore.migrate`, Konten bleiben erhalten). Nie im Workspace, nie im Sync.
+- **Wo sie liegt:** beim Konto in `<db>.mail.sqlite` (JSON-Spalten `signature`, `signature_reply` und `signature_forward`). Ältere Dateien bekommen
+  die Spalten beim Öffnen dazu (`MailStore.migrate`, Konten bleiben erhalten). Nie im Workspace, nie im Sync.
 - **Speichern:** `POST /mail/v1/accounts` und `PATCH /mail/v1/accounts/:id` mit `signature`; `null` oder leerer Text
   und leeres HTML entfernt sie. Der Server (`cleanSignature`) prüft die Größe – Text und HTML zusammen höchstens
   200 KB, darüber 413 mit klarer Meldung –, bereinigt das HTML mit demselben Filter wie fremde Mails
@@ -159,12 +198,39 @@ Branding (Logo, Tabelle, Farben, Links), auf Wunsch eine HTML-Fassung.
   (`cid:`), weil viele Postfächer `data:` nicht zeigen. Ohne `html` bleibt es bei reinem Text.
 - **App:** „Signature…“ im Konto-Menü und in den Konto-Einstellungen öffnet den Dialog (`mail/Signature.tsx`):
   Umschalter „Plain text | HTML“, bei HTML ein Code-Feld mit Vorschau im selben abgeschotteten Rahmen wie Mail-Inhalte.
-  Gespeichert wird die sichtbare Fassung; ⌘↵ speichert, Esc schließt. Beim Schreiben steht die Signatur des gewählten
+  Gespeichert werden die bearbeiteten Kontexte gemeinsam; ⌘↵ speichert, Esc schließt. Beim Schreiben steht die Signatur des gewählten
   Absenders als leise Vorschau unter dem Text; das Häkchen „Signature“ gilt je Entwurf (`MailDraft.signature`). Der
   Text bleibt ein Feld – beim Senden trennt `splitDraftText` den eigenen Teil vom Zitat (dieselben Marken wie
   `replyDraft`).
 - **Agenten:** `mail_draft` und `mail_send` hängen die Signatur des Kontos genauso an (Text und HTML); die
   Beschreibung der Werkzeuge sagt dem Modell, dass es keine eigene schreiben soll.
+
+## Antworten in kleinen Gruppen prüfen
+
+Öffne **Mail → Review → Daily routine**, wähle das gewünschte Konto und die Uhrzeit und aktiviere
+die tägliche Vorbereitung. **Prepare now** startet einen zusätzlichen Lauf. **Pause** hält die
+Routine an. Die vorhandenen Regeln und das Budget des Hauptagenten gelten weiterhin. Im Modus
+mit Schreibfreigabe kann bereits das Ablegen eines Vorschlags eine Rückfrage auslösen.
+
+Pro Aufruf von `mail_list` mit `review=true` liefert der Server bis zu fünf geeignete neue
+Nachrichten aus den jüngsten 50 Unterhaltungen der letzten 24 Stunden. Eigene und beantwortete
+Nachrichten, übliche No-Reply-Adressen sowie abweichende Antwortadressen bleiben außen vor.
+`mail_draft` mit `review=true` legt je Original nur einen lokalen Textvorschlag ab. Der Lauf hat
+in Based ausschließlich Zugriff auf diese beiden Operationen für das ausgewählte Konto.
+
+**Review** zeigt jeweils bis zu fünf Vorschläge. Prüfe Absender und Empfänger, bearbeite den
+Text und wähle die Signatur. **Send reply…** fragt für diese eine Nachricht erneut nach.
+**Dismiss** verwirft nur den Vorschlag. Die Originalmail bleibt unverändert.
+Der Server leitet den Empfänger und den Betreff aus der Originalnachricht ab. Vor dem
+SMTP-Versuch sperrt er den Eintrag dauerhaft gegen doppelten Versand. Falls der Ausgang
+unklar ist, prüfe den Ordner „Gesendet“, bevor du manuell antwortest.
+
+Die Vorschläge liegen in `mail_reply_review` auf dem gewählten Based-Server. Der Agent erhält
+Textauszüge von bis zu 4.000 Zeichen pro Nachricht über den eingestellten Modellanbieter.
+Run-Verläufe und Transkripte können diese Auszüge im synchronisierten Workspace enthalten.
+Für die Ausführung bei geschlossener App braucht der Server die synchronisierte Routine und
+ein Modell mit Mail-Werkzeugen. Die CLI-Abos allein bieten diese Werkzeuge auf dem Server
+derzeit nicht. Die Uhrzeit folgt der Zeitzone der Routine.
 
 ## Oberfläche
 
@@ -240,7 +306,7 @@ Werkzeuge (`packages/brain/src/mail/tool.ts`):
 | `mail_mark` | gelesen/ungelesen, markiert |
 | `mail_move` | Archiv, Papierkorb, Posteingang, Spam oder ein Ordner |
 | `mail_draft` | Entwurf (auch als Antwort) im Ordner Drafts ablegen, sendet nie |
-| `mail_send` | senden – **fragt immer**, in jedem Modus und gegen jede Erlauben-Regel (`mustAsk` in `agents/permissions.ts`); Läufe auf dem Server können nicht fragen und senden deshalb nie |
+| `mail_send` | Versand **fragt immer**, auch bei einer Erlauben-Regel (`mustAsk` in `agents/permissions.ts`). Ein Serverlauf wartet auf eine Entscheidung in Based. |
 
 Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
 Über MCP nach außen (`POST /mcp`) sind die Mail-Werkzeuge angeboten, sobald ein Konto verbunden ist; `mail_send` wird dort eine Rückfrage im Eingang und läuft nach „Allow“ am Server (docs/mcp.md, „Email and calendar“).
@@ -249,8 +315,13 @@ Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt a
 `agentEngine(store, { mail })` weiter (nicht mit `mail: false`), `ServerAgents` (`apps/server/src/agent-engine.ts`)
 hängt `mailToolHost(mail)` an die Workspace-Werkzeuge. Das gilt für Läufe über einen **API-Anbieter** (Anthropic,
 OpenAI-kompatible, Ollama). Läufe über ein **Abo** (Claude über Claude Code, ChatGPT über Codex, weitere CLIs) nehmen
-keine Werkzeuge aus dem Serverprozess an und haben deshalb keine Mail-Werkzeuge. `mail_send` wird auf dem Server
-immer abgelehnt (der Runner läuft mit `approvals: "deny"`); Test: `apps/server/test/mail-agent-run.test.ts`.
+keine Werkzeuge aus dem Serverprozess an und haben deshalb keine Mail-Werkzeuge.
+
+Für `mail_send` speichert der Server den Aufruf und das Transkript. Die App zeigt die Frage auch ohne lokales
+Modell an. Eine Freigabe gilt einmal für den gespeicherten Aufruf auf dem Server. Bei geänderten Argumenten
+fragt Based erneut. Eine Ablehnung beendet den Lauf. Wenn der Versandstatus unklar ist, vor einem neuen
+Versuch im Ordner „Gesendet“ prüfen. Den Ablauf mit einem simulierten Postfach prüft
+`apps/server/test/mail-agent-run.test.ts`.
 
 **Routinen:** Jede neue Mail im Posteingang ist ein Ereignis `mail.received` (`MailReceivedEvent`). Der Server reicht
 es an `scheduler.mailReceived` weiter (Routinen mit Auslöser „neue Mail“, `packages/brain/src/agents/routines.ts`);
@@ -259,7 +330,7 @@ die App bekommt es über `mailStore().onEvent`.
 ## Tests
 
 ```bash
-pnpm --filter @based/server exec vitest run test/mail   # alle vier Dateien
+pnpm --filter @based/server exec vitest run test/mail
 ```
 
 | Datei | Was |
@@ -274,14 +345,15 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 
 ## Grenzen
 
-- Nur Passwort-Anmeldung (bei Gmail und iCloud: App-Passwörter). Kein OAuth, deshalb kein Microsoft 365.
-- Senden nur als Text, ohne Anhänge und ohne HTML; Entwürfe werden nicht ersetzt, sondern neu angelegt.
+- Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Zurückstellen, Serverregeln und ein allgemeiner Rich-Text-Editor.
+
+- Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
+- Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten.
 - Suche nur im Zwischenspeicher (neueste 500 bzw. 200 Köpfe je Ordner), nicht auf dem Mailserver.
 - Ältere Mails als die gehaltenen Köpfe sind nicht erreichbar (kein Nachladen beim Blättern).
 - Die Vorschauzeile stammt bis zum ersten Öffnen aus den ersten 2 KiB des Texts; bei Mails, die nur aus einem
   verschachtelten HTML-Kopf bestehen, kann sie leer sein.
-- Gmail-Etiketten außer den Ordnern werden nicht gezeigt. Ob Gmail und iCloud sich bei Rollen, Verschieben und IDLE
-  genau so verhalten wie die Testserver, ist nicht geprüft.
-- Eine sehr große Nachricht wird nur bis 25 MiB geholt; darüber kann der letzte Anhang unvollständig sein.
+- Bei Gmail lassen sich vorhandene, über IMAP sichtbare eigene Labels vergeben und entfernen. Systemlabels und die Verwaltung der Labels bleiben in Gmail. Das Verhalten mit echten Postfächern ist noch zu prüfen.
+- Meldet der IMAP-Server einen unvollständigen Abruf oder übersteigt die Nachricht das Downloadlimit von normalerweise 25 MiB, bricht der Abruf ab.
 - Läufe auf dem Server über ein Abo (Claude Code, Codex, weitere CLIs) haben kein Mail-Werkzeug; nur Läufe über einen
-  API-Anbieter. Senden kann kein Lauf auf dem Server.
+  API-Anbieter. Ein allgemeiner Agentenlauf wartet vor dem Versand auf deine ausdrückliche Freigabe.

@@ -5,9 +5,11 @@
 // ist der Standard des Routers; ein Gast-Token bekommt 403. Eingaben werden mit zod geprüft, Fehler des Dienstes
 // (`MailError`) gehen als `{error, field?}` mit ihrem Status zurück.
 import { z } from "zod";
-import { MailError, type MailAccountPatch } from "@based/brain/mail";
+import { MAIL_FILE_COUNT, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
 import { json, type RouteResult, type Router } from "../router.js";
 import type { MailService } from "./service.js";
+import { MAIL_ARCHIVE_COUNT } from "@based/brain/mail";
+import { exportMailbox } from "./archive.js";
 
 /** Senden und Entwürfe: Text bis einige MiB. */
 export const MAIL_SEND_BODY_LIMIT = 8 << 20;
@@ -22,6 +24,7 @@ const server = z.object({
   port: z.number().int().min(1).max(65535),
   secure: z.boolean(),
 });
+const signature = z.object({ text: text(1 << 20), html: text(1 << 20).optional() }).nullable().optional();
 const accountInput = z.object({
   name: text(200).optional(),
   senderName: text(200).optional(),
@@ -31,7 +34,7 @@ const accountInput = z.object({
   imap: server,
   smtp: server,
   // Die genaue Grenze (200 KB, mit klarer Meldung) prüft der Dienst; hier nur eine grobe Obergrenze.
-  signature: z.object({ text: text(1 << 20), html: text(1 << 20).optional() }).nullable().optional(),
+  signature, replySignature: signature, forwardSignature: signature,
 });
 const accountPatch = accountInput.omit({ email: true }).partial().extend({ paused: z.boolean().optional() });
 const id = z.string().min(1).max(200);
@@ -48,7 +51,11 @@ const sendInput = z.object({
   text: text(4 << 20),
   html: text(4 << 20).optional(),
   replyTo: id.optional(),
+  attachments: z.never().optional(),
 });
+const withFiles = sendInput.extend({ attachments: z.array(z.object({
+  filename: z.string().min(1).max(255), contentType: text(150), base64: text(20 << 20),
+}).strict()).min(1).max(MAIL_FILE_COUNT) });
 
 /** Erste Beanstandung als Satz („imap.port: …“) und – bei einem Kontofeld – das Feld dazu. */
 function invalid(e: z.ZodError): RouteResult {
@@ -88,6 +95,32 @@ export function registerMailRoutes(router: Router, mail: MailService) {
     return n >= min && n <= max ? n : null;
   };
   const bad = (message: string): RouteResult => ({ status: 400, json: { error: message } });
+
+  router.add("POST", "/mail/v1/gmail/config", async ({ body }) => {
+    const input = read(z.object({ accountID: id.optional() }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json({ configured: mail.gmailConfigured(input.value.accountID) }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/gmail/start", async ({ body }) => {
+    const input = read(z.object({
+      clientID: text(300).min(1).optional(), clientSecret: text(1024).min(1).optional(),
+      redirect: text(1024), email: address.shape.address.optional(), accountID: id.optional(),
+    }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json(mail.startGmail(input.value)); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/gmail/finish", async ({ body }) => {
+    const input = read(z.object({ state: id, code: text(4096).min(1) }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json({ account: await mail.finishGmail(input.value.state, input.value.code) }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/gmail/labels", async ({ body }) => {
+    const input = read(z.object({
+      ids: z.array(id).min(1).max(200), change: z.object({ label: text(1024).min(1), add: z.boolean() }).strict().optional(),
+    }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json({ labels: await mail.gmailLabels(input.value.ids, input.value.change) }); } catch (e) { return failed(e); }
+  });
 
   router.add("GET", "/mail/v1/accounts", async () => json({ accounts: await mail.accounts() }));
   router.add("POST", "/mail/v1/accounts", async ({ body }) => {
@@ -138,6 +171,32 @@ export function registerMailRoutes(router: Router, mail: MailService) {
   router.add("GET", "/mail/v1/messages/:id", async ({ params }) => {
     try { return json({ message: await mail.message(params.id!) }); } catch (e) { return failed(e); }
   });
+  router.add("POST", "/mail/v1/archive/import", async ({ body }) => {
+    const input = read(z.object({
+      accountId: id, email: address.shape.address, path: z.string().min(1).max(1000), create: z.boolean(),
+      messages: z.array(z.string().min(1)).min(1).max(MAIL_ARCHIVE_COUNT), confirmed: z.literal(true),
+    }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json(await mail.importMailbox(input.value, input.value.messages)); } catch (e) { return failed(e); }
+  }, { bodyLimit: 28 << 20 });
+  router.add("POST", "/mail/v1/archive/export", async ({ body }) => {
+    const input = read(z.object({ ids: z.array(id).min(1).max(MAIL_ARCHIVE_COUNT) }).strict(), body);
+    if (!input.ok) return input.reply;
+    try {
+      return { status: 200, body: await exportMailbox(input.value.ids, id => mail.source(id)), headers: {
+        "Content-Type": "application/mbox", "Content-Disposition": contentDisposition("based-mail.mbox"),
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+      } };
+    } catch (e) { return failed(e); }
+  });
+  router.add("GET", "/mail/v1/messages/:id/source", async ({ params }) => {
+    try {
+      return { status: 200, body: await mail.source(params.id!), headers: {
+        "Content-Type": "message/rfc822", "Content-Disposition": contentDisposition("message.eml"),
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+      } };
+    } catch (e) { return failed(e); }
+  });
   router.add("GET", "/mail/v1/messages/:id/attachments/:att", async ({ params }) => {
     try {
       const a = await mail.attachment(params.id!, params.att!);
@@ -161,6 +220,17 @@ export function registerMailRoutes(router: Router, mail: MailService) {
     if (!input.ok) return input.reply;
     try { await mail.move(input.value.ids, input.value.to); return json({ ok: true }); } catch (e) { return failed(e); }
   });
+  // Separate paths make an old server fail closed instead of silently dropping unknown attachments.
+  for (const mode of ["send", "drafts"] as const) {
+    router.add("POST", "/mail/v1/outbox/" + mode, async ({ body }) => {
+      const input = read(withFiles, body);
+      if (!input.ok) return input.reply;
+      try {
+        if (mode === "send") await mail.send(input.value); else await mail.saveDraft(input.value);
+        return json({ ok: true });
+      } catch (e) { return failed(e); }
+    }, { bodyLimit: 28 << 20 });
+  }
   router.add("POST", "/mail/v1/send", async ({ body }) => {
     const input = read(sendInput, body);
     if (!input.ok) return input.reply;
@@ -171,6 +241,52 @@ export function registerMailRoutes(router: Router, mail: MailService) {
     if (!input.ok) return input.reply;
     try { await mail.saveDraft(input.value); return json({ ok: true }); } catch (e) { return failed(e); }
   }, { bodyLimit: MAIL_SEND_BODY_LIMIT });
+
+  const zone = z.string().min(1).max(100);
+  const schedule = z.object({
+    id: z.string().uuid(),
+    timing: z.union([
+      z.object({ at: z.number().int().positive(), zone }).strict(),
+      z.object({ delay: z.union([z.literal(10), z.literal(30)]), zone }).strict(),
+    ]),
+    input: sendInput.extend({ attachments: withFiles.shape.attachments.optional() }).strict(),
+  }).strict();
+  const noStore = { "Cache-Control": "private, no-store" };
+  router.add("POST", "/mail/v1/delivery", async ({ body }) => {
+    const input = read(schedule, body);
+    if (!input.ok) return input.reply;
+    try { return json(await mail.delivery.enqueue(input.value)); } catch (e) { return failed(e); }
+  }, { bodyLimit: 28 << 20 });
+  router.add("GET", "/mail/v1/delivery", async () => {
+    try { return { status: 200, headers: noStore, json: { entries: await mail.delivery.list() } }; } catch (e) { return failed(e); }
+  });
+  router.add("DELETE", "/mail/v1/delivery/:id", async ({ params }) => {
+    try { await mail.delivery.cancel(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  router.add("GET", "/mail/v1/delivery/:id/copy", async ({ params }) => {
+    try { return { status: 200, headers: noStore, json: await mail.delivery.copy(params.id!) }; } catch (e) { return failed(e); }
+  });
+
+  router.add("GET", "/mail/v1/review/candidates", async ({ url }) => {
+    try { return json({ rows: await mail.reviewCandidates(url.searchParams.get("account") ?? "") }); } catch (e) { return failed(e); }
+  });
+  router.add("GET", "/mail/v1/review", async ({ url }) => {
+    try { return json(await mail.reviewBatch(url.searchParams.get("account") ?? "")); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/review", async ({ body }) => {
+    const input = read(z.object({ accountId: id, messageId: id, text: text(REVIEW_MAX) }).strict(), body);
+    if (!input.ok) return input.reply;
+    const { accountId, messageId, text: reply } = input.value;
+    try { await mail.prepareReply(accountId, messageId, reply); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  router.add("DELETE", "/mail/v1/review/:id", async ({ params }) => {
+    try { await mail.dismissReply(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
+  router.add("POST", "/mail/v1/review/send", async ({ body }) => {
+    const input = read(z.object({ messageId: id, text: text(REVIEW_MAX), signature: z.enum(["none", "signature", "replySignature", "forwardSignature"]) }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { await mail.sendReviewed(input.value); return json({ ok: true }); } catch (e) { return failed(e); }
+  });
 
   // Long-Poll wie /sync/v2/wait: antwortet, sobald sich etwas geändert hat, sonst nach `timeout` Sekunden (1…55).
   router.add("GET", "/mail/v1/wait", async ({ url, signal }) => {

@@ -98,6 +98,27 @@ describe("Aufträge ohne Zeile", () => {
     expect(getTask(s.store, { kind: "assignment", id: root.id })!.assignees[0]).toMatchObject({ kind: "squad", name: "Research" });
   });
 
+  it("eine fertige Teilaufgabe verdeckt weder laufende Geschwister noch deren Rückfragen", () => {
+    const s = open();
+    const to = { agentID: MAIN_AGENT_ID };
+    const root = s.agents.assign(to, "Website");
+    const photos = s.agents.assign(to, "Photos", { parentID: root.id });
+    const layout = s.agents.assign(to, "Layout", { parentID: root.id });
+    s.agents.updateRun(root.id, { status: "done" });
+    s.agents.updateRun(layout.id, { status: "done" });
+    const phase = () => getTask(s.store, { kind: "assignment", id: root.id })!.phase;
+    expect(phase()).toBe("open");
+    s.agents.updateRun(photos.id, { status: "running" });
+    expect(phase()).toBe("active");
+    s.agents.updateRun(photos.id, { status: "needsYou" });
+    expect(phase()).toBe("waiting");
+    s.agents.updateRun(photos.id, { status: "failed" });
+    expect(phase()).toBe("failed");
+    s.agents.retryRun(photos.id);
+    s.agents.updateRun(photos.id, { status: "done" });
+    expect(phase()).toBe("done");
+  });
+
   it("Chat-, Routinen- und Rückfrage-Läufe sind Ausführungen ohne Aufgabe", () => {
     const s = open();
     const chat = s.agents.createRun({ kind: "chat", status: "done", agentID: MAIN_AGENT_ID, title: "Chat" });

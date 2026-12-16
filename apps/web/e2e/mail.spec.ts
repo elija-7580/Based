@@ -1554,3 +1554,49 @@ test("Fotos: Mail in allen Zuständen, hell und dunkel, drei Größen", async ({
   const only = process.env.BASED_SHOTS;
   for (const shot of SHOTS.filter((x) => !only || x.name.includes(only))) for (const theme of ["light", "dark"] as const) for (const width of shot.sizes) await photo(browser, shot, theme, width);
 });
+
+test("Reply review keeps the edited text and waits for individual confirmation", async ({ page }) => {
+  await start(page, { accounts: 1, replyReview: true });
+  await page.getByRole("button", { name: "Review replies" }).click();
+  const dialog = page.getByTestId("mail-reply-review");
+  await expect(dialog).toContainText("When are you free?");
+  await dialog.getByLabel("Reply to leon@example.org").fill("Would Monday work?");
+  await dialog.getByRole("button", { name: "Send reply…" }).click();
+  expect(await calls(page, "sendReviewed")).toEqual([]);
+  await page.getByRole("button", { name: "Send this reply" }).click();
+  await expect(dialog).toContainText("Sent to leon@example.org");
+  expect(await calls(page, "sendReviewed")).toEqual([[{ messageId: "review-1", text: "Would Monday work?", signature: "none" }]]);
+  expect(await calls(page, "send")).toEqual([]);
+});
+
+test("Home opens pending mail review in place and removes its cue after dismissal", async ({ page }) => {
+  await start(page, { accounts: 1, replyReview: true }, { hash: "#home" });
+  const cue = page.getByTestId("home-review-replies");
+  await expect(cue).toContainText("1 email draft to review");
+  await cue.click();
+  const panel = page.getByTestId("mail-reply-review");
+  await expect(panel).toContainText("When are you free?");
+  await panel.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(panel).toContainText("Suggestion dismissed");
+  await page.keyboard.press("Escape");
+  await expect(cue).toHaveCount(0);
+  expect(await calls(page, "sendReviewed")).toEqual([]);
+  expect(await calls(page, "send")).toEqual([]);
+});
+
+test("adding a local attachment waits for Save draft, then .eml exports an original message", async ({ page }) => {
+  await start(page, { accounts: 1 });
+  await page.getByRole("button", { name: "Compose", exact: true }).click();
+  const dialog = page.getByTestId("mail-compose-dialog");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "minutes.txt", mimeType: "text/plain", buffer: Buffer.from("Minutes") });
+  await expect(dialog).toContainText("minutes.txt");
+  expect(await calls(page, "saveDraft")).toEqual([]);
+  await dialog.getByRole("button", { name: "Save draft" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await calls(page, "saveDraft"))[0]).toMatchObject([{ attachments: [{ filename: "minutes.txt", base64: Buffer.from("Minutes").toString("base64") }] }]);
+  expect(await calls(page, "send")).toEqual([]);
+  await row(page, "Quarterly numbers").click();
+  await page.getByRole("button", { name: "Details", exact: true }).last().click();
+  const [result] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download .eml" }).click()]);
+  expect(result.suggestedFilename()).toMatch(/\.eml$/);
+});

@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import MailComposer from "nodemailer/lib/mail-composer";
 import PostalMime from "postal-mime";
-import { htmlToText, type MailAddress, type MailAttachment } from "@based/brain/mail";
+import { htmlToText, MAIL_FILE_BYTES, MAIL_FILE_COUNT, MailError, type OutgoingAttachment, type MailAddress, type MailAttachment } from "@based/brain/mail";
 import { sanitizeMailHtml, type InlineImage } from "./sanitize.js";
 
 /** HTML über dieser Größe zeigt Based nicht (nur den Text) – solche Mails sind fast immer kaputt oder bösartig. */
@@ -80,6 +80,7 @@ export async function parseMail(source: Uint8Array): Promise<ParsedMail> {
 // MARK: Schreiben
 
 export interface ComposeInput {
+  attachments?: readonly OutgoingAttachment[] | undefined;
   from: MailAddress;
   to: readonly MailAddress[];
   cc?: readonly MailAddress[] | undefined;
@@ -123,16 +124,34 @@ function embedDataImages(html: string, domain: string) {
   return { html: out, attachments };
 }
 
+function filesForComposer(files: readonly OutgoingAttachment[]) {
+  if (files.length > MAIL_FILE_COUNT) throw new MailError("Too many mail attachments.", 413);
+  let total = 0;
+  return files.map(file => {
+    if (file.base64.length > Math.ceil((MAIL_FILE_BYTES - total) / 3) * 4) throw new MailError("Attachments must total 15 MiB or less.", 413);
+    const content = Buffer.from(file.base64, "base64");
+    if (content.toString("base64") !== file.base64) throw new MailError("An attachment could not be decoded.", 400);
+    total += content.length;
+    if (total > MAIL_FILE_BYTES) throw new MailError("Attachments must total 15 MiB or less.", 413);
+    const contentType = /^[a-z0-9.+_-]+\/[a-z0-9.+_-]+$/i.test(file.contentType) ? file.contentType : "application/octet-stream";
+    return { filename: safeFilename(file.filename), content, contentType, contentDisposition: "attachment" as const };
+  });
+}
+
 export function composeMail(input: ComposeInput, opts: { keepBcc?: boolean } = {}): Promise<Buffer> {
   const html = input.html ? embedDataImages(input.html, input.messageId.replace(/^.*@|>$/g, "") || "based.invalid") : undefined;
+  const attachments = [...(html?.attachments ?? []), ...filesForComposer(input.attachments ?? [])];
   const composer = new MailComposer({
+    disableFileAccess: true,
+    disableUrlAccess: true,
     from: composeAddress(input.from),
     to: input.to.map(composeAddress),
     ...(input.cc?.length ? { cc: input.cc.map(composeAddress) } : {}),
     ...(input.bcc?.length ? { bcc: input.bcc.map(composeAddress) } : {}),
     subject: input.subject,
     text: input.text,
-    ...(html ? { html: html.html, ...(html.attachments.length ? { attachments: html.attachments } : {}) } : {}),
+    ...(html ? { html: html.html } : {}),
+    ...(attachments.length ? { attachments } : {}),
     messageId: input.messageId,
     date: input.date,
     ...(input.inReplyTo ? { inReplyTo: input.inReplyTo } : {}),

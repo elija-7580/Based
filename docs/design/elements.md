@@ -223,3 +223,7 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
    Mono bei Datum und Zeit entfernen (Library).
 5. **Einblendungen:** 13 `@keyframes` auf drei; Zeiten und Abstände nach Abschnitt 5; ⌘-Anzeige neu.
 6. **Köpfe der App-Screens:** Library, Trash, Meetings, Graph, Einstellungen nach dem Muster in Abschnitt 4.
+
+### Calendar planner
+
+The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.

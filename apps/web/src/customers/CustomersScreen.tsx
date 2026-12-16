@@ -20,6 +20,8 @@ import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
 import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
 import type { CompanyItem, ContactSuggestion, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, peopleCSV } from "./csv.js";
+import { personVCard } from "@based/brain/crm";
+import { saveFile } from "./download.js";
 import { contactsFromVCard } from "./vcard.js";
 import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
@@ -39,18 +41,6 @@ const PAGE = 400;
 let keptSort: Sort = DEFAULT_SORT;
 
 type Editing = { kind: "company" } | { kind: "contact" } | { kind: "pipeline" } | { kind: "entry"; pipeline: PipelineInfo } | undefined;
-
-function saveFile(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.hidden = true;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 function useReplica(client: StoreClient, pageID: string | undefined): { store?: WorkspaceStore; failed?: boolean } {
   const [state, setState] = useState<{ id?: string; store?: WorkspaceStore; failed?: boolean }>({});
@@ -375,6 +365,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
               { label: "Contacts on your phone…", description: "Sync with the Contacts app on iPhone and Mac", onSelect: () => setPhone(true) },
               {},
               { label: "Export companies", description: "All companies as CSV", onSelect: () => saveFile("companies.csv", companiesCSV(data?.companies ?? [])), disabled: !data?.companies.length },
+              { label: "Export vCards", description: "Active people in one .vcf file", onSelect: () => saveFile("contacts.vcf", (data?.people ?? []).filter((p) => !p.archived).map(personVCard).join("")), disabled: !data?.people.some((p) => !p.archived) },
               { label: "Export people", description: "All people as CSV", onSelect: () => saveFile("people.csv", peopleCSV(data?.people ?? [])), disabled: !data?.people.length },
             ]} />
             <BasedMenu label="New" variant="primary" align="end" items={[

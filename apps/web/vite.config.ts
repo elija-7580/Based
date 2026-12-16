@@ -1,3 +1,4 @@
+import { webAppShell } from "./scripts/web-app-shell.js";
 import react from "@vitejs/plugin-react";
 import { execSync } from "node:child_process";
 import { defineConfig } from "vite";
@@ -13,7 +14,7 @@ const commit = (() => {
 })();
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), webAppShell()],
   define: {
     __BASED_VERSION__: JSON.stringify(process.env.V ?? process.env.BASED_VERSION ?? ""),
     __BASED_COMMIT__: JSON.stringify(commit),

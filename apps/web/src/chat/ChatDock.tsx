@@ -11,6 +11,8 @@ import { openOverlay } from "@based/ui/native";
 // BSD-280: die Chat-Ansicht (Markdown, Code) erst laden, wenn der Chat aufgeht – nicht im Start-Bundle.
 const ChatView = lazy(() => import("./ChatView.js").then((m) => ({ default: m.ChatView })));
 
+const ProjectChat = lazy(() => import("./ProjectChat.js").then((m) => ({ default: m.ProjectChat })));
+
 const WIDTH_KEY = "based.chatWidth";
 const OPEN_KEY = "based.chatOpen";
 const MIN = 320;
@@ -134,12 +136,14 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
 
 /** Vollseiten-Chat (Route #chat). */
 export const ChatPage = guarded("ChatPage", ChatPageContent);
-function ChatPageContent({ client, history }: { client: StoreClient; history: History }) {
+function ChatPageContent({ client, history, route = history.route }: { client: StoreClient; history: History; route?: Route }) {
+  const projectID = route.name === "chat" ? route.projectID : undefined;
   const controller = chatController(client);
   const chats = useChats(client);
   return (
     <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-      <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.back(); }} />
+      {projectID ? <ProjectChat key={projectID} client={client} history={history} projectID={projectID} /> :
+        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.back(); }} />}
     </Suspense>
   );
 }

@@ -92,9 +92,10 @@ export function elapsed(ms: number): string {
 /** A Home request can wait for an answer or a model before a run exists.
  * Keep independent tool approvals and subagents visible alongside their parent. */
 export function mainActivity(snap: AgentSnapshot) {
-  const live = snap.runs.filter(({ data: r }) => r.kind === "main" && !r.loopGuard && !isRunFinished(r.status));
+  const tracking = new Set(snap.tasks.filter((t) => t.data.state === "delegated" || t.data.waiting).map((t) => t.data.runID));
+  const live = snap.runs.filter(({ id, data: r }) => !tracking.has(id) && r.kind === "main" && !r.loopGuard && !isRunFinished(r.status));
   const running = new Set(live.map((r) => r.data.taskID));
-  const tasks = snap.tasks.filter(({ id, data }) => !isFinished(data.state) && (needsUser(data.state) || !running.has(id)));
+  const tasks = snap.tasks.filter(({ id, data }) => data.state !== "delegated" && !isFinished(data.state) && (needsUser(data.state) || !running.has(id)));
   const pending = new Set(tasks.map((t) => t.id));
   const runs = live.filter(({ data: r }) => !r.taskID || !pending.has(r.taskID) || !!r.approval);
   return { tasks, runs };

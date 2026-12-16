@@ -7,7 +7,7 @@
 //
 // Datenformat unverändert; Based Next behält alle bisherigen Namen (keine Migration nötig).
 
-export type DesktopChannel = "next" | "beta";
+export type DesktopChannel = "next" | "beta" | "preview" | "portable";
 
 export interface DesktopPlaces {
   channel: DesktopChannel;
@@ -32,21 +32,30 @@ const PLACES: Readonly<Record<DesktopChannel, DesktopPlaces>> = {
     channel: "next", appName: "Based Next", port: 47821, discoveryFile: "local.json", tokenFile: "local-token",
     backupFolder: "Based Backups", icloudFolder: "Based", cliName: "based",
   },
+  portable: {
+    channel: "portable", appName: "Based Portable", port: 47825, discoveryFile: "local-portable.json", tokenFile: "local-portable-token",
+    backupFolder: "Based Portable Backups", icloudFolder: "Based Portable", cliName: "based-portable",
+  },
+  preview: {
+    channel: "preview", appName: "Based Preview", port: 47823, discoveryFile: "local-preview.json", tokenFile: "local-preview-token",
+    backupFolder: "Based Preview Backups", icloudFolder: "Based Preview", cliName: "based-preview",
+  },
   beta: {
     channel: "beta", appName: "Based Beta", port: 47822, discoveryFile: "local-beta.json", tokenFile: "local-beta-token",
     backupFolder: "Based Beta Backups", icloudFolder: "Based Beta", cliName: "based-beta",
   },
 };
 
-/** Kanal aus einem Wert wie BASED_CHANNEL (Build-Schalter oder Umgebung); alles außer „beta“ ist Based Next. */
+/** Kanal aus einem Wert wie BASED_CHANNEL (Build-Schalter oder Umgebung); unbekannte Werte bleiben Based Next. */
 export function desktopChannel(value: string | undefined | null): DesktopChannel {
-  return value?.trim().toLowerCase() === "beta" ? "beta" : "next";
+  const key = value?.trim().toLowerCase();
+  return key === "preview" || key === "portable" || key === "beta" ? key : "next";
 }
 
 /** Feste Namen/Ports eines Kanals. */
 export function desktopPlaces(channel: DesktopChannel | string | undefined | null = "next"): DesktopPlaces {
-  return PLACES[channel === "next" || channel === "beta" ? channel : desktopChannel(channel)];
+  return PLACES[desktopChannel(channel)];
 }
 
 /** Alle Kanäle (für Tests: keine zwei teilen einen Port, Ordner oder Dateinamen). */
-export const DESKTOP_CHANNELS: readonly DesktopChannel[] = ["next", "beta"];
+export const DESKTOP_CHANNELS: readonly DesktopChannel[] = ["next", "beta", "preview", "portable"];

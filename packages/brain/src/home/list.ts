@@ -11,12 +11,12 @@ import type { DueItem } from "./due.js";
 import type { InboxRow } from "../inbox/notifications.js";
 import type { ArcCard, HomeModel, NeedsYou, RingCard } from "./model.js";
 
-export type HomeGroupID = "needs" | "running" | "overdue" | "today" | "tomorrow" | "week" | "open" | "finished" | "earlier";
+export type HomeGroupID = "needs" | "running" | "queued" | "overdue" | "today" | "tomorrow" | "week" | "open" | "finished" | "earlier";
 
 export const HOME_GROUP_LABEL: Record<HomeGroupID, string> = {
-  needs: "Needs you", running: "Running", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", open: "No date", finished: "Finished", earlier: "Earlier",
+  needs: "Needs you", running: "Running", queued: "Queued", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", open: "No date", finished: "Finished", earlier: "Earlier",
 };
-const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "tomorrow", "week", "open", "finished", "earlier"];
+const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "queued", "tomorrow", "week", "open", "finished", "earlier"];
 
 /** So weit zurück steht Fertiges in der Liste. */
 export const HOME_FINISHED_MS = 24 * 3_600_000;
@@ -25,7 +25,7 @@ export const HOME_FINISHED_MAX = 10;
 /** So viele Tage voraus reichen Fälliges und Termine, heute eingeschlossen. */
 export const HOME_DAYS = 7;
 
-export type HomeItemKind = "approval" | "question" | "stale" | "running" | "due" | "event" | "finished" | "notification";
+export type HomeItemKind = "approval" | "question" | "stale" | "running" | "queued" | "due" | "event" | "finished" | "notification";
 
 export interface HomeItem {
   /** Stabil über Neuberechnungen: Auswahl und „erledigt“ hängen daran. */
@@ -76,7 +76,7 @@ export interface HomeList {
 export interface HomeListInput {
   nowMs: number;
   /** Agenten-Teil (homeModel, ohne `due`); fehlt, solange die Agenten-Records laden oder AI aus ist. */
-  model?: Pick<HomeModel, "needsYou" | "running" | "done"> | undefined;
+  model?: Pick<HomeModel, "needsYou" | "running" | "queued" | "done"> | undefined;
   /** Offene Zeilen mit Datum (überfällig bis Tag 7). */
   due?: readonly DueItem[];
   /** Offene Aufgaben ohne Datum (`openTasks`), Gruppe „No date“. */
@@ -111,7 +111,7 @@ function needsItem(n: NeedsYou, nowMs: number): HomeItem {
     return it;
   }
   if (n.kind === "stale") return { ...base, kind: "stale", title: n.title, context: "Stopped waiting for you", runID: n.runID, ...(n.taskID ? { taskID: n.taskID } : {}) };
-  return { ...base, kind: "question", title: n.card.input, context: n.card.head, taskID: n.taskID };
+  return { ...base, kind: "question", title: n.card.input, context: n.card.head, taskID: n.taskID, ...(n.card.projectID ? { projectID: n.card.projectID } : {}) };
 }
 
 function finishedItems(done: readonly ArcCard[], nowMs: number): HomeItem[] {
@@ -164,8 +164,9 @@ export function homeList(i: HomeListInput): HomeList {
   const { nowMs } = i;
   const all: HomeItem[] = [];
   for (const n of i.model?.needsYou ?? []) all.push(needsItem(n, nowMs));
-  for (const r of i.model?.running ?? []) {
-    const it: HomeItem = { key: "running:" + r.runID, kind: "running", group: "running", title: r.title, context: r.status === "queued" ? "Queued" : "Working", atMs: r.startedMs, agent: true, canDone: false, runID: r.runID, ring: r };
+  for (const r of [...(i.model?.running ?? []), ...(i.model?.queued ?? [])]) {
+    const kind = r.status === "queued" ? "queued" : "running";
+    const it: HomeItem = { key: kind + ":" + r.runID, kind, group: kind, title: r.title, context: r.waitingFor ?? (kind === "queued" ? "Queued" : "Working"), atMs: r.startedMs, agent: true, canDone: false, runID: r.runID, ring: r };
     if (r.projectID) it.projectID = r.projectID;
     if (r.taskID) it.taskID = r.taskID;
     all.push(it);
@@ -242,7 +243,7 @@ export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "k
   if (it.group === "needs" || it.group === "open") return "";
   const d = new Date(it.atMs);
   const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  if (it.group === "running") {
+  if (it.group === "running" || it.group === "queued") {
     const mins = Math.max(0, Math.round((nowMs - it.atMs) / 60_000));
     return mins < 1 ? "just now" : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h`;
   }

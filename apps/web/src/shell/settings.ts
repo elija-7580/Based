@@ -32,38 +32,41 @@ export const visibleSettingsPages = (pages: readonly SettingsPageDef[], opts: Se
   pages.filter((p) => opts.ai !== false || p.ai !== "page");
 
 export const SETTINGS_GROUPS: readonly { id: SettingsGroup; title: string }[] = [
-  { id: "app", title: "App" },
   { id: "workspace", title: "Workspace" },
+  { id: "app", title: "App" },
   { id: "system", title: "System" },
 ];
 
 export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
-  { id: "appearance", group: "app", title: "Appearance", summary: AI_OPTION ? "Theme, font, density and which areas show in the sidebar. Changes apply right away." : "Theme, font and density. Changes apply right away.", missing: [] },
-  { id: "editor", group: "app", title: "Pages", summary: "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
-  { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
-  { id: "language", group: "app", title: "Language & region", summary: "Language, week start, dates and time.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
-  { id: "notifications", group: "app", title: "Notifications", summary: "Where Based tells you that an agent needs you.", missing: ["Push notifications", "Agent approvals in the Inbox", "Email digests"] },
-  { id: "workspace", group: "workspace", title: "General", summary: "What is in this workspace, and how to take it with you.", missing: ["Workspace icon", "Clear undo history", "Reset workspace"] },
+  { id: "sync", group: "workspace", title: "Sync & server", summary: "Connect a device, manage server access and check sync.", missing: [] },
+  { id: "connections", group: "workspace", title: "Connections", summary: "Connect mail, calendars and tools to this workspace.", ai: "missing", missing: ["MCP connections", "Connected accounts", "Tool permissions"] },
+  { id: "agents", group: "workspace", title: "Agents & AI", summary: "Choose models and manage your main agent, skills and memories.", ai: "missing", missing: ["API keys for AI providers", "Agents and the main agent", "Permissions", "Skills", "Sandbox cleanup"] },
+  { id: "notifications", group: "workspace", title: "Notifications", summary: "Choose when Based alerts you to decisions and updates.", missing: ["Push notifications", "Agent approvals in the Inbox", "Email digests"] },
+  { id: "workspace", group: "workspace", title: "General", summary: "Check workspace storage and manage your data.", missing: ["Workspace icon", "Clear undo history", "Reset workspace"] },
   { id: "people", group: "workspace", title: "People", summary: "Members and guests of this workspace.", missing: ["Members", "Invitations", "Guests"] },
   { id: "teamspaces", group: "workspace", title: "Teamspaces", summary: "Shared areas of the workspace.", missing: ["Default teamspace", "Who may create teamspaces"] },
   { id: "security", group: "workspace", title: "Security", summary: "Access to the app and to your data.", missing: ["App lock (Face ID / Touch ID)", "Export and guest rules", "Agent approval rules"] },
-  { id: "agents", group: "workspace", title: "Agents & AI", summary: "AI features, skills and memories.", ai: "missing", missing: ["API keys for AI providers", "Agents and the main agent", "Permissions", "Skills", "Sandbox cleanup"] },
-  // 11.12.2026: eine Seite für alle Verbindungen (Kalender, Mail, Werkzeuge, Modelle); „Connected accounts“ ging darin auf. Kalender gibt es auch ohne AI.
-  { id: "connections", group: "workspace", title: "Connections", summary: "Calendars, mail, tools for your agents and AI models, in one place.", ai: "missing", missing: ["MCP connections", "Connected accounts", "Tool permissions"] },
-  { id: "import", group: "workspace", title: "Import", summary: "Bring in a Notion export or Markdown files, or take everything with you.", missing: [] },
-  { id: "sync", group: "workspace", title: "Sync & server", summary: "Use your workspace on your other devices.", missing: [] },
-  { id: "billing", group: "workspace", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
-  { id: "account", group: "system", title: "This device", summary: "This device and how it stores your workspace.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
+  { id: "import", group: "workspace", title: "Import", summary: "Bring in Notion, Markdown or CSV files, or export a copy.", missing: [] },
+  { id: "appearance", group: "app", title: "Appearance", summary: AI_OPTION ? "Theme, font, density and which areas show in the sidebar. Changes apply right away." : "Theme, font and density. Changes apply right away.", missing: [] },
+  { id: "editor", group: "app", title: "Pages", summary: "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
+  { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
+  { id: "language", group: "app", title: "Language & region", summary: "Choose the first day of the week.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
+  { id: "account", group: "system", title: "This device", summary: "Check local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
   { id: "ai-apps", group: "system", title: "Connect AI apps", summary: "Use Based from Claude Code, Claude Desktop, Cursor and other MCP apps.", missing: [] },
   { id: "updates", group: "system", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
-  { id: "diagnostics", group: "system", title: "Diagnostics", summary: "What the app knows about its own state.", missing: ["Logs", "Hang reports", "Layout audit"] },
+  { id: "diagnostics", group: "system", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },
+  { id: "billing", group: "system", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
   { id: "about", group: "system", title: "About", summary: `${productName()} — the notes app that keeps your data yours.`, missing: [] },
 ];
 
 export const DEFAULT_SETTINGS_PAGE = "appearance";
 
 /** Alte Links und Lesezeichen: „My settings“ gibt es nicht mehr, sein Inhalt beginnt jetzt mit Appearance; „Connected accounts“ ist „Connections“. */
-const PAGE_ALIASES: Readonly<Record<string, string>> = { "my-settings": "appearance", "my-connections": "connections" };
+const PAGE_ALIASES: Readonly<Record<string, string>> = {
+  "my-settings": "appearance", "my-connections": "connections",
+  models: "agents", automation: "agents", mail: "connections", calendar: "connections",
+  alerts: "notifications", devices: "sync", server: "sync", pair: "sync",
+};
 
 /** Seite zu einer ID aus Route/Hash; Unbekanntes fällt auf „Appearance“ zurück. */
 export function resolveSettingsPage(id: string | undefined, pages: readonly SettingsPageDef[] = SETTINGS_PAGES): SettingsPageDef {
@@ -94,13 +97,18 @@ export interface SettingsSection<C = unknown> {
 
 export type PageStatus = "available" | "partial" | "unavailable";
 
-/**
- * Seiten für die Navigation und die Suche (Elijá 22.11.2026: Einstellungen ruhiger): eine Seite ohne eigenen
- * Abschnitt hätte nur die Liste „Coming later“ – sie erscheint erst, wenn ein Abschnitt angemeldet ist. Die
- * Entwickler-Ansicht (Diagnostics → For developers) zeigt sie weiter, dort mit „Not yet“.
- */
-export function listedSettingsPages(pages: readonly SettingsPageDef[], registry: { status(pageID: string, opts?: SettingsViewOpts): PageStatus }, opts: SettingsViewOpts = {}, dev = false): SettingsPageDef[] {
-  return pages.filter((p) => dev || registry.status(p.id, opts) !== "unavailable");
+/** Only navigable screens belong in settings. Registry metadata remains available for diagnostics. */
+export function listedSettingsPages(pages: readonly SettingsPageDef[], registry: { status(pageID: string, opts?: SettingsViewOpts): PageStatus }, opts: SettingsViewOpts = {}): SettingsPageDef[] {
+  return pages.filter((p) => registry.status(p.id, opts) !== "unavailable");
+}
+
+/** Device storage is a subpage of the connection screen. Keep its URL and search results intact. */
+export function settingsNavigation(pages: readonly SettingsPageDef[]) {
+  const deviceUnderSync = pages.some((p) => p.id === "sync");
+  return SETTINGS_GROUPS.map((group) => ({
+    ...group,
+    pages: pages.filter((page) => page.group === group.id && !(deviceUnderSync && page.id === "account")),
+  })).filter((group) => group.pages.length > 0);
 }
 
 /** Registry der Einstellungs-Abschnitte. Generisch im Komponententyp, damit sie ohne React testbar ist. */

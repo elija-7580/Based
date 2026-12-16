@@ -59,7 +59,7 @@ export function serverAgentSource(o: { server?: () => { url: string; token: stri
       .then((body) => {
         if (mine !== asked) return;
         // Dieselbe Antwort sagt der App, ob Hintergrund-Läufe dem Server gehören (chat/serverRuntime.ts).
-        if (config) serverRuntime().note(body);
+        if (config) serverRuntime().note(body, s);
         const list = body?.providers;
         const ok = Array.isArray(list) ? list : [];
         config?.adoptServerPlan(ok);

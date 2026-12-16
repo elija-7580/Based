@@ -11,8 +11,10 @@ import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
+import { reviewDenied } from "../mail/review.js";
 import { routineInstructions } from "./routines.js";
-import { budgetForceLow, mayContinue, scheduleBudgetStop, spentThisMonth } from "./budget.js";
+import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
+import { meteredEngine } from "./meteredEngine.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
 import { PlanRecorder } from "../planmode.js";
 import { fromMs, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
@@ -86,9 +88,16 @@ export interface AgentRunnerOptions {
   pathOf?: (pageID: string) => Promise<readonly string[]> | readonly string[];
   /**
    * BSD-243: Was mit fragepflichtigen Aufrufen geschieht. „wait“ (Standard, App): der Lauf wartet als „Needs you“.
-   * „deny“ (Server ohne Oberfläche): sofort abgelehnt – niemand könnte sie dort erlauben.
+   * „defer“ (Server): Frage und Transkript sichern, die Engine freigeben, Antwort über Sync abwarten.
+   * „deny“: Aufrufe ohne Rückfrage ablehnen.
    */
-  approvals?: "wait" | "deny";
+  approvals?: "wait" | "deny" | "defer";
+  /** Der Server prüft die Freigabe vor der Werkzeugwirkung gegen sein eigenes Journal. */
+  approvalGate?: {
+    register(run: Rec<RunData>, question: RunApproval): string;
+    claim(run: Rec<RunData>, question: RunApproval): boolean;
+    finish(id: string, outcome: "done" | "uncertain"): void;
+  };
 }
 
 export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Do the task below with the workspace tools, then reply with a short result (what you did, which pages). Stay within the task.";
@@ -98,7 +107,7 @@ export class AgentRunner {
   private running = new Map<string, AbortController>();
   private approvals: { runID: string; call: ToolCall; resolve: (ok: boolean) => void }[] = [];
   /** BSD-168: Freigaben aus Run-Records, deren Lauf in keinem lebenden Prozess mehr wartet (Neuladen, anderer Tab). */
-  private stored: PendingRunApproval[] = [];
+  private stored: (PendingRunApproval & { server?: string })[] = [];
 
   constructor(private readonly o: AgentRunnerOptions) {
     this.owner = o.owner ?? "agents-" + Math.random().toString(36).slice(2, 10);
@@ -122,7 +131,6 @@ export class AgentRunner {
       return;
     }
     this.approvals = this.approvals.filter((x) => x !== a);
-    void this.o.backend.updateRun(runID, { status: "running", approval: null });
     a.resolve(ok);
     this.o.onChange?.();
   }
@@ -139,6 +147,8 @@ export class AgentRunner {
     const b = this.o.backend;
     const run = (await b.runs()).find((r) => r.id === runID);
     if (!run || run.data.status !== "needsYou" || run.data.approval?.callID !== callID) return;
+    const expectedApproval = run.data.approval;
+    if (expectedApproval.server !== s.server || expectedApproval.name !== s.call.name || JSON.stringify(expectedApproval.arguments) !== JSON.stringify(s.call.arguments)) return;
     // Rückfrage eines Werkzeugs (endgültig löschen …): kein Lauf zum Fortsetzen, der Host führt den Aufruf aus.
     if ((run.data.kind as string) === "request") {
       await b.resolveRequest?.(runID, ok);
@@ -148,11 +158,12 @@ export class AgentRunner {
     const lease = run.data.lease;
     if (lease && lease.owner !== this.owner && toMs(lease.until) >= this.now()) return;
     if (!ok) {
-      await b.updateRun(runID, { status: "failed", result: `Stopped: you declined ${s.call.name}.`, approval: null, lease: null });
+      await b.updateRun(runID, { expectedApproval, status: "failed", result: `Stopped: you declined ${s.call.name}.`, approval: null, lease: null, resume: null });
       return;
     }
-    await b.updateRun(runID, { status: "queued", approval: null, lease: null, resume: { ...run.data.approval, ok: true } });
-    void this.start(runID);
+    const queued = await b.updateRun(runID, { expectedApproval, status: "queued", approval: null, lease: null, resume: { ...expectedApproval, ok: true } });
+    // Serverwerkzeuge haben andere Konten als lokale Werkzeuge. Auch offline keinesfalls lokal senden.
+    if (queued?.data.status === "queued" && !expectedApproval.server) void this.start(runID);
   }
 
   /** Lauf abbrechen (Stop an der Karte, oder sein Record ist weg, z. B. nach Undo). */
@@ -174,7 +185,8 @@ export class AgentRunner {
     for (const r of runs) {
       if ((r.data.status !== "running" && r.data.status !== "needsYou") || this.running.has(r.id)) continue;
       // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
-      if (r.data.external === true) continue;
+      // Die Spiegelung des Hauptauftrags folgt dem TaskRunner, auch während die delegierten Läufe arbeiten.
+      if (r.data.external === true || r.data.kind === "main") continue;
       const lease = r.data.lease;
       if (!lease || lease.owner === this.owner || toMs(lease.until) < this.now()) {
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
@@ -190,23 +202,29 @@ export class AgentRunner {
     // Agenten-Graph: ein Lauf mit `dependsOn` startet erst, wenn alle Abhängigkeiten fertig sind (graph.ts).
     // Budget je Plan: ist es aufgebraucht, starten keine weiteren Schritte (der Plan zeigt „Needs you“).
     const budgets = this.o.backend.plans ? planBudgets(await this.o.backend.plans().catch(() => []), runs) : undefined;
-    const queued = startableRuns(runs).filter((r) => !(r.data.planID && budgets?.get(r.data.planID)?.level === "stop"));
+    const holds = runs.filter((r) => r.data.budgetHold && toMs(r.data.budgetHold.until) > this.now());
+    const queued = startableRuns(runs).filter((r) => {
+      if (r.data.resume?.server && this.o.approvals !== "defer") return false;
+      if (r.data.planID && budgets?.get(r.data.planID)?.level === "stop") return false;
+      // Keine Startschleife durch die Änderung running → queued, solange ein anderer Lauf das Geld reserviert.
+      return r.data.result !== BUDGET_BUSY || !holds.some(({ data }) => data.agentID === r.data.agentID ||
+        (r.data.projectID && data.projectID === r.data.projectID) || (r.data.planID && data.planID === r.data.planID));
+    });
     const free = (this.o.concurrency ?? 2) - this.running.size;
     for (const r of queued.slice(0, Math.max(0, free))) void this.start(r.id);
   }
 
   /** Freigaben aus den Records, die gerade niemand in diesem Prozess hält (ohne Lease bzw. Lease abgelaufen). */
-  private syncStored(runs: readonly Rec<RunData>[]) {
+  syncStored(runs: readonly Rec<RunData>[]) {
     const now = this.now();
-    const next: PendingRunApproval[] = [];
+    const next: typeof this.stored = [];
     for (const r of runs) {
       const a = r.data.approval;
       if (r.data.status !== "needsYou" || !a || this.running.has(r.id)) continue;
       if (r.data.lease && r.data.lease.owner !== this.owner && toMs(r.data.lease.until) >= now) continue;
-      next.push({ runID: r.id, call: { id: a.callID, name: a.name, arguments: a.arguments as ToolCall["arguments"] } });
+      next.push({ runID: r.id, call: { id: a.callID, name: a.name, arguments: a.arguments as ToolCall["arguments"] }, ...(a.server ? { server: a.server } : {}) });
     }
-    const key = (l: readonly PendingRunApproval[]) => l.map((x) => x.runID + "/" + x.call.id).join(",");
-    if (key(next) === key(this.stored)) return;
+    if (JSON.stringify(next) === JSON.stringify(this.stored)) return;
     this.stored = next;
     this.o.onChange?.();
   }
@@ -238,6 +256,7 @@ export class AgentRunner {
     this.o.onChange?.();
     // Lease erneuern, solange der Lauf lebt (sonst hielte ein anderer Tab ihn nach 5 min für unterbrochen)
     const renew = setInterval(() => void b.updateRun(runID, { lease: { owner: this.owner, until: fromMs(this.now()) + 300 } }).catch(() => undefined), 60_000);
+    let claimed: { id: string; call: string } | undefined;
     try {
       const run = (await b.runs()).find((r) => r.id === runID);
       if (!run) return;
@@ -248,41 +267,85 @@ export class AgentRunner {
       const plan = new PlanRecorder();
       // BSD-168: nach einem Neustart erteilte Freigabe – genau dieser Aufruf (Name + Argumente) ist einmal erlaubt.
       const resume = run.data.resume;
-      let preApproved: RunApproval | undefined = resume?.ok ? resume : undefined;
+      // Lokale Freigaben gelten nie für ein Werkzeug auf dem Server.
+      let preApproved: RunApproval | undefined = resume?.ok && (this.o.approvals !== "defer" || resume.server) ? resume : undefined;
       const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && JSON.stringify(a.arguments) === JSON.stringify(c.arguments);
-      let chatID: string | undefined = resume ? run.data.chatID : undefined;
-      const prior: StoredChatEvent[] = resume && chatID && b.chatLoad ? await b.chatLoad(chatID).catch(() => []) : [];
+      let chatID: string | undefined = resume || run.data.result === BUDGET_BUSY ? run.data.chatID : undefined;
+      const prior: StoredChatEvent[] = resume && chatID && b.chatLoad ? await b.chatLoad(chatID) : [];
+      if (resume?.server && (!resume.ok || !prior.length)) throw new Error("The saved approval or transcript is missing. No tool was run.");
       const events: StoredChatEvent[] = [];
       const transcript = () => [...prior, ...events];
+      // Nur die Engine anhalten. Der Turn liest schon gelieferte Ereignisse (Verbrauch, Werkzeug) noch aus.
+      const pause = this.o.approvals === "defer" ? new AbortController() : undefined;
+      let deferred: RunApproval | undefined;
+      let staleApproval = false;
+      let invalidApproval = false;
+      let uncertain = false;
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
+          if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
-          return perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          // Auch bei zwischenzeitlich gelockerten Regeln bleibt die Freigabe genau einmal gültig.
+          if (verdict !== "deny" && preApproved?.server && call.name === preApproved.name) return "ask";
+          return verdict;
         },
         // Plan-Modus: Schreibschritte sammeln; sie stehen danach im Ergebnis des Laufs.
         onPlanned: plan.record,
-        approve: (call) => new Promise<boolean>((resolve) => {
+        approve: (call) => new Promise<boolean>((resolve, reject) => {
           if (abort.signal.aborted || this.o.approvals === "deny") return resolve(false);
           if (preApproved && sameCall(preApproved, call)) {
+            if (preApproved.server) {
+              if (!this.o.approvalGate?.claim(run, preApproved)) {
+                invalidApproval = true;
+                pause?.abort();
+                return resolve(false);
+              }
+              claimed = { id: preApproved.server, call: call.id };
+            }
             preApproved = undefined;
             return resolve(true);
           }
-          this.approvals.push({ runID, call, resolve });
-          // Stand des Gesprächs und die Frage am Run festhalten: übersteht Neuladen, jeder Tab kann freigeben.
           const approval: RunApproval = { callID: call.id, name: call.name, arguments: call.arguments };
+          if (pause) {
+            deferred ??= approval;
+            pause.abort();
+            return resolve(false);
+          }
+          // Erst nach dauerhafter Speicherung zeigen. Während der Rückfrage bleibt das Projektbudget frei.
           void (async () => {
-            if (chatID) await b.chatSave(chatID, 0, transcript()).catch(() => undefined);
-            await b.updateRun(runID, { status: "needsYou", approval });
-          })();
-          this.o.onChange?.();
+            if (chatID) await b.chatSave(chatID, 0, transcript());
+            if (abort.signal.aborted) return resolve(false);
+            const saved = await b.updateRun(runID, { status: "needsYou", approval, reserveUSD: null });
+            if (abort.signal.aborted || !saved) return resolve(false);
+            const answer = async (ok: boolean) => {
+              if (abort.signal.aborted) return resolve(false);
+              const current = await b.updateRun(runID, { expectedApproval: approval, status: "running", approval: null });
+              if (!current) {
+                staleApproval = true;
+                abort.abort();
+                return resolve(false);
+              }
+              // API-Modelle reservieren selbst vor jeder Anfrage. Andere Engines brauchen den Rest erneut.
+              await meter.resume?.();
+              resolve(ok && !abort.signal.aborted);
+            };
+            this.approvals.push({ runID, call, resolve: (ok) => { void answer(ok).catch(reject); } });
+            this.o.onChange?.();
+          })().catch(reject);
         }),
       };
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
       const allRuns = await b.runs();
-      const agentLow = budgetForceLow(main, allRuns.filter((r) => r.id !== runID), agentID, this.now());
+      const agentLow = budgetForceLow(main, allRuns, agentID, this.now());
+      const projectSpent = project?.data.budgetEUR !== undefined ? projectSpentThisMonth(allRuns, project.id, this.now()) : 0;
+      if (!agentLow.forceLow && project && budgetLevel(projectSpent, project.data.budgetEUR) === "warning") {
+        agentLow.forceLow = true;
+        agentLow.reason = `project budget at ${Math.round(100 * projectSpent / project.data.budgetEUR!)} %`;
+      }
       const planBudget = run.data.planID && b.plans ? planBudgets((await b.plans().catch(() => [])).filter((p) => p.id === run.data.planID), allRuns).get(run.data.planID) : undefined;
       const low = !agentLow.forceLow && planBudget?.level === "low" ? { forceLow: true, reason: `plan budget at ${Math.round((planBudget.spentEUR / planBudget.budgetEUR!) * 100)} %` } : agentLow;
       const engine = await this.o.engine({
@@ -295,13 +358,18 @@ export class AgentRunner {
       }
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
-      await b.updateRun(runID, { chatID: chat.id, model: engine.label, ...(resume ? { resume: null } : {}) });
-      const spentBefore = spentThisMonth((await b.runs()).filter((r) => r.id !== runID), agentID, this.now());
+      const ready = await b.updateRun(runID, { chatID: chat.id, model: engine.label, ...(resume ? { resume: null } : {}) });
+      if (!ready || ready.data.status !== "running" || ready.data.resume) return;
       const prompt = resume
-        ? `The user approved ${resume.name} now (Based was restarted while you waited). Run it again with the same input and finish the task.`
+        ? `The user approved ${resume.name} once. Run the pending call with the same input and finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now() });
-      let cost = run.data.costEUR, stopReason: string | undefined, final = "", failed: string | undefined;
+      let cost = run.data.costEUR, final = "", failed: string | undefined;
+      const meter = meteredEngine(engine, (patch) => b.updateRun(runID, patch), async (addUsage) => {
+        const updated = await b.updateRun(runID, { addUsage });
+        if (!updated || updated.data.status === "cancelled") abort.abort();
+        cost = updated?.data.costEUR ?? cost;
+      });
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
       const graph = [dependencyContext(run.data, runsByID(await b.runs())), pack].filter(Boolean).join("\n");
       const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
@@ -310,31 +378,59 @@ export class AgentRunner {
       // Feld, die Ereignisse sind „loose“). Nach jedem Werkzeug-Ergebnis wird das Transkript gesichert, damit die
       // Lauf-Seite die Schritte schon während des Laufs zeigt (höchstens alle zwei Sekunden).
       let savedAt = 0;
-      for await (const raw of runTurn(engine, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+      const turn: ChatEngine = pause ? {
+        label: engine.label,
+        run: (request, signal) => meter.engine.run(request, AbortSignal.any([signal, pause.signal])),
+      } : meter.engine;
+      for await (const raw of runTurn(turn, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+        if (deferred && !abort.signal.aborted && (raw.type === "failed" || raw.type === "result")) break;
         const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
         events.push(e);
+        if (e.type === "toolResult" && claimed?.call === e.id) {
+          this.o.approvalGate?.finish(claimed.id, e.isError ? "uncertain" : "done");
+          claimed = undefined;
+          if (e.isError) {
+            uncertain = true;
+            pause?.abort();
+          }
+        }
         if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
           savedAt = this.now();
           void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
         }
-        if (e.type === "usage") {
-          const updated = await b.updateRun(runID, { addUsage: { inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 } });
-          cost = updated?.data.costEUR ?? cost;
-          const check = updated ? mayContinue(updated.data, spentBefore, main) : { ok: true as const };
-          if (!check.ok) {
-            stopReason = check.reason;
-            abort.abort();
-          }
-        } else if (e.type === "text") final = final ? final + "\n\n" + e.text : e.text;
+        if (e.type === "text") final = final ? final + "\n\n" + e.text : e.text;
         else if (e.type === "failed" && !e.stopped) failed = e.message;
       }
+      if (staleApproval) return;
+      if (!meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
+        const current = (await b.runs()).find((r) => r.id === runID);
+        if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
+          await b.updateRun(runID, { status: "queued", result: BUDGET_BUSY, lease: null, ...(resume ? { resume } : {}) });
+        }
+        return;
+      }
+      if (deferred && !uncertain && !meter.state.refusal && !abort.signal.aborted) {
+        // Erst nach dem letzten Ereignis speichern. Keine wartende Engine, kein belegter Slot und keine
+        // Schlussmeldung, die die offene Frage beim nächsten Takt oder nach einem Neustart überschreibt.
+        await b.chatSave(chat.id, 0, transcript());
+        const current = (await b.runs()).find((r) => r.id === runID);
+        if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
+          const server = this.o.approvalGate?.register(current, deferred);
+          if (!server) throw new Error("Could not register the approval. No action was taken.");
+          await b.updateRun(runID, { status: "needsYou", approval: { ...deferred, server }, lease: null, resume: null });
+        }
+        return;
+      }
       await b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
+      if (invalidApproval) failed = "Approval invalid, expired or already used. Check the outcome before requesting again.";
+      else if (uncertain || claimed) failed = "The approved action has no confirmed result. Check the outcome before trying again.";
+      else if (!failed && preApproved?.server && !abort.signal.aborted) failed = "The approved action was not carried out. Review the run before trying again.";
       const planned = plan.steps.length ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
-      const result = stopReason ? `Stopped: ${stopReason}` : failed ? failed : ((final.trim().slice(0, 280) || "Done") + planned);
+      const result = failed ? failed : ((final.trim().slice(0, 280) || "Done") + planned);
       const stillThere = (await b.runs()).find((r) => r.id === runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;
-      await b.updateRun(runID, { status: stopReason || failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
-      if (project && b.projectUpdate && !failed) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`).catch(() => undefined);
+      await b.updateRun(runID, { status: failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
+      if (project && b.projectUpdate && !failed && !abort.signal.aborted) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`).catch(() => undefined);
     } catch (e) {
       await b.updateRun(runID, { status: "failed", result: e instanceof Error ? e.message : String(e), lease: null }).catch(() => undefined);
     } finally {
@@ -343,6 +439,10 @@ export class AgentRunner {
       for (const a of this.approvals.filter((x) => x.runID === runID)) a.resolve(false);
       this.approvals = this.approvals.filter((x) => x.runID !== runID);
       this.o.onChange?.();
+      if (claimed) {
+        try { this.o.approvalGate?.finish(claimed.id, "uncertain"); }
+        catch { /* Beim Beenden kann die Datenbank schon geschlossen sein. Auch „running“ bleibt gesperrt. */ }
+      }
     }
   }
 }

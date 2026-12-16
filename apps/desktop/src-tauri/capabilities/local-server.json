@@ -35,9 +35,9 @@
         },
         {
           "name": "based-node-bundled-run",
-          "cmd": "/bin/zsh",
+          "cmd": "/bin/sh",
           "args": [
-            "-ilc",
+            "-c",
             "exec \"$BASED_NODE\" \"$BASED_BUNDLE\" desktop"
           ]
         }
@@ -72,9 +72,9 @@
         },
         {
           "name": "based-node-bundled-run",
-          "cmd": "/bin/zsh",
+          "cmd": "/bin/sh",
           "args": [
-            "-ilc",
+            "-c",
             "exec \"$BASED_NODE\" \"$BASED_BUNDLE\" desktop"
           ]
         }

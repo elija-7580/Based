@@ -1,41 +1,51 @@
-# Based auf dem iPhone (apps/mobile)
+# Based auf dem iPhone und iPad
 
-Stand 23. 11. 2026. Entscheidung Elija: Based kommt als native iPhone-App aufs Handy (ADR 0011: Start mit Tauri Mobile).
+Stand 16. Dezember 2026. Das Release-Projekt in `apps/mobile/ios` kombiniert die Web-Oberfläche aus `apps/web/dist` mit WebKit, der Share Extension, der nativen [Watch-App](watch.md) und ihrer Komplikation. iOS 17 und watchOS 10 sind die Mindestversionen. Die Watch ist optional. Alle vier Komponenten werden im selben Gerätearchiv signiert.
 
-## Was die Hülle ist
+## Wechsel vom alten TestFlight-Build
 
-`apps/mobile` ist eine eigene, dünne Tauri-2-Kiste: ein Fenster um `apps/web/dist`, keine Rust-Logik. Das einzige
-native Extra ist das Plugin `src-tauri/plugins/watch` (Swift): der Eingang der Apple Watch App, siehe `docs/watch.md`.
-Sie ist bewusst von `apps/desktop` getrennt, damit die Mac-App (Menü, Updater, lokaler Server) unberührt bleibt.
+Der bisherige Tauri-Build 0.1.0 (12) vom 13. Dezember 2026 gehört zum iOS-Eintrag **Based Notes** mit der Kennung `com.friedrich-ulrich.based.next`. Die neue App nutzt denselben Eintrag. Der Name auf dem Home-Bildschirm bleibt **Based**.
 
-In der Hülle verhält sich die Oberfläche wie im Browser: `isTauri()` ist dort falsch, `isMobileShell()` wahr
-(`apps/web/src/desktop.ts`). Der Workspace liegt wie überall in SQLite-WASM auf OPFS, im Container der App.
-Die Herkunft der Seite ist `tauri://localhost` – dieselbe wie in der Mac-App, deshalb darf sie den lokalen Server der
-Mac-App ansprechen (CORS, `localAppOrigin` in `apps/server/src/main.ts`).
+**Vor dem Update alle Änderungen auf einem zweiten Gerät prüfen und rein lokale Inhalte separat sichern.** Der Wechsel von `tauri://localhost` auf `http://127.0.0.1:54781` trennt den WebKit-Speicher einschließlich SQLite-WASM in OPFS, Einstellungen und Gerätetoken. Nach dem Update das iPhone mit einem frischen Einmal-Link neu koppeln. Die neue App verändert den alten Web-Speicher nicht. Ein leerer Workspace kann den bisherigen SQLite-Pool samt Verlauf und Anhängen übernehmen, wenn WebKit den alten Ursprung freigibt. Der Transfer läuft in zwei isolierten leeren Dokumenten. Nach jedem Abschnitt werden die geschriebenen Bytes geprüft. Bei Unterbrechung wird die Kopie fortgesetzt. Zugangsdaten und lokal geladene Modelle bleiben beim alten Ursprung. Eine Deinstallation kann den bisherigen Speicher löschen.
 
-## Verbinden mit dem Mac
+Der bisherige native Watch-Eingang in `Application Support/watch-inbox` wird ebenfalls übernommen. Nach dem Schreiben in die App Group wird die alte Metadatendatei als übertragen markiert. Die Originaldatei bleibt erhalten. Wiederholte Zustellung derselben UUID legt keine zweite Aufnahme in der Warteschlange an.
 
-Auf dem Mac: Settings → Sync & server → Gerät koppeln zeigt einen Link `based://pair?url=…&token=…`.
-Auf dem iPhone: Settings → Sync & server, den Link in „Server URL“ einfügen – Adresse und Token sind gefüllt – Connect.
+## Bauen und prüfen
 
-## Bauen
+Auf dem Mac sind Xcode mit iOS- und watchOS-SDK, XcodeGen, Python 3, Node und pnpm erforderlich. Aus dem Repository-Stamm:
 
-Nur auf dem Mac mit Xcode (das Xcode-Projekt unter `src-tauri/gen/` wird erzeugt und nicht eingecheckt):
-
-```
-pnpm --filter @based/mobile exec tauri ios init
-pnpm --filter @based/mobile exec tauri ios dev      # Simulator oder angeschlossenes iPhone
+```sh
+pnpm install --frozen-lockfile
+BASED_AI_DEFAULT=on pnpm --filter @based/web build
+swift test --package-path apps/watch
+pnpm --filter @based/mobile ios:test
+pnpm --filter @based/mobile ios:archive
 ```
 
-In der CI baut `.github/workflows/mobile.yml` bei jedem Pull Request, der die Hülle berührt, unsigniert für den
-Simulator. Von Hand gestartet mit „testflight“ baut der Workflow signiert und lädt zu TestFlight hoch.
+`ios:archive` verwendet das zuvor gebaute Web-Frontend und erzeugt ein unsigniertes Gerätearchiv. `ios:source /absoluter/Pfad/Based-iOS.zip` verpackt das vollständige Xcode-Projekt einschließlich Frontend, Build-Skript und Anleitung. Für die Installation, die Kopplung mit dem Mac, das Teilen und die Watch siehe [Anleitung für den Geräteaufbau](../apps/mobile/ios/README.md).
 
-## Offen
+## Signatur und interne Verteilung
 
-- App Store Connect: Kennung `com.friedrich-ulrich.based.next`, App-Eintrag „Based Notes“ („Based“ ist im App Store
-  vergeben; auf dem Homescreen steht „Based“). Erster Bau in TestFlight am 13. 12. 2026 (0.1.0.12), interne Gruppe
-  „Intern“ mit automatischer Verteilung. Der API-Schlüssel der Secrets `APPLE_API_*` braucht die Rolle „Admin“.
-  Signiert wird nicht per Xcode „Cloud signing“ (das „Á“ im Zertifikatsnamen bricht dort das designated requirement),
-  sondern mit `ci/ios-appstore-signing.py`: Zertifikat und Profil nur für den Lauf, danach wieder entfernt.
-- Noch nicht auf einem echten Gerät geprüft: Mikrofon in der WebView, Ränder um Notch und Home-Balken,
-  Tastatur über dem Editor, Kopplung per Kamera (QR) statt Einfügen.
+| Ziel | Kennung |
+| --- | --- |
+| iPhone und iPad | `com.friedrich-ulrich.based.next` |
+| Share Extension | `com.friedrich-ulrich.based.next.share` |
+| Apple Watch | `com.friedrich-ulrich.based.next.watchkitapp` |
+| Komplikation | `com.friedrich-ulrich.based.next.watchkitapp.complication` |
+
+Nur die beiden iOS-Ziele benötigen die gemeinsame App Group `group.com.friedrich-ulrich.based.next`. Bei der ersten Einrichtung muss das Team für alle vier Kennungen und diese Gruppe berechtigt sein. Änderungen der App-Gruppenzuordnung erfordern aktualisierte Profile.
+
+- `pnpm --filter @based/mobile ios:export` erstellt ein signiertes Archiv und eine lokal geprüfte IPA. Xcode darf dabei Profile, Zertifikate und Kennungen anlegen oder aktualisieren.
+- `pnpm --filter @based/mobile ios:testflight` baut erneut und lädt nach erfolgreicher Prüfung für interne Tests hoch. Die bestehende Gruppe **Intern** war beim ersten Upload auf automatische Verteilung eingestellt. Die Automatisierung ändert keine Testgruppen, lädt keine Tester ein und reicht nichts zum App Review ein.
+- Das Skript nutzt den Xcode-Account und die Team-ID aus `APPLE_DEVELOPMENT_TEAM` oder einer eindeutigen lokalen Developer-ID-Identität. Alternativ akzeptiert es `APPLE_API_ISSUER`, `APPLE_API_KEY` und `APPLE_API_KEY_PATH` für einen App-Store-Connect-Schlüssel. Schlüssel und Logs gehören weder ins Repository noch in öffentliche Artefakte.
+- In GitHub Actions baut [mobile.yml](../.github/workflows/mobile.yml) bei Pull Requests an der mobilen App ohne Signaturschlüssel. Nur der manuelle Start mit `testflight=true` nutzt die vorhandenen Secrets `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_P8` und die Team-ID in `APPLE_SIGNING_IDENTITY`. Nur geprüfte Branches ausführen.
+
+Der frühere Tauri-Workflow nutzte `ci/ios-appstore-signing.py` für genau ein Ziel, nachdem eine abweichende Unicode-Normalisierung im Zertifikatsnamen die Cloud-Signatur ungültig gemacht hatte. Der neue Build prüft jedes signierte Bundle lokal mit `codesign`. Bei einem solchen Fehler die Distribution-Signatur mit einer gültigen lokalen Apple-Distribution-Identität in Xcode prüfen. Das alte Skript ist für die vier Ziele ungeeignet.
+
+## Nach dem Upload
+
+1. In **App Store Connect → Based Notes → TestFlight** die Verarbeitung abwarten und eventuelle Fragen zur Exportkonformität klären.
+2. Auf einem Testgerät erst die Sicherung und Kopplung überprüfen, anschließend Teilen, Aufnahme, Mikrofonberechtigung und die Zustellung einer Watch-Notiz bei geschlossener App.
+3. Die erfolgreiche Archivprüfung dokumentiert Paketaufbau und Inhalte. Eine echte Zustellung auf iPhone und Watch muss am Gerät geprüft werden.
+
+Apple beschreibt die [Aktivierung von Capabilities](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/), [Cloud-Zertifikate](https://developer.apple.com/help/account/certificates/cloud-managed-certificates/) und das [Hochladen von Builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/).

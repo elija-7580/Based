@@ -1,6 +1,6 @@
 /* Einstellungen: nur Maße und Flächen, die Astryx-Props nicht hergeben. Farben über Tokens. */
 .settings-screen { flex: 1; min-height: 0; }
-/* Einstellungen sind Bedienung, kein Text: Titel, Beschriftungen, Hinweise und die Liste „Not available yet“ lassen sich
+/* Einstellungen sind Bedienung, kein Text: Titel, Beschriftungen, Hinweise lassen sich
    nicht markieren oder kopieren (vorher zog eine Auswahl dort über die ganze Fläche darunter). Markierbar bleiben,
    was man abschreiben will: Eingaben, Werte in Mono (Geräte-ID, Pfade, Zeiten, `data-selectable`) und das Log. */
 .settings-screen { -webkit-user-select: none; user-select: none; }
@@ -26,7 +26,24 @@
 .settings-page h1 { font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); line-height: var(--type-heading-leading); letter-spacing: var(--type-heading-tracking); }
 .settings-page h2 { font-size: var(--type-section-size); font-weight: var(--type-section-weight); line-height: var(--type-section-leading); letter-spacing: var(--type-section-tracking); }
 .settings-page { max-width: var(--page-measure); margin-inline: auto; }
-.settings-missing { border: 1px dashed var(--control-border); }
+.settings-title {
+  display: flex; flex-wrap: wrap; gap: var(--space-3);
+  align-items: center; justify-content: space-between;
+}
+.settings-title > :first-child { flex: 1 1 18rem; min-width: 0; }
+.settings-title:focus { outline: none; }
+.settings-section { min-inline-size: 0; scroll-margin-top: var(--space-4); }
+.settings-nav-icon { color: var(--ink-2); display: inline-flex; align-items: center; }
+.settings-link-hint { font-size: var(--type-meta-size); color: var(--ink-2); line-height: var(--type-meta-leading); }
+.settings-nav [aria-current] .settings-nav-icon { color: var(--ink); }
+.settings-nav [data-testid^="settings-link-"] { min-width: 0; }
+.settings-nav [data-testid^="settings-link-"] button { overflow-wrap: anywhere; }
+.settings-screen.narrow-nav [data-testid^="settings-link-"] { min-block-size: 2.75rem; }
+.settings-screen.narrow-nav .settings-search input { font-size: 1rem; }
+.settings-screen.narrow-nav .settings-nav, .settings-screen.narrow-page .settings-page {
+  padding-block-end: calc(var(--space-6) + env(safe-area-inset-bottom));
+}
+.settings-screen.narrow-page .settings-title, .settings-screen.narrow-page .settings-row { overflow-wrap: anywhere; }
 .kit { max-width: var(--page-measure); margin-inline: auto; }
 /* BSD-319: Diagnostics – ganzes Log als Datenfläche (Mono, Tabellenziffern, eigener Rollbereich, markierbar);
    die Beschriftungen der Diagnose-Gruppen sind Bedienung und nicht markierbar. */

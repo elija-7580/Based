@@ -2,13 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mail-Werkzeuge in Läufen auf dem Server (docs/mail.md, „Für Chat und Agenten“): ein Lauf über einen API-Anbieter
-// liest die Mail dieses Servers (`mail_list`); `mail_send` wird abgelehnt, ohne dass etwas hinausgeht – auf dem
-// Server kann niemand zustimmen. Das Modell ist eine Attrappe (Antworten im Format der Anthropic-API).
+// liest die Mail dieses Servers (`mail_list`). `mail_send` wartet auf eine Antwort der App.
+// Das Modell ist eine Attrappe (Antworten im Format der Anthropic-API).
 import { afterEach, describe, expect, it } from "vitest";
-import { AgentStore, listRecords, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "@based/brain";
+import { AgentRunner, AgentStore, ChatStore, listRecords, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "@based/brain";
 import { ServerAgents } from "../src/agent-engine.js";
+import { storeRunBackend } from "../src/scheduler.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
+import { MailTransportError } from "../src/mail/transport.js";
 import { startApp } from "./helpers.js";
+import { reviewPrompt } from "@based/brain/mail";
 import { accountInput, ME, until } from "./mail-helpers.js";
 
 const apps: { close(): Promise<void> }[] = [];
@@ -50,32 +53,68 @@ async function server(script: (() => Response)[], mail: boolean) {
     await until(async () => (await app.mail.accounts())[0]?.state === "connected", "first sync");
   }
   const agents = new AgentStore(app.sync.store, () => now);
-  // Selbst im freiesten Modus bleibt `mail_send` eine Frage – und auf dem Server gibt es niemanden, der antwortet.
+  // Selbst im freiesten Modus bleibt `mail_send` eine Frage.
   agents.saveMain((d) => { d.permissions = { mode: "free", rules: "" }; });
   agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID, title: "Mail", instructions: "Look at my mail." });
   await app.scheduler.cycle();
-  await until(() => listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.data.status === "done" || r.data.status === "failed"), "run to end");
-  return { app, box, bodies: m.bodies, run: listRecords<RunData>(app.sync.store, RUN_TYPE)[0]! };
+  await until(() => listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => ["done", "failed", "needsYou"].includes(r.data.status)), "run to finish or wait");
+  return { app, transport, box, bodies: m.bodies, run: listRecords<RunData>(app.sync.store, RUN_TYPE)[0]! };
 }
 
 describe("Mail-Werkzeuge in Läufen auf dem Server", () => {
-  it("ein Lauf liest mit mail_list die Mail des Servers; mail_send wird abgelehnt und nichts geht hinaus", async () => {
-    const { box, bodies, run } = await server([
+  it("mail_send wartet und gilt nach der Freigabe nur einmal, auch bei doppeltem Klick und mehreren Takten", async () => {
+    const input = { to: "boss@example.com", subject: "Offer", text: "Please pay." };
+    const { box, bodies, run, app } = await server([
       () => callTool("t1", "mail_list", {}),
-      () => callTool("t2", "mail_send", { to: "boss@example.com", subject: "Offer", text: "Please pay." }),
-      () => say("Read one mail, sent nothing."),
+      () => callTool("t2", "mail_send", input),
+      () => callTool("t3", "mail_send", input),
+      () => callTool("t4", "mail_send", input),
     ], true);
-    expect(run.data).toMatchObject({ status: "done", result: "Read one mail, sent nothing." });
-    expect(bodies).toHaveLength(3);
+    expect(run.data).toMatchObject({ status: "needsYou", approval: { callID: "t2", name: "mail_send", arguments: input, server: expect.any(String) } });
+    expect(bodies).toHaveLength(2);
     // dem Modell angeboten und ausgeführt: das Ergebnis von mail_list nennt die zugestellte Mail
     expect(bodies[0]).toContain('"mail_list"');
     expect(bodies[1]).toContain("Offer for the workshop");
-    // mail_send: abgelehnt (das Modell erfährt es als Ergebnis), der Postausgang bleibt leer
-    const last = JSON.parse(bodies[2]!) as { messages: { role: string; content: unknown }[] };
-    const result = JSON.stringify(last.messages[last.messages.length - 1]);
-    expect(result).toContain("t2");
-    expect(result).toContain("declined");
     expect(box.sent).toHaveLength(0);
+    const agents = new AgentStore(app.sync.store);
+    const client = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(app.sync.store)), engine: () => undefined });
+    await client.tick();
+    client.approve(run.id, "t2", true);
+    client.approve(run.id, "t2", true);
+    await until(() => agents.run(run.id)?.data.status === "queued");
+    await Promise.all([app.scheduler.cycle(), app.scheduler.cycle()]);
+    await until(() => agents.run(run.id)?.data.approval?.callID === "t4");
+    expect(bodies[2]).toContain("Offer for the workshop");
+    expect(bodies[2]).toContain("approved mail_send");
+    expect(box.sent).toHaveLength(1);
+    expect(agents.run(run.id)?.data.resume).toBeUndefined();
+    await app.scheduler.cycle();
+    expect(bodies).toHaveLength(4);
+    expect(box.sent).toHaveLength(1);
+  });
+
+  it("SMTP-Timeout ist kein Erfolg und löst keine automatische Wiederholung aus", async () => {
+    const input = { to: "team@example.com", subject: "Offer", text: "Offer requested." };
+    const { transport, run, app } = await server([
+      () => callTool("t1", "mail_send", input),
+      () => callTool("t2", "mail_send", input),
+      () => say("Sent successfully."),
+    ], true);
+    let sends = 0;
+    transport.fail = (step) => {
+      if (step !== "send") return;
+      sends++;
+      return new MailTransportError("timeout", "smtp");
+    };
+    const agents = new AgentStore(app.sync.store);
+    const client = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(app.sync.store)), engine: () => undefined });
+    await client.tick();
+    client.approve(run.id, "t1", true);
+    await until(() => agents.run(run.id)?.data.status === "queued");
+    await app.scheduler.runner!.start(run.id);
+    await app.scheduler.cycle();
+    expect(agents.run(run.id)?.data).toMatchObject({ status: "failed", result: expect.stringContaining("no confirmed result") });
+    expect(sends).toBe(1);
   });
 
   it("mit `mail: false` bekommt ein Lauf keine Mail-Werkzeuge", async () => {
@@ -83,4 +122,34 @@ describe("Mail-Werkzeuge in Läufen auf dem Server", () => {
     expect(run.data.status).toBe("done");
     expect(bodies[0]).not.toContain("mail_list");
   });
+});
+
+it("runs daily reply preparation under the scheduler and blocks attempted sends even in free mode", async () => {
+  const transport = new FakeMailTransport();
+  const box = transport.mailbox(ME);
+  await box.deliver({ from: "anna@example.net", subject: "Question", text: "What should I do next?" });
+  let account = "", source = "";
+  const m = model([
+    () => callTool("a", "mail_list", { account, review: true }),
+    () => callTool("b", "mail_send", { account, to: "someone@example.net", subject: "Never", text: "Blocked" }),
+    () => callTool("c", "mail_draft", { account, review: true, reply_to: source, text: "What is your deadline?" }),
+    () => say("Prepared one reply."),
+  ]);
+  const app = await startApp({ scheduleEvery: false, mail: { transport, pollMs: 20, retryMs: 10 },
+    agentEngine: (store, ctx) => new ServerAgents(store, { env: { BASED_ANTHROPIC_API_KEY: "sk-test" }, fetch: m.fetch, mail: ctx.mail }).engine() });
+  apps.push(app);
+  account = (await app.mail.addAccount(accountInput())).id;
+  await until(async () => (await app.mail.accounts())[0]?.state === "connected");
+  source = (await app.mail.reviewCandidates(account))[0]!.messageId;
+  const agents = new AgentStore(app.sync.store);
+  agents.saveMain(d => { d.permissions = { mode: "free", rules: "" }; });
+  const schedule = agents.createSchedule("Prepare replies", "daily 08:00", reviewPrompt(account));
+  const run = agents.fireRoutine(schedule.id, { kind: "manual" })!;
+  await app.scheduler.cycle();
+  await until(() => ["done", "failed", "needsYou"].includes(agents.run(run.id)!.data.status));
+  expect(agents.run(run.id)!.data.status).toBe("done");
+  expect(box.sent).toHaveLength(0);
+  expect(m.bodies[2]).toContain("A permission rule blocks this action.");
+  expect((await app.mail.reviewBatch(account)).rows[0]?.text).toBe("What is your deadline?");
+  expect((await app.mail.accounts())[0]?.replyReviewCount).toBe(1);
 });

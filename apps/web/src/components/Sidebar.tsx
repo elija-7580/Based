@@ -664,6 +664,12 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         </button>
       </div>
       <RecordingPill onOpenPage={onOpenPage} />
+      {ai && !areaFilled ? <div className="desk-shortcuts area-section" role="group" aria-label="Main agent">
+        <BasedNavRow label="Projects" current={route.name === "project" || (route.name === "team" && route.tab === "projects")} icon={<Icon name="folder" size={16} />}
+          onClick={() => onNavigate({ name: "team", tab: "projects" })} testID="workspace-projects" />
+        {!direct("chat") ? <BasedNavRow label="Main agent" current={route.name === "chat"} icon={<Icon name="chat" size={16} />}
+          onClick={() => onNavigate({ name: "chat" })} testID="workspace-chat" /> : null}
+      </div> : null}
       {/* Leiste des Bereichs (shell/areaSidebar.tsx); ohne eigene Leiste steht hier der Seitenbaum. */}
       <div className="area-slot" ref={areaSlot.set} hidden={!areaFilled} />
       {areaFilled ? null : <VirtualList
@@ -678,9 +684,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       />}
       {/* Elija 13.12.2026 (Karte): Drive gehört zur Library und steht in deren Leiste unter dem Seitenbaum, nicht mehr
           als Textlink neben dem Titel. In Drive führt „Pages“ zurück (drive/DriveSidebar.tsx). */}
-      {areaFilled || !navCommandVisible("drive") ? null : (
+      {areaFilled || !(navCommandVisible("drive") || navCommandVisible("calls") || (ai && homePage)) ? null : (
         <div className="area-section sidebar-files" role="group" aria-label="Files">
-          <BasedNavRow label="Drive" icon={<Icon name="drive" size={16} />} onClick={() => onNavigate({ name: "drive" })} testID="sidebar-drive" />
+          {ai && homePage ? <BasedNavRow label="Agent dashboard" icon={<Icon name="home" size={16} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" /> : null}
+          {navCommandVisible("calls") ? <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} testID="sidebar-meetings" /> : null}
+          {navCommandVisible("drive") ? <BasedNavRow label="Drive" icon={<Icon name="drive" size={16} />} onClick={() => onNavigate({ name: "drive" })} testID="sidebar-drive" /> : null}
         </div>
       )}
       {onImportStatus ? <HybridImportPill onOpen={onImportStatus} /> : null}

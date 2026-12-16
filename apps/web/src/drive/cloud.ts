@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import type { AgentData, ProjectData } from "@based/brain";
+import { DEFAULT_MAX_ASSET_BYTES } from "@based/core";
+import { mcpRuntime } from "../chat/mcp.js";
+import { secretVault } from "../shell/storage.js";
+import type { StoreClient } from "../worker/client.js";
+import {
+  davChild, fileURLPath, googleDownload, googleFile, googleID, kDriveOrigin, validName,
+  type CloudEntry, type CloudList, type CloudSource,
+} from "./cloudTypes.js";
+
+export type { CloudEntry, CloudList, CloudSource } from "./cloudTypes.js";
+export interface StorageScope { agent?: AgentData; project?: ProjectData; chat?: boolean }
+
+const KDRIVE = "drive:kdrive";
+interface KDriveAccount { driveID: string; email: string; password: string; allowChat: boolean }
+async function kDrive(scope: StorageScope): Promise<KDriveAccount> {
+  const raw = await secretVault().getSecret(KDRIVE);
+  if (!raw) throw new Error("Connect Infomaniak kDrive first.");
+  const account = JSON.parse(raw) as KDriveAccount;
+  if (scope.agent || scope.project || (scope.chat && !account.allowChat)) throw new Error("kDrive access is disabled for this agent.");
+  return account;
+}
+export async function kDriveStatus() {
+  const account = await kDrive({}).catch(() => undefined);
+  return account && { driveID: account.driveID, email: account.email, allowChat: account.allowChat };
+}
+export async function connectKDrive(account: KDriveAccount) {
+  if (!account.email.includes("@") || account.email.includes(":") || !account.password) throw new Error("Enter your Infomaniak email and an application password.");
+  await davList(account);
+  await secretVault().setSecret(KDRIVE, JSON.stringify(account));
+}
+export async function setKDriveChat(allowChat: boolean) {
+  await secretVault().setSecret(KDRIVE, JSON.stringify({ ...await kDrive({}), allowChat }));
+}
+export const disconnectKDrive = () => secretVault().setSecret(KDRIVE, undefined);
+
+async function request(url: string, init: RequestInit): Promise<Response> {
+  const { oauthFetch } = await import("../connections/oauth.js");
+  const transport = await oauthFetch() ?? globalThis.fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+  try {
+    return await transport(url, { ...init, credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal });
+  } catch {
+    throw new Error(controller.signal.aborted ? "The storage service took too long to respond." :
+      "Could not reach the storage service. Check the network and browser access, or try the Mac app.");
+  } finally { clearTimeout(timer); }
+}
+
+function checked(response: Response): Response {
+  if (response.ok) return response;
+  if (response.status === 401) throw new Error("Sign in again or check the application password.");
+  if (response.status === 403) throw new Error("Access denied. Check the file permissions and the connected account.");
+  if (response.status === 404) throw new Error("The file or folder is no longer available.");
+  if (response.status === 412) throw new Error("A file with this name already exists. Rename your file before uploading.");
+  throw new Error("Storage request failed (HTTP " + response.status + ").");
+}
+
+async function google(client: StoreClient, path: string, scope: StorageScope = {}, body?: Blob) {
+  const rt = mcpRuntime(client);
+  if (!rt.googleDrive(scope)) await rt.refresh();
+  const connection = rt.googleDrive(scope);
+  if (!connection) throw new Error("Connect Google Drive in Connections and allow access.");
+  const url = "https://www.googleapis.com/" + (body ? "upload/" : "") + "drive/v3/files" + path;
+  const send = async (renew: boolean) => {
+    const token = await rt.googleDriveToken(connection.id, renew, scope);
+    return request(url, { headers: { Authorization: "Bearer " + token }, ...(body ? { method: "POST", body } : {}) });
+  };
+  const result = await send(false);
+  return checked(result.status === 401 ? await send(true) : result);
+}
+
+async function dav(account: KDriveAccount, path: string, method: "PROPFIND" | "PUT" | "GET", file?: File) {
+  const creds = new TextEncoder().encode(account.email + ":" + account.password);
+  const auth = "Basic " + btoa(Array.from(creds, (v) => String.fromCharCode(v)).join(""));
+  const folder = method === "PROPFIND";
+  const url = kDriveOrigin(account.driveID) + "/" + fileURLPath(path) + (folder && path ? "/" : "");
+  const headers: Record<string, string> = { Authorization: auth };
+  if (folder) Object.assign(headers, { Depth: "1", "Content-Type": "application/xml; charset=utf-8" });
+  if (file) headers["If-None-Match"] = "*";
+  const xml = '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getcontenttype/></d:prop></d:propfind>';
+  return checked(await request(url, { method, headers, body: folder ? xml : file }));
+}
+
+export function parseDav(xml: string, origin: string, parent: string): CloudEntry[] {
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("Invalid WebDAV response.");
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.documentElement.localName !== "multistatus") throw new Error("The server did not return a WebDAV directory.");
+  const entries: CloudEntry[] = [];
+  for (const item of doc.getElementsByTagNameNS("DAV:", "response")) {
+    const text = (name: string) => item.getElementsByTagNameNS("DAV:", name)[0]?.textContent?.trim() ?? "";
+    const id = davChild(origin, parent, text("href"));
+    if (!id) continue;
+    const folder = !!item.getElementsByTagNameNS("DAV:", "collection").length;
+    const bytes = text("getcontentlength");
+    entries.push({ id, name: id.split("/").at(-1)!, folder, size: bytes ? Number(bytes) : undefined, mime: text("getcontenttype"),
+      url: origin + "/" + fileURLPath(id) + (folder ? "/" : "") });
+  }
+  return entries.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name));
+}
+async function davList(account: KDriveAccount, folder = ""): Promise<CloudList> {
+  const response = await dav(account, folder, "PROPFIND");
+  return { entries: parseDav(await response.text(), kDriveOrigin(account.driveID), folder) };
+}
+
+export async function listCloudFiles(client: StoreClient, source: CloudSource, folder = "", token?: string, scope: StorageScope = {}, foldersOnly = false): Promise<CloudList> {
+  if (source === "kdrive") return davList(await kDrive(scope), folder);
+  const params = new URLSearchParams({
+    q: "'" + googleID(folder || "root") + "' in parents and trashed = false" + (foldersOnly ? " and mimeType = 'application/vnd.google-apps.folder'" : ""),
+    fields: "nextPageToken,files(id,name,mimeType,size)", pageSize: "100", orderBy: "folder,name_natural",
+    supportsAllDrives: "true", includeItemsFromAllDrives: "true",
+  });
+  if (token) params.set("pageToken", token);
+  const response = await google(client, "?" + params, scope);
+  const data = await response.json() as { files?: Parameters<typeof googleFile>[0][]; nextPageToken?: string };
+  return { entries: (data.files ?? []).map(googleFile), more: data.nextPageToken };
+}
+
+export async function listCloudFolders(client: StoreClient, source: CloudSource, folderID?: string): Promise<Array<{ id: string; name: string }>> {
+  const folders: Array<{ id: string; name: string }> = [];
+  let more: string | undefined;
+  do {
+    const page = await listCloudFiles(client, source, folderID, more, {}, true);
+    folders.push(...page.entries.filter((e) => e.folder).map(({ id, name }) => ({ id, name })));
+    more = page.more;
+  } while (more);
+  return folders;
+}
+
+export async function uploadCloudFile(client: StoreClient, source: CloudSource, file: File, folderID?: string): Promise<{ id: string; name: string }> {
+  if (!validName(file.name)) throw new Error("Choose a valid filename.");
+  if (file.size > DEFAULT_MAX_ASSET_BYTES) throw new Error("This file is too large for Drive.");
+  if (source === "kdrive") {
+    const id = (folderID ? folderID + "/" : "") + file.name;
+    await dav(await kDrive({}), id, "PUT", file);
+    return { id, name: file.name };
+  }
+  const boundary = "based_" + crypto.randomUUID();
+  const metadata = JSON.stringify({ name: file.name, ...(folderID ? { parents: [googleID(folderID)] } : {}) });
+  const body = new Blob([
+    "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + metadata + "\r\n",
+    "--" + boundary + "\r\nContent-Type: " + (file.type || "application/octet-stream") + "\r\n\r\n", file, "\r\n--" + boundary + "--\r\n",
+  ], { type: "multipart/related; boundary=" + boundary });
+  const response = await google(client, "?uploadType=multipart&supportsAllDrives=true&fields=id,name", {}, body);
+  return response.json();
+}
+
+export async function readCloudFile(client: StoreClient, source: CloudSource, entry: CloudEntry, scope: StorageScope = {}, max = DEFAULT_MAX_ASSET_BYTES): Promise<File> {
+  if (entry.folder) throw new Error("Choose a file.");
+  if ((entry.size ?? 0) > max) throw new Error("The file exceeds the size limit.");
+  const spec = source === "google" ? googleDownload(entry) : undefined;
+  const response = spec ? await google(client, "/" + spec.path, scope) : await dav(await kDrive(scope), entry.id, "GET");
+  if (Number(response.headers.get("content-length")) > max) {
+    await response.body?.cancel();
+    throw new Error("The file exceeds the size limit.");
+  }
+  const data = await response.blob();
+  if (data.size > max) throw new Error("The file exceeds the size limit.");
+  return new File([data], spec?.name ?? entry.name, { type: spec?.mime || data.type || entry.mime });
+}

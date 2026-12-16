@@ -21,6 +21,13 @@ export class EffectLedger {
     )`);
   }
 
+  /** Einmalige ausgehende Anfrage ohne Wiederholung nach einem Absturz. Keine Rohdaten. */
+  beginOnce(id: string, tool: string): boolean {
+    const at = this.now();
+    return this.db.all(`INSERT INTO server_effects VALUES (?, NULL, ?, ?, ?, 'running', ?)
+      ON CONFLICT(id) DO NOTHING RETURNING id`, [id, tool, fingerprint(tool, id), at, at]).length === 1;
+  }
+
   record(id: string, device: string | undefined, tool: string, args: unknown) {
     const at = this.now();
     this.db.run("INSERT INTO server_effects VALUES (?, ?, ?, ?, ?, 'pending', ?)", [id, device ?? null, tool, fingerprint(tool, args), at, at]);

@@ -231,3 +231,81 @@
 .result-note-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
 .result-note-edit { display: flex; flex-direction: column; gap: var(--space-2); margin-left: var(--space-4); }
 @media (hover: none) { .result-part-line button { opacity: 1; } }
+
+/* The main agent and project branches use the existing mark, list rows and surface tokens. */
+.home-flow { display: grid; gap: var(--space-2); min-width: 0; }
+.home-flow-head, .home-agenda-head, .home-agenda-head nav, .home-planner { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex-wrap: wrap; }
+.home-flow-head h2, .home-agenda-head h2 { margin: 0 auto 0 0; }
+.home-flow-head img { width: var(--icon-md); height: var(--icon-md); }
+.home-flow-head .on-dark, [data-theme="dark"] .home-flow-head .on-light { display: none; }
+[data-theme="dark"] .home-flow-head .on-dark { display: block; }
+.home-flow-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.home-flow-empty p, .home-branch p { margin: 0; color: var(--muted); }
+.home-branches { display: grid; min-width: 0; margin: 0; padding: 0 0 0 var(--space-1); list-style: none; }
+.home-branches:empty { display: none; }
+.home-branch { display: flex; flex-direction: column; position: relative; padding: var(--space-1) 0 var(--space-1) var(--space-5); min-width: 0; }
+.home-branch::before, .home-branch::after { content: ""; position: absolute; left: var(--space-1); border-left: thin solid var(--control-border); pointer-events: none; }
+.home-branch::before { top: 0; height: calc(var(--space-1) + var(--control-md) / 2); width: var(--space-4); border-bottom: thin solid var(--control-border); border-bottom-left-radius: var(--radius-md); }
+.home-branch:not(:last-child)::after { inset-block: 0; }
+.home-branch .backlink { padding-inline: var(--space-2); }
+.home-branch .backlink-title { font-weight: var(--weight-heading); }
+.home-branch > p, .home-branch > button:not(.backlink) { align-self: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: calc(100% - var(--space-5)); margin-left: var(--space-5); }
+.home-branch > p { padding: 0 var(--space-3) var(--space-1); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-branch > button:not(.backlink) { color: var(--muted); }
+.home-branch > button:not(.backlink) * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-branch[data-direction="in"] .backlink-icon { color: var(--ink); }
+.home-branch[data-active]::before { border-bottom: var(--icon-stroke) solid var(--marker-strong); }
+.home-branch[data-needs] .backlink { box-shadow: inset 0 0 0 1px var(--ink-2); }
+.home-idle { flex: 1 1 auto; overflow: auto; padding: var(--space-1); }
+.home-dock { flex: none; }
+.home-planner { gap: var(--space-1); }
+.home-planner .based-picker, .home-planner .based-picker button { max-width: 100%; min-width: 0; }
+.home-planner .based-picker button * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-empty { align-items: flex-start; }
+.home-empty .t-desc, .home-sentence, .task-cardx .phase { overflow-wrap: anywhere; }
+.home-agenda { flex: none; padding: var(--space-2) var(--space-3); }
+.home-agenda-head nav { gap: 0; }
+.home-preview-head, .home-preview-tools { flex-wrap: wrap; }
+.home-preview:has(.task-cardx) { flex-shrink: 0; }
+.home-preview .task-cardx .phase strong { white-space: pre-line; font-weight: var(--weight-label); }
+@container home (max-width: 46rem) {
+  .home-side:not(:has(.home-preview)) { flex: 0 1 50%; }
+  .home:not([data-selected]) .home-side:has(.home-cardslot:not(:empty)) { flex-basis: 60%; }
+  .home-idle { flex: none; gap: var(--space-2); order: 2; overflow: visible; }
+  .home-dock { margin-top: 0; gap: var(--space-1); }
+  .home-cardslot:empty { display: none; }
+  .home-main { gap: var(--space-2); overflow-y: auto; }
+  .home-keys { display: none; }
+  .home-list { min-height: 6rem; }
+  .home-agenda { padding-block: var(--space-1); gap: var(--space-1); }
+  @media (max-height: 42rem) {
+    .home-main:has(.home-list) .home-agenda .backlink { display: none; }
+    .home-main:has(.home-empty) .home-empty .t-desc { display: none; }
+  }
+  @media (min-height: 46rem) {
+    .home-side:not(:has(.home-preview)) { flex-basis: 58%; }
+    .home-idle { order: 0; min-height: 0; flex: 1 1 auto; overflow: auto; }
+    .home-dock { order: 1; }
+  }
+  .home[data-selected] .home-agenda { display: none; }
+  .home-notes-row { flex-wrap: wrap; }
+  .home-agenda-head { gap: var(--space-1); }
+  .home-empty { padding: var(--space-1) var(--space-2); }
+}
+.task-review-steps { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; min-width: 0; }
+
+.project-subtitle { overflow-wrap: anywhere; text-wrap: pretty; }
+.project-overview .t-desc.project-subtitle { color: var(--ink-2); }
+.project-overview-state { display: flex; gap: var(--space-4); color: var(--muted); flex-wrap: wrap; }
+.project-overview-state > :first-child { color: var(--ink); font-weight: var(--weight-heading); }
+.project-overview .detail-col > :has(#project-ask) { order: -1; }
+.project-rules { gap: var(--space-3); }
+html[data-phone] .project-overview { padding: var(--space-4); }
+html[data-phone] .project-overview .detail-inner { gap: var(--space-4); }
+html[data-phone] .project-overview h1 { font-size: 1.375rem; line-height: 1.2; overflow-wrap: anywhere; }
+html[data-phone] .project-overview .task-actions { flex-basis: 100%; }
+html[data-phone] .project-overview .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+html[data-phone] .project-overview .metric { padding: var(--space-3); overflow-wrap: anywhere; }
+html[data-phone] .project-overview .timeline { grid-template-columns: minmax(0, 28%) minmax(0, 1fr); }
+html[data-phone] .project-overview .timeline .axis span:nth-child(2) { position: static !important; transform: none !important; }
+html[data-phone] :is(.project-overview, [role="dialog"], dialog) :is(kbd,.keycap) { display: none; }

@@ -3,6 +3,7 @@
 //
 // Kalender-Abos (Google, iCloud und andere über iCalendar-Adressen): lesen und für die Startseite ordnen.
 export * from "./ics.js";
+export * from "./workspace.js";
 export * from "./agenda.js";
 export * from "./tool.js";
 export * from "./caldav.js";

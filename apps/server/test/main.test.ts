@@ -37,8 +37,8 @@ describe("Start", () => {
     expect(allowedOrigin("ftp://x")).toBeUndefined();
     // Ein Server im Netz lässt die Based-Apps zu (Mac und iPhone: tauri://localhost), dazu die eigene Adresse und
     // was BASED_ALLOWED_ORIGINS nennt – sonst nichts.
-    expect(serverOrigins("https://based.example.com/x", undefined)).toEqual(["https://based.example.com", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]);
-    expect(serverOrigins(undefined, " https://web.example/ , ftp://x,,http://localhost:5173")).toEqual(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "https://web.example", "http://localhost:5173"]);
+    expect(serverOrigins("https://based.example.com/x", undefined)).toEqual(["https://based.example.com", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "http://127.0.0.1:54781"]);
+    expect(serverOrigins(undefined, " https://web.example/ , ftp://x,,http://localhost:5173")).toEqual(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "http://127.0.0.1:54781", "https://web.example", "http://localhost:5173"]);
     // BSD-251: der lokale Server lässt nur das Fenster der Desktop-App zu, nie eine fremde Website
     expect(localAppOrigin("tauri://localhost")).toBe("tauri://localhost");
     expect(localAppOrigin("http://tauri.localhost")).toBe("http://tauri.localhost");

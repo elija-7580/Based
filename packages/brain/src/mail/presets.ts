@@ -34,7 +34,7 @@ export const MAIL_PROVIDERS: readonly MailProvider[] = [
     provider: "Gmail", domains: ["gmail.com", "googlemail.com"],
     imap: tls("imap.gmail.com"), smtp: tls("smtp.gmail.com", 465),
     appPassword: { label: "Create a Google app password", url: "https://myaccount.google.com/apppasswords" },
-    note: "Google only accepts an app password here, and 2-Step Verification must be turned on for your Google account before you can create one.",
+    note: "To sign in with a password, create a Google app password. This requires 2-Step Verification.",
   },
   {
     provider: "iCloud Mail", domains: ["icloud.com", "me.com", "mac.com"],

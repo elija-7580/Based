@@ -228,3 +228,18 @@ writing style, matching memories) and pastes the result where the cursor was.
   the window still writes from the instruction alone. Based itself in front: the shortcut does nothing (use Ask AI).
 - Code: `apps/desktop/src-tauri/src/anywhere.rs` (reading, shortcut, pasting), `apps/web/src/desktop/anywhere.ts`
   (what is sent, the service in the main window), `AnywherePanel.tsx` (the window), capability `anywhere.json`.
+
+## Lokale Vorschau und portable Installation
+
+Die lokale Mac-Vorschau hat die Kennung `com.friedrich-ulrich.based.preview` und startet beim ersten Öffnen einen Server auf Loopback-Port 47823. Eine ausgeschaltete Einstellung bleibt erhalten. Das Mac-Fenster wartet auf eine authentifizierte Antwort, bevor Mail den Server verwenden kann. Die native App bietet Tailscale als explizite Option an. Die portable Web-App bleibt ausschließlich auf Loopback.
+
+Im Verzeichnis `apps/desktop` baut `node scripts/build-preview.mjs --out /absoluter/neuer/ordner` die Mac-App mit vorher vorbereiteter Node-Laufzeit und dem lokalen Rust-Cache. `node scripts/build-portable.mjs --out /absoluter/neuer/ordner` packt getrennte Linux- und macOS-Archive mit plattformspezifischen Terminalmodulen. Im entpackten Ordner startet `sh Start-Based.sh` die Web-App und den Server. Die Anleitung [LIESMICH.md](../apps/desktop/portable/LIESMICH.md) beschreibt Kopplung, angemeldeten Hintergrunddienst, Ordnerzugriff und Konfiguration.
+
+Beide Versionen lesen bei Bedarf eine benutzereigene Datei `.based-server.env` neben `local-server.sqlite` mit Modus 600. Bei der nativen Vorschau liegt sie unter `~/Library/Application Support/com.friedrich-ulrich.based.preview/`. Sie unterstützt die Modell- und GitHub-Einstellungen aus [project-background.md](project-background.md). Die automatische Sichtung verwendet das explizite Projektmodell und bleibt bis zur Freigabe in der Oberfläche aus.
+
+Ein isolierter Test startet den frisch gebauten Server ohne echte Zugangsdaten in einem temporären Benutzerordner. Er prüft die Verfügbarkeit von GitHub-Import und Webhook-Konfiguration, Hintergrundmodell, ausgeschalteter automatischer Sichtung, freigegebenem Ordner und Mail. Er durchläuft eine vollständige Kopplung und wiederholt die Abrufe mit dem Geräteschlüssel. Es erfolgt kein Aufruf eines externen Modells oder von GitHub. Der Test läuft beim Build für die aktuelle Plattform und kann manuell wiederholt werden.
+
+```sh
+node scripts/verify-local.mjs "/Pfad/Based Preview.app"
+node scripts/verify-local.mjs "/Pfad/Based-Web-Linux"
+```

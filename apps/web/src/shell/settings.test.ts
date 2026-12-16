@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS_PAGE, listedSettingsPages, resolveSettingsPage, searchSettings, SETTINGS_GROUPS, SETTINGS_PAGES, SettingsRegistry, validateSyncForm, visibleSettingsPages } from "./settings.js";
+import { DEFAULT_SETTINGS_PAGE, listedSettingsPages, resolveSettingsPage, searchSettings, settingsNavigation, SETTINGS_GROUPS, SETTINGS_PAGES, SettingsRegistry, validateSyncForm, visibleSettingsPages } from "./settings.js";
 
 describe("Einstellungen: Modell", () => {
   it("drei Gruppen: App, Workspace, System; IDs eindeutig, jede Seite in einer Gruppe", () => {
-    expect(SETTINGS_GROUPS.map((g) => g.title)).toEqual(["App", "Workspace", "System"]);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Pages", "Meeting notes", "Language & region", "Notifications"]);
+    expect(SETTINGS_GROUPS.map((g) => g.title)).toEqual(["Workspace", "App", "System"]);
+    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Pages", "Meeting notes", "Language & region"]);
     expect(SETTINGS_PAGES.filter((p) => p.group === "workspace")).toHaveLength(9);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "system").map((p) => p.title)).toEqual(["This device", "Connect AI apps", "Updates", "Diagnostics", "About"]);
+    expect(SETTINGS_PAGES.filter((p) => p.group === "system").map((p) => p.title)).toEqual(["This device", "Connect AI apps", "Updates", "Diagnostics", "Billing", "About"]);
     expect(new Set(SETTINGS_PAGES.map((p) => p.id)).size).toBe(SETTINGS_PAGES.length);
     for (const p of SETTINGS_PAGES) expect(SETTINGS_GROUPS.some((g) => g.id === p.group), p.id).toBe(true);
+  });
+  it("keeps one device entry, real subpages and aliases for common tasks", () => {
+    const groups = settingsNavigation(SETTINGS_PAGES);
+    expect(groups[0]?.pages.slice(0, 4).map((p) => p.id)).toEqual(["sync", "connections", "agents", "notifications"]);
+    expect(groups.flatMap((g) => g.pages).some((p) => p.id === "account")).toBe(false);
+    expect(resolveSettingsPage("account").id).toBe("account");
+    expect(resolveSettingsPage("models").id).toBe("agents");
+    expect(resolveSettingsPage("calendar").id).toBe("connections");
+    expect(resolveSettingsPage("devices").id).toBe("sync");
+    expect(settingsNavigation([resolveSettingsPage("account")])).toHaveLength(1);
   });
   it("alte Links auf „My settings“ öffnen Appearance", () => {
     expect(resolveSettingsPage("my-settings").id).toBe("appearance");
@@ -58,15 +68,14 @@ describe("Einstellungen: Registry", () => {
     off();
     expect(r.status("agents")).toBe("unavailable");
   });
-  it("Seiten ohne eigenen Abschnitt stehen nicht in der Liste – nur in der Entwickler-Ansicht", () => {
+  it("Seiten ohne eigenen Abschnitt stehen nicht in der Liste", () => {
     const r = new SettingsRegistry<string>();
     r.register({ id: "look", title: "Appearance", page: "appearance", component: "" });
     expect(listedSettingsPages(SETTINGS_PAGES, r).map((p) => p.id)).toEqual(["appearance"]);
     const off = r.register({ id: "members", title: "Members", page: "people", component: "" });
-    expect(listedSettingsPages(SETTINGS_PAGES, r).map((p) => p.id)).toEqual(["appearance", "people"]);
+    expect(listedSettingsPages(SETTINGS_PAGES, r).map((p) => p.id)).toEqual(["people", "appearance"]);
     off();
     expect(listedSettingsPages(SETTINGS_PAGES, r).map((p) => p.id)).toEqual(["appearance"]);
-    expect(listedSettingsPages(SETTINGS_PAGES, r, {}, true)).toHaveLength(SETTINGS_PAGES.length);
     // ein alter Link auf eine nicht gelistete Seite öffnet Appearance
     expect(resolveSettingsPage("people", listedSettingsPages(SETTINGS_PAGES, r)).id).toBe("appearance");
   });

@@ -1,0 +1,119 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+.home-title, .project-map-heading, .portfolio-head, .portfolio-tools,
+.portfolio-title, .portfolio-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.home-title h1, .portfolio-head h1, .portfolio-goal, .portfolio-start :is(h2,p) { margin: 0; }
+.home-title h1 { text-wrap: balance; }
+.home .home-agenda { padding: var(--space-2) var(--space-3) var(--space-3); }
+.home .home-agenda-head nav { gap: 0; }
+.agenda-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.agenda-strip li {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+.agenda-strip li button {
+  width: min(100%, 2.25rem);
+  height: 2.25rem;
+  min-width: 0;
+  border-radius: 50%;
+  padding-inline: 0;
+}
+.agenda-strip li[data-today]:not([data-active]) button {
+  box-shadow: inset 0 0 0 .0625rem var(--control-border);
+  background: var(--bg);
+}
+.agenda-strip li:is([data-today],[data-active]) .t-meta { color: var(--ink); font-weight: 600; }
+.agenda-dots { display: flex; height: .25rem; gap: .125rem; color: var(--muted); }
+.agenda-dots i { display: block; width: .25rem; height: .25rem; border-radius: 50%; background: currentColor; }
+.home-main > .home-notes { padding-inline: var(--space-2); }
+.home .home-side { border: thin solid color-mix(in srgb, var(--ink) 6%, transparent); }
+.home .home-flow-head img { width: 1.625rem; height: 1.625rem; }
+.home .home-flow-head h2 { font-size: 1.0625rem; letter-spacing: -.02em; }
+.home .home-branch[data-current] .backlink:first-child { background: var(--selected); }
+.project-map-heading { border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); padding-top: var(--space-2); }
+.home .home-flow-empty { padding: var(--space-3) 0; gap: var(--space-3); }
+.home .home-dock { flex-shrink: 0; }
+.desk-shortcuts { min-width: 0; flex: none; }
+.content.portfolio { display: block; overflow: auto; padding: 0; container: portfolio / inline-size; }
+.portfolio-inner { max-width: 56rem; margin: auto; padding: var(--space-6) min(6%, var(--space-7)) var(--space-7); }
+.portfolio-summary { margin: var(--space-2) 0 var(--space-5); color: var(--muted); }
+.portfolio-tools { flex-wrap: wrap; margin-bottom: var(--space-3); }
+.portfolio-tools > * { min-width: 0; max-width: 100%; }
+.portfolio-tools > :first-child { overflow-x: auto; }
+.portfolio-tools > :last-child { width: min(100%, 16rem); }
+.portfolio-list { margin: 0; padding: 0; list-style: none; }
+.portfolio-row { display: grid; min-width: 0; gap: var(--space-2); padding-block: var(--space-4); border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.portfolio-title > :first-child { min-width: 0; flex: 1; font-weight: 600; }
+.portfolio-goal { margin-left: var(--space-6); color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
+.portfolio-work { display: grid; margin-left: var(--space-4); border-left: thin solid var(--control-border); padding-left: var(--space-2); min-width: 0; }
+.portfolio-row[data-waiting] .portfolio-work { border-left-color: var(--marker-strong); }
+.portfolio-foot { margin-left: var(--space-6); justify-content: flex-start; flex-wrap: wrap; column-gap: var(--space-4); font-variant-numeric: tabular-nums; }
+.portfolio-foot > :last-child { margin-left: auto; }
+.portfolio-start { max-width: 25rem; margin: var(--space-8) auto; text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
+@container portfolio (max-width: 38rem) {
+  .portfolio-inner { padding: var(--space-4); }
+  .portfolio-tools > :last-child { width: 100%; }
+  .portfolio-foot, .portfolio-goal { margin-left: 0; }
+  .portfolio-foot { column-gap: var(--space-2); }
+}
+@container home (max-width: 46rem) {
+  .home-main > .home-notes { display: none; }
+  .home-main .home-agenda { padding-block: var(--space-1) var(--space-2); }
+}
+@media (max-height: 44rem) {
+  html:not([data-phone]) .home .agenda-strip:not(:has([data-active])),
+  html:not([data-phone]) .home .home-recent { display: none; }
+}
+html[data-phone] .home { overflow: auto; padding: var(--space-3); }
+html[data-phone] .home:not([data-selected]) .home-inner { display: flex; flex-direction: column; height: auto; }
+html[data-phone] .home:not([data-selected]) .home-main { display: contents; }
+html[data-phone] .home .home-main > .home-notes { display: flex; order: 3; }
+html[data-phone] .home .home-list { max-height: 36dvh; flex: none; scrollbar-gutter: auto; }
+html[data-phone] .home .home-side { flex: none; max-height: none; overflow: visible; }
+html[data-phone] .home[data-selected] .home-main { display: none; }
+html[data-phone] .home[data-selected] .home-side { min-height: 100%; }
+html[data-phone] .home .home-empty { padding: var(--space-3) var(--space-2); flex: none; }
+html[data-phone] .home .home-agenda { padding-inline: var(--space-2); }
+html[data-phone] .home .home-agenda-head { gap: var(--space-1); }
+html[data-phone] .home .home-agenda-head nav button { padding-inline: var(--space-2); }
+html[data-phone] .home-title h1 { font-size: clamp(1.25rem, 6vw, 1.75rem); }
+html[data-phone] .home .home-greet { padding: 0; }
+
+.portfolio-filter { display: none; }
+@container portfolio (max-width: 32rem) {
+  .portfolio-tools > .based-switcher { display: none; }
+  .portfolio-filter { display: block; }
+  .portfolio-tools > :last-child { flex: 1 1 10rem; }
+}
+html[data-phone] .panel .area-topbar ~ .content.portfolio { padding-inline: 0; }
+html[data-phone] .home .home-list { min-height: 0; }
+html[data-phone] .home .home-idle { overflow: visible; flex: none; }
+html[data-phone] .home .home-agenda-head nav button { min-height: 2.5rem; }
+html[data-phone] .home .agenda-strip li button { width: min(100%, 2.5rem); height: 2.5rem; }
+
+.agenda-links, .branch-title { display: flex; gap: var(--space-1); align-items: center; min-width: 0; }
+.agenda-links { flex-wrap: wrap; }
+.branch-title .backlink { flex: 1; min-width: 0; }
+.branch-title > :last-child { color: var(--muted); }
+html[data-phone] .home .home-notes-row { flex-wrap: wrap; overflow: visible; }
+html[data-phone] .home .home-idle { order: 0; }
+html[data-phone] .content.welcome { padding: var(--space-4); }
+html[data-phone] .welcome .column { padding-top: 0; }
+html[data-phone] .welcome .tour-actions { flex-wrap: wrap; gap: var(--space-1); }
+html[data-phone] .welcome .tour-point { padding-block: var(--space-2); }

@@ -16,6 +16,7 @@ import { createMcpServer, mcpRuleRefusal, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
+import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
@@ -28,6 +29,7 @@ import { createMailService, registerMailRoutes, type MailAppOptions, type MailSe
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import type { ServerProviderStatus } from "./agent-engine.js";
 import { TerminalSockets } from "./terminal-ws.js";
+import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { Backups, unreachableMessage } from "./backups.js";
@@ -38,7 +40,9 @@ import { BrainIndex, registerBrainRoutes, type BrainIndexOptions } from "./brain
 import { ImageIndex, type ImageIndexOptions } from "./image-index.js";
 import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
+import { registerGithub, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
+import { registerCaptureTriage } from "./capture-triage.js";
 import { shareTools } from "./share-tools.js";
 import { CardDav } from "./carddav.js";
 import { registerContactRoutes } from "./contacts-routes.js";
@@ -47,6 +51,7 @@ import { principalOf, registerShareRoutes } from "./share-routes.js";
 import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
 export interface AppOptions extends SyncServiceOptions {
+  cloudRoots?: CloudSource;
   token: string;
   /** BSD-609: wo Rückfragen in Based warten (Based Notes Beta: Einstellungen → Connect AI apps), für die Antwort an die KI-App. */
   requestPlace?: string | undefined;
@@ -90,6 +95,8 @@ export interface AppOptions extends SyncServiceOptions {
   shareURL?: string | undefined;
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
+  projectModel?: import("@based/brain").ModelEngine | undefined;
+  github?: GitHubConfig | undefined;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
   agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
@@ -145,7 +152,7 @@ export interface App {
   /** Etappe 6: das öffentliche Tor (nur Teilen), gedacht für Tailscale Funnel; siehe Router.handlePublic. */
   listenPublic(port: number, host?: string): Promise<{ port: number }>;
   /** BSD-315: zusätzlich auf einer weiteren Adresse lauschen (Tailscale), gleicher Port, gleiche Routen. */
-  listenAlso(port: number, host: string): Promise<void>;
+  listenAlso(port: number, host: string): Promise<{ port: number }>;
   close(): Promise<void>;
 }
 
@@ -178,14 +185,14 @@ export function createApp(opts: AppOptions): App {
   const mail = createMailService({ db: typeof opts.db === "string" ? opts.db : undefined, log, mail: opts.mail === false ? {} : opts.mail });
   const web = opts.web === false ? undefined : webApi(opts.web ?? {});
   const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
-  const scheduler = new Scheduler(sync.store, { log, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+  const ledger = new EffectLedger(db, opts.nowMillis);
+  const scheduler = new Scheduler(sync.store, { log, ledger, projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const agentProviders = opts.agentProviders?.(sync.store);
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
   const devices = new OwnerDevices(db);
-  const ledger = new EffectLedger(db, opts.nowMillis);
   const ownerToken = (t: string) => tokenEquals(t, opts.token) || devices.check(t) !== undefined;
   const router = new Router({ token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
@@ -378,6 +385,18 @@ export function createApp(opts: AppOptions): App {
   const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, opts.calendar);
+  registerBookingRoutes(router, {
+    db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis,
+    providers: opts.caldav === false ? undefined : {
+      accounts: () => caldav.accounts().map((account) => account.id),
+      async busy(from, to, zone) {
+        if (caldav.accounts().some((account) => !caldav.credentials(account.id))) throw new Error("Calendar unavailable");
+        const result = await caldav.events(from, to, zone);
+        if (!result.calendars.length) throw new Error("No calendars available");
+        return result.events;
+      },
+    },
+  });
   registerOAuthRoutes(router);
   // MARK: Kalender mit Schreibrecht (CalDAV)
   if (opts.caldav !== false) registerCalDavRoutes(router, caldav);
@@ -399,6 +418,16 @@ export function createApp(opts: AppOptions): App {
   void images.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
+  const captureTriage = registerCaptureTriage(router, {
+    ...(opts.cloudRoots ? { filing: { assets, source: opts.cloudRoots } } : {}),
+    db, store: sync.store, model: opts.projectModel, ledger, imageText: images.imageText,
+    now: opts.nowMillis ?? Date.now, interval: opts.scheduleEvery ?? 30_000,
+  });
+  const github = registerGithub(router, sync.store, opts.github, opts.nowMillis ?? Date.now);
+  router.add("GET", "/agents/v1/background", () => json({
+    enabled: !!scheduler.projects && opts.scheduleEvery !== false && !sync.store.isReadOnly,
+    ...(scheduler.projects ? { model: scheduler.projects.model.label } : {}), github: github(),
+  }));
   router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 
@@ -434,6 +463,7 @@ export function createApp(opts: AppOptions): App {
     capabilities: { pairing: 1, mcpTokens: 1, effectLedger: 1, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   registerPairing(router, devices, opts.nowMillis);
+  registerCloudFolders(router, assets, opts.cloudRoots);
 
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token, nicht mit einem Geräte-Token.
   const mainOnly = (caller: Caller<unknown> | undefined) => caller?.kind === "owner" && caller.device === undefined;
@@ -599,7 +629,10 @@ export function createApp(opts: AppOptions): App {
       extraServers.push(extra);
       return new Promise((resolve, reject) => {
         extra.once("error", reject);
-        extra.listen(port, host, () => resolve());
+        extra.listen(port, host, () => {
+          const addr = extra.address();
+          resolve({ port: typeof addr === "object" && addr ? addr.port : port });
+        });
       });
     },
     async close() {
@@ -613,6 +646,8 @@ export function createApp(opts: AppOptions): App {
       terminals?.close();
       sync.close(); // offene Long-Polls antworten sofort
       share.close();
+      captureTriage.stop();
+      await captureTriage.filing?.settle();
       scheduler.stop();
       contactsSync?.stop();
       unobserveRequests();

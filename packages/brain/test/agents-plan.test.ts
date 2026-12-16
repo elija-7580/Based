@@ -324,7 +324,7 @@ describe("plan_graph", () => {
     expect(card.plan[0]!.graph!.map((w) => w.steps.map((x) => x.title))).toEqual([["Yjs", "Automerge", "Loro"], ["write a comparison"], ["Review"]]);
     expect(agents.plans()).toHaveLength(0);
     await r.confirm(t.id);
-    expect(agents.task(t.id).data.state).toBe("done");
+    expect(agents.task(t.id).data.state).toBe("delegated");
     expect(agents.plans()[0]!.data).toMatchObject({ status: "started", taskID: t.id });
     const done = taskCard(agents.task(t.id), agents.runs());
     expect(done.phase).toBe("handedOff");

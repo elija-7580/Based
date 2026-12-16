@@ -124,6 +124,7 @@ export interface ChatViewState {
 }
 
 /** BSD-245: Regeln (global, Pfade) für Werkzeugaufrufe im Chat; je Turn neu geholt. */
+const rulesUnavailable = "Based couldn't load your agent permissions. No tools ran. Try again when the workspace is available.";
 export type ChatRules = (call: ToolCall) => RuleEffect | undefined | Promise<RuleEffect | undefined>;
 
 const EMPTY: ChatViewState = { chatID: undefined, events: [], loading: false, running: false, waiting: [], approvals: [], error: undefined, ready: false, plan: undefined, undone: {}, undoSession: undefined };
@@ -230,7 +231,7 @@ export class ChatController {
     if (id === this.state.chatID && !this.state.error) return;
     this.queue.detach();
     const v = ++this.view;
-    this.set({ chatID: id, events: [], loading: true, error: undefined, approvals: [], running: false, editing: undefined });
+    this.set({ chatID: id, events: [], loading: true, lastRoute: undefined, error: undefined, approvals: [], running: false, editing: undefined });
     try {
       const loaded = await this.o.backend.chatLoad(id);
       if (v !== this.view) return;
@@ -246,7 +247,7 @@ export class ChatController {
   newChat() {
     this.queue.detach();
     this.view += 1;
-    this.set({ chatID: undefined, events: [], loading: false, error: undefined, approvals: [], running: false, editing: undefined });
+    this.set({ chatID: undefined, events: [], loading: false, lastRoute: undefined, error: undefined, approvals: [], running: false, editing: undefined });
   }
 
   async remove(id: string): Promise<void> {
@@ -452,8 +453,15 @@ export class ChatController {
   async runPlan(): Promise<void> {
     const plan = this.state.plan;
     if (!plan || plan.chatID !== this.state.chatID || this.state.running) return;
-    this.set({ plan: undefined });
-    const rules = await this.o.rules?.().catch(() => undefined);
+    let rules: ChatRules | undefined;
+    try { rules = await this.o.rules?.(); }
+    catch {
+      if (this.state.plan === plan) this.set({ error: rulesUnavailable });
+      return;
+    }
+    // The user can switch chats, dismiss the plan or click twice while the worker loads permissions.
+    if (this.state.plan !== plan || this.state.chatID !== plan.chatID || this.state.running) return;
+    this.set({ plan: undefined, error: undefined });
     const events: StoredChatEvent[] = [];
     const host = this.toolHost();
     await this.catalog?.catch(() => undefined);
@@ -522,14 +530,11 @@ export class ChatController {
   }
 
   /** Wohin das eingestellte Modell spricht. */
-  reach(): TurnReach {
-    if (this.override) return "external";
-    const choice = this.o.config?.activeModel();
-    if (!choice) return "external";
-    if (choice.kind === "ollama") return "local";
-    if (viaSession(choice.kind)) return "external";
-    const base = this.o.config?.getState().settings.providers[choice.kind]?.baseURL ?? "";
-    return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(base) ? "local" : "external";
+  reach(text?: string): TurnReach {
+    if (this.override || !this.o.config) return "external";
+    const config = this.o.config;
+    const choice = text === undefined ? config.activeModel() : config.modelFor({ text }).choice;
+    return choice && config.isLocal(choice) ? "local" : "external";
   }
 
   /**
@@ -708,7 +713,14 @@ export class ChatController {
     }
 
     const plan = new PlanRecorder();
-    const rules = await this.o.rules?.().catch(() => undefined);
+    let rules: ChatRules | undefined;
+    try { rules = await this.o.rules?.(); }
+    catch {
+      turn.push({ type: "failed", message: rulesUnavailable });
+      show();
+      await save();
+      return;
+    }
     const policy: ToolPolicy = {
       mode: this.permission(),
       approve: (call) => new Promise<boolean>((resolve) => {
@@ -727,7 +739,7 @@ export class ChatController {
     await this.catalog?.catch(() => undefined);
     let prep: TurnPrep | undefined;
     try {
-      prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(), signal });
+      prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), signal });
     } catch (e) {
       turn.push({ type: "notice", text: "Skills and privacy checks were skipped: " + message(e) });
     }

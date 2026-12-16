@@ -64,7 +64,8 @@ describe("Calls: Modell", () => {
     expect(cleanTitle("  ")).toBeUndefined();
     expect(cleanTitle("word ".repeat(40))!.length).toBeLessThanOrEqual(80);
     expect(titlePrompt("x")).toContain("four to eight words");
-    expect(askPrompt("Pricing", "M1")).toContain("meeting M1");
+    expect(askPrompt("M1")).toContain("meeting M1");
+    expect(askPrompt("M1")).toContain("Cite the notes or timestamps");
   });
 
   it("aktive Transkriptzeile folgt der Wiedergabe; Ausschnitt um die Fundstelle", () => {

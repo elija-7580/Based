@@ -6,17 +6,19 @@
 // gespeichert und verbunden wird in den Bereichen selbst. Geheimnisse (Kalender-Adresse, Token, Schlüssel) gehen in
 // die verschlüsselte Ablage des Geräts und stehen nie in einer Zeile.
 import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
-import { BasedButton, BasedField, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedField } from "@based/ui/astryx";
 import { useEffect, useState, type ReactNode } from "react";
 import { calendarStore, type CalendarInfo } from "../calendar/store.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
-import { aiConfig, parseModelList, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "../chat/aiConfig.js";
+import { ProviderEditor } from "../chat/ProviderEditor.js";
+import { aiConfig, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "../chat/aiConfig.js";
 import { mcpRuntime, type McpRuntime } from "../chat/mcp.js";
 import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
+import { contactsConnectionSource } from "./contactSource.js";
 import { accountConnectionSource } from "./accountSource.js";
 import { googleClient, googleClientProblem, signIn } from "./oauth.js";
 import { caldavConnectionSource } from "../calendar/caldav.js";
@@ -254,21 +256,6 @@ function ProviderForm({ config, kind, onDone, onCancel }: { config: AiConfig; ki
   const info = providerInfo(kind);
   const state = config.getState();
   const p = state.settings.providers[kind];
-  const hasKey = state.hasKey[kind];
-  const [key, setKey] = useState("");
-  const [baseURL, setBaseURL] = useState(p.baseURL);
-  const [models, setModels] = useState(p.models.join(", "));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const list = parseModelList(models);
-  const save = () => {
-    setBusy(true); setError(undefined);
-    (async () => {
-      config.setProvider(kind, { models: list, baseURL: baseURL.trim() });
-      if (key.trim()) await config.setKey(kind, key);
-      if (!config.models().some((m) => m.ref === config.getState().settings.model && m.usable)) config.setModel(`${kind}/${list[0]}`);
-    })().then(() => onDone(`${info.name} settings saved.`), (e: unknown) => { setBusy(false); setError(message(e)); });
-  };
   if (info.viaServer) {
     return (
       <div className="conn-form">
@@ -278,17 +265,7 @@ function ProviderForm({ config, kind, onDone, onCancel }: { config: AiConfig; ki
       </div>
     );
   }
-  return (
-    <ConnectionForm submit="Save" busy={busy} disabled={(info.needsKey && !hasKey && !key.trim()) || !baseURL.trim() || list.length === 0} onSubmit={save} onCancel={onCancel}>
-      <p className="t-desc">{info.hint}. Keys are stored encrypted on this device and only sent to this provider, when you send a message.</p>
-      {info.needsKey || info.optionalKey ? (
-        <BasedField label="API key" type="password" value={key} onChange={(v) => { setKey(v); setError(undefined); }} autoComplete="off" autoFocus
-          placeholder={hasKey ? "Saved. Enter a new key to replace it" : info.optionalKey ? "Optional" : "Paste your key"} {...(error ? { error } : {})} />
-      ) : null}
-      <BasedField label="Server" type="url" value={baseURL} onChange={setBaseURL} placeholder="https://…" autoComplete="off" required />
-      <BasedTextArea label="Models" value={models} onChange={setModels} rows={2} placeholder={info.modelsPlaceholder} hint="The first one is used unless you pick another in the chat." required />
-    </ConnectionForm>
-  );
+  return <ProviderEditor config={config} kind={kind} onDone={onDone} onCancel={onCancel} />;
 }
 
 const modelSource = (): ConnectionSource => {
@@ -335,6 +312,7 @@ export function registerBuiltinConnections(client: StoreClient): void {
   registered = true;
   // Ein Konto je Anbieter (Etappe 2): iCloud und Fastmail mit einer Anmeldung für Mail und Kalender
   registerConnectionSource(accountConnectionSource());
+  registerConnectionSource(contactsConnectionSource());
   registerConnectionSource(calendarSource());
   // Kalender mit Schreibrecht (iCloud, CalDAV) über den Based-Server: apps/web/src/calendar/caldav.tsx
   registerConnectionSource(caldavConnectionSource());

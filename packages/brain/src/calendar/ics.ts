@@ -8,7 +8,28 @@
 // (TZID, UTC, „floating“, ganztägig) werden aufgelöst. Was die Regel nicht kennt (BYSETPOS, stündlich …), zeigt nur
 // den ersten Termin – lieber einer zu wenig als falsche.
 
+export interface EventRecurrence {
+  frequency: "daily" | "weekly" | "monthly" | "yearly";
+  interval?: number;
+  /** Inclusive local calendar date (YYYY-MM-DD) in the recurrence zone. */
+  until?: string;
+  /** Sunday = 0. An omitted weekly list repeats on the original weekday. */
+  weekdays?: number[];
+}
+
 export interface CalendarEvent {
+  zone?: string;
+  notes?: string;
+  url?: string;
+  free?: boolean;
+  recurrence?: EventRecurrence;
+  seriesID?: string;
+  originalStartMs?: number;
+  seriesStartMs?: number;
+  seriesEndMs?: number;
+  seriesFields?: CalendarEventFields;
+  /** Optional reference to a Based task. Not included in iCalendar exports. */
+  taskID?: string;
   /** UID des Termins, bei Wiederholungen mit dem Beginn dahinter (eindeutig je Vorkommen). */
   id: string;
   title: string;
@@ -27,6 +48,9 @@ export interface CalendarEvent {
   /** Mit `ref`: Gäste oder Wiederholung – in Based nicht änderbar. */
   locked?: boolean;
 }
+
+export type CalendarEventFields = Pick<CalendarEvent, "title" | "startMs" | "endMs" | "allDay" | "location" | "taskID"
+  | "zone" | "notes" | "url" | "free">;
 
 export interface EventPerson { email: string; name?: string; organizer?: boolean }
 export const ICS_MAX_PEOPLE = 40;
@@ -51,6 +75,9 @@ interface Raw {
   title: string;
   location?: string;
   people?: EventPerson[];
+  notes?: string;
+  url?: string;
+  free?: boolean;
   start: Wall;
   durationMs: number;
   rrule?: Record<string, string>;
@@ -119,7 +146,7 @@ function formatter(zone: string): Intl.DateTimeFormat | null {
   }
   return f;
 }
-const zoneKnown = (zone: string) => formatter(zone) !== null;
+export const zoneKnown = (zone: string) => formatter(zone) !== null;
 
 /** Die Wandzeit der Zone zu einem Zeitpunkt, als UTC-Zahl gerechnet. */
 export function wallAt(ms: number, zone: string): number {
@@ -127,17 +154,20 @@ export function wallAt(ms: number, zone: string): number {
   if (!f) return ms;
   const p: Record<string, number> = {};
   for (const part of f.formatToParts(new Date(ms))) if (part.type !== "literal") p[part.type] = Number(part.value);
-  return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour! % 24, p.minute!, p.second!);
+  return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour! % 24, p.minute!, p.second!, new Date(ms).getUTCMilliseconds());
 }
 
 /** Wandzeit einer Zone → Zeitpunkt. Zeiten in der Lücke der Zeitumstellung rutschen eine Stunde nach hinten. */
 export function fromWall(wall: number, zone: string): number {
-  let guess = wall - (wallAt(wall, zone) - wall);
-  guess = wall - (wallAt(guess, zone) - guess);
-  return guess;
+  const guess = wall - (wallAt(wall, zone) - wall);
+  const observed = wallAt(guess, zone);
+  if (observed === wall) return guess;
+  const alternate = guess + wall - observed;
+  // When the requested wall time does not exist, use the post-gap clock.
+  return wallAt(alternate, zone) === wall ? alternate : Math.max(guess, alternate);
 }
 
-const deviceZone = (): string => {
+export const deviceZone = (): string => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
 };
 
@@ -192,7 +222,13 @@ function toRaw(props: Prop[]): Raw | undefined {
   let durationMs = start.date ? DAY : 0;
   if (end) {
     // Gleiche Zone wie der Beginn angenommen (üblich); sonst über echte Zeitpunkte rechnen.
-    durationMs = end.zone === start.zone ? end.wall - start.wall : toReal(end, deviceZone()) - toReal(start, deviceZone());
+    // Named zones can cross DST between DTSTART and DTEND. Preserve elapsed duration.
+    if (start.date || (end.zone === start.zone && (start.zone === "float" || start.zone === "utc"))) {
+      durationMs = end.wall - start.wall;
+    } else {
+      const viewer = start.zone === "float" || end.zone === "float" ? deviceZone() : "UTC";
+      durationMs = toReal(end, viewer) - toReal(start, viewer);
+    }
   } else if (dur) durationMs = parseDuration(dur.value) ?? durationMs;
   if (!(durationMs >= 0)) durationMs = 0;
   const exdates: number[] = [];
@@ -207,6 +243,15 @@ function toRaw(props: Prop[]): Raw | undefined {
   const ridTime = rid && parseTime(rid.value, rid.params);
   const rrule = get("RRULE");
   const location = unescapeText(get("LOCATION")?.value ?? "");
+  const notes = get("DESCRIPTION")?.value.replace(/\\([nN,;\\])/g, (_, c: string) => /n/i.test(c) ? "\n" : c);
+  const rawURL = get("URL")?.value.trim();
+  let url: string | undefined;
+  if (rawURL && rawURL.length <= 2048 && !/[\p{Cc}\p{Cf}]/u.test(rawURL)) {
+    try {
+      const parsed = new URL(rawURL);
+      if (/^https?:$/.test(parsed.protocol) && !parsed.username && !parsed.password) url = rawURL;
+    } catch { /* Keep an invalid or private link out of clickable event details. */ }
+  }
   const people: EventPerson[] = [];
   for (const p of props) {
     if (p.name !== "ATTENDEE" && p.name !== "ORGANIZER") continue;
@@ -221,6 +266,8 @@ function toRaw(props: Prop[]): Raw | undefined {
     uid: get("UID")?.value.trim() || `${dtstart.value}:${get("SUMMARY")?.value ?? ""}`,
     title: unescapeText(get("SUMMARY")?.value ?? "") || "Untitled event",
     ...(location ? { location } : {}),
+    ...(notes ? { notes } : {}), ...(url ? { url } : {}),
+    ...(get("TRANSP")?.value.trim().toUpperCase() === "TRANSPARENT" ? { free: true } : {}),
     ...(people.length ? { people } : {}),
     start,
     durationMs,
@@ -352,7 +399,9 @@ export function eventsInWindow(text: string, window: ICSWindow): CalendarEvent[]
       if (endMs < window.fromMs || startMs >= window.toMs) continue;
       // Ein Termin, der genau am Fensterbeginn endet, gehört nicht mehr dazu (ganztägig von gestern).
       if (endMs === window.fromMs && endMs > startMs) continue;
-      out.push({ id: repeats ? `${e.uid}@${startMs}` : e.uid, title: e.title, startMs, endMs, allDay: e.start.date, ...(e.location ? { location: e.location } : {}), ...(e.people ? { people: e.people } : {}) });
+      out.push({ id: repeats ? `${e.uid}@${startMs}` : e.uid, title: e.title, startMs, endMs, allDay: e.start.date, ...(e.location ? { location: e.location } : {}), ...(e.people ? { people: e.people } : {}),
+        ...(e.notes ? { notes: e.notes } : {}), ...(e.url ? { url: e.url } : {}), ...(e.free ? { free: true } : {}),
+        ...(e.start.zone !== "float" && e.start.zone !== "utc" ? { zone: e.start.zone } : {}) });
       if (out.length >= ICS_MAX_OCCURRENCES) break;
     }
     if (out.length >= ICS_MAX_OCCURRENCES) break;

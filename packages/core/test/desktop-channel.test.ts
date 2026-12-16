@@ -12,6 +12,10 @@ describe("Desktop-Kanäle (BSD-455)", () => {
     expect(desktopPlaces("beta")).toMatchObject({ appName: "Based Beta", port: 47822, backupFolder: "Based Beta Backups", cliName: "based-beta" });
   });
 
+  it("die Vorschau bekommt dauerhaft einen eigenen Kanal", () => {
+    expect(desktopPlaces(" Preview ")).toMatchObject({ appName: "Based Preview", port: 47823, cliName: "based-preview", discoveryFile: "local-preview.json", tokenFile: "local-preview-token" });
+  });
+
   it("kein Wert wird von zwei Kanälen geteilt", () => {
     for (const key of ["appName", "port", "discoveryFile", "tokenFile", "backupFolder", "icloudFolder", "cliName"] as const) {
       const values = DESKTOP_CHANNELS.map((c) => desktopPlaces(c)[key]);

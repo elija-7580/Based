@@ -45,8 +45,9 @@ export function contactsFromVCard(text: string): Parsed<ImportContact> {
     if (params.some((p) => p.includes("QUOTED-PRINTABLE"))) value = decodeQuotedPrintable(value);
     if (key === "BEGIN" && /^VCARD$/i.test(value.trim())) { card = {}; continue; }
     if (!card) continue;
+    if ((key === "KIND" || key === "X-ADDRESSBOOKSERVER-KIND") && /^group$/i.test(value.trim())) { skipped++; card = undefined; continue; }
     if (key === "END") {
-      const name = card.name || card.n;
+      const name = card.name || card.n || (!card.email && card.phone && card.phone.replace(/\D/g, "").length >= 6 ? card.phone : undefined);
       if (name || card.email) {
         const { n: _n, ...rest } = card;
         rows.push({ ...rest, ...(name ? { name } : {}) });
@@ -60,11 +61,11 @@ export function contactsFromVCard(text: string): Parsed<ImportContact> {
     else if (key === "N") {
       const [family = "", given = "", middle = "", prefix = ""] = value.split(";").map(unescape);
       set("n", [prefix, given, middle, family].filter(Boolean).join(" "));
-    } else if (key === "EMAIL") set("email", unescape(value));
+    } else if (key === "EMAIL") set("email", unescape(value).replace(/^mailto:/i, ""));
     else if (key === "TEL") set("phone", unescape(value).replace(/^tel:/i, ""));
     else if (key === "ORG") set("company", unescape(value.split(/(?<!\\);/)[0] ?? ""));
     else if (key === "TITLE") set("title", unescape(value));
-    else if ((key === "URL" || key === "X-SOCIALPROFILE") && /linkedin\.com/i.test(value)) set("linkedin", unescape(value));
+    else if ((key === "URL" || key === "X-SOCIALPROFILE") && /^https?:\/\/(?:[a-z0-9-]+\.)*linkedin\.com(?:\/|$)/i.test(value)) set("linkedin", unescape(value));
   }
   if (!rows.length) return { error: "No contact in this file has a name or an email address." };
   return { rows, skipped };

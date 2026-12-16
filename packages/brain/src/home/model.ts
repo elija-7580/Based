@@ -4,7 +4,8 @@
 //   • Zeitbogen: erledigt links, Needs you am Scheitel, geplant rechts, laufende Läufe im inneren Ring
 //   • Kopf (Kosten im Zeitrahmen) und Begrüßungssatz aus echten Ereignissen
 //   • Agent-Detail und Projekt-Detail (Kennzahlen, Timeline je Beteiligtem, Protokoll)
-import { projectSpentThisMonth } from "../agents/budget.js";
+import { dependencyState } from "../agents/graph.js";
+import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
 import { actionLabel, graphWaves, type GraphStepView, type PlannedAction } from "../agents/plan.js";
 import { isRunFinished, toMs, type AgentData, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
@@ -69,6 +70,7 @@ export interface TaskCardView {
   pageID?: string;
   /** Unteragenten-Lauf, den der Auftrag gestartet hat. */
   runID?: string;
+  reviewSteps?: { id: string; title: string; status: string }[];
   projectID?: string;
   flight: FlightTarget;
 }
@@ -80,7 +82,7 @@ const firstTarget = (d: TaskData, type: PlannedAction["type"]) => {
 
 export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectName: (id: string) => string | undefined = () => undefined): TaskCardView {
   const d = task.data;
-  const spawned = runs.find((r) => r.data.taskID === task.id && r.data.kind === "subagent");
+  const spawned = runs.find((r) => r.data.taskID === task.id && r.data.kind === "subagent" && (!d.delegatedRunIDs || d.delegatedRunIDs.includes(r.id)));
   const actions = d.plan?.actions ?? [];
   const phase: CardPhase = (() => {
     switch (d.state) {
@@ -89,7 +91,8 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
       case "question": return "question";
       case "proposal": return "proposal";
       case "executing": return "executing";
-      case "done": return d.answer !== undefined && actions.every((a) => a.type === "answer") ? "answered" : spawned ? "handedOff" : "done";
+      case "delegated": return "handedOff";
+      case "done": return d.answer !== undefined && actions.every((a) => a.type === "answer") ? "answered" : spawned && !d.delegatedRunIDs ? "handedOff" : "done";
       case "failed": case "filed": return "fallback";
       case "undone": return "undone";
     }
@@ -103,7 +106,7 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
   const head = {
     received: d.waiting ? `Saved · waiting: ${d.waiting}` : "Received",
     understanding: "Main agent · is reading this …",
-    question: "Main agent · needs one answer",
+    question: d.delegatedRunIDs?.length ? "Main agent · review results" : "Main agent · needs one answer",
     proposal: "Main agent · proposes",
     executing: "Main agent · doing it …",
     done: "Done",
@@ -126,6 +129,14 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
   const page = firstTarget(d, "create_page");
   if (page) view.pageID = page;
   if (spawned) view.runID = spawned.id;
+  if (d.state === "question" && d.delegatedRunIDs?.length) {
+    const byID = new Map(runs.map((r) => [r.id, r]));
+    view.reviewSteps = d.delegatedRunIDs.flatMap((id) => {
+      const r = byID.get(id);
+      return r?.data.taskID === task.id && r.data.kind === "subagent"
+        ? [{ id, title: r.data.title || r.name, status: r.data.status }] : [];
+    });
+  }
   if (d.projectID) view.projectID = d.projectID;
   return view;
 }
@@ -141,6 +152,8 @@ export const CARD_HOLD_MS = 8000;
 export function composerTask(tasks: readonly TaskView[], runs: readonly Rec<RunData>[], nowMs: number, dismissed: ReadonlySet<string>, holdMs = CARD_HOLD_MS): { id?: string; until?: number } {
   const newest = [...tasks].sort((a, b) => b.data.createdAt - a.data.createdAt)[0];
   if (!newest || dismissed.has(newest.id)) return {};
+  // A return belongs to the decision list, even after restart. Keep the composer free for unrelated work.
+  if (newest.data.state === "question" && newest.data.delegatedRunIDs?.length) return {};
   const card = taskCard(newest, runs);
   switch (card.phase) {
     case "received": case "understanding": case "question": case "proposal": case "executing": case "answered": case "fallback":
@@ -184,6 +197,7 @@ export interface RingCard {
   title: string;
   kind: RunData["kind"];
   status: RunData["status"];
+  waitingFor?: string;
   startedMs: number;
   model?: string;
   costEUR: number;
@@ -209,6 +223,7 @@ export interface HomeModel {
   done: ArcCard[];
   planned: ArcCard[];
   running: RingCard[];
+  queued?: RingCard[];
   needsYou: NeedsYou[];
   /** Außerhalb des Zeitrahmens (für „+N earlier/later“). */
   earlier: number;
@@ -280,6 +295,9 @@ export function homeModel(i: HomeInput): HomeModel {
     done.push(c);
   }
   const running: RingCard[] = [];
+  const queued: RingCard[] = [];
+  const byID = new Map(s.runs.map((r) => [r.id, r]));
+  const tracking = new Set(s.tasks.filter((t) => t.data.state === "delegated" || t.data.waiting).map((t) => t.data.runID));
   const needsYou: NeedsYou[] = [];
   for (const a of i.approvals) {
     const r = s.runs.find((x) => x.id === a.runID);
@@ -302,7 +320,7 @@ export function homeModel(i: HomeInput): HomeModel {
     if (d.kind === "chat") continue;
     if (d.kind === "main") {
       // Hauptagent: nur, solange er einen Auftrag versteht, der nicht am Composer steht
-      if (d.status === "running" && d.taskID !== i.composerID && !asking(r)) running.push(ringCard(r));
+      if (d.status === "running" && !tracking.has(r.id) && d.taskID !== i.composerID && !asking(r)) running.push(ringCard(r));
       continue;
     }
     if (isRunFinished(d.status)) {
@@ -316,7 +334,17 @@ export function homeModel(i: HomeInput): HomeModel {
       done.push(c);
     } else if (d.status === "needsYou" && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
       needsYou.push({ kind: "stale", id: "stale:" + r.id, runID: r.id, title: d.title || r.name, ...(d.taskID ? { taskID: d.taskID } : {}) });
-    } else if (!asking(r)) running.push(ringCard(r));
+    } else if (d.status === "queued" && !asking(r)) {
+      const card = ringCard(r);
+      const state = dependencyState(d, byID);
+      if (state !== "ready") {
+        const blocker = d.dependsOn?.map((id) => byID.get(id)).find((dep) =>
+          state === "blocked" ? !dep || ["failed", "cancelled"].includes(dep.data.status) : dep?.data.status !== "done");
+        card.waitingFor = (state === "blocked" ? "Blocked by " : "Waiting for ") + (blocker?.data.title || blocker?.name || "a missing step");
+      }
+      if (state === "ready" && d.result === BUDGET_BUSY) card.waitingFor = BUDGET_BUSY;
+      queued.push(card);
+    } else if (d.status === "running" && !asking(r)) running.push(ringCard(r));
   }
   running.sort((a, b) => a.startedMs - b.startedMs || (a.id < b.id ? -1 : 1));
 
@@ -341,7 +369,7 @@ export function homeModel(i: HomeInput): HomeModel {
   const from = frameStart(frame, nowMs);
   const costEUR = s.runs.reduce((n, r) => (toMs(r.data.startedAt) >= from ? n + (r.data.costEUR || 0) : n), 0);
   const m: HomeModel = {
-    done: inDone.sort((a, b) => b.atMs - a.atMs), planned: inPlanned.sort((a, b) => a.atMs - b.atMs), running, needsYou,
+    done: inDone.sort((a, b) => b.atMs - a.atMs), planned: inPlanned.sort((a, b) => a.atMs - b.atMs), running, queued, needsYou,
     earlier: done.filter((c) => c.atMs < nowMs - span).length, later: planned.length - inPlanned.length,
     costEUR: Math.round(costEUR * 10_000) / 10_000,
     empty: s.tasks.length === 0 && s.runs.filter((r) => r.data.kind !== "chat").length === 0 && s.schedules.length === 0 && (i.due?.length ?? 0) === 0,
@@ -419,18 +447,22 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** Ein Satz aus echten Ereignissen (heute): was fertig wurde, was läuft, was dich braucht, was als Nächstes kommt. */
 export function greetingSentence(m: HomeModel, nowMs: number, titleOf: (pageID: string) => string | undefined = () => undefined): Segment[] {
-  if (m.empty) return [{ text: "Nothing is running yet. Write what's on your mind below — it becomes a card, and Based files it." }];
+  if (m.empty) return [{ text: "Nothing is running yet. Assign a task to get started." }];
   const today = startOfDay(nowMs);
   const doneToday = m.done.flatMap((c) => c.items ?? [c]).filter((c) => c.atMs >= today && c.state === "done");
   const out: Segment[] = [];
-  const page = doneToday.find((c) => c.pageID && titleOf(c.pageID));
+  const steps = doneToday.filter((c) => c.kind === "run" && c.taskID);
+  const whole = doneToday.filter((c) => c.kind !== "run" || !c.taskID);
+  const page = whole.find((c) => c.pageID && titleOf(c.pageID));
   if (page) {
     out.push({ text: "Based finished " }, { text: titleOf(page.pageID!)!, marker: true, pageID: page.pageID! });
-    const rest = doneToday.length - 1;
+    const rest = whole.length - 1;
     if (rest > 0) out.push({ text: ` and ${plural(rest, "more task", "more tasks")}` });
-  } else if (doneToday.length > 0) out.push({ text: `Based finished ${plural(doneToday.length, "task", "tasks")} today` });
+  } else if (whole.length > 0) out.push({ text: `Based finished ${plural(whole.length, "task", "tasks")} today` });
+  if (steps.length) out.push({ text: `${out.length ? " · " : ""}${plural(steps.length, "step finished", "steps finished")} today` });
   const working = m.running.length;
   if (working > 0) out.push({ text: `${out.length ? "; " : ""}${plural(working, "agent is", "agents are")} working` });
+  if (m.queued?.length) out.push({ text: `${out.length ? " · " : ""}${plural(m.queued.length, "step queued", "steps queued")}` });
   if (m.needsYou.length > 0) out.push({ text: `${out.length ? "; " : ""}${m.needsYou.length === 1 ? "one thing needs" : `${m.needsYou.length} things need`} you` });
   const next = m.planned[0];
   if (next && next.kind === "due" && (next.allDay || next.overdue)) {
@@ -476,7 +508,7 @@ export interface Timeline {
   lanes: Lane[];
 }
 
-const barKind = (s: RunData["status"]): BarKind => (s === "running" || s === "queued" ? "running" : s === "needsYou" ? "needsYou" : s === "done" ? "done" : "failed");
+const barKind = (s: RunData["status"]): BarKind => (s === "queued" ? "planned" : s === "running" ? "running" : s === "needsYou" ? "needsYou" : s === "done" ? "done" : "failed");
 
 function bar(id: string, startMs: number, endMs: number, kind: BarKind, label: string, from: number, to: number, dot = false): Bar | undefined {
   const span = to - from;
@@ -665,12 +697,16 @@ export function projectDetail(projectID: string, snapshot: AgentSnapshot, nowMs:
   const running = runs.filter((r) => !isRunFinished(r.data.status) && r.data.kind !== "main");
   const weekAgo = nowMs - 7 * DAY;
   const tasks = snapshot.tasks.filter((t) => t.data.projectID === projectID);
-  const doneWeek = tasks.filter((t) => t.data.state === "done" && toMs(t.data.updatedAt) >= weekAgo).length + runs.filter((r) => r.data.kind !== "main" && r.data.status === "done" && toMs(r.data.endedAt ?? r.data.startedAt) >= weekAgo).length;
+  // Count the accepted goal once. Its individual steps may finish days before the user accepts it.
+  const taskIDs = new Set(tasks.map((t) => t.id));
+  const doneWeek = tasks.filter((t) => t.data.state === "done" && toMs(t.data.updatedAt) >= weekAgo).length
+    + runs.filter((r) => r.data.kind !== "main" && (!r.data.taskID || !taskIDs.has(r.data.taskID))
+      && r.data.status === "done" && toMs(r.data.endedAt ?? r.data.startedAt) >= weekAgo).length;
   const upNext = snapshot.schedules.filter((s) => s.data.projectID === projectID && s.data.enabled && s.data.nextAt !== undefined).sort((a, b) => a.data.nextAt! - b.data.nextAt!);
   const spent = projectSpentThisMonth(snapshot.runs, projectID, nowMs);
   const month = new Date(nowMs).toLocaleDateString("en-GB", { month: "long" });
   const metrics: Metric[] = [
-    { label: "Running", value: String(running.length) },
+    { label: "Running", value: String(running.filter((r) => r.data.status === "running").length) },
     { label: "Done this week", value: String(doneWeek) },
     { label: "Planned", value: String(upNext.length) },
     { label: `Budget ${month}`, value: eur(spent), sub: project.data.budgetEUR !== undefined ? `of ${eur(project.data.budgetEUR)}` : "no project budget" },

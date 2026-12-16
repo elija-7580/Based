@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+.approval-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); max-height: 14rem; overflow: auto; margin: 0; padding: var(--space-3); background: var(--bg); border-radius: var(--radius-md); }
+.approval-details dt { color: var(--muted); overflow-wrap: anywhere; }
+.approval-details dt::first-letter { text-transform: uppercase; }
+.approval-details dd { margin: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }

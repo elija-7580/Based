@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import UIKit
+import WebKit
+import WatchConnectivity
+
+final class WatchReceiver: NSObject, WCSessionDelegate {
+    static let received = Notification.Name("BasedWatchDelivery")
+
+    func activate() {
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+    func sessionDidBecomeInactive(_ session: WCSession) {}
+    func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        // WatchConnectivity deletes the temporary URL as soon as this method returns.
+        guard let capture = Capture(watch: file.metadata ?? [:]) else { return }
+        do {
+            let queue = try CaptureQueue.shared()
+            let batch = try CaptureQueue.Batch(in: queue)
+            try batch.append(capture, data: Data(contentsOf: file.fileURL, options: .mappedIfSafe))
+            try batch.commit()
+            DispatchQueue.main.async { NotificationCenter.default.post(name: Self.received, object: nil) }
+        } catch {
+            NSLog("Based could not store a Watch delivery.")
+        }
+    }
+}
+
+/// Expose only the durable queue and one-time pairing URL, only to the bundled main frame.
+/// Reply values go through WebKit's serializer. No untrusted strings are interpolated into scripts.
+final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
+    private let worker = DispatchQueue(label: "based.delivery", qos: .userInitiated)
+    private var link: String?
+    weak var webView: WKWebView?
+    var enabled = false
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(notify), name: WatchReceiver.received, object: nil)
+    }
+
+    @objc func notify() {
+        guard enabled else { return }
+        webView?.evaluateJavaScript("window.dispatchEvent(new Event('based:capture-inbox'))")
+    }
+
+    func receive(_ url: URL) {
+        guard let valid = AppRoutes.pairingLink(url) else { return }
+        link = valid
+        if enabled { webView?.evaluateJavaScript("window.dispatchEvent(new Event('based:pair'))") }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping (Any?, String?) -> Void) {
+        let origin = message.frameInfo.securityOrigin
+        guard enabled, message.webView === webView, message.frameInfo.isMainFrame, origin.protocol == "http",
+              origin.host == AppRoutes.host, origin.port == Int(AppRoutes.port),
+              let body = message.body as? [String: Any], let op = body["op"] as? String else {
+            reply(nil, "Invalid request.")
+            return
+        }
+        if op == "pair" {
+            let pending = link
+            link = nil
+            reply(pending ?? "", nil)
+            return
+        }
+        let id = (body["id"] as? String).flatMap(UUID.init(uuidString:))
+        worker.async {
+            do {
+                let queue = try CaptureQueue.shared()
+                let result: Any
+                switch op {
+                case "pending":
+                    if let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+                        // A locked or damaged legacy folder must not block the shared inbox.
+                        do {
+                            try queue.restoreLegacyWatch(from: directory.appendingPathComponent("watch-inbox", isDirectory: true))
+                        } catch {
+                            NSLog("Based will retry importing older Watch notes.")
+                        }
+                    }
+                    result = try JSONSerialization.jsonObject(with: JSONEncoder().encode(queue.pending()))
+                case "read" where id != nil: result = try queue.read(id!).base64EncodedString()
+                case "done" where id != nil:
+                    try queue.done(id!)
+                    result = true
+                default: throw CaptureError.unsupported
+                }
+                DispatchQueue.main.async { reply(result, nil) }
+            } catch {
+                DispatchQueue.main.async { reply(nil, "Inbox unavailable.") }
+            }
+        }
+    }
+}

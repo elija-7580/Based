@@ -91,6 +91,19 @@ describe("BSD-138: lokaler Server der Desktop-App", () => {
     expect(localConfig(io(local, { env: { BASED_CHANNEL: "beta" } }))).toBeUndefined();
   });
 
+  it("die lokale Vorschau ist nur explizit erreichbar und übernimmt keine bestehende Anmeldung", () => {
+    const preview = {
+      "/h/.config/based/local-preview.json": disc({ url: "http://127.0.0.1:47823", tokenFile: "/h/.config/based/local-preview-token" }),
+      "/h/.config/based/local-preview-token": "preview-tok\n",
+    };
+    const selected = { env: { BASED_CHANNEL: "preview" } };
+    expect(configPath("/h", "preview")).toBe("/h/.config/based/config-preview.json");
+    expect(localConfig(io(preview))).toBeUndefined();
+    expect(localConfig(io(local, selected))).toBeUndefined();
+    const files = { ...local, ...preview, [configPath("/h")]: configFileContents("https://based.example.com", "prod-token") };
+    expect(resolveConfig({ json: false }, io(files, selected)).token).toBe("preview-tok");
+  });
+
   it("--local mit --url wird abgelehnt", () => {
     expect(() => parseArgs(["--local", "--url", "http://127.0.0.1:1", "tools"])).toThrow("--local");
     expect(parseArgs(["--local", "tools"]).options.local).toBe(true);

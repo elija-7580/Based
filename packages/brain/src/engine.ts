@@ -218,6 +218,13 @@ export class ModelEngine implements ChatEngine {
     this.maxTokensPerReply = o.maxTokensPerReply ?? 4096;
   }
 
+  /** Eigene Instanz je Lauf. Die Hülle gilt auch für Fortsetzungen und Verdichtung, ohne das Original zu ändern. */
+  withStream(wrap: (provider: AIProvider) => AIProvider["stream"]): ModelEngine {
+    const p = this.o.provider;
+    const provider: AIProvider = { id: p.id, displayName: p.displayName, models: p.models, stream: wrap(p) };
+    return new ModelEngine({ ...this.o, provider, maxSteps: this.maxSteps, maxTokensPerReply: this.maxTokensPerReply });
+  }
+
   run(request: ChatRequest, signal: AbortSignal): AsyncIterable<ChatEvent> {
     const channel = new EventChannel<ChatEvent>();
     this.loop(request, signal, (e) => channel.push(e)).then(
@@ -225,6 +232,15 @@ export class ModelEngine implements ChatEngine {
       (e: unknown) => channel.close(e ?? new Error("failed")),
     );
     return channel;
+  }
+
+  /** Ein einzelner, kurzer Textaufruf ohne Werkzeuge, Fortsetzung oder Gesprächsverlauf. */
+  async textOnlyOnce(system: string, prompt: string, signal: AbortSignal): Promise<string | undefined> {
+    const response = await this.o.provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], {
+      model: this.o.model, tools: [], signal, maxTokens: Math.min(this.maxTokensPerReply, 512),
+    });
+    if (signal.aborted || isTruncated(response) || response.message.toolCalls?.length) return undefined;
+    return response.message.content;
   }
 
   /** Ein Modellaufruf; `thinking: false` verwirft Thinking-Deltas (eine Fortsetzung hängt an den gezeigten Text an). */

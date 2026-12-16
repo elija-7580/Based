@@ -12,6 +12,7 @@ import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { calendarStore } from "../calendar/store.js";
 import { mailStore } from "../mail/store.js";
+import { cloudStorageTools } from "../drive/cloudTools.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { serverRuntime, type ServerRuntime } from "../chat/serverRuntime.js";
 import type { ToolCatalog } from "../worker/chat.js";
@@ -26,6 +27,7 @@ export function clientTaskBackend(client: StoreClient): TaskBackend {
     claim: (id, owner, ttl) => q<boolean>({ op: "claim", id, owner, ...(ttl ? { ttl } : {}) }),
     release: (id, owner) => q<void>({ op: "release", id, owner }),
     addTaskUsage: (id, usage, model) => q<void>({ op: "addTaskUsage", id, usage, ...(model ? { model } : {}) }),
+    updateRun: (id, patch) => q({ op: "updateRun", id, patch }),
     execute: (id, confirmed) => q<TaskView>({ op: "execute", id, ...(confirmed ? { confirmed } : {}) }),
     undo: (id) => q<TaskView>({ op: "undo", id }),
     fileNote: (id, reason, dismiss) => q<TaskView>({ op: "fileNote", id, reason, ...(dismiss ? { dismiss } : {}) }),
@@ -46,6 +48,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     projects: () => q({ op: "projects" }),
     schedules: () => q({ op: "schedules" }),
     claimSchedule: (id, nowMs) => q({ op: "claimSchedule", id, nowMs }),
+    fireDueSchedule: (id, nowMs) => q({ op: "fireDueSchedule", id, nowMs }),
     chatCreate: (title) => client.chatCreate(title),
     chatSave: (id, base, events) => client.chatSave(id, base, events),
     chatLoad: (id) => client.chatLoad(id).then((r) => r.events),
@@ -114,13 +117,14 @@ export class TasksRuntime {
   start() {
     if (this.started) return;
     this.started = true;
+    void this.client.agents({ op: "reconcileDelegations" }).catch(() => undefined);
     void this.client.agentSnapshot().catch(() => undefined);
     void this.runner.resume();
     // Etappe 2b: führt der verbundene Server Läufe aus, gehören Unteragenten, Zeitpläne und Routinen ihm
     // (chat/serverRuntime.ts). Die App legt sie an und zeigt sie, beansprucht aber keinen.
     const rt = this.server();
     rt?.start();
-    rt?.subscribe(() => { if (!rt.owns()) void this.agentsTick(); });
+    rt?.subscribe(() => { void this.agentsTick(); });
     void this.agentsTick();
     // abgelaufene Leases (anderer Tab geschlossen) und fällige Zeitpläne
     this.timer = setInterval(() => {
@@ -131,16 +135,30 @@ export class TasksRuntime {
     if (typeof window !== "undefined") window.addEventListener("online", () => void this.runner.resume());
     // neue wartende Unteragenten (aus einem Plan) sofort starten
     let queued = "";
+    let seenRuns: AgentSnapshot["runs"] | undefined;
     this.client.subscribe(() => {
-      const ids = (this.client.getState().agents?.runs ?? []).filter((r) => r.data.status === "queued").map((r) => r.id).join(",");
+      const runs = this.client.getState().agents?.runs;
+      if (!runs || runs === seenRuns) return;
+      seenRuns = runs;
+      if (rt?.owns()) {
+        // Auch bei einem reinen Anzeigegerät Änderungen der Freigaben sofort anzeigen.
+        if (runs.length < 200) this.agents.syncStored(runs);
+        else void this.agentsTick();
+        queued = "";
+        return;
+      }
+      const ids = runs.filter((r) => r.data.status === "queued").map((r) => r.id).join(",");
       if (ids && ids !== queued) void this.agentsTick();
       queued = ids;
     });
   }
 
   /** Unteragenten und Zeitpläne in diesem Tab ausführen, außer der Server tut es (Etappe 2b). */
-  agentsTick(): Promise<void> {
-    if (this.server()?.owns()) return Promise.resolve();
+  async agentsTick(): Promise<void> {
+    if (await this.server()?.ownsAfterCheck()) {
+      // Auch ältere offene Rückfragen laden, die im Schnappschuss der letzten 200 Läufe fehlen.
+      return this.client.agents<AgentSnapshot["runs"]>({ op: "runs" }).then((runs) => this.agents.syncStored(runs));
+    }
     return this.agents.tick();
   }
 
@@ -199,14 +217,16 @@ export class TasksRuntime {
     // Eigener Agent: seine Liste erlaubter Connections gilt (Skills und Verbindungen je Agent, 11.12.2026).
     const own = req.agentID && req.agentID !== MAIN_AGENT_ID ? (await this.client.agents<AgentSnapshot>({ op: "snapshot" }).catch(() => undefined))?.agents?.find((a) => a.id === req.agentID) : undefined;
     const agent: AgentData = own ? { ...base0, connections: own.data.connections } : base0;
-    const extra = mcp.tools(req.project ? { agent, project: req.project } : { agent });
+    const scope = req.project ? { agent, project: req.project } : { agent };
+    const extra = mcp.tools(scope);
+    const cloud = cloudStorageTools(this.client, scope);
     // Kalender (calendar/store.ts): Agenten lesen die Termine mit `calendar_events`, sobald einer verbunden ist.
     await calendarStore().load();
     const calendar = calendarStore().tools();
     // Mail (mail/store.ts): Agenten sortieren und fassen zusammen; `mail_send` fragt immer (agents/permissions.ts).
     await mailStore().ready();
     // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
-    const tools = attributeMemories(combineToolHosts(...[base, extra, calendar, mailStore().tools()].filter((h) => h !== undefined)), { id: req.agentID ?? MAIN_AGENT_ID, name: own?.name ?? "Main agent" });
+    const tools = attributeMemories(combineToolHosts(...[base, extra, cloud, calendar, mailStore().tools()].filter((h) => h !== undefined)), { id: req.agentID ?? MAIN_AGENT_ID, name: own?.name ?? "Main agent" });
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
     return this.modelEngine(ref, { tools, policy: req.policy });

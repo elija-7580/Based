@@ -304,7 +304,8 @@ export type Request =
   | { type: "connected"; objectID: string }
   /** F20/R6: zwei Dinge von Hand verbinden bzw. lösen (Antwort: LinkObjectsResult bzw. boolean). */
   | { type: "linkObjects"; fromID: string; toID: string }
-  | { type: "unlinkObjects"; fromID: string; toID: string }
+  | { type: "unlinkObjects"; fromID: string; toID: string; withUndo?: boolean }
+  | { type: "undoUnlink"; token: string }
   /** Ein Synced-Block-Original (von einer anderen Seite) in die Replik von `pageID` aufnehmen (Antwort: SyncedRecords). */
   | { type: "includeSynced"; pageID: string; source: string }
   /** BSD-212: Datenbank (Record + Zeilen) für eine verknüpfte Ansicht in die Replik von `pageID` (Antwort: SyncedRecords). */

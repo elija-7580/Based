@@ -19,6 +19,11 @@ import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
 import { listKeyAction } from "../shell/listKeys.js";
 import type { Route } from "../shell/router.js";
+import { DeliveryToast, ScheduledMail } from "./ScheduledMail.js";
+import { GmailLabelsButton } from "./GmailLabels.js";
+import { ExportMailButton, ImportMailDialog } from "./MailArchive.js";
+import { ReplyReviewButton } from "./ReplyReview.js";
+import { emlFilename } from "./attachments.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 import { ComposeDialog, Composer } from "./Composer.js";
@@ -286,7 +291,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     return () => window.removeEventListener("keydown", onKey, true);
   }, [ready, store, act, focusRow, paneActive]);
 
-  const toast = <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
+  const toast = s.toast?.undoUntil ? <DeliveryToast key={s.toast.id} store={store} until={s.toast.undoUntil} /> : <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
   const dialogs = <><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><ComposeDialog store={store} client={client} />{toast}</>;
 
@@ -304,7 +309,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       <AreaKeys testID="mail-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "archive" }, { keys: "R", label: "reply" }, { keys: "C", label: "new message" }, { keys: "/", label: "search" }]} />
       <MailSidebar s={s} store={store} />
       <div className="mail-main" data-list-keys="open done select">
-        <ThreadList s={s} store={store} act={act} compact={compact} tabs={!sideShown} />
+        <ThreadList client={client} s={s} store={store} act={act} compact={compact} tabs={!sideShown} />
         {s.openId ? <Reader s={s} store={store} act={act} /> : null}
       </div>
       {dialogs}
@@ -350,7 +355,7 @@ function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNav
     action = { label: s.serverStarting ? "Starting…" : "Turn on local server", variant: "primary", onClick: () => { if (!s.serverStarting) void store.startServer(); } };
   } else if (s.availability === "no-server") {
     title = "Mail needs a Based server";
-    text = "Your Based server fetches and sends mail, so your password never reaches the browser's storage. Connect one under Sync & server.";
+    text = "Pair your computer or phone with a running Based server in Sync & server. Then return here to add an email account. On Mac, the desktop app can start its own server.";
     action = { label: "Open Sync & server", variant: "primary", onClick: () => onNavigate({ name: "settings", page: "sync" }) };
   } else if (s.error) {
     title = "Mail could not be loaded";
@@ -358,7 +363,7 @@ function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNav
     action = { label: "Try again", variant: "primary", onClick: () => void store.init(true) };
   } else {
     title = "No mail account yet";
-    text = "Connect Gmail, iCloud or any other account that offers IMAP. Your password is stored on your Based server only.";
+    text = "Sign in with Google for Gmail or add an IMAP account. Based encrypts your sign-in on your server.";
     action = { label: "Add account", variant: "primary", onClick: () => store.showAccountDialog({ mode: "add" }) };
   }
   return (
@@ -410,7 +415,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
       </BasedDialog>
       {account ? (
         <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${account.name}?`} actionLabel="Remove account"
-          description="Based forgets this account and the mail it has loaded. Nothing is deleted at your mail provider."
+          description="Based forgets this account, its scheduled messages and the mail it has loaded. Nothing is deleted at your mail provider."
           onConfirm={async () => { await store.removeAccount(account.id).catch((e: unknown) => store.notify(e instanceof Error ? e.message : String(e), "error")); close(); }} />
       ) : null}
     </>
@@ -437,7 +442,24 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
   );
 }
 
-function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: MailStore; act: Actions; compact: boolean; tabs: boolean }) {
+function MoveMenu({ s, store, rows }: { s: MailState; store: MailStore; rows: MailThreadSummary[] }) {
+  const first = rows[0];
+  if (!first || rows.some(r => r.accountId !== first.accountId)) return null;
+  const current = s.selection.view === "flagged" ? "inbox" : s.selection.view;
+  const items: BasedMenuItem[] = s.folders.flatMap(folder => {
+    if (folder.accountId !== first.accountId || folder.role === "drafts" || folder.role === "sent") return [];
+    const destination = folder.role === "other" ? folder.path : folder.role;
+    if (destination === current || folder.path === current) return [];
+    const label = folder.role === "other" ? folder.path : folder.name;
+    return [{ label, onSelect: () => {
+      store.clearPicks();
+      void store.moveMany(rows.map(row => row.id), destination, count => "Moved " + count + " to " + label);
+    } }];
+  });
+  return items.length ? <BasedMenu label="Move to" items={items} variant="ghost" /> : null;
+}
+
+function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreClient; s: MailState; store: MailStore; act: Actions; compact: boolean; tabs: boolean }) {
   const height = useMemo(rowHeight, []);
   const self = useMemo(() => new Set(s.accounts.map((a) => a.email.toLowerCase())), [s.accounts]);
   const [hover, setHover] = useState<string>();
@@ -450,6 +472,11 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
   const tabStop = s.cursor ?? s.threads[0]?.id;
   const picked = useMemo(() => new Set(s.picked ?? []), [s.picked]);
   const pickedRows = s.threads.filter((t) => picked.has(t.id));
+  const [importing, setImporting] = useState(false);
+  const tools: BasedMenuItem[] = [
+    { label: "Import mail…", description: "EML or MBOX", onSelect: () => setImporting(true) },
+    ...(s.threads.length ? [{ label: "Select loaded conversations", description: String(s.threads.length), onSelect: () => store.pickLoaded() }] : []),
+  ];
   const several = s.accounts.length > 1;
   const broken = sel.accountId ? s.accounts.find((a) => a.id === sel.accountId && a.state === "reconnect") : s.accounts.find((a) => a.state === "reconnect");
   const onRange = useCallback((r: { end: number }) => { const st = store.getState(); if (st.more && r.end >= st.threads.length - 4) void store.loadMore(); }, [store]);
@@ -468,6 +495,8 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
     ...(compact ? MAIL_VIEWS.slice(COMPACT_TABS).map((v) => ({ label: v.label, onSelect: () => store.select({ view: v.id }) })) : []),
     {},
     ...others.map((f) => ({ label: f.name, onSelect: () => store.select({ accountId: f.accountId, view: f.role === "junk" ? "junk" : f.path }) })),
+    {},
+    ...tools,
     {},
     ...(several ? [] : accountItems),
   ];
@@ -495,7 +524,12 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
           if (e.shiftKey) { e.preventDefault(); window.getSelection()?.removeAllRanges(); store.pickRange(t.id); store.setCursor(t.id); return; }
           void store.open(t.id);
         }} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => setHover(t.id)}>
-        <span className="mail-row-dot" aria-hidden="true" />
+        <span role="gridcell" className="mail-row-select" onClick={e => e.stopPropagation()}>
+          <span className="mail-row-dot" aria-hidden="true" />
+          <BasedIconButton label={(picked.has(t.id) ? "Deselect " : "Select ") + (t.subject || "conversation")} pressed={picked.has(t.id)}
+            tooltip="Select conversation (X)" icon={<Icon name={picked.has(t.id) ? "check" : "selectAll"} size={16} />}
+            onClick={() => { store.togglePick(t.id); store.setCursor(t.id); }} testID="mail-row-select" />
+        </span>
         <span role="gridcell" className="mail-row-from">
           {picked.has(t.id) ? <span className="sr-only">Selected. </span> : null}
           {t.unread ? <span className="sr-only">Unread. </span> : null}
@@ -538,8 +572,10 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
           {s.offline ? <p className="t-meta mail-head-note" role="status" data-testid="mail-offline">Offline – showing the mail loaded last</p> : null}
         </div>
         <div className="mail-search">
-          <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="Search" autoComplete="off" />
+          <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="Search or from:…" autoComplete="off" />
         </div>
+        <ScheduledMail store={store} />
+        <ReplyReviewButton store={store} client={client} />
         <BasedButton label="Compose" variant="primary" icon={<Icon name="edit" size={16} />} onClick={() => store.compose("new")} />
       </header>
       <div className="mail-bar" data-tabs={tabs ? undefined : "off"}>
@@ -553,7 +589,12 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
         <span className="mail-bar-filter">
           <BasedSwitcher label="Show" value={sel.unreadOnly ? "unread" : "all"} onChange={(v) => store.select({ unreadOnly: v === "unread" })} items={[{ id: "all", label: "All" }, { id: "unread", label: "Unread" }]} testID="mail-filter" />
         </span>
+        {!tabs && <span className="mail-bar-actions"><BasedMenu label="Actions" align="end" variant="ghost" items={tools} /></span>}
       </div>
+      {importing && <ImportMailDialog s={s} store={store} onClose={() => setImporting(false)} />}
+      {sel.q && <div className="mail-search-help">
+        <span className="t-meta">from: · to: · subject: · has:attachment · is:unread · is:flagged</span>
+      </div>}
       {broken ? (
         <p className="t-desc mail-note" data-testid="mail-reconnect">
           <span className="mail-note-text">{broken.name} cannot connect. {broken.stateText ?? ""}</span>
@@ -580,14 +621,17 @@ function ThreadList({ s, store, act, compact, tabs }: { s: MailState; store: Mai
           <footer className="mail-foot">
             {pickedRows.length ? (
               // Sammelaktionen für die Mehrfachauswahl: dieselben Tasten wie für eine Zeile, ein Undo für alle.
-              <p className="mail-picked" role="toolbar" aria-label="Selected conversations" data-testid="mail-picked">
+              <div className="mail-picked" role="toolbar" aria-label="Selected conversations" data-testid="mail-picked">
                 <span className="t-desc mail-picked-text" role="status">{pickedRows.length} selected</span>
+                <MoveMenu s={s} store={store} rows={pickedRows} />
+                <GmailLabelsButton s={s} store={store} rows={pickedRows} />
+                <ExportMailButton store={store} rows={pickedRows} />
                 <BasedButton label="Archive" keys="E" onClick={() => act.archive()} />
                 <BasedButton label="Trash" keys="#" variant="ghost" onClick={() => act.trash()} />
                 <BasedButton label={pickedRows.some((t) => t.unread) ? "Mark read" : "Mark unread"} keys="U" variant="ghost" onClick={() => act.unread()} />
                 <BasedButton label={pickedRows.some((t) => !t.flagged) ? "Flag" : "Remove flag"} keys="L" variant="ghost" onClick={() => act.flag()} />
                 <BasedButton label="Clear" keys="Esc" variant="ghost" onClick={() => store.clearPicks()} />
-              </p>
+              </div>
             ) : (
               <p className="t-meta mail-hints" data-testid="mail-hints">
                 <span><BasedKeys keys="J / K" /> to move</span>
@@ -635,6 +679,7 @@ function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Action
         <BasedIconButton label="Previous conversation" tooltip="Previous (K)" icon={<Icon name="up" />} disabled={at <= 0} onClick={() => act.step(-1)} testID="mail-prev" />
         <BasedIconButton label="Next conversation" tooltip="Next (J)" icon={<Icon name="down" />} disabled={at < 0 || at >= s.threads.length - 1} onClick={() => act.step(1)} testID="mail-next" />
         <div className="mail-reader-tools">
+          {summary && <GmailLabelsButton key={id} s={s} store={store} rows={[summary]} />}
           <BasedIconButton label="Archive" tooltip="Archive (E)" icon={<Icon name="archive" />} onClick={() => act.archive(id)} testID="mail-archive" />
           <BasedIconButton label="Move to Trash" tooltip="Move to Trash (#)" icon={<Icon name="trash" />} onClick={() => act.trash(id)} testID="mail-trash" />
           <BasedIconButton label={summary?.unread ? "Mark as read" : "Mark as unread"} tooltip={`${summary?.unread ? "Mark as read" : "Mark as unread"} (U)`} icon={<Icon name="mail" filled={!!summary?.unread} />} onClick={() => void store.toggleUnread(id)} testID="mail-unread" />
@@ -665,6 +710,7 @@ function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Action
                 <Composer draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
+                  {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                   {last && store.canReview(last) ? <BasedButton label="Review draft copy" onClick={() => store.reviewCopy(last)} /> : null}
                   <BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} />
                   {many ? <BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /> : null}
@@ -697,16 +743,19 @@ function Message({ m, startOpen, self, images, frame, store }: { m: MailMessage;
   const doc = useMemo(() => (m.html && original ? mailDocument(m.html, { images, ...frame }) : undefined), [m.html, original, images, frame]);
   const files = m.attachments.filter((a) => !a.inline);
 
-  const download = async (a: MailAttachment) => {
+  const download = async (a?: MailAttachment) => {
     if (loading) return;
-    setLoading(a.id);
+    setLoading(a?.id ?? "source");
     try {
-      const blob = await store.attachment(m.id, a.id);
+      const blob = await store.attachment(m.id, a?.id);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = a.filename || "attachment";
+      link.download = a ? a.filename || "attachment" : emlFilename(m.subject);
+      link.hidden = true;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (e) {
       store.notify(e instanceof Error ? e.message : String(e), "error");
@@ -746,6 +795,8 @@ function Message({ m, startOpen, self, images, frame, store }: { m: MailMessage;
           {m.cc.length ? <><dt>Cc</dt><dd>{m.cc.map(formatAddress).join(", ")}</dd></> : null}
           {m.bcc.length ? <><dt>Bcc</dt><dd>{m.bcc.map(formatAddress).join(", ")}</dd></> : null}
           <dt>Date</dt><dd>{fullTime(m.date)}</dd>
+          <dt>Original</dt><dd><BasedButton variant="ghost" label="Download .eml" icon={<Icon name="download" size={16} />}
+            busy={loading === "source"} onClick={() => void download()} /></dd>
         </dl>
       ) : null}
       {m.remoteImages && !images ? (

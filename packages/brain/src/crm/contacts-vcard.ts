@@ -8,6 +8,8 @@
 // Rein, ohne Netz und ohne Store. Nach RFC 2426/6350 gebaut, kein fremder Code.
 
 /** Was Based und die Kontakte-App gemeinsam haben. Leer = "". */
+import type { PersonItem } from "./customers.js";
+
 export interface ContactFields {
   name: string;
   phone: string;
@@ -48,7 +50,7 @@ function lines(vcard: string): Line[] {
 }
 
 const unescape = (s: string) => s.replace(/\\([nN,;:\\])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c));
-const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
+const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r\n?|\n/g, "\\n").replace(/([,;])/g, "\\$1");
 /** Komponenten eines strukturierten Werts (N, ORG) an unmaskierten „;“ trennen. */
 const components = (v: string) => v.split(/(?<!\\);/);
 
@@ -126,10 +128,21 @@ const set = (l: Line, prefix: string, value: string) => { l.raw = fold(prefix + 
 /** Gruppe und Parameter einer Zeile behalten, nur den Wert tauschen. */
 const prefixOf = (l: Line) => l.text.slice(0, l.text.length - l.value.length);
 
+const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ").trim();
+
+/** Portable card. Include public contact fields only, never page notes, account credentials or relationship data. */
+export function personVCard(p: PersonItem): string {
+  const card = newCard(p.id, { name: p.name, email: p.email ?? "", phone: p.phone ?? "",
+    company: p.companyName ?? "", title: p.title ?? "" });
+  if (!p.linkedin || !/^https?:\/\/(?:[a-z0-9-]+\.)*linkedin\.com(?:\/|$)/i.test(p.linkedin)) return card;
+  return card.slice(0, -"END:VCARD\r\n".length) + fold("URL:" + oneLine(p.linkedin)) + "\r\nEND:VCARD\r\n";
+}
+
 /** Neue Karte für eine Person aus Based. */
 export function newCard(uid: string, f: ContactFields): string {
+  f = { ...f, phone: oneLine(f.phone), email: oneLine(f.email) };
   const name = f.name.trim() || f.email || f.phone || "Unnamed";
-  const out = ["BEGIN:VCARD", "VERSION:3.0", "PRODID:-//Based//Based Contacts//EN", `UID:${uid}`, fold(`N:${nValue(name)}`), fold(`FN:${escape(name)}`)];
+  const out = ["BEGIN:VCARD", "VERSION:3.0", "PRODID:-//Based//Based Contacts//EN", fold(`UID:${oneLine(uid)}`), fold(`N:${nValue(name)}`), fold(`FN:${escape(name)}`)];
   if (f.phone) out.push(fold(`TEL;TYPE=CELL:${f.phone}`));
   if (f.email) out.push(fold(`EMAIL;TYPE=INTERNET:${f.email}`));
   if (f.company) out.push(fold(`ORG:${escape(f.company)};`));
@@ -143,6 +156,7 @@ export function newCard(uid: string, f: ContactFields): string {
  * Leere Felder löschen nur die Zeile, die Based zeigt (weitere Nummern und Adressen bleiben).
  */
 export function patchCard(vcard: string, f: ContactFields): string {
+  f = { ...f, phone: oneLine(f.phone), email: oneLine(f.email) };
   const ls = lines(vcard);
   const now = cardFields(vcard);
   if (CONTACT_FIELDS.every((k) => now[k] === f[k])) return vcard;

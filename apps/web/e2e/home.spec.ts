@@ -130,6 +130,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await asking.click();
   const preview = page.getByTestId("home-preview");
   await expect(preview).toHaveAttribute("data-kind", "approval");
+  await expect(preview.getByTestId("approval-details")).toContainText("Sync engines compared");
   await expect(field(page)).toHaveCount(0);
   await preview.getByRole("button", { name: "Details" }).click();
   const detail = page.getByTestId("agent-detail");
@@ -582,3 +583,25 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page).toHaveURL(new RegExp(`#page-${ids[0]}`));
   });
 }
+
+test("Home keeps the draft in the selected project across Meetings", async ({ page }) => {
+  await open(page);
+  const flow = page.getByTestId("home-flow");
+  await flow.getByRole("button", { name: "New project" }).click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await dialog.getByRole("textbox", { name: /Name/ }).fill("Studio website");
+  await dialog.getByRole("textbox", { name: "Goal" }).fill("Prepare a homepage preview");
+  await dialog.getByRole("button", { name: /^Create project/ }).click();
+  await expect(page.getByTestId("project-detail")).toBeVisible();
+  await goHome(page);
+  await expect(flow.getByTestId("home-project")).toContainText("Studio website");
+  const project = page.getByTestId("home-context");
+  await project.getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Studio website" }).click();
+  await field(page).fill("Check the photos before publishing");
+  await page.getByTestId("home-agenda").getByRole("button", { name: "Meetings" }).click();
+  await expect(page.getByRole("heading", { name: "Meetings", level: 1 })).toBeVisible();
+  await goHome(page);
+  await expect(field(page)).toHaveValue("Check the photos before publishing");
+  await expect(project).toContainText("Studio website");
+});

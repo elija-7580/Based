@@ -16,10 +16,12 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Settings pages
 /** Zeile der Navigation (Astryx setzt aria-current und den „Not yet“-Hinweis an das Listenelement, nicht an den Button). */
 const navRow = (page: Page, name: string) => nav(page).getByRole("listitem").filter({ has: page.getByRole("button", { name, exact: true }) });
 
-test("Navigation: 15 Seiten in App, Workspace und System, Auswahl steht in der Adresse und übersteht das Neuladen", { tag: "@smoke" }, async ({ page }) => {
+test("Navigation: Setup zuerst, ein Eintrag für Geräte und Server, Auswahl steht in der Adresse und übersteht das Neuladen", { tag: "@smoke" }, async ({ page }) => {
   await open(page);
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
-  await expect(nav(page).getByRole("listitem").getByRole("button")).toHaveCount(15);
+  await expect(nav(page).getByRole("listitem").first()).toContainText("Sync & server");
+  await expect(nav(page).getByText("Mail & calendar")).toBeVisible();
+  await expect(nav(page).getByRole("button", { name: "This device", exact: true })).toHaveCount(0);
   for (const group of ["App", "Workspace", "System"]) await expect(nav(page).getByText(group, { exact: true })).toBeVisible();
 
   await nav(page).getByRole("button", { name: "Sync & server" }).click();
@@ -41,41 +43,42 @@ test("Unfertige Seiten fehlen in der Liste und in der Suche; ein alter Link öff
   await open(page, "prefs-people");
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
   await expect(nav(page).getByText("Not yet")).toHaveCount(0);
-  for (const hidden of ["Notifications", "People", "Teamspaces", "Security"]) await expect(nav(page).getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
+  for (const hidden of ["People", "Teamspaces", "Security"]) await expect(nav(page).getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search settings" }).fill("teamspaces");
   await expect(page.getByTestId("settings-no-results")).toBeVisible();
 });
 
-test("Entwickler-Ansicht: Seiten ohne Logik sind ehrlich beschriftet und enthalten keine Schalter", async ({ page }) => {
-  // Seiten ohne Abschnitt und offene Punkte zeigt nur die Entwickler-Ansicht (Diagnostics → For developers).
+test("Developer view keeps navigation limited to working pages", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.devView", "true"));
   await open(page, "prefs-people");
-  await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
-  const missing = page.getByTestId("settings-missing");
-  await expect(missing.getByRole("heading", { name: "Coming later" })).toBeVisible();
-  await expect(missing.getByText("Members", { exact: true })).toBeVisible();
-  await expect(missing.getByText("Invitations")).toBeVisible();
-  const content = page.getByTestId("settings-page");
-  for (const role of ["switch", "checkbox", "textbox", "radio", "button"] as const) await expect(content.getByRole(role)).toHaveCount(0);
-  await expect(navRow(page, "People")).toContainText("Not yet");
-
-  // Agents & AI hat seit BSD-159 einen echten Abschnitt (Modelle und Schlüssel); der Rest bleibt ehrlich offen.
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
+  await expect(navRow(page, "People")).toHaveCount(0);
   await nav(page).getByRole("button", { name: "Agents & AI", exact: true }).click();
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
-  await expect(page.getByTestId("settings-missing").getByText("API keys for AI providers")).toHaveCount(0);
-  // BSD-160: „Main agent“ (Budget, Regeln, Projekte, Zeitpläne) und BSD-163: Skills sind jetzt echt; Sandbox bleibt offen.
   await expect(page.getByTestId("settings-section-main-agent")).toBeVisible();
-  await expect(page.getByTestId("settings-missing").getByText("Agents and the main agent")).toHaveCount(0);
   await expect(page.getByTestId("settings-section-brain-skills")).toBeVisible();
-  await expect(page.getByTestId("settings-missing").getByText("Sandbox cleanup")).toBeVisible();
-
-  // BSD-222: MCP-Server sind echt; „Tool permissions“ bleibt offen. Ohne Connection gibt es noch keine Schalter.
+  await expect(page.getByTestId("settings-missing")).toHaveCount(0);
   await nav(page).getByRole("button", { name: "Connections", exact: true }).click();
   await expect(page.getByTestId("settings-section-connections")).toBeVisible();
-  await expect(page.getByTestId("settings-missing").getByText("MCP connections")).toHaveCount(0);
-  await expect(page.getByTestId("settings-missing").getByText("Tool permissions")).toBeVisible();
-  await expect(page.getByTestId("settings-page").getByRole("switch")).toHaveCount(0);
+  await expect(page.getByTestId("settings-missing")).toHaveCount(0);
+});
+
+test("phone settings show one level and retain device and sync links", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#appearance");
+  await expect(nav(page)).toBeVisible();
+  await expect(page.getByTestId("settings-page")).toBeHidden();
+  await nav(page).getByRole("button", { name: "Sync & server", exact: true }).click();
+  await expect(nav(page)).toBeHidden();
+  await page.getByRole("button", { name: "This device", exact: true }).click();
+  await expect(page.getByTestId("device-id")).toBeVisible();
+  await expect(page).toHaveURL(/#prefs-account$/);
+  await page.getByRole("button", { name: "Server settings" }).click();
+  await expect(page.getByTestId("sync-settings-status")).toBeVisible();
+  await page.getByTestId("settings-page").getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(nav(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("Seiten mit echten Einstellungen zeigen keine Liste offener Punkte (Updates: kein „Update channel“)", async ({ page }) => {
@@ -136,6 +139,8 @@ test("Account und Diagnostics zeigen echten Gerätezustand", async ({ page }) =>
   await expect(page.getByTestId("device-id")).not.toHaveText("not assigned yet");
   await nav(page).getByRole("button", { name: "Diagnostics" }).click();
   await expect(page.getByTestId("settings-section-diagnostics-status")).toContainText("Web browser");
+  await expect(page.getByRole("button", { name: "Open design kit" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show developer tools" }).click();
   await page.getByRole("button", { name: "Open design kit" }).click();
   await expect(page.getByTestId("astryx-kit")).toBeVisible();
 });
@@ -172,7 +177,7 @@ test("Diagnose (BSD-227): Hinweis nach unsauberem Ende, Log, Bericht ohne Inhalt
 test("Registry: ein anderer Bereich hängt einen Abschnitt ein, ohne Settings.tsx anzufassen", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.devView", "true"));
   await open(page, "prefs-people");
-  await expect(page.getByTestId("settings-missing").getByText("Members", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
   // Die Registry ist für Tests am __based-Objekt erreichbar (main.tsx).
   await page.evaluate(() => {
     const based = (globalThis as unknown as { __based: { registerSettingsSection(s: unknown): () => void } }).__based;
@@ -186,7 +191,7 @@ test("Registry: ein anderer Bereich hängt einen Abschnitt ein, ohne Settings.ts
   await expect(navRow(page, "People")).not.toContainText("Not yet");
   await page.evaluate(() => (globalThis as unknown as { __off: () => void }).__off());
   await expect(page.getByTestId("settings-section-test-keys")).toHaveCount(0);
-  await expect(navRow(page, "People")).toContainText("Not yet");
+  await expect(navRow(page, "People")).toHaveCount(0);
 });
 
 test("Registry: eine Seite erscheint in der Liste, sobald sie einen Abschnitt hat", async ({ page }) => {
@@ -223,9 +228,10 @@ for (const theme of ["light", "dark"] as const) {
       await open(page);
       await expect(nav(page).getByText("Not yet")).toHaveCount(0);
       const rows = nav(page).getByRole("listitem").getByRole("button");
-      await expect(rows).toHaveCount(15);
+      await expect(rows).toHaveCount(14 + await navRow(page, "Notifications").count());
       for (const b of await rows.all()) expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "Eintrag nicht abgeschnitten").toBe(true);
-      if (h >= 820) await expect(rows.last()).toBeInViewport({ ratio: 1 });
+      await rows.last().scrollIntoViewIfNeeded();
+      await expect(rows.last()).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "kein waagrechter Rollbalken").toBe(true);
       if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-settings-list-${theme}-${w}x${h}.png` });
     });

@@ -55,7 +55,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       group: "agents", write: true,
       spec: {
         name: "resolve_inbox",
-        description: "Answer a run that waits for an approval (see inbox): allow or deny the tool call it asked for. Only works when the user allowed it with a rule `allow based.resolve_inbox` in Based.",
+        description: "Allow or deny a local tool approval with the user's `allow based.resolve_inbox` rule. Project, server and protected requests always need the user in Based.",
         inputSchema: obj({ run_id: str("Run id"), decision: str("allow | deny") }, ["run_id", "decision"]),
       },
       run: (a) => {
@@ -100,8 +100,8 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       group: "agents", write: true,
       spec: {
         name: "update_project",
-        description: "Change a project: name, goal, status, monthly budget in € (0 clears), and its context pack: pages every agent run in the project reads first (page ids; [] clears).",
-        inputSchema: obj({ project: str("Project id or name"), name: S, goal: S, status: str("active | paused | done"), budget_eur: { type: "number", minimum: 0 }, context_pages: { type: "array", items: { type: "string" }, maxItems: 12, description: "Page ids for the context pack" } }, ["project"]),
+        description: "Ask the user to change a project: name, goal, status, monthly budget in € (0 stops paid runs, clear_budget removes the limit), and its context pack: pages every agent run in the project reads first (page ids; [] clears).",
+        inputSchema: obj({ project: str("Project id or name"), name: S, goal: S, status: str("active | paused | done"), budget_eur: { type: "number", minimum: 0 }, clear_budget: { type: "boolean" }, context_pages: { type: "array", items: { type: "string" }, maxItems: 12, description: "Page ids for the context pack" } }, ["project"]),
       },
       run: (a) => {
         const agents = new AgentStore(store);
@@ -114,7 +114,9 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
         if (optStr(a, "name")) patch.name = optStr(a, "name")!;
         if (optStr(a, "goal") !== undefined) patch.goal = optStr(a, "goal")!;
         if (status) patch.status = status as ProjectStatus;
-        if (typeof a.budget_eur === "number") patch.budgetEUR = a.budget_eur > 0 ? a.budget_eur : null;
+        if (a.clear_budget === true && a.budget_eur !== undefined) throw new ToolError("Choose budget_eur or clear_budget, not both.");
+        if (a.clear_budget === true) patch.budgetEUR = null;
+        else if (typeof a.budget_eur === "number") patch.budgetEUR = a.budget_eur;
         if (Array.isArray(a.context_pages)) {
           const ids = a.context_pages.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim());
           const missing = ids.filter((id) => !store.blocks.get(id) || !["page", "databasePage"].includes(store.blocks.get(id)!.type));

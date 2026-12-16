@@ -4,11 +4,12 @@
 // Leiste des Bereichs Drive (Aufbau wie Macro, 11.12.2026): Ansichten und die Ordner der obersten Ebene stehen in der
 // Seitenleiste der Hülle (shell/areaSidebar.tsx) statt des Seitenbaums. Der Zustand bleibt in der Adresse (drive/route.ts).
 import { driveIndex, drivePath, type DriveSnapshot } from "@based/core";
-import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
+import { BasedIconButton, BasedNavRow, BasedPicker } from "@based/ui/astryx";
 import { useMemo } from "react";
 import { Icon } from "../icons.js";
-import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
+import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { driveSidebar } from "./model.js";
+import { driveSources, type DriveSource } from "./cloudTypes.js";
 import type { DriveRoute } from "./route.js";
 
 export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google, onLibrary }: {
@@ -28,7 +29,7 @@ export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google,
   const here = at ?? route.folder;
   // Markiert ist der Ordner der obersten Ebene, in dem man gerade steht.
   const top = here && ix ? drivePath(ix, here)[0]?.id : undefined;
-  const view = route.file || here ? undefined : (route.view ?? "drive");
+  const view = route.file || here || route.source ? undefined : (route.view ?? "drive");
   return (
     <AreaSidebar label="Drive">
       {/* Drive ist ein Teil der Library (13.12.2026): von hier zurück zu den Seiten. */}
@@ -49,11 +50,30 @@ export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google,
         ))}
         {data && data.folders.length === 0 ? <p className="t-desc area-section-note">No folders yet</p> : null}
       </AreaSection>
-      {google ? (
-        <AreaSection label={google.connected ? "Connected" : "Connect"}>
-          <BasedNavRow label="Google Drive" icon={<Icon name={google.connected ? "drive" : "plus"} size={16} />} onClick={google.onOpen} testID="drive-nav-google" />
-        </AreaSection>
-      ) : null}
+      <AreaSection label="External storage">
+        {google && <BasedNavRow label="Google Drive" icon={<Icon name={google.connected ? "drive" : "plus"} size={16} />}
+          current={route.source === "google"} onClick={google.connected ? () => onNavigate({ name: "drive", source: "google" }) : google.onOpen} testID="drive-nav-google" />}
+        <BasedNavRow label={driveSources.kdrive} icon={<Icon name="drive" size={16} />} current={route.source === "kdrive"}
+          onClick={() => onNavigate({ name: "drive", source: "kdrive" })} testID="drive-nav-kdrive" />
+        <BasedNavRow label={driveSources.computer} icon={<Icon name="folder" size={16} />} current={route.source === "computer"}
+          onClick={() => onNavigate({ name: "drive", source: "computer" })} testID="drive-nav-computer" />
+      </AreaSection>
     </AreaSidebar>
   );
+}
+
+/** Use one storage picker when the phone or split layout hides the area sidebar. */
+export function StoragePicker({ route, onNavigate, google }: {
+  route: DriveRoute; onNavigate: (r: DriveRoute) => void; google?: { connected: boolean; onOpen: () => void };
+}) {
+  const sidebar = useAreaSidebarShown();
+  if (sidebar) return null;
+  return <BasedPicker label="Storage" testID="drive-storage" value={route.source ?? ""}
+    options={[{ id: "", label: "My Drive" }, ...Object.entries(driveSources)
+      .filter(([id]) => id !== "google" || google)
+      .map(([id, label]) => ({ id, label }))]}
+    onChange={(id) => {
+      if (id === "google" && google && !google.connected) google.onOpen();
+      else onNavigate(id ? { name: "drive", source: id as DriveSource } : { name: "drive" });
+    }} />;
 }

@@ -5,8 +5,8 @@
 // abgeschottete Rahmen, der eine HTML-Signatur zeigt – derselbe wie für Mail-Inhalte (`mailDocument`: iframe mit
 // `sandbox`, strenge CSP, keine Skripte). Bilder sind in der Vorschau erlaubt: die Signatur hat der Mensch selbst
 // geschrieben. Gespeichert wird über `updateAccount`; der Server bereinigt das HTML und leitet die Textfassung ab.
-import { hasSignature, MAIL_SIGNATURE_LIMIT, type MailAccount } from "@based/brain/mail";
-import { BasedButton, BasedDialog, BasedKeys, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { hasSignature, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, type SignatureSlot, type MailAccount, type MailAccountPatch } from "@based/brain/mail";
+import { BasedButton, BasedDialog, BasedKeys, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { mailDocument } from "./body.js";
 import { mailStore, type MailStore } from "./store.js";
@@ -39,10 +39,14 @@ type Kind = "plain" | "html";
 const KINDS = [{ id: "plain", label: "Plain text" }, { id: "html", label: "HTML" }] as const;
 
 function SignatureForm({ account, store, onClose }: { account: MailAccount; store: MailStore; onClose: () => void }) {
-  const current = hasSignature(account.signature) ? account.signature : undefined;
-  const [kind, setKind] = useState<Kind>(current?.html ? "html" : "plain");
-  const [text, setText] = useState(current?.text ?? "");
-  const [html, setHtml] = useState(current?.html ?? "");
+  const [slot, setSlot] = useState<SignatureSlot>("signature");
+  const [edits, setEdits] = useState<Partial<Record<SignatureSlot, { kind: Kind; text: string; html: string }>>>({});
+  const current = account[slot];
+  const { kind, text, html } = edits[slot] ?? { kind: current?.html ? "html" : "plain", text: current?.text ?? "", html: current?.html ?? "" };
+  const edit = (change: Partial<{ kind: Kind; text: string; html: string }>) => {
+    setEdits({ ...edits, [slot]: { kind, text, html, ...change } });
+    setError(undefined);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const value = kind === "html" ? html : text;
@@ -50,13 +54,29 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
 
   const save = async () => {
     if (busy) return;
-    if (new Blob([value]).size > MAIL_SIGNATURE_LIMIT) { setError(`This signature is too large. It can be at most ${MAIL_SIGNATURE_LIMIT / 1000} KB – use a smaller logo image.`); return; }
+    const patch: MailAccountPatch = {};
+    for (const { id, label } of SIGNATURE_CONTEXTS) {
+      const edited = edits[id];
+      if (!edited) continue;
+      const content = edited.kind === "html" ? edited.html : edited.text;
+      if (new Blob([content]).size > MAIL_SIGNATURE_LIMIT) {
+        setSlot(id);
+        setError(label + " exceeds " + MAIL_SIGNATURE_LIMIT / 1000 + " KB. Use a smaller logo image.");
+        return;
+      }
+      patch[id] = !content.trim() ? null : edited.kind === "html" ? { text: "", html: content } : { text: content };
+    }
+    if (!Object.keys(patch).length) { onClose(); return; }
     setBusy(true);
     setError(undefined);
     try {
-      // Gespeichert wird die Fassung, die gerade zu sehen ist; ein leeres Feld entfernt die Signatur.
-      await store.updateAccount(account.id, { signature: empty ? null : kind === "html" ? { text: "", html } : { text } });
-      store.notify(empty ? "Signature removed" : "Signature saved", "info");
+      const saved = await store.updateAccount(account.id, patch);
+      if (SIGNATURE_CONTEXTS.some(({ id }) => patch[id] && !hasSignature(saved[id]))) {
+        setError("A signature was not saved. Check the content and update your Based server.");
+        setBusy(false);
+        return;
+      }
+      store.notify(Object.keys(patch).length > 1 ? "Signatures saved" : empty ? "Signature removed" : "Signature saved", "info");
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -70,13 +90,16 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
   return (
     <div className="mail-form" data-testid="mail-signature-form" onKeyDown={onKey}>
       <div className="mail-form-fields">
-        <div className="mail-signature-kind"><BasedSwitcher label="Signature format" items={KINDS} value={kind} onChange={(k) => { setKind(k as Kind); setError(undefined); }} disabled={busy} testID="mail-signature-kind" /></div>
+        <BasedPicker label="Use for" value={slot} options={SIGNATURE_CONTEXTS.map(context => ({ ...context,
+          description: context.id === "signature" ? "New messages and fallback" : "Overrides the default",
+        }))} onChange={id => setSlot(id as SignatureSlot)} />
+        <div className="mail-signature-kind"><BasedSwitcher label="Signature format" items={KINDS} value={kind} onChange={(k) => { edit({ kind: k as Kind }); }} disabled={busy} testID="mail-signature-kind" /></div>
         {kind === "plain" ? (
-          <BasedTextArea label="Signature" value={text} onChange={(v) => { setText(v); setError(undefined); }} rows={5} placeholder={"Your name\nCompany · example.com"} disabled={busy} autoFocus />
+          <BasedTextArea label="Signature" value={text} onChange={(v) => { edit({ text: v }); }} rows={5} placeholder={"Your name\nCompany · example.com"} disabled={busy} autoFocus />
         ) : (
           <>
             <div className="mail-signature-code">
-              <BasedTextArea label="HTML code" value={html} onChange={(v) => { setHtml(v); setError(undefined); }} rows={5} placeholder={"<table>…</table>"} disabled={busy} autoFocus
+              <BasedTextArea label="HTML code" value={html} onChange={(v) => { edit({ html: v }); }} rows={5} placeholder={"<table>…</table>"} disabled={busy} autoFocus
                 hint="Recipients see this HTML. A plain-text version is created automatically for mail apps that do not show HTML." />
             </div>
             {empty ? null : (
@@ -87,7 +110,7 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
             )}
           </>
         )}
-        {empty ? <p className="t-desc mail-form-note" data-testid="mail-signature-empty">{current ? "Save to remove the signature. Mail from this account then goes out without one." : kind === "html" ? "No signature yet. Paste the HTML of your signature to see it here." : "No signature yet. Based adds it below your text and above the quoted message."}</p> : null}
+        {empty ? <p className="t-desc mail-form-note" data-testid="mail-signature-empty">{slot !== "signature" ? "Leave this blank to use the default signature." : current ? "Save to remove the default signature. Other signature settings stay in place." : kind === "html" ? "No signature yet. Paste the HTML of your signature to see it here." : "No signature yet. Based adds it below your text and above the quoted message."}</p> : null}
         {error ? <p className="mail-form-alert" role="alert" data-testid="mail-signature-error">{error}</p> : null}
       </div>
       <div className="mail-form-actions">

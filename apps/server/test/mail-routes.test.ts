@@ -3,7 +3,7 @@
 //
 // Routen /mail/v1: nur der Besitzer, geprüfte Eingaben, Fehler als {error, field?} – und der HTTP-Client aus
 // @based/brain/mail (`httpMailApi`) gegen den echten Server, damit beide Seiten denselben Vertrag sprechen.
-import { httpMailApi, mailAttachmentPath, MailError, type MailApi } from "@based/brain/mail";
+import { httpMailApi, mailToolHost, mailAttachmentPath, MailError, type MailApi } from "@based/brain/mail";
 import { afterEach, describe, expect, it } from "vitest";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { auth, get, post, startApp, TOKEN } from "./helpers.js";
@@ -35,9 +35,9 @@ describe("/mail/v1: Zugriff", () => {
     const guest = { Authorization: `Bearer ${app.share.acceptInvite(invite.secret!, "Guest").token}` };
     const routes = app.router.routes.filter((r) => r.path.startsWith("/mail/v1"));
     expect(routes.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
-      "DELETE /mail/v1/accounts/:id", "GET /mail/v1/accounts", "GET /mail/v1/folders", "GET /mail/v1/messages/:id", "GET /mail/v1/messages/:id/attachments/:att",
-      "GET /mail/v1/threads", "GET /mail/v1/threads/:id", "GET /mail/v1/wait", "PATCH /mail/v1/accounts/:id", "POST /mail/v1/accounts", "POST /mail/v1/accounts/:id/sync",
-      "POST /mail/v1/accounts/test", "POST /mail/v1/drafts", "POST /mail/v1/messages/flags", "POST /mail/v1/messages/move", "POST /mail/v1/send",
+      "DELETE /mail/v1/accounts/:id", "DELETE /mail/v1/delivery/:id", "DELETE /mail/v1/review/:id", "GET /mail/v1/accounts", "GET /mail/v1/delivery", "GET /mail/v1/delivery/:id/copy", "GET /mail/v1/folders", "GET /mail/v1/messages/:id", "GET /mail/v1/messages/:id/attachments/:att", "GET /mail/v1/messages/:id/source",
+      "GET /mail/v1/review", "GET /mail/v1/review/candidates", "GET /mail/v1/threads", "GET /mail/v1/threads/:id", "GET /mail/v1/wait", "PATCH /mail/v1/accounts/:id", "POST /mail/v1/accounts", "POST /mail/v1/accounts/:id/sync",
+      "POST /mail/v1/accounts/test", "POST /mail/v1/archive/export", "POST /mail/v1/archive/import", "POST /mail/v1/delivery", "POST /mail/v1/drafts", "POST /mail/v1/gmail/config", "POST /mail/v1/gmail/finish", "POST /mail/v1/gmail/labels", "POST /mail/v1/gmail/start", "POST /mail/v1/messages/flags", "POST /mail/v1/messages/move", "POST /mail/v1/outbox/drafts", "POST /mail/v1/outbox/send", "POST /mail/v1/review", "POST /mail/v1/review/send", "POST /mail/v1/send",
     ]);
     for (const r of routes) {
       expect(r.access, r.path).toBe("owner");
@@ -204,4 +204,76 @@ describe("/mail/v1: aus dem Browser", () => {
     expect(r.headers.get("access-control-allow-origin")).toBe("https://app.example.org");
     expect(r.headers.get("access-control-allow-methods")).toMatch(/\bPATCH\b/);
   });
+});
+
+describe("Reply review", () => {
+  it("prepares once, rejects recipient injection and sends only one explicitly reviewed reply", async () => {
+    const { app, box, api } = await setup();
+    await box.deliver({ from: "lisa@example.net", subject: "Project check-in", text: "Do you have an update?" });
+    const account = await api.addAccount(accountInput());
+    await until(async () => (await api.accounts())[0]?.state === "connected");
+    const saved = await api.updateAccount(account.id, {
+      signature: { text: "Default" }, replySignature: { text: "", html: "<b>Team</b><script>bad()</script>" },
+      forwardSignature: { text: "Forward" },
+    });
+    expect(saved.replySignature?.text).toBe("Team");
+    expect(saved.replySignature?.html).not.toContain("script");
+    expect((await api.accounts())[0]?.forwardSignature?.text).toBe("Forward");
+    const [candidate] = await api.reviewCandidates!(account.id);
+    expect(candidate?.source).toContain("Do you have an update?");
+    const messageId = candidate!.messageId;
+    await api.prepareReply!(account.id, messageId, "Proposed response");
+    await expect(api.prepareReply!(account.id, messageId, "Duplicate")).rejects.toMatchObject({ status: 409 });
+    expect(await api.reviewCandidates!(account.id)).toEqual([]);
+    expect((await api.reviewBatch!(account.id)).rows[0]?.text).toBe("Proposed response");
+    const input = { messageId, text: "Reviewed response", signature: "replySignature" } as const;
+    const bad = await post(app.url + "/mail/v1/review/send", { ...input, to: "someone@example.net" });
+    expect(bad.status).toBe(400);
+    expect(box.sent).toHaveLength(0);
+    const sent = await Promise.allSettled([api.sendReviewed!(input), api.sendReviewed!(input)]);
+    expect(sent.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(box.sent).toHaveLength(1);
+    expect(box.sent[0]?.to).toEqual(["lisa@example.net"]);
+    expect(Buffer.from(box.sent[0]!.raw).toString()).toContain("Reviewed response");
+    expect(Buffer.from(box.sent[0]!.raw).toString()).toContain("Team");
+    expect((await api.reviewBatch!(account.id)).rows).toEqual([]);
+  });
+});
+
+it("round-trips user-picked files in drafts and SMTP, exports original .eml and searches cached messages", async () => {
+  const { app, api, box } = await setup();
+  await box.deliver({ from: "person@example.org", to: [ME], subject: "Project review", text: "Agenda", date: day(2) });
+  await box.deliver({ from: "other@example.org", subject: "Project review", text: "Follow-up", date: day(3) });
+  const account = await api.addAccount(accountInput());
+  await until(async () => (await api.accounts())[0]?.state === "connected");
+  const agent = mailToolHost(api);
+  const paths = await agent.call("mail_list", { account: account.id, list_folders: true }, new AbortController().signal);
+  expect(paths.text).toContain("INBOX");
+  const { threads } = await api.threads({ q: 'from:person to:me subject:"Project review" after:2026-12-02 before:2026-12-03 is:unread' });
+  expect(threads).toHaveLength(1);
+  expect(threads[0]?.participants[0]?.address).toBe("person@example.org");
+  const id = threads[0]!.messageIds[0]!;
+  const source = await fetch(app.url + "/mail/v1/messages/" + id + "/source", { headers: auth });
+  expect(source.headers.get("Content-Type")).toContain("message/rfc822");
+  expect(source.headers.get("Content-Disposition")).toContain(".eml");
+  expect(Buffer.from(await source.arrayBuffer())).toEqual(box.folder("INBOX").messages[0]!.raw);
+  const base64 = Buffer.from([0, 1, 3, 238, 8, 15]).toString("base64");
+  const attachment = { filename: "folder/report.bin", contentType: "application/octet-stream", base64 };
+  const input = { accountId: account.id, to: [{ address: "anna@example.org" }], subject: "Report", text: "See attached", attachments: [attachment] };
+  await api.saveDraft(input);
+  expect(box.sent).toHaveLength(0);
+  const drafts = await api.threads({ folder: "drafts", q: "has:attachment subject:report" });
+  expect(drafts.threads).toHaveLength(1);
+  const draft = await api.message(drafts.threads[0]!.messageIds[0]!);
+  expect(draft.attachments[0]).toMatchObject({ filename: "report.bin", size: 6 });
+  expect(Buffer.from((await app.mail.attachment(draft.id, draft.attachments[0]!.id)).bytes).toString("base64")).toEqual(base64);
+  const url = app.url + "/mail/v1/outbox/send";
+  for (const invalid of [{ ...attachment, base64: "not valid!" }, { ...attachment, path: "forbidden" }]) {
+    expect((await post(url, { ...input, attachments: [invalid] })).status).toBe(400);
+  }
+  expect((await post(app.url + "/mail/v1/send", input)).status).toBe(400);
+  expect(box.sent).toHaveLength(0);
+  await api.send(input);
+  expect(box.sent).toHaveLength(1);
+  expect(Buffer.from(box.sent[0]!.raw).toString()).toContain(base64);
 });

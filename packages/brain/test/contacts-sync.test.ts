@@ -79,6 +79,18 @@ class FakeBook implements ContactBook {
 const person = (store: WorkspaceStore, name: string) => allPeople(store).find((p) => p.name === name);
 
 describe("Abgleich", () => {
+  it("keeps namesakes and ambiguous shared phone numbers separate", async () => {
+    const store = fresh(), book = new FakeBook();
+    createContact(store, { name: "Sam", email: "one@example.com", phone: "+1 202 555 0102" });
+    createContact(store, { name: "Kim", email: "two@example.com", phone: "+1 202 555 0102" });
+    book.add("a", newCard("a", { name: "Sam", phone: "+1 202 555 0102", email: "three@example.com", company: "", title: "" }));
+    book.add("b", newCard("b", { name: "Office", phone: "001 202 555 0102", email: "", company: "", title: "" }));
+    const { report, state } = await syncContacts(store, book, { cards: {} });
+    expect(report).toMatchObject({ linked: 0, added: 2, addedOnPhone: 2 });
+    expect(allPeople(store)).toHaveLength(4);
+    expect((await syncContacts(store, book, state)).report).toMatchObject({ added: 0, addedOnPhone: 0 });
+  });
+
   it("bringt Handy-Kontakte nach Based und Based-Personen aufs Handy; führt gleiche E-Mail zusammen", async () => {
     const store = fresh();
     createContact(store, { name: "Jane Doe", email: "jane@acme.com", phone: "+1 555 0100" });

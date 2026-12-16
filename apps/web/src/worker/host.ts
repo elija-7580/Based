@@ -273,7 +273,10 @@ export class StoreHost {
           reply("error" in r ? { ok: false, error: r.error } : { ok: true, existed: r.existed });
           break;
         }
-        case "unlinkObjects": reply(domain.unlinkObjects(this.store, msg.fromID, msg.toID)); break;
+        case "unlinkObjects": reply(msg.withUndo
+          ? domain.unlinkWithUndo(this.store, msg.fromID, msg.toID)
+          : domain.unlinkObjects(this.store, msg.fromID, msg.toID)); break;
+        case "undoUnlink": reply(domain.undoUnlink(this.store, msg.token)); break;
         case "includeSynced": reply(this.includeSynced(msg.pageID, msg.source)); break;
         case "includeDatabase": reply(this.includeDatabase(msg.pageID, msg.databaseID)); break;
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;

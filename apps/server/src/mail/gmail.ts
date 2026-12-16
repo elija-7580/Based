@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { createHash, randomBytes } from "node:crypto";
+import { MailError } from "@based/brain/mail";
+import type { AccountRow, MailVault } from "./store.js";
+import { MailTransportError, type MailCredentials } from "./transport.js";
+
+const scope = "https://mail.google.com/";
+const random = () => randomBytes(32).toString("base64url");
+const clientPattern = /^[a-z0-9_-]+\.apps\.googleusercontent\.com$/i;
+const invalid = (message: string) => new MailError(message, 400);
+
+export interface GoogleClient { client_id: string; client_secret: string }
+export interface GmailGrant extends GoogleClient { refresh_token: string }
+export interface GmailStart {
+  redirect: string;
+  clientID?: string | undefined;
+  clientSecret?: string | undefined;
+  accountID?: string | undefined;
+  email?: string | undefined;
+}
+interface Pending {
+  client: GoogleClient;
+  email?: string | undefined;
+  accountID?: string | undefined;
+  code_verifier: string;
+  redirect_uri: string;
+  expiry: number;
+  cleanup: ReturnType<typeof setTimeout>;
+}
+export interface GmailAccess { token: string; expiry: number; refresh?: string | undefined }
+
+export const gmailSettings = () => ({
+  imap: { host: "imap.gmail.com", port: 993, secure: true },
+  smtp: { host: "smtp.gmail.com", port: 465, secure: true },
+});
+
+export function isGmail(a: Pick<AccountRow, "imap" | "smtp">) {
+  return /^(?:imap|imap4)\.(?:gmail|googlemail)\.com$/i.test(a.imap.host)
+    && /^smtp\.(?:gmail|googlemail)\.com$/i.test(a.smtp.host);
+}
+
+export function configuredClient(): GoogleClient | undefined {
+  const client_id = process.env.BASED_GMAIL_CLIENT_ID?.trim(), client_secret = process.env.BASED_GMAIL_CLIENT_SECRET?.trim();
+  return client_id && client_secret && clientPattern.test(client_id) ? { client_id, client_secret } : undefined;
+}
+
+// The password column is opaque to the store. An older version must never present JSON token
+// material as a password, even after manual edits to the host, user, or version byte.
+const context = (a: AccountRow) => "gmail:" + a.id + ":" + a.email.toLowerCase();
+export function sealGrant(vault: MailVault, a: AccountRow, grant: GmailGrant) {
+  return Buffer.concat([Buffer.from([2]), vault.seal(context(a), JSON.stringify(grant))]);
+}
+
+export function readGrant(vault: MailVault, a: AccountRow, blob: Uint8Array): GmailGrant | undefined {
+  if (blob[0] !== 2 || !isGmail(a) || a.email.toLowerCase() !== a.user.toLowerCase()) return;
+  try {
+    const raw = vault.open(context(a), blob.slice(1));
+    if (!raw) return;
+    const grant = JSON.parse(raw) as GmailGrant;
+    if (grant.refresh_token && grant.client_secret && clientPattern.test(grant.client_id)) return grant;
+  } catch { /* The user can authorize the account again. */ }
+}
+
+export class GmailOAuth {
+  private readonly pending = new Map<string, Pending>();
+  constructor(private readonly now = Date.now, private readonly request: typeof fetch = fetch) {}
+
+  private forget(state: string) {
+    const pending = this.pending.get(state);
+    if (pending) clearTimeout(pending.cleanup);
+    this.pending.delete(state);
+  }
+
+  close() {
+    for (const state of this.pending.keys()) this.forget(state);
+  }
+
+  begin(input: GmailStart, config?: GoogleClient) {
+    const uri = URL.canParse(input.redirect) && new URL(input.redirect);
+    if (!uri || uri.pathname !== "/oauth/callback" || uri.username || uri.password || uri.search || uri.hash
+      || (uri.protocol !== "https:" && !(uri.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(uri.hostname)))) {
+      throw invalid("Use a Based server with HTTPS or a local loopback address.");
+    }
+    const client_id = input.clientID?.trim() ?? config?.client_id;
+    const client_secret = input.clientSecret?.trim() ?? config?.client_secret;
+    if (!client_id || !clientPattern.test(client_id) || !client_secret || !!input.clientID !== !!input.clientSecret)
+      throw invalid("Provide both the Google web client ID and its secret.");
+    for (const [key, p] of this.pending) if (p.expiry <= this.now()) this.forget(key);
+    if (this.pending.size >= 12) throw invalid("Too many sign-ins in progress. Try again in ten minutes.");
+    const state = random(), code_verifier = random();
+    // Clear abandoned sign-ins even if the user never starts another sign-in.
+    const cleanup = setTimeout(() => this.forget(state), 600_000);
+    cleanup.unref();
+    this.pending.set(state, { cleanup, client: { client_id, client_secret }, email: input.email,
+      accountID: input.accountID, redirect_uri: input.redirect, code_verifier, expiry: this.now() + 600_000 });
+    const params = new URLSearchParams({ client_id, redirect_uri: input.redirect, state, response_type: "code",
+      scope: "openid email " + scope, access_type: "offline", prompt: "consent select_account",
+      ...(input.email ? { login_hint: input.email } : {}),
+      code_challenge_method: "S256", code_challenge: createHash("sha256").update(code_verifier).digest("base64url") });
+    return { state, url: "https://accounts.google.com/o/oauth2/v2/auth?" + params };
+  }
+
+  private async token(params: Record<string, string>): Promise<GmailAccess> {
+    try {
+      const res = await this.request("https://oauth2.googleapis.com/token", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(25_000),
+        headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params),
+      });
+      if (res.status === 429 || res.status >= 500) throw new MailTransportError("network", "imap");
+      if (!res.ok) throw new MailTransportError("auth", "imap");
+      const data = await res.json() as { access_token?: string; refresh_token?: string; scope?: string; expires_in?: number };
+      if (!data.access_token || (data.scope !== undefined && !data.scope.split(" ").includes(scope)))
+        throw new MailTransportError("auth", "imap");
+      const seconds = Number.isFinite(data.expires_in) ? Math.min(3600, data.expires_in!) : 300;
+      return { token: data.access_token, refresh: data.refresh_token, expiry: this.now() + seconds * 1000 };
+    } catch (e) {
+      if (e instanceof MailTransportError) throw e;
+      throw new MailTransportError("network", "imap");
+    }
+  }
+
+  async finish(state: string, code: string) {
+    const p = this.pending.get(state);
+    this.forget(state);
+    if (!p || p.expiry <= this.now() || !code) throw invalid("The Google sign-in expired. Start again.");
+    const access = await this.token({ ...p.client, code, code_verifier: p.code_verifier, redirect_uri: p.redirect_uri,
+      grant_type: "authorization_code" }).catch((e: MailTransportError) => {
+      throw e.kind === "auth" ? invalid("Grant Gmail access and verify the web client and redirect address.")
+        : new MailError("Google is unavailable. Try again.", 502);
+    });
+    if (!access.refresh) throw invalid("Google did not grant offline access. Sign in again.");
+    const profile = await this.request("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: "Bearer " + access.token }, redirect: "error", signal: AbortSignal.timeout(25_000),
+    }).catch(() => undefined);
+    const user = profile?.ok ? await profile.json().catch(() => null) as { email?: string; email_verified?: boolean } | null : null;
+    if (!user?.email || user.email_verified !== true || user.email.length > 254 || !/^[^\s@<>,;:\p{Cc}]+@[^\s@<>,;:\p{Cc}]+$/u.test(user.email))
+      throw invalid("Google could not verify this email address.");
+    if (p.email && p.email.toLowerCase() !== user.email.toLowerCase()) throw invalid("Sign in with the selected email address.");
+    return { email: user.email, accountID: p.accountID, access, grant: { ...p.client, refresh_token: access.refresh } };
+  }
+
+  /** One in-flight refresh per mailbox for SMTP, IMAP and the separate IDLE connection. */
+  credentials(email: string, grant: GmailGrant, active: () => boolean, rotate: (next: GmailGrant) => void, first?: GmailAccess): MailCredentials {
+    let cached = first;
+    let next: Promise<GmailAccess> | undefined;
+    const accessToken = async () => {
+      if (!active()) throw new MailTransportError("auth", "imap");
+      if (cached && cached.expiry > this.now() + 60_000) return cached.token;
+      next ??= this.token({ ...grant, grant_type: "refresh_token" }).then((token) => {
+        if (!active()) throw new MailTransportError("auth", "imap");
+        if (token.refresh && token.refresh !== grant.refresh_token) {
+          const replacement = { ...grant, refresh_token: token.refresh };
+          rotate(replacement);
+          grant = replacement;
+        }
+        return cached = token;
+      }).finally(() => { next = undefined; });
+      return (await next).token;
+    };
+    return { ...gmailSettings(), user: email, password: "", accessToken };
+  }
+}

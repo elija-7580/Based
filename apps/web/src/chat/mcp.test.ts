@@ -2,6 +2,7 @@
 // (Streamable HTTP mit JSON-Antworten): Token aus der verschlüsselten Ablage, nie im Record; Werkzeuge erst nach dem
 // Verbinden; Ausschalten/Entfernen trennt; neues Token verbindet neu.
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { connectionFromCatalog, MCP_CATALOG, oauthRefFor, type AgentData, type ProjectData } from "@based/brain";
 import { describe, expect, it } from "vitest";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
 import { AgentHost, type AgentAction } from "../worker/agents.js";
@@ -88,4 +89,24 @@ describe("McpRuntime", () => {
     expect(rt.getState().connections).toEqual([]);
     expect(await secrets.getSecret(c.data.secretRef!)).toBeUndefined();
   });
+});
+
+it("uses the same Google Drive account and connection permissions for REST and MCP", async () => {
+  const { rt, secrets } = setup();
+  const source = connectionFromCatalog(MCP_CATALOG.find((c) => c.id === "google-drive")!);
+  const connection = await rt.add(source);
+  const agent: AgentData = { v: 1, kind: "main", connections: [connection.id], permissions: { mode: "askEdits", rules: "" } };
+  const project: ProjectData = { v: 1, status: "active", createdAt: 1, connections: [] };
+  expect(rt.googleDrive()?.id).toBe(connection.id);
+  expect(rt.googleDrive({ agent })).toBeUndefined();
+  await rt.update(connection.id, { exposeToAgents: true });
+  await secrets.setSecret(oauthRefFor(connection.id), JSON.stringify({ tokens: { access_token: "good", token_type: "Bearer" } }));
+  expect(rt.googleDrive({ agent })?.id).toBe(connection.id);
+  expect(rt.googleDrive({ agent, project })).toBeUndefined();
+  await expect(rt.googleDriveToken(connection.id, false, { agent, project })).rejects.toThrow("allow access");
+  project.connections = [connection.id];
+  expect(await rt.googleDriveToken(connection.id, false, { agent, project })).toBe("good");
+  await rt.update(connection.id, { enabled: false });
+  await expect(rt.googleDriveToken(connection.id, false)).rejects.toThrow("allow access");
+  await rt.close();
 });

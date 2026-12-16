@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -281,7 +282,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const [model, setModel] = useState(cur?.data.model ?? SAME);
   // Skills und Verbindungen je Agent (11.12.2026): feste Skills gehen in jeden Lauf; Verbindungen schränken ein (leer = alle freigegebenen).
   const [skills, setSkills] = useState<string[]>(cur?.data.skills ?? []);
-  const [conns, setConns] = useState<string[] | null>(cur?.data.connections ?? null);
+  const [conns, setConns] = useState<string[] | null>(cur ? cur.data.connections ?? null : []);
   const [skillList, setSkillList] = useState<SkillRecord[]>([]);
   const [connList, setConnList] = useState<Connection[]>([]);
   useEffect(() => {
@@ -293,10 +294,12 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const toggle = (list: readonly string[], id: string, on: boolean) => (on ? [...list.filter((x) => x !== id), id] : list.filter((x) => x !== id));
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [designing, setDesigning] = useState(false);
   const [removing, setRemoving] = useState(false);
   const models = aiConfig().models().filter((m) => m.usable);
   const options = [{ id: SAME, label: "Same as main agent" }, ...models.map((m) => ({ id: m.ref, label: m.ref })), ...(model !== SAME && !models.some((m) => m.ref === model) ? [{ id: model, label: model }] : [])];
   const save = () => {
+    if (busy || designing) return;
     if (!name.trim()) return setError("Give the agent a name.");
     setBusy(true);
     const input = { name, role, instructions, model: model === SAME ? "" : model, skills, connections: conns };
@@ -304,12 +307,16 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   };
   return (
     <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit agent" : "New agent"} form busy={busy} width={480} testID="team-agent-dialog" onSubmit={save}
+      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit agent" : "New agent"} form busy={busy || designing} width={520} testID="team-agent-dialog" onSubmit={save}
         actions={<>
-          {id ? <BasedButton label="Remove agent" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
+          {id ? <BasedButton label="Remove agent" variant="danger" onClick={() => setRemoving(true)} disabled={busy || designing} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create agent"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
+          <BasedButton label={id ? "Save" : "Create agent"} variant="primary" onClick={save} busy={busy} disabled={designing} keys="Mod+Enter" />
         </>}>
+        <AgentDesigner client={client} snap={snap} skills={skillList} connections={connList} editing={!!cur}
+          current={{ name, role, instructions }} onBusy={setDesigning}
+          onApply={(draft) => { setName(draft.name); setRole(draft.role); setInstructions(draft.instructions); setError(undefined); }} />
+        <fieldset disabled={designing} className="agent-edit-fields">
         <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Researcher" autoFocus required {...(error ? { error } : {})} onEnter={save} />
         <BasedField label="Role" value={role} onChange={setRole} placeholder="finds and checks sources" hint="One line. A squad's lead picks members by their role." onEnter={save} />
         <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={5} hint="How this agent should work. It gets this with every task." />
@@ -328,6 +335,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
               {conns !== null ? connList.map((c) => <BasedCheck key={c.id} label={c.name} checked={conns.includes(c.id)} onChange={(on) => setConns((l) => toggle(l ?? [], c.id, on))} />) : null}
             </>
           ) : <p className="t-meta">No connections are shared with agents yet.</p>}
+        </fieldset>
         </fieldset>
       </BasedDialog>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}

@@ -21,7 +21,7 @@ export { sanitizeMailHtml, scrubCss, type SanitizedHtml, type InlineImage } from
 export { parseMail, composeMail, threadKey, threadIdFor, safeFilename } from "./message.js";
 
 /** `AppOptions.mail`: Einstellungen für Tests und besondere Aufstellungen; im Betrieb bleibt alles beim Standard. */
-export interface MailAppOptions extends Pick<MailServiceOptions, "pollMs" | "resyncMs" | "retryMs" | "inboxLimit" | "folderLimit" | "bodyCache" | "now"> {
+export interface MailAppOptions extends Pick<MailServiceOptions, "googleFetch" | "pollMs" | "resyncMs" | "retryMs" | "inboxLimit" | "folderLimit" | "bodyCache" | "now"> {
   /** Statt IMAP/SMTP (Tests: eine Attrappe). */
   transport?: MailTransport | undefined;
   /** Zwischenspeicher: Datei oder offene Datenbank (Standard `<db>.mail.sqlite`, bei einer Datenbank im Speicher ebenfalls im Speicher). */

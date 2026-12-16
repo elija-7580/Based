@@ -19,9 +19,12 @@ import { appIdentity, checkForUpdates, isTauri, openExternal, type AppIdentity }
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { validateSyncForm } from "../../shell/settings.js";
-import { redeemPairing } from "../../shell/join.js";
-import { PairDevice } from "../../desktop/TailnetGroup.js";
-import { parsePairingLink } from "../../desktop/localServer.js";
+import { inspectWorkspace, joinTarget } from "../../shell/join.js";
+import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
+import { WebDevices } from "../../desktop/TailnetGroup.js";
+import { parsePairingLink } from "../../shell/pairing.js";
+import { TriageSettings } from "../../inbox/TriageSettings.js";
+import { BackgroundWork } from "../../home/BackgroundWork.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
 import { autoUpdatePref, deviceNode, fallbackHomePage, homeStaysEmpty, lazyStoreSetting, meetingAutoStopPref, meetingDetectPref, meetingTranscribePref, newPageFormat, propertyRecordsSetting, sidebarNavPrefs, spellCheckPref, startPage, syncConfig, weekStartPref } from "../../shell/storage.js";
 import { isGuest, mayDeleteForever } from "../../shell/guest.js";
@@ -101,18 +104,46 @@ function SyncSection({ client, state }: SettingsSectionProps) {
   }, [saved]);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [error, setError] = useState<string | undefined>();
-  const [code, setCode] = useState("");
+  const pairing = usePairing();
+  const [review, setReview] = useState(false);
   const [saving, setSaving] = useState(false);
+  const ticket = !connected && token.startsWith("bdp_");
+  useInvitation((invitation) => {
+    if (saving || isGuest()) return;
+    setReview(false);
+    if (connected || syncConfig.get()) {
+      setError("This device is already connected. Nothing changed. To switch servers, disconnect first and create a new link.");
+      return;
+    }
+    setError("error" in invitation ? invitation.error : undefined);
+    setURL("config" in invitation ? invitation.config.url : "");
+    setToken("config" in invitation ? invitation.config.token : "");
+  });
+  const changeAddress = (input: string) => {
+    const pair = parsePairingLink(input);
+    const invalid = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    setToken(pair?.token ?? "");
+    setURL(pair?.url ?? (invalid ? "" : input));
+    setError(invalid ? "Invalid link. Create a fresh link on your other device." : undefined);
+  };
   const apply = async (value: ReturnType<typeof syncConfig.get>) => {
     if (saving) return;
     setSaving(true);
     setError(undefined);
+    let checking = !connected && !!value;
     try {
-      if (value?.token.startsWith("bdp_")) {
-        const device = await redeemPairing(value, setCode, AbortSignal.timeout(120000));
-        value = { ...value, token: device.token };
-        setToken(device.token);
+      if (checking && value) {
+        const target = joinTarget(value);
+        value = { ...value, ...target };
+        if (target.token.startsWith("bdp_")) {
+          const device = await pairing.redeem(target);
+          value = { ...value, ...device };
+          setToken(device.token);
+        }
+        if (value.token.startsWith("bdo_")) await inspectWorkspace(value);
+        if (await syncConfig.load()) throw new Error("Another tab connected this workspace. Reload to review its server.");
       }
+      checking = false;
       if (value) {
         // Serverwechsel nur mit Zustimmung (PR 191): erst wenn der Worker den Server geprüft hat und niemand fragen muss,
         // wird die Adresse gespeichert; sonst fragt der Dialog, und erst „Allow“ speichert sie.
@@ -121,10 +152,10 @@ function SyncSection({ client, state }: SettingsSectionProps) {
         await syncConfig.save(undefined);
         await client.setSync(undefined);
       }
-    } catch {
+    } catch (error) {
       setCollab(syncConfig.get()?.collab === true);
-      setError(value?.token.startsWith("bdp_") ? "Pairing failed. Check the address and create a fresh pairing link." : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
-    } finally { setSaving(false); setCode(""); }
+      setError(checking && error instanceof Error ? error.message : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
+    } finally { setSaving(false); }
   };
   // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
   const changeCollab = (on: boolean) => {
@@ -134,7 +165,9 @@ function SyncSection({ client, state }: SettingsSectionProps) {
     const next = { url: cur.url, token: cur.token, ...(on ? { collab: true } : {}) };
     void apply(next);
   };
-  const connect = () => {
+  const connect = (confirmed = false) => {
+    if (connected || saving) return;
+    if (ticket && !confirmed) return setReview(true);
     const r = validateSyncForm({ url, token });
     if (!r.ok) return setError(r.error);
     setError(undefined);
@@ -179,15 +212,12 @@ function SyncSection({ client, state }: SettingsSectionProps) {
       ) : null}
       <form onSubmit={(e) => { e.preventDefault(); connect(); }} noValidate>
         <VStack gap={4}>
-          <BasedField label="Server URL" type="url" placeholder="https://based.example.com" value={url} disabled={saving || connected} onChange={(v) => {
-            // Kopplungs-Link vom Mac („Pair a device“, based://pair?…): Adresse und Token in einem Schritt.
-            const pair = parsePairingLink(v);
-            if (pair || token.startsWith("bdp_")) setToken(pair?.token ?? "");
-            setURL(pair ? pair.url : v);
-            setError(undefined);
-          }} {...(error ? { error } : {})} hint="Connect a based-server to use this workspace on your other devices. You can paste a pairing link from your Mac here." />
-          {code ? <p role="status">Enter <strong>{code}</strong> on the device that created the link.</p> : null}
-          <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving || connected} onChange={setToken} />
+          <BasedField label="Server URL" type="url" autoComplete="off" placeholder="https://based.example.com" value={url} disabled={saving || connected}
+            onChange={changeAddress} {...(error ? { error } : {})}
+            hint={connected ? "Changes sync with this server when it is available." : ticket ? "Check this address before approving access." : "Paste a pairing link or enter a Based server address and token."} />
+          {!connected && !ticket ? <ScanPairing disabled={saving} onLink={changeAddress} /> : null}
+          {pairing.code ? <PairingCode {...pairing} /> : null}
+          {!ticket ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving || connected} onChange={setToken} /> : null}
           <HStack gap={2}>
             {connected ? (
               <>
@@ -195,15 +225,21 @@ function SyncSection({ client, state }: SettingsSectionProps) {
                 <BasedButton label="Disconnect" variant="ghost" disabled={saving} onClick={disconnect} />
               </>
             ) : (
-              <BasedButton label="Connect" variant="primary" type="submit" disabled={saving || !url.trim()} />
+              !pairing.code ? <>
+                <BasedButton label="Connect" variant="primary" type="submit" busy={saving} disabled={!url.trim() || !token.trim()} />
+                {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
+              </> : null
             )}
           </HStack>
+          <BasedConfirm open={review} onClose={() => setReview(false)} title="Sync this workspace?"
+            description={"Your existing pages, changes and files can be uploaded to " + url + ". Continue only if you created the link and want to sync this workspace."}
+            actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
           {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge edits to the same paragraph from your devices instead of keeping only the latest. Applies to pages you open next."
-            value={collab} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
+            value={collab} isDisabled={saving} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
         </VStack>
       </form>
       {connected && saved && !/^bd[omul]_/.test(saved.token) && saved.url.startsWith("https://") ?
-        <PairDevice key={saved.url} address={saved.url} access={async () => saved} /> : null}
+        <WebDevices key={saved.url} server={saved} /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Each column is stored and synced on its own. Two devices can change different columns of the same database at the same time. Older versions of Based can't open this workspace any more."
         : "Columns are stored together with their database. If two devices change different columns at the same time, one change is lost."}>
@@ -457,7 +493,7 @@ function AboutSection() {
  */
 function StartPageSection({ state }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
-  const value = useSyncExternalStore(startPage.subscribe, startPage.get);
+  const value = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get);
   const [picking, setPicking] = useState(false);
   const node = value ? state.outline?.nodes[value] : undefined;
   const trashed = value ? (state.outline?.trash ?? []).some((t) => t.id === value) : false;
@@ -606,7 +642,7 @@ export function registerBuiltinSettings() {
     keywords: ["Workspace name", "Workspace icon", "Export all content", "Trash", "Empty trash"] });
   registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: ["Import from Notion", "Markdown", "Export", "ZIP"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
-    keywords: ["Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
+    keywords: ["Pair a device", "Connect a device", "QR code", "Login", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
   registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 10, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
   registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 20, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });
@@ -619,6 +655,8 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "diagnostics-dev", page: "diagnostics", title: "For developers", order: 50, component: DeveloperSection, keywords: ["Developer view", "Editor recording", "Design kit"] });
   if (AI_OPTION) registerSettingsSection({ id: "ai-switch", page: "agents", title: "AI", order: 5, component: AiSwitchSection, keywords: ["AI features", "Turn AI off"] });
   // BSD-159: Anbieter, Schlüssel, Modelle und Freigaben aus dem Chat-Bereich.
+  registerSettingsSection({ id: "capture-triage", page: "notifications", title: "Inbox captures", order: 20, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
+  registerSettingsSection({ id: "background-work", page: "agents", title: "Background work", order: 12, ai: true, component: BackgroundWork, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
   registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
   registerSettingsSection({ id: "about", page: "about", title: "About", order: 10, component: AboutSection, keywords: ["License", "Source code", "Fonts", "Icons", "Open source"] });
 }

@@ -49,7 +49,7 @@ describe("MCP über Streamable HTTP", () => {
     cleanup.push(() => all.close());
     const full = (await all.listTools()).tools;
     expect(full.map((t) => t.name).sort()).toEqual(
-      ["about_me", "add_log", "add_row", "add_rows", "add_suggestion", "append_markdown", "ask_main_agent", "assign_task", "backlinks", "based_guide", "call_follow_up", "cancel_plan", "create_database", "create_page", "create_plan", "create_project", "create_run", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_get", "crm_link", "crm_merge", "crm_save", "crm_search", "crm_summary", "database_schema", "delegate_task", "delete_forever", "delete_teamspace", "delete_view", "draw_board", "drive_add_file", "drive_create_folder", "drive_delete_forever", "drive_list", "drive_move", "drive_read", "drive_rename", "drive_restore", "drive_star", "drive_trash", "drive_write_text", "due", "duplicate_page", "edit_blocks", "empty_trash", "export_page", "export_workspace", "find_replace", "get_project", "get_run", "get_workspace", "import_files", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_shares", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "move_page", "notify_user", "notion_import", "open_link", "overview", "person_context", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "remember", "replace_page_content", "resolve_inbox", "resolve_notifications", "restore_page", "revoke_share", "save_skill", "search", "set_favorite", "settle_suggestion", "share_page", "start_plan", "trash_page", "undo_last", "update_database", "update_meeting", "update_page", "update_plan", "update_project", "update_project_status", "update_row", "update_rows", "update_run", "update_schedule", "update_teamspace", "update_view", "update_workspace", "upload_file"].sort(),
+      ["about_me", "add_log", "add_row", "add_rows", "add_suggestion", "append_markdown", "ask_main_agent", "assign_task", "backlinks", "based_guide", "call_follow_up", "cancel_plan", "create_database", "create_page", "create_plan", "create_project", "create_run", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_get", "crm_link", "crm_merge", "crm_save", "crm_search", "crm_summary", "database_schema", "delegate_task", "delete_forever", "delete_teamspace", "delete_view", "draw_board", "drive_add_file", "drive_create_folder", "drive_delete_forever", "drive_list", "drive_move", "drive_read", "drive_rename", "drive_restore", "drive_star", "drive_trash", "drive_write_text", "due", "duplicate_page", "edit_blocks", "empty_trash", "export_page", "export_workspace", "find_replace", "get_project", "get_run", "get_workspace", "import_files", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_shares", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "move_page", "notify_user", "notion_import", "open_link", "overview", "person_context", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "remember", "replace_page_content", "resolve_inbox", "resolve_notifications", "restore_page", "revoke_share", "save_skill", "search", "set_favorite", "settle_suggestion", "share_page", "start_plan", "trash_page", "undo_last", "update_database", "update_meeting", "update_page", "update_plan", "update_project", "update_project_status", "update_row", "update_rows", "update_run", "update_schedule", "update_teamspace", "update_view", "update_workspace", "upload_file", "workspace_calendar_create_event", "workspace_calendar_delete_event", "workspace_calendar_find", "workspace_calendar_free", "workspace_calendar_update_event"].sort(),
     );
     // Die kurze Liste kostet höchstens ein Drittel der ganzen (gemessen an Beschreibung + Schema).
     const size = (l: unknown[]) => JSON.stringify(l).length;
@@ -76,6 +76,22 @@ describe("MCP über Streamable HTTP", () => {
     expect(refused.isError).toBe(true);
     expect(textOf(refused)).toContain("Not allowed by the permission rules");
     expect(textOf(await call("run_tool", { name: "run_tool", args: {} })), "kein Schachteln").toContain("Databases:");
+  });
+
+  it("uses explicit calendar rules even for reads and queues deletion for approval through the gateway", async () => {
+    const { app, call } = await httpClient();
+    const agents = new AgentStore(app.sync.store);
+    const rules = (text: string) => agents.saveMain((d) => { d.permissions = { ...d.permissions, rules: text }; });
+    const event = { title: "Prep", start: "2026-12-17T10:00Z", end: "2026-12-17T11:00Z" };
+    const invoke = (name: string, args: Record<string, string>) => call("run_tool", { name: "workspace_calendar_" + name, args });
+    rules("deny based.workspace_calendar_*");
+    expect((await invoke("create_event", event)).isError).toBe(true);
+    expect((await invoke("find", { from: event.start })).isError).toBe(true);
+    expect((await invoke("free", { from: event.start, to: event.end })).isError).toBe(true);
+    rules("ask based.workspace_calendar_delete_event");
+    const { ref } = (JSON.parse(textOf(await invoke("create_event", event))) as { event: { ref: string } }).event;
+    expect(textOf(await invoke("delete_event", { ref }))).toContain("Asked the user");
+    expect(textOf(await invoke("find", { from: event.start }))).toContain(ref);
   });
 
   it("export_page: Markdown kommt direkt und als Datei-Adresse; HTML und Word als Datei", async () => {
@@ -655,6 +671,26 @@ describe("MCP: Projekte (BSD-221 Teil 3c)", () => {
 });
 
 describe("MCP: Projekte schreiben (BSD-221 Teil 3d)", () => {
+  it("Projektbudget über MCP erst nach Freigabe in Based, auch bei allow oder run_tool", async () => {
+    const { app, call } = await httpClient();
+    const agents = new AgentStore(app.sync.store);
+    const p = agents.createProject("Launch");
+    agents.updateProject(p.id, { budgetEUR: 10 });
+    agents.saveMain((d) => { d.permissions = { mode: "free", rules: "allow based.*" }; });
+    const result = textOf(await call("run_tool", { name: "update_project", args: { project: "Launch", budget_eur: 50 } }));
+    expect(result).toContain("Nothing was changed yet");
+    expect(result).toContain("€50/month");
+    expect(agents.projects()[0]!.data.budgetEUR).toBe(10);
+    const request = agents.runs().find((r) => r.data.kind === "request")!;
+    expect((await call("resolve_inbox", { run_id: request.id, decision: "allow" })).isError).toBe(true);
+    agents.updateProject(p.id, { name: "Renamed" });
+    expect(new WorkspaceTools(app.sync.store).resolveRequest(request.id, true).isError).toBe(false);
+    expect(agents.projects()[0]!.data.budgetEUR).toBe(50);
+    agents.updateProject(p.id, { permissions: "deny based.update_project" });
+    expect((await call("update_project", { project: p.id, clear_budget: true })).isError).toBe(true);
+    expect(agents.projects()[0]!.data.budgetEUR).toBe(50);
+  });
+
   it("create_project (Duplikat, Status, Seite), update_project_status (Name, Status, Update auf der Seite)", async () => {
     const { app, call } = await httpClient();
     const store = app.sync.store;

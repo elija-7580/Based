@@ -209,14 +209,14 @@ Not ported from the Swift server: the resources `brain://about` and
 | `list_projects` / `get_project` | Projects with status, goal and run count (filter `status`); one project by id or name with recent runs |
 | `create_project` | New project with overview page; refuses a duplicate name |
 | `update_project_status` | Dated entry on the project page, optional status change |
-| `update_project` | Name, goal, status, monthly budget |
+| `update_project` | Requests user approval for changes to name, goal, status, monthly budget or context pages. A `budget_eur` of 0 stops paid runs. Set `clear_budget` to true to remove the limit. |
 | `list_schedules` / `update_schedule` | Scheduled runs; turn on or off, change, delete |
 | `create_schedule` | New scheduled run of the main agent (`when` like `daily 07:30`, `weekdays 18:00`, `weekly mon,thu 09:00`, `monthly 1 08:00`, `every 2h`, once `2026-12-01 09:00`; local time), optional project; runs with the main agent's rules and budget |
 | `due` | Rows that are due across all databases, between two dates |
 | `list_connections` | MCP connections set up in Based (no secrets) |
 | `list_runs` / `get_run` | Runs newest first (filter `status`); one run with usage, result and sub-runs |
 | `inbox` | Runs that wait for the user |
-| `resolve_inbox` | Allow or deny the tool call a run asked for; only with the rule `allow based.resolve_inbox`. Never for requests like `delete_forever` |
+| `resolve_inbox` | Answer a local approval with the rule `allow based.resolve_inbox`. Project, server and protected requests always require the user in Based. |
 | `ask_main_agent` | Hand a task to the main agent; it appears on Home and its run shows up in `list_runs` |
 | `list_team` | Agents (name, role) and squads (lead, members) |
 | `assign_task` | Give a task to an agent or a squad; it becomes a queued run that Based works on. A squad's lead hands out the parts |

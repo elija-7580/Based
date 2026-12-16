@@ -7,20 +7,28 @@
 // öffnet. Aktionen ändern zuerst den Zwischenspeicher, dann den Server; scheitert der, wird zurückgestellt.
 // Ins Protokoll kommen nur Zähler und Fehlerarten – nie Adressen, Betreffs, Inhalte oder Passwörter.
 import { randomBytes } from "node:crypto";
+import { configuredClient, GmailOAuth, gmailSettings, isGmail, readGrant, sealGrant, type GmailAccess, type GmailGrant, type GmailStart } from "./gmail.js";
+import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailImportTarget, type MailImportResult } from "@based/brain/mail";
+import { prepareImport } from "./archive.js";
 import {
-  htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, MailError, signatureTextFromHtml, snippetOf,
+  htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
   type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFolder, type MailFolderRole,
-  type MailMessage, type MailMessageSummary, type MailSendInput, type MailSignature, type MailThread, type MailThreadQuery, type MailThreadSummary,
+  type MailMessage, type MailMessageSummary, type MailSendInput, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { SqlDatabase } from "@based/sync";
 import type { Logger } from "../log.js";
-import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type ParsedAttachment } from "./message.js";
+import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type ParsedAttachment, type ComposeInput } from "./message.js";
 import { assignRoles, providerStoresSent, ROLE_NAMES } from "./roles.js";
 import { sanitizeMailHtml } from "./sanitize.js";
 import { MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
+import { DeliveryQueue } from "./delivery.js";
+import * as review from "./review.js";
 import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
 
+const deliveryRoute = (a: AccountRow) => JSON.stringify([a.email, a.user, a.imap.host, a.smtp.host, a.smtp.port, a.smtp.secure]);
+
 export interface MailServiceOptions {
+  googleFetch?: typeof fetch | undefined;
   /** Der Zwischenspeicher (`<db>.mail.sqlite` oder im Speicher). Der Dienst schließt ihn mit `close()`. */
   db: SqlDatabase;
   /** Datei mit dem Schlüssel für die Passwörter (`<db>.mail.key`); ohne: Schlüssel nur für diesen Prozess. */
@@ -50,7 +58,7 @@ const FAILURES_UNTIL_RECONNECT = 4;
 const MAX_WAIT_SECONDS = 55;
 
 const APP_PASSWORD_HOSTS: readonly { test: RegExp; hint: string }[] = [
-  { test: /(^|[.@])(gmail|googlemail)\.com$/i, hint: "Gmail needs an app password here, not your normal password (Google Account → Security → 2-Step Verification → App passwords)." },
+  { test: /(^|[.@])(gmail|googlemail)\.com$/i, hint: "Choose Sign in with Google or use a Gmail app password (Google Account → Security → 2-Step Verification → App passwords)." },
   { test: /(^|[.@])(icloud\.com|me\.com|mac\.com)$/i, hint: "iCloud needs an app-specific password here, not your Apple Account password (account.apple.com → Sign-In and Security → App-Specific Passwords)." },
 ];
 
@@ -77,6 +85,7 @@ export function describeFailure(e: unknown, ctx: { email: string; imap: { host: 
   const label = e.side === "imap" ? "Incoming mail (IMAP)" : "Outgoing mail (SMTP)";
   const where = `${server.host}:${server.port}`;
   switch (e.kind) {
+    case "oversize": return new MailError("The complete message exceeds the server download limit. Open it in your provider’s mail app.", 413);
     case "auth": {
       const hint = APP_PASSWORD_HOSTS.find((h) => h.test.test(server.host) || h.test.test(ctx.email))?.hint;
       return new MailError(`${label}: the password was rejected.${hint ? " " + hint : " Check the user name and password."}`, status, "password");
@@ -172,7 +181,8 @@ class AccountWorker {
     if (!account || account.paused) return;
     const creds = this.host.credentials(account);
     if (!creds) {
-      this.setState("reconnect", "The saved password can no longer be read. Enter it again.");
+      this.setState("reconnect", this.host.store.sealedPassword(this.id)?.[0] === 2
+        ? "Sign in with Google again." : "The saved password can no longer be read. Enter it again.");
       return;
     }
     if (account.state !== "reconnect") this.setState("connecting", account.state === "connecting" ? account.stateText : undefined);
@@ -205,7 +215,7 @@ class AccountWorker {
     this.host.log.warning("mail: connection failed", { kind, attempt: this.failures + 1 });
     if (kind === "auth") {
       // Ohne neues Passwort hilft kein weiterer Versuch (und zu viele sperren das Konto beim Anbieter).
-      this.setState("reconnect", stateTextFor(e, account));
+      this.setState("reconnect", this.host.store.sealedPassword(this.id)?.[0] === 2 ? "Sign in with Google again." : stateTextFor(e, account));
       return;
     }
     this.retry(stateTextFor(e, account));
@@ -431,6 +441,9 @@ export interface MailAttachmentContent { filename: string; contentType: string; 
 
 export class MailService implements MailApi {
   readonly store: MailStore;
+  readonly delivery: DeliveryQueue;
+  private readonly gmail: GmailOAuth;
+  private readonly googleCredentials = new Map<string, MailCredentials>();
   private readonly vault: MailVault;
   private readonly transport: MailTransport;
   private readonly log: Logger;
@@ -454,18 +467,40 @@ export class MailService implements MailApi {
 
   constructor(private readonly options: MailServiceOptions) {
     this.store = new MailStore(options.db);
+    let durable = !!options.keyFile;
     let vault: MailVault;
     try {
       vault = new MailVault(options.keyFile);
     } catch (e) {
       // Schlüsseldatei kaputt oder nicht schreibbar: die Konten bleiben, fragen aber nach dem Passwort (und nach jedem Neustart wieder).
       options.log.error("mail: the key file cannot be used, passwords are kept for this start only", { error: e instanceof Error ? e.name : "unknown" });
+      durable = false;
       vault = new MailVault();
     }
     this.vault = vault;
     this.transport = options.transport;
     this.log = options.log;
     this.now = options.now ?? Date.now;
+    this.gmail = new GmailOAuth(this.now, options.googleFetch);
+    this.delivery = new DeliveryQueue(options.db, durable ? vault : undefined, this.now, {
+      prepare: async input => {
+        const account = this.requireAccount(input.accountId);
+        if (account.paused) throw new MailError("Resume this account before scheduling mail.", 409);
+        const { compose, original, recipients } = await this.outgoing(input, account, true);
+        await composeMail(compose);
+        return { compose, recipients, route: deliveryRoute(account), ...(original ? { originalID: original.id } : {}) };
+      },
+      checkRoute: (id, expected) => {
+        const account = this.requireAccount(id);
+        if (account.paused || deliveryRoute(account) !== expected) throw new MailError("The sending account was paused or changed.", 409);
+      },
+      submit: async (id, snapshot, begin, accepted) => {
+        const original = snapshot.originalID ? this.store.getMessage(this.resolve(snapshot.originalID)) : undefined;
+        await this.submit(this.requireAccount(id), snapshot.compose, snapshot.recipients, original?.accountId === id ? original : undefined, begin, accepted);
+      },
+      changed: () => this.bump(),
+      unavailable: () => this.log.warning("mail: scheduled delivery unavailable", {}),
+    });
     this.seq = Number(this.store.meta("seq") ?? 0) || 0;
     this.host = {
       store: this.store, transport: this.transport, log: this.log, now: this.now,
@@ -486,6 +521,7 @@ export class MailService implements MailApi {
   start() {
     if (this.started || this.closed) return;
     this.started = true;
+    this.delivery.start();
     for (const a of this.store.accounts()) {
       if (a.paused) { if (a.state !== "paused") this.store.saveAccount({ ...a, state: "paused", stateText: undefined }); continue; }
       this.worker(a.id).start();
@@ -495,8 +531,11 @@ export class MailService implements MailApi {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    await this.delivery.stop();
     for (const w of this.waiters) w.done();
     await Promise.all([...this.workers.values()].map((w) => w.stop()));
+    this.gmail.close();
+    this.googleCredentials.clear();
     this.workers.clear();
     this.listeners.clear();
     this.options.db.close();
@@ -540,8 +579,70 @@ export class MailService implements MailApi {
     for (const w of [...this.waiters]) w.done();
   }
 
+  private googleLogin(a: AccountRow, grant: GmailGrant, first?: GmailAccess) {
+    const current = (): boolean => !this.closed && this.googleCredentials.get(a.id) === credentials;
+    const credentials: MailCredentials = this.gmail.credentials(a.email, grant, current, (replacement) => {
+      const row = this.requireAccount(a.id);
+      this.store.saveAccount(row, sealGrant(this.vault, row, replacement));
+    }, first);
+    this.googleCredentials.set(a.id, credentials);
+    return credentials;
+  }
+
+  private googleClient(accountID?: string) {
+    if (accountID) {
+      const a = this.requireAccount(accountID);
+      if (!isGmail(a) || !sameAddress(a.user, a.email)) throw new MailError("Choose an existing Gmail account.", 400);
+      const blob = this.store.sealedPassword(accountID);
+      const grant = blob && readGrant(this.vault, a, blob);
+      if (grant) return { client_id: grant.client_id, client_secret: grant.client_secret };
+    }
+    return configuredClient();
+  }
+
+  gmailConfigured(accountID?: string): boolean {
+    return !!this.googleClient(accountID);
+  }
+
+  startGmail(input: GmailStart) {
+    const client = this.googleClient(input.accountID);
+    const email = input.accountID ? this.requireAccount(input.accountID).email : input.email;
+    return this.gmail.begin({ ...input, email }, client);
+  }
+
+  async finishGmail(state: string, code: string): Promise<MailAccount> {
+    const { email, accountID, grant, access } = await this.gmail.finish(state, code);
+    await this.verify(this.gmail.credentials(email, grant, () => true, () => undefined, access), email);
+    if (this.closed) throw new MailError("The server is shutting down.", 503);
+    if (accountID) {
+      this.googleClient(accountID);
+      await this.dropWorker(accountID);
+    }
+    const old = accountID ? this.requireAccount(accountID) : undefined;
+    if (old && (!sameAddress(old.email, email) || !sameAddress(old.user, email) || !isGmail(old)))
+      throw new MailError("The mail account changed. Sign in again.", 409);
+    if (!old && this.store.accounts().some(a => isGmail(a) && sameAddress(a.email, email)))
+      throw new MailError("This Gmail account is already connected. Open the account to sign in again.", 409);
+    const id = old?.id ?? "a" + randomBytes(9).toString("hex");
+    const row: AccountRow = {
+      ...old, ...gmailSettings(), id, email, user: email, name: old?.name ?? email, paused: old?.paused ?? false,
+      state: old?.paused ? "paused" : "connecting", stateText: undefined, firstSyncDone: old?.firstSyncDone ?? false,
+    };
+    this.store.saveAccount(row, sealGrant(this.vault, row, grant));
+    this.googleLogin(row, grant, access);
+    this.bump();
+    if (!row.paused && this.started && !this.closed) this.worker(id).start();
+    return this.toAccount(row);
+  }
+
   private credentials(a: AccountRow): MailCredentials | undefined {
     const sealed = this.store.sealedPassword(a.id);
+    if (sealed?.[0] === 2) {
+      const cached = this.googleCredentials.get(a.id);
+      if (cached) return cached;
+      const grant = readGrant(this.vault, a, sealed);
+      return grant && this.googleLogin(a, grant);
+    }
     const password = sealed ? this.vault.open(a.id, sealed) : undefined;
     return password === undefined ? undefined : { user: a.user, password, imap: a.imap, smtp: a.smtp };
   }
@@ -553,9 +654,15 @@ export class MailService implements MailApi {
   }
 
   private toAccount(a: AccountRow, unread = this.store.inboxUnread()): MailAccount {
+    const replyReviewCount = review.pending(this, a).length;
     return {
+      ...(this.store.sealedPassword(a.id)?.[0] === 2 ? { auth: "google" as const } : {}),
+      ...(replyReviewCount ? { replyReviewCount } : {}),
+      delivery: this.delivery.counts(a.id),
       id: a.id, name: a.name, ...(a.senderName ? { senderName: a.senderName } : {}), email: a.email, user: a.user, imap: a.imap, smtp: a.smtp,
       ...(a.signature ? { signature: a.signature } : {}),
+      ...(a.replySignature ? { replySignature: a.replySignature } : {}),
+      ...(a.forwardSignature ? { forwardSignature: a.forwardSignature } : {}),
       state: a.paused ? "paused" : a.state, ...(a.stateText && !a.paused ? { stateText: a.stateText } : {}), ...(a.syncedAt !== undefined ? { syncedAt: a.syncedAt } : {}), unread: unread.get(a.id) ?? 0,
     };
   }
@@ -574,6 +681,8 @@ export class MailService implements MailApi {
       this.transport.connect(creds).then((s) => s.close().catch(() => undefined)),
       this.transport.verifySmtp(creds),
     ]);
+    if (creds.accessToken && [imap, smtp].some(r => r.status === "rejected" && r.reason instanceof MailTransportError && r.reason.kind === "auth"))
+      throw new MailError("Gmail rejected the sign-in. Check that IMAP and SMTP are allowed for this account.", 422);
     if (imap.status === "rejected") throw describeFailure(imap.reason, ctx);
     if (smtp.status === "rejected") throw describeFailure(smtp.reason, ctx);
   }
@@ -594,12 +703,14 @@ export class MailService implements MailApi {
   async addAccount(input: MailAccountInput): Promise<MailAccount> {
     const c = MailService.clean(input);
     const signature = cleanSignature(input.signature);
+    const replySignature = cleanSignature(input.replySignature);
+    const forwardSignature = cleanSignature(input.forwardSignature);
     if (this.store.accounts().some((a) => sameAddress(a.email, c.email) && a.imap.host === c.imap.host && sameAddress(a.user, c.user!)))
       throw new MailError("This account is already connected.", 409, "email");
     await this.verify({ user: c.user!, password: c.password, imap: c.imap, smtp: c.smtp }, c.email);
     if (this.closed) throw new MailError("The server is shutting down.", 503);
     const id = "a" + randomBytes(9).toString("hex");
-    const row: AccountRow = { id, name: c.name!, senderName: c.senderName, email: c.email, user: c.user!, imap: c.imap, smtp: c.smtp, paused: false, state: "connecting", firstSyncDone: false, ...(signature ? { signature } : {}) };
+    const row: AccountRow = { id, name: c.name!, senderName: c.senderName, email: c.email, user: c.user!, imap: c.imap, smtp: c.smtp, paused: false, state: "connecting", firstSyncDone: false, signature, replySignature, forwardSignature };
     this.store.saveAccount(row, this.vault.seal(id, c.password));
     this.bump();
     this.log.info("mail: account added", { accounts: this.store.accounts().length });
@@ -616,12 +727,13 @@ export class MailService implements MailApi {
     if (patch.imap !== undefined) next.imap = { ...patch.imap, host: patch.imap.host.trim().toLowerCase() };
     if (patch.smtp !== undefined) next.smtp = { ...patch.smtp, host: patch.smtp.host.trim().toLowerCase() };
     if (patch.paused !== undefined) next.paused = patch.paused;
-    if (patch.signature !== undefined) {
-      const signature = cleanSignature(patch.signature);
-      if (signature) next.signature = signature; else delete next.signature;
+    for (const { id: slot } of SIGNATURE_CONTEXTS) {
+      if (patch[slot] !== undefined) next[slot] = cleanSignature(patch[slot]);
     }
     const same = (a: AccountRow["imap"], b: AccountRow["imap"]) => a.host === b.host && a.port === b.port && a.secure === b.secure;
     const connection = patch.password !== undefined || next.user !== old.user || !same(next.imap, old.imap) || !same(next.smtp, old.smtp);
+    if (connection && this.store.sealedPassword(id)?.[0] === 2)
+      throw new MailError("Google manages these connection settings. Sign in with Google again.", 409);
     let sealed: Uint8Array | undefined;
     if (connection) {
       const password = patch.password ?? this.credentials(old)?.password;
@@ -648,6 +760,7 @@ export class MailService implements MailApi {
   async removeAccount(id: string): Promise<void> {
     this.requireAccount(id);
     await this.dropWorker(id);
+    this.googleCredentials.delete(id);
     this.store.removeAccount(id);
     for (const [k, v] of this.aliases) if (!this.store.getMessage(v)) this.aliases.delete(k);
     this.parsed.clear();
@@ -728,7 +841,8 @@ export class MailService implements MailApi {
       }
       folders.push({ accountId: f.accountId, path: f.path });
     }
-    const terms = (query.q ?? "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+    const terms = (query.q?.toLowerCase().match(/(?:[^"\s]*"[^"]*"|[^\s"]+)/g) ?? [])
+      .map(term => term.replaceAll('"', "")).filter(Boolean).slice(0, 12);
     const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit });
     return { threads: groups.slice(0, limit).map((g) => MailService.threadSummary(g)), more: groups.length > limit };
   }
@@ -825,7 +939,65 @@ export class MailService implements MailApi {
     return { ...MailService.threadSummary(kept), messages };
   }
 
-  /** Bytes eines Anhangs (für die Route; nicht Teil von `MailApi`). */
+  async importMailbox(target: MailImportTarget, messages: string[]): Promise<MailImportResult> {
+    const { accountId, path, email, create } = target;
+    const worker = this.requireWorker(accountId);
+    const records = prepareImport(messages);
+    const result: MailImportResult = { imported: 0, duplicates: 0, remaining: records.length };
+    const seen = new Set<string>();
+    try {
+      await worker.run(async session => {
+        if (this.requireAccount(accountId).email !== email) throw new MailError("Check the destination account again.", 409);
+        let folder = this.store.getFolder(accountId, path);
+        if (!folder && create && path === MAIL_IMPORT_FOLDER) {
+          await session.createFolder(path);
+          folder = { accountId, path, name: path, role: "other", wanted: true, uidValidity: "", unread: 0, total: 0 };
+          this.store.saveFolder(folder);
+        }
+        if (!folder || !mailImportDestination(folder)) throw new MailError("Select Archive or a personal folder.", 400);
+        if (!folder.wanted) this.store.saveFolder({ ...folder, wanted: true });
+        try {
+          // A serialized account job covers both SEARCH and APPEND, including simultaneous retries.
+          for (const record of records) {
+            const key = record.id.toLowerCase();
+            if (seen.has(key) || await session.hasMessageId(path, record.id)) result.duplicates++;
+            else {
+              await session.append(path, record.raw, ["\\Seen"]);
+              result.imported++;
+            }
+            seen.add(key);
+            result.remaining--;
+          }
+        } finally {
+          try { await worker.syncFolder(session, path); }
+          catch { result.warning = "Refresh the folder to see the latest messages."; }
+          this.bump();
+        }
+      });
+    } catch (e) {
+      const failure = this.actionError(e, accountId, "Could not verify or add the next message. Check the folder before trying again.");
+      if (result.remaining === records.length) throw failure;
+      result.warning = failure.message;
+    }
+    return result;
+  }
+
+  /** Return the original RFC 822 message. Rebuilding from display text would lose headers and MIME parts. */
+  async source(messageId: string): Promise<Buffer> {
+    const m = this.store.getMessage(this.resolve(messageId));
+    if (!m) throw new MailError("The original message is no longer available.", 404);
+    const worker = this.requireWorker(m.accountId);
+    try {
+      const validity = this.store.getFolder(m.accountId, m.folder)?.uidValidity;
+      if (!validity || messageIdFor(m.accountId, m.folder, validity, m.uid) !== m.id) throw new MailError("Refresh the folder and select the messages again.", 409);
+      const data = await worker.run(s => s.fetchSource(m.folder, m.uid, validity));
+      if (!data) throw new MailError("The original message is no longer available.", 404);
+      return data;
+    } catch (e) {
+      throw describeFailure(e, this.requireAccount(m.accountId), 502);
+    }
+  }
+
   async attachment(messageId: string, attachmentId: string): Promise<MailAttachmentContent> {
     const m = this.store.getMessage(this.resolve(messageId));
     if (!m) throw new MailError("This message does not exist (it may have been moved or deleted).", 404);
@@ -836,6 +1008,45 @@ export class MailService implements MailApi {
   }
 
   // MARK: Aktionen
+
+  /** Freie Gmail-Labels. Systemordner, Systemflags und ähnlich benannte Ordner anderer Anbieter bleiben unberührt. */
+  async gmailLabels(ids: string[], change?: { label: string; add: boolean }) {
+    if (!ids.length || ids.length > 200) throw new MailError("Select up to 200 messages.", 400);
+    const groups = this.groups(ids);
+    const accountId = groups[0]?.accountId;
+    if (!accountId || groups.some(g => g.accountId !== accountId) || !isGmail(this.requireAccount(accountId)))
+      throw new MailError("Select messages from one Gmail account.", 400);
+    if (groups.reduce((n, g) => n + g.rows.length, 0) !== ids.length)
+      throw new MailError("The selection changed. Refresh your mail and try again.", 409);
+    const worker = this.requireWorker(accountId);
+    try {
+      return await worker.run(async (session) => {
+        if (!session.gmailLabels) throw new MailError("Gmail labels are unavailable.", 409);
+        const names = (await session.listFolders())
+          .filter(f => !f.specialUse && !/^(?:INBOX$|\\|\[(?:Gmail|Google Mail)\])/i.test(f.path)
+            && !f.flags.some(flag => /^\\(?:NoSelect|Nonexistent|Important|Flagged|All|Sent|Junk|Trash|Drafts)$/i.test(flag)))
+          .map(f => f.path);
+        if (change && !names.includes(change.label)) throw new MailError("Choose an existing Gmail label.", 400);
+        const counts = new Map<string, number>();
+        // The label may itself be one of the selected folders. Its UIDs must be used before they disappear.
+        if (change && !change.add) groups.sort((a, b) => Number(b.folder === change.label) - Number(a.folder === change.label));
+        for (const { folder, rows } of groups) {
+          const validity = this.store.getFolder(accountId, folder)?.uidValidity;
+          if (!validity || rows.some(m => m.id !== messageIdFor(accountId, folder, validity, m.uid)))
+            throw new MailError("The mailbox changed. Refresh your mail and try again.", 409);
+          const results = await session.gmailLabels(folder, rows.map(m => m.uid), validity, change);
+          for (const labels of results) for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+        }
+        if (change) {
+          await worker.syncFolder(session, change.label).catch(() => this.log.warning("mail: label refresh deferred"));
+          this.bump();
+        }
+        return names.sort((a, b) => a.localeCompare(b)).map(name => ({
+          name, state: counts.get(name) === ids.length ? "all" : counts.has(name) ? "some" : "none",
+        }));
+      });
+    } catch (e) { throw this.actionError(e, accountId, "Could not update Gmail labels. Refresh your mail and try again."); }
+  }
 
   private groups(ids: readonly string[]): { accountId: string; folder: string; rows: MessageRow[] }[] {
     const rows = this.store.getMessages([...new Set(ids.map((i) => this.resolve(i)))]);
@@ -1006,7 +1217,7 @@ export class MailService implements MailApi {
     const html = input.html?.trim() ? sanitizeMailHtml(input.html, { httpsImagesOnly: true }).html.trim() : "";
     const compose = {
       from: account.senderName ? { name: account.senderName, address: account.email } : { address: account.email },
-      to, cc, bcc, subject: input.subject, text: input.text, ...(html ? { html } : {}), messageId: newMessageId(account.email), date: new Date(this.now()),
+      to, cc, bcc, attachments: input.attachments, subject: input.subject, text: input.text, ...(html ? { html } : {}), messageId: newMessageId(account.email), date: new Date(this.now()),
       ...(original?.messageId ? { inReplyTo: original.messageId, references: [...original.references.filter((r) => r.toLowerCase() !== original!.messageId), original.messageId].slice(-30) } : {}),
     };
     return { compose, original, recipients: [...new Set([...to, ...cc, ...bcc].map((a) => a.address.trim()).filter(Boolean))] };
@@ -1015,16 +1226,26 @@ export class MailService implements MailApi {
   async send(input: MailSendInput): Promise<void> {
     const account = this.requireAccount(input.accountId);
     if (account.paused) throw new MailError("This account is paused. Resume it to send mail.", 409);
-    const creds = this.credentials(account);
-    if (!creds) throw new MailError("The saved password can no longer be read. Enter it again in the account settings.", 409, "password");
     const { compose, original, recipients } = await this.outgoing(input, account, true);
+    return this.submit(account, compose, recipients, original);
+  }
+
+  private async submit(account: AccountRow, compose: ComposeInput, recipients: string[], original: MessageRow | undefined, begin?: () => void, accepted?: () => void) {
     const raw = await composeMail(compose);
+    const current = this.requireAccount(account.id);
+    if (this.closed || current.paused || deliveryRoute(current) !== deliveryRoute(account)) throw new MailError("The sending account is unavailable or changed.", 409);
+    const creds = this.credentials(current);
+    if (!creds && this.store.sealedPassword(current.id)?.[0] === 2) throw new MailError("Sign in with Google again.", 409);
+    if (!creds) throw new MailError("The saved password can no longer be read. Enter it again in the account settings.", 409, "password");
+    begin?.();
     try {
       await this.transport.sendMail(creds, { from: account.email, to: recipients, raw });
     } catch (e) {
       this.log.warning("mail: send failed", { kind: e instanceof MailTransportError ? e.kind : "other" });
+      if (creds.accessToken && e instanceof MailTransportError && e.kind === "auth") throw new MailError("Sign in with Google again.", 409);
       throw describeFailure(e, account, 502);
     }
+    accepted?.();
     this.log.info("mail: sent", { recipients: recipients.length, reply: !!original });
     // Ab hier ist die Mail verschickt – was jetzt scheitert, darf den Aufruf nicht mehr scheitern lassen.
     const w = this.workers.get(account.id);
@@ -1035,7 +1256,7 @@ export class MailService implements MailApi {
     }
     const sent = this.store.folderByRole(account.id, "sent");
     if (w && sent && !providerStoresSent(account.imap.host, account.smtp.host, this.store.folders(account.id).map((f) => f.path))) {
-      const copy = compose.bcc.length > 0 ? await composeMail(compose, { keepBcc: true }) : raw;
+      const copy = compose.bcc?.length ? await composeMail(compose, { keepBcc: true }) : raw;
       void w.run(async (s) => { await s.append(sent.path, copy, ["\\Seen"]); await w.syncFolder(s, sent.path); })
         .catch((e: unknown) => this.log.warning("mail: could not store the sent copy", { error: e instanceof MailTransportError ? e.kind : "other" }));
     } else if (w && sent) {
@@ -1063,6 +1284,24 @@ export class MailService implements MailApi {
       throw this.actionError(e, account.id, "The draft could not be saved on the mail server.");
     }
     this.bump();
+  }
+
+  async reviewCandidates(accountId: string) {
+    return review.candidates(this, this.requireAccount(accountId), this.now());
+  }
+  async prepareReply(accountId: string, messageId: string, text: string) {
+    await review.prepare(this, this.requireAccount(accountId), messageId, text, this.now());
+    this.bump();
+  }
+  async reviewBatch(accountId: string) {
+    return review.batch(this, this.requireAccount(accountId));
+  }
+  async dismissReply(messageId: string) {
+    this.store.db.run("UPDATE mail_reply_review SET state='dismissed', body='' WHERE source=? AND state IN ('pending','uncertain')", [messageId]);
+    this.bump();
+  }
+  async sendReviewed(input: ReviewSend) {
+    try { await review.sendReviewed(this, input); } finally { this.bump(); }
   }
 
   // MARK: Long-Poll

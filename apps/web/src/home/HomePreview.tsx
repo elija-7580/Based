@@ -12,6 +12,7 @@ import { Icon } from "../icons.js";
 import { slots } from "../slots.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 import { clock } from "./hooks.js";
+import { ApprovalDetails } from "./ApprovalDetails.js";
 import { KIND_LABEL } from "./HomeList.js";
 import { TaskCard, type TaskCardHandlers } from "./TaskCard.js";
 
@@ -56,6 +57,9 @@ export interface PreviewHandlers {
   onOpen: (item: HomeItem) => void;
   onDone: (item: HomeItem) => void;
   reviewInInbox?: boolean;
+  canRemember?: boolean;
+  approvalInput?: unknown;
+  writable?: boolean;
   onApprove: (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") => void;
   onStopRun: (runID: string) => void;
   onUndoTask: (taskID: string) => void;
@@ -88,11 +92,17 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       <h2 className="t-section home-preview-title">{item.title}</h2>
       {subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
 
+      {item.event && h.writable ? <section className="home-preview-actions">
+        <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onOpen(item)} />
+        <p className="t-desc">Open this event’s notes or start a new page. Recording stays off.</p>
+      </section> : null}
+      {item.projectID && h.projectName(item.projectID) ? <p className="t-desc">{h.projectName(item.projectID)}</p> : null}
+      {n?.kind === "approval" && !h.reviewInInbox ? <ApprovalDetails input={h.approvalInput} /> : null}
       {n?.kind === "approval" ? (
         <div className="home-preview-actions" data-testid="home-approval">
           {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} /> : <>
           <BasedButton label="Allow" variant="primary" keys="A" onClick={() => h.onApprove(n, "allow")} />
-          <BasedButton label="Always allow" keys="Shift+A" onClick={() => h.onApprove(n, "always")} />
+          {h.canRemember ? <BasedButton label="Always allow" keys="Shift+A" onClick={() => h.onApprove(n, "always")} /> : null}
           <BasedButton label="Deny" variant="ghost" keys="D" onClick={() => h.onApprove(n, "no")} />
           </>}
         </div>
@@ -104,7 +114,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           <div className="home-preview-actions"><BasedButton label="Stop run" onClick={() => h.onStopRun(n.runID)} /></div>
         </>
       ) : null}
-      {item.kind === "running" && item.runID ? (
+      {(item.kind === "running" || item.kind === "queued") && item.runID ? (
         <div className="home-preview-actions"><BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /></div>
       ) : null}
       {item.kind === "finished" && item.card?.canUndo && item.taskID ? (

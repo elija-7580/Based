@@ -82,17 +82,20 @@ function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
     if (declared > limit) return reject(new BodyTooLarge());
     const chunks: Buffer[] = [];
     let size = 0;
-    req.on("data", (c: Buffer) => {
+    const onEnd = () => resolve(Buffer.concat(chunks));
+    const onData = (c: Buffer) => {
       size += c.length;
       if (size > limit) {
-        req.removeAllListeners("data");
+        req.off("data", onData);
+        req.off("end", onEnd);
+        chunks.length = 0;
         reject(new BodyTooLarge());
-        req.resume();
         return;
       }
       chunks.push(c);
-    });
-    req.on("end", () => resolve(Buffer.concat(chunks)));
+    };
+    req.on("data", onData);
+    req.on("end", onEnd);
     req.on("error", reject);
   });
 }
@@ -116,6 +119,7 @@ export const PUBLIC_GATE_PREFIXES = ["/p/", "/s/", "/share/v1/", "/sync/v2/"] as
 /** Darf diese Route durchs öffentliche Tor? Nie, was nur der Besitzer darf. */
 export function isPublicGateRoute(route: Pick<Route, "access" | "path">, path: string): boolean {
   if (route.access === "owner") return false;
+  if (route.access === "public" && route.path === "/github/v1/webhook" && path === route.path) return true;
   return path === "/health" || PUBLIC_GATE_PREFIXES.some((p) => path.startsWith(p));
 }
 
@@ -275,7 +279,17 @@ function send(res: ServerResponse, r: NonNullable<RouteResult>, head = false, ac
       return;
     }
     res.writeHead(r.status, { "Content-Type": "application/json", "Content-Length": data.length });
-    res.end(data);
+    if (r.status === 413 && !res.req.complete) {
+      // Ein sofortiges end() mit Connection: close kann den Upload per TCP-Reset abbrechen,
+      // bevor der Client die 413 liest. Antwort vollständig senden, den Rest höchstens
+      // eine Sekunde verwerfen (ohne Puffer), dann auch bei stockendem Upload schließen.
+      res.write(data);
+      const finish = () => { if (!res.writableEnded) res.end(); };
+      const timer = setTimeout(finish, 1000).unref();
+      res.once("close", () => clearTimeout(timer));
+      res.req.once("end", finish);
+      res.req.resume();
+    } else res.end(data);
   } else if (r.html !== undefined) {
     res.writeHead(r.status, { "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(r.html) });
     res.end(r.html);

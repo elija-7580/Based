@@ -5,6 +5,7 @@
 import { createTeamspace, deleteTeamspace, isPageLike, PRIVATE, renameTeamspace, renameWorkspace, setTeamspaceIcon, setWorkspaceIcon, type SectionID, type WorkspaceStore } from "@based/core";
 import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
+import { layoutTree, workspaceSchema } from "./workspace-layout.js";
 
 const teamspaces = (store: WorkspaceStore) => store.workspace.teamspaces ?? [];
 
@@ -31,8 +32,10 @@ export function workspaceTools(ctx: ToolCtx): ToolDef[] {
   return [
     {
       group: "pages", write: false,
-      spec: { name: "get_workspace", description: "The workspace: name, icon, the sections of the sidebar (Private and teamspaces with ids and page counts) and the favorites.", inputSchema: obj({}) },
-      run: () => {
+      spec: { name: "get_workspace", description: "Inspect page structure, layout, styles and database ids with view=tree, or get a summary of workspace, sections and favorites.", inputSchema: workspaceSchema },
+      run: (a) => {
+        if (a.view === "tree") return layoutTree(ctx, a);
+        if (["root", "depth", "limit", "offset"].some((key) => a[key] !== undefined)) throw new ToolError("Use view=tree for page layout and pagination.");
         const w = store.workspace;
         const top = store.children("w").map((id) => store.blocks.get(id)).filter((b) => b !== undefined && isPageLike(b) && b.trashedAt === undefined);
         const count = (id: string | undefined) => top.filter((b) => (b!.props?.teamspace ?? undefined) === id).length;

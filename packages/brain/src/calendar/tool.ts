@@ -49,7 +49,7 @@ export function formatEvents(events: readonly CalendarEvent[], fromMs: number, d
     out.push(`## ${dayLabel(from)}`);
     for (const e of today) {
       const time = e.allDay || (e.startMs < from && e.endMs > to) ? "all day" : e.startMs < from ? `until ${clock(e.endMs)}` : e.endMs > to ? `from ${clock(e.startMs)}` : e.endMs > e.startMs ? `${clock(e.startMs)}–${clock(e.endMs)}` : clock(e.startMs);
-      out.push(`- ${time}: ${e.title}${e.location ? ` (${e.location})` : ""}${e.calendar ? ` [${e.calendar}]` : ""}`);
+      out.push(`- ${time}: ${e.title}${e.location ? ` (${e.location})` : ""}${e.calendar ? ` [${e.calendar}]` : ""}${e.free ? " (free)" : ""}`);
       if (++lines >= MAX_LINES) { out.push("- … more events not shown"); break; }
     }
   }
@@ -67,7 +67,7 @@ export function calendarToolHost(source: CalendarSource, now: () => number = Dat
       if (typeof a.from === "string" && a.from.trim()) {
         const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(a.from.trim());
         const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
-        if (!d || Number.isNaN(d.getTime())) return { text: "`from` must be a date like 2026-12-11.", isError: true };
+        if (!d || !m || Number.isNaN(d.getTime()) || d.getMonth() + 1 !== Number(m[2]) || d.getDate() !== Number(m[3])) return { text: "`from` must be a date like 2026-12-11.", isError: true };
         fromMs = d.getTime();
       }
       const days = typeof a.days === "number" && Number.isFinite(a.days) ? Math.min(CALENDAR_TOOL_MAX_DAYS, Math.max(1, Math.floor(a.days))) : 7;

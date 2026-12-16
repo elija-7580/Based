@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import type { AgentSnapshot } from "@based/brain";
+import { BasedPicker } from "@based/ui/astryx";
+import type { History } from "../shell/router.js";
+import light from "../../../../docs/design/logo/based-mark-small.svg?url";
+import dark from "../../../../docs/design/logo/based-mark-small-on-dark.svg?url";
+
+export function ChatMark() {
+  return <span className="chat-mark"><img src={light} alt="" /><img src={dark} alt="" /></span>;
+}
+
+export function ChatScope({ snap, history, projectID = "" }: {
+  snap: AgentSnapshot | undefined; history: History; projectID?: string;
+}) {
+  const projects = snap?.projects.filter((p) => p.data.status === "active" || p.id === projectID) ?? [];
+  if (!projects.length && !projectID) return null;
+  const missing = projectID && !projects.some((p) => p.id === projectID);
+  return <BasedPicker label="Context" testID="chat-scope" value={projectID} defaultValue=""
+    options={[
+      { id: "", label: "General chat", description: "Ask questions and work with pages" },
+      ...projects.map((p) => ({ id: p.id, label: p.name, description: p.data.status === "active" ? "Main agent · Project requests" : "Project history" })),
+      ...(missing ? [{ id: projectID, label: snap ? "Unavailable" : "Loading…" }] : []),
+    ]}
+    onChange={(id) => history.navigate(id ? { name: "chat", projectID: id } : { name: "chat" })} />;
+}

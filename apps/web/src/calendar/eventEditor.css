@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+.event-editor, .event-info { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.event-editor { container-type: inline-size; }
+.event-info { user-select: text; -webkit-user-select: text; }
+.event-info p, .event-editor p { margin: 0; white-space: pre-wrap; }
+.event-strip, .event-find { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0; }
+.event-find { align-items: flex-end; }
+.event-find > :first-child { flex: 1 1 8rem; min-width: 0; }
+.event-strip > *, .event-strip .astryx-button { min-width: 0; max-width: 100%; }
+.event-strip .astryx-button { overflow: hidden; }
+.event-dates, .event-clock-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); min-width: 0; }
+.event-dates[data-timed] .event-start { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: var(--space-2); }
+.event-start, .event-start > *, .event-clock-row > * { min-width: 0; }
+.event-repeat, .event-lookup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); flex-basis: 100%; min-width: 0; }
+.event-options { max-block-size: min(16rem, 30dvh); overflow-y: auto; overscroll-behavior: contain; }
+.event-warning { color: var(--danger); position: sticky; bottom: 0; background: var(--surface-card); padding-block: var(--space-2); }
+@container (max-width: 30rem) {
+  .event-dates[data-timed], .event-clock-row { grid-template-columns: minmax(0, 1fr); }
+}

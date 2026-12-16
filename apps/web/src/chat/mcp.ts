@@ -156,6 +156,23 @@ export class McpRuntime {
     await renewSignIn(c.data.url!, provider, c.data.scopes, fetchFn);
   }
 
+  /** Drive REST uses the same consent and allowlists as the Google Drive catalog connector.
+   *  No other connector, custom endpoint or disabled connection may lend its token. */
+  googleDrive(scope: { agent?: AgentData; project?: ProjectData } = {}): Connection | undefined {
+    return connectionsFor(this.state.connections, scope).find((c) => c.data.catalogID === "google-drive"
+      && c.data.url === "https://drivemcp.googleapis.com/mcp/v1" && c.data.auth === "oauth" && c.data.oauthClient === "google");
+  }
+
+  async googleDriveToken(id: string, renew: boolean, scope: { agent?: AgentData; project?: ProjectData } = {}): Promise<string> {
+    const c = this.googleDrive(scope);
+    if (!c || c.id !== id) throw new Error("Connect Google Drive and allow access first.");
+    const provider = await this.provider(c);
+    if (renew) await this.renew(c, provider);
+    const token = (await provider.tokens())?.access_token;
+    if (!token || this.googleDrive(scope)?.id !== id) throw new Error("Sign in to Google Drive again in Connections.");
+    return token;
+  }
+
   /** Wartet höchstens `ms`, bis laufende Verbindungsaufbauten fertig sind (vor einem Turn). */
   async ready(ms = 4000): Promise<void> {
     if (this.refreshing) await this.refreshing.catch(() => undefined);

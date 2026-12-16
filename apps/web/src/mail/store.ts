@@ -7,7 +7,9 @@
 // Papierkorb) gelten sofort und werden zurückgenommen, wenn der Server sie ablehnt. Neues kommt über den Long-Poll
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
 import type { ToolHost } from "@based/brain";
-import { formatAddress, httpMailApi, mailAttachmentPath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "@based/brain/mail";
+import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailEvent, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "@based/brain/mail";
+import { attachFiles, attachmentProblem } from "./attachments.js";
 import { localServer } from "../desktop/localServer.js";
 import { syncConfig } from "../shell/storage.js";
 
@@ -24,6 +26,11 @@ export interface MailSelection {
 export type ComposeMode = "new" | "reply" | "replyAll" | "forward";
 /** Ein angefangener Text. Adressen als Text, wie getippt; geprüft wird erst beim Senden. */
 export interface MailDraft {
+  delivery?: DeliveryChoice;
+  restoredHTML?: string | undefined;
+  files?: readonly File[];
+  original?: { id: string; files: import("@based/brain/mail").MailAttachment[] };
+  included?: readonly string[];
   mode: ComposeMode;
   accountId: string;
   to: string;
@@ -38,8 +45,9 @@ export interface MailDraft {
   initial: string;
   /** Signatur des Absenderkontos anhängen; fehlt die Angabe, gilt „ja“. */
   signature?: boolean | undefined;
+  signatureSlot?: import("@based/brain/mail").SignatureSlot | undefined;
 }
-export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean }
+export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
 
 export interface MailState {
@@ -162,8 +170,12 @@ export class MailStore {
   private openRun = 0;
   private toastSeq = 0;
   private undoAction: (() => Promise<void>) | undefined;
+  private deliveryIDs = new WeakMap<MailDraft, string>();
   private holders = 0;
+  private reviewHolders = 0;
   private loop: AbortController | undefined;
+  private generation = 0;
+  private unwatchSync: (() => void) | undefined;
   private unwatchLocal: (() => void) | undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -182,19 +194,22 @@ export class MailStore {
 
   /** Schnittstelle zum Server finden und Konten, Ordner und Liste laden. Mehrfach aufrufbar; `force` fängt neu an. */
   init(force = false): Promise<void> {
-    if (force) { this.starting = undefined; this.api = undefined; }
+    if (force) { this.stopLoop(); this.starting = undefined; this.api = undefined; }
     return (this.starting ??= this.resolve());
   }
 
   private async resolve(): Promise<void> {
+    const generation = ++this.generation;
     const hook = (globalThis as TestHook).__based?.mailApi;
     this.server = undefined;
     if (this.opts.api) this.api = this.opts.api;
     else if (hook) this.api = hook;
     else {
       this.watchLocal();
-      this.server = await serverAccess();
-      this.api = this.server ? httpMailApi(this.server) : undefined;
+      const server = await serverAccess();
+      if (generation !== this.generation) return;
+      this.server = server;
+      this.api = server ? httpMailApi(server) : undefined;
     }
     if (!this.api) {
       // Außerhalb der Mac-App meldet der lokale Server „unavailable“; dort hilft nur ein eingestellter Server.
@@ -206,8 +221,10 @@ export class MailStore {
     this.set({ availability: this.state.availability === "ready" ? "ready" : "loading", localOff: false, serverStarting: false, error: undefined });
     try {
       const accounts = await this.api.accounts();
+      if (generation !== this.generation) return;
       this.set({ availability: "ready", accounts });
     } catch (e) {
+      if (generation !== this.generation) return;
       this.starting = undefined;
       if (errorStatus(e) === 404) this.set({ availability: "server-too-old", error: undefined });
       else this.set({ availability: "ready", error: message(e) });
@@ -220,6 +237,19 @@ export class MailStore {
   /** Mac-App: sobald der lokale Server läuft (oder stoppt), neu suchen. */
   private watchLocal() {
     if (this.unwatchLocal) return;
+    this.unwatchSync = syncConfig.subscribe(() => {
+      const selected = syncConfig.get();
+      if (selected?.url === this.server?.url && selected?.token === this.server?.token && selected?.url) return;
+      // Never present the previous server's mailbox as part of a newly paired workspace.
+      this.openRun++; this.listRun++;
+      this.serverThreads = []; this.overlay.clear(); this.undoAction = undefined;
+      clearTimeout(this.searchTimer);
+      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(),
+        selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
+        open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined,
+        composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
+      void this.init(true);
+    });
     let last = localServer().getState().status;
     this.unwatchLocal = localServer().subscribe(() => {
       const now = localServer().getState().status;
@@ -265,12 +295,14 @@ export class MailStore {
 
   private async loadAccounts() {
     if (!this.api) return;
-    try { this.set({ accounts: await this.api.accounts() }); } catch { /* der alte Stand bleibt stehen */ }
+    const api = this.api;
+    try { const accounts = await api.accounts(); if (api === this.api) this.set({ accounts }); } catch { /* der alte Stand bleibt stehen */ }
   }
 
   private async loadFolders() {
     if (!this.api) return;
-    try { this.set({ folders: await this.api.folders() }); } catch { /* der alte Stand bleibt stehen */ }
+    const api = this.api;
+    try { const folders = await api.folders(); if (api === this.api) this.set({ folders }); } catch { /* der alte Stand bleibt stehen */ }
   }
 
   private publishThreads(patch: Partial<MailState> = {}) {
@@ -393,6 +425,10 @@ export class MailStore {
     const range = threads.slice(a, b + 1).map((t) => t.id).filter((x) => !picked.includes(x));
     // Die angeklickte Zeile kommt zuletzt: der nächste ⇧-Klick setzt dort an.
     this.set({ picked: [...picked, ...range.filter((x) => x !== id), id].filter((x, i, all) => all.indexOf(x) === i) });
+  }
+
+  pickLoaded() {
+    if (this.state.threads.length) this.set({ picked: this.state.threads.map(thread => thread.id) });
   }
 
   clearPicks() { if (this.state.picked) this.set({ picked: undefined }); }
@@ -566,9 +602,10 @@ export class MailStore {
     const at = this.state.threads.findIndex((x) => x.id === id);
     const next = this.state.threads[at + 1] ?? this.state.threads[at - 1];
     const wasOpen = this.state.openId === id;
-    const moved = this.messageIds(id);
+    // A conversation can include mail from Sent and Archive. Move only the rows in this mailbox.
+    const moved = this.serverThreads.find(item => item.id === id)?.messageIds ?? this.messageIds(id);
     if (wasOpen) this.openRun++;
-    const ok = await this.optimistic(id, { removed: true }, (api, ids) => api.move(ids, to), "Could not move the conversation.", {
+    const ok = await this.optimistic(id, { removed: true }, api => api.move(moved, to), "Could not move the conversation.", {
       ...(t.unread ? this.bumpUnread(t, -1) : {}),
       ...(wasOpen ? { openId: undefined, open: undefined, openLoading: false, composing: undefined } : {}),
       cursor: next?.id,
@@ -586,7 +623,8 @@ export class MailStore {
       const now = await api.thread(t.id).catch(() => undefined);
       if (now) {
         const there = now.messages.filter((m) => (target ? m.folder === target : !oldIds.includes(m.id) || m.folder === to));
-        if (there.length) ids = there.map((m) => m.id);
+        // If the target already contained other messages, use the server's old-ID aliases.
+        if (there.length === oldIds.length) ids = there.map((m) => m.id);
       }
       await api.move(ids, origin);
       if (quiet) return;
@@ -605,7 +643,12 @@ export class MailStore {
     if (!undo) this.undoAction = undefined;
     this.set({ toast: { id: ++this.toastSeq, text, kind, ...(undo ? { undo: true } : {}) } });
   }
-  dismissToast = () => { if (this.state.toast) this.set({ toast: undefined }); };
+  dismissToast = () => {
+    if (this.state.toast) {
+      this.undoAction = undefined;
+      this.set({ toast: undefined });
+    }
+  };
   undo(): Promise<void> {
     const run = this.undoAction;
     this.undoAction = undefined;
@@ -650,12 +693,15 @@ export class MailStore {
     const account = this.state.accounts.find((a) => a.id === msg.accountId) ?? this.state.accounts[0]!;
     const d = replyDraft(msg, mode, account.email);
     const list = (a: readonly { name?: string | undefined; address: string }[]) => a.map(formatAddress).join(", ");
-    const draft: MailDraft = { mode, accountId: account.id, to: list(d.to), cc: list(d.cc ?? []), bcc: "", showCc: (d.cc ?? []).length > 0, subject: d.subject, text: d.text, initial: d.text, ...(d.replyTo ? { replyTo: d.replyTo } : {}) };
+    const original = mode === "forward" ? msg.attachments.filter(f => !f.inline) : [];
+    const draft: MailDraft = { mode, accountId: account.id, ...(original.length ? { original: { id: msg.id, files: original } } : {}), to: list(d.to), cc: list(d.cc ?? []), bcc: "", showCc: (d.cc ?? []).length > 0, subject: d.subject, text: d.text, initial: d.text, ...(d.replyTo ? { replyTo: d.replyTo } : {}) };
     this.set({ drafts: { ...this.state.drafts, [thread.id]: draft }, composing: thread.id, sendError: undefined });
   }
 
   updateDraft(key: string, patch: Partial<MailDraft>) {
     const d = this.state.drafts[key];
+    if (this.state.sending) return;
+    if (d?.restoredHTML && (patch.text !== undefined || patch.signature)) patch = { ...patch, restoredHTML: undefined };
     if (d) this.set({ drafts: { ...this.state.drafts, [key]: { ...d, ...patch } }, ...(this.state.sendError ? { sendError: undefined } : {}) });
   }
 
@@ -674,12 +720,91 @@ export class MailStore {
     return drafts;
   }
 
+  private async outgoingFiles(key: string, input: MailSendInput) {
+    const draft = this.state.drafts[key];
+    const files = [...(draft?.files ?? [])];
+    const source = draft?.original;
+    if (source) {
+      const chosen = source.files.filter(file => draft.included?.includes(file.id));
+      const problem = attachmentProblem([...files, ...chosen.map(file => ({ name: file.filename, size: file.size }))]);
+      if (problem) throw new Error(problem);
+      const api = this.api;
+      for (const file of chosen) {
+        if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
+        const blob = await this.attachment(source.id, file.id);
+        if (blob.size !== file.size) throw new Error("An original attachment changed. Reopen the message before forwarding.");
+        files.push(new File([blob], file.filename, { type: file.contentType }));
+      }
+    }
+    return attachFiles(input, files);
+  }
+
+  deliveryApi() { return this.api?.delivery; }
+
+  async restoreDelivery(id: string): Promise<void> {
+    const queue = this.deliveryApi();
+    if (!queue) throw new Error("Scheduling is unavailable.");
+    const input = await queue.copy(id);
+    if (queue !== this.deliveryApi()) throw new Error("The mail server changed.");
+    if (this.state.sending || this.state.composing || draftHasText(this.state.drafts[NEW_DRAFT])) throw new Error("Finish the current message first.");
+    this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: deliveryDraft(input) }, composing: NEW_DRAFT, sendError: undefined });
+  }
+
+  async schedule(key: string, input: MailSendInput, timing: DeliveryTiming): Promise<boolean> {
+    const queue = this.deliveryApi(), draft = this.state.drafts[key];
+    if (!queue || !draft || this.state.sending) return false;
+    this.set({ sending: true, sendError: undefined });
+    try {
+      const payload = await this.outgoingFiles(key, input);
+      if (queue !== this.deliveryApi() || this.state.drafts[key] !== draft) throw new Error("The draft or server changed.");
+      // Reuse the operation ID after a lost HTTP response. The server verifies the complete payload.
+      const id = this.deliveryIDs.get(draft) ?? crypto.randomUUID();
+      this.deliveryIDs.set(draft, id);
+      const entry = await queue.enqueue({ id, timing, input: payload });
+      if (queue !== this.deliveryApi()) return false;
+      if (entry.state === "failed" || entry.state === "cancelled") {
+        this.deliveryIDs.delete(draft);
+        throw new Error(entry.reason ?? "Delivery was cancelled.");
+      }
+      this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
+      void this.loadAccounts();
+      if (entry.state !== "queued") {
+        this.toast(entry.reason ?? (entry.state === "sent" ? "Sent" : "Already sending"), entry.state === "uncertain" ? "error" : "info");
+        return true;
+      }
+      this.undoAction = async () => {
+        try {
+          await queue.cancel(id);
+          if (this.deliveryApi() !== queue) return;
+          void this.loadAccounts();
+          const canOpen = !this.state.composing && !this.state.sending && !this.state.drafts[key] && (key === NEW_DRAFT || this.state.open?.id === key);
+          if (canOpen) {
+            this.set({ drafts: { ...this.state.drafts, [key]: { ...draft } }, composing: key, sendError: undefined });
+            this.toast("Sending cancelled", "info");
+          } else this.toast("Cancelled · Open Scheduled to edit a copy", "info");
+        } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
+      };
+      const delay = "delay" in timing;
+      this.set({ toast: { id: ++this.toastSeq, kind: "info", undo: true,
+        text: delay ? "Sending shortly · Scheduled" : "Scheduled · " + deliveryDate(entry.at),
+        ...(delay ? { undoUntil: Math.min(Date.now() + timing.delay * 1000, entry.at) } : {}),
+      } });
+      return true;
+    } catch (e) {
+      if (queue === this.deliveryApi()) this.set({ sending: false, sendError: message(e) + " Check Scheduled before sending again." });
+      return false;
+    }
+  }
+
   /** Senden. Bei einem Fehler bleibt der Entwurf, der Grund steht am Formular. */
   async send(key: string, input: MailSendInput, afterSend?: () => Promise<boolean>): Promise<boolean> {
     if (!this.api || this.state.sending) return false;
     this.set({ sending: true, sendError: undefined });
     try {
-      await this.api.send(input);
+      const api = this.api, draft = this.state.drafts[key];
+      const payload = draft?.files?.length || draft?.included?.length ? await this.outgoingFiles(key, input) : input;
+      if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
+      await api.send(payload);
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
       this.toast("Sent", "info");
       if (afterSend) {
@@ -700,7 +825,10 @@ export class MailStore {
     if (!this.api || this.state.sending) return false;
     this.set({ sending: true, sendError: undefined });
     try {
-      await this.api.saveDraft(input);
+      const api = this.api, draft = this.state.drafts[key];
+      const payload = draft?.files?.length || draft?.included?.length ? await this.outgoingFiles(key, input) : input;
+      if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
+      await api.saveDraft(payload);
       this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
       this.toast("Saved to Drafts", "info");
       void this.loadFolders();
@@ -744,16 +872,17 @@ export class MailStore {
   }
 
   /** Bytes eines Anhangs (mit dem Token des Servers geholt). */
-  async attachment(messageId: string, attachmentId: string): Promise<Blob> {
+  async attachment(messageId: string, attachmentId?: string): Promise<Blob> {
     const hook = (globalThis as TestHook).__based?.mailDownload;
-    if (hook) return hook(messageId, attachmentId);
+    if (hook) return hook(messageId, attachmentId ?? "source");
     if (!this.server) throw new MailError("Attachments need a Based server.", 0);
     let res: Response;
     try {
-      res = await fetch(this.server.url.replace(/\/+$/, "") + mailAttachmentPath(messageId, attachmentId), { headers: { Authorization: `Bearer ${this.server.token}` } });
+      res = await fetch(this.server.url.replace(/\/+$/, "") + (attachmentId ? mailAttachmentPath(messageId, attachmentId) : mailSourcePath(messageId)), { headers: { Authorization: `Bearer ${this.server.token}` } });
     } catch {
       throw new MailError("The Based server could not be reached.", 0);
     }
+    if (!res.ok && !attachmentId) throw new MailError(res.status === 413 ? "The original email is too large to download." : "Could not download the original email. Check the connection and server version.", res.status);
     if (!res.ok) throw new MailError(res.status === 404 ? "The attachment is no longer on the server." : `The attachment could not be loaded (HTTP ${res.status}).`, res.status);
     return res.blob();
   }
@@ -785,7 +914,21 @@ export class MailStore {
     };
   }
 
-  private active() { return this.holders > 0 || this.eventListeners.size > 0; }
+  /** Home shares Mail's long poll. A changed queue needs just account metadata, not every inbox thread. */
+  watchReviews() {
+    this.reviewHolders++;
+    const connected = !!this.api && this.state.availability === "ready";
+    void this.init().then(() => {
+      if (this.reviewHolders && connected && !this.holders) void this.loadAccounts();
+      this.runLoop();
+    });
+    return () => {
+      this.reviewHolders--;
+      if (!this.active()) this.stopLoop();
+    };
+  }
+
+  private active() { return this.holders > 0 || this.reviewHolders > 0 || this.eventListeners.size > 0; }
   private stopLoop() { this.loop?.abort(); this.loop = undefined; }
 
   private runLoop() {
@@ -823,7 +966,7 @@ export class MailStore {
           // Nach einem Ausfall kurz fragen: sonst stünde „offline“ noch bis zum Ende der langen Anfrage da.
           const res = await api.wait(seq, { timeoutSeconds: primed && !this.state.offline ? WAIT_SECONDS : 1, signal: turn.signal });
           failures = 0;
-          if (this.state.offline) { this.set({ offline: false }); if (this.holders > 0) void this.refresh(); }
+          if (this.state.offline) { this.set({ offline: false }); if (this.holders > 0) void this.refresh(); else if (this.reviewHolders) void this.loadAccounts(); }
           const changed = res.seq !== seq;
           seq = res.seq;
           if (!primed) {
@@ -832,6 +975,7 @@ export class MailStore {
           } else if (changed) {
             for (const e of res.events) for (const fn of this.eventListeners) { try { fn(e); } catch { /* ein Zuhörer hält die anderen nicht auf */ } }
             if (this.holders > 0) await this.refresh();
+            else if (this.reviewHolders) await this.loadAccounts();
           } else if (Date.now() - started < 250) {
             // Ein Server, der sofort ohne Änderung antwortet, soll keine Dauerschleife auslösen.
             await sleep(1000, ctrl.signal);
@@ -857,6 +1001,9 @@ export class MailStore {
   dispose() {
     this.stopLoop();
     clearTimeout(this.searchTimer);
+    this.generation++;
+    this.unwatchSync?.();
+    this.unwatchSync = undefined;
     this.unwatchLocal?.();
     this.unwatchLocal = undefined;
     this.listeners.clear();
@@ -868,6 +1015,7 @@ export class MailStore {
 /** Steht im Entwurf etwas, das verloren ginge? (Die vorbereitete Anrede oder das Zitat zählt mit, sobald Text da ist.) */
 export function draftHasText(d: MailDraft | undefined): boolean {
   if (!d) return false;
+  if (d.files?.length || d.included?.length) return true;
   return d.mode === "new" ? !!(d.text.trim() || d.subject.trim() || d.to.trim() || d.cc.trim() || d.bcc.trim()) : d.text.trim() !== d.initial.trim();
 }
 

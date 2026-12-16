@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // BSD-78: Blob-Speicher für Dateien im OPFS (Ordner `assets/`, Dateiname = SHA-256). Läuft im Store-Worker.
 // Schreiben über `createSyncAccessHandle` (Safari kennt im Worker nur das), sonst `createWritable`.
-import { isAssetHash, type AssetBlobStore } from "@based/sync";
+import { isAssetHash, sha256Hex, type AssetBlobStore } from "@based/sync";
 
 type SyncHandle = { write(data: Uint8Array, opts?: { at: number }): number; truncate(size: number): void; flush(): void; close(): void };
 type FileHandle = FileSystemFileHandle & { createSyncAccessHandle?: () => Promise<SyncHandle> };
@@ -17,37 +17,61 @@ export async function openOpfsAssets(dirName = "assets"): Promise<AssetBlobStore
       return undefined;
     }
   };
+  // Interrupted synchronous writes leave an incomplete file at a valid hash. Treat it as missing so
+  // AssetSync downloads the checked copy or accepts a fresh upload of the original file.
+  const verified = new Map<string, string>();
+  const fingerprint = (file: File) => file.size + ":" + file.lastModified;
+  const read = async (hash: string, file: File) => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (await sha256Hex(bytes) !== hash) {
+      verified.delete(hash);
+      return undefined;
+    }
+    verified.set(hash, fingerprint(file));
+    return bytes;
+  };
   return {
     async has(hash) {
-      return (await handle(hash)) !== undefined;
+      const file = await (await handle(hash))?.getFile();
+      if (!file) return false;
+      return verified.get(hash) === fingerprint(file) || !!await read(hash, file);
     },
     async get(hash) {
-      const h = await handle(hash);
-      if (!h) return undefined;
-      return new Uint8Array(await (await h.getFile()).arrayBuffer());
+      const file = await (await handle(hash))?.getFile();
+      return file ? read(hash, file) : undefined;
     },
     async put(hash, bytes) {
-      // Erst unter einem Zwischennamen schreiben wäre sicherer gegen Abbruch; OPFS kennt kein Umbenennen überall.
-      // Deshalb prüft `AssetSync` beim Lesen nichts nach – ein halb geschriebener Blob fällt beim Upload auf (422).
+      if (!isAssetHash(hash) || await sha256Hex(bytes) !== hash) throw new Error("Asset checksum mismatch");
+      verified.delete(hash);
       const h = await handle(hash, true);
       if (!h) throw new Error("invalid asset id");
       if (h.createSyncAccessHandle) {
         const access = await h.createSyncAccessHandle();
         try {
           access.truncate(0);
-          access.write(bytes, { at: 0 });
+          for (let at = 0; at < bytes.length;) {
+            const written = access.write(bytes.subarray(at), { at });
+            if (written <= 0 || written > bytes.length - at) throw new Error("Incomplete asset write");
+            at += written;
+          }
           access.flush();
         } finally {
           access.close();
         }
       } else {
         const w = await h.createWritable();
-        await w.write(bytes as Uint8Array<ArrayBuffer>);
-        await w.close();
+        try {
+          await w.write(bytes as Uint8Array<ArrayBuffer>);
+          await w.close();
+        } catch (error) {
+          await w.abort().catch(() => undefined);
+          throw error;
+        }
       }
     },
     async delete(hash) {
       if (!isAssetHash(hash)) return;
+      verified.delete(hash);
       await dir.removeEntry(hash).catch(() => undefined);
     },
     async list() {

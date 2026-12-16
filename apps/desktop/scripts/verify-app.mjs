@@ -18,7 +18,7 @@ import { checkNode } from "./check-node.mjs";
 export const resources = (app) => join(app, "Contents", "Resources");
 
 /** Startet based-server.cjs mit der Node aus dem Bundle, ohne PATH; löst mit der Adresse auf, wirft sonst. */
-export function startBundledServer(app, { timeoutMs = 30_000 } = {}) {
+export function startBundledServer(app, { timeoutMs = 30_000, preview = false } = {}) {
   const res = resources(app);
   const node = join(res, "node", "bin", "node");
   const bundle = join(res, "based-server.cjs");
@@ -26,7 +26,7 @@ export function startBundledServer(app, { timeoutMs = 30_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(node, [bundle, "desktop"], {
       // leere Umgebung bis auf das Nötigste: kein PATH, kein node im Suchpfad
-      env: { HOME: home, BASED_ACTION: "local", BASED_PORT: "0", BASED_DB: join(home, "verify.sqlite"), BASED_TOKEN: "verify-token-0123456789abcdef", BASED_LOG_LEVEL: "warning" },
+      env: { HOME: home, ...(preview ? { BASED_CHANNEL: "preview" } : {}), BASED_ACTION: "local", BASED_PORT: "0", BASED_NODE: node, BASED_APP_ORIGIN: "tauri://localhost", BASED_DB: join(home, "Application Support", "Based", "verify.sqlite"), BASED_TOKEN: "verify-token-0123456789abcdef", BASED_LOG_LEVEL: "warning" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let out = "", err = "";
@@ -35,7 +35,28 @@ export function startBundledServer(app, { timeoutMs = 30_000 } = {}) {
     child.stdout.setEncoding("utf8").on("data", (d) => {
       out += d;
       const m = /BASED_LOCAL_READY (\{.*\})/.exec(out);
-      if (m) done(() => resolve(JSON.parse(m[1]).url));
+      if (!m) return;
+      out = "";
+      if (preview) {
+        const dir = join(home, ".config", "based");
+        const present = (file) => existsSync(join(dir, file));
+        if (!present("local-preview.json") || !present("local-preview-token") ||
+          ["local.json", "local-token", "local-beta.json", "local-beta-token"].some(present)) {
+          done(() => reject(new Error("preview server did not isolate CLI discovery and token files")));
+          return;
+        }
+      }
+      const url = JSON.parse(m[1]).url;
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) return done(() => reject(new Error("server did not start on loopback")));
+      const headers = { Origin: "tauri://localhost", Authorization: "Bearer verify-token-0123456789abcdef" };
+      void fetch(url + "/mail/v1/accounts", { headers, redirect: "error", signal: AbortSignal.timeout(5000) })
+        .then(async (response) => {
+          if (!response.ok || response.headers.get("Access-Control-Allow-Origin") !== headers.Origin) {
+            throw new Error("Mail is unavailable from the desktop app (HTTP " + response.status + ")");
+          }
+          await response.json();
+          done(() => resolve(url));
+        }).catch((error) => done(() => reject(error)));
     });
     child.stderr.setEncoding("utf8").on("data", (d) => { err += d; });
     child.once("error", (e) => done(() => reject(e)));
@@ -74,7 +95,7 @@ if (isMain) {
     try { codesignChecks(app); console.log("verify-app: signatures OK, Node with hardened runtime + allow-jit"); } catch (e) { fail(e instanceof Error ? e.message : String(e)); }
   }
   try {
-    const url = await startBundledServer(app);
+    const url = await startBundledServer(app, { preview: args.includes("--preview") });
     console.log(`verify-app: local server started from the bundle with empty PATH (${url})`);
   } catch (e) {
     fail(`local server didn't start from the bundle: ${e instanceof Error ? e.message : String(e)}`);

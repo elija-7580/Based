@@ -20,15 +20,17 @@ import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { fileText } from "./contentIndex.js";
 import { CONTENT_QUERY_MIN, contentHits, contentSummary, type ContentHit } from "./contentSearch.js";
-import { DriveSidebar } from "./DriveSidebar.js";
+import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
 import { countLabel, DEFAULT_VIEW, DRIVE_TABS, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import type { Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { sharedObjectActions } from "../shell/objects.js";
 
+const CloudBrowser = lazy(() => import("./CloudBrowser.js").then((m) => ({ default: m.CloudBrowser })));
 const FileView = lazy(() => import("./FileView.js").then((m) => ({ default: m.FileView })));
 
 const DRAG_TYPE = "application/x-based-drive";
@@ -39,10 +41,14 @@ const hasItems = (e: DragEvent) => [...e.dataTransfer.types].includes(DRAG_TYPE)
 type Editing = { kind: "folder" } | { kind: "rename"; item: DriveItem };
 interface Toast { id: number; text: string; undo?: () => void }
 
-export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle, onLibrary }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined; onLibrary?: (() => void) | undefined }) {
+export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle, onLibrary }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: Route) => void; onConnectGoogle?: (() => void) | undefined; onLibrary?: (() => void) | undefined }) {
+  const google = useGoogleDrive(client, onConnectGoogle);
   const snap = state.drive;
   const loadError = useSnapshot(client, "drive", state.ready && !snap);
 
+  if (route.source) return <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading storage" />}>
+    <CloudBrowser key={route.source} client={client} state={state} route={route} source={route.source} onNavigate={onNavigate} google={google} onLibrary={onLibrary} />
+  </Suspense>;
   if (loadError) return loadError;
   if (route.file) {
     return (
@@ -51,7 +57,7 @@ export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle,
       </Suspense>
     );
   }
-  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} onConnectGoogle={onConnectGoogle} onLibrary={onLibrary} />;
+  return <DriveList client={client} snap={snap} route={route} onNavigate={onNavigate} google={google} onLibrary={onLibrary} />;
 }
 
 /** Google Drive aus dem Marktplatz: verbunden? (nur mit AI, die Dateien dort bearbeitet die KI über Googles MCP-Server) */
@@ -63,8 +69,7 @@ function useGoogleDrive(client: StoreClient, onOpen: (() => void) | undefined): 
   return { connected: mcp.connections.some((c) => c.data.catalogID === "google-drive"), onOpen };
 }
 
-function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void; onConnectGoogle?: (() => void) | undefined; onLibrary?: (() => void) | undefined }) {
-  const google = useGoogleDrive(client, onConnectGoogle);
+function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: DriveRoute) => void; google?: ReturnType<typeof useGoogleDrive>; onLibrary?: (() => void) | undefined }) {
   const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<"all" | DriveKind>("all");
@@ -359,6 +364,7 @@ function DriveList({ client, snap, route, onNavigate, onConnectGoogle, onLibrary
           )}
         </header>
         <div className="drive-bar">
+          <StoragePicker route={route} onNavigate={onNavigate} google={google} />
           <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={(v) => setKind(v as "all" | DriveKind)} testID="drive-kind" />
           <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />

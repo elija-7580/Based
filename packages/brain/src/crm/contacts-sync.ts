@@ -19,7 +19,7 @@
 //
 // Der Stand (welche Karte zu welcher Person gehört, letzter gemeinsamer Wert je Feld) liegt beim Aufrufer (Server,
 // eigene Datei), nicht im Arbeitsbereich: kein neues Record-Format (docs/data-format.md).
-import { dbops, trashPages, type WorkspaceStore } from "@based/core";
+import { dbops, derivedID, trashPages, type WorkspaceStore } from "@based/core";
 import { CalDavError } from "../calendar/caldav.js";
 import { CONTACT_FIELDS, cardFields, isGroupCard, newCard, patchCard, type ContactFields } from "./contacts-vcard.js";
 import type { ContactBook } from "./contacts-carddav.js";
@@ -55,10 +55,10 @@ export interface ContactsSyncReport {
   addedOnPhone: number;
   updatedOnPhone: number;
   deletedOnPhone: number;
-  /** Beim ersten Abgleich zusammengeführt (gleiche E-Mail, Nummer oder Name). */
+  /** Beim ersten Abgleich zusammengeführt (eindeutige E-Mail oder Nummer). */
   linked: number;
   /** Zurückgehaltene Löschungen (zu viele auf einmal); `allowDeletes` gibt sie frei. */
-  held?: { inBased: number; onPhone: number } | undefined;
+  held?: { inBased: number; onPhone: number; approval?: string } | undefined;
   /** Nichts zu tun (CTag gleich, nichts in Based geändert). */
   unchanged?: boolean | undefined;
 }
@@ -66,11 +66,16 @@ export interface ContactsSyncReport {
 export interface ContactsSyncOptions {
   /** Zurückgehaltene Löschungen diesmal ausführen. */
   allowDeletes?: boolean | undefined;
+  /** Separately connected address books require explicit approval even for one deletion. */
+  holdAllDeletes?: boolean;
+  approvedDeletions?: string;
+  /** Stop if an account was disabled or removed during discovery. */
+  active?: () => boolean;
 }
 
 const fieldsOf = (p: PersonItem): ContactFields => ({ name: p.name.trim(), phone: (p.phone ?? "").trim(), email: (p.email ?? "").trim().toLowerCase(), company: (p.companyName ?? "").trim(), title: (p.title ?? "").trim() });
 const same = (a: ContactFields, b: ContactFields) => CONTACT_FIELDS.every((k) => a[k] === b[k]);
-const digits = (s: string) => s.replace(/\D/g, "").slice(-9);
+const digits = (s: string) => s.replace(/\D/g, "").replace(/^00/, "");
 const eligible = (p: PersonItem) => !p.archived && !!(p.phone || p.email);
 
 /** Drei-Wege je Feld: was eine Seite geändert hat, gilt; haben beide dasselbe Feld geändert, gilt das Handy. */
@@ -163,15 +168,16 @@ export async function syncContacts(store: WorkspaceStore, book: ContactBook, pre
     else state.cards[href] = { id: p.id, etag: card.etag, base: merged };
   }
 
-  // Neue Karten: zu einer Person ohne Karte (gleiche E-Mail, Nummer, sonst gleicher Name) oder neu anlegen.
+  // Link new cards only by an unambiguous address or full number. A name alone, conflicting
+  // identifiers or a shared business number can refer to different people.
   const free = people.filter((p) => !p.archived && !mappedIDs.has(p.id));
   const taken = new Set<string>();
-  const byEmail = new Map<string, PersonItem>(), byPhone = new Map<string, PersonItem>(), byName = new Map<string, PersonItem>();
+  const byEmail = new Map<string, PersonItem | null>(), byPhone = new Map<string, PersonItem | null>();
   for (const p of free) {
-    if (p.email && !byEmail.has(p.email.toLowerCase())) byEmail.set(p.email.toLowerCase(), p);
-    if (p.phone && digits(p.phone).length >= 6 && !byPhone.has(digits(p.phone))) byPhone.set(digits(p.phone), p);
-    const n = p.name.trim().toLowerCase();
-    if (n && !byName.has(n)) byName.set(n, p);
+    const email = p.email?.trim().toLowerCase();
+    const phone = digits(p.phone ?? "");
+    if (email) byEmail.set(email, byEmail.has(email) ? null : p);
+    if (phone.length >= 6) byPhone.set(phone, byPhone.has(phone) ? null : p);
   }
   for (const [href, etag] of remote) {
     if (state.cards[href]) continue;
@@ -179,9 +185,10 @@ export async function syncContacts(store: WorkspaceStore, book: ContactBook, pre
     if (!card) continue;
     if (isGroupCard(card.vcard)) { state.ignored![href] = etag ?? ""; continue; }
     const rf = cardFields(card.vcard);
-    const hit = [rf.email && byEmail.get(rf.email), rf.phone && digits(rf.phone).length >= 6 && byPhone.get(digits(rf.phone)), rf.name && byName.get(rf.name.toLowerCase())]
-      .find((x): x is PersonItem => !!x && !taken.has(x.id));
-    if (hit) {
+    const email = byEmail.get(rf.email), phone = byPhone.get(digits(rf.phone));
+    const hit = email ?? phone;
+    if (hit && !taken.has(hit.id) && !(email && phone && email.id !== phone.id) &&
+        !(hit.email && rf.email && hit.email.trim().toLowerCase() !== rf.email)) {
       taken.add(hit.id);
       report.linked += 1;
       const lf = fieldsOf(hit), merged = firstMerge(lf, rf);
@@ -196,13 +203,17 @@ export async function syncContacts(store: WorkspaceStore, book: ContactBook, pre
 
   // Viele Löschungen auf einmal: zurückhalten.
   const mapped = Object.keys(prev.cards).length;
-  const limit = Math.max(5, Math.floor(mapped / 4));
-  if (!o.allowDeletes && (archiveLocal.length > limit || deleteRemote.length > limit)) {
-    report.held = { inBased: archiveLocal.length, onPhone: deleteRemote.length };
+  const limit = o.holdAllDeletes ? 0 : Math.max(5, Math.floor(mapped / 4));
+  const approval = o.holdAllDeletes ? derivedID("contacts-deletions", state.book ?? "", JSON.stringify([...archiveLocal].sort()),
+    JSON.stringify(deleteRemote.map((r) => [r.href, r.etag]).sort())) : undefined;
+  if ((!o.allowDeletes || (approval && approval !== o.approvedDeletions)) && (archiveLocal.length > limit || deleteRemote.length > limit)) {
+    report.held = { inBased: archiveLocal.length, onPhone: deleteRemote.length, ...(approval ? { approval } : {}) };
     archiveLocal.length = 0;
     deleteRemote.length = 0;
   }
 
+  const checkActive = () => { if (o.active && !o.active()) throw new CalDavError("Contacts sync paused.", 409); };
+  checkActive();
   // Based: in einem Schritt (eine Rückgängig-Einheit, ein Sync-Schub an die Geräte).
   if (localUpdates.length || localCreates.length || archiveLocal.length) {
     const src = peopleSource(store);
@@ -228,6 +239,7 @@ export async function syncContacts(store: WorkspaceStore, book: ContactBook, pre
   // Adressbuch: ändern, anlegen, löschen. Eine geänderte Karte (412) holt der nächste Lauf.
   let wrote = false;
   for (const u of remoteUpdates) {
+    checkActive();
     try {
       const etag = await book.put(u.href, u.vcard, u.etag);
       state.cards[u.href] = { id: u.id, etag, base: u.base };
@@ -238,6 +250,7 @@ export async function syncContacts(store: WorkspaceStore, book: ContactBook, pre
     }
   }
   for (const p of remoteCreates) {
+    checkActive();
     const f = fieldsOf(p);
     const uid = newID();
     const r = await book.create(uid, newCard(uid, f));
@@ -246,6 +259,7 @@ export async function syncContacts(store: WorkspaceStore, book: ContactBook, pre
     wrote = true;
   }
   for (const d of deleteRemote) {
+    checkActive();
     try { await book.delete(d.href, d.etag); } catch (e) {
       if (!(e instanceof CalDavError && (e.status === 404 || e.status === 412))) throw e;
       if (e.status === 412) continue;

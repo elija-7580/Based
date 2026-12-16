@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { taskCard } from "@based/brain/home";
+import { BasedButton, BasedEmpty, BasedLinkRow, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
+import { Composer } from "../components/Composer.js";
+import { PlannerControls } from "../home/PlannerControls.js";
+import { Icon } from "../icons.js";
+import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
+import { relative } from "../shell/format.js";
+import type { History } from "../shell/router.js";
+import { useSnapshot } from "../shell/useSnapshot.js";
+import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
+import { tasksRuntime } from "../tasks/runtime.js";
+import type { StoreClient } from "../worker/client.js";
+import { AiSettingsSection } from "./AiSettingsSection.js";
+import { ChatMark, ChatScope } from "./ChatScope.js";
+import { projectThread } from "./projectThread.js";
+import "./chat.css";
+
+/** The main agent has durable project requests, not an unscoped chat transcript.
+ *  Re-open the same decisions and results as Home, without copying them to a second store. */
+export function ProjectChat({ client, history, projectID }: { client: StoreClient; history: History; projectID: string }) {
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const snap = state.agents;
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
+  const rt = tasksRuntime(client);
+  const ui = useSyncExternalStore(rt.subscribe, rt.getState);
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const inputID = useId();
+  const thread = useRef<HTMLDivElement>(null);
+  const project = snap?.projects.find((p) => p.id === projectID);
+  const writable = state.ready && state.status.state !== "readonly" && project?.data.status === "active";
+  const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
+  const choose = (id: string) => history.navigate(id ? { name: "chat", projectID: id } : { name: "chat" });
+  const setup = () => setSettings(true);
+  const act = async (id: string, action: () => Promise<unknown>) => {
+    if (pending || !writable || saving) return;
+    setPending(id);
+    setError(undefined);
+    try { await action(); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setPending(undefined); }
+  };
+  const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
+  const disabled = !!pending || saving;
+  const status = !state.ready ? "Connecting…" : state.status.state === "readonly" ? "Read-only workspace"
+    : !snap ? "Loading project…" : !project ? "This project is unavailable. Choose another context."
+      : project.data.status === "paused" ? "This project is paused." : project.data.status === "done" ? "This project is complete." : undefined;
+  return <section className="chat-view chat-page project-chat" data-testid="chat-page" aria-label="Main agent">
+    <AreaSidebar label="Main agent">
+      <BasedNavRow label="General chat" icon={<Icon name="chat" />} onClick={() => choose("")} />
+      <AreaSection label="Projects">
+        {snap?.projects.filter((p) => p.id === projectID || p.data.status === "active").map((p) =>
+          <BasedNavRow key={p.id} label={p.name} current={p.id === projectID} icon={<Icon name="folder" />} onClick={() => choose(p.id)} />)}
+      </AreaSection>
+    </AreaSidebar>
+    <header className="chat-head">
+      <ChatMark />
+      <span className="chat-title t-section">Main agent</span>
+      {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
+        onClick={() => history.navigate({ name: "project", id: projectID })} />}
+    </header>
+    <div className="chat-body">
+      <div className="chat-main">
+        {settings ? <div className="chat-scroll"><AiSettingsSection compact /></div> : <>
+        <div ref={thread} className="chat-scroll" data-testid="project-thread">
+          {project && <header className="thread-intro">
+            <h2 className="t-section">{project.name}</h2>
+            {project.data.goal && <p className="t-desc">{project.data.goal}</p>}
+          </header>}
+          {loadError ?? (status && <p className="t-desc" role="status">{status}</p>)}
+          {writable && !entries.length && <BasedEmpty icon={<Icon name="chat" />} title="What should Based work on?"
+            description="Give the main agent a task. Questions, delegated steps and results will appear here." />}
+          <BasedShowMore items={entries} limit={8} noun="requests">
+            {(shown) => shown.map(({ request, runs, key, updatedAt, needsYou }) => {
+              const card = request && taskCard(request, runs, projectName);
+              const deciding = card?.phase === "question" || card?.phase === "proposal";
+              return <article key={key} className="thread-entry" data-needs={needsYou || undefined} aria-busy={pending === request?.id && !!pending}>
+                <div className="thread-meta t-meta">
+                  <span>{card?.head ?? (needsYou ? "Needs your input" : "Agent update")}</span>
+                  <span>{relative(new Date((updatedAt + 978_307_200) * 1000))}</span>
+                </div>
+                {card && <p className="thread-input">{card.input}</p>}
+                {card && deciding && <>
+                  {card.plan.map((step) => <div key={step.id} className="t-desc">{step.label}{step.blocked && " · Blocked"}
+                    {step.graph && <PlanGraphSteps waves={step.graph} />}</div>)}
+                  {card.reasons.map((reason, i) => <p key={i} className="t-desc">{reason}</p>)}
+                </>}
+                {runs.map(({ id, name, data }) => <BasedLinkRow key={id} label={data.title || name}
+                  meta={data.status === "needsYou" ? "Review" : data.status}
+                  icon={<Icon name={data.status === "needsYou" ? "back" : "forward"} size={16} />}
+                  onClick={() => history.navigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })} />)}
+                {card && <>
+                  {(card.answer || card.result || card.error) && <p className="thread-result">{card.answer || card.result || card.error}</p>}
+                  {request?.data.goalReview?.state === "complete" && <p className="thread-result">{request.data.goalReview.text}</p>}
+                  {card.question && card.phase === "question" && <strong>{card.question.text}</strong>}
+                  {writable && <div className="thread-actions">
+                    {card.phase === "question" && card.question?.options.filter((o) => o !== "File as note").map((o) =>
+                      <BasedButton key={o} label={o} disabled={disabled} onClick={() => void act(card.id, () => rt.runner.answer(card.id, o))} />)}
+                    {card.phase === "proposal" && card.canConfirm && <BasedButton label="Go ahead" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.confirm(card.id))} />}
+                    {deciding && <BasedButton label="File as note" variant="ghost" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.dismiss(card.id))} />}
+                    {request?.data.state === "failed" && <BasedButton label="Retry" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.retry(card.id))} />}
+                    {card.canUndo && <BasedButton label="Undo" variant="ghost" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.undo(card.id))} />}
+                  </div>}
+                  {card.pageID && <BasedButton label="Open page" variant="ghost" onClick={() => history.navigate({ name: "page", id: card.pageID! })} />}
+                </>}
+              </article>;
+            })}
+          </BasedShowMore>
+        </div>
+        <div className="chat-composer">
+          {error && <p className="chat-error t-desc" role="alert">{error}</p>}
+          <div className="chat-contexts">
+            <ChatScope snap={snap} history={history} projectID={projectID} />
+            {writable && <PlannerControls client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
+              setup={setup} onError={setError} onSaving={setSaving} />}
+          </div>
+          {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until you set up a model."}</p>}
+          <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
+            label="Ask the main agent" showDetails={false} disabled={!writable || disabled}
+            placeholder="Give the main agent a task"
+            onSubmit={async (text) => {
+              if (!writable || disabled) return false;
+              setError(undefined);
+              await rt.submit(text, { projectID });
+              if (thread.current) thread.current.scrollTop = 0;
+            }} />
+        </div>
+        </>}
+      </div>
+    </div>
+  </section>;
+}

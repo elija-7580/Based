@@ -508,3 +508,42 @@ describe("Good morning: Überblick über Fälliges (brief.ts)", () => {
     expect(briefLabel("upcoming", 5)).toBe("5 in the next 6 days");
   });
 });
+
+describe("Project handoffs on Home", () => {
+  it("counts only the working specialist and explains dependencies and reserved budget", () => {
+    const s = snap({
+      tasks: [task("website", { state: "delegated", runID: "main", delegatedRunIDs: ["photos", "layout"] }),
+        task("blocked", { runID: "waiting", waiting: "No connection" })],
+      runs: [run("main", { kind: "main", taskID: "website" }), run("waiting", { kind: "main", taskID: "blocked" }),
+        run("photos", { taskID: "website" }), run("layout", { status: "queued", taskID: "website", dependsOn: ["photos"] }),
+        run("mail", { status: "queued", dependsOn: ["missing"] }),
+        run("report", { status: "queued", result: "Waiting for budget reserved by another run." })],
+    });
+    const m = homeModel({ snapshot: s, approvals: [], nowMs: NOW, frame: "today" });
+    expect(m.running.map((r) => r.runID)).toEqual(["photos"]);
+    expect(m.queued?.map((r) => r.waitingFor)).toEqual(["Waiting for photos", "Blocked by a missing step", "Waiting for budget reserved by another run."]);
+  });
+
+  it("a finished step is not a completed goal and only this attempt's steps can be reviewed", () => {
+    const t = task("website", { state: "question", delegatedRunIDs: ["layout", "photos", "other"], question: { text: "Review?", options: [] } });
+    const runs = [run("photos", { taskID: "website", status: "done" }), run("layout", { taskID: "website", status: "failed" }),
+      run("previous", { taskID: "website", status: "cancelled" }), run("other", { taskID: "someone-else", status: "cancelled" })];
+    expect(taskCard(t, runs).reviewSteps?.map((r) => r.id)).toEqual(["layout", "photos"]);
+    const m = homeModel({ snapshot: snap({ tasks: [t], runs }), approvals: [], nowMs: NOW, frame: "today" });
+    const sentence = greetingSentence(m, NOW).map((s) => s.text).join("");
+    expect(sentence).toContain("1 step finished today");
+    expect(sentence).not.toContain("1 task");
+  });
+});
+
+it("only an accepted project goal counts as complete when its steps have finished", () => {
+  const s = snap({
+    projects: [{ id: "p", name: "Studio", data: { status: "active", v: 1, createdAt: 0 }, createdAt: 0, updatedAt: 0 }],
+    tasks: [task("site", { state: "question", projectID: "p", delegatedRunIDs: ["photos", "layout"] })],
+    runs: ["photos", "layout"].map((id) => run(id, { projectID: "p", taskID: "site", status: "done" })),
+  });
+  const completed = () => projectDetail("p", s, NOW)!.metrics.find((m) => m.label === "Done this week")!.value;
+  expect(completed()).toBe("0");
+  s.tasks[0]!.data.state = "done";
+  expect(completed()).toBe("1");
+});
