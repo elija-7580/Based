@@ -6,7 +6,8 @@
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragen
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
-import { AgentRunner, AgentStore, ChatStore, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { workspaceEvents } from "@based/brain/calendar";
+import { AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import { BackgroundProjects } from "./background.js";
 import type { EffectLedger } from "./effect-ledger.js";
@@ -122,6 +123,25 @@ export class Scheduler {
     return fired;
   }
 
+  /** Only explicitly enabled server triggers read the workspace calendar. No external calendar polling. */
+  private calendar(now: number): number {
+    if (!this.executes) return 0;
+    const enabled = this.agents.schedules().filter(({ data }) => {
+      const trigger = triggerOf(data);
+      return data.enabled && trigger?.event === "calendar.event" && trigger.serverCalendar === true;
+    });
+    if (!enabled.length) return 0;
+    const active = new Set(this.agents.projects().filter((p) => p.data.status === "active").map((p) => p.id));
+    const routines = enabled.filter(({ data }) => !data.projectID || active.has(data.projectID));
+    const events = workspaceEvents(this.store, { fromMs: now - CALENDAR_START_WINDOW_MS, toMs: now + MAX_LEAD_MINUTES * 60_000 + 1 });
+    const fires = calendarFires(routines, events, now);
+    let created = 0;
+    for (const { routineID, cause } of fires) {
+      if (this.agents.fireRoutine(routineID, { ...cause, serverCalendar: true }, now)) created++;
+    }
+    return created;
+  }
+
   /** Fällige Zeitpläne übernehmen und Läufe anlegen. Gibt die Zahl der angelegten Läufe zurück. */
   tick(): number {
     if (this.store.isReadOnly) return 0;
@@ -145,6 +165,8 @@ export class Scheduler {
         this.opts.log?.warning("scheduler: routine failed", { error: e instanceof Error ? e.name : "unknown" });
       }
     }
+    try { fired += this.calendar(now); }
+    catch (e) { this.opts.log?.warning("scheduler: calendar trigger failed", { error: e instanceof Error ? e.name : "unknown" }); }
     if (fired > 0) this.opts.log?.info("scheduler: queued scheduled runs", { count: fired });
     return fired;
   }

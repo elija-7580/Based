@@ -347,7 +347,7 @@ function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNav
   let title: string, text: string, action: { label: string; onClick: () => void; variant?: "primary" };
   if (s.availability === "server-too-old") {
     title = "Update your Based server";
-    text = "Your Based server is too old for mail. Update it and try again.";
+    text = "Your Based server is too old for mail.";
     action = { label: "Try again", variant: "primary", onClick: () => void store.init(true) };
   } else if (s.availability === "no-server" && s.localOff) {
     title = "Turn on the local server";
@@ -355,7 +355,7 @@ function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNav
     action = { label: s.serverStarting ? "Starting…" : "Turn on local server", variant: "primary", onClick: () => { if (!s.serverStarting) void store.startServer(); } };
   } else if (s.availability === "no-server") {
     title = "Mail needs a Based server";
-    text = "Pair your computer or phone with a running Based server in Sync & server. Then return here to add an email account. On Mac, the desktop app can start its own server.";
+    text = "Connect a server before adding an account. The Mac app can run one locally.";
     action = { label: "Open Sync & server", variant: "primary", onClick: () => onNavigate({ name: "settings", page: "sync" }) };
   } else if (s.error) {
     title = "Mail could not be loaded";
@@ -363,7 +363,7 @@ function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNav
     action = { label: "Try again", variant: "primary", onClick: () => void store.init(true) };
   } else {
     title = "No mail account yet";
-    text = "Sign in with Google for Gmail or add an IMAP account. Based encrypts your sign-in on your server.";
+    text = "Connect Gmail or IMAP. Your server encrypts your sign-in details.";
     action = { label: "Add account", variant: "primary", onClick: () => store.showAccountDialog({ mode: "add" }) };
   }
   return (
@@ -415,7 +415,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
       </BasedDialog>
       {account ? (
         <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${account.name}?`} actionLabel="Remove account"
-          description="Based forgets this account, its scheduled messages and the mail it has loaded. Nothing is deleted at your mail provider."
+          description="This deletes scheduled messages and local copies for this account. Mail at your provider stays intact."
           onConfirm={async () => { await store.removeAccount(account.id).catch((e: unknown) => store.notify(e instanceof Error ? e.message : String(e), "error")); close(); }} />
       ) : null}
     </>
@@ -427,17 +427,16 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
 /** Leere Liste: ein ruhiges Zeichen, eine Zeile, ein Satz. */
 function ListEmpty({ s, label }: { s: MailState; label: string }) {
   const q = s.selection.q.trim();
-  let icon: IconName = "mail", title = `Nothing in ${label}`, text = "This list is empty.";
+  let icon: IconName = "mail", title = `Nothing in ${label}`, text = "";
   if (q) { icon = "search"; title = "No matches"; text = `No conversation in ${label} matches “${q}”.`; }
-  else if (s.selection.unreadOnly) { icon = "check"; title = "Nothing unread"; text = `You have read everything in ${label}.`; }
+  else if (s.selection.unreadOnly) { icon = "check"; title = "Nothing unread"; }
   else if (s.selection.view === "inbox") { icon = "check"; title = "You're all caught up"; text = "New mail shows up here by itself."; }
-  else if (s.selection.view === "drafts") text = "Messages you save as a draft show up here.";
-  else if (s.selection.view === "flagged") text = "Press L on a conversation to flag it.";
+  else if (s.selection.view === "flagged") text = "Press L to flag a conversation.";
   return (
     <div className="mail-list-empty" data-testid="mail-list-empty">
       <span className="tile mail-empty-tile"><Icon name={icon} /></span>
       <p className="t-label">{title}</p>
-      <p className="t-desc">{text}</p>
+      {text ? <p className="t-desc">{text}</p> : null}
     </div>
   );
 }

@@ -28,8 +28,15 @@ export function followKeyboard(win: Window) {
     const height = viewport?.height ?? win.innerHeight;
     const typing = !!editing && Math.max(baseline, win.innerHeight) - height > 100;
     root.toggleAttribute("data-phone-typing", typing);
-    if (typing) root.style.setProperty("--phone-height", Math.round(height + (viewport?.offsetTop ?? 0)) + "px");
-    else root.style.removeProperty("--phone-height");
+    if (typing) {
+      const pan = viewport?.offsetTop ?? 0;
+      root.style.setProperty("--phone-height", Math.round(height + pan) + "px");
+      root.style.setProperty("--phone-viewport", Math.round(height) + "px");
+      root.style.setProperty("--phone-pan", Math.round(pan) + "px");
+    } else clearKeyboard();
+  }
+  function clearKeyboard() {
+    for (const key of ["--phone-height", "--phone-viewport", "--phone-pan"]) root.style.removeProperty(key);
   }
   function schedule() {
     win.cancelAnimationFrame(frame);
@@ -51,7 +58,7 @@ export function followKeyboard(win: Window) {
     viewport?.removeEventListener("scroll", schedule);
     root.removeAttribute("data-phone");
     root.removeAttribute("data-phone-typing");
-    root.style.removeProperty("--phone-height");
+    clearKeyboard();
   };
 }
 

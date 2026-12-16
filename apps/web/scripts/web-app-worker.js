@@ -8,24 +8,29 @@ const { caches } = globalThis;
 const scope = globalThis.registration.scope;
 const prefix = "based-shell-v1:" + scope + "|";
 const current = prefix + __BASED_SHELL_REVISION__;
-const assets = new Map(__BASED_SHELL_FILES__.map(([path, digest]) => [new URL(path, scope).href, digest]));
+const assets = new Map(__BASED_SHELL_FILES__.map(([path, digest, mode]) => [new URL(path, scope).href, { digest, mode }]));
 const index = new URL("index.html", scope).href;
+
+async function verified(url, digest) {
+  const request = new Request(url, {
+    integrity: "sha256-" + digest, mode: "same-origin", credentials: "same-origin",
+    redirect: "error", cache: "no-cache", referrerPolicy: "no-referrer",
+  });
+  if (!request.integrity) throw new Error("Shell integrity checks unavailable");
+  const response = await fetch(request);
+  if (response.status !== 200) throw new Error("Incomplete Based shell");
+  return response;
+}
 
 async function install() {
   const cache = await caches.open(current);
-  const pending = [...assets];
+  const pending = [...assets].filter(([, entry]) => entry.mode !== "lazy");
   // Request integrity is checked by the browser before caching, including on hosts behind a login page.
   // Bound concurrency on phones. Wait for in-flight writes before removing a failed revision.
   async function fill() {
     while (pending.length) {
-      const [url, digest] = pending.pop();
-      const request = new Request(url, {
-        integrity: "sha256-" + digest, mode: "same-origin", credentials: "same-origin",
-        redirect: "error", cache: "no-cache", referrerPolicy: "no-referrer",
-      });
-      if (!request.integrity) throw new Error("Shell integrity checks unavailable");
-      const response = await fetch(request);
-      if (response.status !== 200) throw new Error("Incomplete Based shell");
+      const [url, entry] = pending.pop();
+      const response = await verified(url, entry.digest);
       await cache.put(url, response);
     }
   }
@@ -48,6 +53,18 @@ async function read(url) {
   catch { return undefined; }
 }
 
+// Once opened, deferred views work offline too. Never persist an unverified fallback response.
+async function asset(request) {
+  const cached = await read(request.url);
+  if (cached) return cached;
+  const entry = assets.get(request.url);
+  if (entry.mode !== "lazy") return fetch(request);
+  const response = await verified(request.url, entry.digest);
+  try { await (await caches.open(current)).put(request.url, response.clone()); }
+  catch { /* Cache pressure should not block a view while online. */ }
+  return response;
+}
+
 async function navigate(request) {
   try {
     // The host decides online access and serves the latest release. Never mask an explicit HTTP refusal.
@@ -68,6 +85,6 @@ globalThis.addEventListener("fetch", (event) => {
     return;
   }
   if (req.url !== index && assets.has(req.url)) {
-    event.respondWith(read(req.url).then((hit) => hit ?? fetch(req)));
+    event.respondWith(asset(req));
   }
 });

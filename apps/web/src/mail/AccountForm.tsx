@@ -159,14 +159,14 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
             <p className="t-desc mail-form-note" data-testid="mail-preset-note">
               {preset.appPassword && !/app(?:lication)?[- ](?:specific )?password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password. ` : null}
               {preset.note ? `${preset.note} ` : null}
-              {linkedCalendar ? `The same sign-in also connects your ${linkedCalendar.name} calendars. ` : null}
+              {linkedCalendar ? `This also connects your ${linkedCalendar.name} calendars. ` : null}
               {preset.appPassword ? <a href={preset.appPassword.url} target="_blank" rel="noreferrer noopener">{preset.appPassword.label}</a> : null}
-              {!preset.appPassword && !preset.note ? `Server settings for ${preset.provider} are filled in.` : null}
+              {!preset.appPassword && !preset.note ? `${preset.provider} settings detected.` : null}
             </p>
           ) : null}
           {!google ? <BasedField label={preset?.appPassword ? "App password" : "Password"} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
             {...(editing ? { hint: "Leave empty to keep the current password." } : { hint: "Stored on your Based server only." })} {...err("password")} onEnter={() => void submit()} /> : null}
-          <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Optional" hint="Shown as the sender of your mail." autoComplete="name" disabled={busy} onEnter={() => void submit()} />
+          <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Sender name (optional)" autoComplete="name" disabled={busy} onEnter={() => void submit()} />
           {account && onSignature ? (
             <div className="mail-form-toggle" data-testid="mail-account-signature">
               <BasedButton label="Signature…" variant="ghost" disabled={busy} onClick={onSignature} />
@@ -179,7 +179,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
           </div> : null}
           {!google && settingsOpen ? (
             <div className="mail-form-settings" data-testid="mail-server-settings">
-              <BasedField label="User name" value={user} onChange={setUser} placeholder={email.trim() || "Same as the email address"} hint="Only if it differs from the email address." autoComplete="off" disabled={busy} {...err("user")} onEnter={() => void submit()} />
+              <BasedField label="User name" value={user} onChange={setUser} placeholder={email.trim() || "Email address"} autoComplete="off" disabled={busy} {...err("user")} onEnter={() => void submit()} />
               {server("IMAP", imap, setImap, "imap")}
               {server("SMTP", smtp, setSmtp, "smtp")}
             </div>

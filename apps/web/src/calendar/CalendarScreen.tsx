@@ -20,7 +20,8 @@ import { EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
-import { changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { availableSlots } from "./availability.js";
+import { clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
 import "./planner.css";
 
@@ -133,13 +134,23 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
     } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");}
     finally {setMoving(false);}
   };
+  const conflicts=useMemo(()=>clashes(events),[events]);
+  const nextSlot=useMemo(()=>{
+    if(incomplete || !canWrite || !included.length || query || !["day","week","list"].includes(view) || nextDay(offerStart,7)<=today) return;
+    return availableSlots(events,offerStart,30,9,18,7,now,false).find(slot=>slot.startMs>=from && slot.startMs<to);
+  },[events,now,from,to,offerStart,today,canWrite,included.length,query,incomplete,view]);
+  const touch=useRef<{x:number;y:number}|undefined>(undefined);
   const paneActive=useContext(ActivePane);
   useEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
-      if(dialog || panel || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
+      if(e.key==="Escape" && search && !dialog && !panel && (e.target as HTMLElement)?.closest?.(".cal-controls-search")){setSearch(false);setQuery("");e.preventDefault();return;}
+      if(e.isComposing || dialog || panel || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
       const k=e.key.toLowerCase();
-      if(k==="n" && canWrite) create();
+      const mode=views.find(v=>v[0]===k);
+      if(mode) go(day,mode);
+      else if(k==="f") setSearch(true);
+      else if(k==="n" && canWrite) create();
       else if((k==="j" || k==="k") && visible.length && view!=="year"){
         const i=visible.findIndex(x=>eventKey(x)===sel);
         setSel(eventKey(visible[Math.max(0,Math.min(visible.length-1,i<0?0:i+(k==="j"?1:-1)))]!));
@@ -158,7 +169,7 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
   const unit=view==="list"?"week":view;
   const title=titleFor(view,day,from,to);
   return <div className="content cal-planner" data-testid="calendar-screen">
-    <AreaKeys testID="calendar-keys" hints={[{keys:"J / K",label:"move"},{keys:"Enter",label:"open"},{keys:"N",label:"new event"},{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+    <AreaKeys testID="calendar-keys" hints={[{keys:"D W M Y L",label:"view"},{keys:"F",label:"find"},{keys:"J / K",label:"move"},{keys:"Enter",label:"open"},{keys:"N",label:"new event"},{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
@@ -174,12 +185,16 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
         </AreaSection>
       </AreaSidebar>
     <div className="cal-workbench">
-      <header className="cal-toolbar">
-        <div className="cal-heading">
-          <h1 className="t-heading">{title}</h1>
-          <span className="t-meta" data-testid="calendar-count">{loading ? "Loading…" : count===0 ? "No calendars connected" :
-            included.length+" of "+count+" calendars · "+(from===today && (view==="week"||view==="list")?"next 7 days":visible.length+(visible.length===1?" event":" events"))}
-            {from!==today && view==="week"?<span className="cal-date-alt">{title}</span>:null}</span>
+      <header className="cal-toolbar trash-head">
+        <div className="cal-heading trash-title">
+          <h1 className="t-heading" aria-label="Calendar"><time aria-live="polite">{title}</time></h1>
+          <div className="cal-summary"><span className="t-meta" data-testid="calendar-count">{loading ? "Loading…" : count===0 ? "No calendars connected" :
+            <>{included.length!==count?included.length+" of "+count+" calendars · ":null}
+            {visible.length ? visible.length+(visible.length===1?" event":" events") : <span data-testid="calendar-empty">{query?"No matches":"No events"}</span>}
+            {from===today && (view==="week"||view==="list")?" · next 7 days":null}</>}
+            </span>
+          {nextSlot?<BasedButton variant="ghost" label={"Free "+(startOfDay(nextSlot.startMs)===today?"today":new Date(nextSlot.startMs).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))+" · "+clock(nextSlot.startMs)+"–"+clock(nextSlot.endMs)}
+            onClick={()=>create({defaultStart:nextSlot.startMs,defaultEnd:nextSlot.endMs})}/>:null}</div>
         </div>
         <div className="cal-step">
           <BasedIconButton label={"Previous "+unit} icon={<Icon name="back" size={16}/>} onClick={()=>go(shift(day,view,-1),view)} />
@@ -197,13 +212,22 @@ export function CalendarScreen({ client, onNavigate }: { client: StoreClient; on
           <BasedButton label="Share availability" variant="ghost" onClick={()=>setPanel("booking")} disabled={loading} />
         </div>
       </div>
-      {search?<BasedField label="Search visible dates" value={query} onChange={setQuery} placeholder="Title, location, calendar or notes" autoFocus />:null}
+      {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={setQuery} placeholder="Title, location, calendar or notes" autoFocus /></div>:null}
       {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc">Some calendars could not be checked.</span>
         <BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} /></div>:null}
-      <div className="cal-body">
+      <div className="cal-body" onTouchStart={e=>{
+        const t=e.touches[0];
+        touch.current=(view==="day" || view==="month" || view==="list") && t && e.touches.length===1 && !showTasks &&
+          !(e.target as Element).closest("button,input,select,textarea,a,[role=button]") ? {x:t.clientX,y:t.clientY}:undefined;
+      }} onTouchCancel={()=>{touch.current=undefined;}} onTouchEnd={e=>{
+        const start=touch.current,end=e.changedTouches[0];touch.current=undefined;
+        if(!start || !end || e.touches.length) return;
+        const delta=swipeDays(end.clientX-start.x,end.clientY-start.y);
+        if(delta) go(shift(day,view,delta),view);
+      }}>
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
-          <CalendarGrid {...{day,first,from,now,view,zone,task,go,move}} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
+          <CalendarGrid {...{day,first,from,now,view,zone,task,go,move,conflicts}} events={visible} selected={sel} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={id=>Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
         {showTasks && hasLocal ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>

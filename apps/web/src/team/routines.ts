@@ -93,6 +93,7 @@ export function routineRows(snap: AgentSnapshot, nowMs: number, o: RoutineRowOpt
     const parts = t
       ? [describeTrigger(t, o.names?.(t) ?? {}), ...(s.data.enabled ? (t.event === "calendar.event" && o.calendar === false ? ["no calendar connected here"] : []) : ["off"])]
       : [s.data.when, next];
+    if (t?.event === "calendar.event" && t.serverCalendar === true) parts.push("Based events on server");
     if (s.data.agentID && s.data.agentID !== MAIN_AGENT_ID) parts.push(agentName(s.data.agentID, agents));
     const last = sortedRuns(snap, s.id)[0];
     return {
@@ -173,6 +174,7 @@ export interface RoutineForm {
   /** Auch Änderungen von Agenten zählen (`by: "anyone"`). */
   anyone: boolean;
   leadMinutes: string;
+  serverCalendar: boolean;
   agentID: string;
   condition: string;
   prompt: string;
@@ -192,6 +194,7 @@ export function routineForm(cur?: Rec<ScheduleData>, preset?: RoutinePreset): Ro
     titleContains: t?.titleContains ?? "",
     fromContains: t?.fromContains ?? "",
     anyone: t?.by === "anyone",
+    serverCalendar: t?.serverCalendar === true,
     leadMinutes: String(typeof t?.leadMinutes === "number" ? t.leadMinutes : DEFAULT_LEAD_MINUTES),
     agentID: cur?.data.agentID || MAIN_AGENT_ID,
     condition: cur?.data.condition ?? "",
@@ -217,7 +220,10 @@ export function formTrigger(f: RoutineForm): RoutineTrigger | undefined {
     return t;
   }
   if (f.start !== "calendar.event" && f.anyone) t.by = "anyone";
-  if (f.start === "calendar.event") t.leadMinutes = leadOf(f.leadMinutes) ?? DEFAULT_LEAD_MINUTES;
+  if (f.start === "calendar.event") {
+    t.leadMinutes = leadOf(f.leadMinutes) ?? DEFAULT_LEAD_MINUTES;
+    if (f.serverCalendar) t.serverCalendar = true;
+  }
   return t;
 }
 

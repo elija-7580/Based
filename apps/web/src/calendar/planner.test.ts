@@ -29,3 +29,10 @@ it("moves only a local occurrence, refuses locks, keeps whole dates",()=>{
   const start=new Date(2026,2,29).getTime();
   expect(shiftedEnd({...event(0,2880),allDay:true},start)).toBe(nextDay(start,2));
 });
+
+it("shows collisions with hidden sources without counting free events or adjacent slots", async()=>{
+  const {clashes,eventKey,swipeDays}=await import("./planner.js");
+  const a=event(300,450),b=event(360,420),c=event(450,540);
+  expect(clashes([c,b,a,{...event(390,500),free:true}])).toEqual(new Set([eventKey(a),eventKey(b)]));
+  expect([swipeDays(90,10),swipeDays(-90,10),swipeDays(64,80),swipeDays(20,2)]).toEqual([-1,1,0,0]);
+});

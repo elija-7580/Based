@@ -39,7 +39,7 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
   const apply = (draft: Blueprint, suggestions: string[]) => {
     setPrevious(current);
     onApply({ ...draft, name: editing && current.name.trim() ? current.name : distinctName(draft.name, team.map((a) => a.name)) });
-    recommend(suggestions); setNote("Review the draft below. Access and budgets haven’t changed."); show(false);
+    recommend(suggestions); setNote(""); show(false);
   };
   async function generate() {
     if (!choice?.usable || !brief.trim() || request.current) return;
@@ -68,7 +68,7 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
       const result = parseDesign(mask?.restore(answer) ?? answer, include ? skills : [], include ? allowed : []);
       apply(result.draft, [...result.skills, ...result.connections].map((s) => s.name));
     } catch (e) {
-      setNote(controller.signal.aborted ? "Draft stopped. Your changes are still here." : e instanceof Error ? e.message : "No response. Try again.");
+      setNote(controller.signal.aborted ? "Draft canceled." : e instanceof Error ? e.message : "No response. Try again.");
     } finally {
       clearTimeout(timeout); request.current = undefined; setBusy(false); onBusy(false);
     }
@@ -91,21 +91,20 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
         <span className="t-desc">{template.role}</span>
         <BasedButton label={source ? "Copy instructions" : "Use template"} onClick={() => apply(template, [])} />
       </div> : null}
-      <BasedTextArea label="Describe the work" placeholder="Prepare a Monday briefing from open issues. Ask me only about blocked tasks." rows={3} value={brief} onChange={describe} />
+      <BasedTextArea label="Describe the work" placeholder="Summarize open issues every Monday" rows={3} value={brief} onChange={describe} />
       {snap.projects.length ? <BasedPicker label="Project context" value={project} onChange={pickProject}
         options={[{ id: "", label: "No project" }, ...snap.projects.map((p) => ({ id: p.id, label: p.name }))]} /> : null}
-      {context ? <p className="t-desc">Use the project goal for this draft. Its rules and {context.data.budgetEUR === undefined ? "budget settings" : "€" + context.data.budgetEUR + " budget"} apply only when running in that project.</p> : null}
+      {context ? <p className="t-desc">{context.name} · {context.data.budgetEUR === undefined ? "No project cap" : "€" + context.data.budgetEUR + " budget"}</p> : null}
       <BasedCheck label="Consider existing agents, skills and connections" checked={include} onChange={setInclude} />
       {models.length ? <>
         <BasedPicker label="Draft with" options={models.map((m) => ({ id: m.ref, label: m.ref }))} value={choice?.ref ?? ""} onChange={choose} />
-        <p className="t-desc">The model receives your description, the starting draft{context ? ", the project name and goal" : ""}{include ? ", agent names and roles, skill and connection names" : ""}. Model charges may apply.</p>
+        <p className="t-desc">This sends your brief and draft{context ? ", the project name and goal" : ""}{include ? ", agent names and roles, skill and connection names" : ""} to the model. Usage charges may apply.</p>
         <BasedButton label="Draft agent" disabled={!brief.trim() || !choice?.usable} onClick={generate} />
-      </> : <p className="t-desc">Use a template now, or connect a model in Settings → Agents &amp; AI for a custom draft.</p>}
+      </> : <p className="t-desc">For AI drafts, connect a model in Settings → Agents &amp; AI.</p>}
     </> : null}
     {busy ? <div className="agent-designer-actions"><span role="status">Drafting with {choice?.ref}…</span>
       <BasedButton label="Stop" onClick={() => request.current?.abort()} /></div> : null}
     {note ? <span role="status" className="t-desc">{note}</span> : null}
-    {recommendations.length ? <p className="t-desc">Suggested for review · {recommendations.join(", ")}. Select them below to enable them.</p> : null}
-    {previous ? <p className="t-desc">Main agent · {snap.main.permissions.mode} mode · {snap.main.monthlyBudgetEUR !== undefined ? "€" + snap.main.monthlyBudgetEUR + " monthly budget" : "No monthly cap"}</p> : null}
+    {recommendations.length ? <p className="t-desc">Suggested · {recommendations.join(", ")}</p> : null}
   </section>;
 }

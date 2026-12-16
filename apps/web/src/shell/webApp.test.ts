@@ -3,7 +3,7 @@
 
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-import { renderWorker, shellFiles } from "../../scripts/web-app-shell.js";
+import { renderWorker, shellFiles, shellManifest } from "../../scripts/web-app-shell.js";
 import { installHint } from "./webApp.js";
 
 const scope = "https://owner.example/app/";
@@ -11,17 +11,17 @@ const script = "assets/entry-abcdefgh.js";
 const prefix = "based-shell-v1:" + scope + "|";
 const hash = "AQID";
 
-function setup() {
+function setup(manifest = [["index.html", hash], [script, hash]]) {
   const handlers = new Map<string, (event: object) => void>();
   const put = vi.fn();
   const caches = {
     open: vi.fn(async (_name: string) => ({ put })),
     keys: async () => [prefix + "old", "another-app", "based-shell-v1:https://owner.example/other/|old"],
     delete: vi.fn(),
-    match: vi.fn(async () => new Response("static shell")),
+    match: vi.fn(async (): Promise<Response | undefined> => new Response("static shell")),
   };
   const fetch = vi.fn(async (_request: Request) => new Response("online"));
-  runInNewContext(renderWorker([["index.html", hash], [script, hash]]), {
+  runInNewContext(renderWorker(manifest), {
     Request, URL, caches, fetch, registration: { scope },
     addEventListener: (name: string, handler: (event: object) => void) => handlers.set(name, handler),
   });
@@ -41,6 +41,31 @@ describe("Based web app", () => {
     const sqlite = "assets/sqlite3-abcdefgh.wasm";
     expect(shellFiles([script, sqlite, "user.json", script + ".map", "assets/ort-abcdefgh.wasm"]))
       .toEqual([...shellFiles([]), script, sqlite]);
+  });
+  it("keeps the full default app offline and defers optional typography on every channel", () => {
+    const font = "assets/schibsted-grotesk-latin-abcdefgh.woff2";
+    const agent = "assets/tools-abcdefgh.js";
+    const worker = "assets/store.worker-abcdefgh.js";
+    const files = [font, agent, worker];
+    for (const channel of ["beta", "dev"]) {
+      const manifest = shellManifest(files, channel, () => hash);
+      expect(manifest).toContainEqual([worker, hash]);
+      expect(manifest).toContainEqual([font, hash, "lazy"]);
+      expect(manifest).toContainEqual(channel === "beta" ? [agent, hash, "lazy"] : [agent, hash]);
+    }
+  });
+  it("downloads a deferred view only on first use, with integrity and offline reuse", async () => {
+    const map = "assets/land-abcdefgh.js";
+    const { event, load, caches, put, fetch } = setup(shellManifest([map], "beta", () => hash));
+    await event("install");
+    expect(fetch.mock.calls.some(([request]) => request.url === scope + map)).toBe(false);
+    caches.match.mockResolvedValueOnce(undefined);
+    expect(await (await load(scope + map, "cors"))?.text()).toBe("online");
+    expect(fetch.mock.calls.at(-1)?.[0].integrity).toBe("sha256-" + hash);
+    expect(put.mock.calls.at(-1)?.[0]).toBe(scope + map);
+    fetch.mockClear();
+    expect(await (await load(scope + map, "cors"))?.text()).toBe("static shell");
+    expect(fetch).not.toHaveBeenCalled();
   });
   it("verifies static files and removes only prior releases of the same app on activation", async () => {
     const { event, put, fetch, caches } = setup();

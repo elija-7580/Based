@@ -63,7 +63,7 @@ function EventDetails({ event, close }: { event: CalendarEvent; close: () => voi
       {event.notes ? <div><span className="t-meta">Notes</span><p>{event.notes}</p></div> : null}
       {event.url ? <div><span className="t-meta">Link</span><p>{event.url}</p><LinkAction value={event.url} /></div> : null}
       <p className="t-desc">{event.free ? "Free" : "Busy"} · {event.locked
-        ? "Open this meeting in its calendar app to change guests or a repeating series." : "Read-only calendar"}</p>
+        ? "Edit guests or repeats in the original calendar app." : "Read-only calendar"}</p>
     </div>
   </BasedDialog>;
 }
@@ -127,7 +127,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     client.agents<Choice[]>({ op: "calendarTasks" }).then((rows) => {
       if (!active) return;
       if (Array.isArray(rows)) setTasks(rows);
-      else setLoadError("Tasks could not be loaded. Reopen the calendar and try again.");
+      else setLoadError("Couldn’t load tasks. Reopen Calendar.");
     }).catch((e) => { if (active) setLoadError(e instanceof Error ? e.message : "Tasks could not be loaded."); });
     return () => { active = false; };
   }, [local, client]);
@@ -188,14 +188,14 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const taskChoices = [{ id: "", label: schedule ? "Choose a task" : "No linked task" },
     ...(task && !tasks?.some((it) => it.id === task) ? [{ id: task, label: props.defaultTask?.label ?? "Linked task" }] : []),
     ...(tasks ?? [])];
-  const taskLabel = schedule && !tasks?.length && !task ? tasks ? "Create a task in Tasks first." : "Loading tasks…" :
-    task ? "The due date stays unchanged." : "";
+  const taskLabel = schedule && !tasks?.length && !task ? tasks ? "Create a task first." : "Loading tasks…" :
+    task ? "Task due date unchanged." : "";
   const canChangeCalendar = !event && !schedule && writable.length > 1;
   const modal = confirm === "delete"
-    ? { title: removeLabel + "?", action: removeLabel, body: series && !instance ? "This removes all dates, including edited occurrences." :
-      instance ? "The other dates in this series will stay on your calendar." : "This removes the event from " + target?.name + ".", accept: remove }
+    ? { title: removeLabel + "?", action: removeLabel, body: series && !instance ? "All occurrences will be deleted, including edited ones." :
+      instance ? "Other occurrences stay on the calendar." : "This removes the event from " + target?.name + ".", accept: remove }
     : confirm === "stop" ? { title: "Stop repeating?", action: "Stop repeating",
-      body: "Only the first date will remain on your calendar.", accept: () => save(true) }
+      body: "Only the first occurrence will remain.", accept: () => save(true) }
     : { title: "Discard changes?", action: "Discard", body: "Your unsaved edits will be lost.",
       accept: () => confirm === "switch" ? switchScope(nextScope) : onClose() };
 
@@ -211,7 +211,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         <BasedSwitcher label="Edit scope" value={scope} fill items={[{ id: "occurrence", label: "This occurrence" }, { id: "series", label: "Entire series" }]}
           onChange={(value) => { if (value !== scope) { if (changed) setConfirm("switch"); else switchScope(nextScope); } }} />
         <span className="t-desc">{instance ? event?.recurrence && repeatLabel(event.recurrence)
-          : "Dates below refer to the first event. Edited occurrences keep their own details."}</span>
+          : "Dates apply to the first event. Edited occurrences keep their details."}</span>
       </> : null}
       <BasedField label="Title" value={title} onChange={(v) => modify(setTitle, v)} autoFocus required />
       <div className="event-strip">
@@ -241,7 +241,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       </div>
       <LinkAction value={url} />
       <BasedTextArea label="Notes" value={notes} rows={2} maxLength={16000} onChange={(v) => modify(setNotes, v)} />
-      {!local && target ? <span className="t-desc">Changes will sync to {target.name}.{time.allDay ? "" : " Other calendar apps show the time in their own time zone."}</span> : null}
+      {!local && target ? <span className="t-desc">Syncs to {target.name}.</span> : null}
       {!target || error || (local && loadError) ? <p className="event-warning" role="alert">{!target
         ? "Choose an available calendar." : error || loadError}</p> : null}
       {confirm ? <BasedConfirm open title={modal.title} description={modal.body} actionLabel={modal.action} busy={busy}

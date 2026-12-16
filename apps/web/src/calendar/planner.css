@@ -8,7 +8,6 @@
 .cal-actions, .cal-step { gap:var(--space-1); }
 .cal-heading { flex:1; min-width:10rem; }
 .cal-heading h1 { margin:0; text-wrap:balance; }
-.cal-date-alt { position:absolute; clip-path:inset(100%); }
 .cal-body { position:relative; flex:1; min-height:0; display:flex; min-width:0; border-block:1px solid var(--line); }
 .cal-scroll, .cal-list, .cal-year, .cal-month { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; isolation:isolate; }
 .cal-layout { --hour:3.75rem; --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
@@ -99,4 +98,32 @@
   .cal-mobile-count { display:inline; pointer-events:none; }
   .cal-list-item { grid-template-columns:auto 1fr; padding-inline:var(--space-1); }
   .cal-list-item > .t-meta { grid-column:2; }
+}
+.cal-summary { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.cal-summary button { font-size:var(--type-meta-size); }
+.cal-clash,.cal-mobile-count[data-conflict] { color:var(--danger); }
+.cal-event[data-conflict] { border-left-color:var(--danger); }
+.cal-scroll[data-count="1"], .cal-list, .cal-month { touch-action:pan-y pinch-zoom; }
+@media (pointer:coarse), (max-width:40rem) {
+  .cal-workbench { gap:var(--space-2); }
+  .cal-actions > button, .cal-step > button, .cal-day > button, .cal-date > button, .cal-controls [role="radio"] { min-height:2.75rem; min-width:2.75rem; }
+  .cal-scroll[data-count="1"] .cal-day, .cal-scroll[data-count="1"] .cal-zone:first-child { display:none; }
+  .cal-scroll[data-count="1"] .cal-layout[data-wide] .cal-day, .cal-scroll[data-count="1"] .cal-layout[data-wide] .cal-zone:first-child { display:flex; }
+  .cal-layout { --hour:5.5rem; }
+  .cal-grid-head .cal-whole { min-height:2.75rem; }
+  .cal-event { min-height:2.75rem; }
+  .cal-resize { display:none; }
+  .cal-task { padding-block:var(--space-1); }
+  .cal-mini-body .cal-mini-day { min-height:2.75rem; }
+  .cal-grid-head { grid-auto-flow:row; }
+  .cal-body .cal-month { grid-template-rows:auto repeat(6,minmax(4.15rem,1fr)); }
+  .cal-date button:first-child { min-width:0; width:100%; }
+  .cal-body .cal-date { cursor:pointer; }
+  .cal-summary { column-gap:var(--space-2); row-gap:0; }
+}
+
+.cal-workbench .cal-heading.trash-title { flex-wrap:wrap; align-items:center; gap:var(--space-3); }
+@container planner (max-width:40rem) {
+  [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title { flex:1 1 100%; gap:0; }
+  .cal-heading.trash-title h1 { width:100%; }
 }

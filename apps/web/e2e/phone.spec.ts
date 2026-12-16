@@ -113,3 +113,21 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   await expect(shell).not.toHaveAttribute("data-phone", "");
   await expect(page.getByTestId("projects")).toBeVisible();
 });
+
+test("phone dialogs have thumb-sized controls and readable inputs before Safari focuses them", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/#calendar");
+  await page.getByTestId("calendar-screen").getByRole("button", { name: "New event" }).tap();
+  const editor = page.getByTestId("event-dialog");
+  await expect(editor).toBeVisible();
+  const field = editor.getByRole("textbox", { name: "Location" });
+  await expect(field).not.toBeFocused();
+  expect(await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  for (const target of [editor.getByRole("button", { name: "Create", exact: true }),
+    editor.getByRole("button", { name: /^Duration/ }), field.locator("xpath=ancestor::*[contains(@class,'astryx-text-input')][1]")]) {
+    await expect(target).toBeVisible();
+    const bounds = (await target.boundingBox())!;
+    expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44);
+  }
+  await noOverflow(page);
+});

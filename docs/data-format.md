@@ -138,3 +138,10 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
 - Ein Capture erzeugt eine Seite und einen `notification`-Record mit `kind=capture`. Deren IDs leiten sich aus Quelle und Transfer-ID ab. Das wiederholte Zustellen eines bereits gespeicherten Transfers erzeugt keine zweite Seite. Die Datei liegt im Asset-Speicher. Die Seite und `captureFile` verweisen auf ihren Hash. Text und Bildbeschriftungen sind unabhängig vom Modell nutzbar.
 - `captureSuggestion` ist ein Vorschlag. `captureFiling` meldet den Stand einer automatischen Kopie mit `pending`, `copied` oder `failed`. Die Freigabe des konkreten Zielordners sowie die Regeln und Wiederholungen verwaltet der Server. Ein synchronisierter Vorschlag allein gestattet keine Kopie.
 - Ältere Tabs können die Sperre für den schreibenden Store halten. Der neue Client verlangt für Kalenderänderungen, Importe und Eingang eine Antwort des passenden Typs. Ohne Antwortwert bleibt der Vorgang offen. Vor einem Versionswechsel Arbeit sichern und alle offenen Based-Fenster derselben Adresse schließen.
+
+### Calendar routine ownership
+
+An optional `serverCalendar: true` flag inside `agentSchedule.trigger` opts a `calendar.event` routine
+into server detection of synced Based events. Absent means device detection. The corresponding server-created
+run carries the same flag inside `trigger` so a local runner leaves it to the server. Event keys and run IDs
+keep their existing format. Existing records are unchanged. Update both server and apps before switching this on.

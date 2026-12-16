@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Agent Brain (BSD-541): Abruf mit Relationen, Profil, Skills, Tatsachen merken. Alles liegt in gewöhnlichen Seiten.
-import { plainText, putMarkdownBlocks, sortKeys } from "@based/core";
+import { isPageLike, isTrashed, plainText, putMarkdownBlocks, sortKeys } from "@based/core";
 import { DEVLOG_TITLE, LOG_KINDS, PAGE_LINK } from "../agentbrain/store.js";
 import { MEMORY_KINDS, looksSensitive } from "../memory/suggestions.js";
 import { Recall } from "../recall/recall.js";
@@ -25,9 +25,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "recall",
         description:
-          "Context in one call – use this first. Returns what Based remembers about the user (memories), matching pages and rows with a passage and block id, " +
-          "each hit's neighbours by kind of link (relation column, mentions, parent), and pages that connect several hits. Whole questions work; typos are fine. " +
-          "`about`: a page id to stay around that page (empty query = just its surroundings).",
+          "Start here for memories, pages and rows with passages, block ids, neighbours and links between hits. Use a question or keywords. Pass a page id in `about` to focus on that page, with an empty query for its surroundings.",
         inputSchema: obj({ query: str("What you need to know; may be empty together with `about`"), about: str("Page id to search around"), limit: { type: "integer", minimum: 1, maximum: 30, description: "Max pages (default 8)" } }, []),
       },
       run: async (a) => {
@@ -140,7 +138,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           type: { type: "string", enum: [...MEMORY_KINDS], description: "Profile, Preference, Work, People or Notes (default Notes)" },
           about: { type: "array", maxItems: 10, items: { type: "string" }, description: "Ids of the pages this fact concerns (person, project, topic)" },
           source: str("Id of the page the fact comes from"),
-          replaces: str("Id of the memory this one supersedes"),
+          replaces: str("Active memory id to supersede. Keeps type and page links unless supplied."),
           detail: { type: "string", maxLength: 4000, description: "More context as Markdown" },
           saved_by: { type: "object" }, // setzt attributeMemories in Agenten-Läufen
         }, ["fact"]),
@@ -149,11 +147,15 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         const fact = needStr(a, "fact");
         const detail = optStr(a, "detail");
         const replaces = optStr(a, "replaces");
-        if (replaces !== undefined && !ctx.brain().activeMemories().some((m) => m.id === replaces)) {
+        const previous = replaces === undefined ? undefined : ctx.brain().activeMemories().find((m) => m.id === replaces);
+        if (replaces !== undefined && !previous) {
           throw new ToolError("Only an active memory can be replaced. Refresh about_me with view=memories.");
         }
+        const kind = (optStr(a, "type") as (typeof MEMORY_KINDS)[number] | undefined) ?? previous?.kind;
+        const about = Array.isArray(a.about) ? a.about as string[] : previous?.about?.filter((id) =>
+          isPageLike(store.blocks.get(id)) && !isTrashed(store, id));
         const r = ctx.brain().remember({
-          fact, kind: optStr(a, "type") as (typeof MEMORY_KINDS)[number] | undefined, about: Array.isArray(a.about) ? (a.about as string[]) : undefined, source: optStr(a, "source"), replaces, detail,
+          fact, kind, about, source: optStr(a, "source"), replaces, detail,
           review: looksSensitive(`${fact} ${detail ?? ""}`), by: savedBy(a.saved_by),
         });
         if (r.outcome === "duplicate") return `Already remembered: “${r.title}” (id: ${r.id}). Nothing added.`;

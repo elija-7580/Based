@@ -140,7 +140,10 @@ html[data-phone] .qf-item { min-height: var(--phone-hit); }
 html[data-phone] .qf-filters { flex-wrap: nowrap; overflow-x: auto; }
 html[data-phone] .qf-filters > * { flex: none; }
 html[data-phone] .qf :is(kbd, .keycap) { display: none; }
-html[data-phone] :is(dialog, [role="dialog"]) { max-width: calc(100vw - var(--space-4)); max-height: calc(var(--phone-height, 100dvh) - var(--space-7)); }
+html[data-phone] :is(dialog, [role="dialog"]) {
+  max-width: calc(100vw - 2 * var(--touch-side));
+  max-height: calc(var(--phone-viewport, 100dvh) - 2 * max(var(--touch-top), var(--touch-bottom)));
+}
 
 html[data-phone] dialog:has(.phone-group) {
   margin-block-start: auto;
@@ -180,3 +183,90 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
   bottom: calc(env(safe-area-inset-bottom) + var(--space-3));
 }
 .shell[data-phone] .sidebar.rail-only, .shell[data-phone] .sidebar-peek-zone { display: none; }
+
+/* Shared controls grow on phones and primary touch pointers. Geometry in editors, tables and
+   calendar grids stays local to those components. Do not override the desktop density tokens. */
+@media (max-width: 40rem), (pointer: coarse) {
+  :root {
+    --touch-hit: var(--phone-hit, calc(var(--space-7) + var(--space-1)));
+    --touch-side: max(var(--space-2), env(safe-area-inset-left, 0rem), env(safe-area-inset-right, 0rem));
+    --touch-top: max(var(--space-2), env(safe-area-inset-top, 0rem));
+    --touch-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0rem));
+  }
+
+  /* Size the labelled controls, not just their glyphs. Keep table cells and inline editor marks
+     out of this rule. Compact text buttons can shrink to the available width. */
+  html body :is(.astryx-button, .astryx-tab, .astryx-segmented-control-item, .astryx-dropdown-menu-item,
+    .astryx-tab-menu-item, .nf-item, .nav-row, .backlink, .based-row-line, .composer-bar > button,
+    .composer .option, .topbar .icon-btn, .based-row-actions button, dialog .icon-btn) {
+    min-inline-size: var(--touch-hit);
+    min-block-size: var(--touch-hit);
+    touch-action: manipulation;
+  }
+  html body :is(.astryx-text-input, .astryx-text-area, .astryx-checkbox-input > :first-child,
+    .astryx-switch-field, .astryx-tab-strip, .astryx-tab-list, .composer-input) {
+    min-block-size: var(--touch-hit);
+  }
+  html body .astryx-checkbox-input > :first-child { align-items: center; }
+  html body .astryx-segmented-control { min-block-size: calc(var(--touch-hit) + var(--space-1)); }
+  html body :is(.based-switcher, .based-picker, .astryx-field, .astryx-button) { max-inline-size: 100%; }
+  html body .based-switcher {
+    min-inline-size: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: var(--space-2);
+  }
+  html body .based-switcher .astryx-segmented-control { flex-shrink: 0; }
+  html body .composer-bar { flex-wrap: wrap; row-gap: var(--space-1); }
+  html body .composer-bar > .pill { min-inline-size: var(--touch-hit); max-inline-size: 100%; }
+  html body :is(.based-button-keys, .astryx-dropdown-menu-item .astryx-kbd) { display: none; }
+
+  /* Before focus, so Safari doesn't zoom in and displace the active field. Pinch zoom stays on. */
+  html body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"]),
+    textarea, select, [contenteditable="true"][role="textbox"]:not(.ProseMirror)) {
+    font-size: max(1rem, var(--type-body-size));
+    scroll-margin-block: var(--space-4);
+  }
+  html body :is(.astryx-dialog, .nf-layer) {
+    max-inline-size: calc(100dvw - 2 * var(--touch-side));
+    max-block-size: calc(var(--phone-viewport, 100dvh) - 2 * max(var(--touch-top), var(--touch-bottom)));
+  }
+  html body :is(.nf-layer, .astryx-dialog > .astryx-stack, .qf, .popover) {
+    scroll-padding-block: var(--space-3);
+    overscroll-behavior-block: contain;
+  }
+  html body .astryx-dialog > .astryx-stack:last-child:has(> button) {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+  html body .panel {
+    scroll-padding-block-start: calc(var(--space-8) + var(--space-2));
+    scroll-padding-block-end: var(--space-3);
+  }
+}
+
+/* The keyboard may pan the visual viewport without moving the layout viewport. Leave room
+   for the fixed header and action row while the middle of a long form scrolls independently. */
+html[data-phone-typing] .astryx-dialog[open] {
+  margin-block-start: calc(var(--phone-pan, 0rem) + var(--touch-top));
+  margin-block-end: auto;
+  max-block-size: calc(var(--phone-viewport, 100dvh) - var(--touch-top) - var(--space-1));
+}
+html[data-phone] .based-row[data-actions="hover"] .based-row-actions {
+  position: static;
+  translate: none;
+  opacity: 1;
+  pointer-events: auto;
+  background: transparent;
+}
+html[data-phone] .based-row[data-actions="hover"] .based-row-end {
+  flex-direction: column;
+  align-items: flex-end;
+}
+html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
+  visibility: visible;
+  order: -1;
+  max-inline-size: 35vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

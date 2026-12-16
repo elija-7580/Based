@@ -5,17 +5,37 @@
 // Haken für Tests/E2E (`globalThis.__basedTasks`): Scripted-Planer (Regeln) und Skripte für Unteragenten statt echter
 // Modelle – deterministisch, ohne Netz.
 import {
-  AgentRunner, attributeMemories, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
+import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import { calendarStore } from "../calendar/store.js";
 import { mailStore } from "../mail/store.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { serverRuntime, type ServerRuntime } from "../chat/serverRuntime.js";
 import type { ToolCatalog } from "../worker/chat.js";
+
+/** The regular chat host deliberately excludes this group. Only the runner gets this scoped catalog. */
+export async function runBrainHost(client: StoreClient, runID: string): Promise<ToolHost | undefined> {
+  const catalog = await client.agents<ToolCatalog | undefined>({ op: "runBrainSpecs" });
+  if (!catalog) return;
+  return {
+    specs: catalog.specs,
+    isWrite: (name) => catalog.write.includes(name),
+    call: (name, input) => client.agents({ op: "runBrainTool", runID, name, input }),
+  };
+}
+
+/** An offline device never takes over an explicitly server-owned Based event. */
+export function deviceCalendarFires(schedules: AgentSnapshot["schedules"], events: readonly CalendarEvent[], nowMs: number) {
+  const local = schedules.filter((s) => triggerOf(s.data)?.serverCalendar !== true);
+  const shared = schedules.filter((s) => triggerOf(s.data)?.serverCalendar === true);
+  return [...calendarFires(local, events, nowMs),
+    ...calendarFires(shared, events.filter((e) => e.calendarID !== LOCAL_CALENDAR.id), nowMs)];
+}
 
 export function clientTaskBackend(client: StoreClient): TaskBackend {
   const q = client.agents.bind(client);
@@ -172,7 +192,9 @@ export class TasksRuntime {
     const schedules = (this.client.getState().agents?.schedules ?? []).filter((x) => x.data.enabled && triggerOf(x.data)?.event === "calendar.event");
     if (schedules.length === 0) return;
     await calendarStore().refresh().catch(() => undefined); // holt nur, wenn der Stand älter als zehn Minuten ist
-    for (const f of calendarFires(schedules, calendarStore().getState().events, nowMs)) await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
+    const events = calendarStore().getState().events;
+    const fires = deviceCalendarFires(schedules, events, nowMs);
+    for (const f of fires) await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
   }
 
   stop() {
@@ -226,7 +248,8 @@ export class TasksRuntime {
     // Mail (mail/store.ts): Agenten sortieren und fassen zusammen; `mail_send` fragt immer (agents/permissions.ts).
     await mailStore().ready();
     // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
-    const tools = attributeMemories(combineToolHosts(...[base, extra, cloud, calendar, mailStore().tools()].filter((h) => h !== undefined)), { id: req.agentID ?? MAIN_AGENT_ID, name: own?.name ?? "Main agent" });
+    const memory = req.runID ? await runBrainHost(this.client, req.runID) : undefined;
+    const tools = combineToolHosts(...[base, memory, extra, cloud, calendar, mailStore().tools()].filter((h) => h !== undefined));
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
     return this.modelEngine(ref, { tools, policy: req.policy });

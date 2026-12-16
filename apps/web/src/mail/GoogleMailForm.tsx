@@ -103,7 +103,7 @@ export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Pro
           <BasedField label="Client secret" type="password" value={secret} onChange={setSecret} required disabled={busy} autoComplete="off" onEnter={() => void signIn()} />
         </> : null}
       </> : !failure ? <p className="t-desc" role="status">Checking your Based server…</p> : null}
-      {busy ? <p className="t-desc" role="status">Finish signing in with Google. Based will check incoming and outgoing mail.</p> : null}
+      {busy ? <p className="t-desc" role="status">Finish signing in with Google to verify the account.</p> : null}
       {failure ? <p className="mail-form-alert" role="alert">{failure}</p> : null}
     </div>
     <div className="mail-form-actions">

@@ -1,6 +1,7 @@
 // BSD-243: Zeitpläne laufen auch bei geschlossener App – der Server legt fällige Läufe als Run-Records an.
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentRunner, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, scheduleRunID, putRecord, RUN_TYPE, SCHEDULE_TYPE, listRecords, ScriptedEngine, WorkspaceTools, type RunData, type ScheduleData } from "@based/brain";
+import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { openNodeDatabase } from "@based/sync/node";
 import { OwnerDevices } from "../src/devices.js";
@@ -52,6 +53,66 @@ describe("Server-Scheduler (BSD-243)", () => {
     expect(await scheduler.cycle()).toBe(0);
     const run = agents.run(scheduleRunID(schedule.id, schedule.data.nextAt!));
     expect(run?.data).toMatchObject({ status: "cancelled", agentID: agent.id, result: expect.stringContaining("no longer exists") });
+  });
+
+  it("watches opted-in Based series once per occurrence, including moved and skipped dates", async () => {
+    const first = Date.parse("2026-07-06T10:00:00Z"), day = 86_400_000;
+    let now = first - 900_000;
+    const store = new WorkspaceStore({ node: "calendar", persistence: new MemoryPersistence(), now: () => fromMs(now) });
+    const agents = new AgentStore(store, () => now);
+    const scheduler = () => new Scheduler(store, { now: () => now, engine: () => undefined });
+    const fields = { title: "Review", allDay: false, startMs: first, endMs: first + 3_600_000, zone: "Europe/Vienna" };
+    changeWorkspaceEvent(store, { kind: "create", fields: { ...fields, recurrence: { frequency: "daily" } } });
+    const range = { fromMs: now, toMs: first + 3 * day };
+    const original = workspaceEvents(store, range);
+    changeWorkspaceEvent(store, { kind: "delete", ref: original[1]!.ref!, scope: "occurrence" });
+    changeWorkspaceEvent(store, { kind: "update", ref: workspaceEvents(store, range)[1]!.ref!, scope: "occurrence",
+      fields: { ...fields, startMs: first + 2 * day + 3_600_000, endMs: first + 2 * day + 7_200_000 } });
+    const trigger = { kind: "event" as const, event: "calendar.event", leadMinutes: 15 };
+    agents.createSchedule("Device only", "", "Prepare", { trigger });
+    expect(scheduler().tick()).toBe(0);
+    const enabled = { ...trigger, serverCalendar: true };
+    agents.createSchedule("Paused", "", "Prepare", { trigger: enabled, enabled: false });
+    agents.createSchedule("Filtered", "", "Prepare", { trigger: { ...enabled, titleContains: "Lunch" } });
+    const prep = agents.createSchedule("Work", "", "Prepare", { trigger: enabled });
+    expect(new Scheduler(store, { now: () => now }).tick()).toBe(0);
+    expect(scheduler().tick()).toBe(1);
+    expect(scheduler().tick()).toBe(0);
+    const [run] = agents.runs();
+    expect(run!.data.scheduleID).toBe(prep.id);
+    expect(run!.data.instructions).toContain("12:00 Europe/Vienna");
+    expect(agents.claimRun(run!.id, "device")).toBe(false);
+    expect(agents.claimRun(run!.id, "server")).toBe(true);
+    const device = new AgentRunner({ backend: storeRunBackend(agents, new ChatStore(store)), owner: "device",
+      now: () => now + 600_000, engine: () => undefined });
+    await device.tick();
+    expect(agents.run(run!.id)?.data.status).toBe("running");
+    now += day;
+    expect(scheduler().tick()).toBe(0);
+    now += day;
+    expect(scheduler().tick()).toBe(0);
+    now += 3_600_000;
+    expect(scheduler().tick()).toBe(1);
+    expect(scheduler().tick()).toBe(0);
+    expect(agents.runs()).toHaveLength(2);
+  });
+
+  it("zero minutes runs at the first poll after start, never long after a meeting began", () => {
+    const startMs = Date.parse("2026-07-06T08:30:00Z");
+    let now = startMs - 5_000;
+    const store = new WorkspaceStore({ node: "calendar", persistence: new MemoryPersistence() });
+    const agents = new AgentStore(store, () => now);
+    const scheduler = new Scheduler(store, { now: () => now, engine: () => undefined });
+    const trigger = { kind: "event" as const, event: "calendar.event", serverCalendar: true, leadMinutes: 0 };
+    agents.createSchedule("Start", "", "Summarise", { trigger });
+    changeWorkspaceEvent(store, { kind: "create", fields: { title: "Sync", startMs, endMs: startMs + 3_600_000, allDay: false } });
+    expect(scheduler.tick()).toBe(0);
+    now += 30_000;
+    expect(scheduler.tick()).toBe(1);
+    expect(scheduler.tick()).toBe(0);
+    now += 60_000;
+    agents.createSchedule("Late", "", "Summarise", { trigger });
+    expect(scheduler.tick()).toBe(0);
   });
 
   it("Monatsbudget aufgebraucht → Lauf „cancelled“ mit Grund", async () => {

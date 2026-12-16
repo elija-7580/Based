@@ -44,3 +44,23 @@ comments or credentials. The model receives the title and link only when you cho
 Proposed changes require another confirmation. Older or duplicate deliveries do not reopen an issue.
 Closing and reopening an unhandled issue updates the question. After a human decision, only the linked
 issue metadata changes.
+
+## Calendar routines while the app is closed
+
+In **Team → Routines**, choose **Before a calendar event** and enable **Prepare Based events on the server**.
+This option is off by default, including on existing routines. It requires a synced, running Based server
+that reports calendar trigger support and a ready agent provider. It uses the routine's selected agent,
+its configured skills and the normal run approval and budget rules. The separate project planner setting
+above applies to project requests.
+
+The server checks timed events in the synced Based calendar on its scheduler poll, normally every 30 seconds.
+It respects the routine’s title filter, lead time, pauses, recurring dates, skipped dates and moved occurrences.
+Choose 0 minutes to start at the first poll during the first minute of the event. All-day events are skipped.
+A positive lead time never starts a run after the meeting has begun. The event name, start time, location
+and calendar name can enter the agent prompt. The trigger does not copy event notes or attachments.
+
+For opted-in routines only the server detects Based events, even if the app is offline. One run is recorded
+per routine, event occurrence and start time. A rescheduled meeting can trigger again at its new time.
+An unavailable server can miss a preparation window. Keep one authoritative server per workspace and update
+all devices first. Linked calendar feeds and CalDAV events are still detected by an open app. They do not
+gain unattended polling from this option. Approvals wait for a response in Based.

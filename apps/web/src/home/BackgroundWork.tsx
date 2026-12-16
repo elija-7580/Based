@@ -72,7 +72,7 @@ export function BackgroundWork({ state, navigate }: SettingsSectionProps) {
     </div>
     <p className="t-desc">{data?.enabled
       ? "New requests in enabled projects can continue on the server while the app is closed. It must stay awake and online. Model: " + (data.model ?? "Server default")
-      : "Pair this workspace with a running server and configure its project model. Then enable server work for each project you choose."}</p>
+      : data ? "Set BASED_PROJECT_MODEL to provider/model on the server. Configure the matching provider and restart the server." : target ? "" : "Connect a server to keep projects running when you close Based."}</p>
     <div className="work-head">
       <BasedButton label="Projects" onClick={() => navigate({ name: "team", tab: "projects" })} />
       {target ? <BasedButton label="Sync & server" variant="ghost" onClick={() => navigate({ name: "settings", page: "sync" })} /> : null}

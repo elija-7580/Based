@@ -4,15 +4,17 @@
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
 import { dueRule } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
-import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
+import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
+  | { op: "runBrainSpecs" }
+  | { op: "runBrainTool"; runID: string; name: string; input: JSONValue }
   | { op: "saveCapture"; item: QuickCapture }
   | { op: "calendarRange"; fromMs: number; toMs: number; zone: string }
   | { op: "calendarTasks" }
@@ -121,9 +123,17 @@ export type AgentAction =
 
 /** So lange nach einer Änderung an Läufen oder Aufträgen wartet der Worker, bevor er den Eingang abgleicht. */
 const INBOX_SYNC_DELAY_MS = 400;
+// A run may consult approved skills and save memories under its own name. It cannot rewrite skills.
+const RUN_BRAIN_TOOLS = new Set(["recall", "about_me", "remember", "list_skills", "load_skill"]);
 
 export class AgentHost {
   readonly agents: AgentStore;
+  private memoryHost: Promise<WorkspaceTools> | undefined;
+
+  private memoryTools() {
+    return this.memoryHost ??= import("@based/brain/tools").then(({ WorkspaceTools }) =>
+      new WorkspaceTools(this.store, { groups: ["brain"] }));
+  }
   /** Aufgaben-Tracker: Agent oder Squad als Zuständiger wird ein Lauf, das Ergebnis kommt in die Aufgabe (11.12.2026). */
   private readonly taskRows: TaskRowAgents;
   readonly inbox: InboxStore;
@@ -182,6 +192,20 @@ export class AgentHost {
   handle(a: AgentAction): unknown {
     const s = this.agents;
     switch (a.op) {
+      case "runBrainSpecs": return this.memoryTools().then((host) => {
+        const specs = host.specs.filter((spec) => RUN_BRAIN_TOOLS.has(spec.name));
+        return { specs, write: specs.filter((spec) => host.isWrite(spec.name)).map((spec) => spec.name) };
+      });
+      case "runBrainTool": return this.memoryTools().then((host) => {
+        const run = s.run(a.runID);
+        if (!RUN_BRAIN_TOOLS.has(a.name) || !run || run.data.status !== "running" || !run.data.lease
+          || run.data.lease.owner === "server" || run.data.lease.until <= this.store.now()) {
+          return { text: "This tool needs an active local run.", isError: true };
+        }
+        if (host.isWrite(a.name) && this.store.isReadOnly) return { text: "Workspace is read-only.", isError: true };
+        const id = run.data.agentID;
+        return host.call(a.name, withSavedBy(a.name, a.input, { id, name: s.agentName(id), runID: run.id }));
+      });
       case "saveCapture": return saveQuickCapture(this.store, a.item);
       case "calendarRange": {
         if (!Number.isSafeInteger(a.fromMs) || !Number.isSafeInteger(a.toMs) || a.toMs <= a.fromMs || a.toMs - a.fromMs > 380 * 86400000)

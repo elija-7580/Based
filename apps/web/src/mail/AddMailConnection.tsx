@@ -19,9 +19,9 @@ export function AddMailConnection(props: { onDone(message?: string): void; onCan
     window.location.hash = routeToHash({ name: "settings", page: "sync" });
   };
   return <div className="mail-form">
-    <p className="t-desc">{s.error || (local ? "Turn on the local server on this Mac before adding a mailbox."
-      : s.availability === "server-too-old" ? "Update your Based server before adding a mailbox."
-      : "Pair this device with your Based server before adding a mailbox.")}</p>
+    <p className="t-desc">{s.error || (local ? "Start the local server on this Mac."
+      : s.availability === "server-too-old" ? "Mail requires a server update."
+      : "Connect this device to your Based server.")}</p>
     <div className="mail-form-actions">
       <BasedButton variant="ghost" label="Back" onClick={props.onCancel} />
       {local ? <BasedButton variant="primary" label="Turn on local server" busy={s.serverStarting} onClick={() => void store.startServer()} />

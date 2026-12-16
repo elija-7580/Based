@@ -101,7 +101,7 @@ export function ImportMailDialog({ s, store, onClose }: { s: MailState; store: M
         }} />
       </div>
     </div> : <div className="mail-review">
-      <p className="t-desc">Preview EML files or an MBOX archive here before uploading. Messages are saved as read. Nothing is sent to recipients.</p>
+      <p className="t-desc">Preview EML or MBOX before upload. Imported messages are marked as read. Nothing is sent to recipients.</p>
       <div className="mail-review-tools">
         <input type="file" hidden multiple ref={input} aria-label="Choose EML or MBOX files" disabled={!!busy} onChange={e => {
           if (e.target.files?.length) void choose(Array.from(e.target.files));
@@ -121,9 +121,9 @@ export function ImportMailDialog({ s, store, onClose }: { s: MailState; store: M
           onChange={id => { setAccount(id); setPath(MAIL_IMPORT_FOLDER); setConsent(""); }} />
         <BasedPicker label="Folder" options={options} value={path} onChange={p => { setPath(p); setConsent(""); }} />
       </div>}
-      {account?.state !== "connected" && <p role="alert">Choose a connected account to continue.</p>}
+      {account?.state !== "connected" && <p role="alert">Choose a connected account.</p>}
       {preview && target && <BasedCheck label={"Upload messages and attachments to " + target.email + " / " + path}
-        description="Messages with the same Message-ID in this folder will be skipped."
+        description="Messages with matching IDs in this folder are skipped."
         checked={confirmed} disabled={!!busy} onChange={enabled => setConsent(enabled ? JSON.stringify(target) : "")} />}
       {error && <p role="alert" className="mail-form-alert">{error}</p>}
       <div className="mail-review-tools">

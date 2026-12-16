@@ -239,6 +239,7 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | undefined>();
   const labelID = useId();
+  const [partial, setPartial] = useState<ExportFile>();
   const run = async () => {
     setBusy(true);
     setResult(undefined);
@@ -252,6 +253,11 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
       // HTML: Stylesheet aus den Tokens; eine Seite bettet Bilder ein (oder legt sie in assets/), der Workspace legt sie in assets/.
       const html = format === "html" ? { css: exportStylesheet(), ...(pageID ? { subpages, images } : {}) } : format === "markdown" && frontmatter ? { frontmatter: true } : undefined;
       const file = pageID ? await client.exportPage(pageID, format as PageExportFormat, html) : await client.exportWorkspace(format as WorkspaceExportFormat, html);
+      if (file.missingAttachments) {
+        setPartial(file);
+        setResult({ ok: false, text: file.summary });
+        return;
+      }
       download(file);
       setResult({ ok: true, text: file.summary });
     } catch (e) {
@@ -266,7 +272,7 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
       <div id={labelID} className="t-meta">Format</div>
       <div role="radiogroup" aria-labelledby={labelID} className="dialog-options">
         {formats.map((f) => (
-          <button key={f.value} type="button" role="radio" aria-checked={format === f.value} className="option" aria-selected={format === f.value} onClick={() => { setFormat(f.value); setResult(undefined); }}>
+          <button key={f.value} type="button" role="radio" aria-checked={format === f.value} className="option" aria-selected={format === f.value} disabled={busy} onClick={() => { setFormat(f.value); setPartial(undefined); setResult(undefined); }}>
             <span className="grow">
               <strong>{f.label}</strong>
               <span className="t-desc" style={{ display: "block" }}>{f.hint}</span>
@@ -290,7 +296,11 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
       {result ? <p role={result.ok ? "status" : "alert"} className={result.ok ? "t-desc" : "dialog-error"} data-testid="export-result">{result.text}</p> : null}
       <div className="dialog-actions">
         <BasedButton label={result?.ok ? "Done" : "Cancel"} variant="ghost" onClick={onClose} />
-        <BasedButton label={busy ? (format === "pdf" ? "Preparing…" : "Exporting…") : format === "pdf" ? "Print…" : "Export"} variant="primary" busy={busy} onClick={() => void run()} />
+        {partial ? <BasedButton label="Download incomplete archive" onClick={() => {
+          download(partial);
+          setResult({ ok: false, text: "Download started. " + partial.summary });
+          setPartial(undefined);
+        }} /> : <BasedButton label={busy ? (format === "pdf" ? "Preparing…" : "Exporting…") : format === "pdf" ? "Print…" : "Export"} variant="primary" busy={busy} onClick={() => void run()} />}
       </div>
     </Dialog>
   );

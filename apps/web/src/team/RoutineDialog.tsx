@@ -9,6 +9,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { runsOnServer, serverRuntime } from "../chat/serverRuntime.js";
 import { calendarStore } from "../calendar/store.js";
 import { useNow } from "../home/hooks.js";
 import { mailStore } from "../mail/store.js";
@@ -47,6 +48,9 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
   const [properties, setProperties] = useState<{ databaseID: string; list: readonly RoutineProperty[] }>();
   const now = useNow(60_000);
   const cal = calendarStore();
+  const rt = serverRuntime();
+  const runtime = useSyncExternalStore(rt.subscribe, rt.getState);
+  const serverReady = runsOnServer(runtime) && runtime.calendarTriggers === true;
   const calendars = useSyncExternalStore(cal.subscribe, cal.getState);
 
   const set = (patch: Partial<RoutineForm>) => { setForm((f) => ({ ...f, ...patch })); setError(undefined); };
@@ -56,8 +60,8 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
   const withAgent = agents.length > 0;
 
   useEffect(() => {
-    if (form.start === "calendar.event") void cal.load();
-  }, [form.start, cal]);
+    if (form.start === "calendar.event") { void cal.load(); void rt.refresh(); }
+  }, [form.start, cal, rt]);
   // Mail kommt nur auf dem Server an; ohne verbundenes Konto startet die Routine nie.
   const [mailAccounts, setMailAccounts] = useState<number>();
   useEffect(() => {
@@ -164,9 +168,13 @@ function RoutineDialogContent({ client, snap, id, preset, onClose, onNavigate }:
             {form.start === "calendar.event" ? (
               <>
                 <BasedField label="Minutes before" value={form.leadMinutes} onChange={(v) => set({ leadMinutes: v })} inputMode="numeric" placeholder="15" hint="0 starts it when the event begins. All-day events are skipped." required {...err("leadMinutes")} onEnter={save} />
+                <BasedCheck label="Prepare Based events on the server" checked={form.serverCalendar}
+                  disabled={!serverReady && !form.serverCalendar} onChange={(serverCalendar) => set({ serverCalendar })}
+                  description={serverReady ? "Runs even with the app closed. Other calendars still need the app open."
+                    : "Requires a synced Based server with calendar support and a connected model. If enabled, the app waits for that server."} />
                 {calendars.loaded && calendars.calendars.length === 0 ? (
                   <p className="t-desc team-note routine-text" data-testid="routine-no-calendar">
-                    No calendar is connected on this device, so this routine does not start here yet.{" "}
+                    To include events from an external calendar, connect it on this device.{" "}
                     <BasedButton label="Connect a calendar" variant="ghost" onClick={() => { onClose(); onNavigate({ name: "settings", page: "my-connections" }); }} />
                   </p>
                 ) : null}

@@ -95,11 +95,19 @@ test("Sync-Formular prüft die Adresse, bevor es verbindet", async ({ page }) =>
   const connect = page.getByRole("button", { name: "Connect", exact: true });
   await expect(connect).toBeDisabled();
   await page.getByLabel("Server URL").fill("based.example.com");
+  const token = page.getByTestId("settings-section-sync-server").getByLabel("Token", { exact: true });
+  await expect(connect).toBeDisabled();
+  await token.fill("validation-fixture");
+  await expect(connect).toBeEnabled();
   await connect.click();
   await expect(page.getByTestId("settings-section-sync-server").getByText(/doesn't look like an address/)).toBeVisible();
   await expect(page.getByTestId("sync-status")).toHaveText(/On this device|Not saved/);
   await page.getByLabel("Server URL").fill("http://127.0.0.1:9/");
-  await page.getByLabel("Token").fill("secret");
+  // Changing the target server must clear the previous credential before enabling Connect again.
+  await expect(token).toHaveValue("");
+  await expect(connect).toBeDisabled();
+  await token.fill("secret");
+  await expect(connect).toBeEnabled();
   await connect.click();
   await expect(page.getByLabel("Server URL")).toHaveValue("http://127.0.0.1:9");
   await expect(page.getByLabel("Server URL")).toBeDisabled();

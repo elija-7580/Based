@@ -43,8 +43,22 @@ test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; 
   }
   await expect(page.getByTestId("calendar-screen")).toHaveCount(0);
   await nav(page).getByRole("button", { name: "Calendar", exact: true }).click();
-  await expect(page.getByTestId("calendar-screen").getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
-  await expect(page.getByTestId("calendar-empty")).toBeVisible();
+  // Ein frischer Workspace hat bereits den beschreibbaren Based-Kalender, auch ohne externes Konto.
+  const calendar = page.getByTestId("calendar-screen");
+  const title = calendar.getByRole("heading", { name: "Calendar", exact: true });
+  await expect(title).toBeVisible();
+  await expect(title).toHaveText(/\d/);
+  const grid = calendar.locator('[aria-label="Time grid"]');
+  await expect(grid).toBeVisible();
+  await expect(grid).toHaveAttribute("data-count", "7");
+  const createEvent = calendar.getByRole("button", { name: "New event", exact: true });
+  await expect(createEvent).toBeEnabled();
+  await createEvent.click();
+  const editor = page.getByTestId("event-dialog");
+  await expect(editor.getByLabel("Title", { exact: true })).toBeVisible();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(grid).toBeVisible();
 
   // Graph als Reiter der Library, und zurück
   await nav(page).getByRole("button", { name: "Library" }).click();

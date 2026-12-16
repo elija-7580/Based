@@ -428,7 +428,7 @@ export function createApp(opts: AppOptions): App {
     enabled: !!scheduler.projects && opts.scheduleEvery !== false && !sync.store.isReadOnly,
     ...(scheduler.projects ? { model: scheduler.projects.model.label } : {}), github: github(),
   }));
-  router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
+  router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, calendarTriggers: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 
   // MARK: Backups (BSD-274)

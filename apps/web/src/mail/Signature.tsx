@@ -100,7 +100,7 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
           <>
             <div className="mail-signature-code">
               <BasedTextArea label="HTML code" value={html} onChange={(v) => { edit({ html: v }); }} rows={5} placeholder={"<table>…</table>"} disabled={busy} autoFocus
-                hint="Recipients see this HTML. A plain-text version is created automatically for mail apps that do not show HTML." />
+                hint="Recipients see this HTML. A plain-text version is created automatically." />
             </div>
             {empty ? null : (
               <div className="mail-signature-preview" role="group" aria-label="Preview">
@@ -110,7 +110,7 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
             )}
           </>
         )}
-        {empty ? <p className="t-desc mail-form-note" data-testid="mail-signature-empty">{slot !== "signature" ? "Leave this blank to use the default signature." : current ? "Save to remove the default signature. Other signature settings stay in place." : kind === "html" ? "No signature yet. Paste the HTML of your signature to see it here." : "No signature yet. Based adds it below your text and above the quoted message."}</p> : null}
+        {empty ? <p className="t-desc mail-form-note" data-testid="mail-signature-empty">{slot !== "signature" ? "Leave blank to use the default." : current ? "Save to remove the signature. Reply and forward signatures stay unchanged." : kind === "html" ? "No signature yet. Paste HTML to preview it." : "No signature yet."}</p> : null}
         {error ? <p className="mail-form-alert" role="alert" data-testid="mail-signature-error">{error}</p> : null}
       </div>
       <div className="mail-form-actions">

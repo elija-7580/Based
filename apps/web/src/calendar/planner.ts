@@ -90,3 +90,21 @@ export function shiftedEnd(e:CalendarEvent, start:number) {
   return nextDay(start,Math.max(1,n));
 }
 export function eventKey(e:CalendarEvent) {return JSON.stringify([e.calendarID,e.id]);}
+
+/** Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. */
+export function clashes(events:readonly CalendarEvent[]) {
+  const conflicts = new Set<string>();
+  let longest:CalendarEvent|undefined;
+  for (const item of events.filter(e=>!e.free && e.endMs>e.startMs).sort((a,b)=>a.startMs-b.startMs)) {
+    if (longest && longest.endMs>item.startMs) {
+      conflicts.add(eventKey(item));
+      conflicts.add(eventKey(longest));
+    }
+    if (!longest || longest.endMs<item.endMs) longest=item;
+  }
+  return conflicts;
+}
+
+export function swipeDays(x:number,y:number) {
+  return Math.abs(x)>=64 && Math.abs(x)>Math.abs(y)*2 ? (x>0?-1:1) : 0;
+}

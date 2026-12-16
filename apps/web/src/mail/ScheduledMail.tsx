@@ -100,7 +100,7 @@ function DeliveryList({ queue, store, onClose }: { queue: MailDeliveryApi; store
     <div className="mail-delivery-list">
       {error && <p className="mail-form-alert" role="alert">{error}</p>}
       {loading ? <p className="t-desc" role="status">Loading scheduled messages…</p> :
-        !entries.length && !error ? <p className="t-desc">No scheduled messages. Choose “Send later” under Delivery when composing a message.</p> : null}
+        !entries.length && !error ? <p className="t-desc">No scheduled messages. Choose Delivery → Send later in a draft.</p> : null}
       {entries.map(entry => {
         const canCopy = entry.state === "cancelled" || entry.state === "failed";
         return <article className="mail-delivery-item" key={entry.id} data-state={entry.state}>

@@ -16,6 +16,18 @@ export function shellFiles(files: string[]) {
     || /^assets\/sqlite3-[a-zA-Z0-9_-]{8}\.wasm$/.test(file)).sort()];
 }
 
+// Beta keeps AI off, including in the store worker. Fetching all dynamic chunks on install would
+// undo this split. Worker chunks are emitted as assets by Vite, so use their stable entry names too.
+export function shellManifest(files: string[], channel: string | undefined, hash: (path: string) => string) {
+  const deferred = /^assets\/(?:tools|aiConfig|connection|land|cloudTools|mcp|Agent[A-Z]\w*|Chat[A-Z]\w*)-[a-zA-Z0-9_-]{8}\.m?js$/;
+  return shellFiles(files).map((path) => {
+    const entry = [path, hash(path)];
+    const boldFont = /^assets\/(?:schibsted|literata)[^/]*\.woff2$/i.test(path);
+    if (boldFont || (channel === "beta" && deferred.test(path))) entry.push("lazy");
+    return entry;
+  });
+}
+
 export function renderWorker(hashes: string[][]) {
   const worker = readFileSync(new URL("./web-app-worker.js", import.meta.url), "utf8");
   const manifest = JSON.stringify(hashes);
@@ -31,7 +43,7 @@ export function webAppShell(): Plugin {
     enforce: "post",
     writeBundle({ dir }, bundle) {
       if (!dir || !bundle["index.html"]) return;
-      const hashes = shellFiles(Object.keys(bundle)).map((path) => [path, digest(readFileSync(join(dir, path)))]);
+      const hashes = shellManifest(Object.keys(bundle), process.env.BASED_CHANNEL, (path) => digest(readFileSync(join(dir, path))));
       writeFileSync(join(dir, "based-sw.js"), renderWorker(hashes));
     },
   };

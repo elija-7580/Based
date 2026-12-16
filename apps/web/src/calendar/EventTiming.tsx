@@ -177,5 +177,5 @@ export function LocalTime({ time }: { time: TimeDraft }) {
   const actual = readRange(time);
   if (typeof actual === "string") return null;
   const own = readTime({ ...actual, allDay: false });
-  return <p className="t-desc">In {displayZone(own.zone)} · {own.day} {own.from} – {own.day !== own.endDay ? own.endDay + " " : ""}{own.to}</p>;
+  return <p className="t-desc">{displayZone(own.zone)} · {own.day} {own.from} – {own.day !== own.endDay ? own.endDay + " " : ""}{own.to}</p>;
 }

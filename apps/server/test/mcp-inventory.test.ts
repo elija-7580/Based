@@ -69,7 +69,7 @@ it("carries current memory across MCP clients and rejects obsolete replacement i
   expect(initial).not.toContain("salary");
   const input = { view: "memories", about: page, type: "Work" };
   expect(JSON.parse(await reader("about_me", input)).memories).toMatchObject([{ id: old, fact: "Launch in May" }]);
-  const current = idIn(await reader("remember", { replaces: old, fact: "Launch in June", type: "Work", about: [page] }));
+  const current = idIn(await reader("remember", { replaces: old, fact: "Launch in June" }));
   await writer("remember", { replaces: old, fact: "Launch in July" }, true);
   expect(JSON.parse(await writer("about_me", input))).toMatchObject({ total: 1, memories: [{ id: current, fact: "Launch in June" }] });
 });

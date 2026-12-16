@@ -66,7 +66,7 @@ export function RoutinesView({ client, snap, onEdit, target }: RoutinesViewProps
   useEffect(() => {
     if (hasCalendarRoutine) void cal.load();
   }, [hasCalendarRoutine, cal]);
-  const routines = useMemo(() => (snap ? routineRows(snap, now, { names, ...(calendars.loaded ? { calendar: calendars.calendars.length > 0 } : {}) }) : []), [snap, now, names, calendars]);
+  const routines = useMemo(() => (snap ? routineRows(snap, now, { names, ...(calendars.loaded ? { calendar: calendars.calendars.length + calendars.writable.length > 0 } : {}) }) : []), [snap, now, names, calendars]);
   const presets = useMemo(() => (snap ? openPresets(snap) : []), [snap]);
   const [starting, setStarting] = useState<string>();
   const [error, setError] = useState<string>();

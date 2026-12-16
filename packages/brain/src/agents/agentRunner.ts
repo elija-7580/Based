@@ -12,7 +12,7 @@ import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { reviewDenied } from "../mail/review.js";
-import { routineInstructions } from "./routines.js";
+import { causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
@@ -187,6 +187,7 @@ export class AgentRunner {
       // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
       // Die Spiegelung des Hauptauftrags folgt dem TaskRunner, auch während die delegierten Läufe arbeiten.
       if (r.data.external === true || r.data.kind === "main") continue;
+      if (this.owner !== "server" && causeOf(r.data)?.serverCalendar === true) continue;
       const lease = r.data.lease;
       if (!lease || lease.owner === this.owner || toMs(lease.until) < this.now()) {
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
@@ -205,6 +206,7 @@ export class AgentRunner {
     const holds = runs.filter((r) => r.data.budgetHold && toMs(r.data.budgetHold.until) > this.now());
     const queued = startableRuns(runs).filter((r) => {
       if (r.data.resume?.server && this.o.approvals !== "defer") return false;
+      if (this.owner !== "server" && causeOf(r.data)?.serverCalendar === true) return false;
       if (r.data.planID && budgets?.get(r.data.planID)?.level === "stop") return false;
       // Keine Startschleife durch die Änderung running → queued, solange ein anderer Lauf das Geld reserviert.
       return r.data.result !== BUDGET_BUSY || !holds.some(({ data }) => data.agentID === r.data.agentID ||

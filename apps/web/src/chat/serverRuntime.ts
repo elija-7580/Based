@@ -16,12 +16,13 @@ export interface ServerRuntimeState {
   ready: boolean;
   /** Ein Server hat geantwortet (sonst: keiner verbunden, zu alt oder nicht erreichbar). */
   reachable: boolean;
+  calendarTriggers?: boolean;
   /** Zuletzt gefragt (ms); fehlt, solange keine Antwort da ist. */
   checkedAt?: number;
 }
 
 type Server = { url: string; token: string };
-type Providers = { executes?: boolean; providers?: { ready?: boolean }[] };
+type Providers = { calendarTriggers?: boolean; executes?: boolean; providers?: { ready?: boolean }[] };
 
 /** Hintergrund-Läufe gehören dem Server, wenn er sie ausführt und dort ein Anbieter bereit ist. */
 export const runsOnServer = (s: ServerRuntimeState): boolean => s.executes && s.ready;
@@ -48,8 +49,8 @@ export class ServerRuntime {
       if (!target || source.url !== target.url || source.token !== target.token) return;
     }
     if (body && !Array.isArray(body.providers)) body = undefined;
-    const next: ServerRuntimeState = { executes: body?.executes === true, ready: (body?.providers ?? []).some((p) => p?.ready === true), reachable: body !== undefined, checkedAt: (this.o.now ?? Date.now)() };
-    const same = next.executes === this.state.executes && next.ready === this.state.ready && next.reachable === this.state.reachable && this.state.checkedAt !== undefined;
+    const next: ServerRuntimeState = { calendarTriggers: body?.calendarTriggers === true, executes: body?.executes === true, ready: (body?.providers ?? []).some((p) => p?.ready === true), reachable: body !== undefined, checkedAt: (this.o.now ?? Date.now)() };
+    const same = next.calendarTriggers === this.state.calendarTriggers && next.executes === this.state.executes && next.ready === this.state.ready && next.reachable === this.state.reachable && this.state.checkedAt !== undefined;
     this.state = next;
     if (same) return;
     for (const fn of this.listeners) fn();

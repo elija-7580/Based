@@ -92,11 +92,15 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await page.keyboard.press("ArrowRight");
   expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-view"))).toBe(true);
   await page.getByTestId("sync-status").focus();
-  // seit 13.12.2026 steht „Drive“ zwischen Seitenbaum und Sync-Status (Drive gehört zur Library)
+  // Am Fuß der Library stehen jetzt Meetings und Drive, beide auch mit der Tastatur erreichbar.
+  const drive = page.getByTestId("sidebar-drive");
+  const meetings = page.getByTestId("sidebar-meetings");
   await page.keyboard.press("ArrowUp");
-  expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("sidebar-drive");
+  await expect(drive).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("treeitem");
+  await expect(meetings).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("tree", { name: "Pages" }).getByRole("treeitem").last()).toBeFocused();
 
   // Enter öffnet die Seite, Esc geht in die Seite zurück
   await page.getByRole("treeitem", { name: /Welcome/ }).focus();

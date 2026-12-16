@@ -75,15 +75,15 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
       <section className="panel-box" aria-label="Background work">
         <BasedCheck label="Run project requests on the server" checked={backgroundTasks} disabled={!backgroundTasks && !background.data?.enabled} onChange={setBackgroundTasks} />
         <span className="t-desc">{background.data?.enabled ? "The server handles new requests while this app is closed. Switching this off pauses pending server work." :
-          background.error ?? (!background.target ? "Connect this workspace under Sync & server first." : "Enable a server model in Agents & AI to run tasks in the background.")}</span>
+          background.error ?? (!background.target ? "Connect this workspace under Sync & server first." : "Set BASED_PROJECT_MODEL on the server and restart it.")}</span>
       </section>
       <section className="panel-box" aria-label="Result review">
         <BasedCheck label="Review results automatically" checked={autoReview} onChange={setAutoReview} />
-        <span className="t-desc">The main agent checks results against your goal and suggests the next step. This uses the project budget. You decide what happens next.</span>
+        <span className="t-desc">Reviews use the project budget.</span>
       </section>
       <section className="panel-box project-rules" aria-label="Agent permissions">
         <strong>Agent permissions</strong>
-        <span className="t-desc">These rules apply to this project. A block always takes priority.</span>
+        <span className="t-desc">Blocked actions always take priority.</span>
         {!json && PROJECT_RULES.map(({ label, line }) => (
           <BasedCheck key={line} label={label} checked={rules.split("\n").includes(line)}
             onChange={(checked) => setRules((current) => toggleProjectRule(current, line, checked))} />

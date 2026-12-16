@@ -703,6 +703,7 @@ export class AgentStore {
     if (!r || r.data.external === true) return false;
     const now = this.store.now();
     if (r.data.resume?.server && owner !== "server") return false;
+    if (causeOf(r.data)?.serverCalendar === true && owner !== "server") return false;
     if (r.data.taskID && this.taskView(r.data.taskID)?.data.serverRequest) {
       const project = r.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, r.data.projectID);
       if (owner !== "server" || !project || project.data.status !== "active" || project.data.backgroundTasks !== true) return false;

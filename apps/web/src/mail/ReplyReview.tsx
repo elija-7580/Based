@@ -45,7 +45,7 @@ function DailySchedule({ client, account }: Pick<Props, "client" | "account">) {
     try {
       if (action === "now" && saved) {
         await client.agents({ op: "runSchedule", id: saved.id });
-        setStatus("Queued. Check the run in Routines and refresh Review when it finishes.");
+        setStatus("Queued in Routines. Refresh when it finishes.");
         return;
       }
       const when = "daily " + time;
@@ -59,15 +59,15 @@ function DailySchedule({ client, account }: Pick<Props, "client" | "account">) {
         });
         setSaved(schedule);
       }
-      setStatus(action === "pause" ? "Daily preparation paused." : "Scheduled. You can manage this in Routines.");
+      setStatus(action === "pause" ? "Daily preparation paused." : "Scheduled in Routines.");
     } catch (e) { setError(reason(e)); } finally { setBusy(false); }
   }
 
   if (!client) return <p>Open Mail in the workspace to set up a daily routine.</p>;
   return <section className="mail-review" aria-label="Daily preparation">
     <h3 className="t-section">{saved?.data.enabled ? "Every day at " + saved.data.when.replace(/^daily /, "") : "Daily preparation is off"}</h3>
-    <p>Based checks up to {REVIEW_BATCH} recent unanswered messages from the last 24 hours. You review each reply before it can be sent.</p>
-    <p className="t-desc">The configured model receives email excerpts. Runs can save them in your workspace history. Running while the app is closed requires a synced server with a model that supports mail tools.</p>
+    <p>Based drafts up to {REVIEW_BATCH} replies to unanswered emails from the past 24 hours. You approve each reply before sending.</p>
+    <p className="t-desc">Your model receives email excerpts. Workspace history may store them. With the app closed, this requires a synced server and a model with mail tools.</p>
     <BasedField label="Daily time" value={time} onChange={setTime} placeholder="08:00" disabled={busy} hint={saved?.data.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} />
     {status && <p role="status">{status}</p>}
     {error && <p role="alert" className="mail-form-alert">{error}</p>}
@@ -162,7 +162,7 @@ function ReviewPanel({ client, store, account }: Props) {
             actionLabel="Send this reply" onConfirm={() => finish(true)} />
         </> : <>
           <h3 className="t-section">{busy ? "Loading replies…" : more ? "Batch complete" : "No replies waiting"}</h3>
-          {!busy && !more && !error && <p className="t-desc">Use Daily routine to prepare replies for this account. Messages you write yourself stay in Drafts.</p>}
+          {!busy && !more && !error && <p className="t-desc">Set up Daily routine to prepare replies.</p>}
           <div className="mail-review-tools">
             <BasedButton label={more ? "Next batch" : "Refresh"} disabled={busy} onClick={() => { setInfo(""); setRefresh(refresh + 1); }} />
           </div>

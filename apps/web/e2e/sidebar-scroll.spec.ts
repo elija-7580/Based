@@ -35,14 +35,25 @@ test("@smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile b
   await expect(expand).toBeInViewport({ ratio: 1 });
   const before = (await row.boundingBox())!;
   const top0 = await tree.evaluate((el) => el.scrollTop);
-  await expand.click();
+  // Beide Klicks am selben Bildschirm-Punkt. Ein weiterer Locator-Klick könnte das Element
+  // erneut in die Mitte scrollen und eine Verschiebung der Zeile unter dem Zeiger verdecken.
+  const button = (await expand.boundingBox())!;
+  const point = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
+  await page.mouse.click(point.x, point.y);
+  await expect(row).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("treeitem", { name: "Child 1" })).toBeVisible();
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   expect(await tree.evaluate((el) => el.scrollTop)).toBe(top0);
   expect(Math.abs((await row.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1);
   // Zuklappen ebenso
-  await row.getByRole("button", { name: "Collapse" }).click();
+  const collapse = row.getByRole("button", { name: "Collapse" });
+  await expect(collapse).toBeInViewport({ ratio: 1 });
+  expect(await collapse.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), point)).toBe(true);
+  await page.mouse.click(point.x, point.y);
+  await expect(row).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("treeitem", { name: "Child 1" })).toHaveCount(0);
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   expect(await tree.evaluate((el) => el.scrollTop)).toBe(top0);
+  expect(Math.abs((await row.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1);
+  expect(await expand.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), point)).toBe(true);
 });

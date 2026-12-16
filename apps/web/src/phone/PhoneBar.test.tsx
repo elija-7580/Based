@@ -65,7 +65,14 @@ it("keeps the composer above the iOS keyboard and ignores pinch zoom", () => {
     resize(1, 420);
     expect(html.hasAttribute("data-phone-typing")).toBe(true);
     expect(html.style.getPropertyValue("--phone-height")).toBe("420px");
+    viewport.offsetTop = 38;
+    resize(1, 395);
+    expect(html.style.getPropertyValue("--phone-viewport")).toBe("395px");
+    expect(html.style.getPropertyValue("--phone-pan")).toBe("38px");
+    expect(html.style.getPropertyValue("--phone-height")).toBe("433px");
     resize(1, window.innerHeight);
+    expect(html.style.getPropertyValue("--phone-viewport")).toBe("");
+    expect(html.style.getPropertyValue("--phone-pan")).toBe("");
     expect(html.hasAttribute("data-phone-typing")).toBe(false);
   } finally {
     release();
