@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+.dictation-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  flex-wrap: wrap;
+}
+.dictation-status > span {
+  flex: 1 1 16rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  max-height: calc(var(--space-7) * 2);
+}
+html[data-phone] .dictation-status button { min-height: var(--phone-hit); }

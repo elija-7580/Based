@@ -53,6 +53,41 @@ describe("Unload-Schutz (BSD-336)", () => {
     expect(win.unload()).toBe(false);
   });
 
+  it("protects unsaved meeting changes and links without blocking source lookups", () => {
+    const { end, sent, reply } = fakeEndpoint();
+    const client = new StoreClient(end);
+    const win = fakeWindow();
+    const off = installUnloadGuard(win, () => client.unsavedWrites);
+    const id = "meeting";
+    void client.calls({ op: "list" });
+    void client.calls({ op: "get", id });
+    void client.calls({ op: "contacts", id });
+    void client.calls({ op: "search", query: "pilot" });
+    void client.calls({ op: "followUpSource", id, taskID: "task" });
+    expect(win.unload()).toBe(false);
+    const reads = sent.length;
+    void client.calls({ op: "eventNotes", eventID: "event", startMs: 1000, title: "Pilot" });
+    void client.calls({ op: "attendees", id, expected: [], attendees: ["test@example.org"] });
+    void client.calls({ op: "followUp", id, title: "Send offer", quote: "I will send it", segmentID: "line" });
+    void client.calls({ op: "create" });
+    void client.calls({ op: "rename", id, title: "Review" });
+    void client.calls({ op: "delete", id });
+    void client.linkObjects(id, "person");
+    void client.unlinkObjects(id, "person");
+    void client.unlinkWithUndo(id, "task");
+    void client.undoUnlink("link-token");
+    const writes = sent.slice(reads);
+    expect(client.unsavedWrites).toBe(writes.length);
+    for (const request of writes.reverse()) {
+      expect(win.unload()).toBe(true);
+      reply(request.id);
+    }
+    expect(win.unload()).toBe(false);
+    for (const request of sent.slice(0, reads)) reply(request.id);
+    off();
+    client.dispose();
+  });
+
   it("abgebrochene Verbindung zählt nicht mehr als unterwegs", () => {
     const { end } = fakeEndpoint();
     const client = new StoreClient(end);

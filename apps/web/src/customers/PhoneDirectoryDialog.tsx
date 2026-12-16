@@ -9,7 +9,7 @@
 // Darunter, eingeklappt, das Telefonregister vom 13.12.: ein eigenes, nur lesbares Adressbuch über Tailscale
 // (apps/server/src/carddav.ts) – für alle ohne iCloud-Kontakte. Beides zugleich zeigt jede Person doppelt.
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedDialog, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField } from "@based/ui/astryx";
 import qrcode from "qrcode-generator";
 import { useCallback, useEffect, useState } from "react";
 import { connectIntent } from "../connections/intent.js";
@@ -18,8 +18,8 @@ import { copyText } from "../shell/copyText.js";
 
 interface PhoneSetup { server: string; path: string; username: string; password: string; profile: string; people: number }
 
-interface SyncReport { added: number; updated: number; archived: number; addedOnPhone: number; updatedOnPhone: number; deletedOnPhone: number; linked: number; held?: { inBased: number; onPhone: number } }
-interface SyncAccount { id: string; name: string; user: string; enabled: boolean; book?: string; linked: number; lastRunMs?: number; error?: string; report?: SyncReport }
+interface SyncReport { added: number; updated: number; archived: number; addedOnPhone: number; updatedOnPhone: number; deletedOnPhone: number; linked: number; held?: { inBased: number; onPhone: number; approval?: string } }
+interface SyncAccount { provider?: string; id: string; name: string; user: string; enabled: boolean; book?: string; linked: number; lastRunMs?: number; error?: string; report?: SyncReport }
 
 function qrDataURL(text: string): string {
   const qr = qrcode(0, "M");
@@ -50,6 +50,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T | undefi
 
 export const PhoneDirectoryDialog = guarded("PhoneDirectoryDialog", PhoneDirectoryDialogContent);
 function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () => void; onConnections: () => void }) {
+  const [deletions, setDeletions] = useState<SyncAccount>();
   const [accounts, setAccounts] = useState<SyncAccount[]>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState<string>();
@@ -79,7 +80,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
     else setProblem("The server could not be reached. Try again.");
   };
   const copy = (label: string, text: string) => void copyText(text).then((ok) => setCopied(ok ? label : undefined));
-  const addICloud = () => { connectIntent.set("account:icloud"); onConnections(); };
+  const connect = (id: string) => { connectIntent.set(id); onConnections(); };
 
   return (
     <BasedDialog open onClose={onClose} title="Contacts on your phone" width={520} testID="phone-dialog"
@@ -87,10 +88,15 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
       actions={<BasedButton label="Done" variant={accounts?.some((a) => a.enabled) || !accounts?.length ? "primary" : "secondary"} onClick={onClose} />}>
       {problem ? <p className="t-desc" role="alert">{problem}</p> : null}
 
-      {accounts && accounts.length === 0 && !problem ? (
+      {accounts && !problem ? (
         <section className="phone-sync" data-testid="phone-sync-empty">
-          <p className="t-desc">Add your iCloud account under Connections. One app password opens mail, calendars and contacts.</p>
-          <BasedButton label="Add iCloud…" onClick={addICloud} />
+          <p className="t-desc">Add your iCloud account under Connections, or choose Google or Infomaniak. Each address book starts paused.</p>
+          <span className="phone-sync-actions">
+            <BasedButton label="Add iCloud…" onClick={() => connect("contacts:icloud")} />
+            <BasedButton label="Google…" onClick={() => connect("contacts:google")} />
+            <BasedButton label="Infomaniak…" onClick={() => connect("contacts:infomaniak")} />
+          </span>
+          <p className="t-desc">Turning on sync copies people in both directions. People with an email address or phone number can be uploaded to each enabled account.</p>
         </section>
       ) : null}
 
@@ -98,6 +104,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
         <section key={a.id} className="phone-sync" data-testid="phone-sync-account">
           <span className="phone-sync-head">
             <span className="phone-sync-name">
+              {a.provider ? <span className="t-desc">{a.user} · {a.book}</span> : null}
               <span className="t-label">{a.name}</span>
               <span className="t-meta" data-testid="phone-sync-status">{syncLine(a)}</span>
             </span>
@@ -112,7 +119,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
           </span>
           {a.enabled && a.report && !a.error ? <p className="t-desc" data-testid="phone-sync-report">{reportLine(a.report)}</p> : null}
           {a.error ? <p className="t-desc" role="alert" data-testid="phone-sync-error">{a.error}</p> : null}
-          {a.report?.held ? <BasedButton label="Apply deletions" variant="danger" disabled={busy === a.id} onClick={() => void act(a, `/contacts/v1/sync/${encodeURIComponent(a.id)}/run`, { allowDeletes: true })} /> : null}
+          {a.report?.held ? <BasedButton label="Apply deletions" variant="danger" disabled={busy === a.id} onClick={() => setDeletions(a)} /> : null}
         </section>
       ))}
       {accounts?.length ? (
@@ -139,6 +146,13 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
           <BasedField label="Password" value={setup.password} onChange={() => undefined} hint="Opens only this address book, nothing else on your server." />
         </section>
       ) : null}
+      <BasedConfirm open={!!deletions} onClose={() => setDeletions(undefined)}
+        title="Apply contact deletions?" actionLabel="Apply deletions"
+        description={`Remove ${deletions?.report?.held?.inBased ?? 0} in Based and ${deletions?.report?.held?.onPhone ?? 0} from ${deletions?.name ?? "this address book"}. Review your contacts before continuing.`}
+        onConfirm={async () => {
+          if (deletions) await act(deletions, `/contacts/v1/sync/${encodeURIComponent(deletions.id)}/run`, { allowDeletes: true, approvedDeletions: deletions.report?.held?.approval });
+          setDeletions(undefined);
+        }} />
     </BasedDialog>
   );
 }

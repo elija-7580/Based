@@ -267,6 +267,18 @@ describe("Werkzeuge für Agenten", () => {
   };
   const idIn = (text: string) => { const m = /\(id: ([0-9A-F-]{36})\)/i.exec(text); if (!m) throw new Error(text); return m[1]!; };
 
+  it("finds formatted numbers, exports vCards and requests an id for ambiguous names", async () => {
+    const tools = new WorkspaceTools(fresh());
+    const id = idIn(call(tools, "crm_save", { kind: "person", phone: "+1 202 555 0103" }).text);
+    expect(call(tools, "crm_search", { query: "12025550103" }).text).toContain(id);
+    expect(call(tools, "crm_save", { kind: "person", phone: "12025550103" }).text).toContain(id);
+    expect(call(tools, "crm_get", { id, format: "vcard" }).text).toContain("BEGIN:VCARD");
+    const sam = idIn(call(tools, "crm_save", { kind: "person", name: "Sam", email: "sam@example.com" }).text);
+    call(tools, "crm_save", { kind: "person", name: "Sam", email: "sam2@example.com" });
+    expect((await tools.call("person_context", { person: "Sam" })).isError).toBe(true);
+    expect((await tools.call("person_context", { person: sam })).text).toContain("sam@example.com");
+  });
+
   it("anlegen, verknüpfen, Deal, Karte lesen, Überblick, zusammenführen", () => {
     const store = fresh();
     const tools = new WorkspaceTools(store);

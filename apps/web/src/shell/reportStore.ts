@@ -117,8 +117,12 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   const db = await openDB();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const req = run(db.transaction(STORE, mode).objectStore(STORE));
-      req.onsuccess = () => resolve(req.result);
+      // A successful request can still be rolled back when WebKit navigates away.
+      // Only advertise a report as saved/queued once the transaction has committed.
+      const transaction = db.transaction(STORE, mode);
+      const req = run(transaction.objectStore(STORE));
+      transaction.oncomplete = () => resolve(req.result);
+      transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
       req.onerror = () => reject(req.error ?? new Error("IndexedDB error"));
     });
   } finally {

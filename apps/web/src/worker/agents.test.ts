@@ -6,9 +6,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { RulesPlannerEngine, TaskRunner } from "@based/brain";
+import { MAIN_AGENT_ID, RulesPlannerEngine, scheduleRunID, TaskRunner, toMs } from "@based/brain";
 import { StoreClient } from "./client.js";
-import { clientTaskBackend } from "../tasks/runtime.js";
+import { LOCAL_CALENDAR } from "@based/brain/calendar";
+import { BrainClient } from "../brain/client.js";
+import { clientRunBackend, clientTaskBackend, deviceCalendarFires, runBrainHost, TasksRuntime } from "../tasks/runtime.js";
+import { AiConfig } from "../chat/aiConfig.js";
+import { ServerRuntime } from "../chat/serverRuntime.js";
 import { StoreHost } from "./host.js";
 import type { Endpoint, Event, RequestMessage } from "./protocol.js";
 
@@ -43,6 +47,102 @@ function setup(file: string) {
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 describe("Aufträge über den Store-Worker", () => {
+  it("persists agent-attributed memories and skills across a SQLite restart without giving chat direct write access", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-agent-memory-"));
+    dirs.push(dir);
+    const file = join(dir, "workspace.sqlite");
+    const initial = setup(file);
+    await initial.client.init({});
+    const brain = new BrainClient(initial.client);
+    await brain.ensure();
+    const skill = await brain.saveSkill("Weekly review", "Review the week", "List open projects and next steps.");
+    const agent = await initial.client.agents<{ id: string }>({ op: "createAgent", input: { name: "Planner", skills: [skill.id] } });
+    const backend = clientRunBackend(initial.client);
+    const job = await backend.createRun({ title: "Review", agentID: agent.id, kind: "schedule", status: "queued" });
+    expect(job.data.system).toContain("List open projects and next steps.");
+    const host = (await runBrainHost(initial.client, job.id))!;
+    expect(host.specs.map((s) => s.name)).not.toContain("save_skill");
+    expect((await initial.client.chatToolSpecs()).specs.map((s) => s.name)).not.toContain("remember");
+    expect(host.isWrite("remember")).toBe(true);
+    expect((await host.call("remember", { fact: "Not yet." })).isError).toBe(true);
+    await backend.claimRun(job.id, "test");
+    expect((await host.call("save_skill", {})).isError).toBe(true);
+    const fact = "The Skylark team plans on Thursday mornings.";
+    const saved = await host.call("remember", { fact, saved_by: { id: "wrong" } });
+    expect(saved.isError, saved.text).toBe(false);
+    await backend.updateRun(job.id, { status: "done", lease: null });
+    expect((await host.call("remember", { fact: "Too late." })).isError).toBe(true);
+    initial.host.stop();
+
+    const { client } = setup(file);
+    await client.init({});
+    const memories = await new BrainClient(client).memories();
+    expect(memories).toHaveLength(1);
+    expect(memories[0]).toMatchObject({ title: fact, by: agent.id });
+    expect(memories[0]!.body).toContain("based://run/" + job.id);
+    const next = clientRunBackend(client);
+    const run = await next.createRun({ title: "Review again", agentID: agent.id, kind: "schedule", status: "queued" });
+    await next.claimRun(run.id, "test");
+    const reloaded = (await runBrainHost(client, run.id))!;
+    expect((await reloaded.call("recall", { query: "Skylark" })).text).toContain(fact);
+    expect((await reloaded.call("load_skill", { name: "Weekly review" })).text).toContain("next steps");
+  });
+
+  it("only delegates synced Based events to the server and continues watching local calendars", async () => {
+    const { client } = setup(":memory:");
+    await client.init({});
+    for (const serverCalendar of [true, false]) {
+      await client.agents({ op: "createSchedule", name: serverCalendar ? "Server" : "Device", when: "", prompt: "Prepare",
+        trigger: { kind: "event", event: "calendar.event", serverCalendar } });
+    }
+    const schedules = await clientRunBackend(client).schedules();
+    const events = [LOCAL_CALENDAR.id, "external"].map((id) => ({
+      id, title: "Planning", calendarID: id, startMs: 600_000, endMs: 3_600_000, allDay: false,
+    }));
+    const pairs = deviceCalendarFires(schedules, events, 0).map((f) =>
+      schedules.find((s) => s.id === f.routineID)!.name + "/" + f.cause.subjectID);
+    expect(pairs.sort()).toEqual(["Device/" + LOCAL_CALENDAR.id, "Device/external", "Server/external"]);
+  });
+
+  it("uses the same schedule slot ID as the server and never queues one slot twice", async () => {
+    const { client } = setup(":memory:");
+    await client.init({});
+    const backend = clientRunBackend(client);
+    await client.agents({ op: "createSchedule", name: "Daily", when: "every 2h", prompt: "Check deadlines" });
+    const [row] = await backend.schedules();
+    const at = row!.data.nextAt!;
+    const now = toMs(at) + 1;
+    const [first, duplicate] = await Promise.all([backend.fireDueSchedule!(row!.id, now), backend.fireDueSchedule!(row!.id, now)]);
+    expect(first?.id).toBe(scheduleRunID(row!.id, at));
+    expect(duplicate).toBeUndefined();
+    expect(await backend.runs()).toHaveLength(1);
+  });
+
+  it("Serverfrage nach Neustart ohne lokales Modell anzeigen, nur zur Ausführung auf dem Server freigeben", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-server-approval-"));
+    dirs.push(dir);
+    const file = join(dir, "w.sqlite");
+    const a = setup(file);
+    await a.client.init({});
+    const pending = { callID: "mail-1", name: "mail_send", arguments: { subject: "Draft", to: "client@example.org" }, server: "run:example" };
+    const run = await clientRunBackend(a.client).createRun({ title: "Offer", agentID: MAIN_AGENT_ID, kind: "schedule", status: "needsYou", approval: pending });
+    a.host.stop();
+    const { client } = setup(file);
+    await client.init({});
+    const server = new ServerRuntime({ server: () => undefined });
+    server.note({ executes: true, providers: [{ ready: true }] });
+    const runtime = new TasksRuntime(client, new AiConfig(), () => server);
+    await runtime.agentsTick();
+    expect(runtime.getState().approvals).toEqual([{ runID: run.id, callID: pending.callID, name: pending.name, input: pending.arguments }]);
+    runtime.agents.approve(run.id, pending.callID, true);
+    await expect.poll(async () => (await clientRunBackend(client).runs())[0]?.data.status).toBe("queued");
+    server.note(undefined);
+    await runtime.agentsTick();
+    expect((await clientRunBackend(client).runs())[0]!.data).toMatchObject({ status: "queued", resume: { ...pending, ok: true } });
+    expect(runtime.getState().approvals).toEqual([]);
+    expect(runtime.getState().active).toEqual([]);
+  });
+
   it("Auftrag zuerst gespeichert, nach Neustart fortgesetzt; Plan ist ein ⌘Z-Schritt; Liste folgt", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-tasks-"));
     dirs.push(dir);

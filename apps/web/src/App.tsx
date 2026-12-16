@@ -9,6 +9,7 @@ import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
 import { ImportDialog } from "./components/ImportExport.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
+import { CaptureDialog } from "./inbox/CaptureDialog.js";
 import { createCommands, NewPalette, type PaletteCommand } from "./components/NewPalette.js";
 import { requestCreate } from "./shell/createIntent.js";
 import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
@@ -24,6 +25,8 @@ import { bringToFront, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./des
 import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
+import { PhoneBar } from "./phone/PhoneBar.js";
+import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { ActivePane } from "./shell/areaSidebar.js";
 import { KEY_AREA } from "./shell/keymap.js";
@@ -51,6 +54,7 @@ import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabInte
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
 import type { History, PaneHistory, Route } from "./shell/router.js";
+import { calendarStore } from "./calendar/store.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
@@ -65,6 +69,7 @@ import type { StoreClient } from "./worker/client.js";
 // BSD-595: Chat, Agenten-Home und Hauptagent sind eigene Chunks – geladen erst, wenn AI an ist (auf der Beta nie).
 const ChatDock = lazy(() => import("./chat/ChatDock.js").then((m) => ({ default: m.ChatDock })));
 const ChatPage = lazy(() => import("./chat/ChatDock.js").then((m) => ({ default: m.ChatPage })));
+const Projects = lazy(() => import("./home/Projects.js").then((m) => ({ default: m.Projects })));
 const Home = lazy(() => import("./screens/Home.js").then((m) => ({ default: m.Home })));
 const AgentDetailScreen = lazy(() => import("./home/AgentDetail.js").then((m) => ({ default: m.AgentDetailScreen })));
 const ProjectDetailScreen = lazy(() => import("./home/ProjectDetail.js").then((m) => ({ default: m.ProjectDetailScreen })));
@@ -113,6 +118,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
   const setAppearance = appearanceStore.set;
   const state = useSyncExternalStore(client.subscribe, client.getState);
+  const phone = usePhoneLayout();
   const route = useSyncExternalStore(history.subscribe, () => history.route);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -163,6 +169,11 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist – auch ohne AI
   // (fällige Zeilen, Termine). Neues meldet sich als Desktop-Hinweis, wenn eingeschaltet und Based im Hintergrund ist.
   const inboxOn = commandVisible("notifications");
+  useEffect(() => {
+    if (!state.ready) return;
+    if (!state.agents && !inboxOn) void client.agentSnapshot().catch(() => undefined);
+    calendarStore().setWorkspace(state.agents?.workspaceEvents ?? [], state.status.state !== "readonly");
+  }, [client, state.agents, state.ready, state.status.state, inboxOn]);
   // ⌘K kennt die Agenten: „Assign a task to …“, laufende Läufe, Routinen, „Hand to the main agent“
   useEffect(() => {
     if (!ai) return;
@@ -197,11 +208,12 @@ export function App({ client, history }: { client: StoreClient; history: History
   // ⌘-Klick / Mittelklick: in einem neuen Tab im Hintergrund (shell/newTabIntent.ts)
   // ⌥-Klick: daneben, in der geteilten Ansicht (wie Macro; ⇧-Klick wählt in der Seitenleiste schon mehrere Seiten)
   const navigate = useCallback((r: Route) => (wantsNewTab() ? void history.openTab(r, { background: true }) : wantsSplit() ? history.openBeside(r) : history.navigate(r)), [history]);
-  const split = useSyncExternalStore(history.subscribe, () => history.split);
+  const desktopSplit = useSyncExternalStore(history.subscribe, () => history.split);
+  const split = phone ? undefined : desktopSplit;
   const activeTab = useSyncExternalStore(history.subscribe, () => history.activeID);
   const openPage = useCallback((id: string) => navigate({ name: "page", id }), [navigate]);
   // Home kann eine Seite sein (Einstellungen → My settings → Home, oder Rechtsklick → „Set as Home“); sonst das Dashboard.
-  const homeChoice = useSyncExternalStore(startPage.subscribe, startPage.get);
+  const homeChoice = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get);
   const homePage = (() => {
     const t = homeTarget(homeChoice, state.outline ? { has: (id) => Boolean(state.outline!.nodes[id]) && !state.outline!.trash.some((x) => x.id === id) } : undefined);
     return t.name === "page" ? t.id : undefined;
@@ -228,17 +240,17 @@ export function App({ client, history }: { client: StoreClient; history: History
     if (ai || !wantsHome || homePage || !state.ready || !state.outline || welcome || creatingHome.current || homeEmpty) return;
     const existing = fallbackHomePage(state.outline, state.titles);
     if (existing) {
-      startPage.set(existing);
+      startPage.set(existing, "fallback");
       return;
     }
     // A joining device must never push a synthetic page before its first pull.
     if (!["local", "memory", "synced"].includes(state.status.sync ?? state.status.state)) return;
     creatingHome.current = true;
     void client.command<string | undefined>({ op: "createPage", title: "Home" })
-      .then((id) => { if (id) startPage.set(id); })
+      .then((id) => { if (id && startPage.get() === homeChoice && !startPage.cleared()) startPage.set(id, "fallback"); })
       .catch(() => undefined)
       .finally(() => { creatingHome.current = false; });
-  }, [ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeEmpty, state.status.sync, state.status.state]);
+  }, [ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeChoice, homeEmpty, state.status.sync, state.status.state]);
   useEffect(() => installNewTabIntent(), []);
   // BSD-168: Rechtschreibprüfung (Einstellungen → My settings); contenteditable erbt `spellcheck` vom body.
   const spellCheck = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);
@@ -390,6 +402,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     ];
   }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
   // BSD-317: unfertigen Notion-Import nach dem Start anbieten (Seitenleiste zeigt „Import paused“).
@@ -482,6 +495,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
     // Nach den festen Ziffern 1–4, damit sie bleiben.
+    ...(inboxOn ? [{ id: "capture", title: "Save to Inbox", icon: "inbox", keywords: "file photo idea record clipboard capture screenshot link", run: () => setCaptureOpen(true) } satisfies PaletteCommand] : []),
     ...createCommands(ai, (r, kind) => { navigate(r); requestCreate(kind); }),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
@@ -510,7 +524,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   const screenFor = (route: Route, paneHistory: PaneHistory, main: boolean) => {
     const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
     const hidden = hiddenRoute(route, ai);
-    const splitMenu = main && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
+    const splitMenu = main && !phone && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
     let screen;
   if (state.error) {
     screen = (
@@ -536,17 +550,19 @@ export function App({ client, history }: { client: StoreClient; history: History
     // Beta-Gate (BSD-486): ausgeblendete Ansicht – der Effekt oben schreibt gleich auf #home um.
     screen = <div className="screen-loading" role="status" aria-label="Loading" />;
   } else if (route.name === "chat") {
-    screen = <ChatPage client={client} history={history} />;
+    screen = <ChatPage client={client} history={history} route={route} />;
   } else if (route.name === "tasks") {
     screen = <TasksScreen client={client} state={state} onReview={request => navigate({ name: "notifications", request })} />;
+  } else if (route.name === "team" && route.tab === "projects") {
+    screen = <Projects client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "team") {
     screen = <TeamScreen client={client} state={state} onNavigate={navigate} planID={route.plan} tabID={route.tab} itemID={route.item} />;
   } else if (route.name === "mail") {
     screen = <MailScreen client={client} onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
-    screen = <CalendarScreen onNavigate={navigate} />;
+    screen = <CalendarScreen client={client} onNavigate={navigate} />;
   } else if (route.name === "calls") {
-    screen = <CallsScreen client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = <CallsScreen key={route.voice ? "voice" : "all"} initialFilter={route.voice ? "voice" : "all"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "call") {
     screen = <CallScreen key={route.id} client={client} state={state} callID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "customers") {
@@ -573,7 +589,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} />;
   } else if (route.name === "meetings" && commandVisible("calls")) {
     // 13.12.2026: Meeting-Notizen und Calls sind dieselben Meeting-Blöcke – eine Liste unter Calendar statt zwei Stellen.
-    screen = <CallsScreen client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = <CallsScreen key="meetings" initialFilter="meetings" client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "meetings") {
     screen = <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate({ name: to })} onNewMeeting={() => void newMeeting()} />;
   } else if (route.name === "settings") {
@@ -592,10 +608,12 @@ export function App({ client, history }: { client: StoreClient; history: History
   };
 
   return (
-    <div className="shell" data-testid="based-root" data-ready={state.ready ? "" : undefined}>
-      <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette(true); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} />
+    <div className="shell" data-phone={phone ? "" : undefined} data-testid="based-root" data-ready={state.ready ? "" : undefined}>
+      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette(true); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
       <main className="main" {...dockHandlers(history)}>
-        <TabBar history={history} titles={state.titles} />
+        {!phone ? <TabBar history={history} titles={state.titles} /> : null}
+        {state.ready && state.agents && state.agents.workspaceEvents === undefined ?
+          <div role="alert" className="t-desc">An older Based window is managing this workspace. Save your work, close the other Based windows and reload to finish updating.</div> : null}
         <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
           {(split ? [split.left, split.right] : [{ id: activeTab, route }]).map((t, i) => {
             const side = i === 0 ? "left" : "right";
@@ -618,10 +636,16 @@ export function App({ client, history }: { client: StoreClient; history: History
           <span className="swipe-forward"><Icon name="forward" size={18} /></span>
         </div>
       </main>
+      {phone ? (
+        <PhoneBar history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
+          notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
+          onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette(true); }} />
+      ) : null}
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={state.notice} onDismiss={client.dismissNotice} />
       <PromptHost />
       <ServerChangeDialog client={client} status={state.status} />
+      {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
       {palette ? <NewPalette commands={commands} onClose={() => setPalette(false)} /> : null}
       <DevOverlay />
       {sheet ? <ShortcutSheet ai={ai} onClose={() => setSheet(false)} /> : null}

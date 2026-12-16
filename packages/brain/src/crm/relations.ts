@@ -304,7 +304,7 @@ function meetingsOf(store: WorkspaceStore, people: readonly PersonItem[]): Timel
   if (!names.size && !emails.size) return [];
   const hit = (who: string) => {
     const w = who.trim().toLowerCase();
-    return !!w && (names.has(w) || emails.has(w) || [...emails].some((e) => w.includes(e)));
+    return !!w && (names.has(w) || emails.has(normalizeEmail(w) ?? ""));
   };
   const out: TimelineEvent[] = [];
   store.scanBlocks(['"meeting"'], (b) => {

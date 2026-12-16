@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, it } from "vitest";
+import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
+import { atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+
+const d = new Date(2028,1,29).getTime();
+const event = (a:number,b:number):CalendarEvent=>({id:String(a),title:"Talk",calendarID:LOCAL_CALENDAR.id,
+  startMs:atMinutes(d,a),endMs:atMinutes(d,b),allDay:false,ref:"a"});
+it("keeps civil dates at leap and month boundaries",()=>{
+  expect(shift(d,"year",1)).toBe(new Date(2029,1,28).getTime());
+  expect(shift(new Date(2028,0,31).getTime(),"month",1)).toBe(d);
+  expect(range(d,"week",1,true).from).toBe(d);
+  expect(new Date(range(d,"month",0).from).getDay()).toBe(0);
+  expect(range(d,"week",1).to).toBe(nextDay(d,6));
+  const march=weekDates(new Date(2026,2,27).getTime());
+  expect(march.map(x=>new Date(x).getHours())).toEqual([0,0,0,0,0,0,0]);
+});
+it("allocates overlapping intervals once per day and clips overnight events",()=>{
+  const data=[event(-30,60),event(30,90),event(60,120),event(120,180),event(1440,1500)];
+  expect(dayEntries(data,d)).toHaveLength(4);
+  expect(place(data,d).map(p=>[p.from,p.column,p.columns])).toEqual([[0,0,2],[30,1,2],[60,0,2],[120,0,1]]);
+});
+it("moves only a local occurrence, refuses locks, keeps whole dates",()=>{
+  const e=event(300,360);
+  expect(changeTime({...e,seriesID:"abc"},d,d+3600000)).toMatchObject({scope:"occurrence",fields:{title:"Talk"}});
+  for(const item of [{...e,locked:true},{...e,calendarID:"external"}]) expect(()=>changeTime(item,d,d+100)).toThrow();
+  const start=new Date(2026,2,29).getTime();
+  expect(shiftedEnd({...event(0,2880),allDay:true},start)).toBe(nextDay(start,2));
+});
+
+it("shows collisions with hidden sources without counting free events or adjacent slots", async()=>{
+  const {clashes,eventKey,swipeDays}=await import("./planner.js");
+  const a=event(300,450),b=event(360,420),c=event(450,540);
+  expect(clashes([c,b,a,{...event(390,500),free:true}])).toEqual(new Set([eventKey(a),eventKey(b)]));
+  expect([swipeDays(90,10),swipeDays(-90,10),swipeDays(64,80),swipeDays(20,2)]).toEqual([-1,1,0,0]);
+});

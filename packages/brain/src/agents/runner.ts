@@ -5,13 +5,16 @@
 //   der nächste beginnt: nach einem Neustart setzt `resume()` an der letzten Stelle fort; das Ausführen ist idempotent.
 // Mehrere Tabs/Geräte: ein Auftrag wird nur bearbeitet, wer ihn per Lease hält (`claim`).
 import { isAbort } from "../messages.js";
-import type { ChatEngine } from "../engine.js";
+import { ModelEngine, type ChatEngine } from "../engine.js";
+import { REVIEW_SYSTEM, reviewText } from "./goalReview.js";
 import { remaining } from "./budget.js";
+import { meteredEngine } from "./meteredEngine.js";
 import type { PlannedAction } from "./plan.js";
+import type { Rec, RunData } from "./records.js";
 import { planOnce, type PlannerExample } from "./planner.js";
 import { Permissions, mainArgument } from "./permissions.js";
 import { assess, type RuleDecider, type SafetyContext } from "./safety.js";
-import type { PlanningContext, TaskView } from "./store.js";
+import type { PlanningContext, TaskView, RunPatch } from "./store.js";
 import { MAX_PLAN_ATTEMPTS, needsWork, type TaskEvent } from "./task.js";
 
 /** Was der Runner vom Speicher braucht (Store-Worker über den Client; in Tests `localBackend(AgentStore)`). */
@@ -27,6 +30,7 @@ export interface TaskBackend {
   undo(id: string): Promise<TaskView>;
   fileNote(id: string, reason: string, dismiss?: boolean): Promise<TaskView>;
   planningContext(): Promise<PlanningContext>;
+  updateRun(id: string, patch: RunPatch): Promise<Rec<RunData> | undefined>;
   addExample(example: PlannerExample): Promise<void>;
 }
 
@@ -34,6 +38,7 @@ export interface TaskBackend {
 export function localBackend(s: {
   createTask(input: string, opts?: { id?: string; source?: string; projectID?: string }): TaskView; tasks(): TaskView[]; task(id: string): TaskView; apply(id: string, e: TaskEvent): TaskView;
   claim(id: string, owner: string, ttl?: number): boolean; release(id: string, owner: string): void; addTaskUsage(id: string, u: { inputTokens: number; outputTokens: number; costUSD: number }, model?: string): void;
+  updateRun(id: string, patch: RunPatch): Rec<RunData> | undefined;
   execute(id: string, confirmed?: boolean): TaskView; undo(id: string): TaskView; fileNote(id: string, reason: string, dismiss?: boolean): TaskView; planningContext(): PlanningContext; addExample(e: PlannerExample): void;
 }): TaskBackend {
   const a = <T>(f: () => T) => Promise.resolve().then(f);
@@ -41,6 +46,7 @@ export function localBackend(s: {
     createTask: (i, o) => a(() => s.createTask(i, o)), tasks: () => a(() => s.tasks()), task: (id) => a(() => s.task(id)), apply: (id, e) => a(() => s.apply(id, e)),
     claim: (id, o, t) => a(() => s.claim(id, o, t)), release: (id, o) => a(() => s.release(id, o)), addTaskUsage: (id, u, m) => a(() => s.addTaskUsage(id, u, m)),
     execute: (id, c) => a(() => s.execute(id, c)), undo: (id) => a(() => s.undo(id)), fileNote: (id, r, d) => a(() => s.fileNote(id, r, d)),
+    updateRun: (id, patch) => a(() => s.updateRun(id, patch)),
     planningContext: () => a(() => s.planningContext()), addExample: (e) => a(() => s.addExample(e)),
   };
 }
@@ -53,6 +59,8 @@ export interface TaskRunnerOptions {
   online?: () => boolean;
   /** Kennung dieses Tabs/Prozesses für Leases. */
   owner?: string;
+  /** Exklusive Zuständigkeit für neue, ausdrücklich an den Server gebundene Aufträge. */
+  serverProjects?: boolean;
   today?: () => string;
   minConfidence?: number;
   /** Fehler außerhalb eines Auftrags (Speichern gescheitert …). */
@@ -64,6 +72,26 @@ export const NOTE_OPTION = "File as note";
 
 /** Netzfehler (fetch) – kein Grund, den Auftrag abzulegen: er wartet auf Verbindung. */
 const isOffline = (e: unknown) => e instanceof Error && /failed to fetch|networkerror|network error|load failed|cannot connect|ERR_INTERNET/i.test(e.message);
+
+export function taskSafety(ctx: PlanningContext, projectID?: string, minConfidence?: number): SafetyContext {
+  const project = ctx.projects.find((p) => p.id === projectID);
+  const base = Permissions.from(ctx.main.permissions.rules, ctx.main.permissions.mode).layered(project?.permissions);
+  const left = remaining(ctx.spentEUR, ctx.main.monthlyBudgetEUR);
+  const projectLeft = remaining(project?.spentEUR ?? 0, project?.budgetEUR);
+  const rules: RuleDecider = (a) => {
+    const p = "projectID" in a && a.projectID ? ctx.projects.find((x) => x.id === a.projectID) : project;
+    const perms = p === project ? base : base.layered(p?.permissions);
+    const arg = a.type === "file_to_project" ? a.projectName ?? p?.name : mainArgument(a as unknown as Record<string, unknown>);
+    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg });
+  };
+  return {
+    mode: base.mode, rules,
+    ...(minConfidence !== undefined ? { minConfidence: minConfidence } : {}),
+    perTaskEUR: ctx.main.perTaskEUR,
+    remainingEUR: projectLeft === undefined ? left : Math.min(projectLeft, left ?? Infinity),
+    defaultEstimateEUR: 0.4,
+  };
+}
 
 export class TaskRunner {
   private readonly owner: string;
@@ -84,7 +112,9 @@ export class TaskRunner {
   /** Nach Start/Neuladen oder wenn die Verbindung zurück ist: alles fortsetzen, was nicht fertig ist. */
   async resume(): Promise<void> {
     const tasks = await this.o.backend.tasks();
-    await Promise.all(tasks.filter((t) => needsWork(t.data.state)).map((t) => this.kick(t.id)));
+    await Promise.all(tasks.filter(({ data }) => !!data.serverRequest === !!this.o.serverProjects &&
+      (needsWork(data.state) || (data.state === "delegated" && (data.goalReview?.state === "pending" || data.goalReview?.state === "started"))))
+      .map((t) => this.kick(t.id)));
   }
 
   /** Einen Auftrag weiterbearbeiten (läuft er schon in diesem Runner: dieselbe Promise). */
@@ -122,7 +152,7 @@ export class TaskRunner {
       // unsichere Aktion bestätigt: derselbe Plan, diese Aktion gilt als sicher
       const plan = { ...t.data.plan, actions: t.data.plan.actions.map((a) => (a.id === askAction.id ? { ...a, confidence: 1 } : a)) as PlannedAction[] };
       const ctx = await this.o.backend.planningContext();
-      const r = assess(plan, this.safety(ctx));
+      const r = assess(plan, taskSafety(ctx, t.data.projectID, this.o.minConfidence));
       await this.o.backend.apply(id, { type: "planned", plan, decisions: r.decisions, next: r.next, ...(r.question ? { question: r.question } : {}), ...(r.proposal ? { proposal: r.proposal } : {}) });
     } else {
       await this.o.backend.apply(id, { type: "answer", option });
@@ -153,35 +183,55 @@ export class TaskRunner {
 
   // MARK: Ablauf
 
-  private safety(ctx: PlanningContext): SafetyContext {
-    const base = Permissions.from(ctx.main.permissions.rules, ctx.main.permissions.mode);
-    const rules: RuleDecider = (a) => {
-      const p = "projectID" in a && a.projectID ? ctx.projects.find((x) => x.id === a.projectID) : undefined;
-      const perms = base.layered(p?.permissions);
-      const arg = a.type === "file_to_project" ? a.projectName ?? p?.name : mainArgument(a as unknown as Record<string, unknown>);
-      return perms.ruleVerdict({ tool: "based." + a.type, argument: arg });
-    };
-    return {
-      mode: base.mode, rules,
-      ...(this.o.minConfidence !== undefined ? { minConfidence: this.o.minConfidence } : {}),
-      perTaskEUR: ctx.main.perTaskEUR,
-      remainingEUR: remaining(ctx.spentEUR, ctx.main.monthlyBudgetEUR),
-      defaultEstimateEUR: 0.4,
-    };
-  }
-
   private today(): string {
     if (this.o.today) return this.o.today();
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
+  /** Ein Neustart nach dem Startmarker fällt auf die manuelle Prüfung zurück, auch ohne gespeicherte Antwort. */
+  private async review({ id, data }: TaskView): Promise<void> {
+    const b = this.o.backend;
+    const { goalReview, runID } = data;
+    if (!runID || (goalReview?.state !== "pending" && goalReview?.state !== "started")) return;
+    const expected = { owner: this.owner, key: goalReview.key };
+    const apply = (phase: "start" | "finish", text?: string) => b.apply(id, {
+      type: "returned", result: data.result ?? "", reviewAction: { ...expected, phase, ...(text ? { text } : {}) },
+    });
+    let text: string | undefined;
+    if (goalReview.state === "pending") {
+      if (this.o.online && !this.o.online()) return;
+      const stop = this.abort.signal;
+      let engine: ChatEngine | undefined;
+      try { engine = await this.o.engine(); } catch { /* Manuelle Rückgabe ohne verfügbare Engine. */ }
+      if (stop.aborted) return;
+      const started = await apply("start");
+      if (!started.reviewPrompt) return;
+      if (engine instanceof ModelEngine) {
+        try {
+          const meter = meteredEngine(
+            engine,
+            (patch) => b.updateRun(runID, patch.reserveUSD != null ? { ...patch, expectedReview: expected } : patch),
+            (usage, model) => b.addTaskUsage(id, usage, model),
+          );
+          if (meter.engine instanceof ModelEngine) {
+            const signal = AbortSignal.any([stop, AbortSignal.timeout(60_000)]);
+            text = reviewText(await meter.engine.textOnlyOnce(REVIEW_SYSTEM, started.reviewPrompt, signal));
+          }
+        } catch { /* Kein automatischer Retry nach möglicher Abrechnung. */ }
+      }
+    }
+    await apply("finish", text);
+  }
+
   private async process(id: string): Promise<void> {
     const b = this.o.backend;
+    if (!!(await b.task(id)).data.serverRequest !== !!this.o.serverProjects) return;
     if (!(await b.claim(id, this.owner))) return;
     try {
       for (let guard = 0; guard < 10; guard++) {
         const t = await b.task(id);
+        if (!!t.data.serverRequest !== !!this.o.serverProjects) return;
         switch (t.data.state) {
           case "received": {
             if (this.o.online && !this.o.online()) { await b.apply(id, { type: "wait", reason: "offline" }); return; }
@@ -198,25 +248,45 @@ export class TaskRunner {
             const engine = await this.o.engine();
             if (!engine) { await b.apply(id, { type: "wait", reason: "no model set up" }); return; }
             const ctx = await b.planningContext();
+            if (t.data.projectID && !ctx.projects.some((p) => p.id === t.data.projectID)) {
+              await b.apply(id, { type: "wait", reason: "project is not active" });
+              return;
+            }
+            const runID = t.data.runID;
+            if (!runID) { await b.apply(id, { type: "understand" }); break; }
+            const meter = meteredEngine(engine, (patch) => b.updateRun(runID, patch), (usage, model) => b.addTaskUsage(id, usage, model));
             let attempt;
             try {
-              attempt = await planOnce(engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, this.abort.signal);
+              attempt = await planOnce(meter.engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, this.abort.signal);
             } catch (e) {
               if (isAbort(e) || this.abort.signal.aborted) return;
+              if (meter.state.refusal) {
+                await b.apply(id, { type: "wait", reason: meter.state.refusal });
+                return;
+              }
+              if (this.o.serverProjects) {
+                await b.apply(id, { type: "fail", error: "Background planning interrupted. Check your project and retry manually." });
+                return;
+              }
               if (isOffline(e) || (this.o.online && !this.o.online())) { await b.apply(id, { type: "wait", reason: "offline" }); return; }
               // Engine-Fehler zählt wie eine ungültige Ausgabe: noch ein Versuch, dann als Notiz
               await b.apply(id, { type: "planInvalid", error: e instanceof Error ? e.message : String(e) });
               break;
             }
-            if (attempt.usage.inputTokens + attempt.usage.outputTokens > 0) await b.addTaskUsage(id, attempt.usage, attempt.model);
             if (!attempt.parse.ok) {
+              if (this.o.serverProjects) {
+                await b.apply(id, { type: "fail", error: "The server model returned an invalid plan. Retry manually." });
+                return;
+              }
               await b.apply(id, { type: "planInvalid", error: attempt.parse.error });
               break;
             }
-            const r = assess(attempt.parse.plan, this.safety(ctx));
+            const r = assess(attempt.parse.plan, taskSafety(await b.planningContext(), t.data.projectID, this.o.minConfidence));
             await b.apply(id, { type: "planned", plan: attempt.parse.plan, decisions: r.decisions, next: r.next, ...(r.question ? { question: r.question } : {}), ...(r.proposal ? { proposal: r.proposal } : {}) });
             break;
           }
+          case "delegated":
+            return await this.review(t);
           case "executing":
             await b.execute(id);
             break;

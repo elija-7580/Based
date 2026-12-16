@@ -3,64 +3,87 @@
 
 import { useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
-import { parsePairingLink } from "../desktop/localServer.js";
+import { parsePairingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
-import { assertEmptyDevice, inspectWorkspace, redeemPairing } from "../shell/join.js";
+import { assertEmptyDevice, inspectWorkspace } from "../shell/join.js";
+import { LogoIntro } from "../components/LogoIntro.js";
+import { PairingCode, ScanPairing, useInvitation, usePairing } from "./Pairing.js";
 import "./welcome.css";
 
 export function WorkspaceStart({ begin }: { begin: () => void }) {
   const [join, setJoin] = useState(false);
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const pairing = usePairing();
+  const ticket = token.startsWith("bdp_");
+  useInvitation((incoming) => {
+    if (busy) return;
+    setJoin(true);
+    setError("error" in incoming ? incoming.error : "");
+    setUrl("config" in incoming ? incoming.config.url : "");
+    setToken("config" in incoming ? incoming.config.token : "");
+  });
+  const changeAddress = (input: string) => {
+    const pair = parsePairingLink(input);
+    const badLink = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    setUrl(pair?.url ?? (badLink ? "" : input));
+    setToken(pair?.token ?? "");
+    setError(badLink ? "Invalid or insecure link. Create a new link on the other device." : "");
+  };
   const connect = async () => {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
       await assertEmptyDevice();
-      const target = token.startsWith("bdp_")
-        ? await redeemPairing({ url, token }, setCode, AbortSignal.timeout(120000))
-        : await inspectWorkspace({ url, token });
+      if (!globalThis.indexedDB) throw new Error("Device storage is unavailable.");
+      let target = { url, token };
+      if (ticket) {
+        target = await pairing.redeem(target);
+        // Keep the issued token in this screen if the network drops or storage fails. A retry must not redeem twice.
+        setToken(target.token);
+      }
+      target = await inspectWorkspace(target);
       await assertEmptyDevice();
       if (deviceNode.get() || await syncConfig.load()) {
         setError("Another tab started Based. Reload before connecting.");
         return;
       }
-      if (!globalThis.indexedDB) throw new Error("Device storage is unavailable.");
-      await syncConfig.save(target).catch(() => { throw new Error("Could not save your device token. Check device storage."); });
+      await syncConfig.save(target).catch(() => { throw new Error("Could not save the device. Check available storage and try Connect again."); });
       begin();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not connect.");
-    } finally { setBusy(false); setCode(""); }
+    } finally { setBusy(false); }
   };
-  return <main className="content welcome" data-testid="workspace-start">
+  return <main className="content welcome workspace-start" data-testid="workspace-start">
     <div className="column">
       <header className="welcome-head">
+        <LogoIntro />
         <h1 className="t-title">{join ? "Open your workspace" : "Where do you want to start?"}</h1>
-        <p className="t-desc welcome-lead">{join ? "Paste a pairing link or enter the server address and token. Check the address before connecting." : "Work offline without an account, or open the workspace you already use on another device."}</p>
+        <p className="t-desc welcome-lead">{join
+          ? ticket ? "Check the server address. Connect only if you created this invitation on your other device."
+            : "Open Sync & server on your other device and choose Pair a device. Paste the link here or enter your server and device token."
+          : "Start with an empty workspace stored on this device, or pair with your existing Based server to sync across devices."}</p>
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
-        <BasedField label="Server address or pairing link" autoFocus autoComplete="off" disabled={busy} value={url} onChange={(v) => {
-          const pair = parsePairingLink(v);
-          setUrl(pair?.url ?? v);
-          setToken(pair?.token ?? "");
-          setError("");
-        }} />
-        <BasedField label="Device token" type="password" autoComplete="off" disabled={busy} value={token} onChange={setToken} />
-        {code ? <p role="status">Enter <strong>{code}</strong> on the device that created the link. Keep this window open.</p> : null}
+        <BasedField label="Server address or pairing link" autoFocus={!ticket} autoComplete="off" disabled={busy} value={url} onChange={changeAddress} />
+        {!ticket ? <>
+          <ScanPairing disabled={busy} onLink={changeAddress} />
+          <BasedField label="Device token" type="password" autoComplete="off" disabled={busy} value={token} onChange={setToken} />
+        </> : null}
+        {pairing.code ? <PairingCode {...pairing} /> : null}
         {error ? <p role="alert" className="t-desc">{error}</p> : null}
-        <footer className="tour-actions">
-          <BasedButton label="Back" type="button" variant="ghost" disabled={busy} onClick={() => { setJoin(false); setToken(""); setUrl(""); setError(""); }} />
+        {!pairing.code ? <footer className="tour-actions">
+          <BasedButton label="Back" type="button" variant="ghost" disabled={busy} onClick={() => { setJoin(false); changeAddress(""); }} />
           <BasedButton label="Connect" type="submit" variant="primary" busy={busy} disabled={!url.trim() || !token.trim()} />
-        </footer>
+        </footer> : null}
       </form> : <div className="welcome-choices">
         <BasedButton label="Start on this device" variant="primary" onClick={begin} />
         <BasedButton label="Open an existing workspace" onClick={() => setJoin(true)} />
       </div>}
-      <p className="t-desc">You can set up mail, calendars and AI later in Settings → Connections.</p>
+      <p className="t-desc">{join ? "A device token gives this device access to the workspace. You can revoke it later from the main device." : "You can connect mail, calendars and models later in Connections."}</p>
     </div>
   </main>;
 }

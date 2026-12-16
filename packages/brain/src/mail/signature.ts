@@ -5,7 +5,19 @@
 // Sie steht unter dem eigenen Text und über dem Zitat. Wer sendet (App, Werkzeuge `mail_draft` / `mail_send`), baut
 // hier beide Fassungen der Nachricht; der Server bereinigt das HTML und verschickt multipart/alternative.
 import { htmlToText } from "./text.js";
-import type { MailSignature } from "./types.js";
+import type { MailAccount, MailSignature } from "./types.js";
+
+export const SIGNATURE_CONTEXTS = [
+  { id: "signature", label: "Default" },
+  { id: "replySignature", label: "Replies" },
+  { id: "forwardSignature", label: "Forwards" },
+] as const;
+export type SignatureSlot = typeof SIGNATURE_CONTEXTS[number]["id"];
+
+export function signatureSlot(account: MailAccount | undefined, mode: "new" | "reply" | "replyAll" | "forward"): SignatureSlot {
+  const slot = mode === "new" ? "signature" : mode === "forward" ? "forwardSignature" : "replySignature";
+  return hasSignature(account?.[slot]) ? slot : "signature";
+}
 
 /** Größte Signatur (Text und HTML zusammen, in Zeichen bzw. Bytes) – reicht für ein Logo als data:-Bild. */
 export const MAIL_SIGNATURE_LIMIT = 200_000;

@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import type { MailAccount } from "@based/brain/mail";
+import { serverAccess } from "./store.js";
+
+export function supportsGmailLabels(a: MailAccount): boolean {
+  return /^(?:imap|imap4)\.(?:gmail|googlemail)\.com$/i.test(a.imap.host)
+    && /^smtp\.(?:gmail|googlemail)\.com$/i.test(a.smtp.host);
+}
+
+export type GoogleMailServer = NonNullable<Awaited<ReturnType<typeof serverAccess>>>;
+
+export async function gmailRequest<T>(server: GoogleMailServer, action: "config" | "start" | "finish" | "labels", body: object, signal?: AbortSignal): Promise<T> {
+  const active = await serverAccess();
+  if (active?.url !== server.url || active.token !== server.token) throw new Error("Your Based server changed. Start again.");
+  const res = await fetch(server.url.replace(/\/+$/, "") + "/mail/v1/gmail/" + action, {
+    method: "POST", redirect: "error", cache: "no-store", credentials: "omit",
+    headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) {
+    const problem = await res.json().catch(() => null) as { error?: unknown } | null;
+    throw new Error(typeof problem?.error === "string" ? problem.error : res.status === 404
+      ? "Update your Based server to use Gmail." : "The Gmail request failed. Try again.");
+  }
+  return await res.json() as T;
+}
+
+export type GmailLabel = { name: string; state: "all" | "some" | "none" };
+export async function gmailLabels(messageIds: string[], change?: { label: string; add: boolean }): Promise<GmailLabel[]> {
+  const server = await serverAccess();
+  if (!server) throw new Error("Connect your Based server to use Gmail labels.");
+  const result = await gmailRequest<{ labels: GmailLabel[] }>(server, "labels", { ids: messageIds, change });
+  return result.labels;
+}

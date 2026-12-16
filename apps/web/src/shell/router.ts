@@ -12,7 +12,7 @@ export type Route =
   | { name: "settings"; page?: string }
   | { name: "trash" }
   /** Vollseiten-Chat (BSD-159). */
-  | { name: "chat"; id?: string; message?: string }
+  | { name: "chat"; id?: string; message?: string; projectID?: string }
   /** Aufträge des Hauptagenten (BSD-195). */
   | { name: "tasks" }
   /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph); `tab`: offener Reiter (#team-runs), fehlt für „Agents“. */
@@ -21,7 +21,7 @@ export type Route =
   /** Termine aller verbundenen Kalender als eigener Bereich. */
   | { name: "calendar" }
   /** Aufnahmen (Meetings, Sprachnotizen) als eigener Bereich; `call` = eine Aufnahme (ID des Meeting-Blocks). */
-  | { name: "calls" }
+  | { name: "calls"; voice?: boolean }
   | { name: "call"; id: string }
   /** Firmen, Personen, Pipelines; `view` = people | pipeline-<id>; `customer` = eine Firma oder Person. */
   | { name: "customers"; view?: string }
@@ -60,11 +60,11 @@ export function routeToHash(r: Route): string {
     case "meetings": return "meetings";
     case "settings": return r.page ? "prefs-" + enc(r.page) : "appearance";
     case "trash": return "trash";
-    case "chat": return r.id ? "chat/" + enc(r.id) + (r.message ? "/" + enc(r.message) : "") : "chat";
+    case "chat": return r.projectID ? "chat-project/" + enc(r.projectID) : r.id ? "chat/" + enc(r.id) + (r.message ? "/" + enc(r.message) : "") : "chat";
     case "tasks": return "tasks";
     case "team": return r.plan ? "team-plan-" + enc(r.plan) : r.item ? `team-${r.tab ?? "agents"}/${enc(r.item)}` : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
     case "calendar": return "calendar";
-    case "calls": return "calls";
+    case "calls": return r.voice ? "voice-notes" : "calls";
     case "call": return "call-" + enc(r.id);
     case "customers": return r.view ? "customers-" + enc(r.view) : "customers";
     case "customer": return (r.kind === "company" ? "company-" : "customer-") + enc(r.id);
@@ -82,6 +82,8 @@ export function routeToHash(r: Route): string {
 
 export function routeFromHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
+  const projectChat = /^chat-project\/([^/]+)$/.exec(h);
+  if (projectChat) return { name: "chat", projectID: dec(projectChat[1]!) };
   const chat = /^chat\/([^/]+)(?:\/([^/]+))?$/.exec(h);
   if (chat) return { name: "chat", id: dec(chat[1]!), ...(chat[2] ? { message: dec(chat[2]) } : {}) };
   if (h.startsWith("page-") && h.length > 5) {
@@ -117,6 +119,7 @@ export function routeFromHash(hash: string): Route {
     case "tasks": return { name: "tasks" };
     case "team": return { name: "team" };
     case "calendar": return { name: "calendar" };
+    case "voice-notes": return { name: "calls", voice: true };
     case "calls": return { name: "calls" };
     case "customers": return { name: "customers" };
     case "connections/setup": return { name: "connections", setup: "guided" };

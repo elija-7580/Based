@@ -39,9 +39,12 @@ function audioDuration(file: Blob): Promise<number> {
 }
 
 export const CallsScreen = guarded("CallsScreen", CallsScreenContent);
-function CallsScreenContent({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }: { initialFilter?: CallFilter; client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const [calls, setCalls] = useState<CallListItem[]>();
-  const [filter, setFilter] = useState<CallFilter>("all");
+  const filter = initialFilter;
+  const setFilter = (value: CallFilter) => {
+    if (value !== filter) onNavigate(value === "meetings" ? { name: "meetings" } : value === "voice" ? { name: "calls", voice: true } : { name: "calls" });
+  };
   const [query, setQuery] = useState("");
   // Die Leiste des Bereichs zeigt All calls, Meetings, Voice notes; der gleiche Umschalter im Kopf nur, wenn sie fehlt.
   const sideShown = useAreaSidebarShown();
@@ -99,7 +102,7 @@ function CallsScreenContent({ client, state, onNavigate }: { client: StoreClient
     setError(undefined);
     try {
       const made = await client.calls<{ id: string; pageID: string } | undefined>({ op: "create", voiceNote });
-      if (!made) return undefined;
+      if (!made) { setError("Could not create the notes. Check your workspace access."); return undefined; }
       onNavigate({ name: "call", id: made.id });
       if (record) await meetingHost()?.startOnPage(made.pageID);
       return made;
@@ -128,6 +131,8 @@ function CallsScreenContent({ client, state, onNavigate }: { client: StoreClient
 
   const canRecord = meetingHost()?.canRecord() ?? false;
   const total = calls?.length ?? 0;
+  const meetings = filter === "meetings";
+  const searchLabel = meetings ? "Search meetings" : "Search calls";
 
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
@@ -136,10 +141,11 @@ function CallsScreenContent({ client, state, onNavigate }: { client: StoreClient
       <div className="column">
         <header className="trash-head">
           <div className="trash-title">
-            <h1 className="t-heading">Calls</h1>
-            <p className="t-meta" data-head-count="" data-testid="calls-count">{calls ? countLabel(total) : ""}</p>
+            <h1 className="t-heading">{filter === "meetings" ? "Meetings" : filter === "voice" ? "Voice notes" : "Calls"}</h1>
+            <p className="t-meta" data-head-count="" data-testid="calls-count">{calls ? filter === "all" ? countLabel(total) : String(rows.length) : ""}</p>
           </div>
-          <BasedMenu label="New call" variant="primary" align="end" items={[
+          <BasedMenu label={meetings ? "New meeting" : "New call"} variant="primary" align="end" items={[
+            { label: "New meeting notes", description: "Start with notes only", onSelect: () => void create(false, false) },
             { label: "Record a meeting", description: "Transcript and summary when you stop", onSelect: () => void create(false, true), disabled: !canRecord },
             { label: "Record a voice note", description: "Capture an idea by talking", onSelect: () => void create(true, true), disabled: !canRecord },
             { label: "Import a recording", description: "An audio file from your phone or another app", onSelect: () => picker.current?.click() },
@@ -148,7 +154,7 @@ function CallsScreenContent({ client, state, onNavigate }: { client: StoreClient
         <div className="calls-bar">
           {sideShown ? null : <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "all")} items={[...FILTERS]} />}
           <span className="calls-search">
-            <BasedField label="Search calls" labelHidden type="search" placeholder="Search calls" value={query} onChange={setQuery} inputRef={search} />
+            <BasedField label={searchLabel} labelHidden type="search" placeholder={searchLabel} value={query} onChange={setQuery} inputRef={search} />
           </span>
         </div>
         <input ref={picker} type="file" accept="audio/*,video/mp4,video/webm" hidden data-testid="calls-file"
@@ -156,13 +162,17 @@ function CallsScreenContent({ client, state, onNavigate }: { client: StoreClient
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
 
         {!calls ? (
-          <p className="t-desc" aria-busy="true">Loading calls…</p>
+          <p className="t-desc" aria-busy="true">{meetings ? "Loading meetings…" : "Loading calls…"}</p>
+        ) : meetings && !rows.length && !searching ? (
+          <BasedEmpty testID="calls-empty" icon={<Icon name="calendar" />} title="No meetings yet"
+            description="Start with an agenda or open a calendar event from Home. Recording is optional."
+            action={{ label: "New meeting notes", onClick: () => void create(false, false) }} />
         ) : total === 0 ? (
           <BasedEmpty testID="calls-empty" icon={<Icon name="phone" />} title="No calls yet" description="Record a meeting or a voice note and it appears here with its transcript and summary."
             action={canRecord ? { label: "Record a meeting", onClick: () => void create(false, true) } : { label: "Import a recording", onClick: () => picker.current?.click() }} />
         ) : rows.length === 0 && !pending ? (
           <p className="t-desc calls-empty" data-testid="calls-none">
-            {searching ? <>No calls match “{q}”. The search looks at names and transcripts.</> : filter === "voice" ? "No voice notes yet." : "No meetings yet."}{" "}
+            {searching ? <>No {meetings ? "meetings" : "calls"} match “{q}”. The search looks at names and transcripts.</> : filter === "voice" ? "No voice notes yet." : "No meetings yet."}{" "}
             {searching ? <BasedButton label="Clear search" variant="ghost" onClick={() => setQuery("")} /> : <BasedButton label="Show all calls" variant="ghost" onClick={() => setFilter("all")} />}
           </p>
         ) : (

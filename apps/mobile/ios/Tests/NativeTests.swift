@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import Foundation
+
+@main
+struct NativeTests {
+    static func check(_ value: Bool, _ label: String) {
+        precondition(value, label)
+        print("✓ " + label)
+    }
+
+    static func main() throws {
+        let fs = FileManager.default
+        let root = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fs.removeItem(at: root) }
+        let queue = try CaptureQueue(directory: root.appendingPathComponent("queue"))
+        let watch = WatchOutbox(directory: root.appendingPathComponent("watch"))
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let note = try watch.enqueue(text: "  Fotos für die Website  ", capturedAt: start)!
+        let capture = Capture(watch: note.meta.dictionary)!
+        check(capture.source == .watch && capture.mime == "text/plain" && capture.at == 1_800_000_000_000, "Watch dictation metadata")
+        let data = try Data(contentsOf: watch.url(of: note))
+        let batch = try CaptureQueue.Batch(in: queue)
+        try batch.append(capture, data: data)
+        let image = Capture(at: start.addingTimeInterval(8), source: .share, mime: "image/png", name: "../test.png")
+        try batch.append(image, data: Data([0, 1, 2, 3]))
+        check(try queue.pending().isEmpty, "Uncommitted shares are not visible")
+        try batch.commit()
+        let restored = try CaptureQueue(directory: queue.directory)
+        check(try restored.pending() == [capture, image], "A whole batch survives app restart")
+        check(try String(decoding: restored.read(capture.id), as: UTF8.self) == "Fotos für die Website", "German dictation survives transfer")
+        check(!fs.fileExists(atPath: root.appendingPathComponent("test.png").path), "Display names never become paths")
+        let duplicate = try CaptureQueue.Batch(in: queue)
+        try duplicate.append(capture, data: data)
+        try duplicate.commit()
+        check(try queue.pending().count == 2, "A duplicate delivery appears once")
+        try restored.done(capture.id)
+        try restored.done(capture.id)
+        check(try queue.pending() == [image], "Acknowledgement is selective and idempotent")
+        check(try queue.read(image.id) == Data([0, 1, 2, 3]), "Binary share is unchanged")
+        let recording = WatchCaptureMeta(capturedAt: start, duration: 12.5)
+        let audio = Capture(watch: recording.dictionary)
+        check(audio?.mime == "audio/mp4" && audio?.duration == 12.5, "Audio duration survives Watch delivery")
+        check(Capture(watch: ["kind": WatchCaptureMeta.kind, "id": "../../x", "at": 0.0]) == nil, "Invalid Watch paths are refused")
+        check(Capture(watch: WatchCaptureMeta(capturedAt: start, duration: 1, version: 999).dictionary) == nil, "Unknown Watch protocol versions are refused")
+
+        let legacy = root.appendingPathComponent("watch-inbox", isDirectory: true)
+        try fs.createDirectory(at: legacy, withIntermediateDirectories: true)
+        let oldFile = legacy.appendingPathComponent(capture.id.uuidString)
+        let oldMeta = note.meta.dictionary.filter { !["kind", "v"].contains($0.key) }
+        try data.write(to: oldFile.appendingPathExtension("txt"))
+        try JSONSerialization.data(withJSONObject: oldMeta).write(to: oldFile.appendingPathExtension("json"))
+        try restored.restoreLegacyWatch(from: legacy)
+        try restored.restoreLegacyWatch(from: legacy)
+        check(try restored.pending() == [capture, image], "Legacy Watch files transfer exactly once")
+        try restored.done(capture.id)
+        try restored.restoreLegacyWatch(from: legacy)
+        check(try restored.pending() == [image], "An acknowledged Watch note stays acknowledged")
+        check(try Data(contentsOf: oldFile.appendingPathExtension("txt")) == data, "Legacy original remains intact")
+        try JSONSerialization.data(withJSONObject: oldMeta).write(to: oldFile.appendingPathExtension("json"))
+        try restored.restoreLegacyWatch(from: legacy)
+        check(try restored.pending() == [image], "A stale legacy manifest cannot recreate a transferred note")
+        let broken = legacy.appendingPathComponent(UUID().uuidString).appendingPathExtension("json")
+        try Data("invalid metadata".utf8).write(to: broken)
+        let symlink = legacy.appendingPathComponent(recording.id)
+        let linkedMeta = recording.dictionary.filter { !["kind", "v"].contains($0.key) }
+        try JSONSerialization.data(withJSONObject: linkedMeta).write(to: symlink.appendingPathExtension("json"))
+        try fs.createSymbolicLink(at: symlink.appendingPathExtension("m4a"), withDestinationURL: oldFile.appendingPathExtension("txt"))
+        try restored.restoreLegacyWatch(from: legacy)
+        check(try restored.pending() == [image], "Malformed and linked legacy files never enter the shared queue")
+
+        let good = "based://pair?url=https%3A%2F%2Fmy-mac.local&token=bdp_example"
+        check(AppRoutes.pairingLink(URL(string: good)!) == good, "One-time pairing link")
+        for bad in [good + "&token=bdp_duplicate", good.replacingOccurrences(of: "bdp_", with: "bdo_"),
+                    good.replacingOccurrences(of: "https", with: "file"), good + "#other"] {
+            precondition(AppRoutes.pairingLink(URL(string: bad)!) == nil)
+        }
+        check(AppRoutes.isLocal(AppRoutes.origin) && !AppRoutes.isLocal(URL(string: "https://example.com")!), "Only the local origin is trusted")
+        let index = root.appendingPathComponent("index.html")
+        let assets = ["/index.html": index]
+        let header = "GET / HTTP/1.1\r\nHost: \(AppRoutes.host):\(AppRoutes.port)"
+        check(AppRoutes.resource(header, assets: assets) == index, "Bundled entry page")
+        for bad in [header.replacingOccurrences(of: "GET", with: "POST"),
+                    header.replacingOccurrences(of: AppRoutes.host, with: "other.test"),
+                    header.replacingOccurrences(of: "GET /", with: "GET /%2e%2e/secret")] {
+            precondition(AppRoutes.resource(bad, assets: assets) == nil)
+        }
+        print("✓ Unknown hosts, methods and traversal paths are refused")
+    }
+}

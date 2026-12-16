@@ -50,6 +50,7 @@ export function targetLabel(t: NotificationTarget | SuggestionAbout | undefined)
 
 export function categoryIcon(c: InboxCategory): IconName {
   switch (c) {
+    case "captures": return "inbox";
     case "approvals": return "perm";
     case "routines": return "history";
     case "tasks": return "tasks";

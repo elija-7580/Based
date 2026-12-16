@@ -1,0 +1,272 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+/* The bottom rail is in normal flow. Editors, list virtualization and chat can use their entire
+   measured height. Keep the notch and the home indicator clear, including landscape rotation. */
+html[data-phone] {
+  --phone-hit: calc(var(--space-7) + var(--space-1));
+  --phone-gutter: clamp(var(--space-3), 4vw, var(--space-5));
+  -webkit-text-size-adjust: 100%;
+}
+.shell[data-phone] {
+  flex-direction: column;
+  height: var(--phone-height, 100dvh);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--bg);
+}
+.shell[data-phone] > .main { padding: 0; gap: 0; }
+.shell[data-phone] .panel { --area-start: var(--phone-gutter); border-radius: 0; box-shadow: none; }
+.shell[data-phone] .panel > .area-keys, html[data-phone-typing] .phone-bar { display: none; }
+html[data-phone] :is(button, a, [role="button"]) { touch-action: manipulation; }
+html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus {
+  font-size: max(1rem, var(--type-body-size));
+}
+
+.phone-bar {
+  flex: none;
+  align-self: center;
+  width: min(100%, 30rem);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--phone-gutter) max(env(safe-area-inset-bottom), var(--space-3));
+  box-sizing: border-box;
+}
+.phone-tabs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-width: 0;
+  padding: var(--space-1);
+  background: var(--chrome-bg);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-float);
+  outline: var(--line-width, thin) solid var(--line);
+}
+.phone-tabs .nav-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-1);
+  height: auto;
+  min-height: calc(var(--space-8) - var(--space-2));
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) 0;
+  color: var(--muted);
+}
+.phone-tabs .nav-row-icon, .phone-group .nav-row[aria-current] .nav-row-icon { color: inherit; }
+.phone-tabs .nav-row-label {
+  flex: none;
+  font-size: var(--type-tab-label-size);
+  font-weight: var(--type-tab-label-weight);
+  line-height: var(--type-tab-label-leading);
+  letter-spacing: var(--type-tab-label-tracking);
+}
+.phone-tabs .nav-row[aria-current], .phone-tabs .nav-row:active {
+  color: var(--ink);
+  background: var(--selected);
+  box-shadow: none;
+}
+.phone-tabs .nav-row-count {
+  position: absolute;
+  top: 0;
+  left: calc(50% + var(--space-1));
+  min-width: var(--space-4);
+  padding-inline: var(--space-1);
+  text-align: center;
+  line-height: var(--space-4);
+  font-size: var(--type-tab-label-size);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 0 0 var(--space-half) var(--bg);
+}
+.phone-create button[data-testid="phone-create"] {
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--button);
+  color: var(--button-ink);
+  box-shadow: var(--shadow-float);
+}
+.phone-create button:active { opacity: .8; }
+.phone-group h2 {
+  margin: 0 0 var(--space-1) var(--space-2);
+  font-size: var(--type-meta-size);
+  line-height: var(--type-meta-leading);
+  font-weight: var(--type-meta-weight);
+  color: var(--muted);
+}
+.phone-group > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
+.phone-group .nav-row, .phone-search .nav-row {
+  display: flex;
+  align-items: center;
+  min-height: var(--phone-hit);
+  padding-inline: var(--space-2);
+  gap: var(--space-3);
+  font-size: var(--type-ui-size);
+  font-weight: var(--type-ui-weight);
+}
+.phone-search .nav-row, .phone-group .nav-row[aria-current], .phone-group .nav-row:active {
+  background: var(--surface-raised);
+  box-shadow: none;
+  border-radius: var(--radius-lg);
+}
+@media (max-width: 23rem) {
+  .phone-group .nav-row { gap: var(--space-2); padding-inline: var(--space-1); }
+  .phone-bar { gap: var(--space-2); }
+}
+@media (max-height: 32rem) and (orientation: landscape) {
+  .phone-bar { padding-block: var(--space-1) max(env(safe-area-inset-bottom), var(--space-1)); }
+  .phone-tabs .nav-row { flex-direction: row; min-height: var(--phone-hit); }
+  .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
+}
+
+/* Palette: align to the available viewport when the virtual keyboard opens. */
+html[data-phone] .qf-backdrop {
+  height: var(--phone-height, 100dvh);
+  box-sizing: border-box;
+  align-items: flex-end;
+  padding: max(env(safe-area-inset-top), var(--space-4)) max(env(safe-area-inset-right), var(--space-2))
+    max(env(safe-area-inset-bottom), var(--space-2)) max(env(safe-area-inset-left), var(--space-2));
+}
+html[data-phone-typing] .qf-backdrop { padding-bottom: var(--space-1); }
+html[data-phone] .qf { width: 100%; max-height: 100%; }
+html[data-phone] .qf-field input { min-width: 0; }
+html[data-phone] .qf-item { min-height: var(--phone-hit); }
+html[data-phone] .qf-filters { flex-wrap: nowrap; overflow-x: auto; }
+html[data-phone] .qf-filters > * { flex: none; }
+html[data-phone] .qf :is(kbd, .keycap) { display: none; }
+html[data-phone] :is(dialog, [role="dialog"]) {
+  max-width: calc(100vw - 2 * var(--touch-side));
+  max-height: calc(var(--phone-viewport, 100dvh) - 2 * max(var(--touch-top), var(--touch-bottom)));
+}
+
+html[data-phone] dialog:has(.phone-group) {
+  margin-block-start: auto;
+  margin-block-end: max(env(safe-area-inset-bottom), var(--space-2));
+}
+html[data-phone] .based-toast {
+  max-width: calc(100% - var(--space-6));
+  bottom: calc(var(--space-8) + var(--space-6) + env(safe-area-inset-bottom));
+}
+
+/* Match the topbar and the main document margin across list, document and detail screens. */
+.shell[data-phone] .topbar { gap: var(--space-1); padding-inline: var(--space-2); }
+.shell[data-phone] .topbar .spacer { min-width: 0; }
+.shell[data-phone] .history-buttons button { min-height: var(--phone-hit); min-width: var(--phone-hit); border-radius: var(--radius-pill); }
+.shell[data-phone] .panel > .page,
+.shell[data-phone] .panel .area-topbar ~ :is(.inbox, .lib, .content),
+.shell[data-phone] .panel .area-topbar ~ .tasks-screen .page { padding-inline: var(--phone-gutter); }
+.shell[data-phone] .calls-search { flex: 1 1 100%; }
+.shell[data-phone] .mail { --mail-gutter: var(--space-2); padding-inline: var(--phone-gutter); }
+.shell[data-phone] :is(.mail-head, .mail-bar, .lib-head) { flex-wrap: wrap; }
+.shell[data-phone] :is(.mail-head, .mail-bar, .lib-head) > * { max-width: 100%; }
+
+/* The editor also offers its page tree. It floats above the document after tapping the
+   sidebar control, leaving the editor full width and the bottom navigation in place. */
+html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top: 0; }
+.shell[data-phone] .sidebar-show {
+  top: calc(env(safe-area-inset-top) + var(--space-1));
+  left: calc(env(safe-area-inset-left) + var(--space-1));
+  width: var(--phone-hit);
+  height: var(--phone-hit);
+  border-radius: var(--radius-pill);
+}
+.shell[data-phone]:has(.sidebar-show) .topbar { padding-inline-start: var(--space-8); }
+.shell[data-phone] .sidebar.peek {
+  top: calc(env(safe-area-inset-top) + var(--space-8));
+  max-width: calc(100vw - var(--space-6));
+  bottom: calc(env(safe-area-inset-bottom) + var(--space-3));
+}
+.shell[data-phone] .sidebar.rail-only, .shell[data-phone] .sidebar-peek-zone { display: none; }
+
+/* Shared controls grow on phones and primary touch pointers. Geometry in editors, tables and
+   calendar grids stays local to those components. Do not override the desktop density tokens. */
+@media (max-width: 40rem), (pointer: coarse) {
+  :root {
+    --touch-hit: var(--phone-hit, calc(var(--space-7) + var(--space-1)));
+    --touch-side: max(var(--space-2), env(safe-area-inset-left, 0rem), env(safe-area-inset-right, 0rem));
+    --touch-top: max(var(--space-2), env(safe-area-inset-top, 0rem));
+    --touch-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0rem));
+  }
+
+  /* Size the labelled controls, not just their glyphs. Keep table cells and inline editor marks
+     out of this rule. Compact text buttons can shrink to the available width. */
+  html body :is(.astryx-button, .astryx-tab, .astryx-segmented-control-item, .astryx-dropdown-menu-item,
+    .astryx-tab-menu-item, .nf-item, .nav-row, .backlink, .based-row-line, .composer-bar > button,
+    .composer .option, .topbar .icon-btn, .based-row-actions button, dialog .icon-btn) {
+    min-inline-size: var(--touch-hit);
+    min-block-size: var(--touch-hit);
+    touch-action: manipulation;
+  }
+  html body :is(.astryx-text-input, .astryx-text-area, .astryx-checkbox-input > :first-child,
+    .astryx-switch-field, .astryx-tab-strip, .astryx-tab-list, .composer-input) {
+    min-block-size: var(--touch-hit);
+  }
+  html body .astryx-checkbox-input > :first-child { align-items: center; }
+  html body .astryx-segmented-control { min-block-size: calc(var(--touch-hit) + var(--space-1)); }
+  html body :is(.based-switcher, .based-picker, .astryx-field, .astryx-button) { max-inline-size: 100%; }
+  html body .based-switcher {
+    min-inline-size: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: var(--space-2);
+  }
+  html body .based-switcher .astryx-segmented-control { flex-shrink: 0; }
+  html body .composer-bar { flex-wrap: wrap; row-gap: var(--space-1); }
+  html body .composer-bar > .pill { min-inline-size: var(--touch-hit); max-inline-size: 100%; }
+  html body :is(.based-button-keys, .astryx-dropdown-menu-item .astryx-kbd) { display: none; }
+
+  /* Before focus, so Safari doesn't zoom in and displace the active field. Pinch zoom stays on. */
+  html body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"]),
+    textarea, select, [contenteditable="true"][role="textbox"]:not(.ProseMirror)) {
+    font-size: max(1rem, var(--type-body-size));
+    scroll-margin-block: var(--space-4);
+  }
+  html body :is(.astryx-dialog, .nf-layer) {
+    max-inline-size: calc(100dvw - 2 * var(--touch-side));
+    max-block-size: calc(var(--phone-viewport, 100dvh) - 2 * max(var(--touch-top), var(--touch-bottom)));
+  }
+  html body :is(.nf-layer, .astryx-dialog > .astryx-stack, .qf, .popover) {
+    scroll-padding-block: var(--space-3);
+    overscroll-behavior-block: contain;
+  }
+  html body .astryx-dialog > .astryx-stack:last-child:has(> button) {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+  html body .panel {
+    scroll-padding-block-start: calc(var(--space-8) + var(--space-2));
+    scroll-padding-block-end: var(--space-3);
+  }
+}
+
+/* The keyboard may pan the visual viewport without moving the layout viewport. Leave room
+   for the fixed header and action row while the middle of a long form scrolls independently. */
+html[data-phone-typing] .astryx-dialog[open] {
+  margin-block-start: calc(var(--phone-pan, 0rem) + var(--touch-top));
+  margin-block-end: auto;
+  max-block-size: calc(var(--phone-viewport, 100dvh) - var(--touch-top) - var(--space-1));
+}
+html[data-phone] .based-row[data-actions="hover"] .based-row-actions {
+  position: static;
+  translate: none;
+  opacity: 1;
+  pointer-events: auto;
+  background: transparent;
+}
+html[data-phone] .based-row[data-actions="hover"] .based-row-end {
+  flex-direction: column;
+  align-items: flex-end;
+}
+html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
+  visibility: visible;
+  order: -1;
+  max-inline-size: 35vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

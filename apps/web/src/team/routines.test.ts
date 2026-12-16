@@ -164,7 +164,9 @@ describe("Routinen: Formular", () => {
     expect(f).toMatchObject({ name: "Done tasks", start: "row.changed", databaseID: "d1", propertyID: "p1", equals: "Done", titleContains: "Ship", anyone: true, agentID: "a1", condition: "The row has an owner", prompt: "Note it" });
     expect(routinePatch(f, cur, true)).toEqual({ name: "Done tasks", prompt: "Note it", condition: "The row has an owner", trigger: t, agentID: "a1" });
     const cal = routineForm(event("e2", "Prep", { kind: "event", event: "calendar.event", leadMinutes: 0 }));
-    expect([cal.start, cal.leadMinutes]).toEqual(["calendar.event", "0"]);
+    expect([cal.start, cal.leadMinutes, cal.serverCalendar]).toEqual(["calendar.event", "0", false]);
+    const enabled = { kind: "event" as const, event: "calendar.event", leadMinutes: 0, serverCalendar: true };
+    expect(formTrigger(routineForm(event("e3", "Prep", enabled)))).toEqual(enabled);
   });
 
   it("Änderung: Ereignis ↔ Uhr, Bedingung leeren, unbekanntes Ereignis bleibt stehen", () => {

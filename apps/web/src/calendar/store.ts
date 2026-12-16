@@ -5,7 +5,7 @@
 // iCalendar-Adresse; sie liegt verschlüsselt in diesem Browser (secrets.ts), nie im Workspace und nie im Sync.
 // Geholt wird in der Mac-App direkt (Tauri-HTTP, kein CORS), im Browser über den eigenen Server
 // (POST /local/calendar/fetch). Termine bleiben nur im Speicher, nichts davon wird gespeichert.
-import { agendaWindow, calendarName, calendarToolHost, eventsInWindow, looksLikeICS, normalizeCalendarURL, type CalendarEvent } from "@based/brain/calendar";
+import { LOCAL_CALENDAR, agendaWindow, calendarName, calendarToolHost, eventsInWindow, looksLikeICS, normalizeCalendarURL, type CalendarEvent } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import { isTauri } from "../desktop.js";
 import { localServer } from "../desktop/localServer.js";
@@ -85,6 +85,17 @@ export class CalendarStore {
   private links: CalendarLink[] = [];
   private state: CalendarState = { loaded: false, loading: false, calendars: [], events: [], writable: [] };
   private extra: CalendarEvent[] = [];
+  private workspace: CalendarEvent[] = [];
+  private workspaceKey = "";
+  private remote: CalendarState["writable"] = [];
+
+  setWorkspace(events: CalendarEvent[], writable: boolean) {
+    const key = JSON.stringify([writable, events.map((e) => e.ref)]);
+    if (key === this.workspaceKey) return;
+    this.workspaceKey = key;
+    this.workspace = events;
+    this.publish({ writable: [...this.remote, { ...LOCAL_CALENDAR, readOnly: !writable }] });
+  }
   private listeners = new Set<() => void>();
   private byCalendar = new Map<string, CalendarEvent[]>();
   /** Zuletzt geholter Text je Abo (nur im Speicher): für Fenster außerhalb der Startseite (Werkzeug der Agenten). */
@@ -107,7 +118,8 @@ export class CalendarStore {
 
   private publish(patch: Partial<CalendarState> = {}) {
     const calendars = this.links.map((l) => ({ id: l.id, name: l.name, host: hostOf(l.url), ...(l.paused ? { paused: true } : {}), ...this.status.get(l.id) }));
-    const events = [...this.active().flatMap((l) => this.byCalendar.get(l.id) ?? []), ...this.extra].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+    const range = agendaWindow(this.now());
+    const events = [...this.active().flatMap((l) => this.byCalendar.get(l.id) ?? []), ...this.extra, ...this.workspace.filter((e) => e.startMs < range.toMs && e.endMs > range.fromMs)].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
     this.state = { ...this.state, ...patch, calendars, events };
     for (const fn of this.listeners) fn();
   }
@@ -115,7 +127,8 @@ export class CalendarStore {
   /** Termine der Kalender mit Schreibrecht (von calendar/caldav.tsx) zu den Abos legen. */
   setWritable(calendars: CalendarState["writable"], events: CalendarEvent[]): void {
     this.extra = events;
-    this.publish({ writable: calendars });
+    this.remote = calendars;
+    this.publish({ writable: [...calendars, ...this.state.writable.filter((c) => c.id === LOCAL_CALENDAR.id)] });
   }
 
   /** Abos aus der verschlüsselten Ablage lesen (einmal). */
@@ -142,16 +155,16 @@ export class CalendarStore {
   /** Termine aller Abos in einem beliebigen Fenster (holt vorher neu, wenn der Stand alt ist). */
   async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
     await this.refresh();
-    return this.active().flatMap((l) => {
+    return [...this.workspace.filter((e) => e.endMs > fromMs && e.startMs < toMs), ...this.active().flatMap((l) => {
       const text = this.texts.get(l.id);
       return text ? eventsInWindow(text, { fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name, calendarID: l.id })) : [];
-    }).sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+    })].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
   }
 
   /** Werkzeug `calendar_events` für Chat und Agenten – nur, wenn ein Kalender verbunden ist. */
   tools(): ToolHost | undefined {
-    if (!this.active().length) return undefined;
-    return calendarToolHost({ calendars: async () => { await this.load(); return this.active().map((l) => l.name); }, events: (from, to) => this.eventsBetween(from, to) }, () => this.now());
+    if (!this.active().length && !this.workspace.length) return undefined;
+    return calendarToolHost({ calendars: async () => { await this.load(); return [...this.active().map((l) => l.name), ...(this.workspace.length ? [LOCAL_CALENDAR.name] : [])]; }, events: (from, to) => this.eventsBetween(from, to) }, () => this.now());
   }
 
   /** Abo anlegen: die Adresse wird einmal geholt und geprüft, erst dann gespeichert. */

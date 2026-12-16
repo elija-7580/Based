@@ -15,7 +15,7 @@ export const MORE_TOOLS = "more_tools";
 export const RUN_TOOL = "run_tool";
 
 const GROUP_TITLES: Record<ToolGroup, string> = {
-  pages: "Pages, workspace, trash, history, meetings, sharing", blocks: "Page editor", boards: "Whiteboards", files: "Files, export",
+  pages: "Pages, workspace, trash, history, meetings, calendar, sharing", blocks: "Page editor", boards: "Whiteboards", files: "Files, export",
   databases: "Databases", brain: "Agent Brain (memory, skills)", agents: "Agents, runs, projects, schedules", team: "Team: agents and squads, assign tasks, plans (agent graph)",
 };
 
@@ -45,7 +45,7 @@ export function gatewayTools(all: () => readonly ToolDef[]): ToolDef[] {
       group: "pages", write: false, core: true,
       spec: {
         name: MORE_TOOLS,
-        description: "Based has many more tools than this list shows (database schema and views, whiteboards, trash, history, meetings, export, sharing, projects, schedules …). Without arguments: all of them by area, one line each. `query`: only matching ones. `names`: their full descriptions and argument schemas. Call them with run_tool.",
+        description: "Based has many more tools than this list shows (database schema and views, whiteboards, trash, history, meetings, calendar, export, sharing, projects, schedules …). Without arguments: all of them by area, one line each. `query`: only matching ones. `names`: their full descriptions and argument schemas. Call them with run_tool.",
         inputSchema: { type: "object", additionalProperties: false, required: [], properties: { query: { type: "string", description: "Words to look for" }, names: { type: "array", items: { type: "string" }, description: "Tools to describe in full" } } },
       },
       run: (a) => {

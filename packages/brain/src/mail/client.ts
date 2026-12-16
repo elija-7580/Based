@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
+import type { ReplyReview } from "./review.js";
 import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
 
 export interface MailHttpOptions {
@@ -12,6 +13,7 @@ export interface MailHttpOptions {
 }
 
 /** Adresse eines Anhangs (braucht denselben Bearer-Token; die App lädt ihn mit fetch und speichert den Blob). */
+export const mailSourcePath = (messageId: string) => `/mail/v1/messages/${encodeURIComponent(messageId)}/source`;
 export const mailAttachmentPath = (messageId: string, attachmentId: string) => `/mail/v1/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`;
 
 export function httpMailApi(opts: MailHttpOptions): MailApi {
@@ -20,7 +22,7 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     let res: Response;
     try {
       res = await (opts.fetch ?? fetch)(base + path, {
-        method,
+        method, redirect: "error",
         headers: { Authorization: `Bearer ${opts.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         ...(signal ? { signal } : {}),
@@ -56,8 +58,19 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     message: async (m: string) => (await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${id(m)}`)).message,
     setFlags: async (ids, flags) => { await call("POST", "/mail/v1/messages/flags", { ids, ...flags }); },
     move: async (ids, to) => { await call("POST", "/mail/v1/messages/move", { ids, to }); },
-    send: async (input: MailSendInput) => { await call("POST", "/mail/v1/send", input); },
-    saveDraft: async (input: MailSendInput) => { await call("POST", "/mail/v1/drafts", input); },
+    delivery: {
+      enqueue: payload => call("POST", "/mail/v1/delivery", payload),
+      list: async () => (await call<{ entries: import("./delivery.js").DeliveryEntry[] }>("GET", "/mail/v1/delivery")).entries,
+      cancel: async key => { await call("DELETE", "/mail/v1/delivery/" + id(key)); },
+      copy: key => call("GET", "/mail/v1/delivery/" + id(key) + "/copy"),
+    },
+    send: async (input: MailSendInput) => { await call("POST", input.attachments?.length ? "/mail/v1/outbox/send" : "/mail/v1/send", input); },
+    saveDraft: async (input: MailSendInput) => { await call("POST", input.attachments?.length ? "/mail/v1/outbox/drafts" : "/mail/v1/drafts", input); },
+    reviewCandidates: async account => (await call<{ rows: ReplyReview[] }>("GET", "/mail/v1/review/candidates" + query({ account }))).rows,
+    prepareReply: async (accountId, messageId, text) => { await call("POST", "/mail/v1/review", { accountId, messageId, text }); },
+    reviewBatch: account => call("GET", "/mail/v1/review" + query({ account })),
+    dismissReply: async message => { await call("DELETE", "/mail/v1/review/" + id(message)); },
+    sendReviewed: async input => { await call("POST", "/mail/v1/review/send", input); },
     wait: (after, o = {}) => call<MailChanges>("GET", `/mail/v1/wait${query({ after, timeout: o.timeoutSeconds })}`, undefined, o.signal),
   };
 }

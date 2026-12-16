@@ -36,7 +36,7 @@ describe("BSD-138 based-server --local", () => {
       // BSD-251: wie die Desktop-App startet – mit Coding-Ordner und der Herkunft ihres Fensters
       mkdirSync(join(home, ".claude", "projects", "-p"), { recursive: true });
       writeFileSync(join(home, ".claude", "projects", "-p", "c1.jsonl"), JSON.stringify({ type: "user", sessionId: "c1", cwd: "/p", timestamp: "2026-11-01T10:00:01.000Z", message: { role: "user", content: "hi from the terminal" } }));
-      const child = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--local", "--db", join(data, "local.sqlite"), "--coding-root", home], {
+      const child = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--local", "--db", join(data, "local.sqlite"), "--coding-root", home], {
         cwd: serverDir,
         env: { ...process.env, HOME: home, BASED_TOKEN: "sidecar-token-0123456789", BASED_LOG_LEVEL: "warning", BASED_LOCAL_OWNER: "test", BASED_APP_ORIGIN: "tauri://localhost" },
         stdio: ["pipe", "pipe", "inherit"],
@@ -141,7 +141,7 @@ describe("BSD-138 based-server --local", () => {
     const data = mkdtempSync(join(tmpdir(), "based-stale2-db-"));
     const port = await new Promise<number>((resolve) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as { port: number }).port; s.close(() => resolve(p)); }); });
     const start = (db: string) => {
-      const child = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--local", "--port", String(port), "--db", join(data, db)], {
+      const child = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--local", "--port", String(port), "--db", join(data, db)], {
         cwd: serverDir,
         env: { ...process.env, HOME: home, BASED_TOKEN: "stale-token-0123456789", BASED_LOG_LEVEL: "warning", BASED_LOCAL_OWNER: "Based Next" },
         stdio: ["pipe", "pipe", "pipe"],

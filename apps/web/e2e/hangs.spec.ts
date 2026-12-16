@@ -29,12 +29,31 @@ async function testHang(page: Page, ms: number): Promise<Hang> {
   return (await hangs(page)).find((h) => h.breadcrumbs.at(-1) === `test hang ${ms}`)!;
 }
 
-test("Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten", async ({ page, browserName }) => {
+// Erst blockieren, wenn der Worker wirklich pingt und das Fenster im Vordergrund ist.
+// Die Beschriftung trifft in beiden Engines dieselbe Gruppe, auch wenn eine Warnung die Zeilen verschiebt.
+async function readyForFreeze(page: Page) {
+  await page.addInitScript(() => {
+    const w = globalThis as typeof globalThis & { __watchdogPing?: boolean };
+    const WorkerClass = w.Worker;
+    w.Worker = class extends WorkerClass {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (options?.name === "based-hang-watchdog") this.addEventListener("message", (event) => {
+          if (event.data.type === "ping") w.__watchdogPing = true;
+        });
+      }
+    };
+  });
+  await page.bringToFront();
   await ready(page, "prefs-diagnostics");
+  await page.getByTestId("settings-section-diagnostics-status").getByText("Version", { exact: true }).click();
+  await page.waitForFunction(() => document.hasFocus() && !document.hidden && (globalThis as { __watchdogPing?: boolean }).__watchdogPing, undefined, { timeout: 5000 });
+}
+
+test("Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten", async ({ page, browserName }) => {
+  await readyForFreeze(page);
   const section = page.getByTestId("diagnostics-tab-hangs");
   await expect(section).toBeVisible();
-  // ein Klick als Schritt davor (Ziel als Test-ID, nie Text)
-  await page.getByTestId("settings-section-diagnostics-status").click();
   await hang(page, 300);
   const short = await testHang(page, 300);
   expect(short.source).toBe("main");
@@ -101,8 +120,7 @@ test("Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache un
 });
 
 test("3-s-Hänger mit Neuladen mitten drin: nach dem Start „Ended in a hang“ mit Aktivität und Schritten", async ({ page }) => {
-  await ready(page, "prefs-diagnostics");
-  await page.getByTestId("settings-section-diagnostics-status").click();
+  await readyForFreeze(page);
   await hang(page, 3000);
   // nach 2 s schreibt der Watchdog-Worker den Marker; dann neu laden, solange der Hauptthread noch blockiert
   // (das Neuladen wartet, bis er frei ist – der Marker bleibt danach noch kurz stehen und überlebt so das Neuladen)
@@ -140,12 +158,13 @@ test("3-s-Hänger mit Neuladen mitten drin: nach dem Start „Ended in a hang“
 });
 
 test("Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start zeigt, wo es hing", async ({ page, browserName }) => {
-  await ready(page, "prefs-diagnostics");
-  await page.getByTestId("settings-section-diagnostics-status").click();
-  await hang(page, 6000);
-  await page.waitForTimeout(2800);
+  // Das Öffnen eines Tabs während der Blockade kann selbst auf den Hauptthread warten.
   const next = await page.context().newPage();
+  await readyForFreeze(page);
+  await hang(page, 6000);
+  await page.waitForTimeout(3400);
   await page.close({ runBeforeUnload: false });
+  await next.bringToFront();
   await next.goto("/#prefs-diagnostics");
   await expect(next.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   // ein anderer Tab: erst übernommen, wenn der Marker nicht mehr frisch ist (er könnte einem Tab gehören, der noch hängt)
@@ -158,7 +177,7 @@ test("Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start ze
     return;
   }
   await expect(problems.getByTestId("diagnostics-last-session")).toHaveText("Ended in a hang", { timeout: 15_000 });
-  await expect(problems).toContainText("Based hung for more than 2 s during route settings and was then closed or reloaded.");
+  await expect(problems).toContainText(/Based hung for more than [23] s during route settings and was then closed or reloaded\./);
   const prev = next.getByTestId("diagnostics-tab-hangs").getByTestId("hang-session").first();
   await prev.getByRole("button", { name: "Show hangs" }).click();
   await expect(prev.getByTestId("hang-item").first()).toContainText("still blocked when the session ended");

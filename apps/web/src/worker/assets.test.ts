@@ -255,6 +255,10 @@ describe("Dateien aus Importen (BSD-230)", () => {
       tx.put({ kind: "block", data: makeBlock({ id: "img-1", type: "image", parent: "b:" + homePageID, sk: "zz", props: { asset: { id: "old-uuid-1", name: "foto.png", size: 300, mime: "image/png" } } }, store.now()) });
       tx.put({ kind: "block", data: makeBlock({ id: "gone-1", type: "image", parent: "b:" + homePageID, sk: "zzz", props: { asset: { id: "missing-uuid", name: "x.png" } } }, store.now()) });
     });
+    const incomplete = await a.client.exportWorkspace("archive");
+    expect(incomplete.missingAttachments).toBe(1);
+    expect(incomplete.summary).toContain("Incomplete archive. 1 attached file missing");
+    expect(incomplete.name).toContain("(incomplete).based.zip");
     expect(await a.host.migrateImportedAssets()).toBe(1);
     const hash = await sha256Hex(data);
     expect(store.blocks.get("img-1")!.props!.asset!.id).toBe(hash);

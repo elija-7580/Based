@@ -15,6 +15,9 @@ import type { ClipboardAccess, SpellingAccess } from "@based/ui/native";
 /** BSD-319: Menü Hilfe → „Report a Problem…“ kommt als dieses Fenster-Ereignis an (App.tsx startet den Bericht). */
 export const REPORT_PROBLEM_EVENT = "based:report-problem";
 
+/** A separately packaged local preview cannot install a signed update for another bundle. */
+export const DESKTOP_PREVIEW = import.meta.env.VITE_BASED_DESKTOP_PREVIEW === "1";
+
 /** Läuft die Seite in der Tauri-Hülle? (Tauri 2 setzt `__TAURI_INTERNALS__` vor dem ersten Skript.) */
 export function isTauri(g: object = globalThis): boolean {
   return "__TAURI_INTERNALS__" in g && !isMobileShell(g);
@@ -105,6 +108,10 @@ let lastUpdateCheck = 0;
 
 /** Fragt die next-Releases nach einer neueren Version; bei Ja: laden, installieren, neu starten. */
 export async function checkForUpdates(opts: { interactive: boolean }) {
+  if (DESKTOP_PREVIEW) {
+    if (opts.interactive) await showMessage("Install a new preview build to update this app. Your other Based installations have their own updates.", { title: "Based Preview" });
+    return;
+  }
   if (checking) return;
   checking = true;
   lastUpdateCheck = Date.now();
@@ -211,6 +218,7 @@ export async function startDesktop(tabs?: { close: () => void; count: () => numb
   // Mac-Menü: Befehle aus dem Tastatur-Register (File, Edit, View, Go, Help) – im Fenster vorn.
   await win.listen<string>("desktop://command", (e) => void window.dispatchEvent(new CustomEvent("based:command", { detail: e.payload })));
   // Start nicht bremsen: erst prüfen, wenn das Fenster steht (nur im Hauptfenster).
+  if (DESKTOP_PREVIEW) return;
   if (main && autoUpdatePref.get()) setTimeout(() => void checkForUpdates({ interactive: false }), 5000);
   // … und im laufenden Betrieb weiter, solange „Check automatically“ an ist (auch wenn es erst später eingeschaltet wird).
   if (main) setInterval(() => {

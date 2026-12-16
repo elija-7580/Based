@@ -3,6 +3,7 @@
 // und Redact-Platzhalter liefert der Kern noch nicht – sie erscheinen hier deshalb (noch) nicht.
 import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { BasedButton, BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
 import type { TaskCardView } from "@based/brain/home";
 import { Icon } from "../icons.js";
 import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
@@ -66,8 +67,15 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
         {p === "question" && card.question ? (
           <>
             <strong>{card.question.text}</strong>
+            {card.reviewSteps?.length ? <BasedShowMore items={card.reviewSteps} limit={3} noun="steps">
+              {(steps) => <span className="task-review-steps">{steps.map((step) => (
+                <BasedLinkRow key={step.id} label={step.title} meta={step.status} onClick={() => h.onOpenRun(step.id)}
+                  icon={<Icon name="forward" size={16} />} />
+              ))}</span>}
+            </BasedShowMore> : null}
             <span className="task-actions">
-              {card.question.options.map((o) => <Button key={o} variant="secondary" label={o} onClick={() => h.onAnswer(o)} />)}
+              {card.question.options.filter((o) => o !== "File as note").map((o) => <Button key={o} variant="secondary" label={o} onClick={() => h.onAnswer(o)} />)}
+              {card.runID && !card.reviewSteps?.length ? <BasedButton label="Review work" onClick={() => h.onOpenRun(card.runID!)} /> : null}
               <Button variant="ghost" label="File as note" onClick={h.onFile} />
             </span>
           </>

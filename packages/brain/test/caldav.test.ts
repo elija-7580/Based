@@ -143,3 +143,49 @@ describe("CalDAV", () => {
     expect(mustAsk("calendar_create_event")).toBeUndefined();
   });
 });
+
+it("updates all-day metadata in Berlin without changing the date or losing other calendar properties", async () => {
+  const { s, host } = setup();
+  await host.call("calendar_create_event", {
+    title: "Field visit", start: "2027-03-28", url: "https://example.org/meet", notes: "A\nB", free: true,
+  });
+  const id = [...s.files.keys()][0]!;
+  s.files.get(id)!.ics = s.files.get(id)!.ics.replace("END:VEVENT", "CATEGORIES:Blue\r\nEND:VEVENT");
+  const result = await host.call("calendar_update_event", { id, title: "Visit" });
+  expect(result.isError, result.text).toBe(false);
+  const text = s.files.get(id)!.ics;
+  for (const line of ["DTSTART;VALUE=DATE:20270328", "DTEND;VALUE=DATE:20270329", "URL:https://example.org/meet", "TRANSP:TRANSPARENT", "DESCRIPTION:A\\nB", "CATEGORIES:Blue"]) {
+    expect(text).toContain(line);
+  }
+  await host.call("calendar_update_event", { id, free: false, url: "", notes: "" });
+  expect(s.files.get(id)!.ics).not.toMatch(/^(URL|TRANSP|DESCRIPTION):/m);
+});
+
+it("edits a single CalDAV event with a time-zone definition and preserves the original TZID", async () => {
+  const { s, host } = setup();
+  await host.call("calendar_create_event", { title: "Call", start: "2027-03-28T00:15:00+01:00" });
+  const id = [...s.files.keys()][0]!;
+  const record = s.files.get(id)!;
+  record.ics = record.ics.replace("BEGIN:VEVENT", [
+    "BEGIN:VTIMEZONE", "TZID:Europe/Berlin", "BEGIN:STANDARD", "DTSTART:19701025T030000",
+    "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD", "END:VTIMEZONE", "BEGIN:VEVENT",
+  ].join("\r\n")).replace("DTSTART:20270327T231500Z", "DTSTART;TZID=Europe/Berlin:20270328T001500")
+    .replace("DTEND:20270328T001500Z", "DTEND;TZID=Europe/Berlin:20270328T011500");
+  expect(isRecurring(record.ics)).toBe(false);
+  expect((await host.call("calendar_find", { from: "2027-03-28", days: 1 })).text).toContain("00:15");
+  expect((await host.call("calendar_update_event", { id, title: "A call" })).isError).toBe(false);
+  const updated = s.files.get(id)!;
+  expect(updated.ics).toContain("DTSTART;TZID=Europe/Berlin:20270328T001500");
+  expect(updated.ics).toContain("DTEND;TZID=Europe/Berlin:20270328T011500");
+  updated.ics = updated.ics.replace("END:VEVENT", "RRULE:FREQ=WEEKLY\r\nEND:VEVENT");
+  expect((await host.call("calendar_delete_event", { id })).isError).toBe(true);
+  expect(s.files.has(id)).toBe(true);
+});
+
+it("rejects invalid dates and timestamps that would rely on the server's time zone", async () => {
+  const { s, host } = setup();
+  for (const start of ["2027-02-29", "2027-02-29T11:00Z", "2027-03-01T11:00"]) {
+    expect((await host.call("calendar_create_event", { title: "Call", start })).isError).toBe(true);
+  }
+  expect(s.files.size).toBe(0);
+});

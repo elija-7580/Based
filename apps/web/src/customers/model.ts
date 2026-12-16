@@ -5,7 +5,7 @@
 // und welche Aufnahmen zu einer Firma oder Person gehören.
 import type { CallListItem } from "../worker/calls.js";
 import type { CompanyItem, PersonItem } from "../worker/customers.js";
-import { normalizeDomain } from "./domains.js";
+import { normalizeDomain, normalizeEmail } from "./domains.js";
 
 export type ListName = "companies" | "people" | "pipelines" | "sales";
 
@@ -124,9 +124,7 @@ export function matchCalls(calls: readonly CallListItem[], people: readonly { na
   const hit = (who: string) => {
     const w = who.trim().toLowerCase();
     if (!w) return false;
-    if (names.has(w) || emails.has(w)) return true;
-    for (const e of emails) if (w.includes(e)) return true;
-    return false;
+    return names.has(w) || emails.has(normalizeEmail(w) ?? "");
   };
   return calls.filter((c) => c.speakers.some(hit) || c.attendees.some(hit)).sort((a, b) => b.atMs - a.atMs);
 }

@@ -11,12 +11,12 @@
 // `startPlan`, je Schritt ein wartender Lauf). Damit auch das ein Schritt bleibt, läuft der Plan in `store.atomic`:
 // die Transaktionen des Hosts gehen in der des Ausführers auf.
 import {
-  insertPage, isPageLike, keyOf, makeBlock, makeRecordID, MarkdownImporter, sortKeys, stampToString,
+  derivedID, insertPage, isPageLike, keyOf, makeBlock, makeRecordID, MarkdownImporter, sortKeys, stampToString,
   type Block, type RecordKeyString, type Tx, type WireRecord, type WorkspaceStore,
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import { AGENT_TYPE, fromMs, INBOX_PAGE_ID, listRecords, PROJECT_TYPE, putRecord, RUN_TYPE, SCHEDULE_TYPE, getRecord, updateRecord, MAIN_AGENT_ID, type AgentData, type ProjectData, type RunData, type ScheduleData } from "./records.js";
-import type { PlanNode } from "./graph.js";
+import { PLAN_TYPE, type PlanNode } from "./graph.js";
 import { graphNodes, graphWaves, type PlannedAction, type ValidPlan } from "./plan.js";
 import { nextFire, parseSchedule } from "./schedule.js";
 import type { Decision, UndoEntry } from "./task.js";
@@ -73,7 +73,11 @@ export interface ExecuteResult {
   result: string;
   answer?: string;
   projectID?: string;
+  delegatedRunIDs?: string[];
 }
+
+/** Start und Wiederaufnahme müssen auch nach einem Absturz dieselben Teilaufträge erkennen. */
+export const planStepRunID = (planID: string, nodeID: string) => derivedID(PLAN_TYPE, planID, nodeID);
 
 const stampOf = (r: WireRecord | undefined): string | null => (r?.data.stamp ? stampToString(r.data.stamp) : r ? "" : null);
 
@@ -111,6 +115,7 @@ const today = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** Den Plan umsetzen – eine Transaktion, ein Undo-Schritt. */
 export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResult {
   const applied: string[] = [], skipped: string[] = [];
+  const delegatedRunIDs: string[] = [];
   const lines: string[] = [];
   let answer: string | undefined, projectID: string | undefined;
   const runs = (a: PlannedAction) => {
@@ -132,6 +137,9 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
       }
       const target = x.targets[a.id];
       if (!target) throw new ExecutionError(`No target id for action ${a.id}.`);
+      // Auch bereits ausgeführte Aktionen gehören nach Neustart zur selben Rückgabe.
+      if (a.type === "spawn_agent") delegatedRunIDs.push(target);
+      if (a.type === "plan_graph") delegatedRunIDs.push(...a.nodes.map((n) => planStepRunID(target, n.id)));
       if (store.blocks.has(target)) {
         // lief schon (Neustart mitten im Ausführen): für Undo trotzdem merken
         applied.push(a.id);
@@ -231,6 +239,7 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
   }
   const result = lines.length > 0 ? lines.join(" · ") : answer !== undefined ? "Answered" : "Nothing to do";
   const out: ExecuteResult = { applied, skipped, undo, result };
+  if (delegatedRunIDs.length) out.delegatedRunIDs = delegatedRunIDs;
   if (answer !== undefined) out.answer = answer;
   if (projectID) out.projectID = projectID;
   return out;

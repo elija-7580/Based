@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+.mail-delivery-controls, .mail-delivery-list, .mail-delivery-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mail-delivery-controls p, .mail-delivery-list p { margin: 0; }
+.mail-delivery-item, .mail-delivery-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.mail-delivery-item { padding-block: var(--space-2); }
+.mail-delivery-detail { flex: 1 1 16rem; gap: var(--space-half); overflow-wrap: anywhere; }
+.mail-delivery-line > .astryx-field { flex: 1 1 8rem; min-width: 0; }

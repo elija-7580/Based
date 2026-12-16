@@ -5,21 +5,23 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Layout";
-import { BasedButton, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedField } from "@based/ui/astryx";
 import qrcode from "qrcode-generator";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { relative } from "../shell/format.js";
 import { localServer, pairingLink } from "./localServer.js";
+import { webPairingLink } from "../shell/pairing.js";
+import type { SyncConfig } from "../worker/protocol.js";
 
 function qrDataURL(text: string): string {
   const qr = qrcode(0, "M");
   qr.addData(text);
   qr.make();
-  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }));
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }));
 }
 
-export function TailnetGroup() {
+export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   const [devices, setDevices] = useState<{ id: string; name: string; createdAt: number; lastSeenAt?: number }[]>([]);
@@ -34,6 +36,7 @@ export function TailnetGroup() {
         description="Through Tailscale only – never over Wi-Fi or the open internet. Each phone gets its own key, which you can revoke here."
         value={s.tailnet} onChange={(on) => { void ls.setTailnet(on); }} labelPosition="start" labelSpacing="spread" width="100%" data-testid="tailnet-switch"
       />
+      {!syncing && s.tailnet && running ? <Row label="Separate workspace" hint="The phone will connect to this computer’s local server. Select it for sync above to share the workspace shown on this Mac." /> : null}
       {s.tailnet && running ? (
         urls && urls.length > 0 ? (
           <Row label="Address for your phone" hint="Your computer in Tailscale"><Value testID="tailnet-address">{urls.join(" · ")}</Value></Row>
@@ -56,61 +59,170 @@ export function TailnetGroup() {
   );
 }
 
-export function PairDevice({ address, access, onChange }: {
-  address: string;
-  access: () => Promise<{ url: string; token: string } | undefined>;
-  onChange?: () => void;
-}) {
+type Access = () => Promise<SyncConfig | undefined>;
+
+async function ownerRequest(access: Access, path: string, init: RequestInit = {}) {
+  const server = await access();
+  if (!server) throw new Error("Connect to your server first.");
+  return fetch(server.url.replace(/\/+$/, "") + path, {
+    ...init, redirect: "error", signal: AbortSignal.timeout(10000), credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
+    headers: { Authorization: "Bearer " + server.token, ...(init.body ? { "Content-Type": "application/json" } : {}) },
+  }).catch(() => { throw new Error("Could not reach the server. Check the connection and try again."); });
+}
+
+interface Device { id: string; name: string; createdAt: number; lastSeenAt?: number }
+
+/** Hosted workspaces have the same device controls as the local desktop server. */
+export function WebDevices({ server }: { server: SyncConfig }) {
+  const [devices, setDevices] = useState<Device[]>();
+  const [revoke, setRevoke] = useState<Device>();
+  const [error, setError] = useState("");
+  const access = useCallback(async () => server, [server]);
+  const load = useCallback(async () => {
+    try {
+      setError("");
+      const response = await ownerRequest(access, "/devices");
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      const list: Device[] = data.devices.filter((d: Device & { scope?: string }) => !d.scope && !d.id.startsWith("mcp-"));
+      setDevices(list);
+    } catch { setError("Could not load paired devices. Try again."); }
+  }, [access]);
+  const remove = async (device: Device) => {
+    try {
+      const response = await ownerRequest(access, "/devices/" + encodeURIComponent(device.id), { method: "DELETE" });
+      if (!response.ok && response.status !== 404) throw new Error();
+      await load();
+    } catch { setError("Could not revoke access. Check the connection and try again."); }
+  };
+  return <VStack gap={2}>
+    <PairDevice address={server.url} access={access} onChange={load} />
+    <Row label="Paired devices" hint="Each device has its own key. Revoke a key if a device is lost.">
+      <BasedButton label={devices ? "Refresh" : "View devices"} onClick={() => void load()} />
+    </Row>
+    {devices?.length ? <List aria-label="Paired devices">
+      {devices.map((device) => <ListItem key={device.id} label={device.name}
+        description={device.lastSeenAt ? "Last seen " + relative(new Date(device.lastSeenAt)) : "Paired " + relative(new Date(device.createdAt))}
+        endContent={<BasedButton label="Revoke" variant="ghost" onClick={() => setRevoke(device)} />} />)}
+    </List> : devices ? <Text type="supporting">No paired devices.</Text> : null}
+    {error ? <Text type="supporting" role="alert">{error}</Text> : null}
+    <BasedConfirm open={!!revoke} title="Revoke device access?" actionLabel="Revoke"
+      description={(revoke?.name ?? "This device") + " will lose server access. Files already stored on it will remain."}
+      onClose={() => setRevoke(undefined)} onConfirm={() => { if (revoke) void remove(revoke); setRevoke(undefined); }} />
+  </VStack>;
+}
+
+export function PairDevice({ address, access, onChange }: { address: string; access: Access; onChange?: () => void }) {
   const [name, setName] = useState("iPhone");
   const [ticket, setTicket] = useState("");
+  const [approved, setApproved] = useState("");
   const [code, setCode] = useState("");
+  const [claimed, setClaimed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  useEffect(() => {
+  const [web, setWeb] = useState(true);
+  const [remaining, setRemaining] = useState(120);
+  const actions = useRef({ access, onChange });
+  actions.current = { access, onChange };
+  const browserLink = webPairingLink(location.href, address, ticket);
+  const link = web && browserLink ? browserLink : pairingLink(address, ticket);
+  const qr = useMemo(() => {
     if (!ticket) return;
-    const timeout = setTimeout(() => { setTicket(""); setCode(""); setNote("Link expired. Pair again."); }, 120000);
-    return () => clearTimeout(timeout);
-  }, [ticket]);
+    try { return qrDataURL(link); } catch { return; }
+  }, [ticket, link]);
+
+  useEffect(() => {
+    if (!ticket && !approved) return;
+    const deadline = Date.now() + 120000;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (message: string) => {
+      done = true;
+      setTicket("");
+      setApproved("");
+      setCode("");
+      setNote(message);
+    };
+    const tick = setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(left);
+      if (!left) finish(approved ? "Check the paired device list. If setup failed, revoke its key and pair again." : "Link expired. Create another link.");
+    }, 1000);
+    const progress = async () => {
+      if (done) return;
+      try {
+        const r = await ownerRequest(actions.current.access, "/pairing/status", { method: "POST", body: JSON.stringify({ ticket: ticket || approved }) });
+        if (done) return;
+        if (r.status === 404) {
+          // Older servers still support a claim and approval.
+          if (approved) {
+            actions.current.onChange?.();
+            finish("Approved. Check that the new device is connected.");
+          }
+          return;
+        }
+        if (r.status === 410) return finish("Link no longer active. Check paired devices before creating another link.");
+        const data = r.ok ? await r.json() : undefined;
+        if (done) return;
+        if (data?.state === "claimed") setClaimed(true);
+        if (data?.state === "connected" || data?.state === "issued") {
+          actions.current.onChange?.();
+          if (data.state === "connected") return finish("Device connected. Sync is available.");
+          setNote("Key issued. Waiting for the new device to connect.");
+        }
+      } catch { /* A short interruption must not cancel the other device's claim. */ }
+      if (!done) timer = setTimeout(() => void progress(), 2000);
+    };
+    timer = setTimeout(() => void progress(), 1500);
+    return () => { done = true; clearTimeout(timer); clearInterval(tick); };
+  }, [ticket, approved]);
+
   const run = async (action: "start" | "approve" | "cancel") => {
     if (busy) return;
     setBusy(true);
     setNote("");
     try {
-      const server = await access();
-      if (!server) throw new Error("Connect to your server first.");
-      const r = await fetch(server.url.replace(/\/+$/, "") + "/pairing/" + action, {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
-        headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
-        body: JSON.stringify(action === "start" ? { name: name.trim() || "Device" } : { ticket, code }),
+      const r = await ownerRequest(access, "/pairing/" + action, {
+        method: "POST", body: JSON.stringify(action === "start" ? { name: name.trim() || "Device" } : { ticket, code }),
       });
-      if (!r.ok) throw new Error(r.status === 404 ? "Update your server to use device pairing." : r.status === 403 ? "Pair from the owner device." : "Check the code or create a new link.");
+      if (!r.ok) throw new Error(r.status === 404 ? "Update your server to use pairing." : r.status === 403 ? "Pair from the owner device." : "Check the code or create a new link.");
       if (action === "start") {
-        const result = await r.json();
-        if (typeof result.ticket !== "string" || !result.ticket.startsWith("bdp_")) throw new Error("Invalid pairing response.");
+        const result = await r.json().catch(() => undefined);
+        if (typeof result?.ticket !== "string" || !/^bdp_[\w-]+$/.test(result.ticket)) throw new Error("Invalid pairing response.");
+        setClaimed(false);
+        setRemaining(120);
+        setApproved("");
         setTicket(result.ticket);
       } else {
         setTicket("");
         setCode("");
-        if (action === "approve") setNote("Approved. Keep the new device open until it connects.");
+        if (action === "approve") {
+          setApproved(ticket);
+          setNote("Approved. Waiting for the new device to connect.");
+        }
       }
     } catch (e) { setNote(e instanceof Error ? e.message : "Could not pair device."); }
     finally { setBusy(false); }
   };
-  useEffect(() => {
-    if (!onChange || !note.startsWith("Approved")) return;
-    const timeout = setTimeout(onChange, 2500);
-    return () => clearTimeout(timeout);
-  }, [note, onChange]);
-  const link = pairingLink(address, ticket);
   return <VStack gap={2}>
     <BasedField label="Device name" value={name} onChange={setName} disabled={busy || !!ticket} />
     {!ticket ? <Row label="Pair a device" hint="Create a single-use link valid for two minutes.">
       <BasedButton label="Pair…" busy={busy} onClick={() => void run("start")} />
     </Row> : <VStack gap={2} data-testid="tailnet-pairing">
-      <img className="tailnet-qr" src={qrDataURL(link)} alt="Pairing code for your phone" width={180} height={180} />
-      <Text type="supporting">Paste this link on the new device. Enter the six digits shown there to grant access to this workspace.</Text>
-      <BasedButton label="Copy pairing link" onClick={async () => { try { await navigator.clipboard.writeText(link); } catch { setNote("Could not copy the link. Scan the code instead."); } }} />
-      <BasedField label="Code from new device" autoComplete="off" disabled={busy} value={code} onChange={setCode} />
+      <Row label={claimed ? "Waiting for your approval" : "Scan on your new device"} hint={claimed ? "Enter the code shown on your new device. Cancel if you did not request this." : "Only share this invitation with a device you control."}>
+        <Value>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</Value>
+      </Row>
+      {!claimed ? <>
+        {qr ? <img className="tailnet-qr" src={qr} alt="Pairing code for your phone" width={224} height={224} /> : null}
+        <Text type="supporting">{web && browserLink ? "Scan to open Based in your browser. For an installed web app, paste the link inside that app." : "Scan with the Based app or paste the link in Sync & server on the new device."}</Text>
+        <BasedButton label="Copy pairing link" onClick={async () => {
+          try { await navigator.clipboard.writeText(link); setNote("Pairing link copied."); }
+          catch { setNote("Could not copy the link. Scan the code instead."); }
+        }} />
+        {browserLink ? <BasedButton label={web ? "Use native app code" : "Use browser code"} variant="ghost" onClick={() => setWeb(!web)} /> : null}
+      </> : null}
+      <BasedField label="Code from new device" inputMode="numeric" autoComplete="off" disabled={busy} value={code}
+        onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} />
       <BasedButton label="Approve device" variant="primary" disabled={!/^\d{6}$/.test(code)} busy={busy} onClick={() => void run("approve")} />
       <BasedButton label="Cancel pairing" variant="ghost" disabled={busy} onClick={() => void run("cancel")} />
     </VStack>}

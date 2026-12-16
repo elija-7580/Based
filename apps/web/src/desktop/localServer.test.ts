@@ -36,6 +36,8 @@ describe("lokaler Server und CLI (Desktop)", () => {
     expect(channelServerEnv("/Users/e/Documents/", "beta")).toEqual({ BASED_PORT: "47822", BASED_LOCAL_OWNER: "Based Beta", BASED_CHANNEL: "beta", BASED_BACKUP_DIR: "/Users/e/Documents/Based Beta Backups" });
     expect(folderSyncEnv("/Users/e", true, "mac-1", "beta").BASED_FOLDER_SYNC).toBe("/Users/e/Library/Mobile Documents/com~apple~CloudDocs/Based Beta");
     expect(actionEnv("/b.cjs", "install-cli", {}, "beta")).toMatchObject({ BASED_CHANNEL: "beta" });
+    expect(channelServerEnv("/Users/e/Documents/", "preview")).toEqual({ BASED_PORT: "47823", BASED_LOCAL_OWNER: "Based Preview", BASED_CHANNEL: "preview", BASED_BACKUP_DIR: "/Users/e/Documents/Based Preview Backups" });
+    expect(folderSyncEnv("/Users/e", true, "mac-1", "preview").BASED_FOLDER_SYNC).toBe("/Users/e/Library/Mobile Documents/com~apple~CloudDocs/Based Preview");
     // Tests/Entwicklung: Based Next
     expect(actionEnv("/b.cjs", "cli-status")).toMatchObject({ BASED_CHANNEL: "next" });
   });
@@ -97,7 +99,7 @@ describe("Tailnet (BSD-315)", () => {
 
   it("BSD-414: mitgelieferte Node vor der Login-Shell, Rückfall ohne sie", async () => {
     expect(BUNDLED_PROBE.args).toEqual(["-c", `printf '%s\\n' "$BASED_NODE" && exec "$BASED_NODE" --version`]);
-    expect(BUNDLED_RUN.args).toEqual(["-ilc", 'exec "$BASED_NODE" "$BASED_BUNDLE" desktop']);
+    expect(BUNDLED_RUN.args).toEqual(["-c", 'exec "$BASED_NODE" "$BASED_BUNDLE" desktop']);
     expect(BUNDLED_RUN.args.join(" ")).not.toContain("TOKEN");
     let asked = 0;
     const shell = async () => { asked += 1; return parseNodeProbe("/opt/homebrew/bin/node\nv26.13.0\n", 0); };

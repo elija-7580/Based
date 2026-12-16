@@ -1,0 +1,39 @@
+# Gmail in Based
+
+Die Google-Anmeldung öffnet das Postfach über IMAP und SMTP. Google-Kalender, Kontakte und Drive werden separat eingerichtet. Ein vorhandenes Gmail-Konto mit App-Passwort lässt sich im Kontoeditor umstellen. Dabei bleiben Kennung, Signaturen und der bisherige Abgleich erhalten.
+
+## Postfach verbinden
+
+1. In **Settings → Connections** die Verbindung **Email (IMAP)** öffnen. Alternativ in Mail **Add account** wählen.
+2. **Sign in with Google** auswählen. Falls Based nach einer Web-Client-ID fragt, den nächsten Abschnitt einmal für diesen Server durchführen.
+3. Das Google-Konto auswählen und die angezeigten Rechte prüfen. Die Google-Anmeldung für IMAP und SMTP verlangt vollständigen Mailzugriff. Dazu gehören Lesen, Versenden, Ändern und endgültiges Löschen von E-Mails. Nur einem vertrauten Based-Server diesen Zugriff erteilen.
+4. Zurück in Based prüft der Server den Posteingang und die ausgehende Verbindung. Der Abgleich startet nach erfolgreicher Prüfung. Bei einem pausierten Konto bleibt der Abgleich pausiert.
+
+Für ein bereits verbundenes Postfach den Kontoeditor öffnen. Dort führt **Sign in to Gmail again** erneut durch die Anmeldung. Google muss die hinterlegte Adresse als Adresse des ausgewählten Kontos bestätigen. Ein Alias kann bei dieser Prüfung abweichen.
+
+## Google-Client für einen eigenen Server
+
+1. In [Google Cloud](https://console.cloud.google.com/auth/clients) ein Projekt auswählen und den OAuth-Zustimmungsbildschirm samt Zielgruppe einrichten. Für einen Test die entsprechenden Google-Konten als Testnutzer eintragen.
+2. Einen OAuth-Client vom Typ **Web application** anlegen. Die in Based angezeigte Adresse mit **Copy redirect address** kopieren und als autorisierte Weiterleitungs-URI exakt übernehmen, einschließlich Port und Pfad `/oauth/callback`. Die Adresse muss vom Browser aus erreichbar sein. Für einen lokalen Server auf demselben Rechner ist z. B. `http://127.0.0.1:4711/oauth/callback` möglich. Für einen entfernten Server ist HTTPS erforderlich. Auf einem Telefon verweist 127.0.0.1 auf das Telefon selbst.
+3. Web-Client-ID und Client-Secret in Based eintragen. Bei mehreren Geräten oder Postfächern kann der Betreiber stattdessen `BASED_GMAIL_CLIENT_ID` und `BASED_GMAIL_CLIENT_SECRET` in der geschützten Prozessumgebung des Based-Servers setzen und den Dienst neu starten. Keine Secrets in Git, Browser-Builds oder Freigabelinks ablegen.
+4. Die Anmeldung abschließen. Der Google-Client muss die Berechtigungen `openid`, `email` und `https://mail.google.com/` anfordern dürfen. Für eine öffentliche Bereitstellung sind die Google-Vorgaben zur Überprüfung eingeschränkter Berechtigungen zu beachten. Ein lokaler Funktionstest ersetzt diese Prüfung nicht.
+
+## Labels
+
+Im Posteingang eine oder mehrere Unterhaltungen aus einem Gmail-Konto markieren und **Labels** öffnen. Based zeigt, ob alle, einige oder keine der ausgewählten Nachrichten das jeweilige Label tragen. Die Auswahl ist auf 200 Nachrichten pro Vorgang begrenzt. Das Hinzufügen oder Entfernen eines Labels lässt andere Labels sowie Gelesen- und Sternmarkierungen bestehen. Entfernt man das aktuell geöffnete Label, verschwindet die Nachricht dort nach dem Abgleich. Sie bleibt im Postfach.
+
+Eigene Labels müssen in Gmail für IMAP sichtbar sein. Das Erstellen und Umbenennen von Labels sowie Systemlabels wie Papierkorb sind von dieser Auswahl ausgenommen. Auch über ein Google-App-Passwort verbundene Gmail-Konten können Labels nutzen.
+
+## Betrieb und Entzug
+
+- OAuth-Zustand und PKCE-Verifier gelten einmalig für höchstens zehn Minuten. Based tauscht den Code auf dem Server ein und prüft die durch Google verifizierte E-Mail-Adresse.
+- Kurzlebige Zugriffstokens bleiben im Arbeitsspeicher. Der Server speichert die Client-Daten und das Refresh-Token im bestehenden verschlüsselten Mail-Speicher. Der Eintrag hat eine eigene Versionskennung und ist kryptografisch an die Kontokennung und E-Mail-Adresse gebunden. Ältere Server können ihn nicht als Passwort lesen.
+- Neue IMAP-, IDLE- und SMTP-Verbindungen teilen sich die Token-Erneuerung. Bei verweigertem Zugriff erneut anmelden. Google Workspace kann IMAP oder den Zugriff durch Drittanbieter sperren.
+- **Remove** entfernt das Konto und die gespeicherte Berechtigung von diesem Based-Server. Zur vollständigen Aufhebung der Google-Freigabe auch die [Verbindungen des Google-Kontos](https://myaccount.google.com/connections) prüfen.
+- Bei `redirect_uri_mismatch` die im Formular angezeigte Adresse mit den Einstellungen des Google-Clients vergleichen. Ein anderer Port, ein abweichender Rechnername oder ein zusätzlicher Schrägstrich genügen für eine Abweichung.
+
+## Technischer Nachweis
+
+Die Tests in `apps/server/test/mail-gmail.test.ts` verwenden simulierte Antworten der Google-Endpunkte. Sie prüfen den Codeaustausch, den Kontowechsel, abgelaufene Anmeldungen, die Verschlüsselung und die Erneuerung nach Neustarts. `apps/server/test/mail-imap.test.ts` prüft XOAUTH2 und Label-Operationen über lokale TLS-Testserver mit echten IMAP- und SMTP-Clients. Die Anmeldung an einem produktiven Google-Konto ist noch offen.
+
+[Google OAuth für Webserver](https://developers.google.com/identity/protocols/oauth2/web-server) · [XOAUTH2 für Gmail](https://developers.google.com/workspace/gmail/imap/xoauth2-protocol) · [Gmail-Erweiterungen für IMAP](https://developers.google.com/workspace/gmail/imap/imap-extensions)

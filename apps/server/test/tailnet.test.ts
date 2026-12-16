@@ -52,11 +52,13 @@ describe("Tailnet (BSD-315)", () => {
   it("listenAlso: dieselben Routen auf einer zweiten Adresse, schließt mit der App", async () => {
     const app = await startApp();
     apps.push(app);
-    await app.listenAlso(app.port, "127.0.0.2");
-    const r = await fetch(`http://127.0.0.2:${app.port}/health`);
+    // Auf macOS ist 127.0.0.2 kein voreingerichteter Alias. Das OS vergibt einen zweiten freien Port.
+    const { port } = await app.listenAlso(0, "127.0.0.1");
+    expect(port).not.toBe(app.port);
+    const r = await fetch(`http://127.0.0.1:${port}/health`);
     expect(r.status).toBe(200);
     // WebSocket-Upgrades auch dort (unbekannter Pfad wird geschlossen, nicht hängen gelassen)
-    const ws = new WebSocket(`ws://127.0.0.2:${app.port}/nope`);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/nope`);
     await new Promise<void>((res) => { ws.on("error", () => res()); ws.on("close", () => res()); });
   });
 });

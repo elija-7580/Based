@@ -7,11 +7,14 @@
   "description": "BSD-164: Tauri-2-Hülle „Based Next“ um apps/web (macOS-DMG mit Auto-Update, siehe docs/desktop.md).",
   "scripts": {
     "typecheck": "node -e \"JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8'))\"",
-    "test": "node --test test/config.test.mjs",
+    "test": "node --test test/*.test.mjs",
+    "build:preview": "node scripts/build-preview.mjs",
+    "build:portable": "node scripts/build-portable.mjs",
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
     "sidecar": "node scripts/build-sidecar.mjs && node scripts/build-whisper.mjs && node scripts/fetch-node.mjs && node scripts/sign-node.mjs",
+    "verify-local": "node scripts/verify-local.mjs",
     "verify-app": "node scripts/verify-app.mjs"
   },
   "devDependencies": {

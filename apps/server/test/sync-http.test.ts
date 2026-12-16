@@ -1,4 +1,5 @@
 // Sync v2 über HTTP gegen den TS-Server: Endpunkte, Router (Auth, 404/405/413), Long-Poll, Tombstone-GC.
+import { createConnection } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WireRecord } from "@based/core";
 import { createApp } from "../src/app.js";
@@ -48,10 +49,27 @@ describe("Router", () => {
     const r = await get(`${app.url}/sync/v2/push`);
     expect(r.status).toBe(405);
     expect(r.headers.get("allow")).toBe("POST");
-    expect((await post(`${app.url}/sync/v2/push`, "x".repeat(33 << 20))).status).toBe(413);
+    expect(await post(`${app.url}/sync/v2/push`, "x".repeat(33 << 20))).toMatchObject({ status: 413, body: { error: "request body too large" } });
     expect((await post(`${app.url}/sync/v2/push`, "{kaputt")).status).toBe(400);
     expect((await post(`${app.url}/sync/v2/push`, { records: [{ kind: "block", data: { id: 1 } }], deletions: [] })).status).toBe(400);
     expect((await get(`${app.url}/sync/v2/pull?after=-1`)).status).toBe(400);
+  });
+
+  it.each(["Content-Length: 33554433", "Transfer-Encoding: chunked"])("413 und Verbindungsende trotz stockendem Upload (%s)", async (header) => {
+    const app = await start();
+    const socket = createConnection(app.port, "127.0.0.1");
+    socket.setTimeout(3000, () => socket.destroy(new Error("Verbindung blieb offen")));
+    try {
+      socket.write(`POST /devices HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer ${TOKEN}\r\n${header}\r\n\r\n`);
+      // Die Route akzeptiert 1 MiB. Absichtlich ohne abschließenden Null-Chunk bzw. ganz ohne Body.
+      if (header.startsWith("Transfer-Encoding")) socket.write(`100001\r\n${"x".repeat((1 << 20) + 1)}\r\n`);
+      let response = "";
+      for await (const chunk of socket) response += chunk;
+      expect(response).toMatch(/^HTTP\/1\.1 413 /);
+      expect(response).toContain('{"error":"request body too large"}');
+    } finally {
+      socket.destroy();
+    }
   });
 
   it("CORS nur für BASED_PUBLIC_URL", async () => {

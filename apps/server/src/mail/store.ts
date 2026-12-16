@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mail: der Zwischenspeicher `<db>.mail.sqlite` – Konten, Ordner, Nachrichten (Kopf, Flags, Unterhaltung, auf Wunsch
-// Text/HTML/Angaben zu Anhängen). Eine abgeleitete Datei: nie im Sync, nie im Workspace, darf gelöscht werden (die
-// Mails liegen beim Anbieter; nur die Konten müsste man neu eintragen). Passwörter stehen verschlüsselt darin
+// Text/HTML/Angaben zu Anhängen). Die Datei enthält auch die lokalen Versandaufträge. Beide Dateien aufbewahren,
+// siehe docs/mail-scheduling.md. Passwörter und Versandaufträge stehen verschlüsselt darin
 // (AES-256-GCM); der Schlüssel liegt in einer eigenen Datei `<db>.mail.key` (0600), damit eine Kopie der SQLite-Datei
 // allein kein Passwort verrät.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
@@ -72,6 +72,8 @@ export interface AccountRow {
   firstSyncDone: boolean;
   /** Signatur (Text und, bereinigt, HTML). */
   signature?: MailSignature | undefined;
+  replySignature?: MailSignature | undefined;
+  forwardSignature?: MailSignature | undefined;
 }
 
 export interface FolderRow {
@@ -172,6 +174,12 @@ export class MailStore {
         answered INTEGER NOT NULL, has_attachments INTEGER NOT NULL, search TEXT NOT NULL DEFAULT '',
         body_at REAL, body_text TEXT, body_html TEXT, body_meta TEXT,
         UNIQUE (account_id, folder, uid));
+      CREATE TABLE IF NOT EXISTS mail_reply_review (
+        source TEXT PRIMARY KEY, account_id TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL, created REAL NOT NULL);
+      CREATE INDEX IF NOT EXISTS mail_review_queue ON mail_reply_review(account_id, state, created);
+      CREATE TRIGGER IF NOT EXISTS mail_review_forget AFTER DELETE ON mail_messages BEGIN
+        DELETE FROM mail_reply_review WHERE source = OLD.id;
+      END;
       CREATE INDEX IF NOT EXISTS mail_messages_thread ON mail_messages (thread_id, date);
       CREATE INDEX IF NOT EXISTS mail_messages_folder ON mail_messages (account_id, folder, date);
       CREATE INDEX IF NOT EXISTS mail_messages_mid ON mail_messages (account_id, message_id);
@@ -186,6 +194,8 @@ export class MailStore {
   private migrate() {
     const columns = new Set(this.db.all("PRAGMA table_info(mail_accounts)").map((r) => str(r.name)));
     if (!columns.has("signature")) this.db.exec("ALTER TABLE mail_accounts ADD COLUMN signature TEXT");
+    if (!columns.has("signature_reply")) this.db.exec("ALTER TABLE mail_accounts ADD COLUMN signature_reply TEXT");
+    if (!columns.has("signature_forward")) this.db.exec("ALTER TABLE mail_accounts ADD COLUMN signature_forward TEXT");
   }
 
   /** Mehrere Schreibzugriffe als einer (schneller, und ein Abbruch lässt nichts Halbes zurück). */
@@ -213,14 +223,18 @@ export class MailStore {
   // MARK: Konten
 
   private account(r: SqlRow): AccountRow {
-    const signature = parse<Partial<MailSignature> | undefined>(r.signature, undefined);
+    const read = (value: SqlValue | undefined): MailSignature | undefined => {
+      const sig = parse<Partial<MailSignature> | undefined>(value, undefined);
+      if (!sig || typeof sig.text !== "string") return undefined;
+      return { text: sig.text, ...(typeof sig.html === "string" && sig.html ? { html: sig.html } : {}) };
+    };
     return {
       id: str(r.id), name: str(r.name), senderName: opt(r.sender_name), email: str(r.email), user: str(r.user),
       imap: { host: str(r.imap_host), port: num(r.imap_port), secure: num(r.imap_secure) === 1 },
       smtp: { host: str(r.smtp_host), port: num(r.smtp_port), secure: num(r.smtp_secure) === 1 },
       paused: num(r.paused) === 1, state: (str(r.state) || "connecting") as MailAccountState, stateText: opt(r.state_text),
       syncedAt: r.synced_at === null || r.synced_at === undefined ? undefined : num(r.synced_at), firstSyncDone: num(r.first_sync_done) === 1,
-      ...(signature && typeof signature.text === "string" ? { signature: { text: signature.text, ...(typeof signature.html === "string" && signature.html ? { html: signature.html } : {}) } } : {}),
+      signature: read(r.signature), replySignature: read(r.signature_reply), forwardSignature: read(r.signature_forward),
     };
   }
   accounts(): AccountRow[] {
@@ -242,8 +256,8 @@ export class MailStore {
         [a.id, a.name, a.email, a.user, sealedPassword, a.imap.host, a.imap.port, a.imap.secure ? 1 : 0, a.smtp.host, a.smtp.port, a.smtp.secure ? 1 : 0, Date.now()]);
     }
     this.db.run(
-      "UPDATE mail_accounts SET name = ?, sender_name = ?, user = ?, imap_host = ?, imap_port = ?, imap_secure = ?, smtp_host = ?, smtp_port = ?, smtp_secure = ?, paused = ?, state = ?, state_text = ?, synced_at = ?, first_sync_done = ?, signature = ? WHERE id = ?",
-      [a.name, a.senderName ?? null, a.user, a.imap.host, a.imap.port, a.imap.secure ? 1 : 0, a.smtp.host, a.smtp.port, a.smtp.secure ? 1 : 0, a.paused ? 1 : 0, a.state, a.stateText ?? null, a.syncedAt ?? null, a.firstSyncDone ? 1 : 0, a.signature ? JSON.stringify(a.signature) : null, a.id],
+      "UPDATE mail_accounts SET name = ?, sender_name = ?, user = ?, imap_host = ?, imap_port = ?, imap_secure = ?, smtp_host = ?, smtp_port = ?, smtp_secure = ?, paused = ?, state = ?, state_text = ?, synced_at = ?, first_sync_done = ?, signature = ?, signature_reply = ?, signature_forward = ? WHERE id = ?",
+      [a.name, a.senderName ?? null, a.user, a.imap.host, a.imap.port, a.imap.secure ? 1 : 0, a.smtp.host, a.smtp.port, a.smtp.secure ? 1 : 0, a.paused ? 1 : 0, a.state, a.stateText ?? null, a.syncedAt ?? null, a.firstSyncDone ? 1 : 0, a.signature ? JSON.stringify(a.signature) : null, a.replySignature ? JSON.stringify(a.replySignature) : null, a.forwardSignature ? JSON.stringify(a.forwardSignature) : null, a.id],
     );
     if (exists && sealedPassword) this.db.run("UPDATE mail_accounts SET password = ? WHERE id = ?", [sealedPassword, a.id]);
   }
@@ -251,6 +265,7 @@ export class MailStore {
   removeAccount(id: string) {
     this.transaction(() => {
       this.db.run("DELETE FROM mail_messages WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_reply_review WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_folders WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_accounts WHERE id = ?", [id]);
     });
@@ -404,8 +419,28 @@ export class MailStore {
     if (filter.unread) having.push("SUM(unread) > 0");
     if (filter.flagged) having.push("SUM(flagged) > 0");
     if (filter.terms?.length) {
-      having.push("SUM(CASE WHEN " + filter.terms.map(() => "instr(search, ?) > 0").join(" AND ") + " THEN 1 ELSE 0 END) > 0");
-      hv.push(...filter.terms.map((t) => t.toLowerCase()));
+      // Bind every value. Operators are confined to a fixed set of expressions, and all terms
+      // must match the same message even when a thread contains many unrelated replies.
+      const predicates = filter.terms.map(raw => {
+        const term = raw.toLowerCase();
+        if (term === "has:attachment") return "has_attachments=1";
+        if (term === "is:flagged") return "flagged=1";
+        if (term === "is:unread") return "unread=1";
+        if (term === "is:read") return "unread=0";
+        if (term === "is:answered") return "answered=1";
+        const date = term.match(/^(before|after):(\d{4}-\d{2}-\d{2})$/);
+        if (date && Number.isFinite(Date.parse(date[2]!))) {
+          hv.push(Date.parse(date[2]!));
+          return date[1] === "before" ? "date < ?" : "date >= ?";
+        }
+        const field = term.match(/^(from|to|subject):(.+)$/);
+        hv.push(field?.[2] ?? term);
+        if (field?.[1] === "from") return "instr(lower(sender), ?) > 0";
+        if (field?.[1] === "to") return "instr(lower(recipients || ' ' || cc), ?) > 0";
+        if (field?.[1] === "subject") return "instr(lower(subject), ?) > 0";
+        return "instr(search, ?) > 0";
+      });
+      having.push("SUM(CASE WHEN " + predicates.join(" AND ") + " THEN 1 ELSE 0 END) > 0");
     }
     if (filter.before !== undefined) {
       if (filter.beforeId) {

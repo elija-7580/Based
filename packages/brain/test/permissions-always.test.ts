@@ -47,6 +47,25 @@ describe("fragt immer", () => {
     expect(r.isError).toBe(false);
   });
 
+  it("an agent cannot change project settings on its own, even with a blanket allow", async () => {
+    const policy = Permissions.from("allow based.*", "free");
+    expect(policy.decide({ tool: "based.update_project" }, true).effect).toBe("ask");
+    expect(policy.decide({ tool: "based.update_project_status" }, true).effect).toBe("allow");
+    expect(policy.layered("deny based.update_project").decide({ tool: "based.update_project" }, true).effect).toBe("deny");
+    const calls: string[] = [];
+    const host: ToolHost = {
+      specs: [{ name: "update_project", description: "", inputSchema: {} }],
+      isWrite: () => true,
+      call: async (n) => { calls.push(n); return { text: "ok", isError: false }; },
+    };
+    const call = { id: "1", name: "update_project", arguments: { project: "A", clear_budget: true } };
+    const result = await executeTool(host, call, { mode: "free", rules: () => "allow", approve: async () => false }, never, () => {});
+    expect(result.isError).toBe(true);
+    expect(calls).toEqual([]);
+    await executeTool(host, call, { mode: "free", rules: () => "allow", approve: async () => true }, never, () => {});
+    expect(calls).toEqual(["update_project"]);
+  });
+
   it("ACP: Shell fragt in „Work freely“, außer eine Regel erlaubt den Befehl", () => {
     const req = { sessionId: "s", toolCallId: "t", title: "Run", kind: "execute", argument: "npm test", detail: "", options: [{ optionId: "y", name: "Y", kind: "allow_once" }] };
     expect(autoDecide(req, new Permissions("free")).effect).toBe("ask");

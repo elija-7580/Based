@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), "..");
-const out = join(desktop, "dist-sidecar");
+const out = process.argv.includes("--portable") ? join(desktop, ".cache", "portable-sidecar") : process.argv.includes("--preview") ? join(desktop, ".cache", "preview-sidecar") : join(desktop, "dist-sidecar");
 mkdirSync(out, { recursive: true });
 const file = join(out, "based-server.cjs");
 await build({

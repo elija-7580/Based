@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { useState, useSyncExternalStore } from "react";
+import type { AgentSnapshot } from "@based/brain";
+import { BasedButton, BasedPicker } from "@based/ui/astryx";
+import { aiConfig } from "../chat/aiConfig.js";
+import { Icon } from "../icons.js";
+import type { StoreClient } from "../worker/client.js";
+
+export function PlannerControls({ client, snap, projectID, setProject, hideProject, setup, onError, onSaving }: {
+  client: StoreClient; snap: AgentSnapshot | undefined; projectID: string; setProject: (id: string) => void; hideProject?: boolean;
+  setup: () => void; onError: (error: string | undefined) => void; onSaving: (v: boolean) => void;
+}) {
+  const config = aiConfig();
+  useSyncExternalStore(config.subscribe, config.getState);
+  const [saving, setSaving] = useState(false);
+  const choices = config.models().filter((m) => m.usable);
+  const projects = (snap?.projects ?? []).filter((p) => p.data.status === "active");
+  const selected = choices.find((m) => m.ref === snap?.main.model || m.model === snap?.main.model);
+  const save = async (v: string) => {
+    if (saving || !snap) return;
+    setSaving(true);
+    onSaving(true);
+    onError(undefined);
+    try {
+      await client.agents(v ? { op: "saveMain", patch: { model: v } } : { op: "saveMain", patch: {}, clear: ["model"] });
+    } catch {
+      onError("Could not change the planner model. Check your settings.");
+    } finally {
+      onSaving(false);
+      setSaving(false);
+    }
+  };
+  return <section className="home-planner" aria-label="Main agent settings">
+    {!hideProject && (projects.length || projectID) ? <BasedPicker label="Project" value={projectID} defaultValue="" testID="home-context"
+      options={[{ id: "", label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} onChange={setProject} /> : null}
+    {choices.length && snap ? <BasedPicker label="Planner" value={selected?.ref ?? ""} testID="home-planner"
+      options={[{ id: "", label: "Same as chat", description: config.activeModel()?.ref ?? "Use your chat model" }, ...choices.map((m) => ({ id: m.ref, label: m.model, description: m.ref }))]}
+      onChange={save} /> : <BasedButton label="Set up a model" variant="ghost" icon={<Icon name="model" size={16} />} onClick={setup} />}
+    {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}
+  </section>;
+}

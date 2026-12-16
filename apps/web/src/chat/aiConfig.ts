@@ -11,6 +11,7 @@ import {
   type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import type { SecretStore } from "../shell/secrets.js";
+import { modelServer, needsFreshKey } from "./modelCatalog.js";
 import { localServer } from "../desktop/localServer.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
@@ -33,9 +34,9 @@ export interface ProviderInfo {
 export const PROVIDERS: readonly ProviderInfo[] = [
   { kind: "anthropic", name: "Anthropic", hint: "Claude models with your own API key", defaultBaseURL: "https://api.anthropic.com", needsKey: true, modelsPlaceholder: "Model ids from your Anthropic console, comma-separated" },
   { kind: "openai", name: "OpenAI", hint: "GPT models with your own API key", defaultBaseURL: "https://api.openai.com/v1", needsKey: true, modelsPlaceholder: "Model ids from your OpenAI account, comma-separated" },
-  { kind: "ollama", name: "Ollama", hint: "Models running on this computer — nothing leaves it", defaultBaseURL: OLLAMA_BASE_URL, needsKey: false, modelsPlaceholder: "Names from “ollama list”, comma-separated" },
-  { kind: "chatgpt", name: "ChatGPT", hint: "Use your ChatGPT plan through the official Codex CLI on your based-server. You sign in with `codex login` there — Based never sees or stores your login.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
-  { kind: "claude", name: "Claude plan", hint: "Use your Claude subscription through the official Claude Code CLI on this Mac or on your based-server. You log in with `claude` there — Based never sees or stores your login.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
+  { kind: "ollama", name: "Ollama", hint: "Use models on an Ollama server. For browser access, allow this app’s address in OLLAMA_ORIGINS.", defaultBaseURL: OLLAMA_BASE_URL, needsKey: false, modelsPlaceholder: "Names from “ollama list”, comma-separated" },
+  { kind: "chatgpt", name: "ChatGPT", hint: "Use your ChatGPT subscription through Codex on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
+  { kind: "claude", name: "Claude plan", hint: "Use your Claude subscription through Claude Code on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
   { kind: "compatible", name: "OpenAI-compatible server", hint: "LM Studio, OpenRouter, vLLM or any server with a /chat/completions endpoint", defaultBaseURL: "", needsKey: false, optionalKey: true, modelsPlaceholder: "Model ids your server offers, comma-separated" },
 ];
 
@@ -176,27 +177,50 @@ export class AiConfig {
     for (const fn of this.listeners) fn();
   }
 
-  private save(settings: AiSettings) {
+  private save(settings: AiSettings, hasKey = this.state.hasKey) {
     try {
       this.storage?.setItem(STORAGE_KEY, JSON.stringify(settings));
     } catch {
       // nur für diese Sitzung
     }
-    this.set({ settings });
+    this.set({ settings, hasKey });
   }
 
   /** Aus der verschlüsselten Ablage lesen, für welche Anbieter ein Schlüssel da ist. */
   async load(): Promise<void> {
-    const hasKey = { ...this.state.hasKey };
+    const previous = this.state.hasKey;
+    const hasKey = { ...previous };
     for (const k of KINDS) {
       if (providerInfo(k).viaServer) continue;
-      try {
-        hasKey[k] = await this.secretStore().hasSecret(secretName(k));
-      } catch {
-        hasKey[k] = false;
-      }
+      try { hasKey[k] = await this.secretStore().hasSecret(secretName(k)); }
+      catch { hasKey[k] = false; }
     }
+    // An edit that finished during this read takes precedence.
+    for (const k of KINDS) if (previous[k] !== this.state.hasKey[k]) hasKey[k] = this.state.hasKey[k];
     this.set({ hasKey, loaded: true });
+  }
+
+  /** Save the key first. A vault failure must not leave a newly configured endpoint using the old key. */
+  async saveProvider(kind: ProviderKind, provider: ProviderSettings, enteredKey: string): Promise<void> {
+    const info = providerInfo(kind);
+    const baseURL = modelServer(provider.baseURL);
+    const models = parseModelList(provider.models.join(","));
+    const key = enteredKey.trim();
+    const saved = this.state.hasKey[kind];
+    if (!baseURL || !models.length || info.viaServer) throw new Error("Choose an API server and model.");
+    if (!key && ((info.needsKey && !saved) || needsFreshKey(this.state.settings.providers[kind].baseURL, baseURL, saved))) {
+      throw new Error("Enter an API key for this endpoint.");
+    }
+    if (key) await this.secretStore().setSecret(secretName(kind), key);
+    const current = this.state.settings;
+    const hasKey = key ? { ...this.state.hasKey, [kind]: true } : this.state.hasKey;
+    const settings = { ...current, providers: { ...current.providers, [kind]: { baseURL, models } } };
+    const selected = this.activeModel();
+    if (!selected || selected.kind === kind && !models.includes(selected.model)) {
+      settings.model = kind + "/" + models[0];
+      delete settings.compute;
+    } else if (current.model !== selected.ref) settings.model = selected.ref;
+    this.save(settings, hasKey);
   }
 
   setProvider(kind: ProviderKind, patch: Partial<ProviderSettings>) {
@@ -259,7 +283,7 @@ export class AiConfig {
     if (!level) return { choice: active };
     const usable = this.models().filter((m) => m.usable && !providerInfo(m.kind).viaServer);
     if (usable.length === 0) return { choice: active };
-    const route = routeModel(task, level, usable.map((m) => ({ ref: m.ref, ...(m.kind === "ollama" ? { onDevice: true } : {}) })), { defaultModel: active && providerInfo(active.kind).viaServer ? undefined : active?.ref, ...(opts.forceLow ? { forceLow: true } : {}) });
+    const route = routeModel(task, level, usable.map((m) => ({ ref: m.ref, ...(this.isLocal(m) ? { onDevice: true } : {}) })), { defaultModel: active && providerInfo(active.kind).viaServer ? undefined : active?.ref, ...(opts.forceLow ? { forceLow: true } : {}) });
     return { choice: usable.find((m) => m.ref === route.model) ?? active, route };
   }
 
@@ -284,6 +308,14 @@ export class AiConfig {
       const usable = providerInfo(kind).viaServer ? this.server() !== undefined : p.baseURL.trim() !== "" && (!providerInfo(kind).needsKey || hasKey[kind]);
       return p.models.map((model) => ({ ref: `${kind}/${model}`, kind, model, usable }));
     });
+  }
+
+  isLocal(choice: ModelChoice): boolean {
+    if (providerInfo(choice.kind).viaServer) return false;
+    try {
+      const url = new URL(this.state.settings.providers[choice.kind].baseURL);
+      return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    } catch { return false; }
   }
 
   /** Das Modell, das der Chat benutzt: das gewählte, sonst das erste nutzbare. */
@@ -322,6 +354,7 @@ export class AiConfig {
 
   /** Die Server-Verbindung hat sich geändert (lokaler Server gestartet oder beendet): Oberflächen neu zeichnen. */
   serverChanged() {
+    this.codexSessions.clear();
     this.set({});
   }
 
@@ -389,6 +422,7 @@ function appConfig(): AiConfig {
     adoptFromServer(config);
   }, () => undefined);
   ls.subscribe(refresh);
+  syncConfig.subscribe(() => { if (!local) config.serverChanged(); });
   refresh();
   adoptFromServer(config);
   return config;
@@ -403,5 +437,10 @@ function adoptFromServer(config: AiConfig): void {
   if (!s || typeof fetch !== "function") return;
   void fetch(`${s.url.replace(/\/+$/, "")}/agents/v1/providers`, { headers: { Authorization: `Bearer ${s.token}` } })
     .then(async (r) => (r.ok ? ((await r.json()) as { providers?: { id: string; ready: boolean }[] }).providers ?? [] : []))
-    .then((list) => { if (Array.isArray(list)) config.adoptServerPlan(list); }, () => undefined);
+    .then(async (list) => {
+      if (!Array.isArray(list) || !list.length) return;
+      if (!config.getState().loaded) await config.load();
+      const current = config.codingClient()?.opts;
+      if (s.url === current?.url && s.token === current.token) config.adoptServerPlan(list);
+    }, () => undefined);
 }

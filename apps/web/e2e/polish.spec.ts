@@ -820,11 +820,19 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
 
 // Leerzustände (docs/design/elements.md „Leerzustand“): jeder leere Bereich zeigt denselben Baustein – Icon-Kachel,
 // Titel und ein Satz –, kein loser Absatz. Agents bietet den nächsten Schritt gleich an.
-test("Leerzustand: Trash, Calendar und Agents zeigen denselben Baustein mit Icon-Kachel, Titel und Satz", async ({ page }) => {
+test("Leerzustand: Trash und Agents zeigen die Icon-Kachel, der lokale Kalender ist sofort nutzbar", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  for (const [hash, id, title] of [["trash", "trash-empty", "The Trash is empty"], ["calendar", "calendar-empty", "No calendars connected"], ["team", "team-work-empty", "Nothing assigned yet"]] as const) {
+  await page.evaluate(() => { location.hash = "calendar"; });
+  const cal = page.getByTestId("calendar-screen");
+  await expect(cal.getByTestId("calendar-empty")).toHaveText("No events");
+  await expect(cal.getByLabel("Time grid")).toBeVisible();
+  await cal.getByRole("button", {name:"New event"}).click();
+  await expect(page.getByTestId("event-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("event-dialog")).toBeHidden();
+  for (const [hash, id, title] of [["trash", "trash-empty", "The Trash is empty"], ["team", "team-work-empty", "Nothing assigned yet"]] as const) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     const empty = page.getByTestId(id);
     await expect(empty).toBeVisible();

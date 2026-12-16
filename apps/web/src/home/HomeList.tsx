@@ -11,11 +11,11 @@ import { Icon, type IconName } from "../icons.js";
 import { objectAttr } from "../shell/objects.js";
 
 const KIND_ICON: Record<HomeItemKind, IconName> = {
-  approval: "perm", question: "ask", stale: "stop", running: "agent", due: "database", event: "calendar", finished: "agent", notification: "inbox",
+  approval: "perm", question: "ask", stale: "stop", running: "agent", queued: "agent", due: "database", event: "calendar", finished: "agent", notification: "inbox",
 };
 
 export const KIND_LABEL: Record<HomeItemKind, string> = {
-  approval: "Approval", question: "Question", stale: "Stopped run", running: "Running", due: "Due", event: "Event", finished: "Finished", notification: "Notification",
+  approval: "Approval", question: "Question", stale: "Stopped run", running: "Running", queued: "Queued", due: "Due", event: "Event", finished: "Finished", notification: "Notification",
 };
 
 /** Das Ding hinter einer Zeile (für Rechtsklick und „Copy link“, shell/objects.ts). */

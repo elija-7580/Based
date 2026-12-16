@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+/** WKScriptMessageHandlerWithReply in the bundled iOS application. No dependency on Tauri or a server. */
+export interface NativeCapture {
+  id: string;
+  at: number;
+  source: "watch" | "share";
+  file: File;
+  duration?: number;
+}
+
+interface Transfer extends Omit<NativeCapture, "file"> { mime: string; name: string }
+type Request = { op: "pending" | "pair" } | { op: "read" | "done"; id: string };
+export type CapturePort = { postMessage(request: Request): Promise<unknown> };
+
+export function nativePort(): CapturePort | undefined {
+  return (window as Window & { webkit?: { messageHandlers?: { basedCapture?: CapturePort } } }).webkit?.messageHandlers?.basedCapture;
+}
+
+function isTransfer(value: unknown): value is Transfer {
+  const item = value as Partial<Transfer> | null;
+  return !!item && typeof item.id === "string" && /^[a-z0-9-]{1,64}$/i.test(item.id)
+    && (item.source === "watch" || item.source === "share") && typeof item.name === "string" && !!item.name
+    && typeof item.at === "number" && Number.isFinite(item.at) && typeof item.mime === "string"
+    && (item.duration === undefined || (Number.isFinite(item.duration) && item.duration >= 0));
+}
+
+/** save must be idempotent by id. A suspended app may restart between committing the capture and acknowledging it. */
+export function startNativeInbox(save: (capture: NativeCapture) => Promise<void>, port = nativePort()): () => void {
+  if (!port) return () => {};
+  let stopped = false, again = false, running = false;
+  async function drain() {
+    if (stopped) return;
+    if (running) { again = true; return; }
+    running = true;
+    try {
+      const pending = await port!.postMessage({ op: "pending" });
+      if (!Array.isArray(pending)) return;
+      for (const item of pending.filter(isTransfer).sort((a, b) => a.at - b.at)) {
+        if (stopped) return;
+        try {
+          const raw = await port!.postMessage({ op: "read", id: item.id });
+          if (stopped || typeof raw !== "string" || !raw) continue;
+          const binary = atob(raw);
+          const data = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
+          const { name, mime, ...capture } = item;
+          await save({ ...capture, file: new File([data], name, { type: mime, lastModified: item.at }) });
+          await port!.postMessage({ op: "done", id: item.id });
+        } catch {
+          // Leave this file in the protected app group and continue with the other deliveries.
+        }
+      }
+    } catch {
+      // The WebKit process may be suspended in the background. Retry when the app is visible again.
+    } finally {
+      running = false;
+      if (again) { again = false; void drain(); }
+    }
+  }
+  const visible = () => { if (document.visibilityState === "visible") void drain(); };
+  window.addEventListener("based:capture-inbox", drain);
+  document.addEventListener("visibilitychange", visible);
+  void drain();
+  return () => {
+    stopped = true;
+    window.removeEventListener("based:capture-inbox", drain);
+    document.removeEventListener("visibilitychange", visible);
+  };
+}

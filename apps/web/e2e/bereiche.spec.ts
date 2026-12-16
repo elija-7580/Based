@@ -89,7 +89,7 @@ test("Calendar: Wochen vor und zurück, „Today“ springt zurück", async ({ p
   await expect(screen.getByText("Standup")).toBeVisible();
   await expect(screen.getByRole("button", { name: "Today" })).toBeDisabled();
   await screen.getByRole("button", { name: "Next week" }).click();
-  await expect(screen.getByTestId("calendar-count")).toContainText("–");
+  await expect(screen.getByRole("heading", { name: "Calendar", exact: true })).toContainText("–");
   await expect(screen.getByText("Planning next week")).toBeVisible();
   await expect(screen.getByText("Standup")).toHaveCount(0);
   await screen.getByRole("button", { name: "Today" }).click();

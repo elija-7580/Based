@@ -10,48 +10,60 @@ export function joinTarget(input: SyncConfig): SyncConfig {
   if (!result.ok) throw new Error(result.error);
   const { url, token } = result.config;
   const u = new URL(url);
-  if (u.search || u.hash || !token) throw new Error("Enter the server address and a device token.");
+  if (/[?#]/.test(url) || !token || /[\r\n]/.test(token)) throw new Error("Enter the server address and a device token.");
   const privateHost = /^(localhost|127(?:\.\d+){3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|\[::1\]|\[fd7a:115c:a1e0:[a-f0-9:]+\])$/.test(u.hostname);
   if (u.protocol !== "https:" && !privateHost) throw new Error("Use HTTPS or your server’s Tailscale IP address.");
-  if (/^bd[mul]_/.test(token)) throw new Error("Use a device token. Apps and guests have separate access.");
-  return { url, token };
+  if (/^bd[mulr]_/.test(token)) throw new Error("Use a device token. Apps and guests have separate access.");
+  return { url: u.href.replace(/\/+$/, ""), token };
 }
 
 export async function inspectWorkspace(input: SyncConfig, request = fetch): Promise<SyncConfig> {
   const config = joinTarget(input);
+  if (config.token.startsWith("bdp_")) throw new Error("Use the pairing screen to approve this device.");
   const r = await request(config.url + "/sync/v2/info", {
     headers: { Authorization: "Bearer " + config.token }, redirect: "error", cache: "no-store",
-    credentials: "omit", signal: AbortSignal.timeout(10000),
+    credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10000),
   }).catch(() => { throw new Error("Server unavailable. Check the address and your network."); });
   if (r.status === 401 || r.status === 403) throw new Error("Access denied. Check your device token.");
   if (!r.ok) throw new Error("The server could not open this workspace.");
   const data = await r.json().catch(() => null);
-  if (![2, 3].includes(data?.protocol) || !Number.isSafeInteger(data?.seq)) throw new Error("This server does not support a compatible Based workspace.");
+  if (![2, 3].includes(data?.protocol) || !Number.isSafeInteger(data?.seq) || data.seq < 0) throw new Error("This server does not support a compatible Based workspace.");
   return config;
 }
 
 export async function redeemPairing(input: SyncConfig, showCode: (code: string) => void, signal: AbortSignal, request = fetch): Promise<SyncConfig> {
   const { url, token } = joinTarget(input);
+  if (!/^bdp_[\w-]+$/.test(token)) throw new Error("Enter a new pairing link.");
   const post = async (path: string, value: Record<string, string>) => {
+    signal.throwIfAborted();
     const response = await request(url + "/pairing/" + path, {
-      method: "POST", redirect: "error", cache: "no-store", credentials: "omit", signal,
+      method: "POST", redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal,
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(value),
-    });
+    }).catch(() => { throw new Error("Could not reach the server. Check the address and network, then create a fresh link."); });
+    if (response.status === 404) throw new Error("This server does not support pairing. Update the server first.");
     if (!response.ok) throw new Error("Pairing expired or cancelled. Create a new link.");
     return response;
   };
-  const { receipt, code } = await (await post("claim", { ticket: token })).json();
-  if (typeof receipt !== "string" || !receipt.startsWith("bdr_") || typeof code !== "string" || !/^\d{6}$/.test(code)) throw new Error("Invalid pairing response.");
-  showCode(code);
+  const claim = await (await post("claim", { ticket: token })).json().catch(() => undefined);
+  if (typeof claim?.receipt !== "string" || !/^bdr_[\w-]+$/.test(claim.receipt) || typeof claim.code !== "string" || !/^\d{6}$/.test(claim.code)) {
+    throw new Error("Invalid pairing response.");
+  }
+  signal.throwIfAborted();
+  showCode(claim.code);
   for (;;) {
-    signal.throwIfAborted();
-    const response = await post("redeem", { receipt });
+    const response = await post("redeem", { receipt: claim.receipt });
     if (response.status === 202) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      signal.throwIfAborted();
+      await new Promise<void>((resolve, reject) => {
+        const abort = () => { clearTimeout(timer); reject(signal.reason); };
+        const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 1500);
+        signal.addEventListener("abort", abort, { once: true });
+      });
       continue;
     }
-    const result = await response.json();
-    if (typeof result.token !== "string" || !result.token.startsWith("bdo_")) throw new Error("Invalid device token.");
+    const result = await response.json().catch(() => undefined);
+    if (typeof result?.token !== "string" || !/^bdo_[\w-]+$/.test(result.token)) throw new Error("Invalid device token.");
+    signal.throwIfAborted();
     return { url, token: result.token };
   }
 }

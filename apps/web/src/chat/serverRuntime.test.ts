@@ -33,6 +33,37 @@ describe("Eine KI-Laufzeit (Etappe 2b)", () => {
     expect(alone.getState().reachable).toBe(false);
   });
 
+  it("ignores a local coding server that does not sync this workspace", () => {
+    const sidecar = { url: "http://localhost:1234", token: "local" };
+    const sync = { url: "https://sync.example.org", token: "remote" };
+    const body = { executes: true, providers: [{ ready: true }] };
+    for (const target of [undefined, sync]) {
+      const runtime = new ServerRuntime({ server: () => target });
+      runtime.note(body, sidecar);
+      expect(runtime.owns()).toBe(false);
+      runtime.note(body, sync);
+      expect(runtime.owns()).toBe(!!target);
+    }
+  });
+
+  it("waits for the sync server before running a queued job locally", async () => {
+    let respond!: (reply: Response) => void;
+    const delayed = new Promise<Response>((resolve) => { respond = resolve; });
+    const runtime = new ServerRuntime({ server: () => ({ url: "https://s", token: "t" }), fetch: () => delayed });
+    const probe = runtime.refresh();
+    const owner = runtime.ownsAfterCheck();
+    respond(new Response(JSON.stringify({ executes: true, providers: [{ ready: true }] })));
+    await probe;
+    expect(await owner).toBe(true);
+  });
+
+  it("falls back locally when a server returns HTML instead of provider status", async () => {
+    const rt = new ServerRuntime({ server: () => ({ url: "https://s", token: "t" }), fetch: async () => new Response("<html>") });
+    await rt.refresh();
+    expect(await rt.ownsAfterCheck()).toBe(false);
+    expect(rt.getState().reachable).toBe(false);
+  });
+
   it("meldet nur echte Wechsel", async () => {
     let body: unknown = { executes: true, providers: [{ ready: true }] };
     const rt = new ServerRuntime({ server: () => ({ url: "https://s", token: "t" }), fetch: (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch });

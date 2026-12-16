@@ -305,7 +305,9 @@ const hostile = ["@", "name@", "ü", "🌍", "مرحبا", "a".repeat(5000), "<b
 const editable = 'input:not([type]),input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=password]),textarea,[contenteditable=true]';
 
 async function checkFocus(page: Page) {
-  await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body)).toBe(true);
+  await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), {
+    message: `Expected keyboard focus to remain in the app at ${page.url()}`,
+  }).toBe(true);
   expect(await page.locator(":focus-visible").count()).toBeLessThanOrEqual(1);
 }
 

@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+.pairing-code, .pairing-scan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.pairing-code {
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+.pairing-code strong { letter-spacing: .16em; font-variant-numeric: tabular-nums; }
+.pairing-code p, .pairing-scan p { margin: 0; }
+.pairing-scan video, .tailnet-qr {
+  inline-size: min(100%, 15rem);
+  block-size: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+}
+.tailnet-qr { object-fit: contain; }

@@ -8,15 +8,42 @@
 // Dynamische Importe: die CLI lädt den Server nicht mit.
 // BSD-455: BASED_CHANNEL=beta (Based Beta) – eigener Port, eigene Discovery-Datei, eigener Befehl `based-beta`.
 import { homedir } from "node:os";
+import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { dirname, join } from "node:path";
 import { desktopChannel, desktopPlaces } from "../../../packages/core/src/desktop-channel.js";
 
 const argv = process.argv.slice(2);
 const env = process.env;
 
+// A private per-workspace environment works from Finder, launchd and systemd without
+// putting secrets in a plist, service unit, command line, workspace or browser storage.
+function loadAgentSettings(db: string) {
+  const file = join(dirname(db), ".based-server.env");
+  if (!existsSync(file)) return;
+  const info = lstatSync(file);
+  if (!info.isFile() || info.size > 65536 || info.uid !== process.getuid?.() || (info.mode & 0o077)) {
+    throw new Error("The local .based-server.env must be a private file owned by this user (mode 600).");
+  }
+  const values = parseEnv(readFileSync(file, "utf8"));
+  for (const [key, value] of Object.entries(values)) {
+    if (/^BASED_(PROJECT_MODEL|AGENT_(MODEL|LOW_MODEL|PROVIDER)|GITHUB_(TOKEN|PROJECTS|WEBHOOK_SECRET)|OLLAMA_URL|COMPATIBLE_URL|ANTHROPIC_BASE_URL|[A-Z][A-Z0-9_]*_API_KEY)$/.test(key) && value !== undefined) {
+      env[key] ??= value;
+    }
+  }
+}
+
 async function desktop(): Promise<void> {
   const action = env.BASED_ACTION ?? "";
   const channel = desktopChannel(env.BASED_CHANNEL);
   if (action === "local") {
+    // On first launch Tauri can return an app data path before that folder exists.
+    if (env.BASED_DB) {
+      mkdirSync(dirname(env.BASED_DB), { recursive: true, mode: 0o700 });
+      loadAgentSettings(env.BASED_DB);
+    }
+    // BASED_NODE is used by the shell to locate the binary. It is not a sync node identifier.
+    delete env.BASED_NODE;
     const { main } = await import("../../server/src/main.js");
     await main(["--local", "--port", env.BASED_PORT ?? String(desktopPlaces(channel).port), "--db", env.BASED_DB ?? "local-server.sqlite", "--coding-root", env.BASED_CODING_ROOT ?? homedir()]);
     return;

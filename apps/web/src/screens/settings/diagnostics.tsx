@@ -117,7 +117,7 @@ export function CrashReportsSection(_: SettingsSectionProps) {
   const report = useMemo(() => previousCrashReport(), []);
   return (
     <Group>
-      <Switch label="Offer a report after a crash or freeze" description="When Based didn’t close normally or froze, it asks at the next start. Reports hold no pages, titles or text."
+      <Switch label="Offer a report after a crash or freeze" description="Ask at next startup. Reports exclude pages, titles and text."
         value={on} onChange={(v) => crashConsentPref.set(v)} labelPosition="start" labelSpacing="spread" width="100%" data-testid="crash-consent" />
       <Row label="Last session" hint={report ? (report.kind === "hang" ? "Ended in a hang" : report.kind === "crash" ? "Didn’t close normally" : `Froze ${plural(report.session.freezes, "time")}`) : "Closed normally — nothing to report"}>
         <BasedButton label="Prepare report…" variant="ghost" disabled={!report} onClick={() => crashPrompt.show()} />
@@ -178,7 +178,7 @@ export function ReportsSection(_: SettingsSectionProps) {
           </Row>
         ))}
       </VStack>
-      <BasedConfirm open={!!deleting} onClose={() => setDeleting(undefined)} title="Delete this report?" description="The recording, layout and screenshot of this report are removed from this device."
+      <BasedConfirm open={!!deleting} onClose={() => setDeleting(undefined)} title="Delete this report?" description="Deletes the recording, layout and screenshot from this device."
         actionLabel="Delete report" onConfirm={async () => { if (deleting) { await (await reportStore()).remove(deleting.id); reportsChanged(); } }} />
     </Group>
   );
@@ -255,7 +255,7 @@ export function DeveloperSection({ navigate }: SettingsSectionProps) {
           <BasedButton label="Clear" variant="ghost" disabled={size === 0} onClick={() => { recorder.clear(); setSize(0); }} />
         </HStack>
       </Row>
-      <Row label="Design kit" hint="Buttons, dialog, menu and form fields in the Based theme">
+      <Row label="Design kit" hint="Preview Based controls.">
         <BasedButton label="Open design kit" variant="ghost" onClick={() => navigate({ name: "settings", page: "kit" })} />
       </Row>
     </Group>

@@ -517,7 +517,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
    wenige Pixel schrumpfen; die aktuelle Seite behält ihren Namen. */
 .topbar { container: topbar / inline-size; }
 @container topbar (max-width: 44rem) {
-  .crumb-link > .crumb-label { display: none; }
+  .crumb-link:has(.crumb-icon) > .crumb-label { display: none; }
   .crumb:has(> .crumb-link) { flex: none; }
   .crumb-link { overflow: visible; }
   .topbar .spacer { min-width: 0; }
@@ -1017,11 +1017,11 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .area-split { margin-inline-start: auto; }
 @container topbar (max-width: 46rem) { .page-split { display: none; } }
 @container topbar (max-width: 62rem) {
-  .crumb-link > .crumb-label { display: none; }
+  .crumb-link:has(.crumb-icon) > .crumb-label { display: none; }
   .crumb:has(> .crumb-link) { flex: none; }
 }
 @container topbar (max-width: 44rem) {
-  .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
+  .crumb:has(> .crumb-link:not(.crumb-more) > .crumb-icon) { display: none; }
   .topbar .spacer { visibility: hidden; }
 }
 /* Keep the page margin outside the editor hit area while leaving block handles in the gutter. */
@@ -1054,3 +1054,16 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
   .panes.split > .pane-divider { display: none; }
   .panes.split > .panel[data-pane][data-active] { flex-grow: 1; }
 }
+
+.calendar-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+[data-testid="calendar-screen"] .trash-head { flex-wrap: wrap; row-gap: var(--space-2); }
+[data-testid="calendar-screen"] .trash-title { flex: 1 1 12rem; }
+[data-testid="calendar-screen"] .calendar-week { display: flex; align-items: center; }
+@media (max-width: 40rem) {
+  [data-testid="calendar-screen"] .home-agenda-day { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  [data-testid="calendar-screen"] .home-agenda-row { flex-wrap: wrap; min-height: var(--control-lg); }
+  [data-testid="calendar-screen"] .home-agenda-where { flex-basis: 100%; }
+}
+.calendar-transfer { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.calendar-transfer strong:not(:first-child) { margin-top: var(--space-3); }
+.calendar-source { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }

@@ -23,3 +23,13 @@ describe("Embed-Ziele (BSD-209)", () => {
     expect(embedTarget("not a url")).toBeUndefined();
   });
 });
+
+it("Google Drive previews use fixed hosts and IDs without query parameters", () => {
+  expect(embedTarget("https://docs.google.com/document/d/example_1/edit?sharing=true")?.src).toBe("https://docs.google.com/document/d/example_1/preview");
+  expect(embedTarget("https://docs.google.com/spreadsheets/u/0/d/table-2/edit#gid=1")?.src).toBe("https://docs.google.com/spreadsheets/d/table-2/preview");
+  expect(embedTarget("https://drive.google.com/file/d/report/view?token=x")?.src).toBe("https://drive.google.com/file/d/report/preview");
+  expect(embedTarget("https://drive.google.com/drive/folders/abc")).toBeUndefined();
+  expect(embedTarget("https://docs.google.com.invalid/document/d/test/edit")).toBeUndefined();
+  expect(embedTarget("https://user@docs.google.com/document/d/test/edit")).toBeUndefined();
+  expect(embedTarget("https://docs.google.com/document/d/bad%2Fid/edit")).toBeUndefined();
+});

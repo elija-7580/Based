@@ -2,15 +2,25 @@
 // die Einstellungen des Hauptagenten liegen als Records im Store (AgentStore); geplant und gerechnet wird im
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
-import { parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
+import { dueRule } from "@based/brain/home";
+import { WORKSPACE_EVENT, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
+import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
   | { op: "snapshot" }
+  | { op: "runBrainSpecs" }
+  | { op: "runBrainTool"; runID: string; name: string; input: JSONValue }
+  | { op: "saveCapture"; item: QuickCapture }
+  | { op: "calendarRange"; fromMs: number; toMs: number; zone: string }
+  | { op: "calendarTasks" }
+  | { op: "calendarImport"; fields: Parameters<typeof importAppointments>[1] }
+  | { op: "calendarChange"; change: EventChange }
+  | { op: "reconcileDelegations" }
   | { op: "createTask"; input: string; id?: string; source?: string; projectID?: string }
   | { op: "tasks" }
   | { op: "task"; id: string }
@@ -65,7 +75,7 @@ export type AgentAction =
   | { op: "deletePlan"; id: string }
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
-  | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null } }
+  | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
   | { op: "projectUpdate"; id: string; markdown: string }
   | { op: "contextPack"; id: string }
   | { op: "plans" }
@@ -91,6 +101,7 @@ export type AgentAction =
   | { op: "databaseProperties"; id: string }
   | { op: "deleteSchedule"; id: string }
   | { op: "claimSchedule"; id: string; nowMs: number }
+  | { op: "fireDueSchedule"; id: string; nowMs: number }
   /** BSD-222: MCP-Connections (Konfiguration ohne Geheimnis; das Token liegt im Hauptthread verschlüsselt). */
   | { op: "connections" }
   | { op: "addConnection"; input: NewConnection; id?: string }
@@ -112,9 +123,17 @@ export type AgentAction =
 
 /** So lange nach einer Änderung an Läufen oder Aufträgen wartet der Worker, bevor er den Eingang abgleicht. */
 const INBOX_SYNC_DELAY_MS = 400;
+// A run may consult approved skills and save memories under its own name. It cannot rewrite skills.
+const RUN_BRAIN_TOOLS = new Set(["recall", "about_me", "remember", "list_skills", "load_skill"]);
 
 export class AgentHost {
   readonly agents: AgentStore;
+  private memoryHost: Promise<WorkspaceTools> | undefined;
+
+  private memoryTools() {
+    return this.memoryHost ??= import("@based/brain/tools").then(({ WorkspaceTools }) =>
+      new WorkspaceTools(this.store, { groups: ["brain"] }));
+  }
   /** Aufgaben-Tracker: Agent oder Squad als Zuständiger wird ein Lauf, das Ergebnis kommt in die Aufgabe (11.12.2026). */
   private readonly taskRows: TaskRowAgents;
   readonly inbox: InboxStore;
@@ -132,7 +151,7 @@ export class AgentHost {
   }
 
   private snapshot(): AgentSnapshot {
-    return { ...this.agents.snapshot(), ...this.inbox.snapshot() };
+    return { ...this.agents.snapshot(), ...this.inbox.snapshot(), workspaceEvents: workspaceEvents(this.store), workspaceCalendarRevision: workspaceCalendarRevision(this.store) };
   }
 
   private scheduleInboxSync() {
@@ -140,7 +159,10 @@ export class AgentHost {
     this.syncTimer = setTimeout(() => {
       this.syncTimer = undefined;
       try {
-        if (!this.store.isReadOnly) this.inbox.sync();
+        if (!this.store.isReadOnly) {
+          this.agents.reconcileDelegations();
+          this.inbox.sync();
+        }
       } catch {
         // der nächste Abgleich holt es nach
       }
@@ -170,7 +192,37 @@ export class AgentHost {
   handle(a: AgentAction): unknown {
     const s = this.agents;
     switch (a.op) {
+      case "runBrainSpecs": return this.memoryTools().then((host) => {
+        const specs = host.specs.filter((spec) => RUN_BRAIN_TOOLS.has(spec.name));
+        return { specs, write: specs.filter((spec) => host.isWrite(spec.name)).map((spec) => spec.name) };
+      });
+      case "runBrainTool": return this.memoryTools().then((host) => {
+        const run = s.run(a.runID);
+        if (!RUN_BRAIN_TOOLS.has(a.name) || !run || run.data.status !== "running" || !run.data.lease
+          || run.data.lease.owner === "server" || run.data.lease.until <= this.store.now()) {
+          return { text: "This tool needs an active local run.", isError: true };
+        }
+        if (host.isWrite(a.name) && this.store.isReadOnly) return { text: "Workspace is read-only.", isError: true };
+        const id = run.data.agentID;
+        return host.call(a.name, withSavedBy(a.name, a.input, { id, name: s.agentName(id), runID: run.id }));
+      });
+      case "saveCapture": return saveQuickCapture(this.store, a.item);
+      case "calendarRange": {
+        if (!Number.isSafeInteger(a.fromMs) || !Number.isSafeInteger(a.toMs) || a.toMs <= a.fromMs || a.toMs - a.fromMs > 380 * 86400000)
+          throw new Error("Choose a calendar interval of up to one year.");
+        return workspaceEvents(this.store, { fromMs: a.fromMs, toMs: a.toMs, zone: a.zone });
+      }
+      case "calendarTasks": {
+        const db = this.store.databases.get(WORKSPACE_TASKS_DATABASE_ID);
+        if (!db || !this.store.blocks.has(db.blockID) || isTrashed(this.store, db.blockID)) return [];
+        const rule = dueRule(db);
+        return rowsOf(this.store, db.id).filter((r) => !r.props?.isTemplate && !rule?.isDone(r))
+          .map((r) => ({ id: r.id, label: titleOf(this.store, r.id) || "Untitled" })).reverse();
+      }
+      case "calendarImport": return importAppointments(this.store, a.fields);
+      case "calendarChange": return changeWorkspaceEvent(this.store, a.change);
       case "snapshot": return this.primed(this.snapshot());
+      case "reconcileDelegations": return s.reconcileDelegations();
       case "createTask": return this.checked(() => s.createTask(a.input, { ...(a.id ? { id: a.id } : {}), ...(a.source ? { source: a.source } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
       case "tasks": return s.tasks();
       case "task": return s.task(a.id);
@@ -272,6 +324,7 @@ export class AgentHost {
       case "databaseProperties": return this.store.databases.get(a.id)?.properties.map((p) => ({ id: p.id, name: p.name, type: p.type as string, options: (p.options ?? []).map((o) => o.name) }));
       case "deleteSchedule": return s.deleteSchedule(a.id);
       case "claimSchedule": return s.claimSchedule(a.id, a.nowMs);
+      case "fireDueSchedule": return s.fireDueSchedule(a.id, a.nowMs);
       case "connections": return listConnections(this.store);
       case "addConnection": return this.checked(() => addConnection(this.store, a.input, a.id));
       case "updateConnection": return this.checked(() => updateConnection(this.store, a.id, a.patch));
@@ -308,7 +361,7 @@ export class AgentHost {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
       const b = this.store.blocks.get(id);
-      if (b && INBOX_RECORD_TYPES.has(b.type)) {
+      if (b && (b.type === WORKSPACE_EVENT || INBOX_RECORD_TYPES.has(b.type))) {
         this.dirty = true;
         continue;
       }

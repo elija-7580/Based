@@ -6,9 +6,12 @@
 // darunter und wird beim Senden unter den eigenen Text und über das Zitat gesetzt (`withSignature`) – mit einer
 // HTML-Signatur geht die Nachricht als Text und HTML hinaus. Der Entwurf lebt im Speicher (mail/store.ts) und übersteht ein
 // versehentliches Schließen; ⌘↵ sendet. Schlägt das Senden fehl, bleibt alles stehen und der Grund steht am Formular.
-import { hasSignature, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailSendInput, type MailSignature } from "@based/brain/mail";
+import { hasSignature, SIGNATURE_CONTEXTS, signatureSlot, type SignatureSlot, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailSendInput, type MailSignature } from "@based/brain/mail";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
+import { DeliveryPicker } from "./ScheduledMail.js";
+import { MailFiles } from "./MailFiles.js";
 import { SignatureFrame } from "./Signature.js";
 import { draftHasText, mailStore, NEW_DRAFT, type MailDraft, type MailStore } from "./store.js";
 
@@ -40,7 +43,7 @@ export function draftInput(d: MailDraft, signature?: MailSignature | undefined):
   const signed = d.signature !== false && hasSignature(signature) ? withSignature(splitDraftText(d.text), signature) : undefined;
   return {
     accountId: d.accountId, to: parseAddressList(d.to), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: d.subject.trim(),
-    text: signed ? signed.text : d.text, ...(signed?.html ? { html: signed.html } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}),
+    text: signed ? signed.text : d.text, ...(signed?.html ? { html: signed.html } : d.restoredHTML ? { html: d.restoredHTML } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}),
   };
 }
 
@@ -48,6 +51,11 @@ export function draftInput(d: MailDraft, signature?: MailSignature | undefined):
 export function Composer({ draftKey, store = mailStore(), onClose, client }: { client?: StoreClient | undefined; draftKey: string; store?: MailStore; onClose: () => void }) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const d = s.drafts[draftKey];
+  const [deliveryError, setDeliveryError] = useState("");
+  const [initialChoice] = useState<DeliveryChoice>(() => ({
+    ...deliveryPreset("tomorrow"),
+    mode: store.deliveryApi() && s.accounts.some(a => a.id === d?.accountId && a.delivery) ? "10" : "now",
+  }));
   const [problems, setProblems] = useState<Problems>({});
   const root = useRef<HTMLDivElement>(null);
   const mode = d?.mode;
@@ -72,7 +80,10 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
     if (area) area.scrollTop = 0;
   }, [mode]);
   if (!d) return null;
-  const signature = s.accounts.find((a) => a.id === d.accountId)?.signature;
+  const account = s.accounts.find((a) => a.id === d.accountId);
+  const options = SIGNATURE_CONTEXTS.filter(({ id }) => hasSignature(account?.[id]));
+  const slot = d.signatureSlot ?? signatureSlot(account, d.mode);
+  const signature = account?.[slot];
   const signing = d.signature !== false;
   const set = (patch: Partial<MailDraft>) => { store.updateDraft(draftKey, patch); if (Object.keys(problems).length) setProblems({}); };
   const check = (): MailSendInput | undefined => {
@@ -81,9 +92,25 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
     if (p.cc || p.bcc) store.updateDraft(draftKey, { showCc: true });
     return Object.keys(p).length ? undefined : draftInput(d, signature);
   };
+  const available = !!(account?.delivery && store.deliveryApi());
+  const choice = d.delivery ?? initialChoice;
+  const later = choice.mode === "later";
   const send = () => {
     const input = check();
-    if (input) void store.send(draftKey, input, selected && client && email
+    if (!input) return;
+    if (choice.mode !== "now") {
+      if (!available) return setDeliveryError("Scheduling unavailable. Select Send now to continue.");
+      if (selected) return setDeliveryError("To schedule, choose Leave tasks open.");
+      const zone = deliveryZone();
+      if (choice.mode === "later") {
+        const at = deliveryTime(choice);
+        if (at === undefined) return setDeliveryError("Enter a valid local date (YYYY-MM-DD) and time (HH:MM).");
+        if (at < Date.now() + 5000) return setDeliveryError("Choose a time in the future.");
+        void store.schedule(draftKey, input, { at, zone });
+      } else void store.schedule(draftKey, input, { delay: choice.mode === "10" ? 10 : 30, zone });
+      return;
+    }
+    void store.send(draftKey, input, selected && client && email
       ? () => client.agents<boolean>({ op: "finishCallTask", email, task: selected }) : undefined);
   };
   const save = () => { void store.saveDraft(draftKey, draftInput(d, signature)); };
@@ -100,7 +127,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
           {inline ? <h3 className="t-meta mail-composer-title">{TITLE[d.mode]}</h3> : null}
           {s.accounts.length > 1 ? (
             <div className="mail-composer-from">
-              <BasedPicker label="From" value={d.accountId} onChange={(accountId) => set({ accountId })} options={s.accounts.map((a) => ({ id: a.id, label: a.email }))} testID="mail-composer-from" />
+              <BasedPicker label="From" value={d.accountId} onChange={(accountId) => set({ accountId, signatureSlot: undefined })} options={s.accounts.map((a) => ({ id: a.id, label: a.email }))} testID="mail-composer-from" />
             </div>
           ) : null}
           <div className="mail-line mail-composer-to">
@@ -117,22 +144,37 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
           <div className="mail-body">
             <BasedTextArea label="Message" placeholder="Write your message" value={d.text} onChange={(text) => set({ text })} rows={Math.min(18, Math.max(inline ? 6 : 10, lines + 1))} disabled={s.sending} autoFocus={d.mode === "reply" || d.mode === "replyAll"} />
           </div>
+          {d.original && <div className="mail-compose-files">
+            <span className="t-meta">Choose original attachments to forward</span>
+            {d.original.files.map(file => <BasedCheck key={file.id} label={file.filename} disabled={s.sending}
+              checked={!!d.included?.includes(file.id)} onChange={on => set({
+                included: on ? [...(d.included ?? []), file.id] : (d.included ?? []).filter(id => id !== file.id),
+              })} />)}
+          </div>}
+          <MailFiles files={d.files ?? []} disabled={s.sending} onChange={files => set({ files })} />
           {choices.length ? <div className="mail-signature">
             <BasedPicker label="After sending" value={selected?.taskID ?? "none"} defaultValue="none"
-              onChange={(id) => { if (!s.sending) select(choices.find((task) => task.taskID === id)); }}
+              onChange={(id) => { if (!s.sending) { select(choices.find((task) => task.taskID === id)); setDeliveryError(""); } }}
               options={[{ id: "none", label: "Leave tasks open" }, ...choices.map((task) => ({ id: task.taskID, label: "Complete " + task.title, description: task.source }))]} />
-            {selected ? <p className="t-desc">{selected.source} · Updates last contact after sending.</p> : null}
+            {selected ? <p className="t-desc">{selected.source} · {choice.mode === "now" ? "Updates last contact after sending." : "Choose Send now to complete the task."}</p> : null}
           </div> : null}
+          {options.some(({ id }) => id !== "signature") ? (
+            <BasedPicker label="Use signature" value={slot} options={SIGNATURE_CONTEXTS.filter(({ id }) => id === "signature" || hasSignature(account?.[id]))
+              .map(o => o.id === "signature" && !account?.signature ? { id: o.id, label: "No default" } : o)}
+              onChange={id => { if (!s.sending) set({ signatureSlot: id as SignatureSlot, signature: true }); }} />
+          ) : null}
           {hasSignature(signature) ? (
             <div className="mail-signature" data-testid="mail-composer-signature" data-on={signing ? "" : undefined}>
               <BasedCheck label="Signature" checked={signing} onChange={(on) => set({ signature: on })} disabled={s.sending}
-                {...(inline && signing ? { description: "Goes between your text and the quoted message." } : {})} />
+                {...(inline && signing ? { description: "Above the quoted message." } : {})} />
               {!signing ? null : signature.html
                 ? <SignatureFrame html={signature.html} title="Your signature" testID="mail-composer-signature-frame" />
                 : <p className="mail-signature-text" data-testid="mail-composer-signature-text">{signature.text}</p>}
             </div>
           ) : null}
         </div>
+        {(available || d.delivery || initialChoice.mode !== "now") && <DeliveryPicker choice={choice} busy={s.sending} error={deliveryError}
+          onChange={delivery => { setDeliveryError(""); set({ delivery }); }} />}
         {s.sendError ? <p className="mail-form-alert" role="alert" data-testid="mail-send-error">{s.sendError} Your message is still here.</p> : null}
       </div>
       <div className="mail-form-actions">
@@ -142,7 +184,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
         <BasedButton label="Save draft" variant="ghost" disabled={s.sending} onClick={save} />
         <span className="mail-composer-send">
           <BasedKeys keys="Mod+Enter" />
-          <BasedButton label={s.sending ? "Sending…" : "Send"} variant="primary" busy={s.sending} onClick={send} />
+          <BasedButton label={later ? (s.sending ? "Scheduling…" : "Schedule") : (s.sending ? "Sending…" : "Send")} variant="primary" busy={s.sending} onClick={send} />
         </span>
       </div>
     </div>
@@ -164,7 +206,7 @@ export function ComposeDialog({ store = mailStore(), client }: { store?: MailSto
       <BasedDialog open={open && !asking} onClose={close} title="New message" form busy={s.sending} width={640} testID="mail-compose-dialog">
         <Composer client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
       </BasedDialog>
-      <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="What you wrote will be lost. Choose “Save draft” in the message to keep it in Drafts." actionLabel="Discard"
+      <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="Unsaved changes will be lost. To keep them, cancel and choose Save draft." actionLabel="Discard"
         onConfirm={() => { store.closeComposer(true); }} />
     </>
   );

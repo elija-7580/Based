@@ -301,7 +301,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 900, height: 600 });
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await page.getByRole("button", { name: "New page" }).first().click();
+    // Home hides the notes row in a narrow column. Create a page using its global shortcut.
+    await page.keyboard.press("ControlOrMeta+Alt+n");
+    await expect(page.getByLabel("Page title")).toBeFocused();
     const main = page.locator("main.main");
     const dock = page.getByTestId("chat-dock");
     const before = (await main.boundingBox())!;

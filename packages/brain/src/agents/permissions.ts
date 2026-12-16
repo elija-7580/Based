@@ -153,7 +153,7 @@ export const TOOL_ALIASES: Readonly<Record<string, ReadonlySet<string>>> = {
  * Sie fragen in jedem Modus, auch gegen eine allow-Regel (anders als `alwaysAsks`, das eine allow-Regel aufhebt).
  * Der Name kommt bloß (`mail_send`, engine.ts), als `based.mail_send` (Regeln) oder `mcp__based__mail_send` an.
  */
-const MUST_ASK: ReadonlyMap<string, string> = new Map([["mail_send", "sends an email"], ["calendar_invite", "sends calendar invitations"], ["calendar_delete_event", "deletes a calendar event"]]);
+const MUST_ASK: ReadonlyMap<string, string> = new Map([["mail_send", "sends an email"], ["calendar_invite", "sends calendar invitations"], ["calendar_delete_event", "deletes a calendar event"], ["update_project", "changes project settings"]]);
 
 /** Grund, warum dieses Werkzeug nie ohne Rückfrage läuft – sonst `undefined`. */
 export function mustAsk(tool: string): string | undefined {
@@ -192,9 +192,20 @@ export function alwaysAsks(call: PermissionCall, write = true): string | undefin
   return undefined;
 }
 
+// The agenda also includes Based events. Respect restrictive rules across
+// overlapping read paths without ever extending an allow to another tool.
+function restrictCalendarRead(name: string, want: string): boolean {
+  const match = /^(based\.|mcp__based__)?(calendar_events|workspace_calendar_find|workspace_calendar_free)$/.exec(name);
+  if (!match) return false;
+  const names = match[2] === "calendar_events" ? ["workspace_calendar_find"] :
+    match[2] === "workspace_calendar_free" ? ["calendar_events", "workspace_calendar_find"] : ["calendar_events"];
+  return names.some((n) => globMatch(want, (match[1] ?? "") + n));
+}
+
 export function ruleMatches(r: PermissionRule, call: PermissionCall): boolean {
   const name = call.tool.toLowerCase(), want = r.tool.toLowerCase();
-  if (!(TOOL_ALIASES[want]?.has(name) ?? false) && !globMatch(want, name)) return false;
+  if (!(TOOL_ALIASES[want]?.has(name) ?? false) && !globMatch(want, name)
+    && (r.effect === "allow" || !restrictCalendarRead(name, want))) return false;
   if (r.pattern === undefined) return true;
   if (r.pattern.toLowerCase().startsWith(PATH_PREFIX)) {
     const pat = r.pattern.slice(PATH_PREFIX.length);

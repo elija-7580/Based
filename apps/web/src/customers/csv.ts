@@ -60,30 +60,38 @@ export function companiesFromCSV(text: string): Parsed<ImportCompany> {
   return { rows, skipped };
 }
 
-const PHONE_COLUMNS = ["phone", "phone number", "mobile", "mobile phone", "work phone", "telephone"];
+const PHONE_COLUMNS = ["phone", "phone number", "mobile", "mobile phone", "work phone", "telephone", "telefon", "mobil"];
 
 /** Personen: „name“ (oder „first name“ + „last name“), „email“, Telefon aus den üblichen Spaltennamen; dazu „job title“ und „company“. */
 export function contactsFromCSV(text: string): Parsed<ImportContact> {
   const [header, ...body] = parseCSV(text);
   if (!header) return { error: "This file is empty." };
   const name = columns(header, ["name", "contact", "contact name", "full name"]);
-  const first = columns(header, ["first name", "firstname", "given name"]);
-  const last = columns(header, ["last name", "lastname", "surname", "family name"]);
-  const email = columns(header, ["email", "email address", "e-mail"]);
-  const phone = columns(header, PHONE_COLUMNS);
-  const title = columns(header, ["job title", "title", "role", "position"]);
-  const org = columns(header, ["company", "company name", "organization", "organisation"]);
-  if (!name.length && !first.length && !email.length) return { error: "Add a Name or an Email column." };
+  const first = columns(header, ["first name", "firstname", "given name", "vorname"]);
+  const last = columns(header, ["last name", "lastname", "surname", "family name", "nachname"]);
+  // Google Contacts numbers its value columns. Ignore type/label columns.
+  const fields = header.map((h) => h.trim().toLowerCase().replace(/^(e-?mail|phone|website) \d+ - value$/, "$1")
+    .replace(/^organization \d+ - (title|name)$/, "organization $1"));
+  const email = columns(fields, ["email", "email address", "e-mail"]);
+  const phone = columns(fields, PHONE_COLUMNS);
+  const links = columns(fields, ["linkedin", "linkedin url", "website"]);
+  const title = columns(fields, ["organization title", "job title", "title", "role", "position"]);
+  const org = columns(fields, ["company", "company name", "organization", "organisation", "organization name", "firma"]);
+  if (!name.length && !first.length && !last.length && !email.length && !phone.length) return { error: "Add a Name or an Email column." };
   const rows: ImportContact[] = [];
   let skipped = 0;
   for (const r of body) {
-    const n = firstFilled(r, name) ?? [firstFilled(r, first), firstFilled(r, last)].filter(Boolean).join(" ");
+    let n = firstFilled(r, name) ?? [firstFilled(r, first), firstFilled(r, last)].filter(Boolean).join(" ");
     const e = firstFilled(r, email);
-    if (!n && !e) { skipped += 1; continue; }
     // Mehrere Nummern in einer Zelle: mit Strichpunkt getrennt, die erste zählt.
     const p = firstFilled(r, phone)?.split(";")[0]?.trim();
+    if (!n && !e) {
+      if (!p || p.replace(/\D/g, "").length < 6) { skipped += 1; continue; }
+      n = p;
+    }
+    const linkedin = links.map((i) => r[i]?.trim()).find((v) => v && /^https?:\/\/(?:[a-z0-9-]+\.)*linkedin\.com(?:\/|$)/i.test(v));
     const t = firstFilled(r, title), o = firstFilled(r, org);
-    rows.push({ ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}), ...(t ? { title: t } : {}), ...(o ? { company: o } : {}) });
+    rows.push({ ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}), ...(t ? { title: t } : {}), ...(o ? { company: o } : {}), ...(linkedin ? { linkedin } : {}) });
   }
   if (!rows.length) return { error: "No row has a name or an email address." };
   return { rows, skipped };
@@ -101,4 +109,4 @@ export const companiesCSV = (items: readonly CompanyItem[]): string =>
   toCSV(["Company", "Domains", "Last interaction", "Description", "Archived"], items.map((c) => [c.name, c.domains.join("; "), iso(c.lastMs), c.description ?? "", c.archived ? "yes" : ""]));
 
 export const peopleCSV = (items: readonly PersonItem[]): string =>
-  toCSV(["Name", "Email", "Phone", "Company", "LinkedIn", "Last contacted", "Archived"], items.map((p) => [p.name, p.email ?? "", p.phone ?? "", p.companyName ?? "", p.linkedin ?? "", iso(p.lastMs), p.archived ? "yes" : ""]));
+  toCSV(["Name", "Email", "Phone", "Company", "LinkedIn", "Last contacted", "Archived", "Job title"], items.map((p) => [p.name, p.email ?? "", p.phone ?? "", p.companyName ?? "", p.linkedin ?? "", iso(p.lastMs), p.archived ? "yes" : "", p.title ?? ""]));

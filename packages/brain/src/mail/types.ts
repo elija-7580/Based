@@ -40,9 +40,14 @@ export interface MailAccountInput {
   smtp: MailServerSettings;
   /** Signatur des Kontos; `null` oder leerer Text und leeres HTML entfernt sie. Höchstens 200 KB. */
   signature?: MailSignature | null | undefined;
+  /** Context overrides. An empty slot inherits the default signature for this account. */
+  replySignature?: MailSignature | null | undefined;
+  forwardSignature?: MailSignature | null | undefined;
 }
 
 export interface MailAccount {
+  /** Nur der Anmeldetyp, keine Zugangsdaten. Ältere Konten verwenden ein Passwort. */
+  auth?: "google";
   id: string;
   name: string;
   senderName?: string | undefined;
@@ -57,8 +62,14 @@ export interface MailAccount {
   syncedAt?: number | undefined;
   /** Ungelesene im Posteingang. */
   unread: number;
+  /** Local reply suggestions awaiting individual review. */
+  replyReviewCount?: number | undefined;
+  /** Present only if the server supports a persistent, encrypted outbox. */
+  delivery?: { pending: number; attention: number } | undefined;
   /** Signatur, die App und Werkzeuge unter den eigenen Text und über das Zitat setzen. */
   signature?: MailSignature | undefined;
+  replySignature?: MailSignature | undefined;
+  forwardSignature?: MailSignature | undefined;
 }
 
 export type MailAccountPatch = Partial<Omit<MailAccountInput, "email">> & { paused?: boolean | undefined };
@@ -161,7 +172,14 @@ export interface MailThreadQuery {
   limit?: number | undefined;
 }
 
+export const MAIL_FILE_BYTES = 15 << 20;
+export const MAIL_FILE_COUNT = 20;
+
+/** Always inline bytes supplied by the user. The server never opens an arbitrary path or URL. */
+export type OutgoingAttachment = { filename: string; contentType: string; base64: string };
+
 export interface MailSendInput {
+  attachments?: readonly OutgoingAttachment[] | undefined;
   accountId: string;
   to: MailAddress[];
   cc?: MailAddress[] | undefined;
@@ -224,14 +242,18 @@ export class MailError extends Error {
  *   GET    /mail/v1/threads?account=&folder=&q=&unread=1&flagged=1&before=&beforeId=&limit= → {threads, more}
  *   GET    /mail/v1/threads/:id                      → {thread}             (mit Nachrichten und Inhalt)
  *   GET    /mail/v1/messages/:id                     → {message}
+ *   GET    /mail/v1/messages/:id/source               → original .eml bytes
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
  *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?} → {ok: true}
  *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
+ *   POST   /mail/v1/outbox/send or /outbox/drafts     → MailSendInput with explicitly attached files
  *   POST   /mail/v1/send                MailSendInput → {ok: true}           (mit `html`: multipart/alternative, HTML bereinigt)
  *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
  *   GET    /mail/v1/wait?after=&timeout= → MailChanges                       (Long-Poll, 1…55 s, Standard 25)
  */
-export interface MailApi {
+export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
+  /** Only the owner UI calls these endpoints. No delivery queue agent tools. */
+  delivery?: import("./delivery.js").MailDeliveryApi;
   accounts(): Promise<MailAccount[]>;
   addAccount(input: MailAccountInput): Promise<MailAccount>;
   testAccount(input: MailAccountInput): Promise<void>;

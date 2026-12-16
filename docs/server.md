@@ -29,8 +29,9 @@ pnpm --filter @based/server start -- --stdio --db ./based.sqlite     # MCP für 
 | | `BASED_WHISPER_BIN`, `BASED_WHISPER_MODEL` | – | BSD-231: `whisper-cli` (whisper.cpp ≥ 1.7) → Route `/local/transcribe` für Meeting Notes. Der lokale Server der Mac-App (`desktop`/`--local`) hat die Route auch ohne die Variable und sucht `whisper-cli` selbst (PATH der Login-Shell, `/opt/homebrew/bin`, `/usr/local/bin`); `GET` meldet dann `engineInstalled`. Modell: eigene Datei (`BASED_WHISPER_MODEL`) oder whisper-base aus dem Katalog, erst nach `POST /local/transcribe/model {"action":"download"}` geladen (Ordner `<db>.models`, Größe + SHA-256 geprüft); optional `BASED_WHISPER_THREADS` |
 
 Neben der Datenbank legt der Server `<db>.collab.sqlite` an (Y-Zustände für `/collab`).
-Für Mail kommen `<db>.mail.sqlite` (Zwischenspeicher: Konten, Ordner, Nachrichten – abgeleitet, nie im Sync) und
-`<db>.mail.key` (Schlüssel für die gespeicherten Passwörter, Rechte 0600) dazu, siehe [mail.md](mail.md).
+Für Mail kommen `<db>.mail.sqlite` (Konten, Ordner, Nachrichten, geplante Mails) und
+`<db>.mail.key` (Schlüssel für Passwörter und Versandaufträge, Rechte 0600) dazu. Beide Dateien sind für
+[geplante Mails](mail-scheduling.md) erforderlich und bleiben außerhalb des Syncs. Siehe [mail.md](mail.md).
 
 Ohne Token gibt es keinen Loopback-Sondermodus wie beim Swift-Server (`--insecure-public`): der TS-Server
 verweigert den Start.
@@ -214,10 +215,21 @@ Termine werden höchstens einmal nachgeholt.
 Ausführen: Ist ein Anbieter eingerichtet (Abo-Anmeldung einer CLI oder API-Key, siehe unten; mit Anthropic-Key ist
 das Standardmodell `claude-sonnet-5-5`), führt der Server wartende Läufe selbst aus – derselbe `AgentRunner` wie in der App (Lease am Run-Record, Besitzer `server`; ist die
 App zugleich offen, übernimmt nur einer), mit den Workspace-Werkzeugen über den Server-Store. Ergebnis, Verbrauch und
-Transkript (Chat) landen wie in der App am Run. Fragepflichtige Aufrufe („Ask before edits“, `ask`-Regeln) werden auf dem
-Server abgelehnt, weil dort niemand erlauben kann; MCP-Connections der Agenten laufen nur in der App. Ohne Anbieter
-bleiben Läufe `queued`, bis die App sie ausführt. Ob der Server ausführt, meldet `GET /sync/v2/info` als `agents.runsOnServer` (für den Hinweis „läuft auf
+Transkript (Chat) landen wie in der App am Run. MCP-Connections der Agenten laufen nur in der App. Ohne Anbieter
+bleiben neue Läufe `queued`, bis die App sie ausführt. Ob der Server ausführt, meldet `GET /sync/v2/info` als `agents.runsOnServer` (für den Hinweis „läuft auf
 dem Server“ / „nur bei offener App“ in der Oberfläche).
+
+**Rückfragen in Hintergrundläufen.** Bei einer nötigen Freigabe sichert der Server das Transkript und den
+Aufruf am Lauf (`needsYou`). Er gibt den Ausführungsplatz frei. Die App zeigt die Frage nach dem Sync an.
+Ablehnen beendet den Lauf. Erlauben stellt ihn mit `resume` wieder in die Warteschlange des Servers.
+Auch bei einer unterbrochenen Verbindung führt die App den genehmigten Serveraufruf nie selbst aus.
+
+Beim Fortsetzen gelten die aktuellen Projektregeln und Budgets. Das serverseitige Journal (`EffectLedger`)
+bindet die Freigabe an Lauf, Agent, Projekt, Chat, Aufruf, Werkzeug und Argumente. Sie gilt ab der Anfrage
+24 Stunden für genau eine Ausführung. Auch nach einem Neustart kann eine bereits verwendete Freigabe keine
+zweite Ausführung auslösen. Bei geänderten Eingaben fragt Based erneut. Ein unklarer Ausgang erfordert
+eine Prüfung vor einem neuen Versuch. Die Tests in `apps/server/test/scheduler.test.ts` prüfen unter anderem
+den Neustart und die vorübergehende Budgetreservierung durch einen anderen Lauf.
 
 ### Womit Läufe ausgeführt werden: Abo oder API-Key (11.12.2026)
 

@@ -3,6 +3,7 @@
 // liefert den neuen Auftrag oder wirft bei einem unerlaubten Übergang.
 //
 //   received → understanding → (question) → proposal | executing → done
+//                                                         └→ delegated → question (Ergebnis prüfen)
 //                     │                          │          └→ failed (Try again → received)
 //                     └ zweimal ungültiger Plan → filed (als Notiz abgelegt; Try again → received)
 //   done → undone (Undo)
@@ -15,7 +16,7 @@ import type { ValidPlan } from "./plan.js";
 
 export const TASK_TYPE = "agentTask";
 
-export const TASK_STATES = ["received", "understanding", "question", "proposal", "executing", "done", "failed", "filed", "undone"] as const;
+export const TASK_STATES = ["received", "understanding", "question", "proposal", "executing", "delegated", "done", "failed", "filed", "undone"] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
 /** Endzustände (laufen nicht von selbst weiter). */
@@ -41,6 +42,11 @@ export interface UndoEntry {
   /** Stempel nach dem Plan als Text (`null`: gelöscht). Weicht er ab, hat jemand seitdem geändert → bleibt. */
   after: string | null;
 }
+
+export type GoalReview =
+  | { state: "waiting" | "manual" }
+  | { state: "pending" | "started"; key: string }
+  | { state: "complete"; key: string; text: string };
 
 export interface TaskData {
   v: 1;
@@ -68,6 +74,17 @@ export interface TaskData {
   confirmed?: boolean;
   /** Ausgeführte Aktionen. */
   applied?: string[];
+  /** Konkrete Teilaufträge dieses Durchgangs, einschließlich aller Schritte gestarteter Pläne. */
+  delegatedRunIDs?: string[];
+  /** Ein Prüfversuch je Delegation. Kein Modellaufruf ohne diesen Marker. */
+  goalReview?: GoalReview;
+  /** Nur beim Anlegen oder einem ausdrücklichen Neuversuch gesetzt. Dieser Auftrag gehört dem Server. */
+  serverRequest?: string;
+  /** Der Webhook speichert nur Metadaten. Die erste Planung erfordert eine Antwort. */
+  githubIssue?: {
+    repo: string; number: number; title: string; state: "open" | "closed";
+    updatedAt: number; receivedAt: number; closedByGitHub?: boolean;
+  };
   undo?: UndoEntry[];
   /** Antworttext (Aktion answer). */
   answer?: string;
@@ -95,6 +112,7 @@ export const taskData = z.looseObject({
   attempts: z.number().default(0),
   log: z.array(z.looseObject({ at: z.number(), text: z.string() })).default([]),
   plan: jsonValue.optional(),
+  delegatedRunIDs: z.array(z.string()).optional(),
 });
 
 /** Gespeicherten Auftrag lesen; Unbrauchbares → `undefined` (unbekannter Zustand einer neueren Version bleibt im Store). */
@@ -131,7 +149,11 @@ export type TaskEvent =
   /** Vorschlag/Rückfrage abgelehnt → als Notiz ablegen (nichts geht verloren). */
   | { type: "dismiss"; noteID: string }
   /** Ausgeführt (Ergebnis, Undo-Daten). */
-  | { type: "executed"; applied: string[]; undo: UndoEntry[]; result: string; answer?: string; projectID?: string }
+  | { type: "executed"; applied: string[]; undo: UndoEntry[]; result: string; answer?: string; projectID?: string; delegatedRunIDs?: string[] }
+  /** Eine Rückgabe oder ein wieder eingereihter Schritt ändert die Beurteilung des Auftrags. */
+  | { type: "returned"; result: string; question?: TaskData["question"]; goalReview?: GoalReview;
+      /** Nur für den Store. Der Runner bekommt die Eingabe ausschließlich beim erfolgreichen Start. */
+      reviewAction?: { phase: "start" | "finish"; owner: string; key: string; text?: string } }
   | { type: "fail"; error: string }
   | { type: "undo"; result: string }
   /** „Try again“ nach Fehler oder Fallback. */
@@ -155,6 +177,7 @@ const ALLOWED: Record<TaskEvent["type"], readonly TaskState[]> = {
   confirm: ["proposal"],
   dismiss: ["question", "proposal"],
   executed: ["executing"],
+  returned: ["delegated", "question"],
   fail: ["received", "understanding", "executing", "question", "proposal"],
   undo: ["done"],
   retry: ["failed", "filed", "undone"],
@@ -210,6 +233,14 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       log(t, at, "Filed as a note: " + event.reason);
       break;
     case "answer":
+      // Eine Ergebnisprüfung darf niemals den ursprünglichen Plan erneut ausführen.
+      if (t.delegatedRunIDs?.length) {
+        if (event.option !== ACCEPT_RESULT || !t.question?.options.includes(ACCEPT_RESULT)) throw new TransitionError(task.state, event.type);
+        t.state = "done";
+        delete t.question;
+        log(t, at, "Result accepted");
+        break;
+      }
       t.answers = [...(t.answers ?? []), event.option];
       t.state = "understanding";
       t.attempts = 0;
@@ -231,7 +262,8 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       log(t, at, "Dismissed, filed as a note");
       break;
     case "executed":
-      t.state = "done";
+      t.state = event.delegatedRunIDs?.length ? "delegated" : "done";
+      if (event.delegatedRunIDs?.length) t.delegatedRunIDs = event.delegatedRunIDs;
       t.applied = event.applied;
       t.undo = event.undo;
       t.result = event.result;
@@ -239,7 +271,15 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       if (event.projectID) t.projectID = event.projectID;
       delete t.error;
       delete t.lease;
-      log(t, at, "Done: " + event.result);
+      log(t, at, (t.state === "delegated" ? "Delegated: " : "Done: ") + event.result);
+      break;
+    case "returned":
+      if (event.goalReview) t.goalReview = event.goalReview;
+      t.state = event.question ? "question" : "delegated";
+      t.result = event.result;
+      if (event.question) t.question = event.question;
+      else delete t.question;
+      log(t, at, event.result);
       break;
     case "fail":
       t.state = "failed";
@@ -261,6 +301,11 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       delete t.decisions;
       delete t.targets;
       delete t.applied;
+      delete t.delegatedRunIDs;
+      delete t.goalReview;
+      delete t.result;
+      delete t.answer;
+      delete t.undo;
       delete t.lease;
       delete t.confirmed;
       log(t, at, "Try again");
@@ -268,6 +313,8 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
   }
   return t;
 }
+
+export const ACCEPT_RESULT = "Mark complete";
 
 /** Kurzer Titel aus der Eingabe (für den Record-Text). */
 export function taskTitle(input: string): string {

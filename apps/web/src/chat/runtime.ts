@@ -14,6 +14,8 @@ import { mailStore } from "../mail/store.js";
 import { mcpRuntime } from "./mcp.js";
 import { openChatPanel } from "./panel.js";
 import { viewContextPrompt } from "./viewContext.js";
+import { cloudStorageTools } from "../drive/cloudTools.js";
+import { kDriveStatus } from "../drive/cloud.js";
 import { driveTools } from "../drive/aiTools.js";
 import { caldavStore } from "../calendar/caldav.js";
 import { loadWebAccess, setTestWebApi, webApiNow, webTools } from "./web.js";
@@ -80,7 +82,8 @@ export function chatController(client: StoreClient): ChatController {
         const perms = Permissions.from(main.permissions.rules, main.permissions.mode);
         return async (call) => {
           const target = targetPage(call.arguments);
-          const paths = target ? await client.chatPagePaths(target).catch(() => undefined) : undefined;
+          const paths = target ? await client.chatPagePaths(target).catch(() => null) : undefined;
+          if (paths === null) return "deny";
           return perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
         };
       },
@@ -99,10 +102,11 @@ export function chatController(client: StoreClient): ChatController {
     // laufende Verbindungsaufbauten warten (höchstens 4 s), damit frisch eingerichtete Server schon mitmachen.
     const mcp = mcpRuntime(client);
     const brain = shared.hooks;
+    let allowKDrive = false;
     shared.hooks = {
       ...brain,
       prepare: async (text, ctx) => {
-        await Promise.all([mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
+        await Promise.all([kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
         const view = viewContextPrompt();
@@ -113,7 +117,7 @@ export function chatController(client: StoreClient): ChatController {
         // Mail (mail/store.ts): `mail_list` … `mail_send`, sobald ein Konto verbunden ist; Senden fragt immer.
         // Drive (drive/aiTools.ts): `drive_list` und `drive_read` (Text und PDF-Inhalt), nur lesen.
         // Web (chat/web.ts): `web_search` und `web_fetch` über den Based-Server, nur lesen.
-        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), mailStore().tools(), driveTools(client), webTools()].filter((h) => h !== undefined);
+        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), mailStore().tools(), driveTools(client), cloudStorageTools(client, { chat: true }, allowKDrive), webTools()].filter((h) => h !== undefined);
         return hosts.length > 1 ? combineToolHosts(...hosts) : hosts[0];
       },
     };

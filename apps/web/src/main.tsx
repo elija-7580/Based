@@ -10,6 +10,7 @@ import { App } from "./App.js";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange } from "./appearance.js";
 import { desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
 import { browserTabsStorage, History } from "./shell/router.js";
+import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
 import { fetchGuestMe, guestIDFromSearch, guestStartPage, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
@@ -18,6 +19,11 @@ import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
 import { ANY_APP, isPromptWindow as isMeetingPromptWindow } from "./meeting/detect.js";
 import { isAnywhereWindow } from "./desktop/anywhere.js";
+import { WebAppSection } from "./screens/settings/WebAppSection.js";
+import { capturePairingFragment, pairingInbox } from "./shell/pairing.js";
+import { nativePort } from "./mobile/nativeInbox.js";
+import { subscribeNativePairing } from "./mobile/nativePairing.js";
+import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
@@ -57,6 +63,7 @@ import { installReportOutbox } from "./shell/reportSend.js";
 
 /** Unter einer Aufgabe: zuerst die Unteraufgaben, dann Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
 function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
+capturePairingFragment();
 registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskRowExtras });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
 const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindow();
@@ -137,7 +144,21 @@ if (handleOAuthReturn()) {
 
 // Choose the server before creating the worker, its first page or its protocol-specific file.
 async function startOwner() {
-  if (!welcomeAllowed() || isPageWindow() || deviceNode.get() || firstRun.get() || await syncConfig.load()) return start(undefined);
+  if (!isPageWindow()) {
+    subscribeNativePairing(pairingInbox.receive);
+    // A QR may open an existing tab. Clean its URL before the app's history sees a navigation.
+    const receive = (event: globalThis.Event) => {
+      if (capturePairingFragment()) event.stopImmediatePropagation();
+    };
+    addEventListener("popstate", receive, true);
+    addEventListener("hashchange", receive, true);
+  }
+  if (import.meta.env.PROD && !isTauri() && !nativePort()) {
+    registerSettingsSection({ id: "web-app", page: "account", title: "Web app", order: 20, component: WebAppSection,
+      keywords: ["Offline access", "Install Based", "Home Screen", "Add to Dock", "PWA"] });
+    installWebApp();
+  }
+  if ((!welcomeAllowed() && !pairingInbox.get()) || isPageWindow() || deviceNode.get() || firstRun.get() || await syncConfig.load()) return start(undefined);
   const element = document.getElementById("root")!;
   const { WorkspaceStart } = await import("./screens/WorkspaceStart.js");
   const root = createRoot(element);
@@ -201,7 +222,7 @@ function showGuestRevoked() {
 /** BSD-30: Spricht der Server Protokoll 3 (Properties als eigene Records)? Ohne Antwort: unbekannt. */
 async function serverUsesPropertyRecords(url: string): Promise<boolean | undefined> {
   try {
-    const r = await fetch(`${url.replace(/\/+$/, "")}/health`);
+    const r = await fetch(`${url.replace(/\/+$/, "")}/health`, { signal: AbortSignal.timeout(6000), cache: "no-store", redirect: "error", credentials: "omit" });
     if (!r.ok) return undefined;
     return ((await r.json()) as { protocol?: unknown }).protocol === 3;
   } catch {
@@ -286,11 +307,18 @@ function start(guest: GuestBoot | undefined) {
   // Startseite: selbst gewählte Seite (Einstellungen → My settings → Start page) oder Home.
   // BSD-202: ein eigenes Seitenfenster hat nur seinen eigenen Verlauf (die Tabs des Hauptfensters bleiben unberührt).
   const history = new History(window, browserTabsStorage({ shared: !isPageWindow() && !guest }), () => {
-    const id = guest ? guest.start : startPage.get();
+    const id = guest ? guest.start : aiSetting.get() ? startPage.withAgents() : startPage.get();
     return id ? { name: "page", id } : { name: "home" };
   });
   // Audit A-R1: Navigation fragt den ungespeicherten Entwurf der aktiven Ansicht (Save/Discard/Keep editing).
   history.setLeaveGuard({ needs: () => !!dirtyDraft(), ask: () => confirmLeave() });
+  if (!guest && !isPageWindow()) {
+    const showInvitation = () => {
+      if (pairingInbox.get()) history.navigate({ name: "settings", page: "sync" });
+    };
+    pairingInbox.subscribe(showInvitation);
+    showInvitation();
+  }
   // BSD-368: Hänger und Herzschlag nennen nach dem Start die offene Ansicht (nur den Namen der Route, keine Inhalte).
   {
     let started = false;
@@ -317,6 +345,12 @@ function start(guest: GuestBoot | undefined) {
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)
       if (!guest) firstRun.noteInit(r);
+      // Native transfers remain queued if this device cannot persist the workspace.
+      if (!guest && r.persistent && !isPageWindow()) {
+        void Promise.all([import("./mobile/nativeInbox.js"), import("./inbox/capture.js")]).then(([native, inbox]) => {
+          native.startNativeInbox(async (entry) => { await inbox.saveCapture(client, entry); });
+        }).catch(() => undefined);
+      }
       // ADR 0017 A3: dauerhaften Speicher anfragen (nur im Browser, nur wenn wirklich im Browser gespeichert wird).
       if (!guest && !isTauri() && r.persistent) installBrowserKeep(window);
       // Apple Watch: Notizen, die die Uhr ans iPhone geschickt hat, werden Seiten (nur in der Handy-Hülle).

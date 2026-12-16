@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { LOCAL_CALENDAR, type CalendarEvent, type EventChange } from "@based/brain/calendar";
+
+export const views = ["day", "week", "month", "year", "list"] as const;
+export type View = typeof views[number];
+export type Task = { id:string; label:string };
+export type Editor = { event?: CalendarEvent; defaultStart?: number; defaultEnd?: number; defaultAllDay?: boolean; scheduleTask?: boolean; defaultTask?: Task; readOnly?: boolean };
+export const startOfDay = (ms:number) => new Date(ms).setHours(0,0,0,0);
+export const nextDay = (ms:number, n=1) => {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n).getTime();
+};
+export function atMinutes(day:number, minute:number) {
+  const d = new Date(day);
+  return new Date(d.getFullYear(),d.getMonth(),d.getDate(),0,minute).getTime();
+}
+export const minutes = (ms:number) => { const d = new Date(ms); return d.getHours()*60+d.getMinutes(); };
+export const clock = (ms:number) => new Date(ms).toLocaleTimeString("en-GB", { hour:"2-digit", minute:"2-digit" });
+export function shiftMonth(day:number, n:number) {
+  const d = new Date(day);
+  const max = new Date(d.getFullYear(),d.getMonth()+n+1,0).getDate();
+  return new Date(d.getFullYear(),d.getMonth()+n,Math.min(d.getDate(),max)).getTime();
+}
+
+export function shift(day:number, view:View, delta:number) {
+  if (view === "year" || view === "month") return shiftMonth(day, (view === "year" ? 12 : 1) * delta);
+  return nextDay(day,(view === "day" ? 1 : 7)*delta);
+}
+export function range(day:number, view:View, first:number, rolling=false) {
+  const d = new Date(day);
+  let from = startOfDay(day);
+  if (view === "year") {
+    from = new Date(d.getFullYear(),0,1).getTime();
+    return {from, to: shiftMonth(from, 12)};
+  }
+  if (view === "month") from = new Date(d.getFullYear(),d.getMonth(),1).getTime();
+  if (view === "month" || (view === "week" && !rolling))
+    from = nextDay(from, -((new Date(from).getDay() - first + 7) % 7));
+  return {from, to:nextDay(from,view === "month" ? 42 : view === "day" ? 1 : 7)};
+}
+export function weekDates(from:number, n=7) {
+  return Array.from({length:n}, (_,i) => nextDay(from,i));
+}
+export function dayEntries(items:readonly CalendarEvent[], day:number) {
+  const end = nextDay(day);
+  return items.filter((e) => e.startMs < end && e.endMs > day);
+}
+export function titleFor(view:View, day:number, from:number, to:number) {
+  if (view === "year") return String(new Date(day).getFullYear());
+  if (view === "month") return new Date(day).toLocaleDateString("en-GB",{month:"long",year:"numeric"});
+  if (view === "day") return new Date(day).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  const a = new Date(from), b = new Date(to-1);
+  const first = a.toLocaleDateString("en-GB", {day:"numeric",...(a.getMonth()!==b.getMonth()?{month:"short"}:{}), ...(a.getFullYear()!==b.getFullYear()?{year:"numeric"}:{})});
+  return first + " – " + b.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+}
+
+export interface Positioned { item: CalendarEvent; from:number; to:number; column:number; columns:number }
+/** Each connected group of overlapping events shares the available width. */
+export function place(items:readonly CalendarEvent[], day:number):Positioned[] {
+  const end = nextDay(day);
+  const sorted = dayEntries(items,day).filter((e)=> !e.allDay).map((item)=>{
+    const from = item.startMs <= day ? 0 : minutes(item.startMs);
+    const to = item.endMs >= end ? 1440 : Math.max(from+1,minutes(item.endMs));
+    return {item, from, to, column:0, columns:1};
+  }).sort((a,b)=>a.from-b.from || b.to-a.to);
+  let until = -1, group = 0;
+  let lanes:number[] = [];
+  function finish(stop:number) { for (let i=group;i<stop;i++) sorted[i]!.columns = lanes.length; }
+  sorted.forEach((pos,i)=>{
+    if (pos.from >= until) { finish(i); lanes = []; group = i; }
+    const lane=lanes.findIndex((t)=>t<=pos.from);
+    pos.column = lane < 0 ? lanes.length : lane;
+    lanes[pos.column]=Math.max(pos.to,pos.from+24);
+    until=Math.max(until,lanes[pos.column]!);
+  });
+  finish(sorted.length);
+  return sorted;
+}
+export function changeTime(item:CalendarEvent, startMs:number, endMs:number):EventChange {
+  if (!item.ref || item.locked || item.calendarID !== LOCAL_CALENDAR.id || endMs<=startMs)
+    throw new Error("Open the event to change its time.");
+  return {kind:"update",ref:item.ref,...(item.seriesID ? {scope:"occurrence" as const}:{}),
+    fields:{ title:item.title, allDay:item.allDay, startMs, endMs }};
+}
+export function shiftedEnd(e:CalendarEvent, start:number) {
+  if (!e.allDay) return start+e.endMs-e.startMs;
+  const n=Math.round((e.endMs-e.startMs)/86400000);
+  return nextDay(start,Math.max(1,n));
+}
+export function eventKey(e:CalendarEvent) {return JSON.stringify([e.calendarID,e.id]);}
+
+/** Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. */
+export function clashes(events:readonly CalendarEvent[]) {
+  const conflicts = new Set<string>();
+  let longest:CalendarEvent|undefined;
+  for (const item of events.filter(e=>!e.free && e.endMs>e.startMs).sort((a,b)=>a.startMs-b.startMs)) {
+    if (longest && longest.endMs>item.startMs) {
+      conflicts.add(eventKey(item));
+      conflicts.add(eventKey(longest));
+    }
+    if (!longest || longest.endMs<item.endMs) longest=item;
+  }
+  return conflicts;
+}
+
+export function swipeDays(x:number,y:number) {
+  return Math.abs(x)>=64 && Math.abs(x)>Math.abs(y)*2 ? (x>0?-1:1) : 0;
+}

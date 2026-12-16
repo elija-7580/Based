@@ -16,6 +16,7 @@ import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { TailnetGroup } from "./TailnetGroup.js";
 import { BackupsGroup } from "./BackupsGroup.js";
+import { CloudFoldersGroup } from "./CloudFoldersGroup.js";
 import { ICloudGroup } from "./ICloudGroup.js";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
@@ -91,27 +92,30 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
         <Row label="Status" hint={s.error}>
           <HStack gap={2} vAlign="center">
             <Value testID="local-server-status">{STATUS[s.status] ?? s.status}</Value>
+            {s.status === "failed" && <BasedButton label="Retry" onClick={() => void ls.setEnabled(true)} />}
             <DetailsToggle open={details} onToggle={() => setDetails((d) => !d)} what="the local server" />
           </HStack>
         </Row>
         {nodeProblem ? <Text type="supporting" color="secondary" role="status" data-testid="node-status">{s.node!.message}</Text> : null}
+        {running && !current ? (
+          <Row label="Sync this app with it" hint="Use this workspace for your phone, local agents and the terminal command. Review existing data before merging.">
+            <BasedButton label="Use for sync" onClick={() => void useForSync()} />
+          </Row>
+        ) : null}
+        {syncsHere ? <Text type="supporting" color="secondary">This app syncs with the local server.</Text> : null}
         {details ? (
           <VStack gap={3} data-testid="local-server-details">
             <Row label="Address" hint="Reachable from this computer only (127.0.0.1)."><Value mono>{s.url ?? "—"}</Value></Row>
             <Row label="Node.js" hint={s.node?.bundled ? "Comes with Based." : "Uses the Node.js installed on this computer."}>
               <Value {...(nodeProblem ? {} : { testID: "node-status" })}>{s.node?.message ?? "Checking…"}</Value>
             </Row>
-            {running && !current ? (
-              <Row label="Sync this app with it" hint="So `based` sees the same pages as this app. You can switch to another server later.">
-                <BasedButton label="Use for sync" onClick={() => void useForSync()} />
-              </Row>
-            ) : null}
-            {syncsHere ? <Text type="supporting" color="secondary">This app syncs with the local server.</Text> : null}
           </VStack>
         ) : null}
         {message ? <Text type="supporting" color="secondary" role="status">{message}</Text> : null}
       </Group>
 
+      <TailnetGroup syncing={syncsHere} />
+      <CloudFoldersGroup />
       <ToolCard
         testID="tool-cli"
         title="Terminal command"
@@ -140,11 +144,11 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
         details={<Text type="supporting" color="secondary">{`Apps start \`${PLACES.cliName} mcp\` (MCP), which talks to the local server. No token ends up in their settings.`}</Text>}
       />
 
-      <TailnetGroup />
+
       <ICloudGroup />
       <BackupsGroup />
     </VStack>
   );
 }
 
-registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "Command line tool", "Terminal command", "based", "AI apps", "MCP", "Backups", "Backup folder", "iCloud Drive", "Tailscale", "Pair a device", "Reachable from your phone"] });
+registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "Command line tool", "Terminal command", "based", "AI apps", "MCP", "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Connected folders", "Tailscale", "Pair a device", "Reachable from your phone"] });

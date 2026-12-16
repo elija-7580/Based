@@ -3,10 +3,14 @@
 //
 // Drive: Adresse des Bereichs. `view` = Reiter, `folder` = offener Ordner, `file` = geöffnete Datei. Als Hash-Namen
 // wie alle Routen (#drive, #drive-recent, #drive-folder-<id>, #drive-file-<id>, #drive-file-<id>@<Seite>); shell/router.ts bindet das ein.
+import type { DriveSource } from "./cloudTypes.js";
+
 export type DriveRouteView = "recent" | "starred" | "trash";
 export interface DriveRoute {
   name: "drive";
   view?: DriveRouteView;
+  source?: DriveSource;
+  cloudFolder?: string;
   folder?: string;
   file?: string;
   /** Mit `file`: Seite, bei der ein PDF aufgeht (Treffer der Suche im Inhalt). */
@@ -19,6 +23,7 @@ function dec(s: string): string {
 }
 
 export function driveRouteToHash(r: DriveRoute): string {
+  if (r.source) return "drive-cloud-" + r.source + (r.cloudFolder ? "/" + encodeURIComponent(r.cloudFolder) : "");
   if (r.file) return "drive-file-" + encodeURIComponent(r.file) + (r.page && r.page > 1 ? "@" + r.page : "");
   if (r.folder) return "drive-folder-" + encodeURIComponent(r.folder);
   return r.view ? "drive-" + r.view : "drive";
@@ -26,6 +31,8 @@ export function driveRouteToHash(r: DriveRoute): string {
 
 /** `undefined`, wenn der Hash nicht zum Drive gehört. */
 export function driveRouteFromHash(h: string): DriveRoute | undefined {
+  const cloud = /^drive-cloud-(google|kdrive|computer)(?:\/([^/]+))?$/.exec(h);
+  if (cloud) return { name: "drive", source: cloud[1] as DriveSource, ...(cloud[2] ? { cloudFolder: dec(cloud[2]) } : {}) };
   if (h === "drive") return { name: "drive" };
   if (h === "drive-recent" || h === "drive-starred" || h === "drive-trash") return { name: "drive", view: h.slice(6) as DriveRouteView };
   if (h.startsWith("drive-file-") && h.length > 11) {

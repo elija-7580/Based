@@ -22,6 +22,7 @@ import { checkArgs, obj, PAGE_URI, ToolError, type Args, type ToolDef, type Tool
 import { describeChanges, dryRunText } from "./tools/preview.js";
 import { createToolRequest, resolveToolRequest, runApprovedRequests } from "./tools/requests.js";
 import { historyTools, type HistoryHost } from "./tools/history.js";
+import { workspaceCalendarTools } from "./tools/calendar-tools.js";
 import { meetingTools } from "./tools/meetings.js";
 import { gatewayTools } from "./tools/gateway.js";
 export { MORE_TOOLS, RUN_TOOL, unwrap } from "./tools/gateway.js";
@@ -136,7 +137,7 @@ export class WorkspaceTools implements ToolHost {
     const groups = opts.groups ? new Set(opts.groups) : undefined;
     const extra = opts.extra?.(this.ctx) ?? [];
     const hostOwn = new Set(extra.map((d) => d.spec.name));
-    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx, !groups || groups.has("pages")), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
+    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...workspaceCalendarTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx, !groups || groups.has("pages")), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);

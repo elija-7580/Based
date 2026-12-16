@@ -202,8 +202,10 @@ test("Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig", async ({ page }
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/");
   await ready(page);
-  await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "New page" }).first().click();
+  await go(page, "#home");
+  const create = page.getByTestId("home-notes").getByRole("button", { name: "New page", exact: true });
+  await expect(create).toBeVisible();
+  await create.click();
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/database");
@@ -260,23 +262,34 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
   await page.goto("/");
   await ready(page);
   const id = (await command(page, { op: "createPage", title: "Narrow window page" })) as string;
-  for (const [w, h] of [[720, 900], [640, 800]] as const) {
+  for (const [w, h] of [[720, 900], [641, 800], [640, 800]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await go(page, "#home");
     await page.mouse.move(w / 2, h / 2); // nicht über der Leiste (dort schwebt der Seitenbaum beim Überfahren herein)
     const sidebar = page.getByRole("navigation", { name: "Workspace" });
     const tree = sidebar.getByRole("treeitem", { name: "Narrow window page" });
-    await expect(sidebar).toBeVisible();
-    await expect(sidebar).toHaveClass(/rail-only/);
-    await expect(sidebar.getByTestId("rail")).toBeVisible();
+    if (w === 640) {
+      await expect(page.getByTestId("phone-tabs")).toBeVisible();
+      await expect(sidebar).toBeHidden();
+    } else {
+      await expect(sidebar).toBeVisible();
+      await expect(sidebar).toHaveClass(/rail-only/);
+      await expect(sidebar.getByTestId("rail")).toBeVisible();
+    }
     await expect(tree).toBeHidden();
     // Home-Kopf in einer Zeile: alle Knöpfe auf derselben Höhe
     const tops = await page.locator(".home-notes-row").first().locator(":scope > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
     expect(Math.max(...tops) - Math.min(...tops), `Home-Kopf ${w}`).toBeLessThan(6);
     await expect(page.getByRole("button", { name: "New database" })).toBeVisible();
+    // Auf dem Telefon sitzt der Seitenbaum im Editor, Home hat stattdessen die Tab-Leiste.
+    if (w === 640) {
+      const other = await command(page, { op: "createPage", title: "Second page" });
+      await go(page, "#page-" + other);
+      await expect(page.getByLabel("Page title")).toHaveValue("Second page");
+    }
     // Show sidebar → Seitenbaum schwebt; Seite öffnen schließt ihn
     await page.getByTestId("sidebar-show").click();
-    await expect(sidebar).toHaveClass(/view-peek/);
+    await expect(sidebar).toHaveClass(w === 640 ? /\bsidebar peek\b/ : /view-peek/);
     await expect(tree).toBeVisible();
     if (SHOTS && test.info().project.name === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-narrow-sidebar-light-${w}x${h}.png` });
     await tree.click();
@@ -293,7 +306,8 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
     await page.keyboard.press("Escape");
     await page.mouse.move(w / 2, h / 2);
     await expect(tree).toBeHidden();
-    await expect(sidebar.getByTestId("rail")).toBeVisible();
+    if (w === 640) await expect(page.getByTestId("phone-tabs")).toBeVisible();
+    else await expect(sidebar.getByTestId("rail")).toBeVisible();
   }
   if (SHOTS && test.info().project.name === "chromium") {
     await page.evaluate(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "dark" })));

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { CalDavFetch } from "@based/brain/calendar";
 import { allPeople, cardFields, createContact } from "@based/brain/crm";
-import { auth, startApp } from "./helpers.js";
+import { auth, get, post, startApp } from "./helpers.js";
 
 // Kontakte-Abgleich mit dem Handy in beide Richtungen: der Server spricht CardDAV mit iCloud (hier eine Attrappe, die
 // wie iCloud antwortet: Principal auf contacts.icloud.com, Adressbuch auf einem anderen Host, CTag, ETags, multiget).
@@ -24,7 +24,7 @@ function fakeICloud() {
     const u = new URL(url);
     const body = init.body ?? "";
     const reply = (status: number, text = "", headers: Record<string, string> = {}) => ({ status, headers: { get: (k: string) => headers[k.toLowerCase()] ?? null }, text: async () => text });
-    if (init.headers.Authorization !== "Basic " + Buffer.from("me@icloud.com:app-pass").toString("base64")) return reply(401);
+    if (init.headers.Authorization !== "Basic " + Buffer.from("carddav@example.org:app-pass").toString("base64")) return reply(401);
     if (init.method === "PROPFIND") {
       if (body.includes("current-user-principal") && !body.includes("home-set")) return reply(207, ms(resp(u.pathname, `<current-user-principal><href>/123/principal/</href></current-user-principal>`)));
       if (body.includes("calendar-home-set")) return reply(207, ms(resp(u.pathname, `<C:calendar-home-set xmlns:C="urn:ietf:params:xml:ns:caldav"><href>/123/calendars/</href></C:calendar-home-set>`)));
@@ -61,7 +61,7 @@ describe("contacts sync with iCloud", () => {
     createContact(app.sync.store, { name: "Jane Doe", email: "jane@acme.com", phone: "+1 555 0100" });
 
     // Konto wie unter Connections (iCloud: Mail und Kalender; hier nur Kalender)
-    const acc = await app.caldav.add({ name: "iCloud", server: "https://caldav.icloud.com/", user: "me@icloud.com", password: "app-pass" });
+    const acc = await app.caldav.add({ name: "iCloud", server: "https://caldav.icloud.com/", user: "carddav@example.org", password: "app-pass" });
     const off = await (await fetch(`${app.url}/contacts/v1/sync`, { headers: auth })).json() as { accounts: Array<{ id: string; enabled: boolean }> };
     expect(off.accounts).toEqual([expect.objectContaining({ id: acc.account.id, enabled: false })]);
 
@@ -84,5 +84,36 @@ describe("contacts sync with iCloud", () => {
     // falsches Passwort: Fehler im Status, kein Absturz
     expect((await fetch(`${app.url}/contacts/v1/sync/nope`, { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ enabled: true }) })).status).toBe(404);
     expect((await fetch(`${app.url}/contacts/v1/sync`)).status).toBe(401);
+  });
+});
+
+describe("Contacts-only CardDAV sources", () => {
+  it.each(["icloud", "infomaniak"])("connects %s separately, pauses at setup and safely disconnects", async (provider) => {
+    const cloud = fakeICloud();
+    cloud.put("first.vcf", "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Emma\r\nTEL:+1 202 555 0100\r\nUID:first\r\nEND:VCARD\r\n");
+    const dav: CalDavFetch = async (url, init) => {
+      const host = new URL(url).host;
+      if (provider === "infomaniak") expect(host).toBe("sync.infomaniak.com");
+      else expect(host).toMatch(/contacts\.icloud\.com/);
+      const response = await cloud.fetch(url, init);
+      return provider === "icloud" ? response : { ...response,
+        text: async () => (await response.text()).replace("p42-contacts.icloud.com:443", "sync.infomaniak.com") };
+    };
+    const app = await startApp({ caldav: { fetch: dav } });
+    apps.push(app);
+    const path = app.url + "/contacts/v1";
+    const enrollment = { provider, user: "carddav@example.org", password: "app-pass" };
+    expect((await post(path + "/sources/carddav", enrollment, {})).status).toBe(401);
+    const { body } = await post(path + "/sources/carddav", enrollment);
+    expect(body).toMatchObject({ provider, enabled: false, linked: 0 });
+    expect(JSON.stringify(body)).not.toContain("app-pass");
+    expect(app.caldav.accounts()).toHaveLength(0);
+    const id = body!.id as string;
+    const enabled = await fetch(path + "/sync/" + id, { headers: auth, method: "PUT", body: JSON.stringify({ enabled: true }) });
+    expect(await enabled.json()).toMatchObject({ enabled: true, linked: 1 });
+    expect(allPeople(app.sync.store)[0]?.name).toBe("Emma");
+    expect((await fetch(path + "/sources/" + id, { method: "DELETE", headers: auth })).ok).toBe(true);
+    expect((await get(path + "/sync")).body).toEqual({ accounts: [] });
+    expect(allPeople(app.sync.store)[0]?.name).toBe("Emma");
   });
 });

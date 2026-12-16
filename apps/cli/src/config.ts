@@ -20,7 +20,10 @@ export interface ConfigIO {
   alive?: (pid: number) => boolean;
 }
 
-export const configPath = (home: string) => `${home}/.config/based/config.json`;
+export const configPath = (home: string, channel?: string) => {
+  const key = desktopChannel(channel);
+  return `${home}/.config/based/${key === "preview" || key === "portable" ? "config-" + key + ".json" : "config.json"}`;
+};
 
 const nonEmpty = (s: string | undefined) => {
   const t = s?.trim();
@@ -52,7 +55,8 @@ export const localDiscoveryPath = (home: string, channel: DesktopChannel = "next
  */
 export function localConfig(io: ConfigIO): CLIConfig | undefined {
   const set = io.env.BASED_CHANNEL?.trim();
-  const channels: DesktopChannel[] = set ? [desktopChannel(set)] : [...DESKTOP_CHANNELS];
+  // A disposable build must never become the implicit destination of the installed CLI.
+  const channels: DesktopChannel[] = set ? [desktopChannel(set)] : DESKTOP_CHANNELS.filter((c) => c === "next" || c === "beta");
   for (const channel of channels) {
     const found = localConfigFor(io, channel);
     if (found) return found;
@@ -93,7 +97,7 @@ export function resolveConfig(options: CLIOptions, io: ConfigIO): CLIConfig {
     if (!local) throw new CLIError("The Based desktop app isn't running (or its local server is off). Open Based Next and try again.");
     return local;
   }
-  const cfgPath = configPath(io.home);
+  const cfgPath = configPath(io.home, io.env.BASED_CHANNEL);
   let fileURL: string | undefined, fileToken: string | undefined;
   const raw = io.readFile(cfgPath);
   if (raw !== undefined) {

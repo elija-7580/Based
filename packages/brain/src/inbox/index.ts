@@ -4,3 +4,4 @@
 export * from "./notifications.js";
 export * from "./suggestions.js";
 export * from "./store.js";
+export * from "./capture.js";

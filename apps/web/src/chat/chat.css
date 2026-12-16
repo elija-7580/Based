@@ -81,7 +81,6 @@
 @media (max-width: 760px) {
   .chat-dock { position: fixed; inset: 0; width: auto !important; padding: var(--space-2); z-index: 20; background: var(--canvas); }
   .chat-resize { display: none; }
-  .chat-side { display: none; }
 }
 
 /* Astryx-Teile im Chat folgen den Based-Farben (auch dunkel): Text erbt die Tinte der Fläche. */
@@ -150,3 +149,82 @@
 .compare-answers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(17rem, 1fr); overflow-x: auto; gap: var(--space-4); }
 .compare-answers section { overflow-wrap: anywhere; min-width: 0; }
 .compare-answers p { white-space: pre-wrap; max-height: 42vh; overflow-y: auto; }
+
+/* Context sits next to the field whose destination it changes. */
+.chat-mark { display: inline-flex; flex: none; }
+.chat-mark img { width: var(--space-5); height: var(--space-5); }
+.chat-mark img + img, [data-theme="dark"] .chat-mark img:first-child { display: none; }
+[data-theme="dark"] .chat-mark img + img { display: block; }
+.chat-contexts, .chat-contexts .home-planner, .thread-actions {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0;
+}
+.chat-contexts:not(:empty) { padding: var(--space-1) var(--space-1) var(--space-2); }
+.chat-contexts .home-planner, .chat-contexts .based-picker, .chat-contexts .based-picker button { max-width: 100%; min-width: 0; }
+.chat-contexts .based-picker button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-view .composer-field:focus-within { box-shadow: var(--shadow-control), 0 0 0 var(--marker-width) var(--muted); }
+.chat-view .composer .pill-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-view .composer .pill-icon { flex: none; }
+/* Keep the model and permission lists above the docked input, including in narrow split panes. */
+.chat-view .composer .popover {
+  top: auto; bottom: calc(100% + var(--space-1)); left: 0; max-width: 100%;
+  max-height: min(55vh, calc(var(--space-8) * 10)); overflow-y: auto; overscroll-behavior: contain;
+}
+.chat-view .composer .option { overflow-wrap: anywhere; }
+.chat-view .composer .option:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+.chat-view .composer .popover-head { flex-wrap: wrap; }
+.chat-view .composer .popover-foot { overflow-wrap: anywhere; }
+.chat-view[data-compact] .chat-head { padding-inline: var(--space-3); }
+.chat-view[data-compact] .chat-scroll { padding-inline: var(--space-3); }
+.chat-view[data-compact] .chat-head-actions { gap: 0; }
+@container chat-body (max-width: 34rem) {
+  .chat-main .composer-bar { gap: var(--space-1); }
+  .chat-main .composer-field { padding-inline: var(--space-2); }
+  .chat-main .composer-bar > .pill { gap: var(--space-1); padding-inline: var(--space-2); }
+  .chat-main .composer-bar .pill-icon { display: none; }
+  .chat-main .composer-bar .details { display: none; }
+  .chat-main .composer-bar .details + .send, .chat-main .composer-bar .details + .stop { margin-left: auto; }
+}
+
+.thread-intro, .thread-entry { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); padding-block: var(--space-4); overflow-wrap: anywhere; }
+.thread-entry + .thread-entry { border-top: 1px solid var(--line); }
+.thread-entry[data-needs] { background: var(--surface-soft); padding: var(--space-3); border-radius: var(--radius-lg); margin-bottom: var(--space-3); }
+.thread-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.thread-meta > :last-child { flex: none; }
+.thread-input { align-self: flex-end; background: var(--surface-raised); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3); }
+.thread-entry p, .thread-intro p, .thread-intro h2 { margin: 0; white-space: pre-wrap; }
+.thread-result { color: var(--ink-2); line-height: var(--leading-body); }
+.thread-actions:empty { display: none; }
+.thread-hint { margin: 0 var(--space-2) var(--space-2); }
+
+html[data-phone] .chat-dock {
+  position: fixed; inset: 0; z-index: 20; width: auto !important; height: var(--phone-height, 100%);
+  background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+html[data-phone] .chat-dock .chat-panel { box-shadow: none; border-radius: 0; }
+html[data-phone] .chat-resize { display: none; }
+html[data-phone] .chat-view .chat-head { padding: var(--space-1) var(--space-2); gap: var(--space-1); }
+html[data-phone] .chat-view .chat-composer { padding-inline: var(--space-2); padding-bottom: var(--space-2); }
+html[data-phone] .chat-view .composer-input { font-size: max(1rem, var(--size-body)); }
+html[data-phone] .chat-view :is(.chat-head, .composer-bar, .thread-actions, .chat-contexts) button {
+  min-height: var(--phone-hit); min-width: var(--phone-hit);
+}
+html[data-phone] .chat-view .composer-bar > .pill { min-width: 0; }
+html[data-phone] .chat-view .chat-slash { max-height: 42vh; }
+html[data-phone] .chat-view .chat-slash-row { min-height: var(--phone-hit); }
+@media (max-height: 32rem) {
+  html[data-phone] .chat-view .composer .popover { bottom: var(--control-lg); }
+  html[data-phone] .thread-hint { display: none; }
+}
+
+.ai-settings > .based-picker, .ai-settings > .based-picker button, .ai-settings .fields, .model-catalog .ai-actions > * { max-width: 100%; min-width: 0; }
+.ai-settings .based-picker button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-catalog { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-soft); }
+.model-catalog .ai-actions { max-height: calc(var(--space-8) * 4); overflow-y: auto; }
+html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit); }
+@container chat-body (max-width: 28rem) {
+  .chat-main .composer-bar .pill[data-option="permission"] { padding-inline: var(--space-1); flex: none; }
+  .chat-main .composer-bar .pill[data-option="permission"] .pill-icon { display: inline-flex; }
+  .chat-main .composer-bar .pill[data-option="permission"] .pill-label { max-width: 0; }
+  .chat-main .composer-bar .pill[data-option="permission"] > svg { display: none; }
+  .chat-main .composer-bar .pill[data-option="compute"] { flex: 1 1 auto; justify-content: center; }
+}

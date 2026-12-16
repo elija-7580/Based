@@ -6,11 +6,14 @@
 // gewählten Zeile. All/Unread, Filter nach Art, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
-import { INBOX_CATEGORIES, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
+import { CaptureTranscript } from "./CaptureTranscript.js";
+import { FileCapture } from "./FileCapture.js";
+import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedCheck, BasedDialog, BasedIconButton, BasedListRow, BasedMenu, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useNow } from "../home/hooks.js";
+import { CaptureDialog } from "./CaptureDialog.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -45,6 +48,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<{ ids: string[]; text: string }>();
   const [review, setReview] = useState(false);
+  const [capture, setCapture] = useState<{ file?: File; text?: string }>();
+  const writable = state.status.state !== "readonly";
   const [settings, setSettings] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -174,13 +179,24 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const suffix = status === "unread" ? " unread" : type !== ALL ? " filtered" : "";
   const empty = total === 0
-    ? { title: "You're all caught up", text: "Finished agent runs, routines, approvals, due tasks and upcoming events show up here." }
+    ? { title: "You're all caught up", text: "Paste a link or screenshot, drop a document here, or capture a note. Agent requests and results also appear here." }
     : status === "unread" && type === ALL
       ? { title: "Nothing unread", text: "Everything here has been read. Switch to All to see it." }
       : { title: "No notifications match these filters", text: "Change the filter to see the rest." };
 
   return (
-    <div className="inbox" data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
+    <div className="inbox" onPaste={(e) => {
+      if (!writable || capture || (e.target as HTMLElement).closest("input,textarea,[contenteditable=true],[role=dialog]")) return;
+      const file = e.clipboardData.files[0];
+      const text = e.clipboardData.getData("text/plain");
+      if (file || text.trim()) { e.preventDefault(); setCapture(file ? { file } : { text }); }
+    }} onDragOver={(e) => { if (writable && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+      onDrop={(e) => {
+        if (!writable || capture || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        if (e.dataTransfer.files.length === 1) setCapture({ file: e.dataTransfer.files[0]! });
+        else setCapture({});
+      }} data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
       {/* 13.12.2026: Der Bereich Inbox hat eine Leiste, egal ob Notifications oder For you offen ist. Vorher stand hier
           der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
       <AreaSidebar label="Inbox">
@@ -207,6 +223,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               </div>
             ) : null}
         <div className="actions">
+          {writable ? <BasedButton label="Capture" icon={<Icon name="plus" size={16} />} onClick={() => setCapture({})} /> : null}
           {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
           <BasedMenu label="Clear" align="end" items={[
             { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
@@ -215,6 +232,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           <BasedButton label="Settings" ariaLabel="Notification settings" variant="ghost" onClick={() => setSettings(true)} />
         </div>
       </header>
+      {capture ? <CaptureDialog client={client} initial={capture} onClose={(page) => {
+        setCapture(undefined);
+        if (page) { setType(ALL); setStatus("all"); setSelected("page:" + page); }
+      }} /> : null}
       <div className="inbox-bar">
         <BasedSwitcher label="Show" value={status} onChange={(v) => setStatus(v === "unread" || v === "suggestions" ? v : "all")} items={[...(showSuggestions ? WITH_SUGGESTIONS : STATUS)]} />
         <BasedButton label="AI requests" variant="ghost" onClick={() => setReview(true)} />
@@ -239,7 +260,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               ))}
             </ul>
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {current ? <Preview row={current} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
+              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} data={writable ? notifications.find((n) => n.id === current.head.id)?.data : undefined} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
                 <div className="inbox-empty">
                   <strong>No notification selected</strong>
                   <p className="t-desc">Pick a notification to see it here.</p>
@@ -284,7 +305,7 @@ function Row({ row, now, selected, picked, expanded, onSelect, onOpen, onDone, o
   );
 }
 
-function Preview({ row, onBack, onOpen, onDone }: { row: InboxRow; onBack: () => void; onOpen: () => void; onDone: () => void }) {
+function Preview({ row, client, data, onSetup, onBack, onOpen, onDone }: { onSetup: () => void; row: InboxRow; client: StoreClient; data: NotificationData | undefined; onBack: () => void; onOpen: () => void; onDone: () => void }) {
   const h = row.head;
   const canOpen = targetRoute(h.target) !== undefined;
   return (
@@ -298,6 +319,15 @@ function Preview({ row, onBack, onOpen, onDone }: { row: InboxRow; onBack: () =>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
       <div className="inbox-detail-actions">
         {canOpen ? <BasedButton label={targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}
+        {data?.kind === "capture" && data.captureFile?.mime?.startsWith("audio/") ? (
+          <CaptureTranscript key={"transcript-" + h.id} client={client} data={data} onSetup={onSetup} />
+        ) : null}
+        {data?.captureFiling ? <span role="status" className="t-desc">
+          {data.captureFiling.status === "copied" ? "Filed automatically" : data.captureFiling.status === "pending" ? "Waiting for file sync" : "Automatic copy failed"}
+          {" · " + data.captureFiling.folder + " / " + data.captureFiling.filename}
+          {data.captureFiling.reason ? " · " + data.captureFiling.reason : ""}
+        </span> : null}
+        {data?.kind === "capture" && data.captureFile && data.captureFiling?.status !== "pending" ? <FileCapture key={h.id} client={client} file={data.captureFile} suggestion={data.captureSuggestion} /> : null}
         <BasedButton label="Mark done" keys="E" onClick={onDone} />
       </div>
       {row.items.length > 1 ? (

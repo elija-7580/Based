@@ -33,6 +33,9 @@ describe("Call commitments", () => {
     expect(count()).toBe(1);
     const edges = domain.objectLinks(store).map((l) => l.data);
     expect(edges).toHaveLength(3);
+    const taskID = edges.find((e) => e.a.id === call && e.b.type === "task")!.b.id;
+    expect(domain.callTaskSource(store, call, taskID)).toEqual({ segmentID: "a1", seconds: 67 });
+    expect(JSON.stringify(edges)).not.toContain("send pricing today");
     expect(edges.some((e) => e.a.id === call && e.b.id === person)).toBe(true);
     expect(submit({ title: "Prepare onboarding", source_quote: "prepare onboarding" }).isError).toBe(false);
     expect(count()).toBe(2);

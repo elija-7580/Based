@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { startNativeInbox, type CapturePort, type NativeCapture } from "./nativeInbox.js";
+import { subscribeNativePairing } from "./nativePairing.js";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("acknowledges committed captures only, retries failed saves and coalesces foreground events", async () => {
+  const success: NativeCapture[] = [];
+  const delivered = new Set<string>();
+  const share = { source: "share", id: "photo", at: 30, mime: "image/png", name: "Screenshot.png" };
+  const watch = { source: "watch", id: "audio", at: 20, mime: "audio/mp4", name: "Recording.m4a", duration: 5.5 };
+  let fail = true;
+  const port: CapturePort = { async postMessage(req) {
+    if (req.op === "pending") return [share, watch, { ...watch, id: "../invalid" }].filter(x => !delivered.has(x.id));
+    if (req.op === "read") return btoa("data");
+    if (req.op === "done") delivered.add(req.id);
+    return true;
+  } };
+  const stop = startNativeInbox(async capture => {
+    if (capture.source === "watch" && fail) throw new Error("storage unavailable");
+    success.push(capture);
+  }, port);
+  try {
+    await vi.waitFor(() => expect([...delivered]).toEqual(["photo"]));
+    expect(success[0]?.file).toMatchObject({ name: "Screenshot.png", type: "image/png", size: 4, lastModified: 30 });
+    fail = false;
+    for (let i = 0; i < 3; i++) window.dispatchEvent(new Event("based:capture-inbox"));
+    await vi.waitFor(() => expect([...delivered]).toEqual(["photo", "audio"]));
+    expect(success).toHaveLength(2);
+    expect(success[1]).toMatchObject({ source: "watch", id: "audio", duration: 5.5, file: { type: "audio/mp4" } });
+  } finally { stop(); }
+});
+
+it("surfaces a cold-start one-time link once, without changing browser history", async () => {
+  const input = "based://pair?url=https%3A%2F%2Fexample.com&token=bdp_code";
+  const receive = vi.fn();
+  const before = location.href;
+  const postMessage = vi.fn().mockResolvedValueOnce(input).mockResolvedValue("based://pair?url=https://example.com&token=bdo_owner");
+  vi.stubGlobal("webkit", { messageHandlers: { basedCapture: { postMessage } } });
+  const stop = subscribeNativePairing(receive);
+  try {
+    await vi.waitFor(() => expect(receive).toHaveBeenCalledWith(input));
+    window.dispatchEvent(new Event("based:pair"));
+    await Promise.resolve();
+    expect(receive).toHaveBeenCalledTimes(1);
+    expect(location.href).toBe(before);
+  } finally { stop(); }
+});

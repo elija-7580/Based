@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -140,7 +141,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         </header>
         {!ui.ready ? (
           <p className="t-desc team-note" data-testid="team-no-model">
-            No model is set up yet. Tasks you give an agent fail until you add one.{" "}
+            No model connected.{" "}
             <BasedButton label="Set up a model" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
           </p>
         ) : null}
@@ -188,7 +189,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : tab === "analytics" ? (
           stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
         ) : squads.length === 0 ? (
-          <p className="t-desc" data-testid="team-squads-empty">A squad is a group of agents with a lead. Give the squad a task and the lead hands the parts to the members.</p>
+          <p className="t-desc" data-testid="team-squads-empty">No squads yet.</p>
         ) : (
           <ul className="team-rows" aria-label="Squads" data-testid="team-squads">
             {squads.map((q) => (
@@ -212,7 +213,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         {tab === "analytics" || tab === "plans" || tab === "runtimes" || tab === "runs" || tab === "memory" ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
           {work.length === 0 ? (
-            <BasedEmpty icon={<Icon name="tasks" />} title="Nothing assigned yet" description="Give an agent or a squad a task. It runs in the background and the result lands here." testID="team-work-empty"
+            <BasedEmpty icon={<Icon name="tasks" />} title="Nothing assigned yet" description="Assign a task to an agent or squad." testID="team-work-empty"
               action={{ label: "Assign task", onClick: () => setEditing({ kind: "assign", to: { agentID: MAIN_AGENT_ID }, name: "Main agent" }) }} />
           ) : (
             <ul className="team-rows" data-testid="team-work">
@@ -281,7 +282,7 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const [model, setModel] = useState(cur?.data.model ?? SAME);
   // Skills und Verbindungen je Agent (11.12.2026): feste Skills gehen in jeden Lauf; Verbindungen schränken ein (leer = alle freigegebenen).
   const [skills, setSkills] = useState<string[]>(cur?.data.skills ?? []);
-  const [conns, setConns] = useState<string[] | null>(cur?.data.connections ?? null);
+  const [conns, setConns] = useState<string[] | null>(cur ? cur.data.connections ?? null : []);
   const [skillList, setSkillList] = useState<SkillRecord[]>([]);
   const [connList, setConnList] = useState<Connection[]>([]);
   useEffect(() => {
@@ -293,10 +294,12 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   const toggle = (list: readonly string[], id: string, on: boolean) => (on ? [...list.filter((x) => x !== id), id] : list.filter((x) => x !== id));
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [designing, setDesigning] = useState(false);
   const [removing, setRemoving] = useState(false);
   const models = aiConfig().models().filter((m) => m.usable);
   const options = [{ id: SAME, label: "Same as main agent" }, ...models.map((m) => ({ id: m.ref, label: m.ref })), ...(model !== SAME && !models.some((m) => m.ref === model) ? [{ id: model, label: model }] : [])];
   const save = () => {
+    if (busy || designing) return;
     if (!name.trim()) return setError("Give the agent a name.");
     setBusy(true);
     const input = { name, role, instructions, model: model === SAME ? "" : model, skills, connections: conns };
@@ -304,21 +307,25 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
   };
   return (
     <>
-      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit agent" : "New agent"} form busy={busy} width={480} testID="team-agent-dialog" onSubmit={save}
+      <BasedDialog open={!removing} onClose={onClose} title={id ? "Edit agent" : "New agent"} form busy={busy || designing} width={520} testID="team-agent-dialog" onSubmit={save}
         actions={<>
-          {id ? <BasedButton label="Remove agent" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
+          {id ? <BasedButton label="Remove agent" variant="danger" onClick={() => setRemoving(true)} disabled={busy || designing} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create agent"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
+          <BasedButton label={id ? "Save" : "Create agent"} variant="primary" onClick={save} busy={busy} disabled={designing} keys="Mod+Enter" />
         </>}>
-        <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Researcher" autoFocus required {...(error ? { error } : {})} onEnter={save} />
-        <BasedField label="Role" value={role} onChange={setRole} placeholder="finds and checks sources" hint="One line. A squad's lead picks members by their role." onEnter={save} />
-        <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={5} hint="How this agent should work. It gets this with every task." />
+        <AgentDesigner client={client} snap={snap} skills={skillList} connections={connList} editing={!!cur}
+          current={{ name, role, instructions }} onBusy={setDesigning}
+          onApply={(draft) => { setName(draft.name); setRole(draft.role); setInstructions(draft.instructions); setError(undefined); }} />
+        <fieldset disabled={designing} className="agent-edit-fields">
+        <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} autoFocus required {...(error ? { error } : {})} onEnter={save} />
+        <BasedField label="Role" value={role} onChange={setRole} onEnter={save} />
+        <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={5} />
         <BasedPicker label="Model" options={options} value={model} onChange={setModel} defaultValue={SAME} testID="team-agent-model" />
         <fieldset className="team-members" data-testid="team-agent-skills">
           <legend className="t-meta">Skills</legend>
           {skillList.length
             ? skillList.map((x) => <BasedCheck key={x.id} label={x.name} {...(x.description ? { description: x.description } : {})} checked={skills.includes(x.id)} onChange={(on) => setSkills((l) => toggle(l, x.id, on))} />)
-            : <p className="t-meta">No skills yet. Add them in Settings → Agent Brain.</p>}
+            : <p className="t-meta">None available</p>}
         </fieldset>
         <fieldset className="team-members" data-testid="team-agent-connections">
           <legend className="t-meta">Connections</legend>
@@ -327,11 +334,12 @@ function AgentDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
               <BasedCheck label="All connections shared with agents" checked={conns === null} onChange={(on) => setConns(on ? null : connList.map((c) => c.id))} />
               {conns !== null ? connList.map((c) => <BasedCheck key={c.id} label={c.name} checked={conns.includes(c.id)} onChange={(on) => setConns((l) => toggle(l ?? [], c.id, on))} />) : null}
             </>
-          ) : <p className="t-meta">No connections are shared with agents yet.</p>}
+          ) : <p className="t-meta">None shared</p>}
+        </fieldset>
         </fieldset>
       </BasedDialog>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}
-        description="Its finished tasks stay. It leaves every squad, and squads it leads go to the main agent." actionLabel="Remove agent"
+        description="Completed tasks stay. The main agent takes over any squads this agent leads." actionLabel="Remove agent"
         onConfirm={async () => { await client.agents({ op: "deleteAgent", id: id! }); onClose(); }} />
     </>
   );
@@ -366,12 +374,12 @@ function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
         <BasedPicker label="Lead" options={everyone.map((a) => ({ id: a.id, label: a.name }))} value={leaderID} onChange={setLeaderID} testID="team-squad-lead" />
         <fieldset className="team-members" data-testid="team-squad-members">
           <legend className="t-meta">Members</legend>
-          {others.length === 0 ? <p className="t-desc">No other agents yet. Create agents first, then add them here.</p> : others.map((a) => (
+          {others.length === 0 ? <p className="t-desc">Create another agent to add a member.</p> : others.map((a) => (
             <BasedCheck key={a.id} label={a.name} {...(a.main ? {} : { description: a.detail })} checked={members.includes(a.id)}
               onChange={(on) => setMembers((m) => (on ? [...m.filter((x) => x !== a.id), a.id] : m.filter((x) => x !== a.id)))} />
           ))}
         </fieldset>
-        <BasedTextArea label="How this squad works" value={instructions} onChange={setInstructions} rows={3} hint="The lead gets this with every task." />
+        <BasedTextArea label="How this squad works" value={instructions} onChange={setInstructions} rows={3} />
       </BasedDialog>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "squad"}?`}
         description="The agents stay, and so do the squad's finished tasks." actionLabel="Remove squad"

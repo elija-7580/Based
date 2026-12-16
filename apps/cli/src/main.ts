@@ -109,7 +109,7 @@ export async function main(argv: string[], io: { env?: Record<string, string | u
       const url = checkURL(command.url);
       const token = (io.stdin === undefined && process.stdin.isTTY ? await promptHidden("Token: ") : await stdin()).trim();
       if (!token) throw new CLIError("no token on stdin (e.g. `pbpaste | based login --url …`)");
-      const path = configPath(home);
+      const path = configPath(home, env.BASED_CHANNEL);
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
       writeFileSync(path, "", { mode: 0o600 });
       chmodSync(path, 0o600);

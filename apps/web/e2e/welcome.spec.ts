@@ -43,7 +43,8 @@ test("Frischer Speicher → Einstieg in Schritten → Set up connections → Sta
     await expect(welcome(page)).toBeVisible();
     await expect(page.getByTestId("home")).toHaveCount(0);
     // BSD-551: Schritt 1, dann mit Return, → und ← durch die Schritte (im Browser ohne Meeting-Schritt)
-    await expect(page.getByRole("heading", { level: 1, name: "Welcome to Based Notes" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Welcome to Based", exact: true })).toBeVisible();
+    await expect(welcome(page).getByRole("button", { name: "Open workspace" })).toBeVisible();
     await expect(page.getByTestId("tour-progress")).toHaveAttribute("aria-label", "Step 1 of 4");
     await expect(welcome(page).getByRole("button", { name: "Continue" })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -560,6 +561,38 @@ test("choosing an existing workspace starts no worker before credentials are che
     await page.getByRole("button", { name: "Back" }).click();
     await page.getByRole("button", { name: "Start on this device" }).click();
     await ready(page);
+  } finally {
+    await close();
+  }
+});
+
+test("First launch opens the workspace directly, with bottom navigation and project chat", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await ready(page);
+    await welcome(page).getByRole("button", { name: "Open workspace", exact: true }).click();
+    await expect(page.getByTestId("home")).toBeVisible();
+    await page.getByRole("button", { name: "Create a project" }).click();
+    const dialog = page.getByRole("dialog", { name: "New project" });
+    await dialog.getByRole("textbox", { name: /Name/ }).fill("Studio review");
+    await dialog.getByRole("textbox", { name: "Goal" }).fill("Choose the cover");
+    await dialog.getByRole("button", { name: /^Create project/ }).click();
+    await expect(page.getByTestId("project-detail")).toBeVisible();
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "More" }).click();
+    await page.getByTestId("phone-projects").click();
+    const projects = page.getByTestId("projects");
+    await expect(projects.getByRole("button", { name: /Status: All/ })).toBeVisible();
+    const search = projects.getByRole("searchbox", { name: "Find projects" });
+    await search.fill("Missing");
+    await expect(projects.getByText("No matching projects.")).toBeVisible();
+    await search.fill("cover");
+    await projects.getByRole("button", { name: "Open chat for Studio review" }).click();
+    await expect(page.getByRole("textbox", { name: "Ask the main agent" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Context: Studio review" })).toBeVisible();
+    await expect(welcome(page)).toHaveCount(0);
   } finally {
     await close();
   }

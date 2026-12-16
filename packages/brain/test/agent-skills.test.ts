@@ -25,6 +25,15 @@ describe("Skills je Agent", () => {
     expect(run.data.system).toContain("## Skill: House tone");
     expect(run.data.system).toContain("Short sentences. No jargon.");
     expect(run.data.system).not.toContain("never");
+    const schedule = agents.createSchedule("Post", "every 2h", "Draft", { agentID: a.id });
+    const scheduled = agents.fireDueSchedule(schedule.id, Date.now() + 3 * 3_600_000);
+    expect(scheduled?.data.system).toBe(run.data.system);
+    const byEvent = agents.fireRoutine(schedule.id, { kind: "manual" });
+    expect(byEvent?.data.system).toBe(run.data.system);
+    const squad = agents.createSquad({ name: "Launch", leaderID: a.id, memberIDs: [] });
+    const lead = agents.assign({ squadID: squad.id }, "Prepare a launch");
+    expect(lead.data.system).toContain("## Skill: House tone");
+    expect(lead.data.system).not.toContain("never");
     expect(agents.updateAgent(a.id, { skills: [] }).data.skills).toBeUndefined();
   });
 

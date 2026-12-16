@@ -133,7 +133,8 @@ export interface BoardFilter {
 export function boardColumns(snap: AgentSnapshot, nowMs = Date.now(), filter: BoardFilter = {}): BoardColumn[] {
   const q = filter.query?.trim().toLowerCase() ?? "";
   const unread = unreadByRun(snap);
-  const cards = snap.runs.filter(onBoard).map((r) => card(r, snap, nowMs, unread)).filter((c) =>
+  const tracking = new Set(snap.tasks.filter((t) => t.data.state === "delegated" || t.data.waiting).map((t) => t.data.runID));
+  const cards = snap.runs.filter((r) => onBoard(r) && !tracking.has(r.id)).map((r) => card(r, snap, nowMs, unread)).filter((c) =>
     (!filter.agentID || c.agentID === filter.agentID)
     && (!q || [c.title, c.agent, c.preview, c.origin].some((s) => s.toLowerCase().includes(q))));
   return BOARD_COLUMNS.map(({ id, label, empty }) => {

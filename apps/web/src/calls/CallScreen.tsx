@@ -7,17 +7,21 @@
 import { guarded } from "../shell/ViewBoundary.js";
 import { Connected } from "../components/Connected.js";
 import {
-  findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, plainText, speakerName, splitCitations, timecode, transcriptParagraphs, transcriptText,
+  findMeetingSection, meetingInfo, meetingNotesText, meetingSummaryTexts, meetingTranscript, plainText, speakerName, splitCitations, timecode, transcriptParagraphs, transcriptText,
   type MeetingTrack, type WorkspaceStore,
 } from "@based/core";
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { chatWrite, loadChatRuntime } from "../chat/load.js";
 import { meetingHost } from "../editorSlot.js";
 import { aiEnabled } from "../shell/ai.js";
+import { readDeadline } from "../shell/readDeadline.js";
 import type { Route } from "../shell/router.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
-import { takeJump } from "./jump.js";
+import { takeJump, type CallJump } from "./jump.js";
+import { Attendees } from "./Attendees.js";
+import { TranscriptDialog } from "./TranscriptDialog.js";
+import { TranscriptTask, type Passage } from "./TranscriptTask.js";
 import { TITLE_SYSTEM, activeIndex, askPrompt, callMarkdown, cleanTitle, dateTimeLabel, durationLabel, fileName, isDefaultTitle, rangeLabel, statusLabel, titlePrompt } from "./model.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
 import { useDetailKeys } from "../shell/areaKeys.js";
@@ -85,13 +89,14 @@ function CallScreenContent({ client, state, callID, onNavigate, onOpenPage }: { 
       ) : !store || !pageID ? (
         <div className="call"><p className="t-desc" aria-busy="true">Loading call…</p></div>
       ) : (
-        <Call client={client} store={store} id={callID} pageID={pageID} wide={wide} onBack={back} onNavigate={onNavigate} onOpenPage={onOpenPage} />
+        <Call key={callID} client={client} store={store} id={callID} pageID={pageID} readOnly={state.status.state === "readonly"} wide={wide} onBack={back} onNavigate={onNavigate} onOpenPage={onOpenPage} />
       )}
     </div>
   );
 }
 
-function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage }: {
+function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, onOpenPage }: {
+  readOnly: boolean;
   client: StoreClient; store: WorkspaceStore; id: string; pageID: string; wide: boolean; onBack: () => void; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void;
 }) {
   const host = meetingHost();
@@ -127,31 +132,58 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
 
   // MARK: Transkript
   const segments = useMemo(() => meetingTranscript(store, id), [store, id, store.revision]); // revision zählt Änderungen
+  const [passage, setPassage] = useState<Passage>();
+  const canCreate = !readOnly && info?.status === "done" && !info.transcribePending && !processing;
   const paragraphs = useMemo(() => transcriptParagraphs(segments), [segments]);
   const starts = useMemo(() => paragraphs.map((p) => p.start), [paragraphs]);
-  const active = ps.playing || ps.position > 0 ? activeIndex(starts, ps.position) : -1;
+  const [source, setSource] = useState<{ seconds: number; segmentID?: string }>();
+  const [missingSource, setMissingSource] = useState(false);
+  const [view, setView] = useState<"summary" | "transcript">("summary");
+  const active = source?.segmentID ? paragraphs.findIndex((p) => p.segments.some((s) => s.id === source.segmentID))
+    : source || ps.playing || ps.position > 0 ? activeIndex(starts, source?.seconds ?? ps.position) : -1;
   const lines = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    if (active < 0 || !ps.playing) return;
-    lines.current?.querySelector(`[data-line="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active, ps.playing]);
+    if (active < 0 || (!ps.playing && !source)) return;
+    const row = lines.current?.querySelector(`[data-line="${active}"]`);
+    (row?.querySelector(".call-source") ?? row)?.scrollIntoView({ block: "nearest" });
+  }, [active, ps.playing, source, view, wide]);
+  useEffect(() => {
+    if (source && (ps.playing || Math.min(source.seconds, total) !== ps.position)) setSource(undefined);
+  }, [source, ps.playing, ps.position, total]);
   // Tastatur: Esc zurück zur Liste, Leertaste spielt ab oder hält an, Pfeile springen 10 s.
   const keys = useMemo(() => ({ " ": () => { if (hasRecording) player.toggle(); }, ArrowLeft: () => player.skip(-10), ArrowRight: () => player.skip(10) }), [player, hasRecording]);
   useDetailKeys(onBack, keys);
-  const playFrom = useCallback((s: number) => { if (hasRecording) void player.play(s); else player.seek(s, false); }, [player, hasRecording]);
+  const playFrom = useCallback((s: number) => {
+    if (hasRecording) void player.play(s);
+    else { player.seek(s, false); setSource({ seconds: s }); setView("transcript"); }
+  }, [player, hasRecording]);
 
-  const [view, setView] = useState<"summary" | "transcript">("summary");
-  // Sprung aus der Suche: an die Fundstelle, Transkript zeigen.
+  // A timestamp of 0 is a valid result. Resolve task links against the latest transcript before jumping.
+  const jump = useRef<CallJump | undefined>(undefined);
   useEffect(() => {
-    const s = takeJump(id);
-    if (s === undefined) return;
-    setView("transcript");
-    player.seek(s, false);
-  }, [id, player]);
+    const target = jump.current ??= takeJump(id);
+    if (target === undefined) return;
+    let live = true;
+    const show = (hit: { seconds: number; segmentID?: string } | undefined) => {
+      if (!live) return;
+      if (!hit) {
+        if (typeof target === "object" && target.sourceExpected) setMissingSource(true);
+        return;
+      }
+      player.seek(hit.seconds, false);
+      setSource(hit);
+      setView("transcript");
+    };
+    if (typeof target === "number") show({ seconds: target });
+    else void readDeadline(client.calls<{ seconds: number; segmentID: string } | undefined>({ op: "followUpSource", id, taskID: target.taskID })).then(show, () => show(undefined));
+    return () => { live = false; };
+  }, [client, id, player]);
 
   // MARK: Zusammenfassung
   const summaryID = findMeetingSection(store, id, "summary");
   const summary = summaryID ? summaryBlocks(store, summaryID) : [];
+  const notesOnly = (!info || info.status === "ready") && !recordingHere && !processing && !hasRecording && !segments.length && !summary.length;
+  const notes = useMemo(() => meetingNotesText(store, id), [store, id, store.revision]);
   const [error, setError] = useState<string>();
   const aiOn = aiEnabled() && host?.summaryAvailable?.() !== false;
   const generate = async () => {
@@ -173,7 +205,11 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
 
   // MARK: Menü
   const [renaming, setRenaming] = useState<string>();
+  const [fileAction, setFileAction] = useState<"import" | "export">();
+  const [confirmTranscription, setConfirmTranscription] = useState(false);
+  const [transcriptionError, setTranscriptionError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [attendees, setAttendees] = useState<string[]>();
   const rename = async () => {
     const name = renaming?.trim();
     if (name) await client.calls({ op: "rename", id, title: name });
@@ -207,12 +243,20 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
   const ask = async () => {
     const rt = await loadChatRuntime();
     rt.chatController(client);
-    rt.askBased(askPrompt(title, id));
+    rt.askBased(askPrompt(id));
   };
 
   const speakers = (info?.speakers ?? []).map((s) => s.name);
   const hasTranscriber = host?.hasTranscriber() ?? false;
+  const editAttendees = !readOnly ? <BasedButton label="Edit attendees" variant="ghost" onClick={() => setAttendees([...(info?.attendees ?? [])])} /> : null;
+  const notePreview = notes ? <p className="call-result call-preview" data-testid="meeting-notes-preview">{notes}</p> : null;
+  const connections = <Connected client={client} id={id} title={title} readOnly={readOnly} />;
 
+  const transcribeControl = !recordingHere && !processing && hasRecording && !readOnly && !segments.length
+    ? !hasTranscriber
+      ? <BasedButton label="Turn on transcription" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "meetings" })} />
+      : host?.transcribeNow ? <BasedButton label="Transcribe recording" onClick={() => setConfirmTranscription(true)} /> : null
+    : null;
   const summarySection = (
     <section className="call-section call-switched" aria-label="Summary" data-testid="call-summary">
       <h2 className="t-section">Summary</h2>
@@ -228,10 +272,9 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
           {recordingHere ? "The summary is written from the transcript once you stop the recording."
             : processing ? "The transcript is being written. The summary comes after it."
             : !hasRecording ? "Nothing is recorded yet, so there is no transcript or summary."
-            : hasTranscriber ? "This recording has no transcript yet. Open the notes to transcribe it."
-            : "This recording has no transcript yet. Turn on transcription and Based writes one on this device."}
-          {!recordingHere && !processing && hasRecording && !hasTranscriber ? <BasedButton label="Turn on transcription" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "meetings" })} /> : null}
-          {!recordingHere && !processing && hasRecording && hasTranscriber ? <BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} /> : null}
+            : hasTranscriber ? "This recording has no transcript yet."
+            : "Set up transcription to turn this recording into text."}
+          {transcribeControl}
         </p>
       ) : !aiOn ? (
         <p className="t-desc" data-testid="call-no-ai">No summary. Summaries are written by an AI model, and AI is turned off.</p>
@@ -249,17 +292,31 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
 
   const transcriptSection = (
     <section className="call-transcript call-switched" aria-label="Transcript" data-testid="call-transcript">
-      <h2 className="t-section">Transcript</h2>
+      <div className="call-actions">
+        <h2 className="t-section">Transcript</h2>
+        {segments.length > 0 ? <BasedButton label="Export" ariaLabel="Export transcript" variant="ghost" onClick={() => setFileAction("export")} />
+          : !readOnly && !recordingHere && !processing ? <BasedButton label="Import" ariaLabel="Import transcript" variant="ghost" onClick={() => setFileAction("import")} /> : null}
+      </div>
       {paragraphs.length === 0 ? (
-        <p className="t-desc">{processing ? "The transcript is being written…" : recordingHere ? "The transcript appears here while you record." : "No transcript yet."}</p>
+        <p className="t-desc call-note">
+          {processing ? "The transcript is being written…" : recordingHere ? "The transcript appears here while you record." : "No transcript yet."}
+          {!wide || summary.length ? transcribeControl : null}
+        </p>
       ) : (
         <ul className="call-lines" ref={lines}>
           {paragraphs.map((p, i) => (
             <li key={p.id} className="call-line" data-line={i} data-active={i === active ? "" : undefined}
               onClick={(e) => { if (!(e.target as HTMLElement).closest("button") && !window.getSelection()?.toString()) playFrom(p.start); }}>
-              <strong>{speakerName(info, p.speaker)}</strong>
+              <strong title={speakerName(info, p.speaker)}>{speakerName(info, p.speaker)}</strong>
+              {canCreate && p.segments.some((s) => !s.p && s.t.trim()) ? (
+                <BasedButton label="Add task" ariaLabel={`Add task from ${timecode(p.start)}`} variant="ghost"
+                  onClick={() => {
+                    player.pause();
+                    setPassage({ speaker: speakerName(info, p.speaker), segments: p.segments.filter((s) => !s.p && s.t.trim()) });
+                  }} />
+              ) : null}
               <BasedButton label={timecode(p.start)} variant="ghost" ariaLabel={`${hasRecording ? "Play from" : "Go to"} ${timecode(p.start)}`} onClick={() => playFrom(p.start)} />
-              <p>{p.text}</p>
+              <p>{source?.segmentID && i === active ? p.segments.map((s, idx) => <Fragment key={s.id}>{idx > 0 ? " " : ""}{s.id === source.segmentID ? <strong className="call-source">{s.t}</strong> : s.t}</Fragment>) : p.text}</p>
             </li>
           ))}
         </ul>
@@ -268,17 +325,23 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
   );
 
   return (
-    <div className="call" data-wide={wide ? "" : undefined}>
+    <div className="call" data-wide={wide && !notesOnly ? "" : undefined}>
       <div className="call-top">
-        {/* Zurück zu Calls: über den gemeinsamen Seitenkopf (Calendar / Calls / Recording) und Esc (13.12.2026). */}
+        {/* Zurück zu Calls: über den gemeinsamen Seitenkopf (Calendar / Calls / Details) und Esc (13.12.2026). */}
         <span />
         <div className="call-actions">
-          {aiOn ? <BasedButton label="Ask Based" onClick={() => void ask()} /> : null}
+          {aiOn && (!notesOnly || notes) ? <BasedButton label="Ask Based" onClick={() => void ask()} /> : null}
           <BasedMenu label="More" align="end" items={[
             { label: "Rename", onSelect: () => setRenaming(title) },
-            { label: "Open notes", description: "The page this recording is on", onSelect: () => onOpenPage(pageID) },
-            { label: "Download recording", onSelect: () => void download(), disabled: !hasRecording },
-            { label: "Export as Markdown", description: "Summary and transcript as a file", onSelect: exportMarkdown, disabled: segments.length === 0 && summary.length === 0 },
+            ...(!readOnly ? [{ label: "Import transcript…", description: "TXT, SRT, VTT or JSON", disabled: recordingHere || processing || summarizing,
+              onSelect: () => setFileAction("import") }] : []),
+            ...(segments.length ? [{ label: "Export transcript…", description: "Plain text, subtitles or JSON",
+              onSelect: () => setFileAction("export") }] : []),
+            ...(!notesOnly ? [
+              { label: "Open notes", description: "The page this recording is on", onSelect: () => onOpenPage(pageID) },
+              { label: "Download recording", onSelect: () => void download(), disabled: !hasRecording },
+              { label: "Export as Markdown", description: "Summary and transcript as a file", onSelect: exportMarkdown, disabled: segments.length === 0 && summary.length === 0 },
+            ] : []),
             {},
             { label: "Delete", danger: true, onSelect: () => setDeleting(true) },
           ]} />
@@ -286,7 +349,9 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
       </div>
       <header className="call-head">
         <h1 className="t-heading" data-testid="call-title">{title}</h1>
-        <p className="t-desc" data-testid="call-meta">{[speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
+        <p className="t-desc" data-testid="call-meta">{notesOnly ? "Meeting notes" : [speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
+        {transcriptionError ? <p className="t-desc" role="alert">{transcriptionError}</p> : null}
+        {missingSource ? <p className="t-desc" role="status">The original passage could not be verified. Review the meeting notes or transcript.</p> : null}
       </header>
 
       {recordingHere ? (
@@ -306,24 +371,29 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
           <BasedPicker label="Speed" value={String(ps.rate)} defaultValue="1" onChange={(v) => player.setRate(Number(v))} options={RATES.map((r) => ({ id: String(r), label: `${r}×` }))} />
           {ps.error ? <span className="t-desc" role="alert">{ps.error}</span> : null}
         </div>
-      ) : info?.status === "ready" || !info ? (
-        <p className="t-desc call-note" data-testid="call-not-recorded">
-          Nothing is recorded yet.
-          {host?.canRecord() ? <BasedButton label="Start recording" variant="primary" onClick={() => void host.start(store, id, { systemAudio: host.systemAudioByDefault?.() ?? false })} /> : null}
-          <BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} />
-        </p>
+      ) : notesOnly ? (
+        <section className="call-section" aria-label="Notes" data-testid="call-not-recorded">
+          {notePreview ?? <p className="t-desc">Add an agenda or take notes. Recording is optional.</p>}
+          <p className="call-note">
+            <BasedButton label="Open notes" variant="primary" onClick={() => onOpenPage(pageID)} />
+            {!readOnly && host?.canRecord() ? <BasedButton label="Start recording" variant="ghost" onClick={() => void host.start(store, id, { systemAudio: host.systemAudioByDefault?.() ?? false })} /> : null}
+            {editAttendees}
+          </p>
+          {info?.attendees?.length ? <p className="t-desc call-result">Attendees · {info.attendees.join(", ")}</p> : null}
+        </section>
       ) : (
         <p className="t-desc" data-testid="call-no-recording">This call has no recording on this device.</p>
       )}
       {hs?.meetingID === id && hs.error ? <p className="t-desc" role="alert">{hs.error}</p> : null}
 
-      {wide ? null : (
+      {wide || notesOnly ? null : (
         <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v === "transcript" ? "transcript" : "summary")} items={[{ id: "summary", label: "Summary" }, { id: "transcript", label: "Transcript" }]} />
       )}
-      <div className="call-body">
+      {notesOnly ? connections : <div className="call-body">
         {wide || view === "summary" ? (
           <div className="call-main">
             {summarySection}
+            {notePreview ? <section className="call-section" aria-label="Notes"><h2 className="t-section">Notes</h2>{notePreview}</section> : null}
             <section className="call-section" aria-label="Details">
               <h2 className="t-section">Details</h2>
               <dl className="call-details" data-testid="call-details">
@@ -333,20 +403,39 @@ function Call({ client, store, id, pageID, wide, onBack, onNavigate, onOpenPage 
                 <dt>Status</dt><dd>{recordingHere ? "In progress" : statusLabel(info?.status ?? "ready")}</dd>
                 {info?.attendees?.length ? <><dt>Attendees</dt><dd>{info.attendees.join(", ")}</dd></> : null}
               </dl>
-              <p className="call-note"><BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} /></p>
+              <p className="call-note">
+                <BasedButton label="Open notes" variant="ghost" onClick={() => onOpenPage(pageID)} />
+                {editAttendees}
+              </p>
             </section>
-            <Connected client={client} id={id} title={title} />
+            {connections}
           </div>
         ) : null}
         {wide || view === "transcript" ? transcriptSection : null}
-      </div>
+      </div>}
 
-      <BasedDialog open={renaming !== undefined} onClose={() => setRenaming(undefined)} title="Rename call" form testID="call-rename"
+      {attendees ? <Attendees client={client} callID={id} initial={attendees} close={() => setAttendees(undefined)} /> : null}
+      {passage ? <TranscriptTask client={client} callID={id} passage={passage} close={() => setPassage(undefined)} openTask={onOpenPage} /> : null}
+      <BasedDialog open={renaming !== undefined} onClose={() => setRenaming(undefined)} title={notesOnly ? "Rename meeting" : "Rename call"} form testID="call-rename"
         actions={<><BasedButton label="Cancel" variant="ghost" onClick={() => setRenaming(undefined)} /><BasedButton label="Rename" variant="primary" onClick={() => void rename()} /></>}>
         <BasedField label="Name" value={renaming ?? ""} onChange={setRenaming} onEnter={() => void rename()} />
       </BasedDialog>
-      <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title="Delete this call?" actionLabel="Delete" onConfirm={remove}
-        description="The recording, its transcript and its summary go to the Trash with their page. If the page holds other notes, only the recording is removed. You can undo this." />
+      {fileAction ? <TranscriptDialog store={store} id={id} title={title} action={fileAction} close={() => setFileAction(undefined)}
+        imported={() => { setView("transcript"); setTranscriptionError(""); }} /> : null}
+      {confirmTranscription ? <BasedConfirm open title="Transcribe this recording?" actionLabel="Transcribe" danger={false}
+        description="Based will send the audio to your configured transcription service and save the transcript with the recording. Enabled meeting routines may process the transcript."
+        onClose={() => setConfirmTranscription(false)} onConfirm={async () => {
+          if (!host?.transcribeNow || readOnly || processing || recordingHere || meetingTranscript(store, id).length) return;
+          setTranscriptionError("");
+          try {
+            await host.transcribeNow(store, id);
+            if (meetingTranscript(store, id).length) setView("transcript");
+            else setTranscriptionError(host.errorFor(id) ?? "No transcript returned. Check the audio and transcription service.");
+          } catch { setTranscriptionError("Couldn’t transcribe the recording. Check the service and try again."); }
+        }} /> : null}
+      <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title={notesOnly ? "Delete these meeting notes?" : "Delete this call?"} actionLabel="Delete" onConfirm={remove}
+        description={notesOnly ? "If the page contains only this meeting, it goes to Trash. Other content on a shared page stays in place. You can undo this."
+          : "The recording, its transcript and its summary go to the Trash with their page. If the page holds other notes, only the recording is removed. You can undo this."} />
     </div>
   );
 }

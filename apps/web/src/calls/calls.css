@@ -41,10 +41,20 @@
 .call-transcript { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .call[data-wide] .call-transcript { position: sticky; top: var(--space-4); max-height: calc(100vh - var(--space-8) * 2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); }
 .call-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-y: auto; }
-.call-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-lg); min-width: 0; }
+.call-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-lg); min-width: 0; }
 .call-line[data-active] { background: var(--selected); }
-.call-line strong { font-weight: var(--weight-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
+.call-line > strong { font-weight: var(--weight-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: none; }
 .call-line p { grid-column: 1 / -1; margin: 0; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .call-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; }
 .call-details dt { color: var(--muted); user-select: none; }
 .call-details dd { margin: 0; overflow-wrap: anywhere; }
+.call-line > button:last-of-type { grid-column: 3; }
+.call-line > strong + button:not(:last-of-type) { color: var(--muted); transition: opacity var(--duration-fast) var(--ease-out); }
+@media (hover: hover) {
+  .call-line:not(:first-child, :hover, :focus-within, [data-active]) > strong + button:not(:last-of-type) { opacity: 0; }
+}
+.call-quote { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
+.call-quote p, .call-result { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.call-quote p { max-block-size: 28vh; overflow: auto; }
+.call-preview { max-block-size: 32vh; overflow-y: auto; }
+.call-source { color: var(--ink); font-weight: var(--weight-heading); scroll-margin: var(--space-3); }

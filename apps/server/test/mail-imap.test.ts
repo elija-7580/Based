@@ -33,12 +33,12 @@ afterEach(async () => {
   closers = [];
 });
 
-async function imapServer(opts: { secure: boolean; starttls?: boolean }) {
+async function imapServer(opts: { secure: boolean; starttls?: boolean; gmail?: boolean }) {
   const server = hoodiecrow({
     secureConnection: opts.secure,
     credentials,
-    plugins: ["IDLE", "UIDPLUS", "MOVE", "SPECIAL-USE", "LITERALPLUS", "ID", "ENABLE", ...(opts.starttls === false ? [] : ["STARTTLS"]), ...(opts.secure ? [] : ["LOGINDISABLED"])],
-    users: { [USER]: { password: PASS } },
+    plugins: [...(opts.gmail ? ["SASL-IR", "XOAUTH2", "X-GM-EXT-1"] : []), "IDLE", "UIDPLUS", "MOVE", "SPECIAL-USE", "LITERALPLUS", "ID", "ENABLE", ...(opts.starttls === false ? [] : ["STARTTLS"]), ...(opts.secure ? [] : ["LOGINDISABLED"])],
+    users: { [USER]: { password: PASS, ...(opts.gmail ? { xoauth2: { accessToken: "testtoken" } } : {}) } },
     storage: {
       INBOX: {
         messages: [
@@ -54,11 +54,11 @@ async function imapServer(opts: { secure: boolean; starttls?: boolean }) {
   return { server, port: server.address().port };
 }
 
-async function smtpServer(opts: { secure: boolean }) {
+async function smtpServer(opts: { secure: boolean; gmail?: boolean }) {
   const received: { from: string; to: string[]; raw: string }[] = [];
   const server = new SMTPServer({
-    secure: opts.secure, ...credentials, authMethods: ["PLAIN", "LOGIN"], disabledCommands: [], logger: false,
-    onAuth: (auth, _session, cb) => (auth.username === USER && auth.password === PASS ? cb(null, { user: USER }) : cb(Object.assign(new Error("Invalid login"), { responseCode: 535 }))),
+    secure: opts.secure, ...credentials, authMethods: opts.gmail ? ["XOAUTH2"] : ["PLAIN", "LOGIN"], disabledCommands: [], logger: false,
+    onAuth: (auth, _session, cb) => (auth.username === USER && (opts.gmail ? auth.accessToken === "testtoken" : auth.password === PASS) ? cb(null, { user: USER }) : cb(Object.assign(new Error("Invalid login"), { responseCode: 535 }))),
     onData: (stream, session, cb) => {
       const chunks: Buffer[] = [];
       stream.on("data", (c: Buffer) => chunks.push(c));
@@ -161,6 +161,27 @@ describe("IMAP/SMTP wirklich (TLS von Anfang an)", () => {
     const projects = await until(async () => { const x = (await service.threads({ accountId: account.id, folder: "Projects" })).threads; return x.length ? x : undefined; }, "first sync of a folder without a role");
     expect(projects.map((x) => x.subject)).toEqual(["Report"]);
   }, 30_000);
+});
+
+it("XOAUTH2 on IMAP and SMTP, Gmail labels preserve flags and reject expired UID ranges", async () => {
+  const imap = await imapServer({ secure: true, gmail: true }), smtp = await smtpServer({ secure: true, gmail: true });
+  const transport = trusting(), user = creds(imap.port, smtp.port, true, "");
+  let calls = 0;
+  user.accessToken = async () => { calls++; return "testtoken"; };
+  const session = await transport.connect(user);
+  closers.push(() => session.close());
+  await transport.verifySmtp(user);
+  expect(calls).toBe(2);
+  const { uidValidity } = await session.status("INBOX");
+  const label = "Aufträge & Projekte";
+  await expect(session.gmailLabels!("INBOX", [1], "0", { label, add: true })).rejects.toThrow();
+  await session.gmailLabels!("INBOX", [1], uidValidity, { label, add: true });
+  const values = await session.gmailLabels!("INBOX", [1, 2], uidValidity);
+  expect(values[0]).toContain(label);
+  expect(values[1]).not.toContain(label);
+  await session.gmailLabels!("INBOX", [1], uidValidity, { label, add: false });
+  expect((await session.gmailLabels!("INBOX", [1], uidValidity))[0]).not.toContain(label);
+  expect((await session.fetchFlags("INBOX", 1))[0]?.flags).toContain("\\Seen");
 });
 
 describe("IMAP/SMTP wirklich (STARTTLS)", () => {

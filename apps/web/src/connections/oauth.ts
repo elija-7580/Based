@@ -61,7 +61,7 @@ function waitInBrowser(state: string, popup: Window | null, signal?: AbortSignal
   });
 }
 
-async function waitAtServer(server: { url: string; token: string }, state: string, signal?: AbortSignal): Promise<string> {
+export async function waitAtServer(server: { url: string; token: string }, state: string, signal?: AbortSignal): Promise<string> {
   const until = Date.now() + WAIT_MS;
   while (Date.now() < until) {
     if (signal?.aborted) throw new Error("Cancelled.");

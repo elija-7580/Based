@@ -10,12 +10,14 @@ import type { MailServerSettings } from "@based/brain/mail";
 export interface MailCredentials {
   user: string;
   password: string;
+  /** Liefert für jede neue IMAP-, IDLE- oder SMTP-Verbindung ein gültiges XOAUTH2-Token. */
+  accessToken?: () => Promise<string>;
   imap: MailServerSettings;
   smtp: MailServerSettings;
 }
 
 /** Warum eine Verbindung scheiterte; der Dienst macht daraus eine Meldung für den Menschen. */
-export type MailFailure = "auth" | "host" | "refused" | "tls" | "timeout" | "network" | "rejected" | "other";
+export type MailFailure = "auth" | "host" | "refused" | "tls" | "timeout" | "network" | "rejected" | "oversize" | "other";
 
 export class MailTransportError extends Error {
   constructor(readonly kind: MailFailure, readonly side: "imap" | "smtp", message = `${side} ${kind}`) {
@@ -70,16 +72,18 @@ export interface RemoteEnvelope {
 /** Eine angemeldete IMAP-Sitzung. Aufrufe laufen nacheinander (der Dienst reiht sie ein). */
 export interface MailSession {
   listFolders(): Promise<RemoteFolder[]>;
+  gmailLabels?(path: string, uids: readonly number[], validity: string, change?: { label: string; add: boolean }): Promise<string[][]>;
   status(path: string): Promise<RemoteFolderStatus>;
   /** `newest`: die neuesten n; `fromUid`: alle ab dieser UID (einschließlich). Aufsteigend nach UID. */
   fetchEnvelopes(path: string, range: { newest: number } | { fromUid: number }): Promise<RemoteEnvelope[]>;
   /** UIDs und Flags ab `fromUid` – zum Abgleich von Gelesen/Markiert und Gelöschtem. */
   fetchFlags(path: string, fromUid: number): Promise<{ uid: number; flags: string[] }[]>;
   /** Ganze Nachricht (RFC 822); `undefined`, wenn es sie nicht mehr gibt. */
-  fetchSource(path: string, uid: number): Promise<Buffer | undefined>;
+  fetchSource(path: string, uid: number, validity?: string): Promise<Buffer | undefined>;
   setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }): Promise<void>;
   /** Verschieben; gibt alte UID → neue UID zurück, wenn der Server sie nennt (UIDPLUS). */
   move(path: string, uids: readonly number[], destination: string): Promise<Map<number, number> | undefined>;
+  hasMessageId(path: string, id: string): Promise<boolean>;
   append(path: string, raw: Buffer, flags: readonly string[]): Promise<{ uid?: number | undefined }>;
   createFolder(path: string): Promise<void>;
   /**

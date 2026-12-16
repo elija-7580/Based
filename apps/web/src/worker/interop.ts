@@ -58,6 +58,8 @@ export interface ExportFile {
   name: string;
   mime: string;
   data: Uint8Array;
+  /** A workspace archive with unresolved references needs explicit confirmation before download. */
+  missingAttachments?: number;
   /** Kurzer Bericht (fehlende Dateien u. Ä.). */
   summary: string;
 }
@@ -131,7 +133,13 @@ export async function exportWorkspace(store: WorkspaceStore, format: WorkspaceEx
     const files = await loadAssets(assets, archiveAssetRefs(store.allRecords()));
     const r = writeArchivePackage(store, (ref) => files.get(ref.id));
     const base = (store.workspace.name.trim() || "Workspace").replace(/[\\/:*?"<>|]/g, "-");
-    return { name: `${base} ${today()}.based.zip`, mime: "application/zip", data: r.zip, summary: [`Archived ${r.records} records${r.assets > 0 ? ` and ${count(r.assets, "file")}` : ""}.`, missingNote(r.missing.length)].filter(Boolean).join(" ") };
+    const missingAttachments = r.missing.length;
+    const warning = missingAttachments ? "Incomplete archive. " + missingNote(missingAttachments) + " Keep the original workspace until you recover the missing files." : "";
+    return {
+      name: `${base} ${today()}${missingAttachments ? " (incomplete)" : ""}.based.zip`, mime: "application/zip", data: r.zip,
+      missingAttachments,
+      summary: [warning, `Archived ${r.records} records${r.assets > 0 ? ` and ${count(r.assets, "file")}` : ""}.`].filter(Boolean).join(" "),
+    };
   }
   if (format === "html") {
     const pages = topLevelPages(store).map((p) => p.id);

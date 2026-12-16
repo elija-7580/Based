@@ -143,6 +143,7 @@ export const recentPages = {
  * oder `undefined` für das Dashboard. „Home“ in der Seitenleiste, neue Tabs und der App-Start führen dorthin.
  */
 const startPageListeners = new Set<() => void>();
+const START_PAGE_FALLBACK = "based.startPage.fallback";
 const START_PAGE_DECIDED = "based.startPage.decided";
 const START_PAGE_TRASHED = "based.startPage.trashed";
 export const startPage = {
@@ -150,8 +151,15 @@ export const startPage = {
     const v = read<unknown>("based.startPage", undefined);
     return typeof v === "string" && v ? v : undefined;
   },
-  set: (id: string | undefined) => {
+  // An automatic start page for notes mode should never hide the agent dashboard.
+  // Existing choices without a marker remain explicit, even on older devices.
+  withAgents: (): string | undefined => {
+    const id = startPage.get();
+    return id && read<unknown>(START_PAGE_FALLBACK, undefined) !== id ? id : undefined;
+  },
+  set: (id: string | undefined, source: "user" | "fallback" = "user") => {
     write("based.startPage", id);
+    write(START_PAGE_FALLBACK, source === "fallback" ? id : undefined);
     write(START_PAGE_DECIDED, true);
     write(START_PAGE_TRASHED, undefined);
     startPageListeners.forEach((f) => f());
@@ -372,3 +380,15 @@ export const devViewPref = {
     return () => void devViewListeners.delete(f);
   },
 };
+
+/** Only opaque ids here. Feed URLs and account settings remain in the credential vault. */
+export const hiddenCalendarIDs = devicePref<string[]>("based.calendar.hidden", [],
+  (v): v is string[] => Array.isArray(v) && v.every((id) => typeof id === "string"));
+
+export const calendarViewPref = devicePref<string>("based.calendar.view", "", (v): v is string =>
+  typeof v === "string" && ["day","week","month","year","list"].includes(v));
+export const calendarRolling = devicePref<boolean>("based.calendar.rolling", true, isBool);
+export const calendarExtraZone = devicePref<string>("based.calendar.extraZone", "", (v): v is string => {
+  if (typeof v !== "string") return false;
+  try { if (v) new Intl.DateTimeFormat("en", { timeZone: v }); return true; } catch { return false; }
+});

@@ -45,7 +45,7 @@ export function Agenda({ rows = HOME_ROWS, testID = "home-agenda", only, selecte
                 data-selected={selected !== undefined && selected === x.event.id ? "" : undefined} data-testid={x.event.ref ? "agenda-editable" : undefined}
                 {...(onPick && x.event.ref ? { role: "button", tabIndex: -1, onClick: () => onPick(x.event), title: x.event.locked ? "Has guests or repeats: change it in your calendar app" : "Edit event (Enter)" } : {})}>
                 <span className="t-data home-agenda-time">{x.time}</span>
-                <span className="home-agenda-title">{x.event.title}</span>
+                <span className="home-agenda-title">{x.event.taskID ? <span className="t-meta">Task · </span> : null}{x.event.title}</span>
                 {several || x.event.location ? <span className="t-meta home-agenda-where">{[x.event.location, several ? x.event.calendar : undefined].filter(Boolean).join(" · ")}</span> : null}
               </li>
             ))}

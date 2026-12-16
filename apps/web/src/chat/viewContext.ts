@@ -51,14 +51,14 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
       return { key: `page:${route.id}`, label: `Page ${title}`, prompt: `The user has the page ${title} open (id: ${route.id}). Read it with read_page before you answer questions about it or change it.` };
     }
     case "home": return { key: "home", label: "Home", prompt: "The user is on Home, the list of what is due and what needs them. The tools overview and calendar_events show the same things." };
-    case "calendar": return { key: "calendar", label: "Calendar", prompt: "The user is looking at their calendar. Read events with calendar_events." };
+    case "calendar": return { key: "calendar", label: "Calendar", prompt: "The user is looking at their calendar. Read connected calendars with calendar_events. For Based calendar events, use more_tools with query workspace_calendar to find events, suggest times, or make changes. Check all connected calendars before booking." };
     case "tasks": return { key: "tasks", label: "Tasks", prompt: "The user is looking at their tasks. The tool overview shows what is due and what waits for them." };
     case "team": return { key: "team", label: "Agents", prompt: "The user is looking at their agents, squads and routines. list_team shows the agents and squads." };
     case "library": return { key: "library", label: "Library", prompt: "The user is looking at the library, the list of all their pages. list_pages and search show them." };
     case "meetings": return { key: "meetings", label: "Meetings", prompt: "The user is looking at their meeting notes. list_meetings and read_meeting show them." };
     case "graph": return { key: "graph", label: "Graph", prompt: "The user is looking at the graph of links between their pages. backlinks and related show the links of a page." };
     case "trash": return { key: "trash", label: "Trash", prompt: "The user is looking at the Trash. list_trash shows what is in it." };
-    case "project": return { key: `project:${route.id}`, label: "Task", prompt: `The user has a task open (project id: ${route.id}).` };
+    case "project": return { key: `project:${route.id}`, label: "Project", prompt: `The user has a project open (project id: ${route.id}).` };
     case "agent": return { key: `agent:${route.id}`, label: "Agent run", prompt: `The user has an agent run open (run id: ${route.id}).` };
     case "calls": return { key: "calls", label: "Calls", prompt: "The user is looking at their calls: recorded meetings and voice notes. list_meetings shows them (with query it searches the transcripts); read_meeting reads one." };
     case "call": return { key: `call:${route.id}`, label: "Call", prompt: `The user has a recorded call open (meeting id: ${route.id}). Read it with read_meeting; part=transcript reads what was said.` };

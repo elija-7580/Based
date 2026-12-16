@@ -65,7 +65,7 @@ test("BSD-138/414: Bundle und Node als Resource (kein externalBin); Shell-Plugin
       ["based-node-probe", "/bin/zsh", ["-ilc", "command -v node && node --version"]],
       ["based-node-run", "/bin/zsh", ["-ilc", 'exec node "$BASED_BUNDLE" desktop']],
       ["based-node-bundled-probe", "/bin/sh", ["-c", `printf '%s\\n' "$BASED_NODE" && exec "$BASED_NODE" --version`]],
-      ["based-node-bundled-run", "/bin/zsh", ["-ilc", 'exec "$BASED_NODE" "$BASED_BUNDLE" desktop']],
+      ["based-node-bundled-run", "/bin/sh", ["-c", 'exec "$BASED_NODE" "$BASED_BUNDLE" desktop']],
     ]);
     assert.ok(p.allow.every((a) => a.sidecar !== true && Array.isArray(a.args) && a.args.every((x) => typeof x === "string")));
   }

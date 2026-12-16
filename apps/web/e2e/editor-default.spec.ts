@@ -69,6 +69,7 @@ test("früher Notausgang „Old editor“ an: Block-Editor, Schlüssel weg, kein
   await expect(page.getByTestId("block-editor")).toBeVisible();
   expect(await stored(page, "based.legacyEditor")).toBeNull();
   await page.goto("/#prefs-diagnostics");
+  await page.getByRole("button", { name: "Show developer tools" }).click();
   await expect(page.getByRole("switch", { name: "Developer view" })).toBeVisible();
   await expect(page.getByRole("switch", { name: /Old editor/ })).toHaveCount(0);
   await page.goto(`/#page-${id}`);

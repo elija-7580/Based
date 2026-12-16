@@ -634,7 +634,8 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await pickAccount(page, "Work signature…");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("ann@work.example");
-  await expect(dialog.getByLabel("Signature", { exact: true })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: /Use for.*Default/ })).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toBeFocused();
   await expect(page.getByTestId("mail-signature-empty")).toContainText("No signature yet.");
   await page.keyboard.insertText("Ann Lee\nNorthwind");
   await expect(page.getByTestId("mail-signature-empty")).toHaveCount(0);
@@ -651,6 +652,8 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await expect(inline.getByLabel("Message")).toBeFocused();
   await expect(page.getByTestId("mail-composer-signature-text")).toHaveText("Ann Lee\nNorthwind");
   await expect(inline.getByRole("checkbox", { name: "Signature" })).toBeChecked();
+  // This fixture models an older server, without the delivery API. Ctrl/⌘+Enter sends immediately.
+  await expect(inline.getByTestId("mail-delivery")).toHaveCount(0);
   await page.keyboard.insertText("Markers are on me this time.");
   await page.keyboard.press(`${MOD}+Enter`);
   await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
@@ -662,13 +665,13 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
 
   // HTML: nur mit der Tastatur – vom Feld zurück zum Umschalter, Pfeil nach rechts, weiter ins Code-Feld
   await pickAccount(page, "Work signature…");
-  await expect(dialog.getByLabel("Signature", { exact: true })).toHaveValue("Ann Lee\nNorthwind");
-  await expect(dialog.getByLabel("Signature", { exact: true })).toBeFocused();
+  await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toHaveValue("Ann Lee\nNorthwind");
+  await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(dialog.getByRole("radio", { name: "Plain text" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
-  const code = dialog.getByLabel("HTML code");
+  const code = dialog.getByRole("textbox", { name: "HTML code", exact: true });
   await expect(code).toBeVisible();
   await expect(dialog).toContainText("Recipients see this HTML. A plain-text version is created automatically");
   await code.focus();
@@ -747,7 +750,7 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await page.getByTestId("mail-account-signature").getByRole("button", { name: "Signature…" }).click();
   await expect(page.getByTestId("mail-account-dialog")).toHaveCount(0);
   await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
-  await expect(dialog.getByLabel("HTML code")).toBeFocused();
+  await expect(dialog.getByRole("textbox", { name: "HTML code", exact: true })).toBeFocused();
   await page.keyboard.press(`${MOD}+a`);
   await page.keyboard.press("Backspace");
   await expect(page.getByTestId("mail-signature-empty")).toContainText("Save to remove the signature.");
@@ -756,7 +759,7 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await expect(dialog).toBeHidden();
   expect(await calls(page, "updateAccount")).toHaveLength(2);
   await pickAccount(page, "Work signature…");
-  await expect(dialog.getByLabel("HTML code")).toBeFocused();
+  await expect(dialog.getByRole("textbox", { name: "HTML code", exact: true })).toBeFocused();
   await page.keyboard.press(`${MOD}+a`);
   await page.keyboard.press("Backspace");
   await page.keyboard.press(`${MOD}+Enter`);
@@ -794,10 +797,8 @@ test("Mail ohne Server, mit zu altem Server, mit Fehler und offline", async ({ p
 
 test("Mail: Server zu alt, Fehler mit „Try again“, offline bleibt die Liste stehen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
-  await page.addInitScript(() => { (globalThis as unknown as { __mailStart?: string }).__mailStart = "old"; });
-  await start(page, { accounts: 2 }, { hash: "#home" });
-  // Server ohne Mail-Routen (404)
-  await control(page, ({ c }) => { c.fail.accounts = { message: "Your Based server is too old for mail. Update it and try again.", status: 404 }; }, null);
+  // Home checks accounts before opening Mail. Fail the very first request as an old server would.
+  await start(page, { accounts: 2, accountsError: { message: "Your Based server is too old for mail. Update it and try again.", status: 404 } }, { hash: "#home" });
   await page.evaluate(() => { location.hash = "#mail"; });
   await expect(screen(page)).toHaveAttribute("data-state", "server-too-old");
   await expect(page.getByTestId("mail-empty")).toContainText("Your Based server is too old for mail.");
@@ -1231,6 +1232,10 @@ test("Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, mar
   await page.mouse.move(1, 1);
   await row(page, "Contract draft v3").focus();
   await page.keyboard.press("Tab");
+  const select = row(page, "Contract draft v3").getByTestId("mail-row-select");
+  await expect(select).toBeFocused();
+  await expect(select).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Tab");
   await expect(row(page, "Contract draft v3").getByTestId("mail-row-archive")).toBeFocused();
   expect(await page.evaluate(() => document.querySelectorAll(":focus-visible").length)).toBe(1);
   await page.keyboard.press("Enter");
@@ -1553,4 +1558,50 @@ test("Fotos: Mail in allen Zuständen, hell und dunkel, drei Größen", async ({
   // BASED_SHOTS=signature: nur die Zustände, deren Name das enthält (die übrigen Fotos bleiben unberührt).
   const only = process.env.BASED_SHOTS;
   for (const shot of SHOTS.filter((x) => !only || x.name.includes(only))) for (const theme of ["light", "dark"] as const) for (const width of shot.sizes) await photo(browser, shot, theme, width);
+});
+
+test("Reply review keeps the edited text and waits for individual confirmation", async ({ page }) => {
+  await start(page, { accounts: 1, replyReview: true });
+  await page.getByRole("button", { name: "Review replies" }).click();
+  const dialog = page.getByTestId("mail-reply-review");
+  await expect(dialog).toContainText("When are you free?");
+  await dialog.getByLabel("Reply to leon@example.org").fill("Would Monday work?");
+  await dialog.getByRole("button", { name: "Send reply…" }).click();
+  expect(await calls(page, "sendReviewed")).toEqual([]);
+  await page.getByRole("button", { name: "Send this reply" }).click();
+  await expect(dialog).toContainText("Sent to leon@example.org");
+  expect(await calls(page, "sendReviewed")).toEqual([[{ messageId: "review-1", text: "Would Monday work?", signature: "none" }]]);
+  expect(await calls(page, "send")).toEqual([]);
+});
+
+test("Home opens pending mail review in place and removes its cue after dismissal", async ({ page }) => {
+  await start(page, { accounts: 1, replyReview: true }, { hash: "#home" });
+  const cue = page.getByTestId("home-review-replies");
+  await expect(cue).toContainText("1 email draft to review");
+  await cue.click();
+  const panel = page.getByTestId("mail-reply-review");
+  await expect(panel).toContainText("When are you free?");
+  await panel.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(panel).toContainText("Suggestion dismissed");
+  await page.keyboard.press("Escape");
+  await expect(cue).toHaveCount(0);
+  expect(await calls(page, "sendReviewed")).toEqual([]);
+  expect(await calls(page, "send")).toEqual([]);
+});
+
+test("adding a local attachment waits for Save draft, then .eml exports an original message", async ({ page }) => {
+  await start(page, { accounts: 1 });
+  await page.getByRole("button", { name: "Compose", exact: true }).click();
+  const dialog = page.getByTestId("mail-compose-dialog");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "minutes.txt", mimeType: "text/plain", buffer: Buffer.from("Minutes") });
+  await expect(dialog).toContainText("minutes.txt");
+  expect(await calls(page, "saveDraft")).toEqual([]);
+  await dialog.getByRole("button", { name: "Save draft" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await calls(page, "saveDraft"))[0]).toMatchObject([{ attachments: [{ filename: "minutes.txt", base64: Buffer.from("Minutes").toString("base64") }] }]);
+  expect(await calls(page, "send")).toEqual([]);
+  await row(page, "Quarterly numbers").click();
+  await page.getByRole("button", { name: "Details", exact: true }).last().click();
+  const [result] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download .eml" }).click()]);
+  expect(result.suggestedFilename()).toMatch(/\.eml$/);
 });

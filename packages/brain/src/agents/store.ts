@@ -7,8 +7,10 @@ import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
 import type { SuggestionData } from "../inbox/suggestions.js";
-import { scheduleBudgetStop, spentThisMonth, usdToEUR } from "./budget.js";
-import { assignTargets, executePlan, fileAsNote, undoChanges } from "./executor.js";
+import { BUDGET_BUSY, bookCost, formatEUR, projectSpentThisMonth, runAllowance, scheduleBudgetStop, spentThisMonth, usdToEUR } from "./budget.js";
+import { assignTargets, executePlan, fileAsNote, planStepRunID, undoChanges } from "./executor.js";
+import { delegationReturn, RETRY_STEPS, sameReturn } from "./delegation.js";
+import { reviewedReturn } from "./goalReview.js";
 import type { PlannerExample } from "./planner.js";
 import {
   AGENT_TYPE, defaultMainAgent, isRunFinished, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
@@ -25,9 +27,13 @@ export interface TaskView {
   id: string;
   title: string;
   data: TaskData;
+  /** Flüchtig: ausschließlich die Antwort auf eine erfolgreiche Übernahme der Prüfung. */
+  reviewPrompt?: string;
 }
 
 export interface AgentSnapshot {
+  workspaceCalendarRevision?: string;
+  workspaceEvents?: import("../calendar/ics.js").CalendarEvent[];
   tasks: TaskView[];
   runs: Rec<RunData>[];
   projects: Rec<ProjectData>[];
@@ -147,7 +153,7 @@ export interface RoutineOptions {
 }
 
 export interface PlanningContext {
-  projects: { id: string; name: string; goal?: string; permissions?: string }[];
+  projects: { id: string; name: string; goal?: string; permissions?: string; budgetEUR?: number; spentEUR?: number }[];
   examples: PlannerExample[];
   main: AgentData;
   spentEUR: number;
@@ -156,6 +162,11 @@ export interface PlanningContext {
 }
 
 export interface RunPatch {
+  /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
+  expectedApproval?: RunData["approval"];
+  expectedReview?: { owner: string; key: string };
+  /** Preis der nächsten Anfrage vor dem Start reservieren, null gibt frei. */
+  reserveUSD?: number | "remaining" | null;
   status?: RunData["status"];
   result?: string;
   chatID?: string;
@@ -193,14 +204,16 @@ export class AgentStore {
     return t;
   }
 
-  /** Neueste zuerst (höchstens 200). */
+  /** Die neuesten 200 plus offene Übergaben – eine späte Rückgabe muss beantwortbar bleiben. */
   tasks(): TaskView[] {
     const out: TaskView[] = [];
     for (const id of this.store.children("w")) {
       const t = this.taskView(id);
       if (t) out.push(t);
     }
-    return out.sort((a, b) => b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1)).slice(0, TASK_LIMIT);
+    return out.sort((a, b) => b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1))
+      .filter(({ data }, index) => index < TASK_LIMIT || (!!data.serverRequest && !["done", "filed", "undone"].includes(data.state))
+        || (!!data.githubIssue && data.state === "question") || (data.delegatedRunIDs?.length && (data.state === "delegated" || data.state === "question")));
   }
 
   /** Auftrag ZUERST speichern – vor jedem Modellaufruf. `id` darf der Aufrufer vergeben (Idempotenz beim Wiederholen). */
@@ -209,7 +222,11 @@ export class AgentStore {
     if (this.taskView(id)) return this.task(id);
     const data = newTask(input, this.store.now(), opts.source);
     // Codex-Review F23: aus einem Projekt heraus gestellt – die Kennung reist mit, nicht nur der Name im Text
-    if (opts.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) data.projectID = opts.projectID;
+    const project = opts.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID);
+    if (project) {
+      data.projectID = project.id;
+      if (project.data.backgroundTasks === true) data.serverRequest = makeRecordID();
+    }
     this.store.transact("New task", (tx) => putRecord(this.store, tx, TASK_TYPE, id, taskTitle(input), data), { undoable: false });
     return this.task(id);
   }
@@ -224,12 +241,53 @@ export class AgentStore {
   /** Zustandsübergang (wirft TransitionError bei unerlaubten). `understand` legt den Run des Hauptagenten an. */
   apply(id: string, event: TaskEvent): TaskView {
     const t = this.task(id);
+    // A signed issue is still third-party content. Planning and applying changes need separate approval.
+    if (t.data.githubIssue && event.type === "planned" && event.next === "executing"
+      && event.plan.actions.some((a) => a.type !== "answer" && a.type !== "ask")) {
+      event = { ...event, next: "proposal", proposal: ["Review the actions suggested for this GitHub issue."] };
+    }
+    if (t.data.question?.actionID === "github-triage" && event.type === "answer"
+      && !t.data.question.options.includes(event.option)) throw new Error("Review the updated GitHub issue.");
+    let reviewPrompt: string | undefined;
+    if (event.type === "returned" && event.reviewAction) {
+      const { phase, owner, key, text } = event.reviewAction;
+      const { goalReview, lease } = t.data;
+      if (t.data.state !== "delegated" || lease?.owner !== owner || lease.until <= this.store.now()
+        || goalReview?.state !== (phase === "start" ? "pending" : "started") || goalReview.key !== key) return t;
+      const verified = this.evaluateReturn(id, t.data);
+      if (!sameReturn(t.data, verified.event)) {
+        event = verified.event;
+      } else if (phase === "start" && !scheduleBudgetStop(this.main(), this.runs(), MAIN_AGENT_ID, this.nowMs())) {
+        reviewPrompt = verified.prompt;
+        event = this.returnFor(id, { ...t.data, goalReview: { state: "started", key } });
+      } else {
+        event = this.returnFor(id, { ...t.data, goalReview: phase === "finish" && text && text.length <= 601
+          ? { state: "complete", key, text } : { state: "manual" } });
+      }
+    }
+    if (event.type === "answer" && t.data.delegatedRunIDs?.length) {
+      // Keine veraltete Antwort anwenden, falls ein anderes Gerät einen Schritt inzwischen wieder aufgenommen hat.
+      const check = this.returnFor(id, t.data);
+      if (!check.question?.options.includes(event.option) || !sameReturn(t.data, check)) throw new Error("The result changed. Review the updated request.");
+      if (event.option === RETRY_STEPS) {
+        for (const runID of t.data.delegatedRunIDs) {
+          if (this.run(runID)?.data.status === "failed") this.retryRun(runID);
+        }
+        return this.task(id);
+      }
+    }
     const next = transition(t.data, event, this.store.now());
+    if (event.type === "retry" && next.serverRequest) next.serverRequest = makeRecordID();
+    // Nur bei der Delegation aktivieren. Bereits fertige Aufträge lösen beim Einschalten keine Kosten aus.
+    if (event.type === "executed" && next.state === "delegated" && t.data.projectID && next.projectID === t.data.projectID
+      && getRecord<ProjectData>(this.store, PROJECT_TYPE, t.data.projectID)?.data.autoReview === true) {
+      next.goalReview = { state: "waiting" };
+    }
     if (event.type === "understand" && !next.runID) {
       const runID = makeRecordID();
       next.runID = runID;
       this.store.transact("Task", (tx) => {
-        putRecord(this.store, tx, RUN_TYPE, runID, t.title, { v: 1, kind: "main", status: "running", agentID: MAIN_AGENT_ID, title: t.title, startedAt: this.store.now(), taskID: id, usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, costEUR: 0 } satisfies RunData);
+        putRecord(this.store, tx, RUN_TYPE, runID, t.title, { v: 1, kind: "main", status: "running", agentID: MAIN_AGENT_ID, title: t.title, startedAt: this.store.now(), taskID: id, ...(next.projectID ? { projectID: next.projectID } : {}), usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, costEUR: 0 } satisfies RunData);
         updateRecord<TaskData>(tx, TASK_TYPE, id, (d) => Object.assign(d, next));
       }, { undoable: false });
       return this.task(id);
@@ -239,8 +297,47 @@ export class AgentStore {
     if (next.runID && (next.state === "done" || next.state === "failed" || next.state === "filed" || next.state === "question" || next.state === "proposal")) {
       const status: RunData["status"] = next.state === "done" || next.state === "filed" ? "done" : next.state === "failed" ? "failed" : "needsYou";
       this.updateRun(next.runID, { status, ...(next.result ? { result: next.result } : next.error ? { result: next.error } : {}) });
-    } else if (next.runID && event.type === "retry") this.updateRun(next.runID, { status: "running" });
-    return this.task(id);
+    } else if (next.runID && (event.type === "retry" || next.state === "delegated")) {
+      this.updateRun(next.runID, { status: "running", result: next.result ?? "" });
+    }
+    return reviewPrompt ? { ...this.task(id), reviewPrompt } : this.task(id);
+  }
+
+  /** Vom Sync übernommene oder nach einem Neustart noch nicht ausgewertete Rückgaben. Kein Schreiben beim Lesen. */
+  reconcileDelegations(): void {
+    if (this.store.isReadOnly) return;
+    for (const id of this.store.children("w")) {
+      const t = getRecord<TaskData>(this.store, TASK_TYPE, id);
+      if (t?.data.delegatedRunIDs && (t.data.state === "delegated" || t.data.state === "question")) this.reconcileTask(id);
+    }
+  }
+
+  private evaluateReturn(id: string, task: TaskData): { event: Extract<TaskEvent, { type: "returned" }>; prompt?: string } {
+    const readRun = (runID: string) => this.run(runID);
+    const event = delegationReturn(id, task, readRun, (planID) => this.plan(planID)?.data.status === "started");
+    if (!task.goalReview) return { event };
+    const project = task.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, task.projectID)?.data : undefined;
+    return reviewedReturn(event, id, task, project, this.main(), readRun);
+  }
+
+  private returnFor(id: string, task: TaskData) {
+    return this.evaluateReturn(id, task).event;
+  }
+
+  private reconcileTask(id: string) {
+    const task = this.taskView(id)?.data;
+    if (!task?.delegatedRunIDs?.length || (task.state !== "delegated" && task.state !== "question")) return;
+    const event = this.returnFor(id, task);
+    if (!sameReturn(task, event)) {
+      this.apply(id, event);
+    } else if (task.runID) {
+      // Getrennt gesyncte Records: eine ältere Spiegelung darf die aktuellere Rückgabe nicht überdecken.
+      const main = this.run(task.runID);
+      const status = event.question ? "needsYou" : "running";
+      if (main?.data.kind === "main" && (main.data.status !== status || main.data.result !== event.result)) {
+        this.updateRun(main.id, { status, result: event.result });
+      }
+    }
   }
 
   /** Arbeit an einem Auftrag übernehmen (ein Tab/Gerät zur Zeit). `false`: jemand anderes hält ihn. */
@@ -272,22 +369,30 @@ export class AgentStore {
   execute(id: string, confirmed = false): TaskView {
     let t = this.task(id);
     if (t.data.state !== "executing") throw new Error(`Task is ${t.data.state}, not executing.`);
-    const plan = t.data.plan;
-    if (!plan) return this.apply(id, { type: "fail", error: "No plan to execute." });
+    const { plan: original, projectID } = t.data;
+    if (!original) return this.apply(id, { type: "fail", error: "No plan to execute." });
+    // Projektgebundene Eingaben behalten auch bei weggelassener Kennung ihre Regeln und ihr Budget.
+    const plan = !projectID ? original : { ...original, actions: original.actions.map((a) =>
+      a.type === "answer" || a.type === "ask" || a.type === "file_to_project" || a.projectID ? a : { ...a, projectID },
+    ) };
     if (!t.data.targets) {
       const targets = assignTargets(plan);
       this.store.transact("Task", (tx) => updateRecord<TaskData>(tx, TASK_TYPE, id, (d) => { d.targets = targets; }), { undoable: false });
       t = this.task(id);
     }
+    let result;
     try {
-      const r = executePlan(this.store, {
+      result = executePlan(this.store, {
         taskID: id, input: t.data.input, plan, decisions: t.data.decisions ?? {}, targets: t.data.targets!, runID: t.data.runID,
         confirmed: confirmed || t.data.confirmed === true, nowMs: this.nowMs(), plans: this,
       });
-      return this.apply(id, { type: "executed", applied: r.applied, undo: r.undo, result: r.result, ...(r.answer !== undefined ? { answer: r.answer } : {}), ...(r.projectID ? { projectID: r.projectID } : {}) });
     } catch (e) {
       return this.apply(id, { type: "fail", error: e instanceof Error ? e.message : String(e) });
     }
+    const next = this.apply(id, { type: "executed", ...result });
+    if (next.data.state !== "delegated") return next;
+    this.reconcileTask(id);
+    return this.task(id);
   }
 
   /** Undo an der Karte: eine Transaktion, nur Unverändertes. Gestartete Unteragenten werden abgebrochen. */
@@ -325,11 +430,13 @@ export class AgentStore {
 
   planningContext(): PlanningContext {
     const main = this.main();
+    const runs = this.runs(), now = this.nowMs();
     return {
-      projects: this.projects().filter((p) => p.data.status === "active").map((p) => ({ id: p.id, name: p.name, ...(p.data.goal ? { goal: p.data.goal } : {}), ...(p.data.permissions ? { permissions: p.data.permissions } : {}) })),
+      projects: this.projects().filter((p) => p.data.status === "active").map((p) => ({ id: p.id, name: p.name, ...(p.data.goal ? { goal: p.data.goal } : {}), ...(p.data.permissions ? { permissions: p.data.permissions } : {}),
+        ...(p.data.budgetEUR !== undefined ? { budgetEUR: p.data.budgetEUR, spentEUR: projectSpentThisMonth(runs, p.id, now) } : {}) })),
       examples: (main as { examples?: PlannerExample[] }).examples ?? [],
       main,
-      spentEUR: spentThisMonth(this.runs(), MAIN_AGENT_ID, this.nowMs()),
+      spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, now),
       agents: this.agents().map((a) => ({ name: a.name, ...(typeof a.data.role === "string" && a.data.role ? { role: a.data.role } : {}) })),
     };
   }
@@ -471,7 +578,7 @@ export class AgentStore {
     const leaderID = squad.data.leaderID === MAIN_AGENT_ID || agents.some((a) => a.id === squad.data.leaderID) ? squad.data.leaderID : MAIN_AGENT_ID;
     const lead = profile(leaderID);
     const id = opts.id ?? makeRecordID();
-    const system = squadLeadSystem({ squad: squad.name, instructions: squad.data.instructions, lead: agentSystem(lead.name, lead.data), members: squadMembers({ ...squad.data, leaderID }, agents), runID: id });
+    const system = squadLeadSystem({ squad: squad.name, instructions: squad.data.instructions, lead: this.withSkills(agentSystem(lead.name, lead.data), lead.data?.skills), members: squadMembers({ ...squad.data, leaderID }, agents), runID: id });
     return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...(lead.data?.model ? { model: lead.data.model } : {}) }, id);
   }
 
@@ -503,20 +610,65 @@ export class AgentStore {
     // Routine eines eigenen Agenten: Rolle, Anweisungen und Modell gehen mit, wie bei „Assign task“.
     if (data.kind === "schedule" && data.agentID !== MAIN_AGENT_ID && data.system === undefined) {
       const a = this.agents().find((x) => x.id === data.agentID);
-      const system = a ? agentSystem(a.name, a.data) : "";
+      const system = a ? this.withSkills(agentSystem(a.name, a.data), a.data.skills) : "";
       data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model } : {}) };
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
-    this.store.transact("Run", (tx) => putRecord(this.store, tx, RUN_TYPE, id, data.title, run), { undoable: false });
+    // Weitere Übergabe während eines laufenden Teilauftrags. Eine spätere Nachfrage gehört nicht mehr dazu.
+    const parent = run.kind === "subagent" && run.parentID ? this.run(run.parentID) : undefined;
+    const task = parent?.data.taskID && parent.data.status === "running" ? this.taskView(parent.data.taskID) : undefined;
+    const nested = parent && task?.data.delegatedRunIDs?.includes(parent.id) && (task.data.state === "delegated" || task.data.state === "question");
+    this.store.transact("Run", (tx) => {
+      if (nested && task) {
+        run.taskID = task.id;
+        if (parent?.data.projectID) run.projectID = parent.data.projectID;
+        updateRecord<TaskData>(tx, TASK_TYPE, task.id, (d) => { d.delegatedRunIDs = [...new Set([...(d.delegatedRunIDs ?? []), id])]; });
+      }
+      putRecord(this.store, tx, RUN_TYPE, id, data.title, run);
+    }, { undoable: false });
     return this.run(id)!;
   }
 
   updateRun(id: string, patch: RunPatch): Rec<RunData> | undefined {
-    if (!this.run(id)) return undefined;
+    const current = this.run(id);
+    if (!current) return undefined;
+    if (patch.expectedApproval && (current.data.status !== "needsYou" || JSON.stringify(current.data.approval) !== JSON.stringify(patch.expectedApproval))) return undefined;
     const rate = this.main();
     const now = this.store.now();
+    let hold: RunData["budgetHold"];
+    if (patch.reserveUSD != null) {
+      // Synchron im Store: Zwischen Prüfung und Reservierung kann kein zweiter Lauf denselben Rest beanspruchen.
+      const run = current.data;
+      if (isRunFinished(run.status)) return undefined;
+      if (patch.expectedReview) {
+        const task = run.taskID && this.taskView(run.taskID)?.data;
+        if (!task || !run.taskID || task.runID !== id || task.state !== "delegated"
+          || task.goalReview?.state !== "started" || task.goalReview.key !== patch.expectedReview.key
+          || task.lease?.owner !== patch.expectedReview.owner || task.lease.until <= now
+          || !sameReturn(task, this.returnFor(run.taskID, task))) return undefined;
+        if (rate.perTaskEUR !== undefined && (patch.reserveUSD === "remaining"
+          || (run.costEUR ?? 0) + usdToEUR(patch.reserveUSD, rate) > rate.perTaskEUR)) return undefined;
+      }
+      const project = run.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID) : undefined;
+      if (run.projectID && !project) throw new Error("This project no longer exists.");
+      const plan = run.planID ? this.plan(run.planID) : undefined;
+      const budget = runAllowance(current, this.runs(), this.nowMs(), rate.monthlyBudgetEUR, project?.data.budgetEUR, plan?.data.budgetEUR);
+      if (Number.isFinite(budget.available)) {
+        const eur = patch.reserveUSD === "remaining" ? budget.available : usdToEUR(patch.reserveUSD, rate);
+        if (eur > budget.available || !(eur > 0)) {
+          if (budget.reserved) throw new Error(BUDGET_BUSY);
+          const detail = budget.available > 0 ? ` — next request needs up to ${formatEUR(eur)}, only ${formatEUR(budget.available)} left` : " reached";
+          throw new Error("Stopped: " + budget.reason + detail);
+        }
+        hold = { eur, until: now + 300 };
+      } else if (Object.keys(patch).length === 1) return current;
+    }
+    if (patch.reserveUSD === null && !current.data.budgetHold && Object.keys(patch).length === 1) return current;
     this.store.transact("Run", (tx) => updateRecord<RunData>(tx, RUN_TYPE, id, (d) => {
+      if (hold) d.budgetHold = hold;
+      if (patch.reserveUSD === null || (patch.status && isRunFinished(patch.status))) delete d.budgetHold;
+      if (patch.lease && d.budgetHold) d.budgetHold.until = patch.lease.until;
       if (patch.status) {
         d.status = patch.status;
         if (patch.status === "done" || patch.status === "failed" || patch.status === "cancelled") d.endedAt = now;
@@ -535,9 +687,12 @@ export class AgentStore {
       if (patch.addUsage) {
         const u = d.usage ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
         d.usage = { inputTokens: u.inputTokens + patch.addUsage.inputTokens, outputTokens: u.outputTokens + patch.addUsage.outputTokens, costUSD: u.costUSD + patch.addUsage.costUSD };
-        d.costEUR = (d.costEUR ?? 0) + usdToEUR(patch.addUsage.costUSD, rate);
+        const cost = usdToEUR(patch.addUsage.costUSD, rate);
+        bookCost(d, cost, this.nowMs());
+        if (d.budgetHold) d.budgetHold.eur = Math.max(0, d.budgetHold.eur - cost);
       }
     }), { undoable: false });
+    if (current.data.kind === "subagent" && current.data.taskID && (patch.status || patch.result !== undefined)) this.reconcileTask(current.data.taskID);
     return this.run(id);
   }
 
@@ -547,7 +702,13 @@ export class AgentStore {
     // Externe Läufe (`external`) führt der Agent außerhalb von Based aus; kein Runner übernimmt sie.
     if (!r || r.data.external === true) return false;
     const now = this.store.now();
-    const leased = r.data.lease && r.data.lease.owner !== owner && r.data.lease.until > now;
+    if (r.data.resume?.server && owner !== "server") return false;
+    if (causeOf(r.data)?.serverCalendar === true && owner !== "server") return false;
+    if (r.data.taskID && this.taskView(r.data.taskID)?.data.serverRequest) {
+      const project = r.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, r.data.projectID);
+      if (owner !== "server" || !project || project.data.status !== "active" || project.data.backgroundTasks !== true) return false;
+    }
+    const leased = r.data.lease && r.data.lease.until > now;
     if (leased || (r.data.status !== "queued" && r.data.status !== "running")) return false;
     this.updateRun(id, { status: "running", lease: { owner, until: now + ttlSeconds } });
     return true;
@@ -582,7 +743,8 @@ export class AgentStore {
   retryRun(id: string): Rec<RunData> | undefined {
     const r = this.run(id);
     if (!r || (r.data.status !== "failed" && r.data.status !== "cancelled")) return r;
-    return this.updateRun(id, { status: "queued", result: "", lease: null, approval: null });
+    if (r.data.planID && this.plan(r.data.planID)?.data.status !== "started") return r;
+    return this.updateRun(id, { status: "queued", result: "", lease: null, approval: null, resume: null });
   }
 
   // MARK: Pläne (Agenten-Graph, graph.ts)
@@ -654,7 +816,7 @@ export class AgentStore {
     const errors = validatePlan(p.data.nodes);
     if (errors.length) throw new Error(errors.join(" "));
     const waves = computeWaves(p.data.nodes);
-    const runOf = (nodeID: string) => derivedID(PLAN_TYPE, id, nodeID);
+    const runOf = (nodeID: string) => planStepRunID(id, nodeID);
     const agentIDs = new Set([MAIN_AGENT_ID, ...this.agents().map((a) => a.id)]);
     for (const n of p.data.nodes) {
       const runID = runOf(n.id);
@@ -684,6 +846,7 @@ export class AgentStore {
       if (r && (r.data.status === "queued" || r.data.status === "running" || r.data.status === "needsYou")) this.updateRun(r.id, { status: "cancelled", lease: null, approval: null });
     }
     this.store.transact("Cancel plan", (tx) => updateRecord<AgentPlanData>(tx, PLAN_TYPE, id, (d) => { d.status = "cancelled"; }), { undoable: false });
+    if (p.data.taskID) this.reconcileTask(p.data.taskID);
   }
 
   // MARK: Projekte
@@ -698,7 +861,7 @@ export class AgentStore {
     return getRecord<ProjectData>(this.store, PROJECT_TYPE, id)!;
   }
 
-  updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null }) {
+  updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {
       if (patch.contextPages === null) delete d.contextPages;
@@ -708,6 +871,8 @@ export class AgentStore {
       }
       if (patch.status) d.status = patch.status;
       if (patch.goal !== undefined) d.goal = patch.goal;
+      if (typeof patch.autoReview === "boolean") d.autoReview = patch.autoReview;
+      if (typeof patch.backgroundTasks === "boolean") d.backgroundTasks = patch.backgroundTasks;
       if (patch.permissions !== undefined) d.permissions = patch.permissions;
       if (patch.budgetEUR === null) delete d.budgetEUR;
       else if (patch.budgetEUR !== undefined) d.budgetEUR = patch.budgetEUR;
@@ -920,7 +1085,12 @@ export class AgentStore {
 
   snapshot(): AgentSnapshot {
     const runs = this.runs();
-    return { tasks: this.tasks(), runs: runs.slice(0, 200), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans() };
+    const tasks = this.tasks();
+    const linked = new Set(tasks.flatMap(({ data }) =>
+      data.state === "delegated" || data.state === "question" ? [data.runID, ...(data.delegatedRunIDs ?? [])] : [],
+    ));
+    const visible = runs.filter((r, i) => i < TASK_LIMIT || r.data.status === "needsYou" || linked.has(r.id));
+    return { tasks, runs: visible, projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans() };
   }
 }
 

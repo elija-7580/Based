@@ -1,11 +1,11 @@
-// BSD-138: lokaler based-server und die Kommandozeile `based` aus der Desktop-App – beides nur per Opt-in. Der App
+// BSD-138: lokaler based-server und die Kommandozeile `based` aus der Desktop-App. Die separate Vorschau startet ihren eigenen Server. Der App
 // liegt ein JavaScript-Bundle bei (Resource `based-server.cjs`). BSD-414: es läuft mit der mitgelieferten Node
 // (Resource `node/bin/node`, siehe apps/desktop/scripts/fetch-node.mjs); fehlt sie (Entwickler-Build ohne Netz; seit
 // BSD-452 ist sie universell für arm64 + x86_64), mit der Node des Nutzers (≥ 22), gefunden über die Login-Shell wie im Terminal.
 // Die Hülle hat keine eigene Rust-Logik: das offizielle Shell-Plugin darf genau vier feste Aufrufe
 // (capabilities/local-server.json):
 //   based-node-bundled-probe  /bin/sh -c 'printf … "$BASED_NODE" && exec "$BASED_NODE" --version'   (BSD-414)
-//   based-node-bundled-run    /bin/zsh -ilc 'exec "$BASED_NODE" "$BASED_BUNDLE" desktop'          (BSD-414)
+//   based-node-bundled-run    /bin/sh -c 'exec "$BASED_NODE" "$BASED_BUNDLE" desktop'          (BSD-414)
 //   based-node-probe          /bin/zsh -ilc 'command -v node && node --version'
 //   based-node-run            /bin/zsh -ilc 'exec node "$BASED_BUNDLE" desktop'   (was zu tun ist: BASED_ACTION)
 // - Lokaler Server: nur 127.0.0.1, fester Port; Token von der App erzeugt, in ihrer verschlüsselten Ablage, an den
@@ -15,7 +15,7 @@
 //   „Uninstall“ entfernt nur den eigenen Starter.
 // Im Browser tut nichts davon etwas.
 import { desktopPlaces, type DesktopChannel } from "@based/core";
-import { isTauri } from "../desktop.js";
+import { DESKTOP_PREVIEW, isTauri } from "../desktop.js";
 import { CHANNEL } from "../shell/beta.js";
 import { secretVault } from "../shell/storage.js";
 
@@ -23,7 +23,7 @@ import { secretVault } from "../shell/storage.js";
  * BSD-455: Based Beta läuft neben Based Next – Port, Discovery-Datei, Backup- und iCloud-Ordner sowie der Befehl
  * hängen am Kanal (packages/core desktop-channel.ts). App-Daten und Token-Ablage trennt die eigene Bundle-ID.
  */
-export const DESKTOP_CHANNEL: DesktopChannel = CHANNEL === "beta" ? "beta" : "next";
+export const DESKTOP_CHANNEL: DesktopChannel = CHANNEL === "beta" ? "beta" : DESKTOP_PREVIEW ? "preview" : "next";
 export const PLACES = desktopPlaces(DESKTOP_CHANNEL);
 export const LOCAL_SERVER_PORT = PLACES.port;
 export const MIN_NODE_MAJOR = 22;
@@ -31,7 +31,7 @@ export const PROBE = { name: "based-node-probe", args: ["-ilc", "command -v node
 export const RUN = { name: "based-node-run", args: ["-ilc", 'exec node "$BASED_BUNDLE" desktop'] } as const;
 /** BSD-414: die mitgelieferte Node (Resource `node/bin/node`, Pfad in BASED_NODE) – vor der Login-Shell. */
 export const BUNDLED_PROBE = { name: "based-node-bundled-probe", args: ["-c", `printf '%s\\n' "$BASED_NODE" && exec "$BASED_NODE" --version`] } as const;
-export const BUNDLED_RUN = { name: "based-node-bundled-run", args: ["-ilc", 'exec "$BASED_NODE" "$BASED_BUNDLE" desktop'] } as const;
+export const BUNDLED_RUN = { name: "based-node-bundled-run", args: ["-c", 'exec "$BASED_NODE" "$BASED_BUNDLE" desktop'] } as const;
 export const BUNDLED_NODE_RESOURCE = "node/bin/node";
 /** BSD-231: whisper.cpp für die Transkription der Meeting-Notizen (Resource `whisper/`). */
 export const BUNDLED_WHISPER_RESOURCE = "whisper/whisper-cli";
@@ -53,7 +53,9 @@ export type LocalServerStatus = "off" | "starting" | "running" | "failed" | "una
 export interface NodeInfo { ok: boolean; path: string | undefined; version: string | undefined; message: string; /** BSD-414: die mit der App gelieferte Node */ bundled?: boolean }
 export interface CliState { installed: boolean; target: string | undefined; message: string | undefined; busy: boolean }
 
+export interface CloudFolder { provider: "icloud" | "google" | "kdrive" | "other"; path: string; approval?: string }
 export interface LocalServerState {
+  cloudFolders: CloudFolder[];
   status: LocalServerStatus;
   enabled: boolean;
   url: string | undefined;
@@ -101,19 +103,7 @@ export function channelServerEnv(documents: string, channel: DesktopChannel = DE
   };
 }
 
-/** BSD-315: Kopplungs-Link für ein Gerät (QR-Code): Adresse im Tailnet + eigenes Geräte-Token, nie das Haupt-Token. */
-export function pairingLink(url: string, token: string): string {
-  return `based://pair?${new URLSearchParams({ url, token }).toString()}`;
-}
-
-/** Kopplungs-Link lesen (für die Gegenseite, z. B. Einfügen in Sync & server). */
-export function parsePairingLink(link: string): { url: string; token: string } | undefined {
-  const m = /^based:\/\/pair\?(.*)$/.exec(link.trim());
-  if (!m) return undefined;
-  const q = new URLSearchParams(m[1]!);
-  const url = q.get("url"), token = q.get("token");
-  return url && token && /^https?:\/\//.test(url) && (token.startsWith("bdo_") || token.startsWith("bdp_")) ? { url, token } : undefined;
-}
+export { pairingLink, parsePairingLink } from "../shell/pairing.js";
 
 /** Ausgabe von `command -v node && node --version` deuten. */
 export function parseNodeProbe(stdout: string, code: number | null): NodeInfo {
@@ -192,13 +182,16 @@ export function newToken(random: (a: Uint8Array) => Uint8Array = (a) => crypto.g
 
 interface Child { kill(): Promise<void> }
 
-function readSettings(): { enabled: boolean; tailnet: boolean; icloud: boolean; icloudDevice: string | undefined; backupDir: string | undefined } {
+function readSettings(): { cloudFolders: CloudFolder[]; enabled: boolean; tailnet: boolean; icloud: boolean; icloudDevice: string | undefined; backupDir: string | undefined } {
   try {
-    const v = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "{}") as { enabled?: unknown; tailnet?: unknown; icloud?: unknown; icloudDevice?: unknown; backupDir?: unknown };
-    return { enabled: v.enabled === true, tailnet: v.tailnet === true, icloud: v.icloud === true, icloudDevice: typeof v.icloudDevice === "string" ? v.icloudDevice : undefined,
+    const v = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "{}") as { cloudFolders?: unknown; enabled?: unknown; tailnet?: unknown; icloud?: unknown; icloudDevice?: unknown; backupDir?: unknown };
+    const cloudFolders = Array.isArray(v.cloudFolders) ? v.cloudFolders.filter((item) =>
+      item && ["icloud", "google", "kdrive", "other"].includes(item.provider) && typeof item.path === "string" && item.path.startsWith("/")
+    ).slice(0, 24) as CloudFolder[] : [];
+    return { cloudFolders, enabled: v.enabled === true || (v.enabled === undefined && DESKTOP_PREVIEW && isTauri()), tailnet: v.tailnet === true, icloud: v.icloud === true, icloudDevice: typeof v.icloudDevice === "string" ? v.icloudDevice : undefined,
       backupDir: typeof v.backupDir === "string" && v.backupDir.startsWith("/") ? v.backupDir : undefined };
   } catch {
-    return { enabled: false, tailnet: false, icloud: false, icloudDevice: undefined, backupDir: undefined };
+    return { cloudFolders: [], enabled: false, tailnet: false, icloud: false, icloudDevice: undefined, backupDir: undefined };
   }
 }
 
@@ -220,6 +213,7 @@ class LocalServer {
   private listeners = new Set<() => void>();
   private child: Child | undefined;
   private starting: Promise<void> | undefined;
+  private generation = 0;
 
   getState = (): LocalServerState => this.state;
   subscribe = (fn: () => void) => {
@@ -338,9 +332,10 @@ class LocalServer {
     }
   }
 
-  private save(patch: { enabled?: boolean; tailnet?: boolean; icloud?: boolean; icloudDevice?: string; backupDir?: string | undefined }) {
+  private save(patch: { cloudFolders?: CloudFolder[]; enabled?: boolean; tailnet?: boolean; icloud?: boolean; icloudDevice?: string; backupDir?: string | undefined }) {
     try {
       globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify({
+        cloudFolders: patch.cloudFolders ?? this.state.cloudFolders,
         enabled: patch.enabled ?? this.state.enabled, tailnet: patch.tailnet ?? this.state.tailnet,
         icloud: patch.icloud ?? this.state.icloud, icloudDevice: patch.icloudDevice ?? this.state.icloudDevice,
         backupDir: "backupDir" in patch ? patch.backupDir : this.state.backupDir,
@@ -354,6 +349,10 @@ class LocalServer {
   /** BSD-315: im Tailnet erreichbar (Neustart des laufenden Servers). */
   async setTailnet(on: boolean): Promise<void> {
     this.save({ tailnet: on });
+    if (on && isTauri() && !this.child && !this.starting) {
+      await this.setEnabled(true);
+      return;
+    }
     if (this.child || this.starting) {
       await this.stop();
       this.set({ status: "off" });
@@ -417,6 +416,18 @@ class LocalServer {
     await fetch(`${this.state.url}/devices/${encodeURIComponent(id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${await this.token()}` } });
   }
 
+  availableCloudFolders() {
+    return this.call<{ roots: { id: string; name: string; provider: CloudFolder["provider"] }[] }>("GET", "/cloud/v1/roots");
+  }
+
+  async setCloudFolders(cloudFolders: CloudFolder[]): Promise<void> {
+    if (!isTauri()) return;
+    const enabled = this.state.enabled || cloudFolders.length > this.state.cloudFolders.length;
+    this.save({ cloudFolders, enabled });
+    if (this.child || this.starting) await this.stop();
+    if (enabled) await this.start();
+  }
+
   async setEnabled(on: boolean): Promise<void> {
     this.save({ enabled: on });
     if (on) await this.start();
@@ -431,20 +442,26 @@ class LocalServer {
   start(): Promise<void> {
     if (!isTauri()) return Promise.resolve();
     if (this.child || this.starting) return this.starting ?? Promise.resolve();
-    this.starting = this.spawn().finally(() => { this.starting = undefined; });
+    const generation = ++this.generation;
+    this.starting = this.spawn(generation).finally(() => {
+      if (generation === this.generation) this.starting = undefined;
+    });
     return this.starting;
   }
 
-  private async spawn(): Promise<void> {
-    this.set({ status: "starting", error: undefined, log: [] });
+  private async spawn(generation: number): Promise<void> {
+    const active = () => this.generation === generation;
+    this.set({ status: "starting", error: undefined, url: undefined, log: [] });
     try {
       const node = await this.probeNode();
+      if (!active()) return;
       if (!node?.ok) { this.set({ status: "failed", error: node?.message }); return; }
       const [{ Command }, path] = await Promise.all([import("@tauri-apps/plugin-shell"), import("@tauri-apps/api/path")]);
       const [data, home, bundle, documents] = await Promise.all([path.appDataDir(), path.homeDir(), this.bundle(), path.documentDir()]);
       const db = await path.join(data, "local-server.sqlite");
       const env = actionEnv(bundle, "local", {
         BASED_DB: db, BASED_CODING_ROOT: home,
+        BASED_CLOUD_ROOTS: JSON.stringify(this.state.cloudFolders), BASED_CLOUD_ROOTS_FILE: "",
         BASED_TOKEN: await this.token(), BASED_LOG_LEVEL: "warning",
         // BSD-455: Port, Besitzer, Kanal und Backup-Ordner (~/Documents/Based Backups bzw. Based Beta Backups)
         // BSD-274: automatische Backups (stündlich bei Änderungen, beim Beenden) außerhalb des App-Speichers
@@ -452,37 +469,74 @@ class LocalServer {
         // BSD-449: oder der selbst gewählte Ordner
         ...backupEnv(documents, this.state.backupDir),
         // BSD-251: das Fenster der App darf den Server ansprechen (CORS) – sonst scheitern Coding, CLI-Verlauf und Sync
-        BASED_APP_ORIGIN: globalThis.location?.origin ?? "",
+        BASED_APP_ORIGIN: globalThis.location?.protocol === "tauri:" ? "tauri://localhost" : globalThis.location?.origin ?? "",
         // BSD-315: zusätzlich nur auf den Tailscale-Adressen lauschen
-        ...(this.state.tailnet ? { BASED_TAILNET: "1" } : {}),
+        BASED_TAILNET: this.state.tailnet ? "1" : "0", BASED_SHARE_PORT: "", BASED_PUBLIC_URL: "",
         // BSD-334: über iCloud Drive mit anderen Macs abgleichen (der Server liest/schreibt den Ordner)
         ...folderSyncEnv(home, this.state.icloud, this.state.icloudDevice),
         // BSD-231: Transkription mit dem mitgelieferten whisper.cpp
         ...whisperEnv(await this.bundledWhisper()),
       });
       const run = await this.runner();
+      if (!active()) return;
       const cmd = Command.create(run.name, [...run.args], { env: { ...env, ...run.env } });
       let failure: string | undefined;
+      const fail = (error: string) => {
+        if (!active()) return;
+        const child = this.child;
+        this.child = undefined;
+        this.starting = undefined;
+        ++this.generation;
+        this.set({ status: "failed", error, url: undefined, tailnetUrls: undefined });
+        void child?.kill().catch(() => undefined);
+      };
       cmd.stdout.on("data", (line: string) => {
+        if (!active()) return;
         const r = parseReady(line);
-        if (r) this.set({ status: "running", url: r.url, tailnetUrls: r.tailnet });
+        if (r && r.url === "http://127.0.0.1:" + LOCAL_SERVER_PORT) {
+          // A ready process may still be inaccessible from the WebView (e.g. CORS or stale credentials).
+          void fetch(r.url + "/server/info", {
+            headers: { Authorization: "Bearer " + env.BASED_TOKEN }, redirect: "error", signal: AbortSignal.timeout(8000),
+          }).then((response) => {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            if (active()) this.set({ status: "running", url: r.url, tailnetUrls: r.tailnet });
+          }).catch(() => fail("Based could not verify its local connection. Try restarting the local server."));
+        }
         const failed = parseFailed(line);
         if (failed) failure = failed;
       });
-      cmd.stderr.on("data", (line: string) => this.set({ log: [...this.state.log, line].slice(-20) }));
-      cmd.on("close", (e: { code: number | null }) => {
-        this.child = undefined;
-        if (this.state.status !== "off") this.set({ status: e.code === 0 ? "off" : "failed", url: undefined, error: e.code === 0 ? undefined : `The local server stopped (exit ${e.code ?? "?"}). ${failure ?? failureLine(this.state.log)}`.trim() });
+      cmd.stderr.on("data", (line: string) => {
+        if (active()) this.set({ log: [...this.state.log, line].slice(-20) });
       });
-      cmd.on("error", (e: string) => this.set({ status: "failed", error: e }));
-      this.child = await cmd.spawn();
+      cmd.on("close", (e: { code: number | null }) => {
+        if (!active()) return;
+        this.child = undefined;
+        fail(`The local server stopped (exit ${e.code ?? "?"}). ${failure ?? failureLine(this.state.log)}`.trim());
+      });
+      cmd.on("error", (e: string) => fail(e));
+      const child = await cmd.spawn();
+      if (!active()) { await child.kill().catch(() => undefined); return; }
+      this.child = child;
+      // Spawning a process is not readiness. Mail and Calendar need an address and a usable token.
+      if (this.state.status === "starting") await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => fail("The local server did not become ready in 30 seconds. Try starting it again."), 30000);
+        const off = this.subscribe(() => {
+          if (active() && this.state.status === "starting") return;
+          clearTimeout(timer);
+          off();
+          resolve();
+        });
+      });
     } catch (e) {
+      if (!active()) return;
       this.child = undefined;
       this.set({ status: "failed", error: e instanceof Error ? e.message : String(e) });
     }
   }
 
   async stop(): Promise<void> {
+    ++this.generation;
+    this.starting = undefined;
     const c = this.child;
     this.child = undefined;
     this.set({ status: isTauri() ? "off" : "unavailable", url: undefined, tailnetUrls: undefined });
@@ -491,6 +545,7 @@ class LocalServer {
 
   /** Sync-Verbindung zu diesem Server (Adresse + Token), z. B. wenn sonst keiner eingestellt ist. */
   async syncConfig(): Promise<{ url: string; token: string } | undefined> {
+    if (this.state.status === "starting") await this.starting;
     if (this.state.status !== "running" || !this.state.url) return undefined;
     return { url: this.state.url, token: await this.token() };
   }

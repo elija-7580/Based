@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { useLayoutEffect, useSyncExternalStore } from "react";
+
+export const PHONE_LAYOUT_QUERY = "(max-width: 40rem), (pointer: coarse) and (max-width: 60rem) and (max-height: 32rem)";
+const matches = () => window.matchMedia(PHONE_LAYOUT_QUERY).matches;
+function subscribe(change: () => void) {
+  const media = window.matchMedia(PHONE_LAYOUT_QUERY);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
+
+/** Safari keeps the layout viewport tall behind the keyboard. Chromium may resize both viewports.
+ *  Never resize the app for pinch zoom, even if the user is editing. */
+export function followKeyboard(win: Window) {
+  const root = win.document.documentElement;
+  const viewport = win.visualViewport;
+  let baseline = win.innerHeight;
+  let width = win.innerWidth;
+  let frame = 0;
+  function sync() {
+    if (viewport && viewport.scale !== 1) return;
+    const editing = win.document.activeElement?.matches("input, textarea, [contenteditable]:not([contenteditable=false])");
+    if (!editing || width !== win.innerWidth) {
+      baseline = win.innerHeight;
+      width = win.innerWidth;
+    }
+    const height = viewport?.height ?? win.innerHeight;
+    const typing = !!editing && Math.max(baseline, win.innerHeight) - height > 100;
+    root.toggleAttribute("data-phone-typing", typing);
+    if (typing) {
+      const pan = viewport?.offsetTop ?? 0;
+      root.style.setProperty("--phone-height", Math.round(height + pan) + "px");
+      root.style.setProperty("--phone-viewport", Math.round(height) + "px");
+      root.style.setProperty("--phone-pan", Math.round(pan) + "px");
+    } else clearKeyboard();
+  }
+  function clearKeyboard() {
+    for (const key of ["--phone-height", "--phone-viewport", "--phone-pan"]) root.style.removeProperty(key);
+  }
+  function schedule() {
+    win.cancelAnimationFrame(frame);
+    frame = win.requestAnimationFrame(sync);
+  }
+  root.setAttribute("data-phone", "");
+  sync();
+  win.addEventListener("focusin", schedule);
+  win.addEventListener("focusout", schedule);
+  win.addEventListener("resize", schedule);
+  viewport?.addEventListener("resize", schedule);
+  viewport?.addEventListener("scroll", schedule);
+  return () => {
+    win.cancelAnimationFrame(frame);
+    win.removeEventListener("focusin", schedule);
+    win.removeEventListener("focusout", schedule);
+    win.removeEventListener("resize", schedule);
+    viewport?.removeEventListener("resize", schedule);
+    viewport?.removeEventListener("scroll", schedule);
+    root.removeAttribute("data-phone");
+    root.removeAttribute("data-phone-typing");
+    clearKeyboard();
+  };
+}
+
+export function usePhoneLayout() {
+  const phone = useSyncExternalStore(subscribe, matches, () => false);
+  useLayoutEffect(() => phone ? followKeyboard(window) : undefined, [phone]);
+  return phone;
+}

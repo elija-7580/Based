@@ -34,9 +34,15 @@ test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async
   await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(area.getByRole("button", { name: "All calendars" })).toBeFocused();
+  // Warten, bis der lokale Kalender geladen ist. Dann jede Zeile per Pfeiltaste erreichen.
+  const local = area.getByRole("checkbox", { name: "Based", exact: true });
+  await expect(local).toBeChecked();
   await page.keyboard.press("ArrowDown");
-  // seit eb3aa4f steht „Calls“ (Meetings) zwischen den Kalendern und den Konten
-  await expect(area.getByRole("button", { name: "Calls" })).toBeFocused();
+  await expect(local).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(area.getByRole("button", { name: "Meetings", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(area.getByRole("button", { name: "Voice notes", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Connect a calendar" })).toBeFocused();
   await page.keyboard.press("Enter");

@@ -142,6 +142,7 @@ const EFFECTS: Readonly<Record<string, string>> = {
   share_page: "Allowing gives people outside this workspace access to the page.",
   mail_send: "Allowing sends this email from your account. It can't be taken back.",
   calendar_invite: "Allowing sends calendar invitations to the guests.",
+  workspace_calendar_delete_event: "Allowing deletes this event from Based Calendar. Any linked task stays.",
   calendar_delete_event: "Allowing deletes the event from your calendar.",
 };
 

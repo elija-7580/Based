@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import SwiftUI
-import Observation
+import Combine
 import AVFoundation
 import WatchConnectivity
 import WatchKit
@@ -15,12 +15,12 @@ import WatchKit
 
 @main
 struct BasedWatchApp: App {
-    @State private var model = WatchCaptureModel.shared
+    @StateObject private var model = WatchCaptureModel.shared
 
     var body: some Scene {
         WindowGroup {
             WatchRecordView()
-                .environment(model)
+                .environmentObject(model)
                 // The complication and the Action Button open basedwatch://record.
                 .onOpenURL { url in if url.host == "record", !model.isRecording { model.toggle() } }
         }
@@ -28,7 +28,7 @@ struct BasedWatchApp: App {
 }
 
 struct WatchRecordView: View {
-    @Environment(WatchCaptureModel.self) private var model
+    @EnvironmentObject private var model: WatchCaptureModel
 
     var body: some View {
         VStack(spacing: 8) {
@@ -72,21 +72,20 @@ struct WatchRecordView: View {
 }
 
 @MainActor
-@Observable
-final class WatchCaptureModel {
+final class WatchCaptureModel: ObservableObject {
     static let shared = WatchCaptureModel()
     private static let countKey = "watch.dayCount"
 
-    private(set) var isRecording = false
-    private(set) var startedAt: Date?
-    private(set) var waiting = 0
-    private(set) var dayCount = WatchDayCount()
-    private(set) var error: String?
+    @Published private(set) var isRecording = false
+    @Published private(set) var startedAt: Date?
+    @Published private(set) var waiting = 0
+    @Published private(set) var dayCount = WatchDayCount()
+    @Published private(set) var error: String?
 
-    @ObservationIgnored let outbox: WatchOutbox
-    @ObservationIgnored let link: WatchLink
-    @ObservationIgnored private var recorder: AVAudioRecorder?
-    @ObservationIgnored private var fileURL: URL?
+    let outbox: WatchOutbox
+    let link: WatchLink
+    private var recorder: AVAudioRecorder?
+    private var fileURL: URL?
 
     var statusLine: String { watchStatusLine(today: dayCount.today(), waiting: waiting) }
 
@@ -126,7 +125,7 @@ final class WatchCaptureModel {
 
     private func start() {
         error = nil
-        AVAudioSession.sharedInstance().requestRecordPermission { granted in
+        AVAudioApplication.requestRecordPermission { granted in
             Task { @MainActor in
                 guard granted else { self.error = "Allow the microphone for Based in Settings on your watch."; return }
                 self.beginRecording()

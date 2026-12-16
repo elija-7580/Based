@@ -199,12 +199,13 @@ describe("WorkspaceTools – Seiten", () => {
       "add_log", "add_row", "add_rows", "append_markdown", "ask_main_agent", "assign_task", "call_follow_up", "cancel_plan", "create_database", "create_page", "create_plan", "create_project", "create_run", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_link", "crm_merge", "crm_save", "delete_forever", "delete_teamspace", "delete_view",
       "draw_board", "drive_add_file", "drive_create_folder", "drive_delete_forever", "drive_move", "drive_rename", "drive_restore", "drive_star", "drive_trash", "duplicate_page", "edit_blocks", "empty_trash", "find_replace", "move_page", "remember", "replace_page_content", "resolve_inbox", "resolve_notifications", "restore_page", "save_skill", "set_favorite", "settle_suggestion", "start_plan", "trash_page", "undo_last",
       "update_database", "update_meeting", "update_page", "update_plan", "update_project", "update_project_status", "update_row", "update_rows", "update_schedule", "update_teamspace", "update_view", "update_workspace",
+      "workspace_calendar_create_event", "workspace_calendar_delete_event", "workspace_calendar_update_event",
     ]);
     expect(tools.specs.map((s) => s.name).filter((n) => !tools.isWrite(n)).sort()).toEqual([
-      "about_me", "add_suggestion", "backlinks", "based_guide", "crm_get", "crm_search", "crm_summary", "database_schema", "delegate_task", "drive_list", "due", "get_project", "get_run", "get_workspace", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "notify_user", "open_link", "overview", "person_context", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "search", "update_run",
+      "about_me", "add_suggestion", "backlinks", "based_guide", "crm_get", "crm_search", "crm_summary", "database_schema", "delegate_task", "drive_list", "due", "get_project", "get_run", "get_workspace", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "notify_user", "open_link", "overview", "person_context", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "search", "update_run", "workspace_calendar_find", "workspace_calendar_free",
     ]);
     // was etwas verwerfen kann, ist als solches markiert
-    expect(tools.specs.map((s) => s.name).filter((n) => tools.isDestructive(n)).sort()).toEqual(["delete_forever", "delete_teamspace", "delete_view", "drive_delete_forever", "empty_trash", "replace_page_content", "trash_page", "update_database", "update_schedule"]);
+    expect(tools.specs.map((s) => s.name).filter((n) => tools.isDestructive(n)).sort()).toEqual(["delete_forever", "delete_teamspace", "delete_view", "drive_delete_forever", "empty_trash", "replace_page_content", "trash_page", "update_database", "update_schedule", "workspace_calendar_delete_event"]);
     // die kurze Liste: Kern plus die zwei Zugänge; sie zählen nicht zu den Werkzeugen der Schicht
     expect(tools.compact.map((d) => d.spec.name)).toEqual(["based_guide", "search", "read_page", "list_pages", "create_page", "append_markdown", "update_page", "read_blocks", "edit_blocks", "list_databases", "database_schema", "query_database", "add_row", "update_row", "recall", "remember", "undo_last", "open_link", "more_tools", "run_tool"]);
     expect(tools.isWrite("more_tools")).toBe(false);
@@ -492,6 +493,33 @@ describe("Meetings, Verlauf, Projekte, Zeitpläne, Fälliges", () => {
     expect(run("restore_version", { id: page, version: 7 }).text).toContain("Restored “Doc” to version 7: 1 blocks back");
     expect(restored).toBe(1);
     expect(tools.isDestructive("restore_version")).toBe(true);
+  });
+
+  it("€0 ist eine harte Obergrenze. Nur clear_budget entfernt das Projektlimit.", () => {
+    const { store, ok, call } = setup();
+    const agents = new AgentStore(store);
+    const p = agents.createProject("Launch");
+    agents.updateProject(p.id, { budgetEUR: 10 });
+    const limit = () => agents.projects().find((x) => x.id === p.id)!.data.budgetEUR;
+    ok("update_project", { project: p.id, budget_eur: 0 });
+    expect(limit()).toBe(0);
+    expect(call("update_project", { project: p.id, budget_eur: -1 }).isError).toBe(true);
+    expect(call("update_project", { project: p.id, budget_eur: 10, clear_budget: true }).isError).toBe(true);
+    expect(limit()).toBe(0);
+    ok("update_project", { project: p.id, clear_budget: true });
+    expect(limit()).toBeUndefined();
+  });
+
+  it("resolve_inbox erteilt keine geschützten oder serverseitigen Freigaben", () => {
+    const { store, call } = setup();
+    const agents = new AgentStore(store);
+    agents.saveMain((d) => { d.permissions = { mode: "free", rules: "allow based.*" }; });
+    for (const { projectID, ...tool } of [{ name: "create_page", projectID: "project-a" }, { name: "update_project" }, { name: "mail_send" }, { name: "calendar_delete_event" }, { name: "create_page", server: "id-1" }]) {
+      const approval = { ...tool, callID: "c", arguments: {} };
+      const run = agents.createRun({ kind: "subagent", agentID: MAIN_AGENT_ID, title: "Change", status: "needsYou", approval, ...(projectID ? { projectID } : {}) });
+      expect(call("resolve_inbox", { run_id: run.id, decision: "allow" }).text).toContain("Only the user");
+      expect(agents.run(run.id)?.data).toMatchObject({ status: "needsYou", approval });
+    }
   });
 
   it("update_project, list_schedules/update_schedule, due, list_connections", () => {

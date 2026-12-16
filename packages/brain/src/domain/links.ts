@@ -23,6 +23,8 @@ export interface ObjectLinkData {
   label?: string;
   /** Stable evidence id for a task created from a transcript. */
   evidenceID?: string;
+  /** Fingerprint of the complete source segment, without copying private transcript text. */
+  sourceSegmentID?: string;
   [key: string]: unknown;
 }
 
@@ -44,7 +46,7 @@ export type LinkError = "same" | "missing" | "not-linkable";
  * Zwei Dinge verbinden. Die Art wird aus dem Store bestimmt (nicht vom Aufrufer geglaubt), damit eine Verbindung
  * immer auf das zeigt, was das Ding wirklich ist. Gibt es sie schon, ändert sich nichts.
  */
-export function linkObjects(store: WorkspaceStore, fromID: string, toID: string, label?: string, evidenceID?: string): { id: string; existed: boolean } | { error: LinkError } {
+export function linkObjects(store: WorkspaceStore, fromID: string, toID: string, label?: string, evidenceID?: string, sourceSegmentID?: string): { id: string; existed: boolean } | { error: LinkError } {
   if (fromID === toID) return { error: "same" };
   const a = refFor(store, fromID), b = refFor(store, toID);
   if (!a || !b) return { error: "missing" };
@@ -52,7 +54,7 @@ export function linkObjects(store: WorkspaceStore, fromID: string, toID: string,
   const id = objectLinkID(a.id, b.id);
   const cur = store.blocks.get(id);
   if (cur?.type === OBJECT_LINK_TYPE) return { id, existed: true };
-  const data: ObjectLinkData = { v: 1, a, b, ...(evidenceID ? { evidenceID } : {}), ...(label?.trim() ? { label: label.trim() } : {}) };
+  const data: ObjectLinkData = { v: 1, a, b, ...(evidenceID ? { evidenceID } : {}), ...(sourceSegmentID ? { sourceSegmentID } : {}), ...(label?.trim() ? { label: label.trim() } : {}) };
   store.transact("Link", (tx) => putRecord(store, tx, OBJECT_LINK_TYPE, id, "", data));
   return { id, existed: false };
 }
@@ -64,6 +66,32 @@ export function unlinkObjects(store: WorkspaceStore, fromID: string, toID: strin
   if (!b || b.type !== OBJECT_LINK_TYPE) return false;
   store.transact("Unlink", (tx) => removeRecord(tx, id));
   return true;
+}
+
+// Keep a bounded set of one-use tokens for the Undo buttons in open panels. A renderer
+// must not be able to pick arbitrary operations in the workspace's undo history.
+const unlinkSteps = new WeakMap<WorkspaceStore, Map<string, number>>();
+
+export function unlinkWithUndo(store: WorkspaceStore, fromID: string, toID: string): string | undefined {
+  const before = store.lastUndoStep;
+  if (store.isReadOnly || !unlinkObjects(store, fromID, toID)) return;
+  const step = store.lastUndoStep;
+  if (step === undefined || step === before) return;
+  const steps = unlinkSteps.get(store) ?? new Map<string, number>();
+  const token = globalThis.crypto.randomUUID();
+  steps.set(token, step);
+  if (steps.size > 32) steps.delete(steps.keys().next().value!);
+  unlinkSteps.set(store, steps);
+  return token;
+}
+
+/** Restore the exact record (link direction, label and evidence) without reverting later edits. */
+export function undoUnlink(store: WorkspaceStore, token: string): boolean {
+  const steps = unlinkSteps.get(store);
+  const step = steps?.get(token);
+  if (store.isReadOnly || !steps || step === undefined) return false;
+  steps.delete(token);
+  return store.undoStep(step).applied > 0;
 }
 
 function refFor(store: WorkspaceStore, id: string): ObjectRef | undefined {

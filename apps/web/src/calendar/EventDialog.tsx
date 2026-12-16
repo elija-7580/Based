@@ -3,74 +3,249 @@
 //
 // Termin anlegen oder ändern (Kalender mit Schreibrecht: iCloud, CalDAV). Felder als Text, damit alles mit der
 // Tastatur geht: Datum „2026-12-12“, Zeiten „14:00“; ohne Beginn ganztägig. ⌘↩ speichert.
-import type { CalendarEvent } from "@based/brain/calendar";
-import { BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
-import { useState } from "react";
+// Jetzt auch für Based-Termine. Für ganztägige Termine gibt es ein eigenes Feld.
+import type { StoreClient } from "../worker/client.js";
+import { LOCAL_CALENDAR, deviceZone, type CalendarEvent, type CalendarEventFields } from "@based/brain/calendar";
+import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { useEffect, useRef, useState } from "react";
+import { openExternal } from "../desktop.js";
 import { caldavStore } from "./caldav.js";
+import { caldavTimes, displayZone, eventURL, readRange, readTime } from "./eventTime.js";
+import { EventChoice, EventTiming, initRepeat, LocalTime, readRepeat, repeatLabel, RepeatPicker, type Choice } from "./EventTiming.js";
+import "./eventEditor.css";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const dayOf = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const timeOf = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+export { localISO } from "./eventTime.js";
 
-/** Lokales Datum und Uhrzeit → ISO mit Versatz (für die Werkzeuge des Servers). */
-export function localISO(day: string, time: string): string | undefined {
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
-  const t = /^(\d{1,2})[:.](\d{2})$/.exec(time.trim());
-  if (!d || !t || +t[1]! > 23 || +t[2]! > 59) return undefined;
-  const at = new Date(+d[1]!, +d[2]! - 1, +d[3]!, +t[1]!, +t[2]!);
-  if (Number.isNaN(at.getTime())) return undefined;
-  return at.toISOString();
+interface Props {
+  client: StoreClient;
+  calendars: Array<{ id: string; name: string; readOnly: boolean }>;
+  onClose: (message?: string) => void;
+  preferred?: string;
+  event?: CalendarEvent;
+  scheduleTask?: boolean;
+  readOnly?: boolean;
+  defaultStart?: number;
+  defaultEnd?: number;
+  defaultAllDay?: boolean;
+  defaultTask?: Choice;
+  defaultTitle?: string;
+}
+type Scope = "occurrence" | "series";
+
+function LinkAction({ value }: { value: string }) {
+  const [failed, setFailed] = useState(false);
+  const url = eventURL(value.trim());
+  if (!url) return null;
+  return <div className="event-strip">
+    <BasedButton variant="ghost" label={"Open " + url.hostname} onClick={() => {
+      setFailed(false);
+      void openExternal(url.href).catch(() => setFailed(true));
+    }} />
+    {failed ? <span className="t-desc" role="alert">Could not open this link.</span> : null}
+  </div>;
 }
 
-export function EventDialog({ event, calendars, onClose }: { event?: CalendarEvent | undefined; calendars: Array<{ id: string; name: string; readOnly: boolean }>; onClose(message?: string): void }) {
+function EventDetails({ event, close }: { event: CalendarEvent; close: () => void }) {
+  const time = readTime(event);
+  const different = time.day !== time.endDay;
+  const repeat = event.recurrence;
+  return <BasedDialog open title="Event details" subtitle={event.calendar} onClose={close} testID="event-dialog"
+    actions={<BasedButton label="Done" variant="primary" onClick={close} />}>
+    <div className="event-info">
+      <h3 className="t-heading">{event.title}</h3>
+      <div>{time.allDay ? time.day + (different ? " – " + time.endDay : "") + " · All day" :
+        time.day + " · " + time.from + " – " + (different ? time.endDay + " · " : "") + time.to + " · " + displayZone(time.zone)}</div>
+      <LocalTime time={time} />
+      {repeat ? <div>{repeatLabel(repeat)}</div> : null}
+      {event.location ? <div><span className="t-meta">Location</span><p>{event.location}</p></div> : null}
+      {event.people?.length ? <div><span className="t-meta">Guests</span>
+        {event.people.map((p, i) => <p key={i}>{p.name ? p.name + " · " : ""}{p.email}{p.organizer ? " · Organizer" : ""}</p>)}</div> : null}
+      {event.notes ? <div><span className="t-meta">Notes</span><p>{event.notes}</p></div> : null}
+      {event.url ? <div><span className="t-meta">Link</span><p>{event.url}</p><LinkAction value={event.url} /></div> : null}
+      <p className="t-desc">{event.free ? "Free" : "Busy"} · {event.locked
+        ? "Edit guests or repeats in the original calendar app." : "Read-only calendar"}</p>
+    </div>
+  </BasedDialog>;
+}
+
+function initialFields(props: Props, scope: Scope): CalendarEventFields {
+  const event = props.event;
+  if (event) return scope === "series" ? event.seriesFields ?? event : event;
+  const startMs = props.defaultStart ?? Math.ceil(Date.now() / 3_600_000) * 3_600_000;
+  const allDay = !!props.defaultAllDay;
+  const endMs = props.defaultEnd ?? (allDay ? new Date(startMs).setHours(24, 0, 0, 0) : startMs + 3_600_000);
+  return { title: props.defaultTitle ?? props.defaultTask?.label ?? "", startMs, endMs, allDay,
+    ...(props.defaultTask ? { taskID: props.defaultTask.id } : {}) };
+}
+
+export function EventDialog(props: Props) {
+  const { event, calendars, readOnly, onClose } = props;
+  const [scope, setScope] = useState<Scope>("occurrence");
+  if (event && (readOnly || event.locked || !event.ref || !calendars.some((c) => c.id === event.calendarID && !c.readOnly))) {
+    return <EventDetails event={event} close={() => onClose()} />;
+  }
+  return <EventForm key={JSON.stringify([event?.ref, scope])} {...props} scope={scope} switchScope={setScope} />;
+}
+
+function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => void }) {
+  const { event, client, onClose, preferred, calendars, scope, switchScope } = props;
   const writable = calendars.filter((c) => !c.readOnly);
-  const start = event?.startMs ?? Math.ceil(Date.now() / 3_600_000) * 3_600_000;
-  const [title, setTitle] = useState(event?.title ?? "");
-  const [day, setDay] = useState(dayOf(start));
-  const [from, setFrom] = useState(event?.allDay ? "" : timeOf(start));
-  const [to, setTo] = useState(event?.allDay ? "" : timeOf(event?.endMs ?? start + 3_600_000));
-  const [location, setLocation] = useState(event?.location ?? "");
-  const [calendar, setCalendar] = useState(writable[0]?.id ?? "");
+  const schedule = !!props.scheduleTask || !!props.defaultTask;
+  const [fields] = useState(() => initialFields(props, scope));
+  const [calendar, setCalendar] = useState(event?.calendarID ?? (schedule ? LOCAL_CALENDAR.id :
+    writable.find((c) => c.id === preferred)?.id ?? writable[0]?.id ?? ""));
+  const [title, setTitle] = useState(fields.title);
+  const [time, setTime] = useState(() => readTime(fields));
+  const [editingDuration, setEditingDuration] = useState(false);
+  const [repeat, setRepeat] = useState(() => initRepeat(event?.recurrence, time.day));
+  const [location, setLocation] = useState(fields.location ?? "");
+  const [notes, setNotes] = useState(fields.notes ?? "");
+  const [url, setURL] = useState(fields.url ?? "");
+  const [free, setFree] = useState(!!fields.free);
+  const [task, setTask] = useState(fields.taskID ?? "");
+  const [tasks, setTasks] = useState<Choice[]>();
+  const [loadError, setLoadError] = useState("");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const sending = useRef(false);
+  const [confirm, setConfirm] = useState<"delete" | "switch" | "discard" | "stop">();
+  const [changed, markChanged] = useState(false);
 
-  const save = () => {
-    if (busy) return;
-    if (!title.trim()) { setError("Give the event a title."); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day.trim())) { setError("Date as YYYY-MM-DD."); return; }
-    const input: Record<string, string> = { title: title.trim(), location: location.trim() };
-    if (from.trim()) {
-      const s = localISO(day, from), e = to.trim() ? localISO(day, to) : undefined;
-      if (!s || (to.trim() && !e)) { setError("Times as 14:00."); return; }
-      if (e && e <= s) { setError("The end is before the start."); return; }
-      input.start = s;
-      if (e) input.end = e;
-    } else input.start = day.trim();
-    setBusy(true); setError(undefined);
-    const run = event?.ref ? caldavStore().run("calendar_update_event", { id: event.ref, ...input }) : caldavStore().run("calendar_create_event", { ...input, ...(calendar ? { calendar } : {}) });
-    run.then(() => onClose(event ? "Event updated." : "Event created."), (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
-  };
-  const remove = () => {
-    if (!event?.ref) return;
-    if (!confirmDelete) { setConfirmDelete(true); return; }
+  const local = calendar === LOCAL_CALENDAR.id;
+  const series = local && !!event?.seriesID;
+  const instance = series && scope === "occurrence";
+  const canRepeat = local && !instance;
+  const target = writable.find((c) => c.id === calendar);
+  const disabled = busy || !target || editingDuration || (local && schedule && !task);
+  const removeLabel = series ? instance ? "Delete occurrence" : "Delete series" : "Delete event";
+  const nextScope = scope === "occurrence" ? "series" : "occurrence";
+
+  useEffect(() => {
+    if (!local) return;
+    let active = true;
+    setLoadError("");
+    client.agents<Choice[]>({ op: "calendarTasks" }).then((rows) => {
+      if (!active) return;
+      if (Array.isArray(rows)) setTasks(rows);
+      else setLoadError("Couldn’t load tasks. Reopen Calendar.");
+    }).catch((e) => { if (active) setLoadError(e instanceof Error ? e.message : "Tasks could not be loaded."); });
+    return () => { active = false; };
+  }, [local, client]);
+
+  function modify<T>(set: (v: T) => void, value: T) {
+    markChanged(true);
+    setError("");
+    set(value);
+  }
+
+  async function run(action: () => Promise<unknown>, message: string) {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
-    caldavStore().run("calendar_delete_event", { id: event.ref }).then(() => onClose("Event deleted."), (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
-  };
+    setError("");
+    try { await action(); onClose(message); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { sending.current = false; setBusy(false); }
+  }
 
-  return (
-    <BasedDialog open form busy={busy} onClose={() => onClose()} onSubmit={save} title={event ? "Edit event" : "New event"} width={440} testID="event-dialog"
-      actions={<>
-        {event?.ref ? <BasedButton label={confirmDelete ? "Delete for good" : "Delete"} variant={confirmDelete ? "danger" : "ghost"} onClick={remove} disabled={busy} /> : null}
-        <BasedButton label="Cancel" variant="ghost" onClick={() => onClose()} disabled={busy} />
-        <BasedButton label={event ? "Save" : "Create"} variant="primary" busy={busy} onClick={save} />
-      </>}>
-      <BasedField label="Title" value={title} onChange={(v) => { setTitle(v); setError(undefined); }} autoFocus required />
-      <BasedField label="Date" value={day} onChange={setDay} placeholder="YYYY-MM-DD" />
-      <BasedField label="Start" value={from} onChange={setFrom} placeholder="14:00, empty for all day" />
-      <BasedField label="End" value={to} onChange={setTo} placeholder="15:00" />
-      <BasedField label="Location" value={location} onChange={setLocation} {...(error ? { error } : {})} />
-      {!event && writable.length > 1 ? <BasedPicker label="Calendar" value={calendar} onChange={setCalendar} options={writable.map((c) => ({ id: c.id, label: c.name }))} /> : null}
-    </BasedDialog>
-  );
+  function save(stopConfirmed = false) {
+    if (disabled || (confirm && !stopConfirmed)) return;
+    if (!title.trim()) { setError("Give the event a title."); return; }
+    const range = readRange(time);
+    if (typeof range === "string") { setError(range); return; }
+    if (url.trim() && !eventURL(url.trim())) { setError("Enter an HTTP or HTTPS link without login details."); return; }
+    const recurrence = canRepeat ? readRepeat(repeat, time.day) : undefined;
+    if (typeof recurrence === "string") { setError(recurrence); return; }
+    if (series && scope === "series" && recurrence === null && !stopConfirmed) { setConfirm("stop"); return; }
+    const common = { title: title.trim(), location: location.trim(), notes, url: url.trim(), free };
+    const data = { ...common, ...range, allDay: time.allDay, taskID: task,
+      zone: time.allDay ? deviceZone() : time.zone, ...(recurrence !== undefined ? { recurrence } : {}) };
+    const input = { ...common, ...caldavTimes(time, range) };
+    void run(() => local
+      ? client.agents({ op: "calendarChange", change: event?.ref
+        ? { kind: "update", ref: event.ref, fields: data, ...(series ? { scope } : {}) }
+        : { kind: "create", fields: data } })
+      : event?.ref
+        ? caldavStore().run("calendar_update_event", { id: event.ref, ...input })
+        : caldavStore().run("calendar_create_event", { ...input, calendar }),
+      series ? instance ? "Occurrence updated." : "Series updated." : event ? "Event updated." : "Event created.");
+  }
+
+  function remove() {
+    const ref = event?.ref;
+    if (!ref || !target) return;
+    return run(() => local
+      ? client.agents({ op: "calendarChange", change: { kind: "delete", ref, ...(series ? { scope } : {}) } })
+      : caldavStore().run("calendar_delete_event", { id: ref }),
+      series ? instance ? "Occurrence deleted." : "Series deleted." : "Event deleted.");
+  }
+
+  const close = () => {
+    if (sending.current || confirm) return;
+    if (changed) setConfirm("discard");
+    else onClose();
+  };
+  const taskChoices = [{ id: "", label: schedule ? "Choose a task" : "No linked task" },
+    ...(task && !tasks?.some((it) => it.id === task) ? [{ id: task, label: props.defaultTask?.label ?? "Linked task" }] : []),
+    ...(tasks ?? [])];
+  const taskLabel = schedule && !tasks?.length && !task ? tasks ? "Create a task first." : "Loading tasks…" :
+    task ? "Task due date unchanged." : "";
+  const canChangeCalendar = !event && !schedule && writable.length > 1;
+  const modal = confirm === "delete"
+    ? { title: removeLabel + "?", action: removeLabel, body: series && !instance ? "All occurrences will be deleted, including edited ones." :
+      instance ? "Other occurrences stay on the calendar." : "This removes the event from " + target?.name + ".", accept: remove }
+    : confirm === "stop" ? { title: "Stop repeating?", action: "Stop repeating",
+      body: "Only the first occurrence will remain.", accept: () => save(true) }
+    : { title: "Discard changes?", action: "Discard", body: "Your unsaved edits will be lost.",
+      accept: () => confirm === "switch" ? switchScope(nextScope) : onClose() };
+
+  return <BasedDialog open form busy={busy} onClose={close} onSubmit={confirm ? undefined : () => save()}
+    title={event ? "Edit event" : schedule ? "Schedule a task" : "New event"} width={600} testID="event-dialog"
+    actions={<>
+      {event?.ref ? <BasedButton label="Delete" ariaLabel={removeLabel} variant="danger" onClick={() => setConfirm("delete")} disabled={busy || !target} /> : null}
+      <BasedButton label="Cancel" variant="ghost" onClick={close} disabled={busy} />
+      <BasedButton label={event ? "Save" : "Create"} variant="primary" busy={busy} disabled={disabled} onClick={() => save()} />
+    </>}>
+    <div className="event-editor">
+      {series ? <>
+        <BasedSwitcher label="Edit scope" value={scope} fill items={[{ id: "occurrence", label: "This occurrence" }, { id: "series", label: "Entire series" }]}
+          onChange={(value) => { if (value !== scope) { if (changed) setConfirm("switch"); else switchScope(nextScope); } }} />
+        <span className="t-desc">{instance ? event?.recurrence && repeatLabel(event.recurrence)
+          : "Dates apply to the first event. Edited occurrences keep their details."}</span>
+      </> : null}
+      <BasedField label="Title" value={title} onChange={(v) => modify(setTitle, v)} autoFocus required />
+      <div className="event-strip">
+        {canChangeCalendar ? <BasedPicker label="Calendar" value={calendar} options={writable.map((c) => ({ id: c.id, label: c.name }))}
+          onChange={(id) => {
+            if (local && id !== calendar && (task || repeat.frequency !== "none")) {
+              setError("Unlink the task and turn off repeats before switching calendars.");
+            } else modify(setCalendar, id);
+          }} /> : <span className="t-desc">{target?.name ?? "Calendar unavailable"}</span>}
+        <BasedPicker label="Show as" value={free ? "free" : "busy"} options={[{ id: "busy", label: "Busy" }, { id: "free", label: "Free" }]}
+          onChange={(v) => modify(setFree, v === "free")} />
+        {local && !loadError && (schedule || task || !!tasks?.length) ?
+          <EventChoice label="Task" selected={task} items={taskChoices} pick={(id) => {
+            const next = tasks?.find((it) => it.id === id);
+            if (next && (!title.trim() || title === tasks?.find((it) => it.id === task)?.label)) setTitle(next.label);
+            modify(setTask, id);
+          }} /> : null}
+      </div>
+      {local && taskLabel && !loadError ? <span className="t-desc">{taskLabel}</span> : null}
+      <EventTiming time={time} change={(next) => modify(setTime, next)} onEditing={setEditingDuration} />
+      {canRepeat ? <div className="event-strip">
+        <RepeatPicker day={time.day} value={repeat} onChange={(v) => modify(setRepeat, v)} />
+      </div> : null}
+      <div className="event-clock-row">
+        <BasedField label="Location" value={location} onChange={(v) => modify(setLocation, v)} />
+        <BasedField label="Link" value={url} type="url" placeholder="https://" onChange={(v) => modify(setURL, v)} />
+      </div>
+      <LinkAction value={url} />
+      <BasedTextArea label="Notes" value={notes} rows={2} maxLength={16000} onChange={(v) => modify(setNotes, v)} />
+      {!local && target ? <span className="t-desc">Syncs to {target.name}.</span> : null}
+      {!target || error || (local && loadError) ? <p className="event-warning" role="alert">{!target
+        ? "Choose an available calendar." : error || loadError}</p> : null}
+      {confirm ? <BasedConfirm open title={modal.title} description={modal.body} actionLabel={modal.action} busy={busy}
+        onClose={() => setConfirm(undefined)} onConfirm={modal.accept} /> : null}
+    </div>
+  </BasedDialog>;
 }

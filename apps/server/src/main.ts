@@ -14,9 +14,11 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { createApp } from "./app.js";
+import { githubFromEnv } from "./github.js";
 import { ServerAgents } from "./agent-engine.js";
 import type { MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
+import { cloudSource } from "./cloud-folders.js";
 import { desktopChannel } from "@based/core";
 import { DockerSandboxProvider, LocalSandboxProvider, SandboxManager } from "./sandbox.js";
 import { createLogger, parseLogLevel, type Logger } from "./log.js";
@@ -238,8 +240,8 @@ export function allowedOrigin(publicURL: string | undefined): string | undefined
   }
 }
 
-/** Herkunft der Based-Apps (Tauri-Hülle auf Mac und iPhone; `tauri.localhost` auf Windows und Android). */
-export const APP_ORIGINS: readonly string[] = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
+/** Herkunft der Tauri-Apps und der lokalen iOS-App (apps/mobile/ios/Shared/AppRoutes.swift). */
+export const APP_ORIGINS: readonly string[] = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "http://127.0.0.1:54781"];
 
 /**
  * Origins, die einen Server im Netz aus einem Fenster ansprechen dürfen: BASED_PUBLIC_URL, die Based-Apps (sonst
@@ -339,11 +341,13 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
     ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined }) => serverAgents(store, ctx.mail, ctx.calendar, ctx.web).engine() } : {}),
+    projectModel: serverAgents(dummy).projectModel(), github: githubFromEnv(process.env),
     agentProviders: (store: WorkspaceStore) => { const a = serverAgents(store); return () => a.status(); },
     // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token
     planUsage: planUsage({ home: process.env.HOME ?? homedir(), codexHome: process.env.CODEX_HOME }),
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),
     brain: { modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db), ...(process.env.BASED_EMBED_THREADS ? { threads: Number(process.env.BASED_EMBED_THREADS) || 1 } : {}) },
+    ...(opts.local ? { cloudRoots: cloudSource(process.env) } : {}),
     ...(opts.assetsDir ? { assetsDir: opts.assetsDir } : {}),
     ...(opts.backupDir ? { backupDir: opts.backupDir, backupCreate: opts.backupCreate } : {}),
     // BSD-334: Gerätekennung im Ordner – ohne Angabe der Knotenname (nur erlaubte Zeichen)

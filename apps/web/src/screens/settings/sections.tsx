@@ -19,9 +19,12 @@ import { appIdentity, checkForUpdates, isTauri, openExternal, type AppIdentity }
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { validateSyncForm } from "../../shell/settings.js";
-import { redeemPairing } from "../../shell/join.js";
-import { PairDevice } from "../../desktop/TailnetGroup.js";
-import { parsePairingLink } from "../../desktop/localServer.js";
+import { inspectWorkspace, joinTarget } from "../../shell/join.js";
+import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
+import { WebDevices } from "../../desktop/TailnetGroup.js";
+import { parsePairingLink } from "../../shell/pairing.js";
+import { TriageSettings } from "../../inbox/TriageSettings.js";
+import { BackgroundWork } from "../../home/BackgroundWork.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
 import { autoUpdatePref, deviceNode, fallbackHomePage, homeStaysEmpty, lazyStoreSetting, meetingAutoStopPref, meetingDetectPref, meetingTranscribePref, newPageFormat, propertyRecordsSetting, sidebarNavPrefs, spellCheckPref, startPage, syncConfig, weekStartPref } from "../../shell/storage.js";
 import { isGuest, mayDeleteForever } from "../../shell/guest.js";
@@ -41,14 +44,14 @@ interface Choice { key: ChoiceKey; label: string; hint?: string; options: { valu
 
 const CHOICES: Choice[] = [
   {
-    key: "theme", label: "Theme", hint: "System follows your device",
+    key: "theme", label: "Theme",
     options: [{ value: "light", label: "Light", swatch: "light" }, { value: "dark", label: "Dark", swatch: "dark" }, { value: "system", label: "System" }],
   },
   // Elija 18.11.: Schrift und Stil getrennt – „Font“ wählt die Schrift der ganzen App, „Style“ nur noch Größe und Gewicht.
-  { key: "font", label: "Font", hint: "For the whole app: pages, views and messages. Based uses Schibsted Grotesk, bundled with the app", options: [{ value: "system", label: "System" }, { value: "based", label: "Based" }] },
-  { key: "style", label: "Style", hint: "Bold makes titles larger and headings heavier", options: [{ value: "default", label: "Default" }, { value: "bold", label: "Bold" }] },
+  { key: "font", label: "Font", hint: "Based uses Schibsted Grotesk.", options: [{ value: "system", label: "System" }, { value: "based", label: "Based" }] },
+  { key: "style", label: "Style", hint: "Larger titles and heavier headings in Bold.", options: [{ value: "default", label: "Default" }, { value: "bold", label: "Bold" }] },
   {
-    key: "marker", label: "Marker", hint: "How Based marks its work",
+    key: "marker", label: "Marker", hint: "Highlight color for agent edits",
     options: (["butter", "mint", "sky", "rose"] as const).map((m) => ({ value: m, label: m[0]!.toUpperCase() + m.slice(1), swatch: m })),
   },
   { key: "density", label: "Density", options: [{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }] },
@@ -101,18 +104,46 @@ function SyncSection({ client, state }: SettingsSectionProps) {
   }, [saved]);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [error, setError] = useState<string | undefined>();
-  const [code, setCode] = useState("");
+  const pairing = usePairing();
+  const [review, setReview] = useState(false);
   const [saving, setSaving] = useState(false);
+  const ticket = !connected && token.startsWith("bdp_");
+  useInvitation((invitation) => {
+    if (saving || isGuest()) return;
+    setReview(false);
+    if (connected || syncConfig.get()) {
+      setError("This device is already connected. Nothing changed. To switch servers, disconnect first and create a new link.");
+      return;
+    }
+    setError("error" in invitation ? invitation.error : undefined);
+    setURL("config" in invitation ? invitation.config.url : "");
+    setToken("config" in invitation ? invitation.config.token : "");
+  });
+  const changeAddress = (input: string) => {
+    const pair = parsePairingLink(input);
+    const invalid = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    setToken(pair?.token ?? "");
+    setURL(pair?.url ?? (invalid ? "" : input));
+    setError(invalid ? "Invalid link. Create a fresh link on your other device." : undefined);
+  };
   const apply = async (value: ReturnType<typeof syncConfig.get>) => {
     if (saving) return;
     setSaving(true);
     setError(undefined);
+    let checking = !connected && !!value;
     try {
-      if (value?.token.startsWith("bdp_")) {
-        const device = await redeemPairing(value, setCode, AbortSignal.timeout(120000));
-        value = { ...value, token: device.token };
-        setToken(device.token);
+      if (checking && value) {
+        const target = joinTarget(value);
+        value = { ...value, ...target };
+        if (target.token.startsWith("bdp_")) {
+          const device = await pairing.redeem(target);
+          value = { ...value, ...device };
+          setToken(device.token);
+        }
+        if (value.token.startsWith("bdo_")) await inspectWorkspace(value);
+        if (await syncConfig.load()) throw new Error("Another tab connected this workspace. Reload to review its server.");
       }
+      checking = false;
       if (value) {
         // Serverwechsel nur mit Zustimmung (PR 191): erst wenn der Worker den Server geprüft hat und niemand fragen muss,
         // wird die Adresse gespeichert; sonst fragt der Dialog, und erst „Allow“ speichert sie.
@@ -121,10 +152,10 @@ function SyncSection({ client, state }: SettingsSectionProps) {
         await syncConfig.save(undefined);
         await client.setSync(undefined);
       }
-    } catch {
+    } catch (error) {
       setCollab(syncConfig.get()?.collab === true);
-      setError(value?.token.startsWith("bdp_") ? "Pairing failed. Check the address and create a fresh pairing link." : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
-    } finally { setSaving(false); setCode(""); }
+      setError(checking && error instanceof Error ? error.message : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
+    } finally { setSaving(false); }
   };
   // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
   const changeCollab = (on: boolean) => {
@@ -134,7 +165,9 @@ function SyncSection({ client, state }: SettingsSectionProps) {
     const next = { url: cur.url, token: cur.token, ...(on ? { collab: true } : {}) };
     void apply(next);
   };
-  const connect = () => {
+  const connect = (confirmed = false) => {
+    if (connected || saving) return;
+    if (ticket && !confirmed) return setReview(true);
     const r = validateSyncForm({ url, token });
     if (!r.ok) return setError(r.error);
     setError(undefined);
@@ -154,7 +187,7 @@ function SyncSection({ client, state }: SettingsSectionProps) {
     try { host = new URL(host).host; } catch { /* Adresse bleibt */ }
     return (
       <Group>
-        <Row label="Shared link" hint="You're working on pages someone shared with you. Changes go straight to their Based server; nothing is kept on this device.">
+        <Row label="Shared link" hint="Edits go directly to the owner’s server. Nothing is stored on this device.">
           <Value testID="sync-guest">{host || "Shared link"}</Value>
         </Row>
         <Row label="Status"><Value testID="sync-settings-status">{status.state === "memory" ? "Shared link" : SYNC_LABEL[status.state]}</Value></Row>
@@ -163,7 +196,7 @@ function SyncSection({ client, state }: SettingsSectionProps) {
   }
   return (
     <Group>
-      <Row label="Status" hint={status.persistent ? "Your workspace is saved in this browser." : "This browser can't keep your workspace — changes are lost when you close the tab."}>
+      <Row label="Status" hint={status.persistent ? "Saved in this browser." : "Closing this tab will erase your changes."}>
         <Value testID="sync-settings-status">{SYNC_LABEL[status.state]}{status.detail && status.state !== "synced" ? ` · ${status.detail}` : ""}{status.assets ? ` · ${assetsLabel(status.assets)}` : ""}</Value>
       </Row>
       {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
@@ -173,21 +206,18 @@ function SyncSection({ client, state }: SettingsSectionProps) {
         </Row>
       ) : null}
       {status.clockSkew !== undefined ? (
-        <Row label="Clock" hint="Based stamps your changes with the server's time until this is fixed. Set the date and time of this device automatically.">
+        <Row label="Clock" hint="Using server time. Enable automatic date and time on this device.">
           <Value testID="sync-clock-skew">{clockSkewText(status.clockSkew)}</Value>
         </Row>
       ) : null}
       <form onSubmit={(e) => { e.preventDefault(); connect(); }} noValidate>
         <VStack gap={4}>
-          <BasedField label="Server URL" type="url" placeholder="https://based.example.com" value={url} disabled={saving || connected} onChange={(v) => {
-            // Kopplungs-Link vom Mac („Pair a device“, based://pair?…): Adresse und Token in einem Schritt.
-            const pair = parsePairingLink(v);
-            if (pair || token.startsWith("bdp_")) setToken(pair?.token ?? "");
-            setURL(pair ? pair.url : v);
-            setError(undefined);
-          }} {...(error ? { error } : {})} hint="Connect a based-server to use this workspace on your other devices. You can paste a pairing link from your Mac here." />
-          {code ? <p role="status">Enter <strong>{code}</strong> on the device that created the link.</p> : null}
-          <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving || connected} onChange={setToken} />
+          <BasedField label="Server URL" type="url" autoComplete="off" placeholder="https://based.example.com" value={url} disabled={saving || connected}
+            onChange={changeAddress} {...(error ? { error } : {})}
+            hint={connected ? "Sync resumes when the server is online." : ticket ? "Check this address before approving access." : "Paste a pairing link or enter the server URL and token."} />
+          {!connected && !ticket ? <ScanPairing disabled={saving} onLink={changeAddress} /> : null}
+          {pairing.code ? <PairingCode {...pairing} /> : null}
+          {!ticket ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving || connected} onChange={setToken} /> : null}
           <HStack gap={2}>
             {connected ? (
               <>
@@ -195,23 +225,29 @@ function SyncSection({ client, state }: SettingsSectionProps) {
                 <BasedButton label="Disconnect" variant="ghost" disabled={saving} onClick={disconnect} />
               </>
             ) : (
-              <BasedButton label="Connect" variant="primary" type="submit" disabled={saving || !url.trim()} />
+              !pairing.code ? <>
+                <BasedButton label="Connect" variant="primary" type="submit" busy={saving} disabled={!url.trim() || !token.trim()} />
+                {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
+              </> : null
             )}
           </HStack>
-          {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge edits to the same paragraph from your devices instead of keeping only the latest. Applies to pages you open next."
-            value={collab} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
+          <BasedConfirm open={review} onClose={() => setReview(false)} title="Sync this workspace?"
+            description={"Your existing pages, changes and files can be uploaded to " + url + ". Continue only if you created the link and want to sync this workspace."}
+            actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
+          {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description="Merge simultaneous edits to a paragraph across devices. Applies to pages you open next."
+            value={collab} isDisabled={saving} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
         </VStack>
       </form>
       {connected && saved && !/^bd[omul]_/.test(saved.token) && saved.url.startsWith("https://") ?
-        <PairDevice key={saved.url} address={saved.url} access={async () => saved} /> : null}
+        <WebDevices key={saved.url} server={saved} /> : null}
       <Row label="Database columns" hint={status.propertyRecords
-        ? "Each column is stored and synced on its own. Two devices can change different columns of the same database at the same time. Older versions of Based can't open this workspace any more."
-        : "Columns are stored together with their database. If two devices change different columns at the same time, one change is lost."}>
+        ? "Devices can edit different columns simultaneously. Older versions of Based can’t open this workspace."
+        : "Editing separate columns on two devices at once can overwrite one change."}>
         {status.propertyRecords
           ? <Value testID="property-records-status">Synced one by one</Value>
           : <BasedButton label="Convert…" onClick={() => setConvert(true)} />}
       </Row>
-      {featureVisible("fastStart") && status.persistent ? <Switch label="Fast start (beta)" description="Open with pages and databases only and load a page's content when you open it. Better for very large workspaces. Applies after you restart Based."
+      {featureVisible("fastStart") && status.persistent ? <Switch label="Fast start (beta)" description="Load page content on demand. Applies after you restart Based."
         value={fastStart} onChange={(on: boolean) => { setFastStart(on); lazyStoreSetting.set(on); }} labelPosition="start" labelSpacing="spread" width="100%" data-testid="fast-start" /> : null}
       <BasedConfirm open={convert} onClose={() => setConvert(false)} title="Store each column on its own?"
         description="Based converts this workspace once and reloads. Rows and pages are not touched, and a copy of every database is kept. After this, older versions of Based and a server that has not been converted can't sync with this device. Convert the server first."
@@ -224,10 +260,10 @@ function ImportSection({ client, navigate }: SettingsSectionProps) {
   const [open, setOpen] = useState<"import" | "export" | undefined>();
   return (
     <Group>
-      <Row label="Import" hint="From Notion, Obsidian, Evernote and other apps, Markdown or CSV files, or a Based archive">
+      <Row label="Import" hint="Notion, Obsidian, Evernote, Markdown, CSV or a Based archive">
         <BasedButton label="Import…" onClick={() => setOpen("import")} />
       </Row>
-      <Row label="Export" hint="Everything as Markdown, HTML or a lossless Based archive">
+      <Row label="Export" hint="Markdown, HTML or a lossless Based archive">
         <BasedButton label="Export workspace…" onClick={() => setOpen("export")} />
       </Row>
       {open === "import" ? <ImportDialog client={client} onClose={() => setOpen(undefined)} onOpenPage={(id) => navigate({ name: "page", id })}
@@ -268,7 +304,7 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         </Row>
       </Group>
       <Group>
-        <Row label="Contents" hint="Pages and databases outside the Trash. Export takes all of it with you.">
+        <Row label="Contents" hint="Excludes Trash.">
           <HStack gap={3} vAlign="center">
             <Value testID="workspace-counts">{count(nodes.filter((n) => n.kind === "page").length, "page")} · {count(nodes.filter((n) => n.kind === "database").length, "database")}</Value>
             <BasedButton label="Export…" onClick={() => setExporting(true)} />
@@ -317,7 +353,7 @@ function LanguageSection(_: SettingsSectionProps) {
   const auto = DAY_NAMES[weekStartForLocale()]!;
   return (
     <Group>
-      <Row label="Start week on" hint="Calendars and date pickers start the week on this day">
+      <Row label="Start week on">
         <Selector
           label="Start week on"
           value={value}
@@ -342,16 +378,16 @@ function MeetingsSection(_: SettingsSectionProps) {
     <Group>
       {/* Feedback 18. 11.: nur die Mac-App sieht, welche App das Mikrofon nutzt */}
       {isTauri() ? (
-        <Switch label="Ask when a meeting starts" description="When Zoom, Teams, Meet or another call app turns on your microphone, a small window offers to transcribe it"
+        <Switch label="Ask when a meeting starts" description="Offer transcription when a call app starts using the microphone."
           value={detect} onChange={(on) => meetingDetectPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
       ) : null}
       {isTauri() ? (
-        <Switch label="Stop when the call ends" description="A recording started from that window stops by itself once the call app lets go of your microphone"
+        <Switch label="Stop when the call ends" description="Stops recordings started from the prompt when the call app releases the microphone."
           value={autoStop} onChange={(on) => meetingAutoStopPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
       ) : null}
       <Row label="Transcribe recordings" hint={when === "plugged-in"
-        ? "On battery, Based only records. The transcript is made once this device is plugged in — or right away with “Transcribe now” in the meeting."
-        : "The transcript is made right after you stop recording."}>
+        ? "On battery, recording continues. Plug in or choose “Transcribe now” to start transcription."
+        : undefined}>
         <Selector
           label="Transcribe recordings"
           value={when}
@@ -368,7 +404,7 @@ function DeviceSection({ state }: SettingsSectionProps) {
   return (
     <Group>
       <Row label="Device ID" hint="Identifies this browser when it syncs"><Value mono testID="device-id">{deviceNode.get() ?? "not assigned yet"}</Value></Row>
-      <Row label="Storage" hint="Where this device keeps the workspace">
+      <Row label="Storage">
         <Value>{state.status.persistent ? "Saved in this browser" : "Memory only — not saved"}</Value>
       </Row>
     </Group>
@@ -379,10 +415,10 @@ function DeviceSection({ state }: SettingsSectionProps) {
 function BillingSection() {
   return (
     <Group>
-      <Row label="Current plan" hint="Every feature is free for everyone during the beta. No card, no trial.">
+      <Row label="Current plan" hint="All features included. No card required.">
         <Value>Free · beta</Value>
       </Row>
-      <Row label="After the beta" hint={`Paid plans start once Based is out of beta and has ${PAID_PLANS_AT_USERS.toLocaleString("en-US")} users. Until then, nothing here costs money.`} />
+      <Row label="After the beta" hint={`Paid plans start after beta at ${PAID_PLANS_AT_USERS.toLocaleString("en-US")} users.`} />
     </Group>
   );
 }
@@ -392,7 +428,7 @@ function SupportSection() {
   const open = (href: string) => { setFailed(false); void openExternal(href).catch(() => setFailed(true)); };
   return (
     <Group>
-      <Row label="Sponsor Based" hint="Based has no investors and sells no ads. Donations pay for the servers, and $3 a month is enough. You get nothing extra for it, just a notes app that stays yours.">
+      <Row label="Sponsor Based" hint="Donations pay for the servers. Sponsorship adds no extra features.">
         <HStack gap={2}>
           <BasedButton label="Give once" variant="ghost" onClick={() => open(GIVE_ONCE_URL)} />
           <BasedButton label="Sponsor on GitHub" variant="secondary" onClick={() => open(SPONSOR_URL)} />
@@ -417,16 +453,16 @@ function UpdatesSection() {
   if (!isTauri()) {
     return (
       <Group>
-        <Row label="Web app" hint="You always get the current version when you reload this page. The desktop app checks for updates when it starts." />
+        <Row label="Web app" hint="Reload to get the latest version." />
       </Group>
     );
   }
   return (
     <Group>
-      <Row label={app ? `${app.name} ${app.version}` : "Desktop app"} hint={auto ? "Checks for updates when it starts" : "Automatic checks are off — check by hand"}>
+      <Row label={app ? `${app.name} ${app.version}` : "Desktop app"}>
         <BasedButton label="Check for updates…" busy={busy} onClick={() => { setBusy(true); void checkForUpdates({ interactive: true }).finally(() => setBusy(false)); }} />
       </Row>
-      <Switch label="Check automatically" description="Look for a new version when Based starts and every few hours while it is open" value={auto} onChange={(on) => autoUpdatePref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
+      <Switch label="Check automatically" description="At startup and every few hours." value={auto} onChange={(on) => autoUpdatePref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
     </Group>
   );
 }
@@ -437,13 +473,13 @@ function AboutSection() {
     <Group>
       <Row label={productName()} labelID={id} hint={productBlurb()} />
       <Row label="License" hint="Free software under the GNU Affero General Public License, version 3 or later"><Value>AGPL-3.0 · open source</Value></Row>
-      <Row label="Source code" hint="Opens GitHub in a new tab">
+      <Row label="Source code">
         <Link href="https://github.com/elija-7580/Based" target="_blank">github.com/elija-7580/Based</Link>
       </Row>
-      <Row label="Fonts" hint="Font Based uses Schibsted Grotesk, page font Serif uses Literata (SIL Open Font License 1.1), bundled with the app">
+      <Row label="Fonts" hint="Schibsted Grotesk and Literata (SIL Open Font License 1.1)">
         <Text type="supporting" color="secondary">No requests to font servers</Text>
       </Row>
-      <Row label="Icons" hint="Page icons from Phosphor Icons (MIT License, © Phosphor Icons), bundled with the app">
+      <Row label="Icons" hint="Phosphor Icons (MIT License, © Phosphor Icons)">
         <Text type="supporting" color="secondary">phosphoricons.com</Text>
       </Row>
     </Group>
@@ -457,7 +493,7 @@ function AboutSection() {
  */
 function StartPageSection({ state }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
-  const value = useSyncExternalStore(startPage.subscribe, startPage.get);
+  const value = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get);
   const [picking, setPicking] = useState(false);
   const node = value ? state.outline?.nodes[value] : undefined;
   const trashed = value ? (state.outline?.trash ?? []).some((t) => t.id === value) : false;
@@ -470,8 +506,8 @@ function StartPageSection({ state }: SettingsSectionProps) {
   return (
     <Group>
       <Row label="Home" hint={ai
-        ? "Home in the sidebar, new tabs and app start lead here. You can also right-click a page → Set as Home. The dashboard stays reachable with ⌘K → Dashboard."
-        : "Home in the sidebar, new tabs and app start lead here. You can also right-click a page → Set as Home."}>
+        ? "Opens at startup and in new tabs. Find Dashboard with ⌘K."
+        : "Opens at startup and in new tabs."}>
         <HStack gap={2} vAlign="center">
           <Text type="body" color="secondary" data-testid="home-current">{current ?? fallback}</Text>
           {current ? <BasedButton label="Reset" variant="ghost" onClick={() => startPage.set(undefined)} /> : null}
@@ -495,16 +531,16 @@ function WritingSection(_: SettingsSectionProps) {
   return (
     <VStack gap={4}>
       <Group>
-        <Row label="Default font" hint="For new pages; each page can still change it in its ••• menu">
+        <Row label="Default font" hint="Change it per page in the ••• menu.">
           <SegmentedControl label="Font for new pages" value={fmt.font} onChange={(v) => newPageFormat.set({ ...fmt, font: v as typeof fmt.font })}>
             {FONTS.map((f) => <SegmentedControlItem key={f.value} value={f.value} label={f.label} />)}
           </SegmentedControl>
         </Row>
-        <Switch label="Small text" description="New pages start with smaller text" value={fmt.smallText} onChange={(on) => newPageFormat.set({ ...fmt, smallText: on })} labelPosition="start" labelSpacing="spread" width="100%" />
-        <Switch label="Full width" description="New pages use the whole window width" value={fmt.fullWidth} onChange={(on) => newPageFormat.set({ ...fmt, fullWidth: on })} labelPosition="start" labelSpacing="spread" width="100%" />
+        <Switch label="Small text" value={fmt.smallText} onChange={(on) => newPageFormat.set({ ...fmt, smallText: on })} labelPosition="start" labelSpacing="spread" width="100%" />
+        <Switch label="Full width" value={fmt.fullWidth} onChange={(on) => newPageFormat.set({ ...fmt, fullWidth: on })} labelPosition="start" labelSpacing="spread" width="100%" />
       </Group>
       <Group>
-        <Switch label="Spell-check" description="Underline misspelled words while you write" value={spell} onChange={(on) => spellCheckPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
+        <Switch label="Spell-check" value={spell} onChange={(on) => spellCheckPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
       </Group>
     </VStack>
   );
@@ -527,7 +563,7 @@ function AiSwitchSection({ navigate }: SettingsSectionProps) {
         labelSpacing="spread"
         width="100%"
       />
-      {on ? <Row label="Agent overview" hint="See active runs, pending decisions and every agent.">
+      {on ? <Row label="Agent overview">
         <BasedButton label="Open overview" variant="secondary" onClick={() => navigate({ name: "team" })} />
       </Row> : null}
     </Group>
@@ -537,20 +573,13 @@ function AiSwitchSection({ navigate }: SettingsSectionProps) {
 /** Was ein Bereich ist, in einem Satz (Schalter je Bereich). */
 const AREA_HINTS: Partial<Record<NavID, string>> = {
   notifications: "Approvals, mentions and suggestions",
-  home: "Your day at a glance",
   library: "Pages and databases",
   customers: "People and companies",
-  tasks: "Your task tracker",
   team: "Agents, squads and their runs",
   mail: "Mail accounts on your Based server",
-  calendar: "Your calendars, week by week",
-  search: "Find anything",
-  trash: "Deleted pages",
-  chat: "Talk to your agents",
   connections: "Accounts, calendars and tools",
   foryou: "What agents found for you",
   calls: "Calls and meeting notes",
-  drive: "Files and folders",
   graph: "How your pages link",
   coding: "Terminal sessions",
 };
@@ -606,7 +635,7 @@ export function registerBuiltinSettings() {
     keywords: ["Workspace name", "Workspace icon", "Export all content", "Trash", "Empty trash"] });
   registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: ["Import from Notion", "Markdown", "Export", "ZIP"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
-    keywords: ["Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
+    keywords: ["Pair a device", "Connect a device", "QR code", "Login", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
   registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 10, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
   registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 20, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });
@@ -619,6 +648,8 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "diagnostics-dev", page: "diagnostics", title: "For developers", order: 50, component: DeveloperSection, keywords: ["Developer view", "Editor recording", "Design kit"] });
   if (AI_OPTION) registerSettingsSection({ id: "ai-switch", page: "agents", title: "AI", order: 5, component: AiSwitchSection, keywords: ["AI features", "Turn AI off"] });
   // BSD-159: Anbieter, Schlüssel, Modelle und Freigaben aus dem Chat-Bereich.
+  registerSettingsSection({ id: "capture-triage", page: "notifications", title: "Inbox captures", order: 20, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
+  registerSettingsSection({ id: "background-work", page: "agents", title: "Background work", order: 12, ai: true, component: BackgroundWork, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
   registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
   registerSettingsSection({ id: "about", page: "about", title: "About", order: 10, component: AboutSection, keywords: ["License", "Source code", "Fonts", "Icons", "Open source"] });
 }

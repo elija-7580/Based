@@ -38,6 +38,8 @@ export interface RoutineTrigger {
   by?: "people" | "anyone";
   /** `calendar.event`: so viele Minuten vor Beginn (Standard 15). */
   leadMinutes?: number;
+  /** Only the user's server watches Based calendar events. Linked calendars remain device-triggered. */
+  serverCalendar?: boolean;
   /** `mail.received`: nur wenn Absender (Name oder Adresse) das enthält. `titleContains` prüft dort den Betreff. */
   fromContains?: string;
   [key: string]: unknown;
@@ -61,6 +63,8 @@ export const ROUTINE_MAX_RUNS_PER_HOUR = 20;
 export const ROUTINE_CONDITION_MAX = 500;
 export const DEFAULT_LEAD_MINUTES = 15;
 export const MAX_LEAD_MINUTES = 24 * 60;
+/** Covers two scheduler polls without starting preparation long after a meeting began. */
+export const CALENDAR_START_WINDOW_MS = 60_000;
 const HOUR_MS = 3_600_000;
 
 export const triggerOf = (d: Pick<ScheduleData, "trigger">): RoutineTrigger | undefined => {
@@ -96,6 +100,7 @@ export function cleanTrigger(t: RoutineTrigger): RoutineTrigger {
     const lead = t.leadMinutes ?? DEFAULT_LEAD_MINUTES;
     if (!Number.isFinite(lead) || lead < 0 || lead > MAX_LEAD_MINUTES) throw new Error("Use between 0 and 1440 minutes.");
     out.leadMinutes = Math.round(lead);
+    if (t.serverCalendar === true) out.serverCalendar = true;
   }
   return out;
 }
@@ -385,13 +390,21 @@ export function calendarFires(routines: readonly Rec<ScheduleData>[], events: re
   for (const s of routines) {
     const t = triggerOf(s.data);
     if (!t || !s.data.enabled || t.event !== "calendar.event") continue;
-    const lead = (t.leadMinutes ?? DEFAULT_LEAD_MINUTES) * 60_000;
+    const minutes = t.leadMinutes ?? DEFAULT_LEAD_MINUTES;
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > MAX_LEAD_MINUTES) continue;
+    const lead = minutes * 60_000;
     for (const e of events) {
       // ganztägige Termine haben keinen Beginn, auf den man sich vorbereitet; bereits begonnene holt niemand nach
-      if (e.allDay || e.startMs - lead > nowMs || e.startMs <= nowMs) continue;
+      if (e.allDay || e.startMs - lead > nowMs) continue;
+      if (lead === 0 ? e.endMs <= nowMs || nowMs - e.startMs >= CALENDAR_START_WINDOW_MS : e.startMs <= nowMs) continue;
       if (t.titleContains && !e.title.toLocaleLowerCase().includes(t.titleContains.toLocaleLowerCase())) continue;
       const start = new Date(e.startMs);
-      const time = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`;
+      let time = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`;
+      if (e.zone) {
+        try {
+          time = start.toLocaleTimeString("en-GB", { timeZone: e.zone, hour: "2-digit", minute: "2-digit" }) + " " + e.zone;
+        } catch { /* Imported calendar with an unknown time zone. */ }
+      }
       out.push({
         routineID: s.id,
         cause: {

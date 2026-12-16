@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Agent Brain (BSD-541): Abruf mit Relationen, Profil, Skills, Tatsachen merken. Alles liegt in gewöhnlichen Seiten.
-import { plainText, putMarkdownBlocks, sortKeys } from "@based/core";
+import { isPageLike, isTrashed, plainText, putMarkdownBlocks, sortKeys } from "@based/core";
 import { DEVLOG_TITLE, LOG_KINDS, PAGE_LINK } from "../agentbrain/store.js";
 import { MEMORY_KINDS, looksSensitive } from "../memory/suggestions.js";
 import { Recall } from "../recall/recall.js";
-import { needStr, obj, optStr, pageID, str, ToolError, type Args, type ToolDef } from "./base.js";
+import { needStr, obj, offsetSchema, optNum, optStr, pageID, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 import { agentsWorkFreely } from "./requests.js";
 
@@ -25,9 +25,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "recall",
         description:
-          "Context in one call – use this first. Returns what Based remembers about the user (memories), matching pages and rows with a passage and block id, " +
-          "each hit's neighbours by kind of link (relation column, mentions, parent), and pages that connect several hits. Whole questions work; typos are fine. " +
-          "`about`: a page id to stay around that page (empty query = just its surroundings).",
+          "Start here for memories, pages and rows with passages, block ids, neighbours and links between hits. Use a question or keywords. Pass a page id in `about` to focus on that page, with an empty query for its surroundings.",
         inputSchema: obj({ query: str("What you need to know; may be empty together with `about`"), about: str("Page id to search around"), limit: { type: "integer", minimum: 1, maximum: 30, description: "Max pages (default 8)" } }, []),
       },
       run: async (a) => {
@@ -80,9 +78,28 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
     },
     {
       group: "brain", write: false,
-      spec: { name: "about_me", description: "The user's profile (“About me” in the Agent Brain) and their standing preferences. Read it once at the start of a task that depends on who the user is.", inputSchema: obj({}) },
-      run: () => {
+      spec: {
+        name: "about_me",
+        description: "Profile and preferences, or view=memories for paged active memories with ids to correct via remember(replaces).",
+        inputSchema: obj({
+          view: { type: "string", enum: ["profile", "memories"] },
+          type: { type: "string", enum: [...MEMORY_KINDS] }, about: str("Filter by linked page id."),
+          limit: { type: "integer", minimum: 1, maximum: 50, description: "Default 20" }, offset: offsetSchema,
+        }),
+      },
+      run: (a) => {
         const brain = ctx.brain();
+        if (a.view === "memories") {
+          const about = optStr(a, "about");
+          if (about !== undefined) ctx.page(about);
+          const offset = optNum(a, "offset", 0), limit = optNum(a, "limit", 20);
+          const active = brain.activeMemories().filter((m) => (!a.type || a.type === m.kind) && (!about || m.about?.includes(about)));
+          const memories = active.slice(offset, offset + limit).map((m) => ({
+            id: m.id, fact: m.title, type: m.kind, about: m.about ?? [], has_detail: !!m.body.trim(),
+          }));
+          return JSON.stringify({ memories, total: active.length, nextOffset: offset + limit < active.length ? offset + limit : null });
+        }
+        if (["type", "about", "limit", "offset"].some((key) => a[key] !== undefined)) throw new ToolError("Use view=memories for filters and pagination.");
         // Die Vorlage („## Role“ …) ohne eigenen Text ist kein Profil.
         const raw = brain.about().trim();
         const about = raw.split("\n").some((l) => l.trim() && !/^#{1,6}\s/.test(l.trim())) ? raw : "";
@@ -121,7 +138,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           type: { type: "string", enum: [...MEMORY_KINDS], description: "Profile, Preference, Work, People or Notes (default Notes)" },
           about: { type: "array", maxItems: 10, items: { type: "string" }, description: "Ids of the pages this fact concerns (person, project, topic)" },
           source: str("Id of the page the fact comes from"),
-          replaces: str("Id of the memory this one supersedes"),
+          replaces: str("Active memory id to supersede. Keeps type and page links unless supplied."),
           detail: { type: "string", maxLength: 4000, description: "More context as Markdown" },
           saved_by: { type: "object" }, // setzt attributeMemories in Agenten-Läufen
         }, ["fact"]),
@@ -130,8 +147,15 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         const fact = needStr(a, "fact");
         const detail = optStr(a, "detail");
         const replaces = optStr(a, "replaces");
+        const previous = replaces === undefined ? undefined : ctx.brain().activeMemories().find((m) => m.id === replaces);
+        if (replaces !== undefined && !previous) {
+          throw new ToolError("Only an active memory can be replaced. Refresh about_me with view=memories.");
+        }
+        const kind = (optStr(a, "type") as (typeof MEMORY_KINDS)[number] | undefined) ?? previous?.kind;
+        const about = Array.isArray(a.about) ? a.about as string[] : previous?.about?.filter((id) =>
+          isPageLike(store.blocks.get(id)) && !isTrashed(store, id));
         const r = ctx.brain().remember({
-          fact, kind: optStr(a, "type") as (typeof MEMORY_KINDS)[number] | undefined, about: Array.isArray(a.about) ? (a.about as string[]) : undefined, source: optStr(a, "source"), replaces, detail,
+          fact, kind, about, source: optStr(a, "source"), replaces, detail,
           review: looksSensitive(`${fact} ${detail ?? ""}`), by: savedBy(a.saved_by),
         });
         if (r.outcome === "duplicate") return `Already remembered: “${r.title}” (id: ${r.id}). Nothing added.`;

@@ -51,6 +51,10 @@ export interface RunData {
   usage: Usage3;
   /** Kosten in € (aus `usage.costUSD` mit dem Kurs zum Zeitpunkt des Schreibens). */
   costEUR: number;
+  /** Kosten nach Kalendermonat (YYYY-MM), für Läufe, die über einen Monatswechsel hinweg fortsetzen. */
+  costByMonthEUR?: Record<string, number>;
+  /** Offene Reservierung für eine Modellanfrage, mit Ablauf in Swift-Sekunden. */
+  budgetHold?: { eur: number; until: number };
   /** Obergrenze für diesen Lauf (€). */
   budgetEUR?: number;
   /** Anteil an einem Abo-Kontingent (0…1), wenn ein CLI-Abo lief – nur Feld, Based schätzt es nicht. */
@@ -97,6 +101,8 @@ export interface RunApproval {
   callID: string;
   name: string;
   arguments: unknown;
+  /** Einmalige Kennung im Journal des Servers. Die App antwortet, nur der Server setzt mit seinen Werkzeugen fort. */
+  server?: string;
 }
 
 export type ProjectStatus = "active" | "paused" | "done";
@@ -105,6 +111,10 @@ export interface ProjectData {
   v: 1;
   status: ProjectStatus;
   goal?: string;
+  /** Neue Projektaufträge nach Ausführung einmal werkzeugfrei prüfen. Standard: manuell. */
+  autoReview?: boolean;
+  /** Neue Aufträge an den ausdrücklich eingerichteten Server binden. */
+  backgroundTasks?: boolean;
   /** Projektseite (Updates des Hauptagenten landen dort). */
   pageID?: string;
   /** Berechtigungs-Schicht des Projekts (`mode …` + Regeln). */
@@ -200,7 +210,7 @@ export interface Rec<T> {
 export const CONNECTION_TYPE = "mcpConnection";
 
 // Eingang (11.12.2026, inbox/): Benachrichtigungen, Vorschläge („For you“) und deren Einstellungen.
-const FIELD: Record<string, string> = { [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", agentPlan: "plan", personNote: "note", peopleSource: "source", objectLink: "link" };
+const FIELD: Record<string, string> = { calendarEvent: "calendarEvent", [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", agentPlan: "plan", personNote: "note", peopleSource: "source", objectLink: "link" };
 
 /** Daten aus einem Block lesen (Feld je Typ). */
 export function dataOf<T>(b: Block | undefined, type: string): T | undefined {

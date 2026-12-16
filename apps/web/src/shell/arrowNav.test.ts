@@ -27,3 +27,29 @@ test("removing a nested picker restores the opener, without stealing an explicit
     expect(document.activeElement).toBe(other);
   } finally { off(); rects.mockRestore(); root.remove(); }
 });
+
+test("a hash transition recovers focus lost after commit in the active pane, without overriding explicit focus", async () => {
+  const main = document.createElement("main");
+  const left = document.createElement("div");
+  const right = document.createElement("div");
+  const field = document.createElement("input");
+  left.className = right.className = "panel";
+  left.dataset.pane = "left";
+  right.dataset.pane = "right";
+  right.dataset.active = "";
+  right.append(field);
+  main.append(left, right);
+  document.body.append(main);
+  const off = installArrowNav(window);
+  try {
+    field.focus();
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    field.blur();
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(right);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    field.focus();
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(field);
+  } finally { off(); main.remove(); }
+});

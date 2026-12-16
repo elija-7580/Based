@@ -8,7 +8,12 @@
 // ein HTML-Newsletter mit Bildern aus dem Netz und Anhänge. Steuerung aus dem Test über `__mailFake`.
 // Die Funktion muss ohne äußere Namen auskommen (sie wird als Text in die Seite gegeben).
 
+import type { DeliveryEntry, MailDeliveryApi, MailSendInput } from "@based/brain/mail";
+
 export interface MailFakeOptions {
+  scheduled?: boolean;
+  /** Home already checks account metadata before the user opens Mail. */
+  accountsError?: { message: string; status: number };
   /** Mit wie vielen Konten die Attrappe startet (0: leerer Zustand, „Add account“ legt das erste an). */
   accounts: 0 | 1 | 2;
   /** Zusätzliche einfache Unterhaltungen (zum Blättern). */
@@ -19,6 +24,7 @@ export interface MailFakeOptions {
   delay?: number;
   /** Das Konto „Work“ hat schon eine Signatur: reiner Text oder HTML mit Logo, Tabelle und Link. */
   signature?: "plain" | "html";
+  replyReview?: boolean;
   /** Das HTML dazu (die Funktion kommt ohne äußere Namen aus – der Test reicht `SIGNATURE_HTML` herein). */
   signatureHtml?: string;
 }
@@ -120,7 +126,7 @@ export function installMailFake(opts: MailFakeOptions) {
 
   if (opts.inboxZero) for (const m of messages) if (m.folder === "INBOX") m.folder = "Archive";
 
-  const control: MailFakeControl = { calls: [], fail: {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive };
+  const control: MailFakeControl = { calls: [], fail: opts.accountsError ? { accounts: opts.accountsError } : {}, sent: [], drafts: [], delay: opts.delay ?? 0, receive };
   let seq = 1;
   let events: unknown[] = [];
   let waiters: (() => void)[] = [];
@@ -151,8 +157,38 @@ export function installMailFake(opts: MailFakeOptions) {
   };
   const withUnread = () => accounts.map((a) => ({ ...a, unread: summaries(visible().filter((m) => m.accountId === a.id && m.folder === "INBOX")).filter((t) => t.unread).length }));
 
+  const jobs = new Map<string, { entry: DeliveryEntry; input: MailSendInput }>();
+  const delivery: MailDeliveryApi = {
+    list: async () => Array.from(jobs.values(), job => job.entry),
+    copy: async id => jobs.get(id)!.input,
+    cancel: async id => {
+      const job = jobs.get(id)!;
+      job.entry = { ...job.entry, state: "cancelled" };
+      bump();
+    },
+    enqueue: async ({ id, timing, input }) => {
+      const entry: DeliveryEntry = { id, accountId: input.accountId, subject: input.subject, state: "queued", zone: timing.zone,
+        at: "at" in timing ? timing.at : Date.now() + timing.delay * 1000,
+        recipients: input.to.length, first: input.to[0]?.address ?? "", files: input.attachments?.length ?? 0 };
+      jobs.set(id, { entry, input });
+      bump();
+      return entry;
+    },
+  };
+  let reviewWaiting = opts.replyReview;
   const impl: Record<string, (...args: never[]) => unknown> = {
-    accounts: () => withUnread(),
+    reviewBatch: (accountId: string) => ({ more: false, rows: reviewWaiting ? [{
+      accountId, messageId: "review-1", date: Date.now(), from: { address: "leon@example.org" }, to: { address: "leon@example.org" },
+      subject: "Re: Next meeting", source: "When are you free?", text: "Which dates work for you?", uncertain: false,
+    }] : [] }),
+    dismissReply: () => { reviewWaiting = false; bump(); },
+    sendReviewed: () => { reviewWaiting = false; bump(); },
+    accounts: () => withUnread().map((a, index) => ({
+      ...a, ...(index === 0 && reviewWaiting ? { replyReviewCount: 1 } : {}),
+      ...(opts.scheduled ? { delivery: {
+        pending: Array.from(jobs.values()).filter(j => j.entry.accountId === a.id && j.entry.state === "queued").length, attention: 0,
+      } } : {}),
+    })),
     addAccount: (input: { email: string; password: string; imap: { host: string }; smtp: { host: string }; senderName?: string; user?: string }) => {
       if (input.password === "wrong") throw error({ message: "The password was rejected. Gmail needs an app password.", status: 422, field: "password" });
       if (input.imap.host.includes("nowhere")) throw error({ message: "The IMAP server could not be reached.", status: 422, field: "imap" });
@@ -164,7 +200,7 @@ export function installMailFake(opts: MailFakeOptions) {
       return withUnread().find((a) => a.id === account.id);
     },
     testAccount: () => undefined,
-    updateAccount: (id: string, patch: { paused?: boolean; senderName?: string; signature?: { text: string; html?: string } | null }) => {
+    updateAccount: (id: string, patch: { paused?: boolean; senderName?: string } & Partial<Record<"signature" | "replySignature" | "forwardSignature", { text: string; html?: string } | null>>) => {
       // Signatur wie der Server: Skripte und Ereignis-Attribute fallen weg, die Textfassung entsteht aus dem HTML.
       const clean = (h: string) => h.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").trim();
       const signature = (sig: { text: string; html?: string } | null | undefined) => {
@@ -174,8 +210,12 @@ export function installMailFake(opts: MailFakeOptions) {
       };
       accounts = accounts.map((a) => {
         if (a.id !== id) return a;
-        const next = { ...a, ...(patch.senderName ? { senderName: patch.senderName } : {}), ...(patch.paused !== undefined ? { state: patch.paused ? "paused" : "connected" } : {}) } as typeof a & { signature?: unknown };
-        if (patch.signature !== undefined) { const sig = signature(patch.signature); if (sig) next.signature = sig; else delete next.signature; }
+        const next = { ...a, ...(patch.senderName ? { senderName: patch.senderName } : {}), ...(patch.paused !== undefined ? { state: patch.paused ? "paused" : "connected" } : {}) } as typeof a & Record<string, unknown>;
+        for (const key of ["signature", "replySignature", "forwardSignature"] as const) {
+          if (patch[key] === undefined) continue;
+          const sig = signature(patch[key]);
+          if (sig) next[key] = sig; else delete next[key];
+        }
         return next;
       });
       return withUnread().find((a) => a.id === id);
@@ -249,7 +289,7 @@ export function installMailFake(opts: MailFakeOptions) {
 
   const g = globalThis as unknown as { __based?: Record<string, unknown>; __mailFake?: MailFakeControl };
   g.__mailFake = control;
-  const hooks = { mailApi: api, mailDownload: async (_m: string, a: string) => new Blob([`attachment ${a}`], { type: "application/octet-stream" }) };
+  const hooks = { mailApi: opts.scheduled ? { ...api, delivery } : api, mailDownload: async (_m: string, a: string) => new Blob([`attachment ${a}`], { type: "application/octet-stream" }) };
   let real: Record<string, unknown> | undefined = g.__based ? Object.assign(g.__based, hooks) : undefined;
   Object.defineProperty(globalThis, "__based", { configurable: true, get: () => real, set: (v: Record<string, unknown>) => { real = Object.assign(v, hooks); } });
 }

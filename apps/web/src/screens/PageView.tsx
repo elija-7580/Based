@@ -267,7 +267,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 <button type="button" className="crumb-link crumb-more" aria-label="Show hidden pages" title={c.hidden.map((h) => h.label).join(" / ")} data-menu-trigger="" aria-haspopup="menu"
                   aria-expanded={crumbMenu?.key === "more"} onClick={(e) => toggleCrumb(e, { key: "more", pages: c.hidden.flatMap((h) => (h.id ? [h.id] : [])) })}>…</button>
               ) : c.id ? (
-                <button type="button" className="crumb-link" title={c.label} data-menu-trigger="" aria-haspopup="menu" aria-expanded={crumbMenu?.key === c.id}
+                <button type="button" className="crumb-link" aria-label={c.label} title={c.label} data-menu-trigger="" aria-haspopup="menu" aria-expanded={crumbMenu?.key === c.id}
                   onClick={(e) => toggleCrumb(e, { key: c.id!, self: c.id!, pages: outline?.children[c.id!] ?? [] })}>
                   <CrumbIcon id={c.id} node={outline?.nodes[c.id]} /><span className="crumb-label">{c.label}</span>
                 </button>

@@ -3,8 +3,9 @@
 
 import { randomBytes, randomInt } from "node:crypto";
 import type { OwnerDevices } from "./devices.js";
-import { error, json, tokenEquals, type Router } from "./router.js";
+import { error, tokenEquals, type Router } from "./router.js";
 
+const json = (value: unknown, status = 200) => ({ status, json: value, headers: { "Cache-Control": "no-store" } });
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
 interface Pending {
   name: string;
@@ -16,7 +17,10 @@ interface Pending {
 // One outstanding invitation per server. No database entry until the approved device redeems it.
 export function registerPairing(router: Router, devices: OwnerDevices, now = Date.now) {
   let pending: Pending | undefined;
+  // Only retain the short-lived owner handle and device id. Never retain a redeemed bearer or code.
+  let issued: { ticket: string; deadline: number; id: string } | undefined;
   const current = () => {
+    if (issued && issued.deadline <= now()) issued = undefined;
     if (pending && pending.deadline <= now()) pending = undefined;
     return pending;
   };
@@ -31,6 +35,20 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
     if (typeof name !== "string" || !name.trim()) return error("Device name required", 400);
     pending = { name: name.trim().slice(0, 80), ticket: secret("bdp_"), deadline: now() + 120000 };
     return json({ ticket: pending.ticket, expiresIn: 120 }, 201);
+  }, { bodyLimit: 1024 });
+  router.add("POST", "/pairing/status", ({ caller, body }) => {
+    if (caller?.kind !== "owner" || caller.device) return error("Main token required", 403);
+    const { ticket } = parse(body);
+    const p = current();
+    if (typeof ticket !== "string") return invalid();
+    if (issued && tokenEquals(ticket, issued.ticket)) {
+      const id = issued.id;
+      const device = devices.list().find((item) => item.id === id);
+      if (!device) return invalid();
+      return json({ state: device.lastSeenAt === undefined ? "issued" : "connected" });
+    }
+    if (!p || !tokenEquals(ticket, p.ticket)) return invalid();
+    return json({ state: !p.claim ? "waiting" : p.claim.approved ? "approved" : "claimed" });
   }, { bodyLimit: 1024 });
   router.add("POST", "/pairing/claim", ({ body }) => {
     const { ticket } = parse(body);
@@ -62,8 +80,9 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
     if (!p?.claim || typeof receipt !== "string" || !tokenEquals(receipt, p.claim.receipt)) return invalid();
     if (!p.claim.approved) return json({ pending: true }, 202);
     pending = undefined;
-    const issued = devices.add(p.name);
-    router.config.log.info("device paired", { device: issued.device.id });
-    return json(issued, 201);
+    const result = devices.add(p.name);
+    issued = { ticket: p.ticket, deadline: now() + 120000, id: result.device.id };
+    router.config.log.info("device paired", { device: result.device.id });
+    return json(result, 201);
   }, options);
 }

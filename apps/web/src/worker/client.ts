@@ -52,9 +52,14 @@ export class RequestCancelled extends Error {
 }
 
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
-const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport"]);
+const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink"]);
 const READ_COMMANDS = new Set(["pageAncestors"]);
+const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
+const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
 function isWrite(req: Request): boolean {
+  if (req.type === "agents") return receiptWrites.has(req.action.op);
+  // eventNotes can create a page, even though opening an existing occurrence is a read.
+  if (req.type === "calls") return !READ_CALLS.has(req.q.op);
   if (!WRITE_TYPES.has(req.type)) return false;
   const op = (req as { op?: unknown; command?: { op?: unknown } }).command?.op ?? (req as { op?: unknown }).op;
   return !(req.type === "command" && typeof op === "string" && READ_COMMANDS.has(op));
@@ -220,7 +225,12 @@ export class StoreClient {
           const t1 = now();
           if (t1 - p.t0 >= SLOW_REQUEST_MS) this.onSlowRequest(requestName(p.req), p.t0, t1);
         }
-        if (ev.ok) p.resolve(ev.result);
+        // A previous release in another tab can own the writer lock. Its older switch
+        // replies with undefined for unknown actions. Never acknowledge a native transfer
+        // or dismiss a write dialog without a receipt from the active workspace.
+        if (ev.ok && p.req.type === "agents" && (receiptWrites.has(p.req.action.op) || p.req.action.op === "calendarTasks") && ev.result == null) {
+          p.reject(new Error("An older Based window is managing this workspace. Save your work, close the other Based windows and reload."));
+        } else if (ev.ok) p.resolve(ev.result);
         else p.reject(ev.cancelled ? new RequestCancelled() : new Error(ev.error));
         this.checkSettled();
         return;
@@ -359,6 +369,14 @@ export class StoreClient {
   /** Verbindung von Hand lösen; `false`, wenn es keine gab. Rückgängig mit „undo“. */
   unlinkObjects(fromID: string, toID: string): Promise<boolean> {
     return this.request({ type: "unlinkObjects", fromID, toID });
+  }
+
+  unlinkWithUndo(fromID: string, toID: string): Promise<string | undefined> {
+    return this.request({ type: "unlinkObjects", fromID, toID, withUndo: true });
+  }
+
+  undoUnlink(token: string): Promise<boolean> {
+    return this.request({ type: "undoUnlink", token });
   }
 
   /** Ein Synced-Block-Original in die offene Replik von `pageID` holen (für „Paste synced block“). */

@@ -3,6 +3,7 @@
 // BSD-195/196/160: schlichte Auftragsliste zum Testen des Agenten-Kerns – Eingabe wird sofort eine Karte
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
+import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
@@ -120,12 +121,12 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
 }
 
 const STATE_LABEL: Record<TaskState, string> = {
-  received: "Received", understanding: "Understanding", question: "Needs you", proposal: "Proposal", executing: "Running",
+  received: "Received", understanding: "Understanding", question: "Needs you", proposal: "Proposal", executing: "Running", delegated: "Delegated",
   done: "Done", failed: "Failed", filed: "Filed as note", undone: "Undone",
 };
 
 const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutral"> = {
-  received: "neutral", understanding: "accent", question: "warning", proposal: "warning", executing: "accent", done: "success", failed: "error", filed: "neutral", undone: "neutral",
+  received: "neutral", understanding: "accent", question: "warning", proposal: "warning", executing: "accent", delegated: "neutral", done: "success", failed: "error", filed: "neutral", undone: "neutral",
 };
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
@@ -208,8 +209,8 @@ function Requests({ client, state, onReview }: { onReview: (id: string) => void;
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
                     {snap?.runs.find(r => r.id === a.runID)?.data.kind === "request"
                       ? <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} />
-                      : <BasedApproval always={false} text={`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} wants to use ${a.name.replace(/_/g, " ")}.`}
-                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />}
+                      : <><ApprovalDetails input={a.input} /><BasedApproval always={false} text={`${snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent"} wants to use ${a.name.replace(/_/g, " ")}.`}
+                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} /></>}
                   </VStack>
                 </Card>
               ))}
@@ -250,7 +251,7 @@ interface CardProps {
 
 function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
   const d = task.data;
-  const working = d.state === "understanding" || d.state === "executing" || runs.some((r) => r.data.status === "running");
+  const working = d.state === "understanding" || d.state === "executing" || runs.some((r) => r.data.status === "running" && r.data.kind !== "main");
   const plan = d.plan?.actions.filter((a) => a.type !== "ask" && a.type !== "answer") ?? [];
   const cost = (d.usage?.costUSD ?? 0) > 0 || runs.some((r) => r.data.costEUR > 0) ? runs.reduce((n, r) => n + r.data.costEUR, 0) : undefined;
   const firstPage = d.targets && d.plan?.actions.find((a) => a.type === "create_page") ? d.targets[d.plan.actions.find((a) => a.type === "create_page")!.id] : undefined;
@@ -299,6 +300,7 @@ function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onU
             </HStack>
           ))}
 
+          {d.state === "delegated" && d.result ? <Text type="supporting" color="secondary">{d.result}</Text> : null}
           {d.state === "question" && d.question ? (
             <VStack gap={2} className="task-ask">
               <Text type="label">{d.question.text}</Text>

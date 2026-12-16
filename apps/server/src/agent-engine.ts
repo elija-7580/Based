@@ -18,9 +18,9 @@ export interface ServerModelOptions {
   lowModel?: string | undefined;
   baseURL?: string | undefined;
   fetch?: FetchLike;
-  /** Mail des Servers (docs/mail.md): Läufe lesen und sortieren Mails; `mail_send` wird hier immer abgelehnt (niemand kann zustimmen). */
+  /** Mail des Servers (docs/mail.md): Läufe lesen und sortieren Mails. Versand wartet auf eine Freigabe in Based. */
   mail?: MailApi | undefined;
-  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen lehnt der Lauf ab (niemand kann zustimmen). */
+  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers). Einladen und Löschen brauchen eine Freigabe. */
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
@@ -86,12 +86,12 @@ export interface ServerAgentConfig {
   codingHost?: CodingHost | undefined;
   fetch?: FetchLike;
   /**
-   * Mail des Servers (docs/mail.md): Läufe über einen API-Anbieter lesen und sortieren Mails. `mail_send` wird hier
-   * immer abgelehnt (der Runner läuft mit `approvals: "deny"`, niemand kann zustimmen). Die Abo-Anbieter (CLIs)
+   * Mail des Servers (docs/mail.md): Läufe über einen API-Anbieter lesen und sortieren Mails. `mail_send` wartet
+   * auf die Freigabe in Based. Die Abo-Anbieter (CLIs)
    * nehmen keine Werkzeuge aus diesem Prozess an und bleiben ohne.
    */
   mail?: MailApi | undefined;
-  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers); Einladen und Löschen lehnt der Lauf ab (niemand kann zustimmen). */
+  /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers). Einladen und Löschen brauchen eine Freigabe. */
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
@@ -179,6 +179,14 @@ export class ServerAgents {
     if (kind === "compatible") return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: keyOf(env, "compatible") || "none", baseURL: (env.BASED_COMPATIBLE_URL ?? "").trim(), ...f });
     const p = KEY_PROVIDERS.find((x) => x.id === kind);
     return p ? new OpenAIProvider({ id: p.id, displayName: p.name, apiKey: keyOf(env, p.id), ...(p.baseURL ? { baseURL: p.baseURL } : {}), ...f }) : undefined;
+  }
+
+  /** Keine Anbieter-Ausweichwahl, keine CLI und keine Werkzeuge für die Hintergrundplanung. */
+  projectModel(): ModelEngine | undefined {
+    const choice = splitRef((this.c.env.BASED_PROJECT_MODEL ?? "").trim());
+    if (!choice) return;
+    const provider = this.provider(choice.kind);
+    return provider ? new ModelEngine({ provider, model: choice.model, maxTokensPerReply: 1500, maxSteps: 1 }) : undefined;
   }
 
   /** Engine-Fabrik für den AgentRunner. */

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import type { MailAccount } from "@based/brain/mail";
+import { BasedButton, BasedField } from "@based/ui/astryx";
+import { useEffect, useRef, useState } from "react";
+import { serverLabel } from "../connections/model.js";
+import { googleClientProblem, waitAtServer } from "../connections/oauth.js";
+import { isTauri } from "../desktop.js";
+import { copyText } from "../shell/copyText.js";
+import { gmailRequest, type GoogleMailServer } from "./gmail.js";
+import { mailStore, serverAccess } from "./store.js";
+
+interface Props {
+  accountID?: string | undefined;
+  email?: string | undefined;
+  target?: string | undefined;
+  onBack(): void;
+  onDone(message?: string): void;
+}
+
+export function GoogleMailForm({ accountID, email, target, onBack, onDone }: Props) {
+  const [server, setServer] = useState<GoogleMailServer>();
+  const [configured, setConfigured] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [clientID, setClientID] = useState("");
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const active = useRef<AbortController | undefined>(undefined);
+  const ask = manual || !configured;
+  const problem = ask ? googleClientProblem(clientID) : undefined;
+  const redirect = server ? server.url.replace(/\/+$/, "") + "/oauth/callback" : "";
+
+  useEffect(() => {
+    const check = new AbortController();
+    void (async () => {
+      const current = await serverAccess();
+      if (!current || current.url !== target) throw new Error("Your Based server changed. Reopen the mail settings.");
+      const url = new URL(current.url);
+      if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)))
+        throw new Error("For Google sign-in, use HTTPS or the local Based server on this device.");
+      const config = await gmailRequest<{ configured: boolean }>(current, "config", { accountID }, check.signal);
+      if (check.signal.aborted) return;
+      setConfigured(config.configured);
+      setServer(current);
+    })().catch(e => { if (!check.signal.aborted) setFailure(e instanceof Error ? e.message : "Could not reach your Based server."); });
+    return () => { check.abort(); active.current?.abort(); };
+  }, [accountID, target]);
+
+  const signIn = async () => {
+    if (!server || busy || problem || (ask && (!clientID.trim() || !secret.trim()))) return;
+    const stop = new AbortController();
+    active.current = stop;
+    setBusy(true);
+    setFailure(undefined);
+    let popup: Window | null = null;
+    const close = () => { try { popup?.close(); } catch { /* Already closed. */ } };
+    stop.signal.addEventListener("abort", close, { once: true });
+    try {
+      if (!isTauri()) {
+        popup = window.open("about:blank", "_blank", "popup,width=520,height=720");
+        if (!popup) throw new Error("Allow the Google sign-in window and try again.");
+        popup.opener = null;
+      }
+      const grant = await gmailRequest<{ url: string; state: string }>(server, "start", {
+        redirect, email, accountID, ...(ask ? { clientID: clientID.trim(), clientSecret: secret.trim() } : {}),
+      }, stop.signal);
+      if (stop.signal.aborted) return;
+      if (new URL(grant.url).origin !== "https://accounts.google.com") throw new Error("Invalid Google sign-in address.");
+      if (popup) popup.location.replace(grant.url);
+      else await (await import("@tauri-apps/plugin-opener")).openUrl(grant.url);
+      const code = await waitAtServer(server, grant.state, stop.signal);
+      if (stop.signal.aborted) return;
+      const result = await gmailRequest<{ account: MailAccount }>(server, "finish", { state: grant.state, code }, stop.signal);
+      if (stop.signal.aborted) return;
+      setSecret("");
+      void mailStore().refresh();
+      onDone("Connected " + result.account.email + ".");
+    } catch (e) {
+      if (!stop.signal.aborted) setFailure(e instanceof Error ? e.message : "Google sign-in failed. Try again.");
+    } finally {
+      close();
+      if (!stop.signal.aborted) setBusy(false);
+    }
+  };
+
+  return <div className="mail-form" data-testid="mail-google-form">
+    <div className="mail-form-fields">
+      {server ? <>
+        <p className="t-desc">Google will ask for full mail access{email ? " for " + email : ""}. Based uses it to sync and send mail. Your sign-in is encrypted on {serverLabel(server.url)}.</p>
+        {configured ? <div className="mail-form-toggle">
+          <BasedButton variant="ghost" disabled={busy} label={manual ? "Use configured client" : "Use a different Google client"} onClick={() => setManual(!manual)} />
+        </div> : null}
+        {ask ? <>
+          <p className="t-desc">Create a web OAuth client in <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Cloud</a> and register this redirect address.</p>
+          <div>
+            <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
+            <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect address"} onClick={() => void copyText(redirect).then(setCopied)} />
+          </div>
+          <BasedField label="Web client ID" value={clientID} onChange={setClientID} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+          <BasedField label="Client secret" type="password" value={secret} onChange={setSecret} required disabled={busy} autoComplete="off" onEnter={() => void signIn()} />
+        </> : null}
+      </> : !failure ? <p className="t-desc" role="status">Checking your Based server…</p> : null}
+      {busy ? <p className="t-desc" role="status">Finish signing in with Google to verify the account.</p> : null}
+      {failure ? <p className="mail-form-alert" role="alert">{failure}</p> : null}
+    </div>
+    <div className="mail-form-actions">
+      <BasedButton variant="ghost" label={busy ? "Cancel sign-in" : "Back"} onClick={() => { active.current?.abort(); onBack(); }} />
+      <BasedButton variant="primary" label="Sign in with Google" busy={busy} disabled={!server || !!problem || (ask && (!clientID.trim() || !secret.trim()))} onClick={() => void signIn()} />
+    </div>
+  </div>;
+}

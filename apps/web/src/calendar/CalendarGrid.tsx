@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from "react";
+import { type CalendarEvent, LOCAL_CALENDAR } from "@based/brain/calendar";
+import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import { Icon } from "../icons.js";
+import { atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
+
+const shortDate = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short"});
+const longDate = new Intl.DateTimeFormat("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+const weekday = new Intl.DateTimeFormat("en-GB",{weekday:"short"});
+const weekend = (date:number) => [0,6].includes(new Date(date).getDay());
+const hours = Array.from({length:24},(_,i)=>i);
+const pct = (min:number) => min/14.4+"%";
+const canMove = (e:CalendarEvent) => !!e.ref && e.calendarID===LOCAL_CALENDAR.id && !e.locked;
+const keyForDay = (day:number) => longDate.format(day);
+const timeRange = (e:CalendarEvent) => e.allDay ? "All day" : clock(e.startMs)+" – "+clock(e.endMs);
+
+interface GridProps {
+  day:number; first:number; from:number; now:number; view:View; events:CalendarEvent[];
+  conflicts:Set<string>; writable:boolean; zone:string; selected:string | undefined;
+  open:(item:CalendarEvent)=>void; edit:(value:Editor)=>void;
+  move:(e:CalendarEvent,start:number,end:number)=>void; go:(day:number,view:View)=>void;
+  task: { current:Task | undefined }; color:(id?:string)=>number;
+}
+
+export function MiniMonth({day,first,onSelect,now,marked,month}:{
+  day:number;first:number;now:number;onSelect:(day:number)=>void;marked?:Set<number>;month?:number
+}) {
+  const [position,setPosition]=useState(day);
+  useEffect(()=>setPosition(day),[day]);
+  const current=month ?? position;
+  const from=range(current,"month",first).from;
+  const days=weekDates(from,42);
+  const caption=new Date(current).toLocaleDateString("en-GB",month ? {month:"long"} : {month:"short",year:"numeric"});
+  const today=startOfDay(now);
+  return <section className="cal-mini" aria-label={caption}>
+    <div className="cal-mini-bar">
+      {month===undefined ? <BasedIconButton label="Earlier month" icon={<Icon name="back" size={16} />} onClick={()=>setPosition(shiftMonth(current,-1))}/> : null}
+      <BasedButton variant="ghost" label={caption} onClick={()=>onSelect(current)} />
+      {month===undefined ? <BasedIconButton label="Later month" icon={<Icon name="forward" size={16} />} onClick={()=>setPosition(shiftMonth(current,1))}/> : null}
+    </div>
+    <div className="cal-mini-body" role="grid" aria-label={caption}>
+      {days.slice(0,7).map(d=><span key={d} className="t-meta" role="columnheader">{weekday.format(d).slice(0,1)}</span>)}
+      {days.map(d=><span key={d} className="cal-mini-day" role="gridcell" tabIndex={d===current ? 0:-1} aria-label={keyForDay(d)}
+        aria-selected={d===day} aria-current={d===today?"date":undefined} data-out={new Date(d).getMonth()!==new Date(current).getMonth()||undefined}
+        data-busy={marked?.has(d)||undefined} onClick={()=>onSelect(d)}
+        onKeyDown={(ev)=>{
+          const delta=({ArrowLeft:-1,ArrowRight:1,ArrowDown:7,ArrowUp:-7} as Record<string,number>)[ev.key];
+          if(delta) {
+            ev.preventDefault();
+            const target=ev.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="gridcell"]')[days.indexOf(d)+delta];
+            if(target) target.focus(); else onSelect(nextDay(d,delta));
+          } else if(ev.key==="Enter" || ev.key===" ") { ev.preventDefault();onSelect(d); }
+        }}>{new Date(d).getDate()}</span>)}
+    </div>
+  </section>;
+}
+
+type Drag = {item:CalendarEvent; offset:number};
+type Select = {day:number; start:number; end:number; item?:CalendarEvent};
+const position = (el:HTMLElement, y:number, snap=15) => {
+  const rect=el.getBoundingClientRect();
+  return Math.min(1440-snap,Math.max(0,Math.floor((y-rect.top)/rect.height*1440/snap)*snap));
+};
+const keyboard = (open:()=>void) => (e:React.KeyboardEvent<HTMLElement>)=>{
+  if (e.key==="Enter" || e.key===" ") {e.preventDefault(); e.stopPropagation(); open();}
+};
+export function CalendarGrid(p:GridProps) {
+  const {view,day,from,now,events,first}=p;
+  const days=useMemo(()=>weekDates(from,view==="day"?1:view==="month"?42:7),[from,view]);
+  const today=startOfDay(now);
+  const dragged=useRef<Drag | undefined>(undefined);
+  const pointer=useRef("");
+  const [selection,setSelection]=useState<Select>();
+  const [over,setOver]=useState<{day:number;min?:number}>();
+  const canvas=useRef<HTMLDivElement>(null);
+  const timeline=useRef<HTMLDivElement>(null);
+  const selected=useRef<HTMLDivElement>(null);
+  const zoneClock=useMemo(()=> p.zone ? new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit", timeZone:p.zone}):null,[p.zone]);
+  const yearDays=useMemo(()=>{
+    const busy=new Set<number>();
+    if(view==="year") for(const e of events) {
+      const limit=shiftMonth(from,12);
+      for(let d=Math.max(from,startOfDay(e.startMs));d<Math.min(limit,e.endMs);d=nextDay(d)) busy.add(d);
+    }
+    return busy;
+  },[events,from,view]);
+  useEffect(()=>{
+    if(canvas.current && timeline.current) {
+      const hourHeight=timeline.current.offsetHeight/24;
+      const visible=canvas.current.clientHeight-(canvas.current.querySelector(".cal-grid-head")?.clientHeight ?? 0);
+      const start=days.includes(today) ? Math.max(0,minutes(Date.now())/60*hourHeight-Math.max(100,visible)*0.43) : 7*hourHeight;
+      canvas.current.scrollTop=start;
+      if(view==="week" && days.includes(today)) {
+        const width=timeline.current.offsetWidth/days.length;
+        canvas.current.scrollLeft=Math.max(0,(days.indexOf(today)-1)*width);
+      }
+    }
+  },[days,today,view]);
+  useEffect(()=>{ if(p.selected) selected.current?.scrollIntoView({block:"nearest",inline:"nearest"}); },[p.selected]);
+  if(view==="year") return <div className="cal-year">
+    {Array.from({length:12},(_,i)=><MiniMonth key={i} day={day} first={first} now={now} month={shiftMonth(from,i)} marked={yearDays}
+      onSelect={(d)=>p.go(d,"month")}/>)}
+  </div>;
+  if(view==="list") return <div className="cal-list" data-testid="calendar-agenda">
+    {events.length===0 ? <p className="t-desc">No events in these seven days.</p> : null}
+    {days.map(d=>{
+      const rows=dayEntries(events,d);
+      if(!rows.length) return null;
+      return <section key={d}><h3 className="t-section">{longDate.format(d)}</h3>
+        {rows.map(e=><div className="cal-list-item" key={eventKey(e)} onClick={()=>p.open(e)} onKeyDown={keyboard(()=>p.open(e))} role="button"
+          tabIndex={0} data-selected={p.selected===eventKey(e)||undefined} ref={p.selected===eventKey(e)?selected:null}>
+          <span className="t-data">{timeRange(e)}</span><div><strong>{e.title}</strong>{p.conflicts.has(eventKey(e))?<span className="cal-clash t-meta"> · Overlap</span>:null}{e.location ? <p className="t-desc">{e.location}</p>:null}</div>
+          <span className="t-meta">{e.calendar}</span>
+        </div>)}</section>;
+    })}
+  </div>;
+
+  function dropDay(d:number, timed=false) {
+    const valid=()=>p.writable && (!!p.task.current || (!!dragged.current && (!timed || !dragged.current.item.allDay)));
+    return {
+      onDragOver:(ev:DragEvent<HTMLDivElement>)=>{
+        if(!valid()) return;
+        ev.preventDefault();
+        const min=timed ? position(ev.currentTarget,ev.clientY) : undefined;
+        setOver({day:d,...(min!==undefined?{min}:{})});
+      },
+      onDragLeave:(ev:DragEvent<HTMLDivElement>)=>{if(!(ev.relatedTarget instanceof Node) || !ev.currentTarget.contains(ev.relatedTarget))setOver(undefined);},
+      onDrop:(ev:DragEvent<HTMLDivElement>)=>{
+        setOver(undefined);
+        if(!valid()) return;
+        ev.preventDefault(); ev.stopPropagation();
+        const min=timed?position(ev.currentTarget,ev.clientY):9*60;
+        if(p.task.current) {
+          p.edit({scheduleTask:true,defaultTask:p.task.current,defaultStart:atMinutes(d,min)});
+          p.task.current=undefined;return;
+        }
+        const drag=dragged.current;
+        if(!drag) return;
+        const e=drag.item;
+        const start=e.allDay ? d : atMinutes(d,timed?Math.max(0,min-drag.offset):minutes(e.startMs));
+        if(start!==e.startMs) p.move(e,start,shiftedEnd(e,start));
+        dragged.current=undefined;
+      },
+    };
+  }
+  function chip(e:CalendarEvent,style?:CSSProperties,compact=false) {
+    const draggable=canMove(e)&&p.writable;
+    const clash=p.conflicts.has(eventKey(e));
+    const description=[timeRange(e),e.title,e.location,e.calendar,clash?"Overlaps another event":undefined,e.free?"Free":undefined].filter(Boolean).join(" · ");
+    return <div key={eventKey(e)} className="cal-event" style={style} role="button" tabIndex={0} title={description} aria-label={description}
+      data-conflict={clash||undefined} data-calendar={p.color(e.calendarID)} data-free={e.free||undefined} data-selected={p.selected===eventKey(e)||undefined}
+      ref={p.selected===eventKey(e)?selected:null} data-compact={compact||undefined} data-testid={e.ref?"agenda-editable":"agenda-event"}
+      onClick={(ev)=>{ev.stopPropagation();p.open(e);}} onKeyDown={keyboard(()=>p.open(e))}
+      draggable={draggable} onDragStart={(ev)=>{
+        ev.stopPropagation();
+        ev.dataTransfer.setData("application/x-based-calendar","move"); ev.dataTransfer.effectAllowed="move";
+        const offset=compact?0:Math.floor(Math.max(0,ev.clientY-ev.currentTarget.getBoundingClientRect().top)/ev.currentTarget.offsetHeight*(e.endMs-e.startMs)/900000)*15;
+        dragged.current={item:e,offset};
+      }} onDragEnd={()=>{dragged.current=undefined;setOver(undefined);}}>
+      {compact && !e.allDay ? <span className="t-meta">{clock(e.startMs)} </span>:null}
+      <strong>{clash?<span className="cal-clash" aria-hidden="true">! </span>:null}{e.taskID?"Task · ":""}{e.title}</strong>
+      {!compact ? <span className="t-meta">{timeRange(e)}{e.location?" · "+e.location:""}</span>:null}
+      {!compact && draggable && startOfDay(e.startMs)===startOfDay(e.endMs-1) ? <span className="cal-resize" title="Drag to change end time" draggable={false}
+        onPointerDown={(ev)=>{
+          if(ev.button!==0 || ev.pointerType==="touch") return;
+          ev.stopPropagation();ev.preventDefault();
+          const col=ev.currentTarget.closest<HTMLElement>(".cal-hours");
+          if(!col) return;
+          col.setPointerCapture(ev.pointerId);
+          setSelection({day:startOfDay(e.startMs),start:minutes(e.startMs),end:minutes(e.endMs)||1440,item:e});
+        }} />:null}
+    </div>;
+  }
+  const dayButton=(d:number, short=false)=><BasedButton label={short?String(new Date(d).getDate()):shortDate.format(d)} ariaLabel={keyForDay(d)}
+    variant={d===today?"primary":"ghost"} onClick={()=>p.go(d,"day")} />;
+  if(view==="month") return <div className="cal-month" role="grid" aria-label="Month">
+    {days.slice(0,7).map(d=><span key={d} role="columnheader" className="t-meta">{weekday.format(d)}</span>)}
+    {days.map(d=>{
+      const items=dayEntries(events,d);
+      return <div key={d} role="gridcell" aria-label={keyForDay(d)} className="cal-date" data-dim={new Date(day).getMonth()!==new Date(d).getMonth()||undefined}
+        data-weekend={weekend(d)||undefined} data-over={over?.day===d||undefined} data-today={d===today||undefined} {...dropDay(d)}
+        onClick={ev=>{ if(ev.target===ev.currentTarget && p.writable) p.edit({defaultStart:atMinutes(d,540)}); }}>
+        {dayButton(d,true)}
+        {items.slice(0,3).map(e=>chip(e,undefined,true))}
+        {items.length>3 ? <BasedButton label={"+"+(items.length-3)} variant="ghost" onClick={()=>p.go(d,"day")} />:null}
+        {items.length ? <span className="cal-mobile-count t-meta" data-conflict={items.some(e=>p.conflicts.has(eventKey(e)))||undefined}>{items.length}</span> : null}
+      </div>;
+    })}
+  </div>;
+  const allDay=days.map((d)=>dayEntries(events,d).filter((e)=>e.allDay));
+  const stop=(ev:PointerEvent<HTMLDivElement>)=>{
+    if(!selection || !ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
+    const {day:date,start,end,item}=selection;
+    setSelection(undefined);
+    ev.currentTarget.releasePointerCapture(ev.pointerId);
+    if(item) {
+      const finish=atMinutes(date,Math.min(1440,Math.max(start+15,end)));
+      if(finish>item.startMs && item.endMs!==finish) p.move(item,item.startMs,finish);
+    } else {
+      const a=atMinutes(date,Math.min(start,end)), b=atMinutes(date,Math.max(start,end)+(start===end?60:15));
+      if(b>a)p.edit({defaultStart:a,defaultEnd:b});
+    }
+  };
+  return <div ref={canvas} className="cal-scroll" aria-label="Time grid" data-count={days.length}>
+    <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} style={{"--cal-columns":days.length} as CSSProperties}>
+      <div className="cal-grid-head">
+        <div className="cal-zone t-meta">{zoneClock ? <span>{p.zone.split("/").at(-1)?.replaceAll("_"," ")}</span>:null}<span>Local</span></div>
+        {days.map(d=><div className="cal-day" key={d} data-today={d===today||undefined}>{dayButton(d)}</div>)}
+        <div className="cal-zone t-meta">All day</div>
+        {days.map((d,i)=><div key={"all"+d} className="cal-whole" data-over={over?.day===d&&over.min===undefined||undefined} {...dropDay(d)}
+          onClick={ev=>{if(ev.target===ev.currentTarget && p.writable)p.edit({defaultStart:d,defaultEnd:nextDay(d),defaultAllDay:true});}}>
+          {allDay[i]!.map(e=>chip(e,undefined,true))}
+        </div>)}
+      </div>
+      <div className="cal-time-labels" aria-hidden="true">
+        {hours.map(h=><div key={h} className="t-meta">{zoneClock?<span>{zoneClock.format(atMinutes(from,h*60))}</span>:null}<span>{String(h).padStart(2,"0")}:00</span></div>)}
+      </div>
+      <div className="cal-lanes" ref={timeline}>
+        {days.map(d=>{
+          const sel=selection?.day===d?selection:undefined;
+          const focus=over?.day===d?over.min:undefined;
+          return <div className="cal-hours" key={d} data-weekend={weekend(d)||undefined} data-today={d===today||undefined} data-editable={p.writable||undefined}
+            aria-label={keyForDay(d)} {...dropDay(d)}
+            onPointerDown={ev=>{
+              pointer.current=ev.pointerType;
+              if(!p.writable || ev.button!==0 || ev.target!==ev.currentTarget || ev.pointerType==="touch") return;
+              const start=position(ev.currentTarget,ev.clientY);
+              ev.currentTarget.setPointerCapture(ev.pointerId);
+              setSelection({day:d,start,end:start});
+            }} onPointerMove={ev=>{
+              if(!selection || !ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
+              const end=position(ev.currentTarget,ev.clientY);
+              if(selection.end!==end) setSelection({...selection,end});
+            }} onPointerUp={stop} onPointerCancel={()=>setSelection(undefined)}
+            onClick={ev=>{if(p.writable && ev.target===ev.currentTarget && pointer.current==="touch")
+              p.edit({defaultStart:atMinutes(d,position(ev.currentTarget,ev.clientY))});}}>
+            {place(events,d).map(({item,from:a,to:b,column,columns})=>chip(item,{top:pct(a),height:"calc("+pct(b-a)+" - 1px)",left:100*column/columns+"%",width:"calc("+100/columns+"% - 2px)"}))}
+            {sel ? <div className="cal-selection t-meta" style={{top:pct(Math.min(sel.start,sel.end)),height:pct(Math.abs(sel.end-sel.start)+(sel.item?0:sel.start===sel.end?60:15))}}>
+              {clock(atMinutes(d,Math.min(sel.start,sel.end)))} – {clock(atMinutes(d,Math.max(sel.start,sel.end)+(sel.item?0:sel.start===sel.end?60:15)))}</div> : null}
+            {focus!==undefined ? <div className="cal-selection t-meta" style={{top:pct(focus),height:pct(60)}}>{clock(atMinutes(d,focus))}</div> : null}
+            {d===today ? <div className="cal-now" style={{top:pct(minutes(now))}}><span>{clock(now)}</span></div>:null}
+          </div>;
+        })}
+      </div>
+    </div>
+  </div>;
+}
