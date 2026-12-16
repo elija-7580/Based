@@ -133,11 +133,43 @@ html[data-phone] .qf-backdrop {
   padding: max(env(safe-area-inset-top), var(--space-4)) max(env(safe-area-inset-right), var(--space-2))
     max(env(safe-area-inset-bottom), var(--space-2)) max(env(safe-area-inset-left), var(--space-2));
 }
-html[data-phone-typing] .qf-backdrop { padding-bottom: var(--space-1); }
+/* Keep the sidebar toggle behind the palette. Only the visible part of the
+   viewport is available when WebKit pans an input above the keyboard. */
+html[data-phone] .qf-backdrop:has(.qf) { z-index: 32; }
+html[data-phone-typing] .qf-backdrop:has(.qf) {
+  top: var(--phone-pan);
+  height: var(--phone-viewport);
+  padding-block: var(--touch-top) var(--space-1);
+}
 html[data-phone] .qf { width: 100%; max-height: 100%; }
-html[data-phone] .qf-field input { min-width: 0; }
+html[data-phone] .qf-field { flex: none; padding-block: var(--space-1); }
+html[data-phone] .qf-field input { min-width: 0; min-height: var(--phone-hit); }
+html[data-phone] .qf-foot { display: none; }
+html[data-phone] .qf-list { overscroll-behavior: contain; }
+html[data-phone] .qf :is(.grow, .qf-none) { overflow-wrap: anywhere; }
 html[data-phone] .qf-item { min-height: var(--phone-hit); }
-html[data-phone] .qf-filters { flex-wrap: nowrap; overflow-x: auto; }
+html[data-phone] .qf-filters {
+  flex: none;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: var(--space-1) var(--space-2);
+  overscroll-behavior-inline: contain;
+}
+html[data-phone] .qf-select select { min-height: var(--phone-hit); }
+@media (orientation: landscape) {
+  html[data-phone-typing] .qf-head { display: none; }
+  html[data-phone-typing] .qf-filters { padding-block: 0; }
+}
+@media (orientation: landscape) and (min-width: 40rem) {
+  /* One row above the results even with the larger predictive keyboard. */
+  html[data-phone-typing] .qf:has(.qf-filters) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  html[data-phone-typing] .qf-filters { align-items: center; }
+  html[data-phone-typing] .qf-list { grid-column: 1 / -1; }
+}
 html[data-phone] .qf-filters > * { flex: none; }
 html[data-phone] .qf :is(kbd, .keycap) { display: none; }
 html[data-phone] :is(dialog, [role="dialog"]) {

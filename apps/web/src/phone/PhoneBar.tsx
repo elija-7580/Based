@@ -7,6 +7,7 @@ import { Icon } from "../icons.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { currentArea, phoneNavigation, type Area } from "./navigation.js";
 import type { History, Route } from "../shell/router.js";
+import { usePhoneHistory } from "./usePhoneHistory.js";
 import "./phone.css";
 
 interface PhoneBarProps {
@@ -38,6 +39,7 @@ function destination(id: Exclude<Area, "search">): Route {
 }
 
 export function PhoneBar({ history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, onCreate }: PhoneBarProps) {
+  usePhoneHistory(history, route);
   const [open, setOpen] = useState(false);
   const { tabs, more } = phoneNavigation({ ai, advanced });
   const active = currentArea(route, homePage);
