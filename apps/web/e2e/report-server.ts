@@ -59,3 +59,24 @@ export async function routeReports(target: Page | BrowserContext, to: ReportServ
     return route.fulfill({ response: res });
   });
 }
+
+/**
+ * The reloaded page can be controlled by the installed app worker. Network interception by
+ * page.route is not reliable for worker-controlled WebKit requests. Point only the report
+ * URL at the real loopback server in the next document, before the app captures fetch.
+ * The browser still handles POST, body, CORS preflight and response. No fabricated success.
+ */
+export async function routeReportsOnReload(page: Page, server: ReportServer) {
+  const local = new URL("/api/report", server.base);
+  if (local.origin !== server.base || local.hostname !== "127.0.0.1" || local.protocol !== "http:") {
+    throw new Error("Report test server must be local");
+  }
+  await page.addInitScript(({ from, to }) => {
+    const send = globalThis.fetch.bind(globalThis);
+    globalThis.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url !== from) return send(input, init);
+      return send(input instanceof Request ? new Request(to, input) : to, init);
+    };
+  }, { from: REPORT_ROUTE, to: local.href });
+}

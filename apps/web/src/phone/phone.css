@@ -158,6 +158,32 @@ html[data-phone] .based-toast {
 .shell[data-phone] .topbar { gap: var(--space-1); padding-inline: var(--space-2); }
 .shell[data-phone] .topbar .spacer { min-width: 0; }
 .shell[data-phone] .history-buttons button { min-height: var(--phone-hit); min-width: var(--phone-hit); border-radius: var(--radius-pill); }
+/* Page menu already contains Favorite and the edit time. Return their width to the title,
+   keeping Share, Chat and both usable history directions at their normal touch size. */
+.shell[data-phone] .page-topbar [data-testid="page-favorite"],
+.shell[data-phone] .page-topbar .spacer,
+.shell[data-phone] .page-topbar .history-buttons :is(:disabled, [aria-disabled="true"]),
+.shell[data-phone] .page-topbar .history-buttons:not(:has(button:enabled:not([aria-disabled="true"]))) { display: none; }
+.shell[data-phone] .page-topbar { flex-wrap: wrap; justify-content: flex-end; }
+.shell[data-phone] .page-topbar .history-buttons { margin-inline-end: auto; }
+.shell[data-phone] .page-topbar > button { min-width: var(--phone-hit); min-height: var(--phone-hit); }
+.shell[data-phone] .page-topbar .breadcrumb { flex: 1 1 0; align-items: center; }
+.shell[data-phone] .page-topbar .crumb:has(> .crumb-text) { display: none; }
+.shell[data-phone] .page-topbar .crumb-more {
+  min-width: var(--phone-hit);
+  min-height: var(--phone-hit);
+  margin: 0;
+  justify-content: center;
+}
+.shell[data-phone] :is(.page-menu, .crumb-menu) .menu-item { min-height: var(--phone-hit); }
+/* In a deeply nested document or on a small phone, give the path a separate line if
+   the actions would leave less than a short title. Keep the page tools together. */
+@container topbar (max-width: 19rem) {
+  .shell[data-phone] .page-topbar .breadcrumb { order: 1; flex-basis: 100%; padding-bottom: var(--space-1); }
+}
+@container topbar (max-width: 24rem) {
+  .shell[data-phone] .page-topbar .breadcrumb:has(.crumb-more) { order: 1; flex-basis: 100%; }
+}
 .shell[data-phone] .panel > .page,
 .shell[data-phone] .panel .area-topbar ~ :is(.inbox, .lib, .content),
 .shell[data-phone] .panel .area-topbar ~ .tasks-screen .page { padding-inline: var(--phone-gutter); }

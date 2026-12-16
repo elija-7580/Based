@@ -128,6 +128,16 @@ function openContextMenu(el: HTMLElement) {
   el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
 }
 
+/** Focus the destination once its content is ready. Preserve explicit focus, including search and dialogs. */
+export function focusRenderedRoute(doc: Document) {
+  const panel = doc.querySelector<HTMLElement>("main .panel[data-active], main .panel:not([data-pane])");
+  if (!panel || (doc.activeElement !== doc.body && doc.activeElement !== panel)) return;
+  if (panel.querySelector(".screen-loading") || doc.querySelector('[aria-modal="true"],dialog[open]')) return;
+  const destination = panel.querySelector<HTMLElement>("[data-route-focus]") ?? panel;
+  destination.tabIndex = -1;
+  destination.focus({ preventScroll: true });
+}
+
 export function installArrowNav(win: Window = window): () => void {
   const doc = win.document;
   let before: Snapshot = { el: null, expanded: null };
@@ -187,10 +197,7 @@ export function installArrowNav(win: Window = window): () => void {
         const first = [...modal.querySelectorAll<HTMLElement>(TABBABLE)].find(visible);
         first?.focus({ preventScroll: true });
       } else {
-        const panel = doc.querySelector<HTMLElement>("main .panel[data-active], main .panel:not([data-pane])");
-        if (!panel) return;
-        panel.tabIndex = -1;
-        panel.focus({ preventScroll: true });
+        focusRenderedRoute(doc);
       }
     });
   };

@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 
 import { expect, test, vi } from "vitest";
-import { installArrowNav } from "./arrowNav.js";
+import { focusRenderedRoute, installArrowNav } from "./arrowNav.js";
 
 test("removing a nested picker restores the opener, without stealing an explicit focus", async () => {
   const root = document.createElement("section");
@@ -52,4 +52,26 @@ test("a hash transition recovers focus lost after commit in the active pane, wit
     await new Promise(requestAnimationFrame);
     expect(document.activeElement).toBe(field);
   } finally { off(); main.remove(); }
+});
+
+test("lazy routes focus the heading when ready and preserve active search and modal focus", () => {
+  const main = document.createElement("main");
+  main.innerHTML = '<div class="panel" tabindex="-1"><div class="screen-loading"></div></div>';
+  document.body.append(main);
+  const panel = main.querySelector("div")!;
+  try {
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(document.body);
+    panel.innerHTML = '<h1 data-route-focus>Library</h1><input type="search">';
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(panel.querySelector("h1"));
+    const field = panel.querySelector("input")!;
+    field.focus();
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(field);
+    field.blur();
+    panel.insertAdjacentHTML("beforeend", '<dialog open></dialog>');
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(document.body);
+  } finally { main.remove(); }
 });

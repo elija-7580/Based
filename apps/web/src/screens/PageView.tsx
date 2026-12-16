@@ -252,7 +252,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 
   return (
     <>
-      <header className="topbar t-desc">
+      <header className="topbar page-topbar t-desc">
         <div className="history-buttons">
           <BasedIconButton label="Back" tooltip="Back (⌘[)" disabled={!history.canBack} icon={<Icon name="back" size={18} />} onClick={() => history.back()} />
           <BasedIconButton label="Forward" tooltip="Forward (⌘])" disabled={!history.canForward} icon={<Icon name="forward" size={18} />} onClick={() => history.forward()} />
@@ -284,7 +284,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>
-                <BasedIconButton label={favorite ? "Remove from Favorites" : "Add to Favorites"} tooltip="Favorite" pressed={favorite} icon={<Icon name="star" size={18} filled={favorite} />}
+                <BasedIconButton testID="page-favorite" label={favorite ? "Remove from Favorites" : "Add to Favorites"} tooltip="Favorite" pressed={favorite} icon={<Icon name="star" size={18} filled={favorite} />}
                   onClick={() => void client.command({ op: "favorite", ids: [pageID], on: !favorite })} />
                 {/* BSD-460: Teilen ist nicht in der Beta (Beta-Gate). */}
                 {featureVisible("sharing") ? <ShareButton pageID={pageID} title={title} onNavigate={onNavigate} /> : null}
