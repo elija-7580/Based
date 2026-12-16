@@ -5,7 +5,7 @@
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { expect, test, vi } from "vitest";
-import { createTaskTracker, MemoryPersistence, WorkspaceStore } from "@based/core";
+import { createTaskTracker, MemoryPersistence, titleOf, WorkspaceStore } from "@based/core";
 import { ShellDatabaseView } from "../databaseSlot.js";
 import { slots } from "../slots.js";
 import { aiSetting } from "../shell/ai.js";
@@ -19,7 +19,7 @@ vi.mock("./runtime.js", () => {
   return { tasksRuntime: () => ({ getState: () => ui, subscribe: () => () => {} }) };
 });
 
-test.each(["tasks", "requests"])("New task from %s creates one editable row in the active pane", async (tab) => {
+async function withTracker(tab: string, run: (host: HTMLElement, rows: () => string[], store: WorkspaceStore) => Promise<void>) {
   const previousAI = aiSetting.get();
   aiSetting.set(true);
   sessionStorage.setItem("based.tasks.tab", tab);
@@ -52,11 +52,7 @@ test.each(["tasks", "requests"])("New task from %s creates one editable row in t
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true }));
     expect(rows()).toHaveLength(0);
     render(true);
-    flushSync(() => requestCreate("task"));
-    await vi.waitFor(() => expect(rows()).toHaveLength(1));
-    expect(host.querySelector(".tasks-screen")?.getAttribute("data-tab")).toBe("tasks");
-    expect(host.querySelector("[role=alert]")).toBeNull();
-    await vi.waitFor(() => expect(document.activeElement?.matches("input,textarea,[contenteditable=true]")).toBe(true));
+    await run(host, rows, store);
   } finally {
     root.unmount();
     host.remove();
@@ -68,4 +64,73 @@ test.each(["tasks", "requests"])("New task from %s creates one editable row in t
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
+}
+
+test.each(["tasks", "requests"])("New task from %s creates one editable row in the active pane", async (tab) => {
+  await withTracker(tab, async (host, rows) => {
+    flushSync(() => requestCreate("task"));
+    await vi.waitFor(() => expect(rows()).toHaveLength(1));
+    expect(host.querySelector(".tasks-screen")?.getAttribute("data-tab")).toBe("tasks");
+    expect(host.querySelector("[role=alert]")).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement?.matches("input,textarea,[contenteditable=true]")).toBe(true));
+  });
+});
+
+function key(target: Element, key: string, isComposing = false) {
+  const e = new KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true });
+  target.dispatchEvent(e);
+  return e;
+}
+
+test.each(["Enter", "Escape"])("typing the entire task and %s in the N key turn commits one title per task", async (end) => {
+  await withTracker("tasks", async (host, rows, store) => {
+    const grid = host.querySelector<HTMLElement>("[role=grid]")!;
+    grid.focus();
+    const titles = ["Steuer abgeben", "Angebot an Kunde schicken"];
+    for (const [i, title] of titles.entries()) {
+      // Synchronous keydowns force all keys to be buffered before the editor mounts.
+      for (const char of ["n", ...title, end]) key(grid, char);
+      await vi.waitFor(() => {
+        expect(rows()).toHaveLength(i + 1);
+        expect(rows().map(id => titleOf(store, id))).toEqual(titles.slice(0, i + 1));
+        expect(document.activeElement).toBe(grid);
+      });
+      key(grid, "Escape");
+    }
+  });
+});
+
+test("IME confirmation stays in the task editor and Escape keeps the normal popover behavior", async () => {
+  await withTracker("tasks", async (host, rows, store) => {
+    const grid = host.querySelector<HTMLElement>("[role=grid]")!;
+    grid.focus();
+    expect(key(grid, "n", true).defaultPrevented).toBe(false);
+    expect(rows()).toHaveLength(0);
+    for (const char of ["n", "A", "n"]) key(grid, char);
+    await vi.waitFor(() => expect((document.activeElement as HTMLInputElement).value).toBe("An"));
+    const input = document.activeElement!;
+    for (const name of ["Enter", "Escape"]) {
+      expect(key(input, name, true).defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(input);
+    }
+    key(input, "Escape");
+    await vi.waitFor(() => expect(document.activeElement).toBe(grid));
+    expect(rows().map(id => titleOf(store, id))).toEqual(["An"]);
+  });
+});
+
+test("pending task text and Escape never replay into a different field", async () => {
+  await withTracker("tasks", async (host) => {
+    const grid = host.querySelector<HTMLElement>("[role=grid]")!;
+    grid.focus();
+    for (const char of ["n", "A", "n", "Escape"]) key(grid, char);
+    const search = document.createElement("input");
+    const pressed = vi.fn();
+    search.addEventListener("keydown", pressed);
+    host.append(search);
+    search.focus();
+    key(search, "x");
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(search.value).toBe("");
+  });
 });

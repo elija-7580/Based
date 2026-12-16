@@ -70,37 +70,45 @@ export function completedOption(store: WorkspaceStore, databaseID: string): { pr
  * gingen sie an die Ansicht: aus „Angebot“ wurde „gebot“, und das „n“ legte eine zweite, leere Aufgabe an. Zeichen
  * kommen ins Feld, Enter/Tab/Escape danach an das Feld – in der Reihenfolge, in der sie getippt wurden.
  */
-type TypeAhead = { until: number; keys: string[] };
+type TypeAhead = { rowID: string; until: number; keys: string[] };
 let typeAhead: TypeAhead | undefined;
 const TYPE_AHEAD_MS = 600;
 const TYPE_AHEAD_KEYS = new Set(["Enter", "Tab", "Escape"]);
 
 function flushTypeAhead(t: TypeAhead) {
   if (typeAhead !== t) return;
-  const a = document.activeElement as HTMLElement | null;
-  // Der Zelleneditor liegt in einem Popover außerhalb der Ansicht: jedes Feld mit dem Fokus zählt.
-  if (a && (a.matches("input, textarea") || a.isContentEditable)) {
+  if (performance.now() > t.until) { typeAhead = undefined; return; }
+  const field = document.activeElement;
+  // The editor is portalled outside the grid. Never replay a task into another editor or search.
+  if (field instanceof HTMLInputElement && field.dataset.taskTitleRow === t.rowID) {
     typeAhead = undefined;
-    let text = "";
-    const put = () => { if (text) document.execCommand("insertText", false, text); text = ""; };
-    for (const k of t.keys) {
-      if (k.length === 1) { text += k; continue; }
-      put();
-      (document.activeElement ?? a).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    const end = t.keys.findIndex(k => TYPE_AHEAD_KEYS.has(k));
+    const text = (end < 0 ? t.keys : t.keys.slice(0, end)).join("");
+    if (text) {
+      field.setRangeText(text, field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, "end");
+      field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
     }
-    put();
+    // A boundary key can close this editor. Never send later input to the next focus owner.
+    if (end >= 0 && document.activeElement === field) {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: t.keys[end], bubbles: true, cancelable: true }));
+    }
     return;
   }
-  if (performance.now() > t.until) { typeAhead = undefined; return; }
+  if (field?.matches("input, textarea, select, [contenteditable=true]")) { typeAhead = undefined; return; }
   requestAnimationFrame(() => flushTypeAhead(t));
 }
 
 function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore, databaseID: string, readOnly: boolean, create: () => void) {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   const target = e.target as HTMLElement;
+  if (e.isComposing || e.keyCode === 229) {
+    // Let the IME cancel its own composition without closing the cell popover.
+    if (e.key === "Escape" && target instanceof HTMLInputElement && target.dataset.taskTitleRow) e.stopPropagation();
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   const field = target.matches("input, textarea") || target.isContentEditable;
   // Das Feld hat den Fokus, bevor der nächste Frame den Puffer abliefert: erst den Puffer, dann diese Taste.
-  if (typeAhead && field && e.isTrusted) flushTypeAhead(typeAhead);
+  if (typeAhead && field) flushTypeAhead(typeAhead);
   // Der Fokus liegt auf der Hälfte selbst (die Hülle fängt ihn dort auf, wenn das fokussierte Element verschwand) – wie body
   if (!idleFocus(target) && !root.contains(target)) return;
   if (typeAhead && performance.now() <= typeAhead.until && !field && (e.key.length === 1 || TYPE_AHEAD_KEYS.has(e.key))) {
@@ -271,13 +279,17 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
   const createRow = useRef<(() => boolean) | null>(null);
   const [createError, setCreateError] = useState(false);
   const create = useCallback(() => {
+    // The toolbar appends a row synchronously, regardless of view sorting and filters.
+    const parent = "d:" + databaseID;
+    const last = store?.children(parent).at(-1);
     if (!createRow.current?.()) { setCreateError(true); return; }
     setCreateError(false);
-    if (body.current?.querySelector("[role=grid]")) {
-      const t = (typeAhead = { until: performance.now() + TYPE_AHEAD_MS, keys: [] });
+    const rowID = store?.children(parent).at(-1);
+    if (rowID && rowID !== last && body.current?.querySelector("[role=grid]")) {
+      const t = (typeAhead = { rowID, until: performance.now() + TYPE_AHEAD_MS, keys: [] });
       requestAnimationFrame(() => flushTypeAhead(t));
     }
-  }, []);
+  }, [store, databaseID]);
   const handled = useRef(false);
   useEffect(() => {
     if (!creating) { handled.current = false; return; }

@@ -4,7 +4,7 @@ import { BasedField } from "@based/ui/astryx";
 import { DateField, TimeField } from "@based/ui/native";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addOption, pv, rowsOf, setRelation, setValue, titleOf, valueCase,
+  addOption, isTaskTracker, pv, rowsOf, setRelation, setValue, titleOf, valueCase,
   personLabel, type Block, type DateValue, type PropertySchema,
 } from "@based/core";
 import { ShellSlots, useDB } from "../context.js";
@@ -49,7 +49,7 @@ export function CellEditor(props: CellEditorProps) {
 }
 
 function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialText, typeAhead }: CellEditorProps) {
-  const { store } = useDB();
+  const { store, db } = useDB();
   const [text, setText] = useState(initialText ?? editText(row, prop));
   const [invalid, setInvalid] = useState(false);
   const done = useRef(false);
@@ -74,13 +74,16 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     el.focus();
     return () => el.removeEventListener("focus", take);
   }, []);
+  const taskTitle = prop.type === "title" && !!onCommitNext && isTaskTracker(store.blocks.get(db.blockID));
   const commit = () => {
     if (done.current) return true;
-    if (text === editText(row, prop)) { done.current = true; return true; }
-    const v = parseTextInput(prop.type, text, prop.numberFormat);
+    // Buffered input and Enter can arrive together, before React has rendered the new title.
+    const value = taskTitle ? field.current?.value ?? text : text;
+    if (value === editText(row, prop)) { done.current = true; return true; }
+    const v = parseTextInput(prop.type, value, prop.numberFormat);
     if (v === undefined) { setInvalid(true); return false; }
     done.current = true;
-    if (prop.type === "title") store.setText(row.id, text);
+    if (prop.type === "title") store.setText(row.id, value);
     else setValue(store, row.id, prop.id, v);
     return true;
   };
@@ -92,6 +95,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     "aria-invalid": invalid || undefined,
     onChange: (e: { target: { value: string } }) => { setText(e.target.value); setInvalid(false); },
     onKeyDown: (e: React.KeyboardEvent) => {
+      if (taskTitle && (e.nativeEvent.isComposing || e.keyCode === 229)) return;
       if (e.key === "Enter" && !(multiline && e.shiftKey)) {
         e.preventDefault();
         if (commit()) { onClose(); onCommitNext?.(); }
@@ -111,7 +115,11 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
         // BSD-375: einzeilige Zellen bearbeiten in einem BasedField (gleiches Feld wie überall in Based), Label nur für Screenreader.
         : <BasedField label={prop.name} labelHidden value={text} type={prop.type === "email" ? "email" : "text"} {...(prop.type === "number" ? { inputMode: "decimal" as const } : {})}
             {...(invalid ? { error: "Enter a number" } : {})} onChange={(v) => { setText(v); setInvalid(false); }}
-            inputRef={(el) => { field.current = el; }} onKeyDown={common.onKeyDown} />}
+            inputRef={(el) => {
+              field.current = el;
+              if (el && taskTitle) el.dataset.taskTitleRow = row.id;
+              else if (el) delete el.dataset.taskTitleRow;
+            }} onKeyDown={common.onKeyDown} />}
     </Popover>
   );
 }
