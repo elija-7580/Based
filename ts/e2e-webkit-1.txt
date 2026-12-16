@@ -1,61 +1,61 @@
-success 99e8b3121c3917fbefa2aa658270ad557f5edd1a
-  ✓  310 [webkit] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (14.1s)
-  ✓  314 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (2.6s)
-  ✓  316 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (3.9s)
-  ✓  315 [webkit] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (8.4s)
-  ✓  317 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (6.4s)
-  ✓  319 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (4.2s)
-  ✓  318 [webkit] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (8.0s)
-  -  321 [webkit] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
-  ✓  320 [webkit] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (4.7s)
-  ✓  323 [webkit] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (4.8s)
-  ✓  322 [webkit] › e2e/editor-notion.spec.ts:50:1 › Titel und Text: Enter teilt, ↓ und ↑ wechseln (5.6s)
-  ✓  325 [webkit] › e2e/editor-notion.spec.ts:69:1 › Enter im Titel nimmt die leere erste Zeile, statt eine weitere anzulegen (6.0s)
-  ✓  324 [webkit] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (7.0s)
-  ✓  326 [webkit] › e2e/editor-notion.spec.ts:79:1 › Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text (4.2s)
-  ✓  327 [webkit] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (3.3s)
-  ✓  328 [webkit] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (5.2s)
-  -  329 [webkit] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht
-  ✓  330 [webkit] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (3.5s)
-  ✓  331 [webkit] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (5.1s)
-  ✓  332 [webkit] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (5.0s)
-  ✓  333 [webkit] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (3.7s)
-  ✓  334 [webkit] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (5.9s)
-  ✓  335 [webkit] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (6.3s)
-  ✓  336 [webkit] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (3.8s)
-  ✓  337 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (5.0s)
-  ✓  338 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (6.9s)
-  -  339 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
-  -  340 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
-  -  341 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+success 69bfd231a51b15c9e0ccd6dce5fea2120bb281c4
 
 
-  1) [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben 
+  1) [webkit] › e2e/crawl.spec.ts:341:1 › keyboard and hostile text crawl in an isolated workspace ─
 
-    Error: expect(received).toBe(expected) // Object.is equality
+    Error: Expected keyboard focus to remain in the app at http://localhost:4173/#home
 
-    - Expected  - 5
-    + Received  + 1
+    Expected keyboard focus to remain in the app at http://localhost:4173/#home
 
-    - # Offer summary.md
-    -
-    - # Offer
-    -
-    - Two pages.
-    + No file with id 4b30545b-718a-4973-af1d-204ddf65c16a (drive_list shows them).
+    expect(received).toBe(expected) // Object.is equality
 
-      519 |   expect(made.text).toContain("Created “Offer summary.md”");
-      520 |   const md = /\(id: ([^)]+)\)/.exec(made.text)![1]!;
-    > 521 |   expect((await call("drive_read", { id: md })).text).toBe("# Offer summary.md\n\n# Offer\n\nTwo pages.");
-          |                                                       ^
-      522 |   expect((await call("drive_move", { ids: [id("notes.txt")], folder })).text).toBe("Moved “notes.txt” to “Summaries”.");
-      523 |   await expect.poll(() => names(page)).toEqual(["Summaries", "logo.png", "Offer 2026.pdf"]);
-      524 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:521:55
+    Expected: true
+    Received: false
 
-    Error Context: test-results/drive-Agenten-lesen-und-sc-12a71-arkdown-anlegen-verschieben-webkit/error-context.md
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
 
-  1 flaky
-    [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben 
+      308 |   await expect.poll(() => page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), {
+      309 |     message: `Expected keyboard focus to remain in the app at ${page.url()}`,
+    > 310 |   }).toBe(true);
+          |      ^
+      311 |   expect(await page.locator(":focus-visible").count()).toBeLessThanOrEqual(1);
+      312 | }
+      313 |
+        at checkFocus (/home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:310:6)
+        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:365:15
+
+    Error Context: test-results/crawl-keyboard-and-hostile-f4c10-wl-in-an-isolated-workspace-webkit/error-context.md
+
+  2) [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen 
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  getByTestId('ai-box')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" getByTestId('ai-box') with timeout 5000ms
+      - waiting for getByTestId('ai-box')
+        14 × locator resolved to <div role="dialog" aria-label="Ask AI" data-testid="ai-box" class="bx2-menu bx2-ai">…</div>
+           - unexpected value "visible"
+
+
+       97 |   await expect(box.getByTestId("ai-preview")).toHaveText("Good day to you.");
+       98 |   await page.keyboard.press("ControlOrMeta+Enter");
+    >  99 |   await expect(box).toBeHidden();
+          |                     ^
+      100 |   await expect(editor).toContainText("Good day to you.");
+      101 |   await expect(editor).not.toContainText("Hey there!");
+      102 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/editor-ai.spec.ts:99:21
+
+    Error Context: test-results/editor-ai-Nachschärfen-zwe-6fe5f-ürzel-stehen-an-den-Knöpfen-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/crawl.spec.ts:341:1 › keyboard and hostile text crawl in an isolated workspace ──
+    [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen 
   30 skipped
-  309 passed (21.8m)
+  308 passed (18.7m)

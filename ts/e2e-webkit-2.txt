@@ -1,61 +1,61 @@
-success 99e8b3121c3917fbefa2aa658270ad557f5edd1a
-  ✓  277 [webkit] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (4.9s)
-  ✓  276 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (7.4s)
-  ✓  279 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.1s)
-  ✓  280 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.6s)
-  ✓  281 [webkit] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (2.3s)
-  ✓  278 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.2s)
-  ✓  283 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (4.3s)
-  ✓  282 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (7.9s)
-  ✓  284 [webkit] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (4.5s)
-  ✓  285 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (9.5s)
-  ✓  286 [webkit] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (7.1s)
-  ✓  287 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (6.5s)
-  ✓  288 [webkit] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (7.4s)
-  ✓  289 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.3s)
-  ✓  290 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (4.0s)
-  ✓  292 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (5.1s)
-  ✓  293 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.5s)
-  ✓  291 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (11.2s)
-  ✓  295 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (2.0s)
-  ✓  294 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.5s)
-(node:29066) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 69bfd231a51b15c9e0ccd6dce5fea2120bb281c4
+  ✓  275 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (17.2s)
+  ✓  277 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (7.2s)
+  ✓  278 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (8.3s)
+  ✓  279 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (13.0s)
+  ✓  280 [webkit] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (7.7s)
+  ✓  281 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.4s)
+  ✓  283 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (2.4s)
+  ✓  284 [webkit] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (5.0s)
+  ✓  282 [webkit] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (11.1s)
+  ✓  285 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (14.1s)
+  ✓  286 [webkit] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (11.7s)
+  ✓  288 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (10.6s)
+  ✓  287 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (16.6s)
+  ✓  289 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (6.7s)
+  ✓  290 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (6.0s)
+  ✓  292 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (7.8s)
+  ✓  293 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (5.6s)
+  ✓  291 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (20.0s)
+  ✓  294 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (4.6s)
+  ✓  295 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (2.3s)
+(node:29481) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  297 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (4.2s)
-  ✓  296 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (10.1s)
-  ✓  298 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.4s)
-  ✓  299 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.5s)
-  ✓  300 [webkit] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (3.8s)
-  ✓  301 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.2s)
-  ✓  303 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.1s)
-  ✓  302 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (3.6s)
-  ✓  304 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.8s)
-  ✓  305 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.5s)
-  ✓  306 [webkit] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (3.1s)
-  ✓  307 [webkit] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (1.8s)
+  ✓  297 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (7.9s)
+  ✓  298 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (4.8s)
+  ✓  296 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (16.8s)
+  ✓  300 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (3.6s)
+  ✓  299 [webkit] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (6.5s)
+  ✓  301 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (3.7s)
+  ✓  303 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (3.7s)
+  ✓  302 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (6.7s)
+  ✓  304 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.6s)
+  ✓  305 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (4.0s)
+  ✓  306 [webkit] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (5.4s)
+  ✓  307 [webkit] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.2s)
 
 
-  1) [webkit] › e2e/mail.spec.ts:1292:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her 
+  1) [webkit] › e2e/graph-drag.spec.ts:76:1 › Umbenennen während des Ziehens: der gezogene Knoten bleibt unter dem Zeiger, weit Entferntes steht 
 
-    Test timeout of 30000ms exceeded.
+    Error: expect(received).toBeLessThan(expected)
 
-    Error: locator.click: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByTestId('mail-row').filter({ hasText: 'Quarterly numbers are in' }).first()
+    Expected: < 0.01
+    Received:   4.037776948353141
 
+      101 |   expect(Math.hypot(held.x - (start.x + ux * 120), held.y - (start.y + uy * 120))).toBeLessThan(1.5);
+      102 |   const farNow = (await layoutPos(page, far))!;
+    > 103 |   expect(Math.hypot(farNow.x - farBefore.x, farNow.y - farBefore.y)).toBeLessThan(0.01);
+          |                                                                      ^
+      104 |   await page.mouse.up();
+      105 |   await expect(canvas).toHaveAttribute("data-settled", "", { timeout: 4000 });
+      106 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/graph-drag.spec.ts:103:70
 
-      1356 |   // Erste Unterhaltung: „Previous“ ist aus
-      1357 |   await list.evaluate((el) => { el.scrollTop = 0; });
-    > 1358 |   await row(page, "Quarterly numbers are in").click();
-           |                                               ^
-      1359 |   await expect(position).toHaveText("1 of 50+");
-      1360 |   await expect(page.getByTestId("mail-prev")).toBeDisabled();
-      1361 |   await expect(page.getByTestId("mail-next")).toBeEnabled();
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1358:47
+    Error Context: test-results/graph-drag-Umbenennen-währ-21945-eiger-weit-Entferntes-steht-webkit/error-context.md
 
-    Error Context: test-results/mail-Mail-die-Lesefläche-e-70ed0-sition-und-Zeile-wieder-her-webkit/error-context.md
-
+  Slow test file: [webkit] › e2e/mail.spec.ts (5.7m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
   1 flaky
-    [webkit] › e2e/mail.spec.ts:1292:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her 
+    [webkit] › e2e/graph-drag.spec.ts:76:1 › Umbenennen während des Ziehens: der gezogene Knoten bleibt unter dem Zeiger, weit Entferntes steht 
   28 skipped
-  277 passed (15.2m)
+  277 passed (24.5m)
