@@ -95,6 +95,7 @@ export interface AppOptions extends SyncServiceOptions {
   shareURL?: string | undefined;
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
+  runTimeoutMs?: number;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   github?: GitHubConfig | undefined;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
@@ -176,7 +177,7 @@ export function createApp(opts: AppOptions): App {
   if (!opts.token) throw new Error("A token is required (BASED_TOKEN or --token)");
   const log = opts.log ?? createLogger();
   const db = typeof opts.db === "string" || opts.db === undefined ? openNodeDatabase(opts.db ?? ":memory:") : opts.db;
-  const sync = new SyncService(db, opts);
+  const sync = new SyncService(db, { ...opts, executesTasks: !!opts.agentEngine });
   const pages = new Pages(sync.store);
   if (opts.requestPlace) pages.requestPlace = opts.requestPlace;
   const share = new ShareService(sync.store, sync.persistence, opts.nowMillis);
@@ -186,7 +187,7 @@ export function createApp(opts: AppOptions): App {
   const web = opts.web === false ? undefined : webApi(opts.web ?? {});
   const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
   const ledger = new EffectLedger(db, opts.nowMillis);
-  const scheduler = new Scheduler(sync.store, { log, ledger, projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+  const scheduler = new Scheduler(sync.store, { log, ledger, ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const agentProviders = opts.agentProviders?.(sync.store);

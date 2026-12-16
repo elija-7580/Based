@@ -172,3 +172,20 @@ describe("Aufträge über den Store-Worker", () => {
     expect([...b.client.getState().titles.values()]).not.toContain("Write a page about tea");
   });
 });
+
+it("does not take the server queue on a lost connection or a missing subscription login", async () => {
+  const { client } = setup(":memory:");
+  await client.init({});
+  const backend = clientRunBackend(client);
+  await backend.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Wait for server" });
+  const server = new ServerRuntime({ server: () => ({ url: "https://example.invalid", token: "fixture" }) });
+  const runtime = new TasksRuntime(client, new AiConfig(), () => server);
+  for (const state of [undefined, { executes: true, providers: [{ ready: false }] }, undefined]) {
+    server.note(state);
+    await runtime.agentsTick();
+    expect((await backend.runs())[0]?.data.status).toBe("queued");
+    expect(runtime.getState().active).toEqual([]);
+  }
+  server.note({ executes: false, providers: [] });
+  expect(server.reservesQueue()).toBe(false);
+});

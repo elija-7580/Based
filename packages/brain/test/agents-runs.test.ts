@@ -337,3 +337,18 @@ describe("Unteragenten", () => {
     expect(agents.run(r2.id)!.data.status).toBe("done");
   });
 });
+
+it("an expired claim from the same process can be closed, a renewed one survives stale recovery", async () => {
+  const { agents, store, now, setNow } = setup();
+  const run = agents.assign({ agentID: MAIN_AGENT_ID }, "Interrupted");
+  agents.claimRun(run.id, "server:one");
+  const old = agents.run(run.id)!.data.lease!;
+  setNow(now() + 301_000);
+  const runner = new AgentRunner({ backend: backend(agents, store), now, owner: "server:one", engine: () => undefined });
+  await runner.tick();
+  expect(agents.run(run.id)!.data.status).toBe("failed");
+  agents.retryRun(run.id);
+  agents.claimRun(run.id, "server:one");
+  expect(agents.updateRun(run.id, { abandonedLease: old, status: "failed" })).toBeUndefined();
+  expect(agents.run(run.id)!.data.status).toBe("running");
+});

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type RunData } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { addRow, agentPerson, createTaskTracker, pv, setValue, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ServerAgents, type ServerProviderStatus } from "../src/agent-engine.js";
 import { get, startApp } from "./helpers.js";
 
@@ -62,6 +62,33 @@ function schedule(app: Awaited<ReturnType<typeof server>>["app"], now: number, i
 const runsOf = (app: { sync: { store: WorkspaceStore } }) => listRecords<RunData>(app.sync.store, RUN_TYPE);
 
 describe("Agenten auf dem Server mit Abo", () => {
+  it("uses the signed-in subscription for an assigned task even with a server key", async () => {
+    const { app, now } = await server({ claude: true, env: { BASED_ANTHROPIC_API_KEY: "fixture", BASED_ANTHROPIC_BASE_URL: "http://127.0.0.1:1" } });
+    const store = app.sync.store;
+    const agents = new AgentStore(store, () => now);
+    agents.saveMain((d) => { d.permissions = { mode: "free", rules: "" }; });
+    const db = createTaskTracker(store, { parent: "w" });
+    const row = addRow(store, db.databaseID)!;
+    store.setText(row, "hello");
+    app.scheduler.start();
+    setValue(store, row, db.properties.assignee, pv("person", [agentPerson(MAIN_AGENT_ID)]));
+    await waitFor(() => runsOf(app).some((r) => r.data.endedAt !== undefined), 4000);
+    expect(runsOf(app)[0]!.data).toMatchObject({ status: "done", taskRowID: row, result: expect.stringContaining(row), modelRef: "claude/auto" });
+    expect(store.children("b:" + row)).toHaveLength(2);
+  });
+
+  it("names an expired subscription and keeps the selected plan on retry", async () => {
+    const { app, now } = await server({ claude: true, codex: "none" });
+    const agents = new AgentStore(app.sync.store, () => now);
+    const run = agents.assign({ agentID: agents.createAgent({ name: "Writer", model: "chatgpt/auto" }).id }, "hello");
+    for (let i = 0; i < 2; i++) {
+      if (i) agents.retryRun(run.id);
+      await app.scheduler.cycle();
+      await waitFor(() => agents.run(run.id)?.data.endedAt !== undefined, 4000);
+      expect(agents.run(run.id)?.data).toMatchObject({ status: "failed", modelRef: "chatgpt/auto", result: expect.stringMatching(/expired.*codex login/i) });
+    }
+  });
+
   it("Claude-Abo: geplanter Lauf geht als Claude-Code-Sitzung durch und endet; die Sitzung wird danach geschlossen", async () => {
     const { app, now, coding } = await server({ claude: true, codex: "none" });
     expect(app.scheduler.executes).toBe(true);

@@ -1,9 +1,11 @@
 // Sync v2 (docs/sync-protocol.md) auf dem TS-Server. Gleicher Aufbau wie BasedBrain `SyncServer`: ein
 // WorkspaceStore auf einer SqlitePersistence mit Change-Log (dasselbe Dateiformat wie Swift `based-server`),
 // eingehende Änderungen werden als „remote“ geloggt, `pull` liest das Change-Log nach `seq`.
+import { AgentStore, dataOf, RUN_TYPE, type RunData } from "@based/brain";
 import {
   keyOf,
   parseKey,
+  personRef,
   safeParseRecord,
   StampClock,
   WorkspaceStore,
@@ -126,6 +128,7 @@ const wireDeletion = (key: RecordKeyString, stamp: Stamp | undefined): WireDelet
 };
 
 export interface SyncServiceOptions {
+  executesTasks?: boolean;
   /** HLC-Kennung der Server-Stempel (Swift `--node`, Standard „server“). */
   node?: string;
   /** Uhr für Tombstone-GC (ms seit 1970); für Tests austauschbar. */
@@ -159,6 +162,7 @@ export class SyncService {
   private readonly unobserve: () => void;
   private readonly nowMillis: () => number;
   private closed = false;
+  private readonly executesTasks: boolean;
 
   /** 3, wenn der Workspace Properties als eigene Records führt, sonst 2. */
   get protocol(): number {
@@ -179,6 +183,7 @@ export class SyncService {
 
   constructor(readonly db: SqlDatabase, opts: SyncServiceOptions = {}) {
     const ws = openWorkspace(db, { node: opts.node ?? "server", ...(opts.propertyRecords === undefined ? {} : { propertyRecords: opts.propertyRecords }) });
+    this.executesTasks = !!opts.executesTasks;
     this.store = ws.store;
     this.persistence = ws.persistence;
     this.nowMillis = opts.nowMillis ?? Date.now;
@@ -219,8 +224,10 @@ export class SyncService {
   pushDecoded(p: DecodedPush): PushReply {
     for (const k of p.deletions) if (!p.stamps.has(k)) p.stamps.set(k, this.store.clock.now());
     const restamped = this.restampFuture(p);
+    const decisions = this.executesTasks ? this.taskDecisions(p, restamped) : undefined;
     this.adoptDeviceWorkspace(p.records);
     const merge = this.store.applyRemote(p.records, p.deletions, p.stamps);
+    decisions?.();
     const newer: WireRecord[] = [];
     // `stale` enthält auch Löschungen, die gegen einen neueren Stand verloren: der Record existiert noch → newer.
     for (const k of merge.stale) {
@@ -238,6 +245,68 @@ export class SyncService {
     }
     this.wake();
     return back.length > 0 ? { newer, seq: this.seq, deleted, restamped: back } : { newer, seq: this.seq, deleted };
+  }
+
+  /** A device may send an intent but cannot replace an executing server's accounting, lease or transcript. */
+  private taskDecisions(p: DecodedPush, restamped: RecordKeyString[]) {
+    const agents = new AgentStore(this.store, this.nowMillis);
+    const runIDs = this.store.rootIDs(RUN_TYPE);
+    const protectedIDs = new Set<string>();
+    const actions = new Map<string, RunData>();
+    let assignments: Set<string> | undefined;
+    const protect = (id: string) => {
+      if (!runIDs.has(id)) return false;
+      const prev = agents.run(id)?.data;
+      if (!prev?.taskRowID || prev.external) return false;
+      protectedIDs.add(id);
+      return true;
+    };
+    p.records = p.records.filter((record) => {
+      if (record.kind !== "block") return true;
+      const next = dataOf<RunData>(record.data, RUN_TYPE);
+      if (!protect(record.data.id)) {
+        if (next?.taskRowID && !next.parentID && next.assignee && personRef(next.assignee) && next.status === "queued") {
+          // A pre-upgrade device can still send a random run ID for the same field.
+          assignments ??= new Set(agents.runs().filter((r) => r.data.taskRowID && !r.data.parentID).map((r) => JSON.stringify([r.data.taskRowID, r.data.assignee])));
+          const pair = JSON.stringify([next.taskRowID, next.assignee]);
+          if (assignments.has(pair)) return false;
+          assignments.add(pair);
+        }
+        return true;
+      }
+      if (next) actions.set(record.data.id, next);
+      return false;
+    });
+    p.deletions = p.deletions.filter((key) => !key.startsWith("block:") || !protect(key.slice(6)));
+    if (!protectedIDs.size) return;
+    const seen = new Set(restamped);
+    for (const id of protectedIDs) {
+      const key = keyOf("block", id);
+      if (!seen.has(key)) restamped.push(key);
+    }
+    return () => {
+      for (const [id, next] of actions) {
+        const prev = agents.run(id)?.data;
+        if (!prev || prev.taskRowID !== next.taskRowID) continue;
+        if ((prev.status === "failed" || prev.status === "cancelled") && next.status === "queued" && next.retryCount === (prev.retryCount ?? 0) + 1) {
+          agents.retryRun(id);
+          continue;
+        }
+        if ((prev.retryCount ?? 0) !== (next.retryCount ?? 0)) continue;
+        if (next.status === "cancelled" && (prev.status === "queued" || prev.status === "needsYou" || prev.status === "running")) {
+          agents.updateRun(id, { status: "cancelled", lease: null, approval: null, resume: null });
+          continue;
+        }
+        const approval = prev.approval;
+        if (prev.status !== "needsYou" || !approval?.server) continue;
+        const answer = { expectedApproval: approval, approval: null, lease: null };
+        if (next.status === "failed" && next.declinedApprovalID === approval.server) {
+          agents.updateRun(id, { ...answer, status: "failed", result: `Stopped: you declined ${approval.name}.`, resume: null });
+        } else if (next.status === "queued" && next.resume?.ok && next.resume.callID === approval.callID && next.resume.server === approval.server) {
+          agents.updateRun(id, { ...answer, status: "queued", resume: { ...approval, ok: true } });
+        }
+      }
+    };
   }
 
   /**

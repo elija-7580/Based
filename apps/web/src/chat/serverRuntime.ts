@@ -41,6 +41,9 @@ export class ServerRuntime {
   /** Gehören Hintergrund-Läufe gerade dem Server? */
   owns = (): boolean => runsOnServer(this.state);
 
+  /** Only a known, non-executing server releases work to the device. A failed probe cannot transfer ownership. */
+  reservesQueue = (): boolean => !!this.o.server() && (!this.state.reachable || this.state.executes);
+
   /** Antwort von `GET /agents/v1/providers` übernehmen (auch aus Connections, die dieselbe Liste holt). */
   note(body: Providers | undefined, source?: Server) {
     // The Mac CLI can live on a different server from the workspace. Only a sync peer sees its queue.

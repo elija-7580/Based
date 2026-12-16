@@ -467,6 +467,23 @@ export class WorkspaceStore {
   private undoSeq = 0;
   private redoStack: UndoEntry[] = [];
   private childIndex = new Map<string, string[]>();
+  private rootTypes?: Map<string, Set<string>>;
+
+  /** Unsorted root records, indexed on first use. Reading the root loads the complete sibling group even in lazy mode. */
+  rootIDs(type: string): ReadonlySet<string> {
+    if (!this.rootTypes) {
+      const ids = this.children("w");
+      this.rootTypes = new Map();
+      for (const id of ids) this.addRoot(this.blocks.get(id)!);
+    }
+    return this.rootTypes.get(type) ?? new Set();
+  }
+
+  private addRoot(b: Block) {
+    let ids = this.rootTypes!.get(b.type);
+    if (!ids) this.rootTypes!.set(b.type, ids = new Set());
+    ids.add(b.id);
+  }
 
   constructor(opts: StoreOptions) {
     this.persistence = opts.persistence;
@@ -813,6 +830,10 @@ export class WorkspaceStore {
     switch (r.kind) {
       case "block": {
         const old = this.blocks.get(r.data.id);
+        if (this.rootTypes && (old?.parent !== r.data.parent || old?.type !== r.data.type)) {
+          if (old?.parent === "w") this.rootTypes.get(old.type)?.delete(old.id);
+          if (r.data.parent === "w") this.addRoot(r.data);
+        }
         this.blocks.set(r.data.id, r.data);
         this.trackSkeleton(r.data);
         if (this.lazySource) {
@@ -856,6 +877,7 @@ export class WorkspaceStore {
     if (kind === "block") {
       const old = this.blocks.get(id);
       if (old) this.unindex(old);
+      if (old?.parent === "w") this.rootTypes?.get(old.type)?.delete(id);
       this.blocks.delete(id);
       this.skeleton.delete(id);
       if (this.lazySource) {
