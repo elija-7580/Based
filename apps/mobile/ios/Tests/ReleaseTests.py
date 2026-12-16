@@ -76,10 +76,28 @@ class ReleaseTest(unittest.TestCase):
                 if suffix == ".share" and omit_group:
                     del values["com.apple.security.application-groups"]
                 values = {"TeamIdentifier": [TEAM], "Entitlements": values}
+                if wildcard and suffix.startswith(".watchkitapp"):
+                    values["Entitlements"]["application-identifier"] = wildcard
+                    if development:
+                        values["ProvisionedDevices"] = ["test-device"]
+                        values["Entitlements"]["get-task-allow"] = True
             return CompletedProcess(command, 0, plistlib.dumps(values))
 
         run.side_effect = signing
         omit_group = False
+        development = True
+        wildcard = TEAM + ".*"
+        release.verify(self.app, "15", self.dist, TEAM)
+        with self.assertRaisesRegex(ValueError, "provisioning identifier"):
+            release.verify(self.app, "15", self.dist, TEAM, distribution=True)
+        development = False
+        with self.assertRaisesRegex(ValueError, "provisioning identifier"):
+            release.verify(self.app, "15", self.dist, TEAM)
+        development = True
+        wildcard = "OTHERTEAM1.*"
+        with self.assertRaisesRegex(ValueError, "provisioning identifier"):
+            release.verify(self.app, "15", self.dist, TEAM)
+        wildcard = None
         release.verify(self.app, "15", self.dist, TEAM, distribution=True)
         omit_group = True
         with self.assertRaisesRegex(ValueError, "missing the App Group"):

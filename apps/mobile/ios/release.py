@@ -21,7 +21,7 @@ BUNDLES = {
     ".": "",
     "PlugIns/BasedShare.appex": ".share",
     WATCH: ".watchkitapp",
-    WATCH + "/PlugIns/BasedWatchComplication.appex": ".watchkitapp.complication",
+    WATCH + "/PlugIns/BasedWatchComplication.appex": ".watchkitapp.widget",
 }
 
 
@@ -123,7 +123,13 @@ def verify(app, version, dist, team=None, distribution=False):
         profile = plistlib.loads(provision.stdout)
         check(team in profile.get("TeamIdentifier", []), f"Unexpected provisioning team in {folder}.")
         allowed = profile.get("Entitlements", {})
-        check(allowed.get("application-identifier") == ent.get("application-identifier"),
+        # Xcode may pick the team's development wildcard for the Watch targets only.
+        # Keep the signed bundle identifier exact and require explicit profiles for every IPA.
+        watch_development = (not distribution and folder.startswith("Watch/")
+                             and profile.get("ProvisionedDevices") and allowed.get("get-task-allow") is True
+                             and allowed.get("application-identifier") == team + ".*"
+                             and ent.get("application-identifier") == team + "." + identifier)
+        check(watch_development or allowed.get("application-identifier") == ent.get("application-identifier"),
               f"Unexpected provisioning identifier in {folder}.")
         if suffix in ("", ".share"):
             check(GROUP in allowed.get("com.apple.security.application-groups", []),
@@ -166,9 +172,13 @@ def build(action, output):
         def xcode(phase, *args):
             # Build logs can include Apple account identifiers. Never stream them into Actions.
             log = output / f"{phase}-{version}.log"
+            # Apple's rsync passes -E to a second rsync located via PATH. Homebrew's
+            # rsync interprets that option differently and Xcode reports "Copy failed".
+            env = os.environ.copy()
+            env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:" + env.get("PATH", "")
             with log.open("xb") as stream:
                 result = subprocess.run(["xcodebuild", "-quiet", *args], cwd=HERE,
-                                        stdout=stream, stderr=subprocess.STDOUT)
+                                        stdout=stream, stderr=subprocess.STDOUT, env=env)
             if result.returncode:
                 detail = log.read_text(errors="replace")
                 category = "Check Xcode and the project."

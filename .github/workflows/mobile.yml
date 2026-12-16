@@ -14,20 +14,41 @@ on:
       - ".github/workflows/mobile.yml"
   workflow_dispatch:
     inputs:
+      inspect_build:
+        description: "Nur TestFlight-Status einer vorhandenen iOS-Buildnummer prüfen"
+        type: string
+        required: false
       testflight:
         description: "Signieren und als internen iOS- und Watch-Build zu TestFlight hochladen"
         type: boolean
         default: false
 
 concurrency:
-  group: mobile-${{ inputs.testflight && 'testflight' || github.ref }}
+  group: mobile-${{ inputs.inspect_build && 'status' || inputs.testflight && 'testflight' || github.ref }}
   cancel-in-progress: ${{ !inputs.testflight }}
 
 permissions:
   contents: read
 
 jobs:
+  status:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.inspect_build != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Interne TestFlight-Verfügbarkeit prüfen
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          BASED_IOS_BUILD: ${{ inputs.inspect_build }}
+        run: node ci/testflight-status.mjs
+
   ios:
+    if: ${{ !inputs.inspect_build }}
     name: Based (iPhone, Share, Watch, Complication)
     runs-on: macos-15-intel
     timeout-minutes: 50

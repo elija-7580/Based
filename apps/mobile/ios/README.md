@@ -45,7 +45,7 @@ Im vollständigen Repository erzeugen `pnpm --filter @based/mobile ios:build` un
 
 ## Für internes TestFlight signieren
 
-Nutze ein aktuelles Xcode mit den iOS- und watchOS-Plattformen. In **Xcode → Settings → Accounts** muss das Apple-Developer-Team von **Based Notes** angemeldet sein. Verwende für Updates die ursprüngliche Kennung `com.friedrich-ulrich.based.next`. Prüfe im Entwicklerkonto die drei zugehörigen Kennungen mit den Endungen `.share`, `.watchkitapp` und `.watchkitapp.complication` sowie die oben genannte App Group. Wenn Xcode mehrere Teams findet oder das Team nicht bestimmen kann, setze `APPLE_DEVELOPMENT_TEAM` auf die ID des richtigen Teams.
+Nutze ein aktuelles Xcode mit den iOS- und watchOS-Plattformen. In **Xcode → Settings → Accounts** muss das Apple-Developer-Team von **Based Notes** angemeldet sein. Verwende für Updates die ursprüngliche Kennung `com.friedrich-ulrich.based.next`. Prüfe im Entwicklerkonto die drei zugehörigen Kennungen mit den Endungen `.share`, `.watchkitapp` und `.watchkitapp.widget` sowie die oben genannte App Group. Wenn Xcode mehrere Teams findet oder das Team nicht bestimmen kann, setze `APPLE_DEVELOPMENT_TEAM` auf die ID des richtigen Teams.
 
 Aus dem entpackten Ordner mit `Based.xcodeproj` kannst du eine der folgenden Aktionen ausführen.
 
