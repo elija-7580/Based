@@ -1,6 +1,6 @@
 # Based für den Alltag · Arbeitsstand 17.12.2026
 
-Branch `astra/owner-ready` ab `69bfd231` (origin/main, #229 bereits enthalten). Kein offener eigener PR. Hauptklon in der Linux-Cloud. Kein Zugriff auf den installierten Mac oder ein echtes iPhone.
+Branch `astra/owner-ready` ab `69bfd231` (origin/main, #229 bereits enthalten). Offener PR [#232](https://github.com/elija-7580/Based/pull/232) für O01. Hauptklon in der Linux-Cloud. Kein Zugriff auf den installierten Mac oder ein echtes iPhone.
 
 | Weg | Stand | Prüfpunkte |
 | --- | --- | --- |
@@ -30,3 +30,4 @@ Branch `astra/owner-ready` ab `69bfd231` (origin/main, #229 bereits enthalten). 
 - J1 · Tastaturprobe 1280 hell, zwei Datenbanken Projects und Einkauf. „Umzug“ als Relation und Rollup verknüpft, nach Name aufsteigend sortiert, auf Kaffee gefiltert, nach Tags gruppiert. Board, Liste, Galerie, Kalender und Timeline angelegt. Zurück zur Tabelle, Space und dreimal ⇧Tab, Enter öffnet die ganze Zeilenseite. ⌘K findet Einkauf wieder. Kein Endnachweis für die anderen Größen. Neuer Nebenbefund O10 bei den Spaltentypen.
 - Nach dem Scrollfix bestehen 390 dunkel und 900 hell in WebKit und Chromium mit echter Tippfolge, Trefferprüfung, 20 Namen, Suche und Neuladen. Der Seiten-Scan hat je Zustand unverändert 23 Desktop- bzw. 5 Telefon-Befunde. Vorgefundene ARIA-Warnungen im Raster bleiben offen. Das Modellmodul aus Task 1 liegt laut Übergabe eae95649 bis auf Weiteres nur auf dem Agentenbranch. Keine Abhängigkeit auf main anlegen.
 - J1 · Alle zehn Bildpaare je Zustand (Titel, zwei Eingaben, Design-Kit) und alle zehn Endzustände nach 20 Eingaben im finalen Build in Chromium kontrolliert. Keine Felder unter der Berechnungsleiste. Der echte iOS-Tastaturbereich ist nicht emuliert. Farben, Schriften und Maße aus dem vorhandenen System. Design-Guard grün. Nächster Schritt ist der PR zu O01.
+- PR #232 auf 38fe1b85 eröffnet. CI 49932341361. Verknüpfungen zu den Bildern auf den Commit gesetzt. Im Einzelversuch mit Node 22.24 wie in CI liegt das Löschen bei 793/700 ms. Die erfolgreiche Einzelprobe beider Dateien lief auf Node 24 mit einem V8-Hilfsthread. Dritter --fast-Lauf damit und jeweils einem Workspace und Vitest-Worker. Separate Playwright-Prüfung von database-entry, database-create, database-inline und database-relations am lokalen Produktionsbuild. Prüfungen bleiben unverändert.
