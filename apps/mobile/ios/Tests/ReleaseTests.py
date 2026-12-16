@@ -103,6 +103,24 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing the App Group"):
             release.verify(self.app, "15", self.dist, TEAM, distribution=True)
 
+    def test_manual_profiles_are_target_specific_and_internal(self):
+        profiles = {release.ROOT_ID + suffix: f"00000000-0000-0000-0000-{index:012d}"
+                    for index, suffix in enumerate(release.BUNDLES.values())}
+        identity = "F" * 40
+        _, config = release.manual_signing(profiles, identity, self.base)
+        lines = Path(config).read_text().splitlines()
+        for name, profile in zip(["Based", "BasedShare", "BasedWatch", "BasedWatchComplication"], profiles.values()):
+            self.assertIn(f"BASED_PROFILE_{name} = {profile}", lines)
+        for upload in (False, True):
+            result = release.options(TEAM, upload, profiles, identity)
+            self.assertEqual(result["provisioningProfiles"], profiles)
+            self.assertEqual(result["signingStyle"], "manual")
+            self.assertEqual(result["signingCertificate"], identity)
+            self.assertTrue(result["testFlightInternalTestingOnly"])
+        profiles.pop(release.ROOT_ID)
+        with self.assertRaisesRegex(ValueError, "Missing distribution profiles"):
+            release.manual_signing(profiles, identity, self.base)
+
     def test_exports_are_internal_and_upload_explicit(self):
         self.assertEqual(release.options(TEAM, False)["destination"], "export")
         upload = release.options(TEAM, True)

@@ -5,6 +5,7 @@
 import argparse
 import datetime
 import hashlib
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -142,11 +143,29 @@ def verify(app, version, dist, team=None, distribution=False):
     print(f"Verified all four bundles for Based 0.1.0 ({version}).")
 
 
-def options(team, upload):
+def manual_signing(profiles, identity, scratch):
+    check(re.fullmatch("[A-F0-9]{40}", identity), "Unexpected distribution certificate.")
+    check(set(profiles) == {ROOT_ID + suffix for suffix in BUNDLES.values()}, "Missing distribution profiles.")
+    lines = ["CODE_SIGN_STYLE = Manual", "CODE_SIGN_IDENTITY = Apple Distribution",
+             "PROVISIONING_PROFILE_SPECIFIER = $(BASED_PROFILE_$(TARGET_NAME))"]
+    for folder, suffix in BUNDLES.items():
+        target = "Based" if folder == "." else Path(folder).stem
+        uuid = profiles[ROOT_ID + suffix]
+        check(re.fullmatch("[A-Fa-f0-9-]{36}", uuid), "Invalid profile UUID.")
+        lines.append(f"BASED_PROFILE_{target} = {uuid}")
+    path = scratch / "distribution.xcconfig"
+    path.write_text("\n".join(lines) + "\n")
+    return ["-xcconfig", str(path)]
+
+
+def options(team, upload, profiles=None, identity=None):
     # Never submit for review, change testers, create a store version or enable external distribution.
-    return {"method": "app-store-connect", "destination": "upload" if upload else "export",
-            "signingStyle": "automatic", "teamID": team, "testFlightInternalTestingOnly": True,
-            "manageAppVersionAndBuildNumber": False, "uploadSymbols": True}
+    result = {"method": "app-store-connect", "destination": "upload" if upload else "export",
+              "signingStyle": "automatic", "teamID": team, "testFlightInternalTestingOnly": True,
+              "manageAppVersionAndBuildNumber": False, "uploadSymbols": True}
+    if profiles:
+        result.update(signingStyle="manual", signingCertificate=identity, provisioningProfiles=profiles)
+    return result
 
 
 def build(action, output):
@@ -169,6 +188,13 @@ def build(action, output):
         signing = [f"DEVELOPMENT_TEAM={team}", "CODE_SIGN_STYLE=Automatic"] if team else [
             "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO"]
 
+        profiles = json.loads(os.environ["IOS_PROFILES"]) if team and "IOS_PROFILES" in os.environ else None
+        identity = os.environ.get("IOS_SIGN_IDENTITY", "")
+        if profiles is not None:
+            signing = [f"DEVELOPMENT_TEAM={team}", *manual_signing(profiles, identity, scratch)]
+        elif team and os.environ.get("GITHUB_ACTIONS"):
+            raise ValueError("Missing runner distribution profiles.")
+
         def xcode(phase, *args):
             # Build logs can include Apple account identifiers. Never stream them into Actions.
             log = output / f"{phase}-{version}.log"
@@ -184,6 +210,13 @@ def build(action, output):
                 category = "Check Xcode and the project."
                 for keyword, hint in [("No Accounts", "Xcode cannot access the developer account. Check Xcode Settings → Accounts and the keychain."),
                                       ("Invalid credentials", "Xcode cannot authenticate the selected developer account."),
+                                      ("Invalid Signature", "App Store Connect rejected the signature."),
+                                      ("doesn't include signing certificate", "Profile and certificate do not match."),
+                                      ("doesn't support", "Provisioning profile does not support a required capability."),
+                                      ("No signing certificate", "Distribution identity not found in the runner keychain."),
+                                      ("No profiles for", "An explicit profile is missing."),
+                                      ("requires a provisioning profile", "Missing profile assignment for one of the four targets."),
+                                      ("invalid entitlements", "Check distribution entitlements."),
                                       ("profile", "Check profiles, the App Group and all four identifiers."),
                                       ("designated Requirement", "Check the distribution identity and certificate name encoding."),
                                       ("duplicate", "Choose a new BASED_IOS_BUILD.")]:
@@ -194,7 +227,7 @@ def build(action, output):
         print(f"Archiving Based 0.1.0 ({version})…", flush=True)
         xcode("archive", "-project", "Based.xcodeproj", "-scheme", "Based", "-configuration", "Release",
               "-destination", "generic/platform=iOS", "-derivedDataPath", str(output / "DerivedData"),
-              "-archivePath", str(archive), *access, *signing, "COMPILER_INDEX_STORE_ENABLE=NO",
+              "-archivePath", str(archive), *([] if profiles else access), *signing, "COMPILER_INDEX_STORE_ENABLE=NO",
               f"CURRENT_PROJECT_VERSION={version}", "archive")
         app = archive / "Products/Applications/Based.app"
         verify(app, version, dist, team)
@@ -203,10 +236,10 @@ def build(action, output):
             return
         for phase in (["export", "upload"] if action == "testflight" else ["export"]):
             plist = scratch / "options.plist"
-            plist.write_bytes(plistlib.dumps(options(team, phase == "upload")))
+            plist.write_bytes(plistlib.dumps(options(team, phase == "upload", profiles, identity)))
             destination = output / f"{phase}-{version}"
             xcode(phase, "-exportArchive", "-archivePath", str(archive), "-exportOptionsPlist", str(plist),
-                  "-exportPath", str(destination), *access)
+                  "-exportPath", str(destination), *([] if profiles and phase == "export" else access))
             if phase == "export":
                 ipa, = destination.glob("*.ipa")
                 subprocess.run(["ditto", "-xk", str(ipa), str(scratch / "ipa")], check=True)

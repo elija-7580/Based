@@ -42,7 +42,7 @@ Nur die beiden iOS-Ziele benötigen die gemeinsame App Group `group.com.friedric
 - Mit `inspect_build` und einer vorhandenen iOS-Buildnummer liest der Workflow die Verarbeitung, den internen Teststatus und die Einstellungen der Gruppe **Intern** über den App-Store-Connect-Schlüssel. Diese Abfrage hat Vorrang vor `testflight` und lädt nichts hoch. Die Gruppeneinstellungen allein bestätigen keine Installation.
 - Xcode kann beim Archivieren für die Watch ein allgemeines Entwicklungsprofil desselben Teams wählen. Beim Export für TestFlight müssen alle vier Profile exakt zur jeweiligen App-Kennung passen. Für den Kopiervorgang verwendet Xcode die macOS-Version von rsync.
 
-Der frühere Tauri-Workflow nutzte `ci/ios-appstore-signing.py` für genau ein Ziel, nachdem eine abweichende Unicode-Normalisierung im Zertifikatsnamen die Cloud-Signatur ungültig gemacht hatte. Der neue Build prüft jedes signierte Bundle lokal mit `codesign`. Bei einem solchen Fehler die Distribution-Signatur mit einer gültigen lokalen Apple-Distribution-Identität in Xcode prüfen. Das alte Skript ist für die vier Ziele ungeeignet.
+Die Cloud-Signatur kann wegen abweichender Unicode-Normalisierung des Zertifikatsnamens bei Apple scheitern, selbst wenn die lokale Signaturprüfung besteht. Der manuelle TestFlight-Lauf in GitHub Actions verwendet deshalb `ci/ios-appstore-signing.py` mit einem temporären Apple-Distribution-Zertifikat und vier App-Store-Profilen. Er signiert auf dem Build-Mac, prüft die exportierte IPA und entfernt anschließend die für diesen Lauf erstellten Profile und das Zertifikat. Die vier App-Kennungen und die App Group müssen im Team bereits eingerichtet sein.
 
 ## Nach dem Upload
 
