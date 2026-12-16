@@ -1041,7 +1041,7 @@ test("Nummerierte Liste zählt neu, wenn ein Nachbar den Typ wechselt; ein neues
   const numbers = () => editor(page).locator(".bx2-number").evaluateAll((els) => els.map((e) => e.textContent));
   const toList = async (text: string) => {
     await fields(page).filter({ hasText: new RegExp(`^${text}$`) }).click();
-    await page.keyboard.press("Home");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
     await page.keyboard.type("1. ");
   };
   await toList("b");
@@ -1054,7 +1054,7 @@ test("Nummerierte Liste zählt neu, wenn ein Nachbar den Typ wechselt; ein neues
   expect(await texts(page)).toEqual(["a", "b", "c"]);
   // „a“ wieder Text: die Liste beginnt bei „b“ neu
   await fields(page).filter({ hasText: /^a$/ }).click();
-  await page.keyboard.press("Home");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
   await page.keyboard.press("Backspace");
   await expect.poll(numbers).toEqual(["1.", "2."]);
   // „c“ unter „b“ einrücken: „b“ bekommt Kinder, ohne dass sich sein Record ändert
