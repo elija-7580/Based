@@ -47,7 +47,7 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]
         await expect(grid).toBeFocused();
         await expect(grid.locator(".dbui-cell.active")).toContainText("Artikel 20");
         for (const name of [...names].reverse()) {
-          await expect(grid.locator(".dbui-cell.active")).toContainText(name);
+          await expect(grid.locator(".dbui-cell.active > span")).toHaveText(name);
           if (name !== names[0]) await page.keyboard.press("ArrowUp");
         }
         await page.keyboard.press("Meta+ArrowDown");
@@ -58,6 +58,16 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]
         await expect(grid).toBeFocused();
         await page.reload();
         await expect(page.getByLabel("Pages in view")).toHaveText("20");
+        // Nach dem Neustart beide Hälften aus dem virtualisierten Raster lesen.
+        const scroller = page.getByTestId("table-scroll");
+        for (const bottom of [false, true]) {
+          await scroller.evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0; }, bottom);
+          const titles = grid.locator(".dbui-cell.title > span");
+          await expect.poll(async () => {
+            const rendered = await titles.allTextContents();
+            return bottom ? rendered.slice(-10) : rendered.slice(0, 10);
+          }).toEqual(bottom ? names.slice(-10) : names.slice(0, 10));
+        }
         await page.keyboard.press("Meta+k");
         await page.keyboard.type("Artikel 17");
         await expect(page.getByRole("option").filter({ hasText: "Artikel 17" }).first()).toBeVisible();
@@ -98,4 +108,27 @@ test("Zeileneingabe lässt Leerzeilen aus, schützt den letzten Titel und übern
   await page.getByLabel("Page title").click();
   await expect(page.getByLabel("Page title")).toBeFocused();
   await expect(grid.locator(".dbui-cell.title")).toHaveText([/^Kaffee/, /^Brot/, /^Butter/]);
+});
+
+test("Wegscrollen aus einer langen Tabelle erhält den Entwurf", async ({ page }) => {
+  await createTable(page);
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.type(String(i));
+    await page.keyboard.press("Enter");
+  }
+  const entry = page.getByRole("textbox", { name: "New row name" });
+  await expect(page.getByLabel("Pages in view")).toHaveText("40");
+  await page.keyboard.type("Zimt");
+  const scroll = page.getByTestId("table-scroll");
+  await scroll.evaluate((el) => { el.scrollTop = 0; });
+  await expect(scroll.locator(".dbui-cell.title > span").first()).toHaveText("0");
+  await expect(entry).not.toBeInViewport();
+  await expect(entry).toBeFocused();
+  await scroll.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(entry).toBeInViewport();
+  await expect(entry).toHaveValue("Zimt");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Pages in view")).toHaveText("41");
+  await page.keyboard.press("Escape");
+  await expect(scroll.locator(".dbui-cell.active > span")).toHaveText("Zimt");
 });
