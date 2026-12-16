@@ -141,7 +141,8 @@ html[data-phone-typing] .qf-backdrop:has(.qf) {
   height: var(--phone-viewport);
   padding-block: var(--touch-top) var(--space-1);
 }
-html[data-phone] .qf { width: 100%; max-height: 100%; }
+/* Over page text the glass fill alone is illegible if WebKit drops the blur. */
+html[data-phone] .qf { width: 100%; max-height: 100%; background: var(--bg); }
 html[data-phone] .qf-field { flex: none; padding-block: var(--space-1); }
 html[data-phone] .qf-field input { min-width: 0; min-height: var(--phone-hit); }
 html[data-phone] .qf-foot { display: none; }
@@ -219,6 +220,8 @@ html[data-phone] .based-toast {
 .shell[data-phone] .panel > .page,
 .shell[data-phone] .panel .area-topbar ~ :is(.inbox, .lib, .content),
 .shell[data-phone] .panel .area-topbar ~ .tasks-screen .page { padding-inline: var(--phone-gutter); }
+/* Changing the text size can leave the auto-sized title at its previous height. */
+.shell[data-phone] .title-wrap { min-block-size: max(var(--phone-hit), 1lh); }
 .shell[data-phone] .calls-search { flex: 1 1 100%; }
 .shell[data-phone] .mail { --mail-gutter: var(--space-2); padding-inline: var(--phone-gutter); }
 .shell[data-phone] :is(.mail-head, .mail-bar, .lib-head) { flex-wrap: wrap; }

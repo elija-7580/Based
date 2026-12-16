@@ -120,6 +120,7 @@ for (const theme of ["light", "dark"] as const) {
           await swipe(page, 8, 120, 0, ".title-input");
           await swipe(page, 8, 120, 0, undefined, true);
           await page.getByTestId("phone-more").tap();
+          await swipe(page, 8, 120, 0, ".phone-group h2");
           await swipe(page, 8, 120, 0, ".panel");
           await page.getByRole("button", { name: "Close", exact: true }).tap();
           await expect(page.getByLabel("Page title", { exact: true })).toHaveValue("Mondlicht");
@@ -149,3 +150,26 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("Handy · lesbare Suche über Text bei doppelter Schriftgröße", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await seed(page);
+  await find(page, "Reiseplanung");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const title = page.getByLabel("Page title", { exact: true });
+  await expect.poll(() => title.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await page.getByTestId("phone-more").tap();
+  await page.getByTestId("phone-search").tap();
+  const input = page.getByRole("combobox", { name: "Search pages" });
+  await input.fill("Sonnenaufgang");
+  await expect(page.getByTestId("qf-none")).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Quick Find" });
+  // WebKit's glass material is translucent when backdrop blur is unavailable.
+  expect(await dialog.evaluate(el => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/);
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Title only" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.locator(".panel").evaluate(n => n.scrollTop)).toBe(0);
+});
