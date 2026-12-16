@@ -4,7 +4,7 @@
 import { sign } from "node:crypto";
 
 const { APPLE_API_KEY: kid, APPLE_API_ISSUER: iss, APPLE_API_KEY_P8: key, BASED_IOS_BUILD: version } = process.env;
-if (!kid || !iss || !key || !/^\d{1,4}(?:\.\d{1,2}){0,2}$/.test(version ?? "")) {
+if (!kid || !iss || !key || !/^\d{1,4}(?:\.\d{1,2}){0,3}$/.test(version ?? "")) {
   throw new Error("Missing App Store Connect credentials or invalid build number.");
 }
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -24,14 +24,28 @@ async function read(path, params = {}) {
 
 const apps = await read("apps", { "filter[bundleId]": "com.friedrich-ulrich.based.next" });
 if (apps.length !== 1) throw new Error("Expected one Based app.");
-const [builds, groups] = await Promise.all([
-  read("builds", { "filter[app]": apps[0].id, "filter[version]": version, "filter[preReleaseVersion.platform]": "IOS" }),
+const [candidates, groups] = await Promise.all([
+  read("builds", { "filter[app]": apps[0].id, "filter[version]": version }),
   read("apps/" + apps[0].id + "/betaGroups", { limit: "200" }),
 ]);
 const group = groups.find(({ attributes: g }) => g.isInternalGroup && g.name === "Intern");
 console.log("Internal group", Boolean(group), "automatic", group?.attributes.hasAccessToAllBuilds,
   "Apple silicon", group?.attributes.iosBuildsAvailableForAppleSiliconMac);
-if (builds.length !== 1) throw new Error("Expected one matching iOS build.");
+// Apple can expose an upload, including processing errors, before a build exists.
+const builds = [];
+for (const build of candidates) {
+  const release = await read("builds/" + build.id + "/preReleaseVersion");
+  if (release.attributes.platform === "IOS" && build.attributes.version === version) builds.push(build);
+}
+if (builds.length !== 1) {
+  const uploads = await read("apps/" + apps[0].id + "/buildUploads", { limit: "200" });
+  const matches = uploads.filter(({ attributes: a }) => a.platform === "IOS" && a.cfBundleVersion === version);
+  for (const { attributes: { state } } of matches) {
+    console.log("Upload", version, state?.state, "codes", state?.errors?.map((e) => e.code));
+  }
+  console.log("Matching iOS uploads", matches.length, "matching iOS builds", builds.length);
+  throw new Error("Expected one matching iOS build.");
+}
 const { id, attributes } = builds[0];
 console.log("Build", version, "processing", attributes.processingState, "expired", attributes.expired);
 const detail = await read("builds/" + id + "/buildBetaDetail");
