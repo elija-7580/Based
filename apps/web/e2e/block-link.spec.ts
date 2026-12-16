@@ -34,6 +34,8 @@ test("Link zu einem Block kopieren und öffnen", async ({ page, context, browser
 
   await page.waitForTimeout(600);
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
+  // Wait for the previous editor to unmount before testing a cold block deep link.
+  await expect(blockEditor(page)).toHaveCount(0);
   await page.evaluate(([p, b]) => { location.hash = `page-${p}/${b}`; }, [pageID, blockID!]);
   const again = editorBlock(page, blockID!);
   await expect(again).toBeInViewport();

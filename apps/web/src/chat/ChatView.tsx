@@ -1,6 +1,7 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { GithubReview } from "./GithubReview.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Highlight } from "../components/QuickFind.js";
 import { copyText } from "../shell/copyText.js";
@@ -394,6 +395,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
         {!compact && <ChatMark />}
         <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>
         <span className="chat-head-actions">
+          {pane === "chat" && <GithubReview text={draft} launcher />}
           {historyToggle && !showSettings ? (
             <IconButton variant="ghost" label={showHistory ? "Back to chat" : "Chats"} icon={<Icon name={showHistory ? "back" : "history"} size={18} />} onClick={() => setPane(pane === "history" ? "chat" : "history")} />
           ) : null}
@@ -477,6 +479,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
               {s.editing !== undefined ? <EditingBar onCancel={() => { controller.cancelEdit(); fillComposer(inputID, ""); }} /> : null}
               {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
+              <GithubReview text={draft} />
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
                 if (e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;

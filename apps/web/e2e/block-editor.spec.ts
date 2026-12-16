@@ -49,7 +49,7 @@ test("Tippen, Enter, Markdown-Kürzel, ⌫ zusammenführen, Undo, Neuladen", { t
   expect(await texts(page)).toEqual(["Plan", "one", "two", "buy milk"]);
 
   // ⌫ am Anfang: To-do → Text → mit „two“ zusammenführen
-  await page.keyboard.press("Home");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   expect(await texts(page)).toEqual(["Plan", "one", "twobuy milk"]);
@@ -97,7 +97,7 @@ test("Tab rückt ein, ⇧Tab aus; Pfeile wechseln zwischen Blöcken", async ({ p
   await expect(editor(page).locator(".bx2-children")).toHaveCount(0);
   // ↑ hält die x-Position: „child!“ endet etwa unter dem „t“ von „parent“
   await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("End");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
   await page.keyboard.type("X");
   expect(await texts(page)).toEqual(["parentX", "child!"]);
 });

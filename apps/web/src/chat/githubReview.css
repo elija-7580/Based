@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+.gh-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); overflow-wrap: anywhere; min-width: 0; }
+.gh-review h3, .gh-review p { margin: 0; }
+.gh-review p { white-space: pre-wrap; }
+.gh-review .gh-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); color: var(--muted); }
+.gh-meta strong { background: var(--surface-raised); color: var(--ink); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-3); }
+.gh-status, .gh-review section { display: block; padding: var(--space-4); background: var(--surface-soft); border-radius: var(--radius-xl); }
+.gh-status { display: grid; gap: var(--space-2); }
+.gh-review pre { overflow: auto; max-height: 40vh; margin-bottom: 0; }
+.gh-minus { color: var(--danger); }
+.gh-plus { color: var(--block-green-text); }

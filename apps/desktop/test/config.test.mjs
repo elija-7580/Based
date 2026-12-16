@@ -36,7 +36,7 @@ test("Seitenfenster (BSD-202): Rechte gelten auch für page-*, Fenster dürfen a
   assert.ok(cap.permissions.includes("core:webview:allow-create-webview-window"));
 });
 
-test("BSD-467: Opener darf nur mailto (Problem melden → Mail), die Sponsors-Seite (Billing → Spenden) und die Anmeldeseiten der Marktplatz-Anbieter öffnen, keine beliebigen Adressen", () => {
+test("BSD-467: Opener darf nur mailto (Problem melden → Mail), Sponsors, GitHub-PRs und Issues und die Anmeldeseiten der Marktplatz-Anbieter öffnen, keine beliebigen Adressen", () => {
   const cap = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
   const open = cap.permissions.filter((x) => (typeof x === "string" ? x : x.identifier).startsWith("opener:allow-open"));
   assert.equal(open.length, 1);
@@ -44,7 +44,8 @@ test("BSD-467: Opener darf nur mailto (Problem melden → Mail), die Sponsors-Se
   const urls = open[0].allow.map((a) => a.url);
   assert.deepEqual(urls.slice(0, 2), ["mailto:*", "https://github.com/sponsors/elija-7580*"]);
   // Anmeldungen (Marktplatz, 11. 12. 2026): je Anbieter ein Host, nie ein Platzhalter für beliebige Hosts.
-  for (const u of urls.slice(2)) assert.match(u, /^https:\/\/[a-z0-9.-]+\.[a-z]+\/\*$/);
+  assert.deepEqual(urls.slice(2, 4), ["https://github.com/*/*/pull/*", "https://github.com/*/*/issues/*"]);
+  for (const u of urls.slice(4)) assert.match(u, /^https:\/\/[a-z0-9.-]+\.[a-z]+\/\*$/);
   assert.ok(urls.includes("https://accounts.google.com/*"));
   assert.ok(!cap.permissions.includes("opener:default"));
 });

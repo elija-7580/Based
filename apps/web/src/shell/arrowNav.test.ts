@@ -61,7 +61,7 @@ test("lazy routes focus the heading when ready and preserve active search and mo
   const panel = main.querySelector("div")!;
   try {
     focusRenderedRoute(document);
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).toBe(panel);
     panel.innerHTML = '<h1 data-route-focus>Library</h1><input type="search">';
     focusRenderedRoute(document);
     expect(document.activeElement).toBe(panel.querySelector("h1"));
@@ -74,4 +74,23 @@ test("lazy routes focus the heading when ready and preserve active search and mo
     focusRenderedRoute(document);
     expect(document.activeElement).toBe(document.body);
   } finally { main.remove(); }
+});
+
+test("a cold chat keeps focus through a nested loading boundary with a disabled composer", async () => {
+  const main = document.createElement("main");
+  main.innerHTML = '<div class="panel"><div class="screen-loading" role="status"></div></div>';
+  document.body.append(main);
+  const panel = main.querySelector<HTMLElement>(".panel")!;
+  const off = installArrowNav(window);
+  try {
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(panel));
+    panel.innerHTML = '<dialog aria-modal="true"></dialog><textarea disabled></textarea><button>Choose model</button>';
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(panel);
+    expect(panel.tabIndex).toBe(-1);
+    panel.blur();
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(panel);
+  } finally { off(); main.remove(); }
 });
