@@ -1,61 +1,61 @@
-failure 87de236d9de1afa336b80a7ea297fadbf2cf5971
+success 8c6627ffaceea180e075461b1961c2029227ddcd
+  ✓  285 [webkit] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.7s)
+  ✓  287 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme light bei System dark (3.3s)
+  ✓  288 [webkit] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (3.5s)
+  ✓  289 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (3.2s)
+  ✓  291 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (5.0s)
+  ✓  292 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (4.3s)
+  ✓  290 [webkit] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (12.8s)
+  ✓  293 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (4.4s)
+  ✓  294 [webkit] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (5.3s)
+  ✓  295 [webkit] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.0s)
+  ✓  296 [webkit] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.9s)
+  ✓  297 [webkit] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.2s)
+  ✓  299 [webkit] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.1s)
+  ✓  298 [webkit] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (4.5s)
+  -  301 [webkit] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
+  ✓  300 [webkit] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (6.3s)
+  ✓  303 [webkit] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.2s)
+  ✓  302 [webkit] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (9.7s)
+  ✓  304 [webkit] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.7s)
+  ✓  305 [webkit] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (2.1s)
+  ✓  306 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (6.8s)
+  ✓  307 [webkit] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (6.3s)
+  ✓  308 [webkit] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.5s)
+  ✓  309 [webkit] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.0s)
+  ✓  310 [webkit] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.7s)
+  -  311 [webkit] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
+  ✓  312 [webkit] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (4.6s)
+  ✓  313 [webkit] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (2.2s)
   ✓  314 [webkit] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (4.1s)
 
 
-  1) [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
+  1) [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ─────────────────
 
-    Error: expect(locator).toBeVisible() failed
+    Error: expect(page).not.toHaveURL(expected) failed
 
-    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
-    Expected: visible
+    Expected pattern: not /dac1b3fc-e661-4607-accd-992867861d6a/
+    Received string: "http://localhost:4173/#agent-dac1b3fc-e661-4607-accd-992867861d6a"
     Timeout: 5000ms
-    Error: element(s) not found
 
     Call log:
-      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' }) with timeout 5000ms
-      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
+      - Expect "not toHaveURL" with timeout 5000ms
+        14 × locator resolved to <html lang="en" data-theme="light" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
+           - unexpected value "http://localhost:4173/#agent-dac1b3fc-e661-4607-accd-992867861d6a"
 
 
-      386 |     await page.keyboard.type(title);
-      387 |     await page.keyboard.press("Enter");
-    > 388 |     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
-          |                                                                       ^
-      389 |     await page.keyboard.press("Escape");
-      390 |   }
-      391 |   await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:388:71
+      54 |     await box.getByRole("textbox", { name: "Next step" }).press("ControlOrMeta+Enter");
+      55 |     // der neue Lauf öffnet sich; ohne Modell scheitert er, sein Auftrag trägt den Zusammenhang
+    > 56 |     await expect(page).not.toHaveURL(new RegExp(done));
+         |                            ^
+      57 |     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now write a short summary for the team");
+      58 |     const newID = page.url().split("#agent-")[1]!;
+      59 |     const data = await page.evaluate(async (id) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:56:28
 
-    Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit/error-context.md
+    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-light--webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' }) with timeout 5000ms
-      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
-
-
-      386 |     await page.keyboard.type(title);
-      387 |     await page.keyboard.press("Enter");
-    > 388 |     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
-          |                                                                       ^
-      389 |     await page.keyboard.press("Escape");
-      390 |   }
-      391 |   await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:388:71
-
-    Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
+  1 flaky
+    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ──────────────────
   36 skipped
-  276 passed (14.4m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf
+  276 passed (13.8m)
