@@ -197,3 +197,9 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### Telefon · Suche am unteren Rand (J2, 17.12.2026)
+
+Beim Nachschlagen einer Seite oder Zeile kostete der Einstieg in die Suche mit aktivierten Aufgaben zwei Tipps und ohne Aufgaben einen. Wie in [Notion für Mobilgeräte](https://www.notion.com/help/notion-for-mobile) liegt die Suche direkt in der unteren Navigation. Sie steht immer vor „More“. Die übrigen Ziele behalten ihre Reihenfolge. Die separate Aktion zum Erfassen bleibt rechts. Der Inhalt bekommt weiterhin dieselbe Höhe.
+
+In der mobilen Suche standen bisher „Select“, „Open“ und „Close“ unter den Treffern. Diese Wörter waren nur Tastenhinweise ohne Tasten und reagierten auf keinen Tipp. Wie in Notion Mobile sitzt die Aktion zum Verlassen jetzt am Suchfeld. Auch mit geöffneter Bildschirmtastatur muss sie erreichbar bleiben.

@@ -85,14 +85,15 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   const shell = page.getByTestId("based-root");
   await expect(shell).toHaveAttribute("data-ready", "");
   const tabs = page.getByTestId("phone-tabs");
-  await expect(tabs.getByRole("button")).toHaveCount(4);
-  for (const width of [320, 390]) {
+  await expect(tabs.getByRole("button")).toHaveCount(5);
+  for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     const targets = await page.locator(".phone-bar button").evaluateAll(items => items.map(item => {
       const box = item.getBoundingClientRect();
-      return box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+      return box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+        && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("button") === item;
     }));
-    expect(targets).toEqual([true, true, true, true, true]);
+    expect(targets).toEqual([true, true, true, true, true, true]);
   }
   await page.getByTestId("phone-notifications").tap();
   await expect(page.getByTestId("phone-notifications")).toHaveAttribute("aria-current", "page");
@@ -102,6 +103,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   await expect(page.getByTestId("new-palette")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByTestId("phone-more").tap();
+  await expect(page.getByTestId("phone-menu").getByText("Search", { exact: true })).toHaveCount(0);
   for (const id of ["projects", "team", "chat", "mail", "calendar", "calls", "customers", "settings"]) {
     await expect(page.getByTestId("phone-" + id)).toBeVisible();
   }
@@ -143,3 +145,65 @@ test("phone dialogs have thumb-sized controls and readable inputs before Safari 
   }
   await noOverflow(page);
 });
+
+for (const [width, height] of [[390, 844], [430, 932]] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - ${width} - ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+      await page.goto("/#home");
+      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      await page.evaluate(async () => {
+        const c = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<unknown> } } }).__based.client;
+        await c.command({ op: "seedDueTasks" });
+        await c.command({ op: "seedDatabase", count: 20 });
+      });
+      const task = page.getByTestId("home-row").filter({ hasText: "File the tax return" });
+      await expect(task).toBeVisible();
+      const search = page.getByTestId("phone-tabs").getByRole("button", { name: "Search" });
+      await expect(search).toBeInViewport();
+      await search.tap();
+      const field = page.getByRole("combobox", { name: "Search pages" });
+      await expect(field).toBeFocused();
+      await page.keyboard.type("Row 17");
+      await page.getByRole("option").filter({ hasText: "Row 17" }).first().tap();
+      await expect(page.getByLabel("Page title")).toHaveValue("Row 17");
+      const back = page.getByRole("button", { name: "Back", exact: true }).first();
+      await back.tap();
+      await expect(task).toBeInViewport();
+      await search.tap();
+      await expect(field).toBeFocused();
+      await page.keyboard.type("Big 20");
+      await page.getByRole("option").filter({ hasText: "Big 20" }).first().tap();
+      // Wie in database-click: die virtualisierte Tabelle an eine entfernte Stelle rollen.
+      const scroll = page.getByTestId("table-scroll");
+      await scroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const anchor = page.locator(".dbui-cell.title").getByText("Row 18", { exact: true });
+      await expect(anchor).toBeInViewport();
+      const position = await scroll.evaluate(el => el.scrollTop);
+      expect(position).toBeGreaterThan(0);
+      await anchor.tap();
+      await expect(page.getByLabel("Row title")).toHaveValue("Row 18");
+      await page.getByRole("button", { name: "Edit Tags" }).tap();
+      const options = page.getByLabel("Search options");
+      await expect(options).toBeFocused();
+      await page.keyboard.type("Morgen");
+      await page.getByText("Create", { exact: true }).filter({ visible: true }).first().tap();
+      await page.getByLabel("Row title").tap();
+      await expect(page.getByTestId("row-peek")).toContainText("Morgen");
+      await noOverflow(page);
+      await page.getByRole("button", { name: "Close", exact: true }).last().tap();
+      await expect(page.getByRole("row").filter({ hasText: "Morgen" })).toHaveCount(1);
+      await expect(anchor).toBeInViewport();
+      await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(position);
+      await back.tap();
+      await expect(page).toHaveURL(/#home$/);
+      await expect(task).toBeInViewport();
+      await task.tap();
+      await page.getByTestId("home-preview").getByRole("button", { name: /Mark done/ }).tap();
+      await expect(task).toHaveCount(0);
+      await expect(page.getByTestId("home-toast")).toContainText("Marked done");
+      await noOverflow(page);
+    });
+  }
+}

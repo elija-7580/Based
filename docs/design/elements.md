@@ -229,3 +229,9 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Telefon · Suche und Bereiche (J2, 17.12.2026)
+
+Die gemeinsame Telefonleiste verteilt die vorhandenen `BasedNavRow` gleichmäßig auf die verfügbare Breite. Search öffnet dieselbe Suche wie ⌘K in einem Schritt und belegt keinen zweiten Platz unter More. Home, Inbox oder Library, Tasks sofern verfügbar, Search und More erhalten jeweils mindestens die Berührungsfläche `--phone-hit`. Auf kleinen Telefonen nutzt auch der separate `BasedIconButton` zum Erfassen diese Mindestgröße. Bestehende Farben, Schriftwahl und Sicherheitsabstände gelten weiter.
+
+Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.

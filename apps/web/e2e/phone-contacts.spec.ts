@@ -125,3 +125,36 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog.getByRole("button", { name: "Apply deletions" })).toBeVisible();
   });
 }
+
+test.describe("Kontakte auf dem Telefon", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  for (const theme of ["light", "dark"] as const) test(`Suche per Tipp öffnen und zur Kontaktliste zurückkehren - ${theme}`, async ({ page }) => {
+    await page.addInitScript(([url, token, mode]) => {
+      localStorage.setItem("based.sync", JSON.stringify({ url, token }));
+      localStorage.setItem("based.appearance", JSON.stringify({ theme: mode }));
+    }, [serverURL, TOKEN, theme] as const);
+    await page.goto("/#customers-people");
+    const people = page.getByTestId("customers-screen");
+    await expect(people).toHaveAttribute("data-loaded", "");
+    for (const size of [{ width: 390, height: 844 }, { width: 430, height: 932 }]) {
+      await page.setViewportSize(size);
+      const search = page.getByTestId("phone-search");
+      await expect(search).toBeInViewport();
+      await search.tap();
+      const field = page.getByRole("combobox", { name: "Search pages", exact: true });
+      await expect(field).toBeFocused();
+      await expect(page.getByTestId("phone-menu")).toHaveCount(0);
+      const close = page.getByRole("button", { name: "Close search" });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const target = await close.boundingBox();
+      expect(target?.width).toBeGreaterThanOrEqual(44);
+      expect(target?.height).toBeGreaterThanOrEqual(44);
+      await close.tap();
+      await expect(field).toHaveCount(0);
+      await expect(people).toBeVisible();
+      await expect(page).toHaveURL(/#customers-people$/);
+      await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");
+    }
+  });
+});

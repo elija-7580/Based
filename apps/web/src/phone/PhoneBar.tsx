@@ -77,7 +77,6 @@ export function PhoneBar({ history, route, titles, homePage, ai, advanced, notif
       </div>
       {open ? (
         <BasedDialog open title="More" onClose={() => setOpen(false)} testID="phone-menu">
-          {!tabs.includes("search") ? <div className="phone-search">{row("search")}</div> : null}
           {more.map(group => (
             <section className="phone-group" key={group.title}>
               <h2>{group.title}</h2>
