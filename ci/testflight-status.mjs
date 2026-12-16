@@ -41,7 +41,13 @@ if (builds.length !== 1) {
   const uploads = await read("apps/" + apps[0].id + "/buildUploads", { limit: "200" });
   const matches = uploads.filter(({ attributes: a }) => a.platform === "IOS" && a.cfBundleVersion === version);
   for (const { attributes: { state } } of matches) {
-    console.log("Upload", version, state?.state, "codes", state?.errors?.map((e) => e.code));
+    console.log("Upload", version, state?.state);
+    for (const error of state?.errors ?? []) {
+      const message = String(error.description ?? error.message ?? error.detail ?? "")
+        .replace(/[\w.+-]+@[\w.-]+|[A-Z0-9]{10,}|[0-9a-f-]{32,}/g, "[redacted]")
+        .replace(/[\r\n]/g, " ").slice(0, 500);
+      console.log("Validation", error.code, message);
+    }
   }
   console.log("Matching iOS uploads", matches.length, "matching iOS builds", builds.length);
   throw new Error("Expected one matching iOS build.");
