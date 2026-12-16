@@ -1,3 +1,4 @@
+import { githubLink } from "../chat/githubLink.js";
 // Spenden für Based (Einstellungen → Billing): dieselben Links wie basednotes.app und README – GitHub Sponsors.
 // Elija 18.11.: Während der Beta ist alles gratis und wird über Spenden getragen. Bezahlte Pläne richtet er erst auf dem
 // Based-Server ein, wenn Based aus der Beta ist und 1.000 Nutzer hat.
@@ -19,5 +20,5 @@ export function isAllowedExternal(href: string): boolean {
   try { url = new URL(href); } catch { return false; }
   if (url.protocol !== "https:") return false;
   const base = url.origin + url.pathname;
-  return EXTERNAL_ALLOW.some((allowed) => base === allowed);
+  return githubLink(href)?.url === href || EXTERNAL_ALLOW.some((allowed) => base === allowed);
 }
