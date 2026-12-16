@@ -126,6 +126,13 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(JSON.parse(requests[0]!)).toMatchObject({ model: "mock" });
   });
 
+  it("G1: ein Serverschlüssel ohne Modell liefert genau die fehlende Einstellung", async () => {
+    const { app } = await server({ codex: "none", env: { BASED_GROQ_API_KEY: "fixture" } });
+    const status = (await get(app.url + "/agents/v1/providers")).body!;
+    expect(status.model).toEqual({ ready: false, fix: "Set BASED_AGENT_MODEL=groq/<model> on the server." });
+    expect((status.providers as ServerProviderStatus[]).find(p => p.id === "groq")?.ready).toBe(false);
+  });
+
   it("G1: kein Login liefert genau einen Schritt, eine installierte CLI reicht nicht", async () => {
     const { app } = await server({ codex: "none" });
     expect((await get(app.url + "/agents/v1/providers")).body?.model).toEqual({ ready: false, fix: expect.stringContaining("Run `claude` once") });

@@ -314,7 +314,8 @@ export class AiConfig {
   models(): ModelChoice[] {
     const selected = this.serverChoice();
     const local = this.deviceModels();
-    return selected ? [selected, ...local.filter(m => m.ref !== selected.ref)] : local;
+    if (!selected || local.some(m => m.usable && m.ref === selected.ref && this.isLocal(m))) return local;
+    return [selected, ...local.filter(m => m.ref !== selected.ref)];
   }
 
   private deviceModels(): ModelChoice[] {
@@ -348,16 +349,16 @@ export class AiConfig {
   activeModel(): ModelChoice | undefined {
     const server = this.serverModel();
     if (!server) return this.localChoice();
-    if (this.selectedHere && this.selectedHere !== server.ref) {
-      const selected = this.deviceModels().find(m => m.usable && m.ref === this.selectedHere);
+    if (this.selectedHere) {
+      const selected = this.deviceModels().find(m => m.usable && m.ref === this.selectedHere && this.isLocal(m));
       if (selected) return selected;
     }
     if (server.checking) return undefined;
-    return this.serverChoice() ?? this.deviceModels().find(m => m.usable && this.isLocal(m));
+    return this.serverChoice() ?? this.localChoice(true);
   }
 
-  private localChoice(): ModelChoice | undefined {
-    const all = this.deviceModels().filter((m) => m.usable);
+  private localChoice(loopbackOnly = false): ModelChoice | undefined {
+    const all = this.deviceModels().filter((m) => m.usable && (!loopbackOnly || this.isLocal(m)));
     return all.find((m) => m.ref === this.state.settings.model) ?? all[0];
   }
 
@@ -475,12 +476,16 @@ function appConfig(): AiConfig {
       config.serverChanged();
     } else if (selected === rt) config.modelChanged();
   });
-  const refresh = () => void ls.syncConfig().then((c) => {
+  let generation = 0;
+  const refresh = async () => {
+    const requested = ++generation;
+    const c = await ls.syncConfig().catch(() => undefined);
+    if (requested !== generation) return;
     if (c?.url === local?.url && c?.token === local?.token) return;
     local = c;
     config.serverChanged();
     void sidecar.refresh();
-  }, () => undefined);
+  };
   ls.subscribe(refresh);
   // Die Anmeldung einer lokalen CLI kann außerhalb von Based erfolgen.
   globalThis.addEventListener?.("focus", () => { if (local) void sidecar.refresh(); });

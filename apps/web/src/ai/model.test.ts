@@ -83,6 +83,23 @@ describe("G1", () => {
     expect(chat.canWrite()).toBe(false);
   });
 
+  it("hält eine ausdrückliche lokale Wahl auch bei identischer Serverkennung lokal", () => {
+    const { rt, config, chat } = device();
+    config.setProvider("ollama", { models: ["first", "selected"] });
+    config.setModel("ollama/selected");
+    rt.note({ providers: [], model: { ready: true, source: "server", ref: "ollama/selected" } });
+    expect(chat.reach()).toBe("local");
+    expect(config.models().filter(m => m.ref === "ollama/selected").map(m => config.isLocal(m))).toEqual([true]);
+    config.setProvider("compatible", { baseURL: "https://external.example.org", models: ["remote"] });
+    config.setModel("compatible/remote");
+    rt.note(plan);
+    expect(resolveModel(config)).toMatchObject({ source: "plan" });
+    rt.note(undefined);
+    const storage = { getItem: () => JSON.stringify({ v: 1, model: "ollama/selected", providers: config.getState().settings.providers }), setItem: vi.fn() };
+    const restored = new AiConfig({ storage, runtime: () => rt });
+    expect(restored.activeModel()?.ref).toBe("ollama/selected");
+  });
+
   it("sendet Schreibaufträge an das auf dem Server gewählte Modell und hält den Schlüssel vom Gerät fern", async () => {
     const { config, rt } = device();
     rt.note({ providers: [], model: { ready: true, source: "server", ref: "mistral/mock" } });

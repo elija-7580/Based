@@ -5,16 +5,13 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ChatStore } from "@based/brain";
-import { AiConfig } from "../chat/aiConfig.js";
+import { aiConfig } from "../chat/aiConfig.js";
 import { ChatController } from "../chat/controller.js";
-import { ServerRuntime } from "../chat/serverRuntime.js";
+import { syncConfig } from "../shell/storage.js";
 import { useModel } from "./model.js";
 
 export async function pairedChat(connection: { url: string; token: string }) {
-  const server = () => connection;
-  const runtime = new ServerRuntime({ server });
-  const config = new AiConfig({ storage: undefined, server, runtime: () => runtime });
-  runtime.subscribe(() => config.modelChanged());
+  const config = aiConfig();
   const chats = new ChatStore(new WorkspaceStore({ node: "phone", persistence: new MemoryPersistence() }));
   const chat = new ChatController({ config, backend: {
     chatCreate: async title => chats.create({ title }),
@@ -30,7 +27,8 @@ export async function pairedChat(connection: { url: string; token: string }) {
     return state.ready ? state.ref : "pending";
   }
   const before = renderToString(createElement(Model));
-  await runtime.refresh();
+  await syncConfig.save(connection);
+  await config.refreshProviders();
   const current = renderToString(createElement(Model));
   if (!chat.getState().ready) throw new Error("Chat not ready");
   await new Promise<void>((resolve, reject) => {
@@ -43,5 +41,6 @@ export async function pairedChat(connection: { url: string; token: string }) {
     });
     chat.send("hello");
   });
+  await syncConfig.save(undefined);
   return { before, current, text: chat.answerText(1) };
 }

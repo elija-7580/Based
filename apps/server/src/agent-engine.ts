@@ -113,7 +113,8 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
   const missing = providers.find(p => p.fix?.startsWith("BASED_AGENT_MODEL="));
   const plan = login ?? providers.find(p => p.kind === "plan" && p.fix);
   const blocked = providers.find(p => p.kind === "plan" && p.summary.includes("BASED_CODING_ENV"));
-  const fix = login?.summary ?? blocked?.summary ?? (missing ? "Set " + missing.fix + " on the server." : plan?.fix ?? "Sign in to your plan on the Based server.");
+  const fix = missing ? "Set " + missing.fix + " on the server." :
+    login?.summary ?? blocked?.summary ?? plan?.fix ?? "Sign in to your plan on the Based server.";
   return { ready: false, fix } as const;
 }
 
@@ -263,8 +264,8 @@ export class ServerAgents {
     const keyed = new Set(this.keyed());
     const key = (id: string, name: string, variable: string) => {
       const ready = keyed.has(id);
-      const needsModel = ready && id !== "anthropic" && (def?.kind !== id || !def.model.trim());
-      out.push({ id, name, kind: "key", ready, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
+      const needsModel = ready && id !== "anthropic" && (!def || (def.kind === id && !def.model.trim()));
+      out.push({ id, name, kind: "key", ready: ready && !needsModel, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
     };
     key("anthropic", "Anthropic API", "BASED_ANTHROPIC_API_KEY");
     for (const p of KEY_PROVIDERS) key(p.id, p.name, `BASED_${p.id.toUpperCase()}_API_KEY`);
