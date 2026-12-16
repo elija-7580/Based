@@ -134,3 +134,22 @@ test("pending task text and Escape never replay into a different field", async (
     expect(search.value).toBe("");
   });
 });
+
+test("a visible new task accepts input without waiting for an animation frame", async () => {
+  await withTracker("tasks", async (host, rows, store) => {
+    const grid = host.querySelector<HTMLElement>("[role=grid]")!;
+    grid.focus();
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    try {
+      flushSync(() => { key(grid, "n"); });
+      const field = document.activeElement as HTMLInputElement;
+      expect(field.dataset.taskTitleRow).toBe(rows()[0]);
+      expect(field.tagName).toBe("INPUT");
+      field.value = "First title";
+      key(field, "Enter");
+      expect(rows().map(id => titleOf(store, id))).toEqual(["First title"]);
+    } finally {
+      frame.mockRestore();
+    }
+  });
+});
