@@ -1,61 +1,61 @@
-success c6fcdb1b76195ed91f6bba50368f0f329bcf8efd
-    Error Context: test-results/report-Wiedergabe-Haken-im-a0a86-nwenden-Schreibmarke-setzen-webkit/error-context.md
+failure 076e6820595dd3e5c8b97ebe755919bfd9322066
+  2) [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
 
-  2) [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) ──────────────────
+    Error: expect(locator).toBeVisible() failed
 
-    Error: expect(page).not.toHaveURL(expected) failed
-
-    Expected pattern: not /18f9c954-71b7-4ec1-8f2d-e7bc49d78f41/
-    Received string: "http://localhost:4173/#agent-18f9c954-71b7-4ec1-8f2d-e7bc49d78f41"
+    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
+    Expected: visible
     Timeout: 5000ms
+    Error: element(s) not found
 
     Call log:
-      - Expect "not toHaveURL" with timeout 5000ms
-        14 × locator resolved to <html lang="en" data-theme="dark" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
-           - unexpected value "http://localhost:4173/#agent-18f9c954-71b7-4ec1-8f2d-e7bc49d78f41"
+      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' }) with timeout 5000ms
+      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
 
 
-      54 |     await box.getByRole("textbox", { name: "Next step" }).press("ControlOrMeta+Enter");
-      55 |     // der neue Lauf öffnet sich; ohne Modell scheitert er, sein Auftrag trägt den Zusammenhang
-    > 56 |     await expect(page).not.toHaveURL(new RegExp(done));
-         |                            ^
-      57 |     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now write a short summary for the team");
-      58 |     const newID = page.url().split("#agent-")[1]!;
-      59 |     const data = await page.evaluate(async (id) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:56:28
+      386 |     await page.keyboard.type(title);
+      387 |     await page.keyboard.press("Enter");
+    > 388 |     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
+          |                                                                       ^
+      389 |     await page.keyboard.press("Escape");
+      390 |   }
+      391 |   await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:388:71
 
-    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-dark--webkit/error-context.md
+    Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit/error-context.md
 
-  3) [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen 
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(locator).toHaveText(expected) failed
+    Error: expect(locator).toBeVisible() failed
 
-    Locator:  getByTestId('task-card').filter({ hasText: 'electricity bill' }).getByTestId('task-state')
-    Expected: "Done"
-    Received: "Received"
-    Timeout:  10000ms
+    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
 
     Call log:
-      - Expect "toHaveText" getByTestId('task-card').filter({ hasText: 'electricity bill' }).getByTestId('task-state') with timeout 10000ms
-      - waiting for getByTestId('task-card').filter({ hasText: 'electricity bill' }).getByTestId('task-state')
-        24 × locator resolved to <span data-type="label" data-color="primary" data-testid="task-state" class="astryx-text x1tgivj0 xcr08ib x1kq96og xmhvcl5 xt0psk2 xh015us">Received</span>
-           - unexpected value "Received"
+      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' }) with timeout 5000ms
+      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
 
 
-      110 |     await expect(bill).toContainText("waiting: offline");
-      111 |     await call(page, "setOnline", true);
-    > 112 |     await expect(bill.getByTestId("task-state")).toHaveText("Done", { timeout: 10_000 });
-          |                                                  ^
-      113 |   } finally {
-      114 |     await ctx.close();
-      115 |     rmSync(dir, { recursive: true, force: true });
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks.spec.ts:112:50
+      386 |     await page.keyboard.type(title);
+      387 |     await page.keyboard.press("Enter");
+    > 388 |     await expect(tracker.getByRole("row").filter({ hasText: title })).toBeVisible();
+          |                                                                       ^
+      389 |     await page.keyboard.press("Escape");
+      390 |   }
+      391 |   await expect(page.getByTestId("tasks-count")).toHaveText("2 open");
+        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:388:71
 
-    Error Context: test-results/tasks-Eingabe-→-Received-→-ff99d-t-→-Undo-Rückfrage-Neuladen-webkit/error-context.md
+    Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit-retry1/error-context.md
 
-  3 flaky
-    [webkit] › e2e/report.spec.ts:231:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen 
-    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) ───────────────────
-    [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen 
+  Slow test file: [webkit] › e2e/polish.spec.ts (5.1m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  2 failed
+    [webkit] › e2e/report.spec.ts:334:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet 
+    [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
   36 skipped
-  270 passed (12.1m)
+  275 passed (21.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf
