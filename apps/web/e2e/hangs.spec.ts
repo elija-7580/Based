@@ -3,12 +3,17 @@
 // Tab: kein Fehlalarm; Bündel und Bericht tragen die Hänger; Leerlauf kostet kaum Zeit. Beide Browser.
 import { expect, type Page } from "@playwright/test";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ready, test } from "./replay/fixture.js";
 
 // Feedback 20. 11.: Diagnostics hat oben die Übersicht, darunter „Details“ mit Umschalter (Hangs · Log · Crash reports · Reports).
 const diagTab = (page: import("@playwright/test").Page, name: string) =>
   page.getByTestId("settings-section-diagnostics-details").getByRole("radio", { name, exact: true }).click();
+
+// The status section is a VStack with a stable test ID. Its visible text must stay out of reports.
+const statusClick = "click settings-section-diagnostics-status";
+const steps = (...durations: number[]) => [statusClick, ...durations.map(ms => `test hang ${ms}`)].join(" › ");
 
 const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
 
@@ -46,7 +51,9 @@ async function readyForFreeze(page: Page) {
   });
   await page.bringToFront();
   await ready(page, "prefs-diagnostics");
-  await page.getByTestId("settings-section-diagnostics-status").getByText("Version", { exact: true }).click();
+  // The section heading is outside both cards, so a warning changing the card layout cannot
+  // redirect the click into a nested group and change the breadcrumb on WebKit.
+  await page.getByTestId("settings-section-diagnostics-status").getByRole("heading", { name: "Overview", exact: true }).click();
   await page.waitForFunction(() => document.hasFocus() && !document.hidden && (globalThis as { __watchdogPing?: boolean }).__watchdogPing, undefined, { timeout: 5000 });
 }
 
@@ -60,7 +67,7 @@ test("Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache un
   expect(short.ms).toBeGreaterThanOrEqual(250);
   expect(short.ms).toBeLessThan(1000);
   expect(short.activity).toBe("route settings");
-  expect(short.breadcrumbs).toContain("click settings-section-diagnostics-status (group)");
+  expect(short.breadcrumbs.slice(-2)).toEqual([statusClick, "test hang 300"]);
   // Chromium: Skript und Auslöser aus dem Long Animation Frame (im gebauten Bündel ohne Funktionsnamen)
   if (browserName === "chromium") expect(short.culprit).toMatch(/\.js:\d+\) · user-callback:TimerHandler:setTimeout/);
   else expect(short.culprit).toBe("no attribution (WebKit)");
@@ -78,7 +85,7 @@ test("Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache un
   await expect(first).toBeVisible();
   await expect(first).toContainText("during route settings");
   await first.getByRole("button", { name: "Show the steps before this hang" }).click();
-  await expect(first.getByTestId("hang-steps")).toContainText(/Steps before: .*click settings-section-diagnostics-status \(group\) › test hang 300 › test hang 1000/);
+  await expect(first.getByTestId("hang-steps")).toContainText(`Steps before: route settings › ${steps(300, 1000)}`);
   // im Bündel „Problem melden“, ohne Inhalte
   const bundle = await page.evaluate(() => (globalThis as unknown as { __basedReport: { bundle(n: string): { hangs?: { stats: { count: number }; hangs: Hang[] } } } }).__basedReport.bundle("x"));
   expect(bundle.hangs?.stats.count).toBeGreaterThanOrEqual(2);
@@ -90,7 +97,7 @@ test("Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache un
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     expect(text).toMatch(/hangs this session: \d+ hangs?/);
-    expect(text).toContain("click settings-section-diagnostics-status (group) › test hang 300 › test hang 1000");
+    expect(text).toContain(steps(300, 1000));
     // 14. 11.: alle Hänger auf einmal kopieren
     await section.getByRole("button", { name: "Copy hangs" }).click();
     await expect(section.getByRole("button", { name: "Copied" })).toBeVisible();
@@ -134,7 +141,7 @@ test("3-s-Hänger mit Neuladen mitten drin: nach dem Start „Ended in a hang“
   await expect(problems).toContainText(/Based hung for (\d\.\d s|more than \d+ s) during route settings and was (reloaded or closed right after|then closed or reloaded)/);
   const section = page.getByTestId("diagnostics-tab-hangs");
   await expect(section.getByTestId("hangs-ended-in-hang")).toBeVisible();
-  await expect(section).toContainText(/Steps before: .*click settings-section-diagnostics-status \(group\) › test hang 3000/);
+  await expect(section).toContainText(`Steps before: route settings › ${steps(3000)}`);
   // frühere Sitzung mit dem Hänger (einmal, nicht doppelt)
   const prev = section.getByTestId("hang-session").first();
   await prev.getByRole("button", { name: "Show hangs" }).click();
@@ -161,8 +168,19 @@ test("Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start ze
   // Das Öffnen eines Tabs während der Blockade kann selbst auf den Hauptthread warten.
   const next = await page.context().newPage();
   await readyForFreeze(page);
+  // Chromium can defer a normal page.close() until the busy task has returned. That tests
+  // recovery + pagehide (covered above), losing the live marker this test needs to exercise.
+  // Attach before blocking. CDP can end this isolated renderer via the IO thread while JS is
+  // still busy. The watchdog must have recorded the freeze on its own by the original deadline.
+  const renderer = browserName === "chromium" ? await page.context().newCDPSession(page) : undefined;
   await hang(page, 6000);
-  await page.waitForTimeout(3400);
+  await wait(3400);
+  if (renderer) {
+    const interrupted = page.waitForEvent("crash", { timeout: 2000 });
+    // The target may disappear before replying to the command. The crash event is required.
+    void renderer.send("Page.crash").catch(() => undefined);
+    await interrupted;
+  }
   await page.close({ runBeforeUnload: false });
   await next.bringToFront();
   await next.goto("/#prefs-diagnostics");
@@ -170,10 +188,18 @@ test("Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start ze
   // ein anderer Tab: erst übernommen, wenn der Marker nicht mehr frisch ist (er könnte einem Tab gehören, der noch hängt)
   const problems = next.getByTestId("settings-section-diagnostics-status");
   if (browserName === "webkit") {
-    // Bekannte Grenze: WebKit leitet Speicherzugriffe aus Workern über den Hauptthread – beim harten Beenden mitten im
-    // Hänger bleibt nur „nicht sauber beendet“ mit der letzten Aktivität aus dem Herzschlag.
-    await expect(problems.getByTestId("diagnostics-last-session")).toHaveText("Ended unexpectedly");
-    await expect(problems).toContainText("last activity: route settings");
+    // WebKit may finish pagehide and persist the freeze, or close before the worker can
+    // write through the blocked main thread. Check the evidence for the outcome shown.
+    const last = problems.getByTestId("diagnostics-last-session");
+    await expect(last).toHaveText(/^Ended (?:in a hang|unexpectedly)$/);
+    if ((await last.innerText()) === "Ended unexpectedly") {
+      await expect(problems).toContainText("last activity: route settings");
+      return;
+    }
+    const details = next.getByTestId("diagnostics-tab-hangs");
+    await expect(details.getByTestId("hangs-ended-in-hang")).toHaveText("Ended in a hang");
+    await expect(problems).toContainText(/Based hung for (?:[5-6]\.\d s during route settings and was reloaded or closed right after|more than [2-5] s during route settings and was then closed or reloaded)\./);
+    await expect(details).toContainText(`Steps before: route settings › ${steps(6000)}`);
     return;
   }
   await expect(problems.getByTestId("diagnostics-last-session")).toHaveText("Ended in a hang", { timeout: 15_000 });

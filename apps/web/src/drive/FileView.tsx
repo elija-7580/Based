@@ -10,7 +10,8 @@ import { isWritableText } from "@based/brain/drive";
 import { saveDriveText } from "./aiTools.js";
 import { BasedButton, BasedDialog, BasedField, BasedIconButton, BasedMediaPlayer, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useContext } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useContext } from "react";
+import { focusRenderedRoute } from "../shell/arrowNav.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { fromSwift, longDate } from "../shell/format.js";
@@ -18,7 +19,7 @@ import type { StoreClient } from "../worker/client.js";
 import { DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile, loadFile, sniffedBlob, type FileBytes } from "./files.js";
 import { driveKeyFree } from "./keys.js";
-import { driveKind, KIND_LABEL, moveTargets } from "./model.js";
+import { driveKind, KIND_LABEL, moveTargets, siblingFile } from "./model.js";
 import type { DriveRoute } from "./route.js";
 import { Connected } from "../components/Connected.js";
 import { confirmLeave, useDraftOwner } from "../shell/draftGuard.js";
@@ -78,7 +79,12 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   const more = useRef<HTMLSpanElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
-  useEffect(() => {
+  // This nested lazy view can finish after the shell restores focus. Give the first
+  // arrow to the preview immediately, before the shell can restore a previous row.
+  useLayoutEffect(() => {
+    if (paneActive && file) focusRenderedRoute(document);
+  }, [paneActive, file?.id]);
+  useLayoutEffect(() => {
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => keys.current(e);
     window.addEventListener("keydown", onKey, true);
@@ -141,8 +147,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
     const anchor = more.current?.querySelector<HTMLElement>("button") ?? more.current;
     const sibling = (d: 1 | -1) => {
       if ((e.target as Element | null)?.closest?.(".drive-file-media")) return;
-      const peers = snap.files.filter((f) => driveParent(ix.byID, f) === parent && driveTrashed(ix, f) === trashed).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-      const next = peers[peers.findIndex((f) => f.id === file.id) + d];
+      const next = siblingFile(ix, file, d);
       if (next) { done(); onNavigate({ name: "drive", file: next.id }); }
     };
     if (draft) return; // beim Bearbeiten gehören die Tasten dem Textfeld
@@ -170,7 +175,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
       <header className="drive-file-head">
         <BasedIconButton label={trashed ? "Back to Trash" : path.length ? `Back to ${path[path.length - 1]!.name}` : "Back to Drive"} tooltip="Back" icon={<Icon name="back" />} onClick={() => onNavigate(back)} testID="drive-file-back" />
         <div className="drive-file-title">
-          <h1 className="t-heading" title={file.name}>{file.name}</h1>
+          <h1 className="t-heading" title={file.name} data-route-focus="" tabIndex={-1}>{file.name}</h1>
           <p className="t-meta" data-testid="drive-file-meta">
             {[trashed ? "In Trash" : ["My Drive", ...path.map((f) => f.name)].join(" / "), KIND_LABEL[kind], typeof file.asset.size === "number" ? formatBytes(file.asset.size) : "", `Added ${longDate(fromSwift(file.createdAt))}`].filter(Boolean).join(" · ")}
           </p>

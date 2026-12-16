@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { editor, openNewPage, ready, test } from "./replay/fixture.js";
 import { overflows, overlaps } from "./layout-checks.js";
 import { bestOf, expectFaster } from "./perf.js";
-import { routeReports, startReportServer } from "./report-server.js";
+import { routeReports, routeReportsOnReload, startReportServer } from "./report-server.js";
 
 // Feedback 20. 11.: Diagnostics hat oben die Übersicht, darunter „Details“ mit Umschalter (Hangs · Log · Crash reports · Reports).
 const diagTab = (page: import("@playwright/test").Page, name: string) =>
@@ -351,11 +351,18 @@ test("Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet", asy
     expect((r as unknown as { outbox?: boolean }).outbox).toBe(true);
     await saved.getByRole("button", { name: "Done" }).click();
 
-    // Netz wieder da: Neuladen sendet die Warteschlange
-    await routeReports(page, server);
-    await ready(page);
+    // Keep the 503 in this document. Only a fresh document can reach the local report server.
+    // A navigation to "/" can be just a hash change, which would test an in-tab retry instead.
+    expect(server.report(r!.id)).toBeUndefined();
+    await routeReportsOnReload(page, server);
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await expect.poll(() => server.report(r!.id)?.note, { timeout: 20_000 }).toBe("Offline report");
-    await expect.poll(async () => (await savedReports(page))[0] as unknown as { outbox?: boolean }).not.toHaveProperty("outbox", true);
+    expect(server.report(r!.id)?.id).toBe(r!.id);
+    await expect.poll(async () => {
+      const saved = (await savedReports(page)).find((row) => row.id === r!.id);
+      return saved && { id: saved.id, queued: "outbox" in saved && saved.outbox === true };
+    }).toEqual({ id: r!.id, queued: false });
   } finally {
     await server.stop();
   }

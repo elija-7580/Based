@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Drive: Zeilen der Liste aus dem Stand – Reiter, Ordner, Suche, Art, Sortierung, Ziele zum Verschieben.
-import type { DriveFile, DriveFolder, DriveSnapshot } from "@based/core";
+import { driveIndex, type DriveFile, type DriveFolder, type DriveSnapshot } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { countLabel, DEFAULT_VIEW, driveKind, driveListing, driveSidebar, moveTargets, rangeSelect, uploadSummary } from "./model.js";
+import { countLabel, DEFAULT_VIEW, driveKind, driveListing, driveSidebar, moveTargets, rangeSelect, siblingFile, uploadSummary } from "./model.js";
 
 let t = 100;
 const file = (id: string, name: string, x: Partial<DriveFile> = {}, size = 1000): DriveFile => ({ kind: "file", id, name, asset: { id: id.repeat(64).slice(0, 64), name, size }, starred: false, createdAt: (t += 1), updatedAt: t, ...x });
@@ -23,6 +23,20 @@ describe("Drive-Liste", () => {
     expect(names(snap(), {})).toEqual(["Contracts", "alpha 2.png", "alpha 10.pdf", "zeta.pdf"]);
     expect(names(snap(), { desc: true })).toEqual(["Contracts", "zeta.pdf", "alpha 10.pdf", "alpha 2.png"]);
     expect(names(snap(), { sort: "size", desc: true })).toEqual(["Contracts", "alpha 10.pdf", "zeta.pdf", "alpha 2.png"]);
+  });
+
+  it("preview arrows follow the list order and skip folders, trash and other folders", () => {
+    const notes = file("1", "notes.txt");
+    const offer = file("2", "Offer 2026.pdf");
+    const s = { folders: [folder("A", "Papers")], files: [
+      offer, file("3", "notes2.txt", { trashedAt: 10 }), file("4", "notes3.txt", { folderID: "A" }), notes,
+    ] };
+    const ix = driveIndex(s);
+    expect(names(s, {})).toEqual(["Papers", notes.name, offer.name]);
+    expect(siblingFile(ix, notes, 1)).toBe(offer);
+    expect(siblingFile(ix, offer, -1)).toBe(notes);
+    expect(siblingFile(ix, notes, -1)).toBeUndefined();
+    expect(siblingFile(ix, offer, 1)).toBeUndefined();
   });
 
   it("im Ordner: Inhalt und Pfad; ein Ordner zählt seine Einträge", () => {

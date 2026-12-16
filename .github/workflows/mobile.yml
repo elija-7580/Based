@@ -29,7 +29,7 @@ permissions:
 jobs:
   ios:
     name: Based (iPhone, Share, Watch, Complication)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4

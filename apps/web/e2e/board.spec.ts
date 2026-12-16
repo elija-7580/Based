@@ -437,6 +437,18 @@ for (const theme of ["light", "dark"] as const) {
       await page.mouse.move(0, 0);
       await page.waitForTimeout(250);
       expect(await overflows(page), `${w}`).toEqual([]);
+      if (w === 390) {
+        const bar = page.locator("header.topbar");
+        const current = bar.getByRole("navigation", { name: "Breadcrumb", exact: true }).locator('[aria-current="page"]');
+        await expect(current).toHaveText("Untitled board");
+        expect(await current.evaluate(el => el.scrollWidth - el.clientWidth), "full board title").toBeLessThanOrEqual(1);
+        for (const label of ["Back", "Share", "AI chat", "Page menu"]) {
+          const button = bar.getByRole("button", { name: label === "Share" ? /^Share(?:\s|$)/ : label, exact: true });
+          await expect(button).toBeVisible();
+          const rect = (await button.boundingBox())!;
+          expect(Math.min(rect.width, rect.height), label).toBeGreaterThanOrEqual(44);
+        }
+      }
       const box = (await board.boundingBox())!;
       for (const sel of [".wb-tools", ".wb-options"]) {
         const r = (await page.locator(sel).boundingBox())!;

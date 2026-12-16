@@ -135,8 +135,11 @@ test("phone dialogs have thumb-sized controls and readable inputs before Safari 
   for (const target of [editor.getByRole("button", { name: "Create", exact: true }),
     editor.getByRole("button", { name: /^Duration/ }), field.locator("xpath=ancestor::*[contains(@class,'astryx-text-input')][1]")]) {
     await expect(target).toBeVisible();
-    const bounds = (await target.boundingBox())!;
-    expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44);
+    // The dialog becomes visible before its opening scale transition finishes.
+    await expect.poll(async () => {
+      const bounds = await target.boundingBox();
+      return bounds ? Math.min(bounds.width, bounds.height) : 0;
+    }, { message: `Minimum touch size for ${target}` }).toBeGreaterThanOrEqual(44);
   }
   await noOverflow(page);
 });

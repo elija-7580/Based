@@ -87,12 +87,15 @@ test("Calendar: Wochen vor und zurück, „Today“ springt zurück", async ({ p
   const screen = page.getByTestId("calendar-screen");
   await expect(screen.getByTestId("calendar-count")).toContainText("next 7 days");
   await expect(screen.getByText("Standup")).toBeVisible();
-  await expect(screen.getByRole("button", { name: "Today" })).toBeDisabled();
+  // During working hours the calendar can also offer a “Free today” shortcut.
+  const today = screen.getByRole("button", { name: "Today", exact: true });
+  await expect(today).toBeDisabled();
   await screen.getByRole("button", { name: "Next week" }).click();
   await expect(screen.getByRole("heading", { name: "Calendar", exact: true })).toContainText("–");
   await expect(screen.getByText("Planning next week")).toBeVisible();
   await expect(screen.getByText("Standup")).toHaveCount(0);
-  await screen.getByRole("button", { name: "Today" }).click();
+  await expect(today).toBeEnabled();
+  await today.click();
   await expect(screen.getByTestId("calendar-count")).toContainText("next 7 days");
   await page.keyboard.press("]");
   await expect(screen.getByText("Planning next week")).toBeVisible();

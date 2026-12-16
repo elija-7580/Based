@@ -179,7 +179,9 @@ test("Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Na
     await page.goto("/" + hash);
     await ready(page);
     const bar = page.locator("header.topbar").first();
-    await expect(bar.getByLabel("Breadcrumb")).toBeVisible();
+    const breadcrumb = bar.getByRole("navigation", { name: "Breadcrumb", exact: true });
+    await expect(breadcrumb).toBeVisible();
+    await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(`Level 6 ${LONG_TITLE}`);
     const tops = await bar.evaluate((el) => [...el.children].filter((c) => (c as HTMLElement).offsetParent !== null).map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2)));
     expect(Math.max(...tops) - Math.min(...tops), "eine Zeile").toBeLessThanOrEqual(4);
     const box = (await bar.boundingBox())!;

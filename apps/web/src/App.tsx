@@ -19,7 +19,7 @@ import { ReportProblemDialog } from "./components/ReportProblem.js";
 import { TrashUndo } from "./components/TrashUndo.js";
 import { ShortcutHud } from "./components/ShortcutHud.js";
 import { ShortcutSheet } from "./components/ShortcutSheet.js";
-import { installArrowNav } from "./shell/arrowNav.js";
+import { focusRenderedRoute, installArrowNav } from "./shell/arrowNav.js";
 import { COMMAND_EVENT, installCommands } from "./shell/commands.js";
 import { bringToFront, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./desktop.js";
 import { meetingHost } from "./editorSlot.js";
@@ -114,20 +114,21 @@ function isTextTarget(t: EventTarget | null): boolean {
 
 const isAiRoute = (route: Route) => route.name === "chat" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project" || route.name === "foryou";
 
+// Mount inside Suspense so keyboard focus follows the rendered view, even on a cold chunk load.
+function RouteFocus({ route }: { route: Route }) {
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => focusRenderedRoute(document));
+    return () => cancelAnimationFrame(frame);
+  }, [route]);
+  return null;
+}
+
 export function App({ client, history }: { client: StoreClient; history: History }) {
   const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
   const setAppearance = appearanceStore.set;
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const phone = usePhoneLayout();
   const route = useSyncExternalStore(history.subscribe, () => history.route);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (document.activeElement === document.body && !document.querySelector('[aria-modal="true"]')) {
-        document.querySelector<HTMLElement>("main .panel[data-active], main .panel:not([data-pane])")?.focus({ preventScroll: true });
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [route]);
   const [quickFind, setQuickFind] = useState(false);
   // Seite wählen wie mit ⌘K (Board: Seite aufs Board legen) – dieselbe Suche, die gewählte Seite geht an den Fragenden.
   const pick = useSyncExternalStore(pagePick.subscribe, pagePick.get);
@@ -624,7 +625,10 @@ export function App({ client, history }: { client: StoreClient; history: History
               <div key={t.id} className="panel" role={split ? "region" : undefined} aria-label={split ? (i === 0 ? "Left pane" : "Right pane") : undefined}
                 tabIndex={-1} data-pane={split ? side : undefined} data-active={split && on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
                 onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
-                <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>{screenFor(t.route, split ? history.pane(t.id) : history, on)}</Suspense>
+                <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>
+                  {screenFor(t.route, split ? history.pane(t.id) : history, on)}
+                  {on && <RouteFocus route={t.route} />}
+                </Suspense>
                 <div className="area-keys" />
               </div>
             );
