@@ -470,6 +470,7 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
   await page.keyboard.press("l");
   await expect(page.getByTestId("drive-text")).toBeVisible();
   await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("drive-file").getByRole("heading", { name: "Offer 2026.pdf" })).toBeFocused();
   await expect(page.getByTestId("drive-pdf")).toBeVisible();
   await page.keyboard.press(".");
   await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeVisible();

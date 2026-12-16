@@ -85,6 +85,19 @@ export interface DriveRow {
 }
 
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const byName = (a: DriveItem, b: DriveItem) => collator.compare(a.name, b.name) || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1);
+
+/** Use the list's stable name order, even when the browser locale sorts capitals first. */
+export function siblingFile(ix: DriveIndex, file: DriveFile, direction: 1 | -1): DriveFile | undefined {
+  const folder = driveParent(ix.byID, file) ?? "";
+  const trashed = driveTrashed(ix, file);
+  const files = (ix.children.get(folder) ?? [])
+    .filter((item): item is DriveFile => item.kind === "file" && driveTrashed(ix, item) === trashed)
+    .sort(byName);
+  const index = files.findIndex(item => item.id === file.id);
+  return index < 0 ? undefined : files[index + direction];
+}
+
 const sizeOf = (it: DriveItem) => (it.kind === "file" ? (it.asset.size ?? 0) : -1);
 
 function compare(sort: DriveSort, desc: boolean): (a: DriveRow, b: DriveRow) => number {
@@ -92,6 +105,7 @@ function compare(sort: DriveSort, desc: boolean): (a: DriveRow, b: DriveRow) => 
   return (a, b) => {
     // Ordner stehen immer vor Dateien, gleich wie sortiert wird.
     if (a.item.kind !== b.item.kind) return a.item.kind === "folder" ? -1 : 1;
+    if (sort === "name" && !desc) return byName(a.item, b.item);
     let c = 0;
     if (sort === "modified") c = a.modified - b.modified;
     else if (sort === "size") c = sizeOf(a.item) - sizeOf(b.item);

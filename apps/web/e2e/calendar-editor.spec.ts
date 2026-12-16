@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+// A temporary WebKit context has no OPFS. Use the same per-test persistent profile as the editor.
+import { test } from "./replay/fixture.js";
 
-async function openAgenda(page: Page) {
-  await page.goto("/#calendar");
+async function openAgenda(page: Page, reload = false) {
+  if (reload) await page.reload();
+  else await page.goto("/#calendar");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "local");
   const screen = page.getByTestId("calendar-screen");
   await expect(screen.getByRole("button", { name: "New event" })).toBeEnabled();
   await screen.getByText("List", { exact: true }).click();
@@ -57,8 +61,7 @@ test("Agenda creates a repeating event, isolates an exception and can edit the w
   await expect(agenda.getByText("Group review", { exact: true })).toHaveCount(2);
   await expect(agenda.getByText("One-off review", { exact: true })).toBeVisible();
 
-  await page.reload();
-  await openAgenda(page);
+  await openAgenda(page, true);
   await expect(agenda.getByText("Group review", { exact: true })).toHaveCount(2);
   await expect(agenda.getByText("One-off review", { exact: true })).toBeVisible();
 });
