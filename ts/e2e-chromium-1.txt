@@ -1,7 +1,10 @@
-failure 076e6820595dd3e5c8b97ebe755919bfd9322066
-    Error: Expected keyboard focus to remain in the app at http://localhost:4173/#library
+failure 87de236d9de1afa336b80a7ea297fadbf2cf5971
 
-    Expected keyboard focus to remain in the app at http://localhost:4173/#library
+  1) [chromium] › e2e/crawl.spec.ts:341:1 › keyboard and hostile text crawl in an isolated workspace 
+
+    Error: Expected keyboard focus to remain in the app at http://localhost:4173/#chat
+
+    Expected keyboard focus to remain in the app at http://localhost:4173/#chat
 
     expect(received).toBe(expected) // Object.is equality
 
@@ -25,9 +28,9 @@ failure 076e6820595dd3e5c8b97ebe755919bfd9322066
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: Expected keyboard focus to remain in the app at http://localhost:4173/#library
+    Error: Expected keyboard focus to remain in the app at http://localhost:4173/#chat
 
-    Expected keyboard focus to remain in the app at http://localhost:4173/#library
+    Expected keyboard focus to remain in the app at http://localhost:4173/#chat
 
     expect(received).toBe(expected) // Object.is equality
 
@@ -49,13 +52,10 @@ failure 076e6820595dd3e5c8b97ebe755919bfd9322066
 
     Error Context: test-results/crawl-keyboard-and-hostile-f4c10-wl-in-an-isolated-workspace-chromium-retry1/error-context.md
 
-  4 failed
-    [chromium] › e2e/bereiche.spec.ts:65:1 › Calendar: Wochen vor und zurück, „Today“ springt zurück 
-    [chromium] › e2e/board.spec.ts:408:3 › Zeichnen light: Werkzeugleiste mit Optionen passt in 1280 × 820, 900 × 600 und 390 × 760 
-    [chromium] › e2e/board.spec.ts:408:3 › Zeichnen dark: Werkzeugleiste mit Optionen passt in 1280 × 820, 900 × 600 und 390 × 760 
+  1 failed
     [chromium] › e2e/crawl.spec.ts:341:1 › keyboard and hostile text crawl in an isolated workspace 
   22 skipped
-  314 passed (11.1m)
+  317 passed (11.8m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/3 --grep-invert @perf

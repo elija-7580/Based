@@ -1,35 +1,42 @@
-failure 076e6820595dd3e5c8b97ebe755919bfd9322066
-        - locator resolved to <div class="shell" data-testid="based-root">…</div>
-        - unexpected value "null"
+failure 87de236d9de1afa336b80a7ea297fadbf2cf5971
+      181 |     void renderer.send("Page.crash").catch(() => undefined);
+      182 |     await interrupted;
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:179:30
 
+    Error Context: test-results/hangs-Fenster-mitten-im-Hä-84cf4-hste-Start-zeigt-wo-es-hing-chromium/error-context.md
 
-      155 |   await page.setViewportSize({ width: 1280, height: 820 });
-      156 |   await page.goto("/");
-    > 157 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-          |                                                ^
-      158 |   const fx = JSON.parse(readFileSync(new URL("../../../fixtures/import/notion-html.utc.json", import.meta.url), "utf8")) as { cases: { input: { files: { path: string; text?: string; base64?: string }[] } }[] };
-      159 |   const data = zip(fx.cases[0]!.input.files.map((f) => ({ path: f.path, data: f.base64 !== undefined ? Buffer.from(f.base64, "base64") : Buffer.from(f.text ?? "", "utf8") })));
-      160 |   await page.getByRole("button", { name: "Settings" }).click();
-        at /home/runner/work/Based/Based/apps/web/e2e/editor-passthrough.spec.ts:157:48
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error Context: test-results/editor-passthrough-Notion--2f77d-Editor-ändert-keine-Records-chromium/error-context.md
+    TimeoutError: page.waitForEvent: Timeout 2000ms exceeded while waiting for event "crash"
+    =========================== logs ===========================
+    waiting for event "crash"
+    ============================================================
 
-  9) [chromium] › e2e/go-keys.spec.ts:45:1 › in Titel und Text einer Seite bleiben die Buchstaben Text 
+      177 |   await wait(3400);
+      178 |   if (renderer) {
+    > 179 |     const interrupted = page.waitForEvent("crash", { timeout: 2000 });
+          |                              ^
+      180 |     // The target may disappear before replying to the command. The crash event is required.
+      181 |     void renderer.send("Page.crash").catch(() => undefined);
+      182 |     await interrupted;
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:179:30
+
+    Error Context: test-results/hangs-Fenster-mitten-im-Hä-84cf4-hste-Start-zeigt-wo-es-hing-chromium-retry1/error-context.md
+
+  2) [chromium] › e2e/go-keys.spec.ts:45:1 › in Titel und Text einer Seite bleiben die Buchstaben Text 
 
     Error: expect(locator).toHaveValue(expected) failed
 
     Locator:  getByLabel('Page title')
     Expected: "Keys gtcs/"
-    Received: "Keys"
+    Received: "Keysgtcs/"
     Timeout:  5000ms
 
     Call log:
       - Expect "toHaveValue" getByLabel('Page title') with timeout 5000ms
       - waiting for getByLabel('Page title')
-        - locator resolved to <textarea rows="1" readonly placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Keys</textarea>
-        13 × unexpected value "Keys"
-           - locator resolved to <textarea rows="1" placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Keys</textarea>
-        - unexpected value "Keys"
+        14 × locator resolved to <textarea rows="1" placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Keysgtcs/</textarea>
+           - unexpected value "Keysgtcs/"
 
 
       50 |   await page.keyboard.press("End");
@@ -43,19 +50,12 @@ failure 076e6820595dd3e5c8b97ebe755919bfd9322066
 
     Error Context: test-results/go-keys-in-Titel-und-Text--c1bc8-bleiben-die-Buchstaben-Text-chromium/error-context.md
 
-  7 failed
-    [chromium] › e2e/editor-parity.spec.ts:113:1 › Markdown einfügen erzeugt Blöcke, ist ein Undo-Schritt und bleibt nach dem Neuladen 
-    [chromium] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert 
-    [chromium] › e2e/hangs.spec.ts:53:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
-    [chromium] › e2e/hangs.spec.ts:122:1 › 3-s-Hänger mit Neuladen mitten drin: nach dem Start „Ended in a hang“ mit Aktivität und Schritten 
-    [chromium] › e2e/hangs.spec.ts:160:1 › Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start zeigt, wo es hing 
-    [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen 
-    [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them 
-  2 flaky
-    [chromium] › e2e/editor-passthrough.spec.ts:152:1 › Notion-Import: Öffnen und Klicken im Block-Editor ändert keine Records 
+  1 failed
+    [chromium] › e2e/hangs.spec.ts:167:1 › Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start zeigt, wo es hing 
+  1 flaky
     [chromium] › e2e/go-keys.spec.ts:45:1 › in Titel und Text einer Seite bleiben die Buchstaben Text 
   5 skipped
-  291 passed (12.5m)
+  298 passed (10.3m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/3 --grep-invert @perf

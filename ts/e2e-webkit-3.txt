@@ -1,16 +1,19 @@
-failure 076e6820595dd3e5c8b97ebe755919bfd9322066
-  2) [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
+failure 87de236d9de1afa336b80a7ea297fadbf2cf5971
+  ✓  314 [webkit] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (4.1s)
+
+
+  1) [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
 
     Error: expect(locator).toBeVisible() failed
 
-    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
+    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
     Expected: visible
     Timeout: 5000ms
     Error: element(s) not found
 
     Call log:
-      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' }) with timeout 5000ms
-      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
+      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' }) with timeout 5000ms
+      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
 
 
       386 |     await page.keyboard.type(title);
@@ -28,14 +31,14 @@ failure 076e6820595dd3e5c8b97ebe755919bfd9322066
 
     Error: expect(locator).toBeVisible() failed
 
-    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
+    Locator: getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
     Expected: visible
     Timeout: 5000ms
     Error: element(s) not found
 
     Call log:
-      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' }) with timeout 5000ms
-      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Steuer abgeben' })
+      - Expect "toBeVisible" getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' }) with timeout 5000ms
+      - waiting for getByTestId('tasks-tracker').getByRole('row').filter({ hasText: 'Angebot an Kunde schicken' })
 
 
       386 |     await page.keyboard.type(title);
@@ -49,13 +52,10 @@ failure 076e6820595dd3e5c8b97ebe755919bfd9322066
 
     Error Context: test-results/tasks-area-Tasks-n-und-sof-46e72-erloren-keine-leere-Aufgabe-webkit-retry1/error-context.md
 
-  Slow test file: [webkit] › e2e/polish.spec.ts (5.1m)
-  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
-  2 failed
-    [webkit] › e2e/report.spec.ts:334:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet 
+  1 failed
     [webkit] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe 
   36 skipped
-  275 passed (21.5m)
+  276 passed (14.4m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/3 --grep-invert @perf

@@ -1,61 +1,61 @@
-failure 076e6820595dd3e5c8b97ebe755919bfd9322066
+failure 87de236d9de1afa336b80a7ea297fadbf2cf5971
 
-    Error: expect(received).toBeGreaterThanOrEqual(expected)
+    Error: expect(locator).toContainText(expected) failed
 
-    Expected: >= 44
-    Received:    43.28717041015625
+    Locator: getByTestId('diagnostics-tab-hangs')
+    Expected substring: "Steps before: route settings › click settings-section-diagnostics-status › test hang 6000"
+    Received string:    "This sessionMoments when Based didn’t respond for 250 ms or more1 hang · 257 ms blockedDuration1 main thread · 0 slow inputs · 0 slow store requestsp50 257 ms · p95 257 ms · max 257 msLast sessionBased hung for more than 2 s during route settings and was then closed or reloaded. Steps before: route settings › click settings-section-diagnostics-status (group) › test hang 6000Ended in a hangAll hangsThis session and earlier ones, with steps — as textCopy hangs257 ms · Main thread16:34:12 · during boot phase first render · in no attribution (WebKit)This engine doesn’t report which script blocked (WebKit) — hangs show the activity and the steps before. Measured only while the window is visible.Session from Dec 16, 2026, 4:34 PM2 hangs · 2.0 s blocked · p95 2.0 s · max 2.0 sShow hangs"
+    Timeout: 5000ms
 
-      137 |     await expect(target).toBeVisible();
-      138 |     const bounds = (await target.boundingBox())!;
-    > 139 |     expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44);
-          |                                                   ^
-      140 |   }
-      141 |   await noOverflow(page);
-      142 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:139:51
+    Call log:
+      - Expect "toContainText" getByTestId('diagnostics-tab-hangs') with timeout 5000ms
+      - waiting for getByTestId('diagnostics-tab-hangs')
+        14 × locator resolved to <div data-testid="diagnostics-tab-hangs">…</div>
+           - unexpected value "This sessionMoments when Based didn’t respond for 250 ms or more1 hang · 257 ms blockedDuration1 main thread · 0 slow inputs · 0 slow store requestsp50 257 ms · p95 257 ms · max 257 msLast sessionBased hung for more than 2 s during route settings and was then closed or reloaded. Steps before: route settings › click settings-section-diagnostics-status (group) › test hang 6000Ended in a hangAll hangsThis session and earlier ones, with steps — as textCopy hangs257 ms · Main thread16:34:12 · during boot phase first render · in no attribution (WebKit)This engine doesn’t report which script blocked (WebKit) — hangs show the activity and the steps before. Measured only while the window is visible.Session from Dec 16, 2026, 4:34 PM2 hangs · 2.0 s blocked · p95 2.0 s · max 2.0 sShow hangs"
 
-    Error Context: test-results/phone-phone-dialogs-have-t-ca6e7--before-Safari-focuses-them-webkit-retry1/error-context.md
 
-  11) [webkit] › e2e/mail.spec.ts:1150:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
+      200 |     await expect(details.getByTestId("hangs-ended-in-hang")).toHaveText("Ended in a hang");
+      201 |     await expect(problems).toContainText(/Based hung for (?:[5-6]\.\d s during route settings and was reloaded or closed right after|more than [2-5] s during route settings and was then closed or reloaded)\./);
+    > 202 |     await expect(details).toContainText(`Steps before: route settings › ${steps(6000)}`);
+          |                           ^
+      203 |     return;
+      204 |   }
+      205 |   await expect(problems.getByTestId("diagnostics-last-session")).toHaveText("Ended in a hang", { timeout: 15_000 });
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:202:27
 
-    Error: expect(received).toEqual(expected) // deep equality
+    Error Context: test-results/hangs-Fenster-mitten-im-Hä-84cf4-hste-Start-zeigt-wo-es-hing-webkit/error-context.md
 
-    - Expected  - 0
-    + Received  + 3
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-      Array [
-        "2026-12-10",
-    +   "2026-12-09",
-    +   "2026-12-08",
-    +   "2026-12-07",
-      ]
+    Error: expect(locator).toContainText(expected) failed
 
-      1175 |   const local = (iso: string) => new Date(iso);
-      1176 |   expect([...under.Today!]).toEqual(["2026-12-11"]);
-    > 1177 |   expect([...under.Yesterday!]).toEqual(["2026-12-10"]);
-           |                                 ^
-      1178 |   for (const d of under["This week"]!) { expect(local(d) >= local("2026-12-07")).toBe(true); expect(local(d) <= local("2026-12-09")).toBe(true); }
-      1179 |   for (const d of under["Last week"]!) { expect(local(d) >= local("2026-11-30")).toBe(true); expect(local(d) <= local("2026-12-06")).toBe(true); }
-      1180 |   for (const d of under.November!) expect(d < "2026-11-30").toBe(true);
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1177:33
+    Locator: getByTestId('diagnostics-tab-hangs')
+    Expected substring: "Steps before: route settings › click settings-section-diagnostics-status › test hang 6000"
+    Received string:    "This sessionMoments when Based didn’t respond for 250 ms or moreNo hangsLast sessionBased hung for more than 2 s during route settings and was then closed or reloaded. Steps before: route settings › click settings-section-diagnostics-status (group) › test hang 6000Ended in a hangAll hangsThis session and earlier ones, with steps — as textCopy hangsThis engine doesn’t report which script blocked (WebKit) — hangs show the activity and the steps before. Measured only while the window is visible.Session from Dec 16, 2026, 4:34 PM3 hangs · 2.3 s blocked · p95 2.0 s · max 2.0 sShow hangs"
+    Timeout: 5000ms
 
-    Error Context: test-results/mail-Mail-Liste-Datumsgrup-ebb9b-ek-Last-week-dann-der-Monat-webkit/error-context.md
+    Call log:
+      - Expect "toContainText" getByTestId('diagnostics-tab-hangs') with timeout 5000ms
+      - waiting for getByTestId('diagnostics-tab-hangs')
+        14 × locator resolved to <div data-testid="diagnostics-tab-hangs">…</div>
+           - unexpected value "This sessionMoments when Based didn’t respond for 250 ms or moreNo hangsLast sessionBased hung for more than 2 s during route settings and was then closed or reloaded. Steps before: route settings › click settings-section-diagnostics-status (group) › test hang 6000Ended in a hangAll hangsThis session and earlier ones, with steps — as textCopy hangsThis engine doesn’t report which script blocked (WebKit) — hangs show the activity and the steps before. Measured only while the window is visible.Session from Dec 16, 2026, 4:34 PM3 hangs · 2.3 s blocked · p95 2.0 s · max 2.0 sShow hangs"
 
-  10 failed
-    [webkit] › e2e/hangs.spec.ts:53:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
-    [webkit] › e2e/mail.spec.ts:70:1 › Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen 
-    [webkit] › e2e/mail.spec.ts:178:1 › Mail mit der Tastatur: j/k, Enter, u, e, ⌘Z, /, Esc – der Fokus bleibt auf der Zeile 
-    [webkit] › e2e/mail.spec.ts:307:1 › Mail: eigene Leiste in der Seitenleiste – Konten, Ansichten, Zahlen, Konto; ohne Leiste (⌘\, schmal) Reiter und Konto-Menü 
-    [webkit] › e2e/mail.spec.ts:625:1 › Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schreiben, gesendet unter dem Text und über dem Zitat 
-    [webkit] › e2e/mail.spec.ts:1190:1 › Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, markieren, ohne zu öffnen 
-    [webkit] › e2e/mail.spec.ts:1247:1 › Mail-Liste: Mehrfachauswahl – x, ⌘-Klick, ⇧-Klick; Sammelaktionen mit einem Undo, Esc leert 
-    [webkit] › e2e/mail.spec.ts:1292:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her 
-    [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen 
-    [webkit] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them 
-  1 flaky
-    [webkit] › e2e/mail.spec.ts:1150:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
+
+      200 |     await expect(details.getByTestId("hangs-ended-in-hang")).toHaveText("Ended in a hang");
+      201 |     await expect(problems).toContainText(/Based hung for (?:[5-6]\.\d s during route settings and was reloaded or closed right after|more than [2-5] s during route settings and was then closed or reloaded)\./);
+    > 202 |     await expect(details).toContainText(`Steps before: route settings › ${steps(6000)}`);
+          |                           ^
+      203 |     return;
+      204 |   }
+      205 |   await expect(problems.getByTestId("diagnostics-last-session")).toHaveText("Ended in a hang", { timeout: 15_000 });
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:202:27
+
+    Error Context: test-results/hangs-Fenster-mitten-im-Hä-84cf4-hste-Start-zeigt-wo-es-hing-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/hangs.spec.ts:167:1 › Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start zeigt, wo es hing 
   28 skipped
-  266 passed (16.1m)
+  276 passed (16.4m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/3 --grep-invert @perf
