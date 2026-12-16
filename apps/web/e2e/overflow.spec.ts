@@ -289,7 +289,7 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
     }
     // Show sidebar → Seitenbaum schwebt; Seite öffnen schließt ihn
     await page.getByTestId("sidebar-show").click();
-    await expect(sidebar).toHaveClass(/view-peek/);
+    await expect(sidebar).toHaveClass(w === 640 ? /\bsidebar peek\b/ : /view-peek/);
     await expect(tree).toBeVisible();
     if (SHOTS && test.info().project.name === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-narrow-sidebar-light-${w}x${h}.png` });
     await tree.click();

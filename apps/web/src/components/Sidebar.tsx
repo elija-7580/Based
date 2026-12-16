@@ -1,6 +1,7 @@
 // Seitenleiste (v8) auf echten Daten: Navigation, dann Favoriten, Teamspaces und Private als virtualisierter Baum
 // (nur sichtbare Zeilen im DOM, Titel getrennt von der Struktur), unten der Sync-Status. Aktiver Eintrag als
 // weiße Pille. Seiten: auf-/zuklappen, neue Seite, umbenennen, Favorit, Papierkorb, Ziehen zum Umsortieren.
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
 import { unreadCount, unreadLabel } from "@based/brain/inbox";
@@ -133,10 +134,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // mit ⌘\ und schwebt bei Bedarf über der Seite („Show sidebar“, ⌘\, Rand links); die Einstellung „ausgeblendet“
   // bleibt unberührt und gilt wieder, sobald das Fenster breiter ist.
   // Make space for two usable panes. Do not overwrite the user's sidebar preference.
-  const narrow = useNarrowWindow(split ? `(max-width: ${width + 740}px)` : NARROW_WINDOW);
+  const narrowDesktop = useNarrowWindow(split ? `(max-width: ${width + 740}px)` : NARROW_WINDOW);
   // Elijá 14.12.2026: im schmalen Fenster bleibt die Icon-Leiste stehen (wie mit ⌘\), nur die Leiste des Bereichs
   // klappt ein und schwebt bei Bedarf. Ganz ein klappt alles erst bei Handybreite.
   const tiny = useNarrowWindow(TINY_WINDOW);
+  const narrow = narrowDesktop || tiny;
   const [pinned, setPinned] = useState(false);
   // Ein Ziel in der schwebenden Leiste gewählt: sie schließt – auch wenn es die schon offene Seite ist (die Route
   // ändert sich dann nicht, am Handy bliebe die Leiste über der Seite stehen).
@@ -1184,7 +1186,7 @@ const canHover = (): boolean => globalThis.matchMedia?.("(hover: hover)")?.match
 /** BSD-309: Fenster schmaler als 860 px (dort klappt die Leiste des Bereichs ein, die Icon-Leiste bleibt). */
 export const NARROW_WINDOW = "(max-width: 860px)";
 /** Handybreite: dort klappt auch die Icon-Leiste ein und schwebt bei Bedarf. */
-export const TINY_WINDOW = "(max-width: 560px)";
+export const TINY_WINDOW = PHONE_LAYOUT_QUERY;
 function useNarrowWindow(media = NARROW_WINDOW): boolean {
   const query = () => globalThis.matchMedia?.(media);
   const [narrow, setNarrow] = useState(() => query()?.matches ?? false);
