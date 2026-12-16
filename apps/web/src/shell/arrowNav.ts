@@ -132,10 +132,18 @@ function openContextMenu(el: HTMLElement) {
 export function focusRenderedRoute(doc: Document) {
   const panel = doc.querySelector<HTMLElement>("main .panel[data-active], main .panel:not([data-pane])");
   if (!panel || (doc.activeElement !== doc.body && doc.activeElement !== panel)) return;
-  if (panel.querySelector(".screen-loading") || doc.querySelector('[aria-modal="true"],dialog[open]')) return;
-  const destination = panel.querySelector<HTMLElement>("[data-route-focus]") ?? panel;
-  destination.tabIndex = -1;
-  destination.focus({ preventScroll: true });
+  if (doc.querySelector('[aria-modal="true"],dialog[open]')) return;
+  // A nested Suspense boundary (chat, tasks) can resolve without remounting RouteFocus.
+  // The pane survives its placeholders, even if the new composer cannot take focus.
+  const destination = panel.querySelector(".screen-loading") ? null : panel.querySelector<HTMLElement>("[data-route-focus]");
+  if (destination) {
+    destination.tabIndex = -1;
+    destination.focus({ preventScroll: true });
+  }
+  if (doc.activeElement === doc.body) {
+    panel.tabIndex = -1;
+    panel.focus({ preventScroll: true });
+  }
 }
 
 export function installArrowNav(win: Window = window): () => void {
