@@ -229,3 +229,7 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Ergänzung zu Abschnitt 4 · Eingabe am Tabellenende (J1, 17.12.2026)
+
+Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mit dem zugänglichen Namen „New row name“ und `BasedHints` für Enter und Esc. Sie ersetzt während der Eingabe die Aktion „New“ in derselben Zeile. Der Fokus liegt allein im Feld. Enter bestätigt einen Namen, ein leeres Feld erzeugt keine Seite. Esc verwirft nur den offenen Entwurf und kehrt in die Tabelle zurück. Beim Wechsel per Tab oder Klick wird der getippte Name übernommen. Wie in Notions Tabelle bleibt die nächste Eingabe beim Inhalt. Farben, Schrift und Dichte kommen aus den vorhandenen Tokens.

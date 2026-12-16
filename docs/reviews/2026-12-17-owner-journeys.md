@@ -21,3 +21,7 @@ Auf `codex/ui-usage` heißt der identische Bericht A01–A21. Die Folgeprüfunge
 ## Prüfinstrumente
 
 Vercel web-design-guidelines und composition-patterns, bencium-controlled-ux-designer, AccessLint accessibility-inspect und accessibility-scan. Alle fünf unter dem gewünschten Namen. Echte Tasteneingaben, Fokusziel, Geometrie, Bilder und AccessLint Core 0.21.0 im laufenden Dokument. Kein vollständiger WCAG-Nachweis. Im leeren Desktop-Raster meldet der seitenweite Scan 23 Treffer einschließlich der nicht benannten Sync-Kurzinfo und ARIA-Attributen. Die Prüfung mit VoiceOver bleibt am Gerät.
+
+## Weitere Beobachtung zu J1
+
+O10 · [Spalten, Gruppierung, Ansichten und Zeilenseite](../design/screens/owner-2026-12-17/j1-columns.jpg). Chromium 1280 hell, nur Tastatur. Nach Esc aus der Zellenauswahl fünfmal Tab bis Add property. Im Menü ab Text ließ sich mit R keine Relation anspringen. 13 Tab bis Relation, 14 bis Rollup. Nach dem Einrichten vom Plus siebenmal ⇧Tab zurück ins Raster. Sortieren ab Name mit Enter, Tab, Enter. Filterbedingung ab Name mit Enter, dreimal Tab, Enter und achtmal ⇧Tab zum Filter. Gruppiervorgang ab Tags mit Enter, sechsmal Tab, Enter. Ab Add view insgesamt 29 Tasten für Board, List, Gallery, Calendar und Timeline, sieben zurück zur Tabelle. Von dort 14 Tab, Space, dreimal ⇧Tab, Enter bis zur Zeilenseite. Diese Schritte blieben unverändert. Notion bündelt die Auswahl unter [Properties](https://www.notion.com/help/database-properties). **1 Fokus und Eingabe** und **4 Hinweise**. Ohne Textsuche steigt die Arbeit mit der Länge des Typmenüs.

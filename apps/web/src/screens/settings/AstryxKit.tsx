@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedRowEntry, BasedHints, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 
@@ -51,6 +51,7 @@ export function AstryxKit() {
         <Card>
           <VStack gap={4}>
             <BasedField label="Page name" value={name} onChange={setName} hint="Shown in the sidebar" />
+            <BasedRowEntry onAdd={setPicked} />
             <BasedField label="Server URL" type="url" value={url} onChange={setURL} error={/^https?:\/\//.test(url) ? "" : "The address must start with https://"} />
             <BasedField label="Token" type="password" value="secret" onChange={() => undefined} disabled />
             <BasedTextArea label="Instructions" value={notes} onChange={setNotes} rows={3} hint="How this agent should work" />

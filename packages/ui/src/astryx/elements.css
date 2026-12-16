@@ -78,3 +78,9 @@
   .based-row[data-actions="hover"] .based-row-meta { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .based-row-actions { transition: none !important; } }
+
+/* J1: Auf engen Flächen bleibt die ganze Zeile für den Namen. */
+.based-row-entry { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-width: 0; container-type: inline-size; }
+.based-row-entry > :first-child { flex: 1; min-width: 0; }
+.based-row-entry > .based-hints { flex: none; flex-wrap: nowrap; }
+@container (width < 22rem) { .based-row-entry > .based-hints { display: none; } }

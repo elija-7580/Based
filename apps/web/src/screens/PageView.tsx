@@ -748,9 +748,11 @@ function TitleField({ id, title, readOnly, onRename }: { id: string; title: stri
           if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
           const el = e.currentTarget;
           // Wie Notion: Enter legt unter dem Titel eine neue erste Zeile an (mit dem Text hinter der Schreibmarke),
-          // ↓ in der letzten Zeile des Titels geht in den Text. Ohne Editor (Datenbankseite): Enter verlässt das Feld.
+          // ↓ in der letzten Zeile des Titels geht in den Text. Eine Datenbank übernimmt den Fokus selbst.
           if (e.key === "Enter") {
             e.preventDefault();
+            const table = el.closest(".page-database")?.querySelector<HTMLElement>('.shell-database.full [data-row-entry-start]');
+            if (table && !table.dispatchEvent(new Event("dbui:enter", { cancelable: true }))) return;
             const before = value.slice(0, el.selectionStart), after = readOnly ? "" : value.slice(el.selectionEnd);
             if (!intoBody(el, { at: "start", insert: true, text: after })) el.blur();
             else if (!readOnly && before !== value) {

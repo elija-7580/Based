@@ -197,3 +197,7 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### Datenbank · Namen nacheinander erfassen (J1, 17.12.2026)
+
+Die letzte Zeile einer einfachen Tabelle ist der Ort zum Fortsetzen, wie „New“ in [Notion](https://www.notion.com/help/tables). Wer nach dem Titel einer leeren Datenbank Enter drückt, kann dort sofort schreiben. Nach einem bestätigten Namen bleibt die Eingabe in der nächsten freien Zeile. So ersetzt der zweite Name den ersten nicht. Kein zusätzliches Panel, kein gespeicherter Platzhalter. Für Aufgaben und Ansichten, in denen eine neue Zeile anders einsortiert oder ausgeblendet würde, bleibt die ausdrückliche Aktion „New“.

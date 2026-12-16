@@ -11,7 +11,8 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Popover } from "@astryxdesign/core/Popover";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { BasedHints } from "./hints.js";
 import { SearchGlyph } from "./mediaIcons.js";
 import { buttonVariant, dialogPurpose, fieldStatus, menuItems, type BasedButtonVariant, type BasedMenuItem } from "./variants.js";
 
@@ -212,6 +213,41 @@ export function BasedPopover({ label, trigger, children, width, align = "start" 
     <Popover label={label} content={children} alignment={align} padding={4} {...(width ? { width } : {})}>
       {trigger}
     </Popover>
+  );
+}
+
+/** Eingabe in der letzten Tabellenzeile. Erst ein bestätigter Name legt einen Datensatz an. */
+export function BasedRowEntry({ onAdd, onFinish, inputRef }: {
+  onAdd: (title: string) => void;
+  onFinish?: (returnFocus: boolean) => void;
+  inputRef?: Ref<HTMLInputElement>;
+}) {
+  const [name, setName] = useState("");
+  const closing = useRef(false);
+  const submit = (value: string) => {
+    if (value.trim()) onAdd(value);
+    setName("");
+  };
+  return (
+    <div className="based-row-entry" onBlur={(e) => {
+      if (closing.current) return;
+      submit((e.target as HTMLInputElement).value);
+      onFinish?.(false);
+    }}>
+      <BasedField label="New row name" labelHidden placeholder="Type a name…" value={name} onChange={setName}
+        {...(inputRef ? { inputRef } : {})} onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+          if (e.key !== "Enter" && e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === "Enter") submit(e.currentTarget.value);
+          else {
+            setName("");
+            if (onFinish) { closing.current = true; onFinish(true); }
+          }
+        }} />
+      <BasedHints hints={[{ keys: "Enter", label: "add" }, { keys: "Escape", label: "finish" }]} />
+    </div>
   );
 }
 
