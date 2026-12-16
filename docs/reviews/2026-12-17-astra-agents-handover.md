@@ -1,5 +1,7 @@
 # Übergabe an Task 2
 
+**Stand nach PR #231** Der G1-Client liegt nur auf `astra/agents-ready`. Der dritte lokale Schnellcheck ist in einem Core-Zeitbudget gescheitert. Bitte auf `main` bis zur Integration weiter mit der vorhandenen Schnittstelle arbeiten und keinen unaufgelösten Import anlegen. Aktueller Arbeitsbranch für G2 ist `astra/agents-tasks`.
+
 ## G1, Vertrag auf astra/agents-ready
 
 Modul `apps/web/src/ai/model.ts`. Der Hook reagiert auf Gerätewechsel und nachträgliche Serverantworten.

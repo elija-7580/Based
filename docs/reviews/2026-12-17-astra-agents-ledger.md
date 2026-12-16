@@ -4,7 +4,7 @@ Start in der Cloud im Worktree Based-astra-agents auf origin/main 69bfd231. PR 2
 
 | Fluss | Stand |
 | --- | --- |
-| G1 Modell | Prüfung läuft |
+| G1 Modell | offen, #231 geschlossen, lokaler Schnellcheck rot |
 | G2 Aufgaben | offen |
 | G3 Routinen | offen |
 | G4 Mail | offen |
@@ -43,3 +43,10 @@ Nächster Schritt ist die Prüfung von AGENTS.md, Graph, Übergabe und Automatis
 
 - main enthält inzwischen cd130a18, lokal eingemischt. Owner-Übergabe erneut geprüft. Zweites unabhängiges Review fand Kollisionen bei gleichnamigem Ollama, eine mögliche Überschreibung durch die externe Geräte-API, vertauschte lokale Serverantworten und den unklaren Schritt bei Schlüssel ohne Modell. Lokale Wahl bleibt lokal, im Ersatzpfad gilt das gespeicherte Loopback-Modell. Nur eine ausdrückliche lokale Wahl überstimmt ein Abo. Veraltete CLI-Antworten werden verworfen. Bei fehlender Modellangabe steht die konkrete Einstellung im Status. Der Server-Test nutzt nun die produktive Kopplungsbenachrichtigung über syncConfig und aiConfig, rendert den Hook vor und nach der Antwort und sendet über den normalen Chat-Controller. Hook-Montage im Bildschirm gehört zu Task 2. Erneut 10 Server- und 20 Clienttests grün.
 - Der Docker-Build benötigt hier den Cloud-Proxy und dessen CA als temporären BuildKit-Mount. Mit diesen ausschließlich lokalen Einstellungen ist der Registry-Abruf möglich. Keine Änderung an deploy/ oder den Anforderungen für die Installation. Nächster Schritt sind die Ergebnisse von Schnellcheck, CI und Docker.
+
+- Aktueller PR-Kopf a839bb41, Basis cd130a18. Zweiter Schnellcheck scheiterte unter gleichzeitiger Docker-Last an den unveränderten CPU-Grenzen für 100.000 Zeilen und 20.000 Löschungen. 10 Einzeltests mit zwei Vitest-Workern auf Node 24 und ohne Buildlast grün, auch 28 Serverprüfungen der zuvor auffälligen Gruppen grün. Dritter vollständiger Schnellcheck mit demselben isolierten PATH, DNS und Node 24, zwei Vitest-Workern, ohne CI-Absenkung, läuft. Erster Core-Durchgang darin grün.
+- Docker-Image mit allen Standard-CLIs gebaut, 2,70 GB (1,91 GB vorhandene CLI-Schicht), keine neue Abhängigkeit. Beim Start hat die Cloud-umask 0077 nach dem Auspacken den Zugriff des Nutzers node verhindert. Fehler des Testkontexts. Nur die sechs von mir erzeugten betroffenen Cache-Schichten und das Testimage freigegeben, Archiv mit Git-Dateirechten neu ausgepackt. Erneuter Build für den aktuellen PR-Stand.
+
+- Docker vom aktuellen PR-Stand mit Git-Dateirechten und allen Standard-CLIs gebaut (2.695.036.062 Bytes). Lokaler Start als node mit schreibgeschütztem Root, temporären Daten, ohne Netzwerk und ohne zusätzliche Linux-Rechte. Health 200, Anbieterabfrage ohne Berechtigung 401 und mit Berechtigung 200 samt ready=false und fix. Keine echten Konten verwendet.
+
+- G1 **offen** nach drei fehlgeschlagenen vollständigen lokalen Prüfungen. Der dritte Versuch bestand Typcheck, Lint und den ersten Formatdurchgang (393 Server-, 927 Web-Tests), dann in BASED_PROPERTY_RECORDS=1 das bestehende Zeitbudget beim Löschen von 20.000 Zeilen überschritten, 746 ms statt unter 700 ms. Kein Eingriff in den Test. PR #231 geschlossen, Code auf astra/agents-ready erhalten. Keine Übernahme auf main. Weiter auf cd130a18 mit G2. Owner-Übergabe auf 7d3e3384 erneut gelesen.
