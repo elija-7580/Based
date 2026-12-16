@@ -32,6 +32,8 @@ export interface Usage3 {
   costUSD: number;
 }
 
+export const isServerOwner = (owner: string) => owner === "server" || owner.startsWith("server:");
+
 export interface RunData {
   v: 1;
   kind: RunKind;
@@ -48,6 +50,11 @@ export interface RunData {
   /** Auftrag an einen Unteragenten / geplanten Lauf. */
   instructions?: string;
   model?: string;
+  /** Stable provider/model selection, independent of the engine's display label. */
+  modelRef?: string;
+  /** Distinguishes an explicit retry from an offline replay of the initial queue entry. */
+  retryCount?: number;
+  durationMs?: number;
   usage: Usage3;
   /** Kosten in € (aus `usage.costUSD` mit dem Kurs zum Zeitpunkt des Schreibens). */
   costEUR: number;
@@ -224,7 +231,7 @@ export const recOf = <T>(b: Block, data: T): Rec<T> => ({ id: b.id, name: plainT
 /** Alle Records eines Typs (unter „w“), neueste zuerst. */
 export function listRecords<T>(store: WorkspaceStore, type: string): Rec<T>[] {
   const out: Rec<T>[] = [];
-  for (const id of store.children("w")) {
+  for (const id of store.rootIDs(type)) {
     const b = store.blocks.get(id);
     const d = dataOf<T>(b, type);
     if (b && d) out.push(recOf(b, d));
@@ -232,21 +239,9 @@ export function listRecords<T>(store: WorkspaceStore, type: string): Rec<T>[] {
   return out.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
 }
 
-/**
- * Mehrere Record-Typen in einem Durchgang über die Workspace-Wurzel (12.12.2026, Auftrag 7): wer Läufe, Agenten und
- * Squads zusammen braucht, liest „w“ einmal statt je Typ einmal. Gleiche Reihenfolge wie `listRecords`.
- */
+/** Same order as a single-type lookup. */
 export function listRecordsOf(store: WorkspaceStore, types: readonly string[]): Record<string, Rec<unknown>[]> {
-  const out: Record<string, Rec<unknown>[]> = {};
-  for (const t of types) out[t] = [];
-  for (const id of store.children("w")) {
-    const b = store.blocks.get(id);
-    if (!b || !Object.hasOwn(out, b.type)) continue;
-    const d = dataOf<unknown>(b, b.type);
-    if (d) out[b.type]!.push(recOf(b, d));
-  }
-  for (const t of types) out[t]!.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
-  return out;
+  return Object.fromEntries(types.map((type) => [type, listRecords(store, type)]));
 }
 
 export function getRecord<T>(store: WorkspaceStore, type: string, id: string): Rec<T> | undefined {

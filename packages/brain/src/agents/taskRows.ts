@@ -12,11 +12,11 @@
 // der Aufgabe steht, sagt der Block mit der aus dem Lauf abgeleiteten Kennung. So entsteht auch mit zwei Geräten
 // nichts doppelt, und kein Record wird wegen dieser Funktion umgeschrieben (docs/data-format.md).
 import {
-  cellText, databaseOfRow, isTaskTracker, MarkdownImporter, parseKey, personRef, plainText, pv, QueryEngine, setValue, sortKeys, valueCase,
+  cellText, derivedID, databaseOfRow, isTaskTracker, MarkdownImporter, parseKey, personRef, plainText, pv, QueryEngine, setValue, sortKeys, valueCase,
   type Block, type Database, type PropertySchema, type StoreChange, type WorkspaceStore,
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
-import { COMMENT_ASSIGNEE, replyFromRun } from "./taskComments.js";
+import { COMMENT_ASSIGNEE, replyCommentID, replyFromRun } from "./taskComments.js";
 import { parseWorkflowAssignee, readWorkflow, WORKFLOW_ASSIGNEE } from "./taskWorkflow.js";
 import { AssignLookup, assignTask, type AssignTaskCommand } from "./taskAssignment.js";
 import { isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData } from "./records.js";
@@ -28,6 +28,11 @@ const RESULT_MAX = 20_000;
 
 /** Kennung des Blocks, mit dem das Ergebnis eines Laufs in der Aufgabe beginnt (aus der Kennung des Laufs abgeleitet). */
 export const taskResultBlockID = (runID: string) => runID.slice(0, -4) + "7A5C";
+
+export function taskOutputID(run: Rec<RunData>): string {
+  if (run.data.status === "failed") return derivedID("task-failure", run.id, String(run.data.retryCount ?? 0));
+  return run.data.assignee?.startsWith(COMMENT_ASSIGNEE) ? replyCommentID(run.id) : taskResultBlockID(run.id);
+}
 
 const isRow = (b: Block | undefined): b is Block => !!b && b.parent.startsWith("d:") && b.trashedAt === undefined && b.props?.isTemplate !== true;
 
@@ -109,6 +114,7 @@ export class TaskRowAgents {
   constructor(private readonly store: WorkspaceStore, private readonly agents: AgentStore, private readonly opts: {
     /** Wartezeit, bevor ein Ergebnis eingetragen wird, dessen Lauf woanders endete (ms) – wer ihn ausgeführt hat, trägt selbst ein. */
     remoteDelayMs?: () => number;
+    server?: boolean;
     onError?: (e: unknown) => void;
   } = {}) {}
 
@@ -123,12 +129,12 @@ export class TaskRowAgents {
       if (b.type === RUN_TYPE) {
         const d = dataOf<RunData>(b, RUN_TYPE);
         if (d && typeof d.taskRowID === "string" && isRunFinished(d.status)) {
-          if (change.origin === "remote") {
+          if (change.origin === "remote" && !this.opts.server) {
             const wait = this.opts.remoteDelayMs?.() ?? 3000 + Math.random() * 5000;
             setTimeout(() => this.guard(() => this.report(id)), wait);
           } else this.runs.add(id);
         }
-      } else if (change.origin === "local" && isRow(b)) this.rows.add(id);
+      } else if ((change.origin === "local" || (this.opts.server && change.origin === "remote")) && isRow(b)) this.rows.add(id);
     }
     this.schedule();
   }
@@ -230,7 +236,7 @@ export class TaskRowAgents {
     if (store.isReadOnly || !run || !isRunFinished(run.data.status) || typeof run.data.taskRowID !== "string") return false;
     const row = store.blocks.get(run.data.taskRowID);
     const db = taskRowDatabase(store, row);
-    const first = taskResultBlockID(runID);
+    const first = taskOutputID(run);
     if (!row || !db || store.blocks.has(first) || run.data.status === "cancelled") return false;
     // Lauf aus einer @Erwähnung: antwortet als Kommentar, die Aufgabe bleibt, wie sie ist (taskComments.ts).
     if (typeof run.data.assignee === "string" && run.data.assignee.startsWith(COMMENT_ASSIGNEE)) return replyFromRun(this.agents, run);

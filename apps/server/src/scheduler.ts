@@ -7,8 +7,8 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
-import type { WorkspaceStore } from "@based/core";
+import { TaskRowAgents, RUN_TYPE, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { BackgroundProjects } from "./background.js";
 import type { EffectLedger } from "./effect-ledger.js";
 import type { Logger } from "./log.js";
@@ -16,6 +16,7 @@ import type { Logger } from "./log.js";
 export interface SchedulerOptions {
   /** Abstand der Prüfungen (Standard 30 s). */
   intervalMs?: number;
+  runTimeoutMs?: number;
   now?: () => number;
   log?: Logger;
   ledger?: EffectLedger;
@@ -66,6 +67,7 @@ export class Scheduler {
    * Änderungen über MCP und von Läufen, die er selbst ausführt; was Apps über den Sync schicken, feuert in der App.
    */
   readonly routines: RoutineWatcher;
+  private wake: ReturnType<typeof setImmediate> | undefined;
   private unobserve: (() => void) | undefined;
 
   constructor(readonly store: WorkspaceStore, private readonly opts: SchedulerOptions = {}) {
@@ -74,7 +76,8 @@ export class Scheduler {
     this.projects = opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.runner = opts.engine
       ? new AgentRunner({
-        backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server", now: this.now,
+        backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + randomUUID(), now: this.now,
+        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000,
         approvals: "defer", ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
@@ -90,12 +93,46 @@ export class Scheduler {
     if (this.timer) return;
     if (!this.store.isReadOnly) this.agents.reconcileDelegations();
     this.routines.prime();
-    this.unobserve = this.store.observe((c) => this.routines.note(c));
+    const tasks = this.runner ? new TaskRowAgents(this.store, this.agents, {
+      server: true, onError: () => this.opts.log?.warning("scheduler: task assignment failed"),
+    }) : undefined;
+    this.unobserve = this.store.observe((c) => {
+      this.routines.note(c);
+      if (!tasks || this.store.isReadOnly) return;
+      tasks.noteChange(c);
+      for (const key of c.keys) {
+        const { kind, id } = parseKey(key);
+        if (kind !== "block" || this.store.blocks.get(id)?.type !== RUN_TYPE) continue;
+        const run = this.agents.run(id);
+        if (run && run.data.status !== "running" && !run.data.external && run.data.kind !== "main") this.wakeRunner();
+      }
+    });
+    if (tasks && !this.store.isReadOnly) {
+      // Replay only the assignment and delivery gaps once, including a crash between the two commits.
+      for (const db of this.store.databases.values()) {
+        if (isTaskTracker(this.store.blocks.get(db.blockID))) tasks.noteEdited(this.store.children("d:" + db.id));
+      }
+      for (const run of this.agents.runs()) if (run.data.taskRowID) tasks.report(run.id);
+      this.wakeRunner();
+    }
     this.timer = setInterval(() => { void this.cycle(); }, this.opts.intervalMs ?? 30_000);
     this.timer.unref?.();
   }
 
+  // A burst of changes wakes the queue once after the transaction, without checking calendar or clock triggers.
+  private wakeRunner() {
+    if (this.wake) return;
+    this.wake = setImmediate(() => {
+      this.wake = undefined;
+      if (this.unobserve && !this.store.isReadOnly) {
+        void this.runner?.tick(false).catch(() => this.opts.log?.warning("scheduler: queue failed"));
+      }
+    });
+  }
+
   stop() {
+    if (this.wake) clearImmediate(this.wake);
+    this.wake = undefined;
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     this.unobserve?.();
@@ -109,7 +146,7 @@ export class Scheduler {
     const fired = this.tick();
     const projects = this.projects?.cycle().catch((e: unknown) => this.opts.log?.warning("scheduler: project failed", { error: e instanceof Error ? e.name : "unknown" }));
     if (this.runner && !this.store.isReadOnly) {
-      await this.runner.tick().catch((e: unknown) => this.opts.log?.warning("scheduler: run failed", { error: e instanceof Error ? e.name : "unknown" }));
+      await this.runner.tick(false).catch((e: unknown) => this.opts.log?.warning("scheduler: run failed", { error: e instanceof Error ? e.name : "unknown" }));
     }
     await projects;
     return fired;

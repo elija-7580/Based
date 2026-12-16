@@ -1,6 +1,7 @@
 // Sync v2 (docs/sync-protocol.md) auf dem TS-Server. Gleicher Aufbau wie BasedBrain `SyncServer`: ein
 // WorkspaceStore auf einer SqlitePersistence mit Change-Log (dasselbe Dateiformat wie Swift `based-server`),
 // eingehende Änderungen werden als „remote“ geloggt, `pull` liest das Change-Log nach `seq`.
+import { dataOf, RUN_TYPE, type RunData } from "@based/brain";
 import {
   keyOf,
   parseKey,
@@ -126,6 +127,7 @@ const wireDeletion = (key: RecordKeyString, stamp: Stamp | undefined): WireDelet
 };
 
 export interface SyncServiceOptions {
+  executesTasks?: boolean;
   /** HLC-Kennung der Server-Stempel (Swift `--node`, Standard „server“). */
   node?: string;
   /** Uhr für Tombstone-GC (ms seit 1970); für Tests austauschbar. */
@@ -159,6 +161,7 @@ export class SyncService {
   private readonly unobserve: () => void;
   private readonly nowMillis: () => number;
   private closed = false;
+  private readonly executesTasks: boolean;
 
   /** 3, wenn der Workspace Properties als eigene Records führt, sonst 2. */
   get protocol(): number {
@@ -179,6 +182,7 @@ export class SyncService {
 
   constructor(readonly db: SqlDatabase, opts: SyncServiceOptions = {}) {
     const ws = openWorkspace(db, { node: opts.node ?? "server", ...(opts.propertyRecords === undefined ? {} : { propertyRecords: opts.propertyRecords }) });
+    this.executesTasks = !!opts.executesTasks;
     this.store = ws.store;
     this.persistence = ws.persistence;
     this.nowMillis = opts.nowMillis ?? Date.now;
@@ -219,6 +223,26 @@ export class SyncService {
   pushDecoded(p: DecodedPush): PushReply {
     for (const k of p.deletions) if (!p.stamps.has(k)) p.stamps.set(k, this.store.clock.now());
     const restamped = this.restampFuture(p);
+    // A later device clock cannot requeue the initial assignment over a claim or its result.
+    // Return the canonical record through the existing forced-reconciliation path.
+    if (this.executesTasks) p.records = p.records.filter((record) => {
+      if (record.kind !== "block" || record.data.type !== RUN_TYPE) return true;
+      const next = dataOf<RunData>(record.data, RUN_TYPE);
+      const prev = dataOf<RunData>(this.store.blocks.get(record.data.id), RUN_TYPE);
+      if (!prev?.taskRowID || prev.external || !next) return true;
+      // Devices can cancel, answer an approval or explicitly retry. A device snapshot cannot advance execution.
+      const sameAttempt = (prev.retryCount ?? 0) === (next.retryCount ?? 0);
+      const active = prev.status === "queued" || prev.status === "needsYou" || prev.status === "running";
+      if (active && sameAttempt && next.status === "cancelled") return true;
+      if (prev.status === "needsYou" && prev.approval && sameAttempt) {
+        if (next.status === "failed" && !next.approval) return true;
+        if (next.status === "queued" && next.resume?.ok && prev.approval.callID === next.resume.callID && prev.approval.server === next.resume.server) return true;
+      }
+      if ((prev.status === "failed" || prev.status === "cancelled") && next.status === "queued" && next.retryCount === (prev.retryCount ?? 0) + 1) return true;
+      const key = keyOf("block", record.data.id);
+      if (!restamped.includes(key)) restamped.push(key);
+      return false;
+    });
     this.adoptDeviceWorkspace(p.records);
     const merge = this.store.applyRemote(p.records, p.deletions, p.stamps);
     const newer: WireRecord[] = [];

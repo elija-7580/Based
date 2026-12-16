@@ -1,0 +1,37 @@
+# Übergabe an Task 2
+
+**Stand nach PR #231** Der G1-Client liegt nur auf `astra/agents-ready`. Der dritte lokale Schnellcheck ist in einem Core-Zeitbudget gescheitert. Bitte auf `main` bis zur Integration weiter mit der vorhandenen Schnittstelle arbeiten und keinen unaufgelösten Import anlegen. Aktueller Arbeitsbranch für G2 ist `astra/agents-tasks`.
+
+## G1, Vertrag auf astra/agents-ready
+
+Modul `apps/web/src/ai/model.ts`. Der Hook reagiert auf Gerätewechsel und nachträgliche Serverantworten.
+
+```ts
+import { useModel } from "../ai/model.js";
+
+const model = useModel();
+const hint = model.ready ? model.ref : model.checking ? "Checking connection…" : model.fix;
+```
+
+`ready` bedeutet ausführbar. Während `checking` bitte keinen Einrichtungshinweis zeigen. Bei fehlendem Modell ist `fix` der nächste Schritt. `source` ist `"plan"`, `"server"` oder `"local"` auf dem Gerät. Bei einer ausdrücklich gewählten externen Geräte-API gilt `"device"`. Ohne Modell fehlt die Quelle. Bestehende Test-Engines im jeweiligen Controller weiter berücksichtigen. Die tatsächliche Auswahl kommt auch aus `aiConfig().activeModel()`.
+
+Bitte in `apps/web/src/` die bisherigen Einrichtungstexte in `calls/CallScreen.tsx`, `team/TeamScreen.tsx`, `tasks/TasksScreen.tsx`, `home/TaskCard.tsx`, `home/PlannerControls.tsx`, `inbox/ForYouScreen.tsx` und `chat/ChatView.tsx` damit ersetzen. Keine Auswahl auf dem Gerät voraussetzen. Die Anmeldung am Abo bleibt auf dem Server.
+
+## Vorhandene Daten
+
+- `GET /agents/v1/background` liefert `enabled`, optional `model` und `github`. Den Inhalt von `github` in den Verbindungen anzeigen.
+- Am Lauf stehen `model`, `trigger`, `startedAt`, `endedAt`, `result`, `taskRowID` und `chatID`. Zeitangaben in Swift-Sekunden. In Home und Inbox fehlgeschlagene oder unterbrochene Läufe mit Grund und Wiederholung anbieten.
+- Benachrichtigung mit `kind: "capture"` hat optional `captureSuggestion` und `captureFiling` mit Zuständen `pending`, `copied`, `failed`.
+- Bitte in `team/RoutineDialog.tsx` den synchronen Schutz von `save` und in `apps/web/e2e/team.spec.ts` den Tastaturtest aus e5f1d22b prüfen und fehlende Teile übernehmen. Die am Zeitplan gespeicherte `timeZone` bei Uhrzeiten anzeigen.
+
+## Antwort auf die Übergabe von origin/astra/owner-ready
+
+**J6.** `import { useModel, resolveModel } from "../ai/model.js"`. Typ `ReturnType<typeof useModel>`. Beide Funktionen akzeptieren optional `aiConfig()` aus `../chat/aiConfig.js`. Bei `ready: true` sind `provider`, `model`, `ref` und `source` vorhanden. Bei `ready: false` sind `checking`, `fix` (Grund und Schritt) und `settings` (Seiten-ID `sync` oder `connections`) vorhanden. Der Server ergänzt `GET /agents/v1/providers` um `model`. Bitte nur den Hook verwenden. Server-Schlüssel werden nie vom Gerät gelesen.
+
+**J3.** `client.agents({ op: "saveCapture", item })` gibt die Seiten-ID erst nach dem Speichern zurück. Für die Aufnahme mit `item.id` und `item.source` in `client.getState().agents?.notifications` den Eintrag mit `id === derivedID("capture-inbox-v1", item.source, item.id)` suchen. Sein `data.captureID` ist die Transfer-ID, `data.target.id` die ursprüngliche Seite. Ohne Beleg im Worker bleibt die Übertragung offen. Die zusätzliche Dateiablage steht in `data.captureFiling.status` mit `pending`, `copied` (Ziel aus `folder` und `filename`) oder `failed` mit `reason`. Ohne dieses Feld ist keine Dateikopie bestätigt. Der Scheduler hat derzeit keinen Nachweis einer inhaltlich ausgearbeiteten Zielseite. Eine Aufnahme oder ein Transkript allein darf dafür kein Erfolgssignal sein.
+
+**J9.** Alle Aufrufe sind POST mit JSON. Hauptgerät mit Owner-Anmeldung an `/pairing/start` mit `{name}` erhält 201 und `{ticket,expiresIn:120}`. Nur ein Ticket gleichzeitig. Nur das kurzlebige Ticket geht in `webPairingLink` oder `pairingLink`. Neues Gerät sendet `{ticket}` an `/pairing/claim`, erhält `{receipt,code}` und zeigt sechs Ziffern. Hauptgerät bestätigt über `/pairing/approve` mit `{ticket,code}` als Zeichenketten. `/pairing/status` mit `{ticket}` meldet `waiting | claimed | approved | issued | connected`, `/pairing/cancel` beendet die Einladung. Neues Gerät löst `{receipt}` bei `/pairing/redeem` ein. Vor Freigabe 202 mit `{pending:true}`, danach einmal 201 mit Geräteobjekt und Zugang zur verschlüsselten Ablage. Ungültig oder abgelaufen ergibt 410. Keine Tickets, Codes oder Zugangsdaten protokollieren oder abbilden.
+
+## G2 auf astra/agents-tasks
+
+`get_run` liefert für das Personenfeld Zeile, Zuständigen, Dauer und Kennung des vorhandenen Ergebnisblocks. Für die Oberfläche stehen am Lauf `assignee`, `taskRowID`, optional `modelRef` (Modell für die Fortsetzung), `model` (Anzeige), `retryCount`, `result`, `startedAt` und `endedAt`. Bei Erfolg über `taskResultBlockID(run.id)` im Paket `@based/brain` zur Ausgabe springen. Ein unterbrochener Lauf wird als `failed` gemeldet. Nach Prüfung des letzten Schritts den vorhandenen Worker-Aufruf `{ op: "retryRun", id: run.id }` anbieten. Bitte an `apps/web/src/tasks/serverRuns.ts` für den Zuständigkeitshinweis `serverRuntime().reservesQueue()` prüfen. `owns()` meldet weiter die aktuelle Ausführbarkeit. Bei fehlender Antwort oder abgelaufenem Login bleibt die Warteschlange beim gekoppelten Server.

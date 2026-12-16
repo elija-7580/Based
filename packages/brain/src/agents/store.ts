@@ -13,7 +13,7 @@ import { delegationReturn, RETRY_STEPS, sameReturn } from "./delegation.js";
 import { reviewedReturn } from "./goalReview.js";
 import type { PlannerExample } from "./planner.js";
 import {
-  AGENT_TYPE, defaultMainAgent, isRunFinished, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
+  AGENT_TYPE, defaultMainAgent, isRunFinished, isServerOwner, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
   type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
 } from "./records.js";
 import { cleanTrigger, causeOf, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
@@ -162,6 +162,12 @@ export interface PlanningContext {
 }
 
 export interface RunPatch {
+  requireOwner?: string;
+  requireExpired?: boolean;
+  abandonedLease?: RunData["lease"];
+  retry?: boolean;
+  durationMs?: number;
+  modelRef?: string;
   /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
   expectedApproval?: RunData["approval"];
   expectedReview?: { owner: string; key: string };
@@ -207,7 +213,7 @@ export class AgentStore {
   /** Die neuesten 200 plus offene Übergaben – eine späte Rückgabe muss beantwortbar bleiben. */
   tasks(): TaskView[] {
     const out: TaskView[] = [];
-    for (const id of this.store.children("w")) {
+    for (const id of this.store.rootIDs(TASK_TYPE)) {
       const t = this.taskView(id);
       if (t) out.push(t);
     }
@@ -306,7 +312,7 @@ export class AgentStore {
   /** Vom Sync übernommene oder nach einem Neustart noch nicht ausgewertete Rückgaben. Kein Schreiben beim Lesen. */
   reconcileDelegations(): void {
     if (this.store.isReadOnly) return;
-    for (const id of this.store.children("w")) {
+    for (const id of this.store.rootIDs(TASK_TYPE)) {
       const t = getRecord<TaskData>(this.store, TASK_TYPE, id);
       if (t?.data.delegatedRunIDs && (t.data.state === "delegated" || t.data.state === "question")) this.reconcileTask(id);
     }
@@ -633,6 +639,14 @@ export class AgentStore {
   updateRun(id: string, patch: RunPatch): Rec<RunData> | undefined {
     const current = this.run(id);
     if (!current) return undefined;
+    if (patch.requireOwner !== undefined || patch.requireExpired || patch.abandonedLease) {
+      const { status, lease } = current.data;
+      if (this.store.isReadOnly || (status !== "running" && status !== "needsYou")) return undefined;
+      const live = lease && lease.until > fromMs(this.nowMs());
+      if (patch.abandonedLease && (lease?.owner !== patch.abandonedLease.owner || lease.until !== patch.abandonedLease.until)) return undefined;
+      if (patch.requireExpired && live) return undefined;
+      if (patch.requireOwner !== undefined && (!live || lease?.owner !== patch.requireOwner)) return undefined;
+    }
     if (patch.expectedApproval && (current.data.status !== "needsYou" || JSON.stringify(current.data.approval) !== JSON.stringify(patch.expectedApproval))) return undefined;
     const rate = this.main();
     const now = this.store.now();
@@ -662,9 +676,9 @@ export class AgentStore {
           throw new Error("Stopped: " + budget.reason + detail);
         }
         hold = { eur, until: now + 300 };
-      } else if (Object.keys(patch).length === 1) return current;
+      } else if (Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
     }
-    if (patch.reserveUSD === null && !current.data.budgetHold && Object.keys(patch).length === 1) return current;
+    if (patch.reserveUSD === null && !current.data.budgetHold && Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
     this.store.transact("Run", (tx) => updateRecord<RunData>(tx, RUN_TYPE, id, (d) => {
       if (hold) d.budgetHold = hold;
       if (patch.reserveUSD === null || (patch.status && isRunFinished(patch.status))) delete d.budgetHold;
@@ -677,6 +691,12 @@ export class AgentStore {
       if (patch.result !== undefined) d.result = patch.result;
       if (patch.chatID) d.chatID = patch.chatID;
       if (patch.model) d.model = patch.model;
+      if (patch.modelRef) d.modelRef = patch.modelRef;
+      if (patch.durationMs !== undefined) d.durationMs = patch.durationMs;
+      if (patch.retry) {
+        d.retryCount = (d.retryCount ?? 0) + 1;
+        delete d.durationMs;
+      }
       if (patch.subscriptionShare !== undefined) d.subscriptionShare = patch.subscriptionShare;
       if (patch.lease === null) delete d.lease;
       else if (patch.lease) d.lease = patch.lease;
@@ -700,13 +720,13 @@ export class AgentStore {
   claimRun(id: string, owner: string, ttlSeconds = 300): boolean {
     const r = this.run(id);
     // Externe Läufe (`external`) führt der Agent außerhalb von Based aus; kein Runner übernimmt sie.
-    if (!r || r.data.external === true) return false;
-    const now = this.store.now();
-    if (r.data.resume?.server && owner !== "server") return false;
-    if (causeOf(r.data)?.serverCalendar === true && owner !== "server") return false;
+    if (this.store.isReadOnly || !r || r.data.external === true) return false;
+    const now = fromMs(this.nowMs());
+    if (r.data.resume?.server && !isServerOwner(owner)) return false;
+    if (causeOf(r.data)?.serverCalendar === true && !isServerOwner(owner)) return false;
     if (r.data.taskID && this.taskView(r.data.taskID)?.data.serverRequest) {
       const project = r.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, r.data.projectID);
-      if (owner !== "server" || !project || project.data.status !== "active" || project.data.backgroundTasks !== true) return false;
+      if (!isServerOwner(owner) || !project || project.data.status !== "active" || project.data.backgroundTasks !== true) return false;
     }
     const leased = r.data.lease && r.data.lease.until > now;
     if (leased || (r.data.status !== "queued" && r.data.status !== "running")) return false;
@@ -744,7 +764,7 @@ export class AgentStore {
     const r = this.run(id);
     if (!r || (r.data.status !== "failed" && r.data.status !== "cancelled")) return r;
     if (r.data.planID && this.plan(r.data.planID)?.data.status !== "started") return r;
-    return this.updateRun(id, { status: "queued", result: "", lease: null, approval: null, resume: null });
+    return this.updateRun(id, { retry: true, status: "queued", result: "", lease: null, approval: null, resume: null });
   }
 
   // MARK: Pläne (Agenten-Graph, graph.ts)

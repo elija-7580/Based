@@ -145,3 +145,7 @@ An optional `serverCalendar: true` flag inside `agentSchedule.trigger` opts a `c
 into server detection of synced Based events. Absent means device detection. The corresponding server-created
 run carries the same flag inside `trigger` so a local runner leaves it to the server. Event keys and run IDs
 keep their existing format. Existing records are unchanged. Update both server and apps before switching this on.
+
+### 17.12.2026 · Zuweisungen an Agenten
+
+Am bestehenden `agentRun` sind `modelRef` (Anbieter/Modell für Fortsetzung und erneuten Versuch, unabhängig vom Anzeigenamen `model`) sowie `durationMs` (Dauer des letzten Ausführungsversuchs in Millisekunden) und `retryCount` (Anzahl manueller Wiederholungen, fehlt anfangs und zählt dann als 0) optional. Neue Zuweisungen aus einem Personenfeld erhalten die ID `derivedID("task-assignment", rowID, assignee)`. Vorhandene Läufe behalten ihre Kennung und werden zuerst über Zeile und Zuständigen erkannt. Server-Leases verwenden `server:<UUID>`, der bisherige Wert `server` bleibt gültig. Neue Fehlerberichte beginnen mit `derivedID("task-failure", runID, String(retryCount ?? 0))`, der Erfolgsblock behält seine Kennung. Keine Dateiumstellung.

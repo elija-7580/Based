@@ -179,3 +179,23 @@ describe("transact mit keepStamps", () => {
     expect(s.canUndo).toBe(false);
   });
 });
+
+it("keeps root type indexes current on moves, type changes, deletion, rollback and undo", () => {
+  const { s } = store([block("r", "w", "a0"), block("b", "b:r", "a1")]);
+  expect([...s.rootIDs("text")]).toEqual(["r"]);
+  s.transact("move", (tx) => {
+    tx.update("b", (b) => { b.parent = "w"; });
+    tx.update("r", (b) => { b.type = "page"; });
+  });
+  expect([...s.rootIDs("text")]).toEqual(["b"]);
+  expect([...s.rootIDs("page")]).toEqual(["r"]);
+  expect(() => s.transact("rollback", (tx) => {
+    tx.remove("block:r");
+    expect(s.rootIDs("page").size).toBe(0);
+    throw new Error("stop");
+  })).toThrow("stop");
+  expect([...s.rootIDs("page")]).toEqual(["r"]);
+  s.undo();
+  expect([...s.rootIDs("text")]).toEqual(["r"]);
+  expect(s.rootIDs("page").size).toBe(0);
+});

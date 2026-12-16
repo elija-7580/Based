@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { AgentStore, TaskRowAgents, MAIN_AGENT_ID, ScriptedEngine, taskResultBlockID } from "@based/brain";
+import { addRow, agentPerson, MemoryPersistence, WorkspaceStore, createTaskTracker, plainText, pv, setValue, squadPerson } from "@based/core";
+import { afterEach, expect, it, vi } from "vitest";
+import { Scheduler } from "../src/scheduler.js";
+import { auth, post, startApp } from "./helpers.js";
+
+const apps: { close(): Promise<void> }[] = [];
+afterEach(async () => { for (const app of apps.splice(0)) await app.close(); });
+
+function task(store: WorkspaceStore, assignee: string) {
+  const tracker = createTaskTracker(store, { parent: "w" });
+  const row = addRow(store, tracker.databaseID)!;
+  store.setText(row, "Check notes");
+  setValue(store, row, tracker.properties.assignee, pv("person", [assignee]));
+  return row;
+}
+const attached = (store: WorkspaceStore, row: string) => store.children("b:" + row).map((id) => plainText(store.blocks.get(id)?.text));
+const now = Date.UTC(2026, 11, 17, 4);
+
+it("runs a squad on assignment, attaches the complete answer and exposes it over MCP without waiting for the clock", async () => {
+  const result = "Check ".repeat(80) + "end.";
+  let clock = now;
+  const engine = new ScriptedEngine({ label: "test/plan", script: () => { clock += 2750; return [{ text: result }]; } });
+  const app = await startApp({ nowMillis: () => clock, scheduleEvery: 3_600_000, agentEngine: () => () => engine });
+  apps.push(app);
+  const store = app.sync.store, agents = new AgentStore(store, () => now);
+  const lead = agents.createAgent({ name: "Ada" });
+  const squad = agents.createSquad({ name: "Research", leaderID: lead.id, memberIDs: [MAIN_AGENT_ID] });
+  const row = task(store, squadPerson(squad.id));
+  await vi.waitFor(() => expect(attached(store, row)).toContain(result));
+  store.setText(row, "Edit after delivery");
+  await app.scheduler.cycle();
+  expect(agents.runs()).toHaveLength(1);
+  expect(engine.requests).toHaveLength(1);
+  const run = agents.runs()[0]!;
+  expect(run.data).toMatchObject({ agentID: lead.id, taskRowID: row, squadID: squad.id, status: "done", result });
+  const client = new Client({ name: "tasks", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(app.url + "/mcp?tools=all"), { requestInit: { headers: auth } }));
+  try {
+    const list = await client.callTool({ name: "list_runs", arguments: {} });
+    expect(JSON.stringify(list.content)).toContain(run.id);
+    const reply = await client.callTool({ name: "get_run", arguments: { run_id: run.id } });
+    expect(reply.isError).not.toBe(true);
+    for (const value of [result, "test/plan", row, squad.id, "Duration: 2750 ms", "Trigger", taskResultBlockID(run.id)]) expect(JSON.stringify(reply.content)).toContain(value);
+  } finally { await client.close(); }
+});
+
+it("recovers an expired lease from SQLite without repeating work, manual retry delivers once after a rate limit", async () => {
+  const db = join(mkdtempSync(join(tmpdir(), "based-task-")), "data.sqlite");
+  const before = await startApp({ db, nowMillis: () => now, scheduleEvery: false });
+  const previous = new AgentStore(before.sync.store, () => now);
+  const row = task(before.sync.store, agentPerson(MAIN_AGENT_ID));
+  const run = previous.assign({ agentID: MAIN_AGENT_ID }, "Check notes", { taskRowID: row, assignee: agentPerson(MAIN_AGENT_ID) });
+  expect(previous.claimRun(run.id, "server:before")).toBe(true);
+  await before.close();
+  const engine = new ScriptedEngine({ script: (_, n) => n === 0 ? [{ fail: "Rate limit (429)" }] : [{ text: "Recovered." }] });
+  const after = await startApp({ db, nowMillis: () => now + 310_000, scheduleEvery: 3_600_000, agentEngine: () => () => engine });
+  apps.push(after);
+  const agents = new AgentStore(after.sync.store, () => now + 310_000);
+  await vi.waitFor(() => expect(agents.run(run.id)?.data.result).toContain("Interrupted"));
+  expect(engine.requests).toHaveLength(0);
+  agents.retryRun(run.id);
+  await vi.waitFor(() => expect(agents.run(run.id)?.data.result).toContain("429"));
+  expect(attached(after.sync.store, row).join(" ")).toContain("429");
+  agents.retryRun(run.id);
+  await vi.waitFor(() => expect(attached(after.sync.store, row).filter((s) => s === "Recovered.")).toHaveLength(1));
+  expect(agents.runs()).toHaveLength(1);
+  expect(engine.requests).toHaveLength(2);
+});
+
+it("bounds provider setup and discards a late engine after manual retry", async () => {
+  const late = new ScriptedEngine({ script: [{ text: "Stale" }] });
+  const fresh = new ScriptedEngine({ script: [{ text: "Fresh" }] });
+  let release!: (engine: ScriptedEngine) => void;
+  const gate = new Promise<ScriptedEngine>((resolve) => { release = resolve; });
+  let attempts = 0;
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: 3_600_000, runTimeoutMs: 150, agentEngine: () => () => ++attempts === 1 ? gate : fresh });
+  apps.push(app);
+  const agents = new AgentStore(app.sync.store, () => now);
+  const row = task(app.sync.store, agentPerson(MAIN_AGENT_ID));
+  await vi.waitFor(() => expect(agents.runs()[0]?.data.result).toMatch(/timed out/));
+  agents.retryRun(agents.runs()[0]!.id);
+  await vi.waitFor(() => expect(attached(app.sync.store, row)).toContain("Fresh"));
+  release(late);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(late.requests).toHaveLength(0);
+  expect(agents.runs()[0]?.data.result).toBe("Fresh");
+});
+
+it("a delayed second device cannot override the result with its own copy of the assignment", async () => {
+  const engine = new ScriptedEngine({ script: [{ text: "Once" }] });
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: 3_600_000, agentEngine: () => () => engine });
+  apps.push(app);
+  const store = app.sync.store;
+  const tracker = createTaskTracker(store, { parent: "w" });
+  const row = addRow(store, tracker.databaseID)!;
+  store.setText(row, "Check notes");
+  const device = new WorkspaceStore({ node: "phone", persistence: new MemoryPersistence(), propertyRecords: store.propertyRecords });
+  const db = store.databases.get(tracker.databaseID)!;
+  device.applyRemote([store.record(`block:${db.blockID}`)!, { kind: "database", data: db }, store.record(`block:${row}`)!], []);
+  setValue(device, row, tracker.properties.assignee, pv("person", [agentPerson(MAIN_AGENT_ID)]));
+  const [copy] = new TaskRowAgents(device, new AgentStore(device)).assignRow(row);
+  expect(copy).toBeDefined();
+  const push = (record: unknown) => post(app.url + "/sync/v2/push", { records: [record], deletions: [] });
+  expect((await push(device.record(`block:${row}`))).status).toBe(200);
+  const agents = new AgentStore(store, () => now);
+  await vi.waitFor(() => expect(agents.run(copy!.id)?.data.status).toBe("done"));
+  const data = device.blocks.get(copy!.id)!;
+  const reply = await push({ kind: "block", data: { ...data, stamp: { millis: Date.now() + 5000, counter: 0, node: "phone" } } });
+  expect(reply.status).toBe(200);
+  expect(reply.body?.restamped).toContainEqual({ kind: "block", id: copy!.id });
+  await app.scheduler.cycle();
+  expect(agents.runs()).toHaveLength(1);
+  expect(agents.run(copy!.id)?.data.status).toBe("done");
+  expect(engine.requests).toHaveLength(1);
+});
+
+it("two schedulers cannot take one assignment or overwrite a newer lease", async () => {
+  let clock = now;
+  const engine = new ScriptedEngine({ script: [{ text: "One" }] });
+  const app = await startApp({ nowMillis: () => clock, scheduleEvery: false, agentEngine: () => () => engine });
+  apps.push(app);
+  const agents = new AgentStore(app.sync.store, () => clock);
+  const row = task(app.sync.store, agentPerson(MAIN_AGENT_ID));
+  const [run] = new TaskRowAgents(app.sync.store, agents).assignRow(row);
+  const second = new Scheduler(app.sync.store, { now: () => clock, engine: () => engine });
+  await Promise.all([app.scheduler.cycle(), second.cycle()]);
+  await vi.waitFor(() => expect(agents.run(run!.id)?.data.status).toBe("done"));
+  expect(engine.requests).toHaveLength(1);
+  const other = agents.assign({ agentID: MAIN_AGENT_ID }, "Two");
+  expect(agents.claimRun(other.id, "server:old")).toBe(true);
+  clock += 301_000;
+  expect(agents.claimRun(other.id, "server:new")).toBe(true);
+  expect(agents.updateRun(other.id, { requireOwner: "server:old", status: "failed" })).toBeUndefined();
+  expect(agents.updateRun(other.id, { requireExpired: true, status: "failed" })).toBeUndefined();
+  expect(agents.run(other.id)?.data.lease?.owner).toBe("server:new");
+});
+
+it("does not accept late stream output after timeout, releases the budget and preserves a successful retry", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let calls = 0;
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: 3_600_000, runTimeoutMs: 180, agentEngine: () => () => ++calls === 1 ? {
+    label: "Slow",
+    async *run() { await gate; yield { type: "text", text: "Late" } as const; },
+  } : new ScriptedEngine({ script: [{ text: "Finished" }] }) });
+  apps.push(app);
+  const agents = new AgentStore(app.sync.store, () => now);
+  agents.saveMain((d) => { d.monthlyBudgetEUR = 5; });
+  const row = task(app.sync.store, agentPerson(MAIN_AGENT_ID));
+  await vi.waitFor(() => expect(agents.runs()[0]?.data.result).toMatch(/timed out/));
+  expect(agents.runs()[0]?.data.budgetHold).toBeUndefined();
+  agents.retryRun(agents.runs()[0]!.id);
+  await vi.waitFor(() => expect(attached(app.sync.store, row)).toContain("Finished"));
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(agents.runs()[0]?.data.result).toBe("Finished");
+  expect(attached(app.sync.store, row)).not.toContain("Late");
+});
