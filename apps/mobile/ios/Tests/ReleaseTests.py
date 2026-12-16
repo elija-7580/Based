@@ -76,14 +76,50 @@ class ReleaseTest(unittest.TestCase):
                 if suffix == ".share" and omit_group:
                     del values["com.apple.security.application-groups"]
                 values = {"TeamIdentifier": [TEAM], "Entitlements": values}
+                if wildcard and suffix.startswith(".watchkitapp"):
+                    values["Entitlements"]["application-identifier"] = wildcard
+                    if development:
+                        values["ProvisionedDevices"] = ["test-device"]
+                        values["Entitlements"]["get-task-allow"] = True
             return CompletedProcess(command, 0, plistlib.dumps(values))
 
         run.side_effect = signing
         omit_group = False
+        development = True
+        wildcard = TEAM + ".*"
+        release.verify(self.app, "15", self.dist, TEAM)
+        with self.assertRaisesRegex(ValueError, "provisioning identifier"):
+            release.verify(self.app, "15", self.dist, TEAM, distribution=True)
+        development = False
+        with self.assertRaisesRegex(ValueError, "provisioning identifier"):
+            release.verify(self.app, "15", self.dist, TEAM)
+        development = True
+        wildcard = "OTHERTEAM1.*"
+        with self.assertRaisesRegex(ValueError, "provisioning identifier"):
+            release.verify(self.app, "15", self.dist, TEAM)
+        wildcard = None
         release.verify(self.app, "15", self.dist, TEAM, distribution=True)
         omit_group = True
         with self.assertRaisesRegex(ValueError, "missing the App Group"):
             release.verify(self.app, "15", self.dist, TEAM, distribution=True)
+
+    def test_manual_profiles_are_target_specific_and_internal(self):
+        profiles = {release.ROOT_ID + suffix: f"00000000-0000-0000-0000-{index:012d}"
+                    for index, suffix in enumerate(release.BUNDLES.values())}
+        identity = "F" * 40
+        _, config = release.manual_signing(profiles, identity, self.base)
+        lines = Path(config).read_text().splitlines()
+        for name, profile in zip(["Based", "BasedShare", "BasedWatch", "BasedWatchComplication"], profiles.values()):
+            self.assertIn(f"BASED_PROFILE_{name} = {profile}", lines)
+        for upload in (False, True):
+            result = release.options(TEAM, upload, profiles, identity)
+            self.assertEqual(result["provisioningProfiles"], profiles)
+            self.assertEqual(result["signingStyle"], "manual")
+            self.assertEqual(result["signingCertificate"], identity)
+            self.assertTrue(result["testFlightInternalTestingOnly"])
+        profiles.pop(release.ROOT_ID)
+        with self.assertRaisesRegex(ValueError, "Missing distribution profiles"):
+            release.manual_signing(profiles, identity, self.base)
 
     def test_exports_are_internal_and_upload_explicit(self):
         self.assertEqual(release.options(TEAM, False)["destination"], "export")

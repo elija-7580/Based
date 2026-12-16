@@ -31,16 +31,18 @@ pnpm --filter @based/mobile ios:archive
 | iPhone und iPad | `com.friedrich-ulrich.based.next` |
 | Share Extension | `com.friedrich-ulrich.based.next.share` |
 | Apple Watch | `com.friedrich-ulrich.based.next.watchkitapp` |
-| Komplikation | `com.friedrich-ulrich.based.next.watchkitapp.complication` |
+| Komplikation | `com.friedrich-ulrich.based.next.watchkitapp.widget` |
 
 Nur die beiden iOS-Ziele benötigen die gemeinsame App Group `group.com.friedrich-ulrich.based.next`. Bei der ersten Einrichtung muss das Team für alle vier Kennungen und diese Gruppe berechtigt sein. Änderungen der App-Gruppenzuordnung erfordern aktualisierte Profile.
 
 - `pnpm --filter @based/mobile ios:export` erstellt ein signiertes Archiv und eine lokal geprüfte IPA. Xcode darf dabei Profile, Zertifikate und Kennungen anlegen oder aktualisieren.
 - `pnpm --filter @based/mobile ios:testflight` baut erneut und lädt nach erfolgreicher Prüfung für interne Tests hoch. Die bestehende Gruppe **Intern** war beim ersten Upload auf automatische Verteilung eingestellt. Die Automatisierung ändert keine Testgruppen, lädt keine Tester ein und reicht nichts zum App Review ein.
 - Das Skript nutzt den Xcode-Account und die Team-ID aus `APPLE_DEVELOPMENT_TEAM` oder einer eindeutigen lokalen Developer-ID-Identität. Alternativ akzeptiert es `APPLE_API_ISSUER`, `APPLE_API_KEY` und `APPLE_API_KEY_PATH` für einen App-Store-Connect-Schlüssel. Schlüssel und Logs gehören weder ins Repository noch in öffentliche Artefakte.
-- In GitHub Actions baut [mobile.yml](../.github/workflows/mobile.yml) bei Pull Requests an der mobilen App ohne Signaturschlüssel. Nur der manuelle Start mit `testflight=true` nutzt die vorhandenen Secrets `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_P8` und die Team-ID in `APPLE_SIGNING_IDENTITY`. Nur geprüfte Branches ausführen.
+- In GitHub Actions baut [mobile.yml](../.github/workflows/mobile.yml) bei Pull Requests an der mobilen App ohne Signaturschlüssel. Der manuelle Start mit `testflight=true` nutzt die vorhandenen Secrets `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_P8` und die Team-ID in `APPLE_SIGNING_IDENTITY`. Nur geprüfte Branches ausführen.
+- Mit `inspect_build` und einer vorhandenen iOS-Buildnummer liest der Workflow die Verarbeitung, den internen Teststatus und die Einstellungen der Gruppe **Intern** über den App-Store-Connect-Schlüssel. Diese Abfrage hat Vorrang vor `testflight` und lädt nichts hoch. Die Gruppeneinstellungen allein bestätigen keine Installation.
+- Xcode kann beim Archivieren für die Watch ein allgemeines Entwicklungsprofil desselben Teams wählen. Beim Export für TestFlight müssen alle vier Profile exakt zur jeweiligen App-Kennung passen. Für den Kopiervorgang verwendet Xcode die macOS-Version von rsync.
 
-Der frühere Tauri-Workflow nutzte `ci/ios-appstore-signing.py` für genau ein Ziel, nachdem eine abweichende Unicode-Normalisierung im Zertifikatsnamen die Cloud-Signatur ungültig gemacht hatte. Der neue Build prüft jedes signierte Bundle lokal mit `codesign`. Bei einem solchen Fehler die Distribution-Signatur mit einer gültigen lokalen Apple-Distribution-Identität in Xcode prüfen. Das alte Skript ist für die vier Ziele ungeeignet.
+Die Cloud-Signatur kann wegen abweichender Unicode-Normalisierung des Zertifikatsnamens bei Apple scheitern, selbst wenn die lokale Signaturprüfung besteht. Der manuelle TestFlight-Lauf in GitHub Actions verwendet deshalb `ci/ios-appstore-signing.py` mit einem temporären Apple-Distribution-Zertifikat und vier App-Store-Profilen. Er signiert auf dem Build-Mac, prüft die exportierte IPA und entfernt anschließend die für diesen Lauf erstellten Profile und das Zertifikat. Die vier App-Kennungen und die App Group müssen im Team bereits eingerichtet sein.
 
 ## Nach dem Upload
 

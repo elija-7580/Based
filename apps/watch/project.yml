@@ -63,7 +63,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: BasedWatchComplication
-        PRODUCT_BUNDLE_IDENTIFIER: $(BASED_BUNDLE_ID).watchkitapp.complication
+        PRODUCT_BUNDLE_IDENTIFIER: $(BASED_BUNDLE_ID).watchkitapp.widget
 schemes:
   BasedWatch:
     build:
