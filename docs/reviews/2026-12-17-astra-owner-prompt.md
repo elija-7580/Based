@@ -1,6 +1,9 @@
 # Task 2 of 2 (Astra 6.3 extra high): Make Based usable for its owner by tomorrow. The UI: structure, layout, visual style, operation, keyboard, databases, phone
 
-You are working on **Based** (`github.com/elija-7580/Based`) in a local checkout on the owner's Mac. Read this whole
+You are working on **Based** (`github.com/elija-7580/Based`) in a cloud environment with a fresh clone. You have no
+access to the owner's Mac, to his server (it is reachable only inside his Tailnet), to his subscription logins, to a
+real mailbox, to GitHub webhooks of his repos or to a real iPhone. Everything is built and proven inside your
+container; what can only be proven against real services or devices is named as such in the report. Read this whole
 prompt first. A second session (Astra 6.3 Pro, "Task 1") starts at the same moment and makes the platform usable for
 the owner's agents (server, engine, MCP, model resolution). You two never wait for each other and never edit the same
 files. The split is in section 4.
@@ -45,6 +48,13 @@ redesign **layout, hierarchy and the visual style itself**, not only structure a
 shortcut hints, every object (task, call, person, file, page, mail) mentionable and linkable everywhere, and no field
 hidden, covered, cut off or outside the window.
 
+**The yardstick for every UI decision (his words, 16.12.):** the app must "work like a productivity app, and the UI
+must be laid out for that, despite the beautiful design". Based is a working tool. Measure each screen by: how fast
+something is captured, how few steps lead to the goal, how much relevant content is visible at once, whether the
+keyboard reaches everything, whether every action answers immediately (optimistic, no spinner for local work), and
+whether today's work is in front when the app opens. The design stays beautiful and calm, but where beauty and
+working speed conflict, working speed wins. State the count of steps before and after for every journey you change.
+
 What he uses every day, in his own order: **databases, looking things up on the phone, capturing ideas by voice.**
 He wants to leave Notion for this.
 
@@ -56,7 +66,8 @@ AppFlowy, AnyType), not on taste.
 ## 2. "Usable for me" as checkable journeys
 
 These are your acceptance journeys, in order of importance. Work top down. A journey counts only when you carried it
-from start to finish in the running app with the keyboard, on the Mac size and on the phone size, light and dark,
+from start to finish in the running web app (headless browser in your container, real key presses and touch
+emulation, screenshots you actually look at) with the keyboard, on the desktop sizes and the phone size, light and dark,
 and an end-to-end test repeats it, and it is on `main`. **If the night is too short, fewer journeys that are
 completely smooth beat more journeys that mostly work.**
 
@@ -189,12 +200,18 @@ each finding against today's `main`.
 
 ```
 git fetch origin
-git worktree add ../Based-astra-owner -b astra/owner-ready origin/main
+git checkout -b astra/owner-ready origin/main
 ```
 
-- Work in that worktree only, so Task 1 can run in its own on the same Mac. Use `BASED_E2E_PORT=4720` and run
-  Playwright with `--trace off`.
-- **First two hours: walk J1 to J9 in the real app** (a build of current `main`, Mac size 1280 × 820 and phone size,
+- Task 1 runs in its own cloud environment on branch `astra/agents-ready`; you meet only on `main` and in the
+  handover files. Run Playwright with `--trace off`, Chromium and WebKit; if WebKit cannot be installed in the
+  container, say in the report which checks ran only in Chromium or only in CI.
+- **What stands in for the real thing:** the app is `apps/web` built from the repo with a local `apps/server` and
+  the scripted engine the e2e tests use; the Mac app and the iPhone app are shells around this same web app. Mac-only
+  and iPhone-only behaviour (native menu, system camera for the QR code, microphone permission, share sheet, safe
+  areas on a real device, Watch) cannot be proven in your container: build it testable, cover the logic with tests,
+  and list each such point in the report.
+- **First two hours: walk J1 to J9 in the built web app** (current `main`, 1280 × 820 and phone size,
   keyboard first) and write every hesitation, extra click, lost focus, overlap and dead end into
   `docs/reviews/2026-12-17-owner-journeys.md` as findings O01…, each with journey, step, screenshot, the reference
   product's way, and the suspected shared cause. Group them into at most eight root causes. Then build, root cause by
@@ -215,14 +232,14 @@ git worktree add ../Based-astra-owner -b astra/owner-ready origin/main
   both do, keep old behaviour reachable where that is cheap, and list the choice in the report so he can reverse it in one word.
 - **No second look.** Style changes go through tokens, shared building blocks and `docs/design/elements.md` first
   (section 2a), never as local overrides on one screen. No new component library.
-- **The installed Mac app and the phone:** at the very end, only if `main` is green, build the Mac app from `main`
-  with the documented path (`scripts/update.sh mac`, rollback `scripts/update.sh rollback-mac`; never the `server` part) so he opens the new state in the morning. Do not
-  start a TestFlight upload; write the exact command for it into the report. The server is updated by Task 1.
+- **No installation.** You cannot build or install the Mac app or the iPhone app from here and you do not try. The
+  update of server and Mac app happens tomorrow from the owner's Mac. Keep `apps/desktop` and `apps/mobile` compiling
+  as far as your container can check (type checks, their unit tests), do not start a TestFlight upload.
 
 ## 6. Final report
 
 `docs/reviews/2026-12-17-owner-ready.md`, in German, merged to `main` last. One table: journey J1 to J9, state
-(**geprüft läuft** with the name of the test and where you walked it, **gebaut, nur im Browser geprüft**, **offen**
-with the reason), the PR, one before/after picture. Then "Systemursachen" (what was wrong at the root and every
+(**geprüft läuft** with the name of the test, **offen** with the reason), a column "nur am echten Gerät prüfbar"
+with the exact check the owner runs tomorrow on his Mac and iPhone, the PR, one before/after picture. Then "Systemursachen" (what was wrong at the root and every
 place the fix repaired), "Entscheidungen, die du umkehren kannst", "Braucht dich" (each one line), and "Nicht
 geschafft" without softening. Do not claim a journey works because its code exists.
