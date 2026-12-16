@@ -33,19 +33,24 @@ struct WatchRecordView: View {
     var body: some View {
         VStack(spacing: 8) {
             Button { model.toggle() } label: {
-                ZStack {
-                    Circle().fill(model.isRecording ? Color.red : Color.accentColor)
-                    VStack(spacing: 4) {
-                        Image(systemName: model.isRecording ? "stop.fill" : "mic.fill").font(.system(size: 34))
-                        if let start = model.startedAt {
-                            Text(start, style: .timer).font(.footnote).monospacedDigit()
-                        } else {
-                            Text("Hold a thought").font(.footnote)
+                Circle()
+                    .fill(model.isRecording ? Color.red : Color.accentColor)
+                    .overlay {
+                        // Keep the content inside the circle even on the smallest watch.
+                        VStack(spacing: 2) {
+                            Image(systemName: model.isRecording ? "stop.fill" : "mic.fill")
+                                .font(.system(size: model.isRecording ? 24 : 34))
+                            if let start = model.startedAt {
+                                Text(start, style: .timer)
+                                    .font(.footnote).monospacedDigit()
+                                    .lineLimit(1).minimumScaleFactor(0.6)
+                            }
                         }
+                        .padding(.horizontal, 10)
+                        .foregroundStyle(model.isRecording ? Color.white : Color.black)
                     }
-                    // Based Default: Papier und Tinte; Rot nur, solange aufgenommen wird.
-                    .foregroundStyle(model.isRecording ? Color.white : Color.black)
-                }
+                    .aspectRatio(1, contentMode: .fit)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(model.isRecording ? "Stop and send" : "Record a thought")
