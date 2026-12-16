@@ -49,7 +49,7 @@ test("Tippen, Enter, Markdown-Kürzel, ⌫ zusammenführen, Undo, Neuladen", { t
   expect(await texts(page)).toEqual(["Plan", "one", "two", "buy milk"]);
 
   // ⌫ am Anfang: To-do → Text → mit „two“ zusammenführen
-  await page.keyboard.press("Home");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   expect(await texts(page)).toEqual(["Plan", "one", "twobuy milk"]);
