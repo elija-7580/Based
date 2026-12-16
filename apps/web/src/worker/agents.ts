@@ -8,7 +8,7 @@ import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -199,7 +199,7 @@ export class AgentHost {
       case "runBrainTool": return this.memoryTools().then((host) => {
         const run = s.run(a.runID);
         if (!RUN_BRAIN_TOOLS.has(a.name) || !run || run.data.status !== "running" || !run.data.lease
-          || run.data.lease.owner === "server" || run.data.lease.until <= this.store.now()) {
+          || isServerOwner(run.data.lease.owner) || run.data.lease.until <= this.store.now()) {
           return { text: "This tool needs an active local run.", isError: true };
         }
         if (host.isWrite(a.name) && this.store.isReadOnly) return { text: "Workspace is read-only.", isError: true };

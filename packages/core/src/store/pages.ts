@@ -89,7 +89,7 @@ export function subtree(store: WorkspaceStore, id: string, includeRows = true): 
 
 /** Sortierschlüssel für `count` neue Kinder von `parent` an `position`; `excluding` (die bewegten) zählen nicht als Nachbarn. */
 export function sortKeys(store: WorkspaceStore, parent: string, position: InsertPosition, count: number, excluding: ReadonlySet<string> = new Set()): string[] {
-  const kids = store.children(parent).filter((k) => !excluding.has(k));
+  const kids = excluding.size ? store.children(parent).filter((k) => !excluding.has(k)) : store.children(parent);
   const key = (id: string | undefined) => (id === undefined ? undefined : store.blocks.get(id)?.sk);
   let lo: string | undefined, hi: string | undefined;
   const at = position.kind === "end" ? -1 : kids.indexOf(position.id);

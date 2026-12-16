@@ -17,7 +17,7 @@ import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, schedu
 import { meteredEngine } from "./meteredEngine.js";
 import { mainArgument, Permissions, targetPage } from "./permissions.js";
 import { PlanRecorder } from "../planmode.js";
-import { fromMs, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
+import { fromMs, isRunFinished, isServerOwner, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
 import type { NewRun, RunPatch } from "./store.js";
 
 
@@ -80,6 +80,8 @@ export interface AgentRunnerOptions {
   owner?: string;
   /** Höchstens so viele Läufe gleichzeitig (Standard 2). */
   concurrency?: number;
+  runTimeoutMs?: number;
+  canStart?: (run: Rec<RunData>) => boolean;
   now?: () => number;
   onChange?: () => void;
   /** Welche Werkzeuge schreiben (für „Ask before edits“). */
@@ -172,13 +174,13 @@ export class AgentRunner {
   }
 
   /** Fällige Zeitpläne als Läufe anlegen, dann wartende Läufe starten. Aufruf z. B. alle 30 s. */
-  async tick(): Promise<void> {
-    await this.fireSchedules();
+  async tick(checkSchedules = true): Promise<void> {
+    if (checkSchedules) await this.fireSchedules();
     const runs = await this.o.backend.runs();
     // abgebrochen/weg: laufende Engines stoppen
     for (const id of this.running.keys()) {
       const r = runs.find((x) => x.id === id);
-      if (!r || r.data.status === "cancelled") this.cancel(id);
+      if (!r || r.data.status === "cancelled" || r.data.lease?.owner !== this.owner || toMs(r.data.lease.until) <= this.now()) this.cancel(id);
     }
     // Läufe, deren Prozess weg ist (App geschlossen/neu geladen): nicht blind wiederholen (Werkzeuge sind nicht
     // idempotent), sondern als unterbrochen melden.
@@ -187,15 +189,16 @@ export class AgentRunner {
       // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
       // Die Spiegelung des Hauptauftrags folgt dem TaskRunner, auch während die delegierten Läufe arbeiten.
       if (r.data.external === true || r.data.kind === "main") continue;
-      if (this.owner !== "server" && causeOf(r.data)?.serverCalendar === true) continue;
+      if (!isServerOwner(this.owner) && causeOf(r.data)?.serverCalendar === true) continue;
       const lease = r.data.lease;
-      if (!lease || lease.owner === this.owner || toMs(lease.until) < this.now()) {
+      if (!lease || lease.owner === this.owner || toMs(lease.until) <= this.now()) {
+        const guard = lease?.owner === this.owner ? { abandonedLease: lease } : { requireExpired: true };
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
         if (r.data.status === "needsYou" && r.data.approval && this.o.approvals !== "deny") {
-          if (lease) await this.o.backend.updateRun(r.id, { lease: null });
+          if (lease) await this.o.backend.updateRun(r.id, { ...guard, lease: null });
           continue;
         }
-        await this.o.backend.updateRun(r.id, { status: "failed", result: "Interrupted — Based was closed while this ran.", lease: null, approval: null });
+        await this.o.backend.updateRun(r.id, { ...guard, status: "failed", result: "Interrupted — Based was closed while this ran.", lease: null, approval: null });
       }
     }
     this.syncStored(runs);
@@ -205,8 +208,9 @@ export class AgentRunner {
     const budgets = this.o.backend.plans ? planBudgets(await this.o.backend.plans().catch(() => []), runs) : undefined;
     const holds = runs.filter((r) => r.data.budgetHold && toMs(r.data.budgetHold.until) > this.now());
     const queued = startableRuns(runs).filter((r) => {
+      if (this.o.canStart && !this.o.canStart(r)) return false;
       if (r.data.resume?.server && this.o.approvals !== "defer") return false;
-      if (this.owner !== "server" && causeOf(r.data)?.serverCalendar === true) return false;
+      if (!isServerOwner(this.owner) && causeOf(r.data)?.serverCalendar === true) return false;
       if (r.data.planID && budgets?.get(r.data.planID)?.level === "stop") return false;
       // Keine Startschleife durch die Änderung running → queued, solange ein anderer Lauf das Geld reserviert.
       return r.data.result !== BUDGET_BUSY || !holds.some(({ data }) => data.agentID === r.data.agentID ||
@@ -256,10 +260,27 @@ export class AgentRunner {
     const abort = new AbortController();
     this.running.set(runID, abort);
     this.o.onChange?.();
-    // Lease erneuern, solange der Lauf lebt (sonst hielte ein anderer Tab ihn nach 5 min für unterbrochen)
-    const renew = setInterval(() => void b.updateRun(runID, { lease: { owner: this.owner, until: fromMs(this.now()) + 300 } }).catch(() => undefined), 60_000);
+    const started = this.now();
+    let selected: string | undefined;
+    const failure = (message: string) => {
+      if (!/^(claude|chatgpt)\//.test(selected ?? "") || !/no login|not signed in|login expired|unauthorized|\b401\b|authentication failed|token expired/i.test(message)) return message;
+      return selected?.startsWith("claude/")
+        ? "Claude subscription login missing or expired. Run `claude` on the server and log in with your Claude account, then retry."
+        : "ChatGPT subscription login missing or expired. Run `codex login` on the server, sign in with ChatGPT, then retry.";
+    };
+    let expired = false;
+    const update = async (patch: RunPatch) => {
+      if (expired) return undefined;
+      const duration = patch.status && isRunFinished(patch.status) ? { durationMs: Math.max(0, this.now() - started) } : {};
+      const saved = await b.updateRun(runID, { ...patch, ...duration, requireOwner: this.owner });
+      if (!saved) abort.abort();
+      return saved;
+    };
+    const renew = setInterval(() => {
+      void update({ lease: { owner: this.owner, until: fromMs(this.now()) + 300 } }).catch(() => abort.abort());
+    }, 60_000);
     let claimed: { id: string; call: string } | undefined;
-    try {
+    const execute = async () => {
       const run = (await b.runs()).find((r) => r.id === runID);
       if (!run) return;
       const main = await b.main();
@@ -321,11 +342,11 @@ export class AgentRunner {
           void (async () => {
             if (chatID) await b.chatSave(chatID, 0, transcript());
             if (abort.signal.aborted) return resolve(false);
-            const saved = await b.updateRun(runID, { status: "needsYou", approval, reserveUSD: null });
+            const saved = await update({ status: "needsYou", approval, reserveUSD: null });
             if (abort.signal.aborted || !saved) return resolve(false);
             const answer = async (ok: boolean) => {
               if (abort.signal.aborted) return resolve(false);
-              const current = await b.updateRun(runID, { expectedApproval: approval, status: "running", approval: null });
+              const current = await update({ expectedApproval: approval, status: "running", approval: null });
               if (!current) {
                 staleApproval = true;
                 abort.abort();
@@ -350,25 +371,28 @@ export class AgentRunner {
       }
       const planBudget = run.data.planID && b.plans ? planBudgets((await b.plans().catch(() => [])).filter((p) => p.id === run.data.planID), allRuns).get(run.data.planID) : undefined;
       const low = !agentLow.forceLow && planBudget?.level === "low" ? { forceLow: true, reason: `plan budget at ${Math.round((planBudget.spentEUR / planBudget.budgetEUR!) * 100)} %` } : agentLow;
+      selected = run.data.modelRef ?? run.data.model;
       const engine = await this.o.engine({
-        runID, model: run.data.model, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
+        runID, model: selected, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),
       });
+      if (expired) return;
       if (!engine) {
-        await b.updateRun(runID, { status: "failed", result: "No model is set up. Settings → Connections → AI models: sign in to a plan or add a key.", lease: null });
+        await update({ status: "failed", result: "No model is set up. Settings → Connections → AI models: sign in to a plan or add a key.", lease: null });
         return;
       }
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
-      const ready = await b.updateRun(runID, { chatID: chat.id, model: engine.label, ...(resume ? { resume: null } : {}) });
+      const modelRef = selected = engine.modelRef ?? selected;
+      const ready = await update({ chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!ready || ready.data.status !== "running" || ready.data.resume) return;
       const prompt = resume
         ? `The user approved ${resume.name} once. Run the pending call with the same input and finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now() });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
-      const meter = meteredEngine(engine, (patch) => b.updateRun(runID, patch), async (addUsage) => {
-        const updated = await b.updateRun(runID, { addUsage });
+      const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage) => {
+        const updated = await update({ addUsage });
         if (!updated || updated.data.status === "cancelled") abort.abort();
         cost = updated?.data.costEUR ?? cost;
       });
@@ -385,6 +409,7 @@ export class AgentRunner {
         run: (request, signal) => meter.engine.run(request, AbortSignal.any([signal, pause.signal])),
       } : meter.engine;
       for await (const raw of runTurn(turn, { prompt, system: instructions, ...(history ? { history } : {}) }, abort.signal)) {
+        if (expired) return;
         if (deferred && !abort.signal.aborted && (raw.type === "failed" || raw.type === "result")) break;
         const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
         events.push(e);
@@ -403,11 +428,11 @@ export class AgentRunner {
         if (e.type === "text") final = final ? final + "\n\n" + e.text : e.text;
         else if (e.type === "failed" && !e.stopped) failed = e.message;
       }
-      if (staleApproval) return;
+      if (expired || staleApproval) return;
       if (!meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
         const current = (await b.runs()).find((r) => r.id === runID);
         if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
-          await b.updateRun(runID, { status: "queued", result: BUDGET_BUSY, lease: null, ...(resume ? { resume } : {}) });
+          await update({ status: "queued", result: BUDGET_BUSY, lease: null, ...(resume ? { resume } : {}) });
         }
         return;
       }
@@ -419,7 +444,7 @@ export class AgentRunner {
         if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
           const server = this.o.approvalGate?.register(current, deferred);
           if (!server) throw new Error("Could not register the approval. No action was taken.");
-          await b.updateRun(runID, { status: "needsYou", approval: { ...deferred, server }, lease: null, resume: null });
+          await update({ status: "needsYou", approval: { ...deferred, server }, lease: null, resume: null });
         }
         return;
       }
@@ -428,14 +453,31 @@ export class AgentRunner {
       else if (uncertain || claimed) failed = "The approved action has no confirmed result. Check the outcome before trying again.";
       else if (!failed && preApproved?.server && !abort.signal.aborted) failed = "The approved action was not carried out. Review the run before trying again.";
       const planned = plan.steps.length ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
-      const result = failed ? failed : ((final.trim().slice(0, 280) || "Done") + planned);
+      const answer = final.trim();
+      const summary = run.data.taskRowID && answer.length > 20_000
+        ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
+        : answer.slice(0, run.data.taskRowID ? 20_000 : 280);
+      const result = failed ? failure(failed) : ((summary || "Done") + planned);
       const stillThere = (await b.runs()).find((r) => r.id === runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;
-      await b.updateRun(runID, { status: failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
-      if (project && b.projectUpdate && !failed && !abort.signal.aborted) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`).catch(() => undefined);
+      const finished = await update({ status: failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
+      if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`).catch(() => undefined);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const ms = this.o.runTimeoutMs;
+      if (ms === undefined) await execute();
+      else await Promise.race([execute(), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          reject(new Error("Run timed out. Check the last step for completed actions before retrying."));
+          abort.abort();
+        }, ms);
+      })]);
     } catch (e) {
-      await b.updateRun(runID, { status: "failed", result: e instanceof Error ? e.message : String(e), lease: null }).catch(() => undefined);
+      await b.updateRun(runID, { requireOwner: this.owner, status: "failed", result: failure(e instanceof Error ? e.message : String(e)), durationMs: Math.max(0, this.now() - started), lease: null }).catch(() => undefined);
     } finally {
+      clearTimeout(timer);
       clearInterval(renew);
       this.running.delete(runID);
       for (const a of this.approvals.filter((x) => x.runID === runID)) a.resolve(false);

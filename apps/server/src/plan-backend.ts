@@ -27,7 +27,12 @@ export async function chatgptStatusOf(coding: CodingSessions, host: CodingHost):
   const path = await which("codex", host.env);
   const [version, login] = path ? await Promise.all([toolVersion(path, host.env), codexLoginState(path, host.env)]) : [undefined, "none" as CodexLogin];
   const install = toolCatalog(process.platform).find((t) => t.id === "codex")?.install ?? "npm install -g @openai/codex";
-  return chatgptStatus({ agentEnabled: coding.agents().some((a) => a.id === "codex"), path, version, login, cwd: coding.roots[0], install });
+  const status = chatgptStatus({ agentEnabled: coding.agents().some((a) => a.id === "codex"), path, version, login, cwd: coding.roots[0], install });
+  const approved = approvedValues(host, "codex");
+  if (approved.OPENAI_API_KEY || approved.CODEX_API_KEY) {
+    return { ...status, ready: false, login: "apiKey" as const, summary: "The codex session has an API credential. Remove it from BASED_CODING_ENV and restart the server before using your subscription.", fix: undefined };
+  }
+  return status;
 }
 
 /** Zustand „Claude-Abo über Claude Code“ (`GET /coding/claude`). */
@@ -38,7 +43,12 @@ export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): 
   // Der Adapter kann fest installiert sein (Docker-Image): dann braucht es kein npx.
   const agent = coding.agents().find((a) => a.id === "claude");
   const needsNpx = agent === undefined || agent.command === "npx";
-  return claudePlanStatus({ agentEnabled: agent !== undefined, path, version, loggedIn, npx: !needsNpx || npx !== undefined, cwd: coding.roots[0], install });
+  const status = claudePlanStatus({ agentEnabled: agent !== undefined, path, version, loggedIn, npx: !needsNpx || npx !== undefined, cwd: coding.roots[0], install });
+  const approved = approvedValues(host, "claude");
+  if (approved.ANTHROPIC_API_KEY || approved.ANTHROPIC_AUTH_TOKEN) {
+    return { ...status, ready: false, loggedIn: false, summary: "The claude session has an API credential. Remove it from BASED_CODING_ENV and restart the server before using your subscription.", fix: undefined };
+  }
+  return status;
 }
 
 /** `CodexChatBackend` direkt über die Sitzungen dieses Prozesses (was die App über /coding per HTTP tut). */

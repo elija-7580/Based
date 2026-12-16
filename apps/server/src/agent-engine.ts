@@ -105,7 +105,6 @@ const splitRef = (ref: string | undefined): { kind: string; model: string } | un
 
 /** Anbieter und Engines des Servers: wer eingerichtet ist, wer Standard ist, welche Engine ein Lauf bekommt. */
 export class ServerAgents {
-  private readonly sessions = new Map<string, string>();
   constructor(private readonly store: WorkspaceStore, private readonly c: ServerAgentConfig) {}
 
   private get plan() {
@@ -140,15 +139,15 @@ export class ServerAgents {
     return first && bare ? { kind: first, model: bare } : undefined;
   }
 
-  /** Standard-Anbieter: ausdrücklich gewählt, sonst ein API-Key, sonst die erste angemeldete CLI. */
+  /** Explicit server choice, then signed-in subscription, then server key. */
   private async defaultChoice(): Promise<{ kind: string; model: string } | undefined> {
     const d = this.defaultRef();
-    if (d) return d;
     const plan = this.plan;
-    if (!plan) return undefined;
+    if (!plan || this.c.env.BASED_AGENT_PROVIDER?.trim() || this.c.env.BASED_AGENT_MODEL?.trim()) return d;
     if ((await claudeStatusOf(plan.coding, plan.host)).ready) return { kind: "claude", model: "auto" };
     if ((await chatgptStatusOf(plan.coding, plan.host)).ready) return { kind: "chatgpt", model: "auto" };
-    return { kind: "claude", model: "auto" };
+    const hasClaude = plan.coding.agents().some((a) => a.id === "claude");
+    return d ?? { kind: hasClaude ? "claude" : "chatgpt", model: "auto" };
   }
 
   /** Weitere Agenten-CLIs dieses Servers (Gemini, OpenCode, Copilot …): alles außer Claude Code und Codex. */
@@ -196,19 +195,21 @@ export class ServerAgents {
     const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []), ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []));
     return async (req) => {
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
+      // A run pinned to a subscription must never silently spend API credit on retry.
+      if (req.runID && asked && !this.usable(asked.kind)) throw new Error(`Selected provider ${asked.kind} unavailable. Reconnect it on the server, then retry.`);
       const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
       if (!choice || !this.usable(choice.kind)) return undefined;
       const plan = this.plan;
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
         const backend = localPlanBackend(plan.coding, plan.host);
         // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
-        if (choice.kind === "claude") return new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: claudePlanAgent(backend) });
-        return new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: this.sessions, policy: req.policy });
+        if (choice.kind === "claude") return Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: claudePlanAgent(backend) }), { modelRef: choice.kind + "/" + choice.model });
+        return Object.assign(new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: new Map(), policy: req.policy }), { modelRef: choice.kind + "/" + choice.model });
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {
         const backend = localPlanBackend(plan.coding, plan.host);
-        return new CodexChatEngine({ backend, level: "auto", sessions: this.sessions, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } });
+        return Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } }), { modelRef: choice.kind + "/" + choice.model });
       }
       const provider = this.provider(choice.kind);
       if (!provider) return undefined;
@@ -219,7 +220,7 @@ export class ServerAgents {
       // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
       const id = req.agentID ?? MAIN_AGENT_ID;
       const name = id === MAIN_AGENT_ID ? "Main agent" : (new AgentStore(this.store).agents().find((a) => a.id === id)?.name ?? "Agent");
-      return new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name, runID: req.runID }), policy: req.policy });
+      return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(tools, { id, name, runID: req.runID }), policy: req.policy }), { modelRef: choice.kind + "/" + model });
     };
   }
 
