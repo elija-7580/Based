@@ -132,7 +132,7 @@ function openContextMenu(el: HTMLElement) {
 export function focusRenderedRoute(doc: Document) {
   const panel = doc.querySelector<HTMLElement>("main .panel[data-active], main .panel:not([data-pane])");
   if (!panel || (doc.activeElement !== doc.body && doc.activeElement !== panel)) return;
-  if (doc.querySelector('[aria-modal="true"],dialog[open]')) return;
+  if (doc.querySelector('dialog[open],[aria-modal="true"]:not(dialog):not([hidden]):not([aria-hidden="true"])')) return;
   // A nested Suspense boundary (chat, tasks) can resolve without remounting RouteFocus.
   // The pane survives its placeholders, even if the new composer cannot take focus.
   const destination = panel.querySelector(".screen-loading") ? null : panel.querySelector<HTMLElement>("[data-route-focus]");

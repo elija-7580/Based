@@ -85,9 +85,12 @@ test("a cold chat keeps focus through a nested loading boundary with a disabled 
   try {
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     await vi.waitFor(() => expect(document.activeElement).toBe(panel));
-    panel.innerHTML = '<textarea disabled></textarea><button>Choose model</button>';
+    panel.innerHTML = '<dialog aria-modal="true"></dialog><textarea disabled></textarea><button>Choose model</button>';
     await new Promise(requestAnimationFrame);
     expect(document.activeElement).toBe(panel);
     expect(panel.tabIndex).toBe(-1);
+    panel.blur();
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(panel);
   } finally { off(); main.remove(); }
 });

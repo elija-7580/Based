@@ -183,7 +183,9 @@ test("Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start ze
   await hang(page, 6000);
   await wait(3400);
   if (renderer) {
-    const interrupted = page.waitForEvent("crash", { timeout: 2000 });
+    // Crash reporting can lag behind renderer termination on shared Linux runners.
+    // Keep the interruption time and the persisted watchdog duration assertions unchanged.
+    const interrupted = page.waitForEvent("crash", { timeout: 10_000 });
     // The target may disappear before replying to the command. The crash event is required.
     void renderer.send("Page.crash").catch(() => undefined);
     await interrupted;

@@ -9,7 +9,7 @@
 import { isTaskTracker, pv, setValue, valueCase, type FilterGroup, type WorkspaceStore } from "@based/core";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
 import { slots } from "../slots.js";
@@ -298,7 +298,8 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
     onCreated();
     if (shown && paneActive && !readOnly) create();
   }, [creating, shown, failed, tracker, trashedNow, paneActive, readOnly, create, onCreated]);
-  useEffect(() => {
+  // The grid can receive a shortcut before passive effects run. Install its handler before paint.
+  useLayoutEffect(() => {
     if (!paneActive) return;
     if (!store || !databaseID) return;
     const on = (e: KeyboardEvent) => { if (body.current) trackerKeys(e, body.current, store, databaseID, readOnly, create); };
