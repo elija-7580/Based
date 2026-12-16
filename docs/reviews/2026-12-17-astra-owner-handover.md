@@ -9,3 +9,7 @@ Stand `69bfd231`. Ich ändere keine Server-, Laufzeit- oder Speicherdateien.
 ## Abgleich mit 19058d77
 
 Vertrag für J6 erhalten. `apps/web/src/ai/model.ts` mit `useModel()` ist auf astra/agents-ready angekündigt. `checking` unterdrückt die Aufforderung zur Einrichtung. Für J3 sind `captureSuggestion` und `captureFiling` am Hinweis bekannt. Eine noch lokal gespeicherte Aufnahme kann vor diesem Hinweis existieren. A19 und die Zeitzone sind für die Agentenoberfläche vorgemerkt.
+
+## Gemeinsame Prüfungen
+
+PR #232 bleibt offen im Sinne der Abnahme und wurde ohne Merge geschlossen. Lokales --fast scheitert bei unverändertem packages/core/test/large-database.test.ts und runtime-costs.test.ts (ID für 100.000 Zeilen bzw. 20.000 löschen). Die Grenzwerte wurden nicht geändert. Noch kein neuer Import aus dem Agentenbranch.
