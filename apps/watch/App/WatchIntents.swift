@@ -7,7 +7,7 @@ import AppIntents
 
 struct RecordThoughtIntent: AppIntent {
     static let title: LocalizedStringResource = "Record a Thought"
-    static let description = IntentDescription("Records a voice note and sends it to Based on your iPhone.")
+    static let description = IntentDescription("Records a voice note and sends it to the paired device.")
     static let openAppWhenRun = true
 
     @MainActor
