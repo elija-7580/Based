@@ -1,61 +1,61 @@
-success 2bfe17546bb13df87e1815a8d8cf363831a0f12c
-  ✓  257 [chromium] › e2e/tasks-area.spec.ts:215:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (4.0s)
-  ✓  259 [chromium] › e2e/tasks-area.spec.ts:289:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (2.5s)
-  ✓  258 [chromium] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark) (4.3s)
-  ✓  261 [chromium] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.1s)
-  ✓  260 [chromium] › e2e/tasks-area.spec.ts:289:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (3.4s)
-  ✓  263 [chromium] › e2e/tasks-area.spec.ts:333:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (3.2s)
-  ✓  264 [chromium] › e2e/tasks-area.spec.ts:333:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (2.9s)
-  ✓  265 [chromium] › e2e/tasks-area.spec.ts:379:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (1.7s)
-  ✓  262 [chromium] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (8.9s)
-  ✓  266 [chromium] › e2e/tasks-area.spec.ts:394:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (7.4s)
-  ✓  267 [chromium] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (7.6s)
-  ✓  268 [chromium] › e2e/tasks-area.spec.ts:419:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (3.1s)
-  ✓  270 [chromium] › e2e/tasks-area.spec.ts:446:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.0s)
-  ✓  269 [chromium] › e2e/team.spec.ts:164:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (7.5s)
-  ✓  271 [chromium] › e2e/tasks-area.spec.ts:466:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.9s)
-  ✓  273 [chromium] › e2e/tasks-area.spec.ts:491:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (2.7s)
-  ✓  274 [chromium] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (2.3s)
-  ✓  272 [chromium] › e2e/team.spec.ts:164:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (7.0s)
-  ✓  275 [chromium] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (2.7s)
-  ✓  277 [chromium] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (2.3s)
-  ✓  278 [chromium] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme dark bei System light (1.4s)
-  ✓  279 [chromium] › e2e/theme.spec.ts:120:3 › Seitentitel und Wortmarke in Tinte: Theme light bei System dark (1.5s)
-  ✓  276 [chromium] › e2e/team.spec.ts:267:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.4s)
-  ✓  280 [chromium] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (2.3s)
-  ✓  282 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (2.2s)
-  ✓  283 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (2.0s)
-  ✓  281 [chromium] › e2e/team.spec.ts:267:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.6s)
-  ✓  284 [chromium] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (2.8s)
-  ✓  285 [chromium] › e2e/team.spec.ts:305:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (1.9s)
-  ✓  287 [chromium] › e2e/team.spec.ts:319:1 › Team: Agent mit festen Skills und Verbindungen (2.1s)
-  ✓  286 [chromium] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (3.8s)
-  ✓  288 [chromium] › e2e/team.spec.ts:332:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.4s)
-  ✓  290 [chromium] › e2e/team.spec.ts:346:1 › Dialog mit groß gezogenem Textfeld: Aktionen bleiben sichtbar, der Inhalt scrollt (2.0s)
-  ✓  289 [chromium] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (3.9s)
-  ✓  291 [chromium] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (2.7s)
-  ✓  293 [chromium] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.6s)
-  ✓  294 [chromium] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.4s)
-  ✓  292 [chromium] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (6.4s)
-  ✓  295 [chromium] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.6s)
-  ✓  296 [chromium] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (2.7s)
-  ✓  297 [chromium] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (2.8s)
-  ✓  298 [chromium] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.8s)
-  ✓  299 [chromium] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.4s)
-  ✓  300 [chromium] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (1.8s)
+success 99e8b3121c3917fbefa2aa658270ad557f5edd1a
+  ✓  289 [chromium] › e2e/team.spec.ts:346:1 › Dialog mit groß gezogenem Textfeld: Aktionen bleiben sichtbar, der Inhalt scrollt (3.0s)
+  ✓  288 [chromium] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (4.0s)
+  ✓  291 [chromium] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (3.7s)
+  ✓  290 [chromium] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (4.9s)
+  ✓  293 [chromium] › e2e/unlinked.spec.ts:40:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.9s)
+  ✓  292 [chromium] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (7.8s)
+  ✓  294 [chromium] › e2e/scrollbars.spec.ts:42:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.6s)
+  ✓  295 [chromium] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (3.3s)
+  ✓  296 [chromium] › e2e/scrollbars.spec.ts:47:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.9s)
+  ✓  297 [chromium] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.2s)
+  ✓  298 [chromium] › e2e/scrollbars.spec.ts:53:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.7s)
+  ✓  299 [chromium] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.0s)
   -  301 [chromium] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
-  ✓  302 [chromium] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (3.5s)
-  ✓  303 [chromium] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (4.1s)
-  ✓  304 [chromium] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (1.1s)
-  ✓  305 [chromium] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (5.4s)
-  ✓  306 [chromium] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (2.3s)
-  ✓  307 [chromium] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (3.3s)
-  ✓  308 [chromium] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (1.6s)
-  ✓  309 [chromium] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (1.2s)
-  -  310 [chromium] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
-  ✓  311 [chromium] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (2.3s)
-  ✓  312 [chromium] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (1.8s)
-  ✓  313 [chromium] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (4.8s)
+  ✓  300 [chromium] › e2e/scrollbars.spec.ts:59:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.3s)
+  ✓  303 [chromium] › e2e/scrollbars.spec.ts:94:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.0s)
+  ✓  302 [chromium] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (7.1s)
+  ✓  304 [chromium] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (5.6s)
+  ✓  305 [chromium] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (1.5s)
+  ✓  306 [chromium] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (5.8s)
+  ✓  307 [chromium] › e2e/welcome.spec.ts:333:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (3.0s)
+  ✓  308 [chromium] › e2e/welcome.spec.ts:362:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (4.2s)
+  ✓  309 [chromium] › e2e/welcome.spec.ts:412:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.4s)
+  ✓  310 [chromium] › e2e/welcome.spec.ts:430:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (1.6s)
+  -  311 [chromium] › e2e/welcome.spec.ts:452:1 › Einstieg: Bildschirmfotos
+  ✓  312 [chromium] › e2e/welcome.spec.ts:503:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (3.5s)
+  ✓  313 [chromium] › e2e/welcome.spec.ts:542:1 › choosing an existing workspace starts no worker before credentials are checked (2.1s)
+  ✓  314 [chromium] › e2e/welcome.spec.ts:569:1 › First launch opens the workspace directly, with bottom navigation and project chat (4.0s)
 
+
+  1) [chromium] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('team-plan-graph').locator('.plan-tile[data-tile="b"]')
+    Expected: "cancelled"
+    Received: "queued"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('team-plan-graph').locator('.plan-tile[data-tile="b"]') with timeout 5000ms
+      - waiting for getByTestId('team-plan-graph').locator('.plan-tile[data-tile="b"]')
+        14 × locator resolved to <a data-tile="b" tabindex="-1" class="plan-tile" data-tone="queued" aria-label="Outline the post, Main agent, Queued" href="#agent-0588352c-332c-5523-ba54-6e7603c5de97" data-tip="Outline the post · Main agent · Queued (Enter opens the run)" aria-description="Outline the post · Main agent · Queued (Enter opens the run)">…</a>
+           - unexpected value "queued"
+
+
+      132 |     await page.evaluate((ids) => { for (const id of ids) (globalThis as unknown as { __basedTasks: { runtime: { agents: { cancel: (x: string) => void } } } }).__basedTasks.runtime.agents.cancel(id); }, [runOf("a"), runOf("b")]);
+      133 |     await expect(graph.locator('.plan-tile[data-tile="a"]')).toHaveAttribute("data-tone", "cancelled");
+    > 134 |     await expect(graph.locator('.plan-tile[data-tile="b"]')).toHaveAttribute("data-tone", "cancelled");
+          |                                                              ^
+      135 |     await agents(page, { op: "updateRun", id: runOf("a"), patch: { status: "done", result: "Three sources.", addUsage: { inputTokens: 1000, outputTokens: 500, costUSD: 0.13 } } });
+      136 |     await agents(page, { op: "updateRun", id: runOf("b"), patch: { status: "failed", result: "The model gave up." } });
+      137 |     await expect(graph.locator('.plan-tile[data-tile="c"]')).toHaveAttribute("data-tone", "blocked");
+        at /home/runner/work/Based/Based/apps/web/e2e/plans.spec.ts:134:62
+
+    Error Context: test-results/plans-Plans-Graph-mit-Well-dbb5f-ockiert-Retry-Tasten-light--chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) 
   11 skipped
-  302 passed (9.6m)
+  301 passed (11.8m)

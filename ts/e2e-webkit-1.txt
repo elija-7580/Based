@@ -1,61 +1,61 @@
-success 2bfe17546bb13df87e1815a8d8cf363831a0f12c
-  ✓  285 [webkit] › e2e/database-views.spec.ts:710:1 › BSD-238: Pfeiltasten wandern zwischen Board-Karten und Listenzeilen, ⇧F10 öffnet das Zeilenmenü (5.3s)
-  ✓  284 [webkit] › e2e/drive.spec.ts:367:1 › Drive: sehr lange Namen in Liste, Pfad und Dateiansicht (10.2s)
-  ✓  287 [webkit] › e2e/drive.spec.ts:396:1 › Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht (4.9s)
-  ✓  288 [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben (2.9s)
-  ✓  286 [webkit] › e2e/database-views.spec.ts:761:1 › Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeiten (10.6s)
-  ✓  289 [webkit] › e2e/drive.spec.ts:526:1 › Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums (5.0s)
-  ✓  290 [webkit] › e2e/database-views.spec.ts:819:1 › Liste: Duplizieren und Löschen an der Zeile und per Taste, Undo, Tastenleiste nennt beides (6.1s)
-  ✓  291 [webkit] › e2e/drive.spec.ts:568:1 › Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort (4.1s)
-  ✓  293 [webkit] › e2e/drive.spec.ts:594:1 › Drive retries an initial read failure with the keyboard (3.3s)
-  ✓  292 [webkit] › e2e/editor-ai.spec.ts:25:1 › Leertaste auf leerer Zeile: AI schreibt, Insert fügt ein, ⌘Z nimmt es in einem Schritt zurück (4.4s)
-  ✓  295 [webkit] › e2e/editor-ai.spec.ts:43:1 › Auswahl → Ask AI → Make shorter → Replace selection; Discard lässt alles stehen (6.5s)
-  ✓  294 [webkit] › e2e/editor-bookmark.spec.ts:67:1 › Bookmark: „Fetch preview“ holt Titel und Beschreibung nur auf Klick; bleibt nach dem Neuladen (8.1s)
-  ✓  296 [webkit] › e2e/editor-ai.spec.ts:70:1 › /Ask AI im Slash-Menü öffnet das Feld; Escape schließt ohne Änderung (3.3s)
-  ✓  297 [webkit] › e2e/editor-bookmark.spec.ts:96:1 › Bookmark im Browser-Tab: kein Knopf „Fetch preview“ (fremde Seiten nur aus der Desktop-App) (5.4s)
-  ✓  298 [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen (3.0s)
-  -  299 [webkit] › e2e/editor-bookmark.spec.ts:104:1 › Bildschirmfotos: Bookmark mit Vorschau
-  ✓  300 [webkit] › e2e/editor-ai.spec.ts:104:1 › Ohne Auswahl: „Continue writing“ schreibt weiter und fügt unter der Zeile ein (5.1s)
-  ✓  302 [webkit] › e2e/editor-default.spec.ts:39:1 › frisches Gerät: Block-Editor (2.7s)
-  ✓  301 [webkit] › e2e/editor-corpus.spec.ts:67:1 › Swift-Korpus: jeder Blocktyp erscheint im Block-Editor, Öffnen und Neuladen ändern keinen Record (8.1s)
-  ✓  303 [webkit] › e2e/editor-default.spec.ts:44:1 › früher „New editor: aus“ (bewusst false): einmalig auf den Block-Editor umgestellt, alter Schlüssel weg (4.3s)
-  ✓  304 [webkit] › e2e/editor-embed.spec.ts:7:1 › Embed: YouTube eingebettet (ohne Cookies, sandbox) (3.8s)
-  -  306 [webkit] › e2e/editor-html-block.spec.ts:11:1 › Bildschirmfotos: HTML-Block
-  -  307 [webkit] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher
-  ✓  308 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, light) (3.4s)
-  ✓  305 [webkit] › e2e/editor-default.spec.ts:61:1 › früher Notausgang „Old editor“ an: Block-Editor, Schlüssel weg, kein Schalter mehr in Diagnostics (4.5s)
-  ✓  309 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, light) (2.9s)
-  ✓  311 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, light) (3.4s)
-  ✓  312 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (2.4s)
-  ✓  313 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (2.2s)
-  ✓  310 [webkit] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (10.9s)
-  ✓  314 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (2.9s)
-  ✓  315 [webkit] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (5.6s)
-  ✓  316 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (4.6s)
-  ✓  318 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (3.5s)
-  ✓  317 [webkit] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (6.3s)
-  -  320 [webkit] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
-  ✓  319 [webkit] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (3.8s)
-  ✓  321 [webkit] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (3.7s)
-  ✓  322 [webkit] › e2e/editor-notion.spec.ts:50:1 › Titel und Text: Enter teilt, ↓ und ↑ wechseln (4.6s)
-  ✓  324 [webkit] › e2e/editor-notion.spec.ts:69:1 › Enter im Titel nimmt die leere erste Zeile, statt eine weitere anzulegen (4.3s)
-  ✓  323 [webkit] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (5.8s)
-  ✓  325 [webkit] › e2e/editor-notion.spec.ts:79:1 › Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text (3.2s)
-  ✓  326 [webkit] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (2.8s)
-  ✓  327 [webkit] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (3.9s)
-  -  328 [webkit] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht
-  ✓  329 [webkit] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (2.5s)
-  ✓  330 [webkit] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (4.1s)
-  ✓  331 [webkit] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (4.2s)
-  ✓  332 [webkit] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (3.2s)
-  ✓  333 [webkit] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (4.9s)
-  ✓  334 [webkit] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (5.3s)
-  ✓  335 [webkit] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (2.9s)
-  ✓  336 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (3.7s)
-  ✓  337 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (5.4s)
-  -  338 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
-  -  339 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
-  -  340 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+success 99e8b3121c3917fbefa2aa658270ad557f5edd1a
+  ✓  310 [webkit] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (14.1s)
+  ✓  314 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (2.6s)
+  ✓  316 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (3.9s)
+  ✓  315 [webkit] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (8.4s)
+  ✓  317 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (6.4s)
+  ✓  319 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (4.2s)
+  ✓  318 [webkit] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (8.0s)
+  -  321 [webkit] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
+  ✓  320 [webkit] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (4.7s)
+  ✓  323 [webkit] › e2e/editor-menus.spec.ts:118:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (4.8s)
+  ✓  322 [webkit] › e2e/editor-notion.spec.ts:50:1 › Titel und Text: Enter teilt, ↓ und ↑ wechseln (5.6s)
+  ✓  325 [webkit] › e2e/editor-notion.spec.ts:69:1 › Enter im Titel nimmt die leere erste Zeile, statt eine weitere anzulegen (6.0s)
+  ✓  324 [webkit] › e2e/editor-menus.spec.ts:130:1 › Griff geklickt: Entf und ⌫ löschen den Block (7.0s)
+  ✓  326 [webkit] › e2e/editor-notion.spec.ts:79:1 › Rücktaste am Zeilenanfang macht Überschrift und Listenpunkt zu Text (4.2s)
+  ✓  327 [webkit] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (3.3s)
+  ✓  328 [webkit] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (5.2s)
+  -  329 [webkit] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht
+  ✓  330 [webkit] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (3.5s)
+  ✓  331 [webkit] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (5.1s)
+  ✓  332 [webkit] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (5.0s)
+  ✓  333 [webkit] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (3.7s)
+  ✓  334 [webkit] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (5.9s)
+  ✓  335 [webkit] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (6.3s)
+  ✓  336 [webkit] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (3.8s)
+  ✓  337 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (5.0s)
+  ✓  338 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (6.9s)
+  -  339 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
+  -  340 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
+  -  341 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
 
+
+  1) [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    - Expected  - 5
+    + Received  + 1
+
+    - # Offer summary.md
+    -
+    - # Offer
+    -
+    - Two pages.
+    + No file with id 4b30545b-718a-4973-af1d-204ddf65c16a (drive_list shows them).
+
+      519 |   expect(made.text).toContain("Created “Offer summary.md”");
+      520 |   const md = /\(id: ([^)]+)\)/.exec(made.text)![1]!;
+    > 521 |   expect((await call("drive_read", { id: md })).text).toBe("# Offer summary.md\n\n# Offer\n\nTwo pages.");
+          |                                                       ^
+      522 |   expect((await call("drive_move", { ids: [id("notes.txt")], folder })).text).toBe("Moved “notes.txt” to “Summaries”.");
+      523 |   await expect.poll(() => names(page)).toEqual(["Summaries", "logo.png", "Offer 2026.pdf"]);
+      524 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:521:55
+
+    Error Context: test-results/drive-Agenten-lesen-und-sc-12a71-arkdown-anlegen-verschieben-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/drive.spec.ts:485:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben 
   30 skipped
-  310 passed (18.3m)
+  309 passed (21.8m)
