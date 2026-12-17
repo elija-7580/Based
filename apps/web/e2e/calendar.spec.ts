@@ -137,13 +137,6 @@ for (const theme of ["light", "dark"] as const) {
     await expect(review).toHaveCount(0);
     await page.getByTestId("home-toast").getByRole("button", { name: "Undo" }).click();
     await expect(review).toBeVisible();
-    await review.click();
-    await page.getByTestId("home-list").focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByTestId("call-title")).toContainText("Design review");
-    await expect(page.getByTestId("call-not-recorded")).toBeVisible();
-    await page.goBack();
-    await expect(review).toBeVisible();
 
     // Neuladen: die Kalender sind noch verbunden (verschlüsselt in diesem Browser); entfernen nimmt die Termine weg
     await openSettings(page);
@@ -177,5 +170,24 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#home");
     await expect(page.getByTestId("home")).toBeVisible();
     await expect(page.locator("[data-testid=home-row][data-kind=event]")).toHaveCount(0);
+  });
+
+  test(`Home opens calendar notes with Enter (${theme})`, async ({ page }) => {
+    await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await openSettings(page);
+    await page.getByRole("button", { name: "Connect Google Calendar" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Calendar link").fill("webcal://calendar.test/work/basic.ics");
+    await dialog.getByRole("button", { name: "Connect calendar" }).click();
+    await expect(page.getByTestId("connections-message")).toHaveText("Connected Work. Its events show on Home.");
+    await page.goto("/#home");
+    const review = page.getByTestId("home-row").filter({ hasText: "Offsite" });
+    await review.click();
+    await page.getByTestId("home-list").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("call-title")).toContainText("Offsite");
+    await expect(page.getByTestId("call-not-recorded")).toBeVisible();
+    await page.goBack();
+    await expect(review).toBeVisible();
   });
 }

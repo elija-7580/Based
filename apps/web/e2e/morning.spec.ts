@@ -140,3 +140,13 @@ for (const away of ["library", "hidden tab"]) test("Home shows work completed wh
   await expect(run).toBeVisible();
   await expect(run).not.toContainText("Since last visit");
 });
+
+test("Home shows the history limit after a weekend and opens Inbox", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.homeVisit", String(Date.now() - 72 * 3600_000)));
+  await page.goto("/");
+  const older = page.getByTestId("home-history");
+  await expect(older).toContainText("24h");
+  await expect(page.getByTestId("home-summary")).toHaveCount(0);
+  await older.press("Enter");
+  await expect(page.getByTestId("notifications-screen")).toBeVisible();
+});

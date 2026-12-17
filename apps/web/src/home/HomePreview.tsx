@@ -60,6 +60,7 @@ export interface PreviewHandlers {
   canRemember?: boolean;
   approvalInput?: unknown;
   writable?: boolean;
+  notificationLinked?: boolean;
   answer?: string | undefined;
   onApprove: (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") => void;
   onStopRun: (runID: string) => void;
@@ -70,7 +71,7 @@ export interface PreviewHandlers {
 }
 
 export function HomePreview({ item, client, ...h }: { item: HomeItem; client: StoreClient } & PreviewHandlers) {
-  const openable = item.pageID !== undefined || item.runID !== undefined;
+  const openable = item.pageID !== undefined || item.runID !== undefined || h.notificationLinked;
   const n = item.needs;
   const subtitle = item.kind === "event" ? [eventTime(item), item.context].filter(Boolean).join(" · ")
     : item.kind === "due" && item.due?.undated ? `${item.context ?? ""} · no date`
@@ -94,6 +95,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       {h.answer !== undefined && item.taskID ? <TaskAnswer writable={!!h.writable} answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
       {h.answer === undefined && subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
 
+      {item.kind === "notification" && !openable ? <p className="t-desc">No linked item is available for this update.</p> : null}
       {item.event && h.writable ? <section className="home-preview-actions">
         <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onOpen(item)} />
         <p className="t-desc">Open this event’s notes or start a new page. Recording stays off.</p>

@@ -12,7 +12,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import {
-  briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
+  HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
 import { inboxRows } from "@based/brain";
@@ -42,7 +42,7 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedActionStrip, BasedButton, BasedToast } from "@based/ui/astryx";
+import { BasedActionStrip, BasedButton, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { homeVisit, recentPages } from "../shell/storage.js";
 
@@ -254,6 +254,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const [toast, setToast] = useState<{ text: string; undo: () => void }>();
   const closeToast = useCallback(() => setToast(undefined), []);
 
+  const notificationRoute = (it: HomeItem) => targetRoute(inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)))?.head.target);
   const eventBusy = useRef(false);
   const open = (it: HomeItem) => {
     if (it.event) {
@@ -278,8 +279,12 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     else if (it.pageID) onOpenPage(it.pageID);
     else if (it.runID) onNavigate({ name: "agent", id: it.runID });
     else if (it.kind === "notification") {
-      const notification = inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)));
-      onNavigate(targetRoute(notification?.head.target) ?? { name: "notifications" });
+      const destination = notificationRoute(it);
+      if (destination) onNavigate(destination);
+      else {
+        flushSync(() => setSelectedKey(it.key));
+        homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
+      }
     } else {
       // Fragen und Antworten ohne eigene Seite öffnen am Inhalt. Kein Enter auf der Liste bestätigt eine Aktion.
       flushSync(() => setSelectedKey(it.key));
@@ -418,6 +423,8 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
   const segments = model ? greetingSentence(model, now, titleOf) : [];
   const empty = list.items.length === 0;
+  const limited = (since !== undefined && now - since >= HOME_FINISHED_MS)
+    || allItems.items.filter(it => it.kind === "finished").length >= HOME_FINISHED_MAX;
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
@@ -430,7 +437,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
             <HomeBriefExport waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />
           </div>
-          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{replies.count && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : homeListSummary(allItems)}</span></>}</span>
+          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : homeListSummary(allItems)}</span></>}</span>
+          {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
+            icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
           {replies.action}
         </header>
         <HomeAgenda client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
@@ -477,7 +486,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
       <aside className="home-side" aria-label={selected ? "Preview" : "Ask Based"}>
         {selected ? (
-          <HomePreview canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onApprove={approve}
+          <HomePreview canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onApprove={approve}
             onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
         ) : (
           <>

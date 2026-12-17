@@ -206,3 +206,7 @@ Neues seit dem vorigen Aufruf dieses Geräts steht als Text in derselben Zeile. 
 lässt neue Einträge an der Zeile erkennen. Auf schmalen Flächen bleiben die letzten Seiten wie in Notion
 zugänglich, ohne die Tagesliste zugunsten einer weiteren Spalte zu verdrängen. Ein schneller Wechsel ins
 Schreibfeld übernimmt wie in Superhuman bereits das erste Zeichen. Farben und Schriftwahl bleiben bestehen.
+
+Ist die Pause länger als das Ergebnisfenster oder ist die Liste voll, zeigt Home wie der gefilterte
+Eingang in Linear den Umfang an. Über dieselbe Zeile öffnet sich der Eingang. Hinweise ohne erreichbares
+Ziel behalten beim Öffnen ihren Platz und zeigen in der Vorschau, was fehlt.

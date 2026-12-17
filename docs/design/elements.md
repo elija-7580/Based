@@ -241,3 +241,5 @@ On touchscreens the event editor uses labelled native date and time inputs. The 
   Gemeinsame Abstände und Fokusrahmen, dieselben Seitensymbole in der Seitenleiste und auf Home.
 - Wechsel ins Eingabefeld ohne Zwischenbild. I adressiert die aktive Arbeitsfläche. Beim Schreiben muss
   auch das untere Ende des zugehörigen Composers erreichbar sein.
+- Bei einer begrenzten Ergebnismenge auf Home nennt BasedLinkRow den Ausschnitt und das nächste Ziel.
+  Wie beim Mailhinweis führt Enter direkt weiter. Eine fehlende Verknüpfung erklärt der Vorschautext.
