@@ -318,12 +318,13 @@ function Preview({ row, client, data, onSetup, onBack, onOpen, onDone }: { onSet
         {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
       </header>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
+      <VoiceStatus data={data} />
       <div className="inbox-detail-actions">
         {canOpen ? <BasedButton label={targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}
         {data?.kind === "capture" && data.captureFile?.mime?.startsWith("audio/") ? (
           <CaptureTranscript key={"transcript-" + h.id} client={client} data={data} onSetup={onSetup} />
         ) : null}
-        {data?.kind === "capture" && data.captureFile?.mime?.startsWith("audio/") ? <VoiceStatus data={data} /> : data?.captureFiling ? <span role="status" className="t-desc">
+        {data?.captureFiling && !(data.kind === "capture" && data.captureFile?.mime?.startsWith("audio/")) ? <span role="status" className="t-desc">
           {data.captureFiling.status === "copied" ? "Filed automatically" : data.captureFiling.status === "pending" ? "Waiting for file sync" : "Automatic copy failed"}
           {" · " + data.captureFiling.folder + " / " + data.captureFiling.filename}
           {data.captureFiling.reason ? " · " + data.captureFiling.reason : ""}

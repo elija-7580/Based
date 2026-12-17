@@ -237,3 +237,7 @@ Der gemeinsame Aufnahmeblock zeigt Mikrofon, laufende Zeit, Pause und Stop. Im k
 Der Status im Kopf und im Eingang ist eine einzelne Textzeile in der Nebenfarbe, mit Umbruch für lange Ablageziele. „Waiting for filing“ ist unabhängig von der Verfügbarkeit eines Transkripts. Eine bestätigte Dateikopie zeigt Ordner und Dateinamen. Bei einem Fehler steht der Grund dort. Vorbild sind die Direktaufnahme von Sprachmemos und der getrennte Verarbeitungsstand bei [Notion AI Meeting Notes](https://www.notion.com/help/ai-meeting-notes).
 
 Bei offener Bildschirmtastatur bleibt nur die Mikrofonaktion in der unteren Zeile, ohne schwebende Abdeckung und in unveränderter Zielgröße.
+
+Der Vorgabename einer Sprachnotiz verwendet die lokale Uhrzeit bis zur Sekunde. Das Datum steht bereits in den Zeitangaben von Seite und Aufnahme.
+
+Im Eingang steht die Statuszeile unter dem Text der Vorschau und vor der Aktionsleiste. Sie zählt nicht zur Reihenfolge der Tasten.

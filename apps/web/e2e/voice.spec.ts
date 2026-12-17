@@ -139,6 +139,9 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
         }
         await expect(page.getByTestId("voice-status")).toContainText("Waiting for filing");
         await expect(page.getByLabel("Page title")).toHaveValue(/^Voice note/);
+        const title = block.getByLabel("Meeting title");
+        await expect(title).toBeVisible();
+        expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         if (transcript) {
           await block.getByRole("tab", { name: /Transcript/ }).click();
           await expect(block).toContainText("Plan the train journey.");
@@ -170,6 +173,17 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
             receipts: state.agents.notifications.filter(n => n.data.kind === "capture").length };
         });
         expect(counts).toEqual({ pages: 1, receipts: 1 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+        await page.goto("/#notifications");
+        const list = page.getByTestId("notifications-list");
+        if (phone) await list.getByRole("option").first().tap();
+        else {
+          await list.focus();
+          await page.keyboard.press("j");
+        }
+        const detail = page.getByTestId("notifications-detail");
+        await expect(detail.getByTestId("voice-status")).toContainText("Waiting for filing");
+        await expect(detail.getByRole("button", { name: "Open page" })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       } finally {
         await ctx.close();

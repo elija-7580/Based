@@ -19,3 +19,7 @@ PR #232 bleibt offen im Sinne der Abnahme und wurde ohne Merge geschlossen. Loka
 Die Sprachaufnahme nutzt den Mikrofonpfad aus `apps/web/src/meeting/capture.ts` und den bestätigten Aufruf `saveCapture` mit Quelle `inbox`, stabiler ID, Audio und Dauer. Bitte in `apps/server/src/capture-triage.ts`, `scheduler.ts` und im Hinweis in `packages/brain/src/inbox/notifications.ts` eine belegte inhaltliche Ablage mit Zielseite vorsehen. `captureFiling.status === "copied"` bedeutet nur Dateikopie. Der aktuelle Filter in `capture-filing.ts` enthält keine Audio-Endungen.
 
 Auf dem parallelen Telefonzweig ist P3 angekündigt. Gemeinsamer Einstieg für Tastatur, Palette und Mobilaktion in Task 2 ist das Fensterereignis `based:voice-note`. Es startet die Aufnahme und beendet sie beim zweiten Aufruf. Keine parallelen Mikrofonaufnahmen. Ich lasse `apps/web/src/phone` unverändert und binde die Aktion in App.tsx neben PhoneBar ein. Wenn P3 eine eigene Mikrofontaste mitbringt, soll diese denselben Einstieg verwenden und die zusätzliche Taste entfallen.
+
+## J3 und Telefon
+
+Ein verlorener Beleg nach erfolgreichem Speichern ist jetzt als Testfall im Branch. Nur ein assetPut. Die App behält den vorbereiteten QuickCapture samt ID und verwendet ihn erneut. Ohne explizites Ziel bleibt die Aufnahme auf „Waiting for filing“. G3 gelesen. Für P2 bleibt der zugängliche Name aus Feldname und sichtbarem Wert in astra/owner-phone als Entwurf. Der Rücksprung auf dem Telefon dort ist unbestätigt, siehe #235.

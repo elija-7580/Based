@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { RecordingBlock, RecordingControls } from "@based/editor";
 import { BasedButton, BasedDialog, BasedIconButton } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
@@ -92,8 +92,9 @@ export function VoiceNote({ client, enabled, onSaved }: {
       if (!(track?.data instanceof Blob) || !track.data.size) throw new Error("Empty audio");
       const at = Date.now();
       const suffix = track.name.split(".").pop();
-      const name = "Voice note — " + new Date(at).toLocaleString() + "." + suffix;
-      const file = new File([track.data], name.replaceAll("/", "-").replaceAll(":", "-"), { type: track.mime });
+      const date = new Date(at);
+      const stamp = [date.getHours(), date.getMinutes(), date.getSeconds()].map(n => String(n).padStart(2, "0")).join("-");
+      const file = new File([track.data], "Voice note " + stamp + "." + suffix, { type: track.mime });
       return save({ id: crypto.randomUUID(), at, file, duration: Math.max(track.duration, 0.01) });
     } catch {
       change({ kind: "error", message: "No audio was saved. Check your microphone and try again." });
@@ -123,11 +124,16 @@ export function VoiceNote({ client, enabled, onSaved }: {
     window.addEventListener(VOICE_NOTE, trigger);
     return () => window.removeEventListener(VOICE_NOTE, trigger);
   });
+  useLayoutEffect(() => {
+    if (!enabled && current.current?.kind === "request") {
+      change({ kind: "error", message: "Open a writable workspace to record a voice note." });
+    }
+  }, [enabled]);
+  // Keep Stop available even if the workspace loses write access mid-recording.
   useEffect(() => {
-    if (!enabled) return;
     const subscription = listenForVoiceNote(toggleVoiceNote).catch(() => undefined);
     return () => { void subscription.then(off => off?.()); };
-  }, [enabled]);
+  }, []);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       const s = current.current;
