@@ -84,6 +84,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         inputSchema: obj({
           view: { type: "string", enum: ["profile", "memories"] },
           type: { type: "string", enum: [...MEMORY_KINDS] }, about: str("Filter by linked page id."),
+          agent_id: { type: "string", minLength: 1, description: "Only memories saved by this agent ID." },
           limit: { type: "integer", minimum: 1, maximum: 50, description: "Default 20" }, offset: offsetSchema,
         }),
       },
@@ -93,13 +94,13 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           const about = optStr(a, "about");
           if (about !== undefined) ctx.page(about);
           const offset = optNum(a, "offset", 0), limit = optNum(a, "limit", 20);
-          const active = brain.activeMemories().filter((m) => (!a.type || a.type === m.kind) && (!about || m.about?.includes(about)));
+          const active = brain.activeMemories().filter((m) => (!a.agent_id || a.agent_id === m.by) && (!a.type || a.type === m.kind) && (!about || m.about?.includes(about)));
           const memories = active.slice(offset, offset + limit).map((m) => ({
-            id: m.id, fact: m.title, type: m.kind, about: m.about ?? [], has_detail: !!m.body.trim(),
+            id: m.id, fact: m.title, type: m.kind, ...(m.by ? { agent_id: m.by } : {}), about: m.about ?? [], has_detail: !!m.body.trim(),
           }));
           return JSON.stringify({ memories, total: active.length, nextOffset: offset + limit < active.length ? offset + limit : null });
         }
-        if (["type", "about", "limit", "offset"].some((key) => a[key] !== undefined)) throw new ToolError("Use view=memories for filters and pagination.");
+        if (["agent_id", "type", "about", "limit", "offset"].some((key) => a[key] !== undefined)) throw new ToolError("Use view=memories for filters and pagination.");
         // Die Vorlage („## Role“ …) ohne eigenen Text ist kein Profil.
         const raw = brain.about().trim();
         const about = raw.split("\n").some((l) => l.trim() && !/^#{1,6}\s/.test(l.trim())) ? raw : "";
