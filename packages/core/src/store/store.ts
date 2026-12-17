@@ -7,9 +7,9 @@ import { canonicalEqual, cloneRecord } from "../json.js";
 import { compareStamps, StampClock, ZERO_STAMP, type Stamp } from "../hlc.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { diffProperties } from "../model/property-records.js";
-import type { Actor } from "../model/provenance.js";
+import { differentColumns, type Actor } from "../model/provenance.js";
 import { applyProvenance } from "./provenance-ops.js";
-import type { Block, Database, DatabaseView, PropertyRecord, PropertySchema, RecordKind, WireRecord, Workspace } from "../model/records.js";
+import type { Block, Database, DatabaseView, PropertyRecord, PropertySchema, PropertyValue, RecordKind, WireRecord, Workspace } from "../model/records.js";
 
 export type RecordKeyString = `${RecordKind}:${string}`;
 export const keyOf = (kind: RecordKind, id: string): RecordKeyString => `${kind}:${id}`;
@@ -265,7 +265,7 @@ export class Tx {
   private removeRaw(key: RecordKeyString) {
     if (!this.store.record(key)) return;
     this.touch(key);
-    this.store._remove(key);
+    this.store._remove(key, this.order.length > 32);
   }
 
   /**
@@ -313,6 +313,14 @@ export class Tx {
     const r: WireRecord = { kind: "block", data: copy };
     this.touch(recordKey(r));
     this.store._set(r);
+  }
+  /** Nur die geänderte Zelle kopieren. Wie bei stamped bleiben die übrigen Werte unverändert. */
+  setCell(id: string, propertyID: string, value: PropertyValue) {
+    const b = this.store.blocks.get(id);
+    if (!b) return;
+    this.touch(keyOf("block", id));
+    const values = { ...b.values, [propertyID]: cloneRecord(value) };
+    this.store._set({ kind: "block", data: { ...b, values } });
   }
   restamp(key: RecordKeyString) {
     if (!this.store.record(key)) return;
@@ -469,6 +477,17 @@ export class WorkspaceStore {
   private undoSeq = 0;
   private redoStack: UndoEntry[] = [];
   private childIndex = new Map<string, string[]>();
+  // Vor jeder Abfrage, Umsortierung und vor dem Commit in einem Durchgang verdichten.
+  private pendingRemovals = new Map<string, Set<string>>();
+  private compact(parent: string) {
+    const removed = this.pendingRemovals.get(parent);
+    if (!removed) return;
+    const list = this.childIndex.get(parent)!;
+    let n = 0;
+    for (const id of list) if (!removed.has(id)) list[n++] = id;
+    list.length = n;
+    this.pendingRemovals.delete(parent);
+  }
   private rootTypes?: Map<string, Set<string>>;
 
   /** Unsorted root records, indexed on first use. Reading the root loads the complete sibling group even in lazy mode. */
@@ -772,6 +791,7 @@ export class WorkspaceStore {
   /** Kinder eines Elternteils (`w`, `b:<id>`, `d:<id>`) nach (sk, id). */
   children(parent: string): string[] {
     if (this.lazySource && !this.loadedParents.has(parent)) this.loadGroups([parent]);
+    this.compact(parent);
     return this.childIndex.get(parent) ?? [];
   }
 
@@ -781,7 +801,7 @@ export class WorkspaceStore {
       let level = ["b:" + id];
       while (level.length > 0 && this.lazySource) {
         this.loadGroups(level);
-        level = level.flatMap((p) => (this.childIndex.get(p) ?? []).map((c) => "b:" + c));
+        level = level.flatMap((p) => this.children(p).map((c) => "b:" + c));
       }
     }
     const out: string[] = [];
@@ -874,11 +894,18 @@ export class WorkspaceStore {
   }
 
   /** @internal */
-  _remove(key: RecordKeyString) {
+  _remove(key: RecordKeyString, batch = false) {
     const { kind, id } = parseKey(key);
     if (kind === "block") {
       const old = this.blocks.get(id);
-      if (old) this.unindex(old);
+      if (old) {
+        // Bei großen Mengen würde jedes splice erneut den Rest der Liste verschieben.
+        if (batch && (this.childIndex.get(old.parent)?.length ?? 0) > 1024) {
+          let ids = this.pendingRemovals.get(old.parent);
+          if (!ids) this.pendingRemovals.set(old.parent, (ids = new Set()));
+          ids.add(id);
+        } else this.unindex(old);
+      }
       if (old?.parent === "w") this.rootTypes?.get(old.type)?.delete(id);
       this.blocks.delete(id);
       this.skeleton.delete(id);
@@ -901,6 +928,7 @@ export class WorkspaceStore {
 
   /** Sortiert einfügen (binäre Suche statt Neusortieren: Laden und große Pulls blieben sonst quadratisch). */
   private index(b: Block) {
+    this.compact(b.parent);
     if (this.lazySource && !this.loadedParents.has(b.parent)) return this.stray(b);
     let list = this.childIndex.get(b.parent);
     if (!list) {
@@ -916,6 +944,7 @@ export class WorkspaceStore {
     list.splice(lo, 0, b.id);
   }
   private unindex(b: Block) {
+    this.compact(b.parent);
     if (this.lazySource && !this.loadedParents.has(b.parent)) {
       this.strays.get(b.parent)?.delete(b.id);
       return;
@@ -952,6 +981,7 @@ export class WorkspaceStore {
     return x < y ? -1 : x > y ? 1 : 0;
   }
   private rebuildChildIndex() {
+    this.pendingRemovals.clear();
     this.childIndex.clear();
     for (const b of this.blocks.loaded()) {
       const list = this.childIndex.get(b.parent) ?? [];
@@ -1090,6 +1120,7 @@ export class WorkspaceStore {
 
   /** `false`: nicht gespeichert (schreibgeschützt oder Schreiben gescheitert); die Änderungen sind im Speicher zurückgedreht. */
   private commit(tx: Tx, name: string, coalesce: string | undefined, origin: ChangeOrigin, undoable: boolean, stamp?: boolean): boolean {
+    for (const parent of this.pendingRemovals.keys()) this.compact(parent);
     if (this.persistence && this.writeFailure && tx.order.length > 0) {
       this.rollback(tx);
       this.writeFailure.rejected += 1;
@@ -1118,7 +1149,8 @@ export class WorkspaceStore {
       }
       // Gleiches Objekt = nicht angefasst (Tx.put ersetzt immer durch eine Kopie; der Schnappschuss teilt `data`).
       // Spart den Vergleich als Text bei Records, die nur neu gestempelt werden (Wiederherstellen von 8.000 Seiten).
-      const unchanged = prev !== undefined && (prev.data === cur.data || same(cur, prev));
+      const changedColumns = prev?.kind === "block" && cur.kind === "block" && differentColumns(prev.data, cur.data);
+      const unchanged = prev !== undefined && !changedColumns && (prev.data === cur.data || same(cur, prev));
       if (unchanged && !tx.forced.has(key)) continue;
       if (restamp) {
         // BSD-578: Datum ohne Uhrzeit bekommt seinen Kalendertag (nur eigene Änderungen; was von anderen Geräten
@@ -1128,7 +1160,9 @@ export class WorkspaceStore {
           if (dated !== cur.data) cur = { kind: "block", data: dated };
         }
         cur = this.stamped(cur, now, tx.preserveTimestamps || unchanged);
-        this.restore(key, cur);
+        // Der Block ist bereits indexiert. Datum und Stempel ändern weder Position noch Typ.
+        if (cur.kind === "block") this.blocks.set(cur.data.id, cur.data);
+        else this.restore(key, cur);
       }
       upserts.push(cur);
       before.set(key, prev);
@@ -1285,6 +1319,7 @@ export class WorkspaceStore {
   static sameContent(a: Snapshot, b: Snapshot): boolean {
     if (!a || !b) return a === b;
     if (a.kind !== b.kind) return false;
+    if (a.data === b.data) return true;
     const strip = (r: WireRecord) => {
       // flache Kopien reichen: verglichen wird nur, nichts geändert (BSD-604: structuredClone kostete bei vielen Echos)
       const d = { ...r.data } as Record<string, unknown>;

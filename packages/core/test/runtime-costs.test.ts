@@ -118,7 +118,7 @@ describe("Store: Entfernen aus einer langen Geschwisterliste ist nicht linear je
   it("20 000 von 40 000 Zeilen in zufälliger Reihenfolge löschen (vorher ~0,8 s, jetzt ~0,35 s auf dem Container)", () => {
     const n = 40_000;
     const keys = keysBetween(n, undefined, undefined);
-    expectWithinBudget("delete 20k of 40k rows", { ms: 700 }, () => {
+    const timing = expectWithinBudget("delete 20k of 40k rows", { ms: 700 }, () => {
       const store = new WorkspaceStore({ node: "N4", persistence: new MemoryPersistence() });
       store.transact("seed", (tx) => { for (let i = 0; i < n; i++) tx.put({ kind: "block", data: blk(`R${i}`, "d:DB", keys[i]!, "page") }); }, { undoable: false });
       const rand = rng(5);
@@ -128,5 +128,51 @@ describe("Store: Entfernen aus einer langen Geschwisterliste ist nicht linear je
       expect(store.children("d:DB").length).toBe(n - ids.length);
       return { ms };
     });
+    console.info(`delete 20k of 40k rows: ${timing.ms.toFixed(0)} ms`);
+  });
+});
+
+describe("Gebündelte Änderungen im Zeilenindex", () => {
+  for (const lazy of [false, true]) {
+    it(`liest Änderungen sofort und übersteht Abbruch, Undo und Redo (lazy=${lazy})`, () => {
+      const rows = keysBetween(1500, undefined, undefined).map((sk, i) => blk("R" + i, "d:DB", sk, "page"));
+      const persistence = new MemoryPersistence(rows.map(data => ({ kind: "block", data })));
+      const store = new WorkspaceStore({ node: "N", persistence, lazy });
+      const ids = () => store.children("d:DB").slice();
+      const initial = ids();
+      expect(() => store.transact("abort", tx => {
+        for (const id of initial.slice(0, 150)) tx.remove(`block:${id}`);
+        throw new Error("abort");
+      })).toThrow("abort");
+      expect(ids()).toEqual(initial);
+      store.transact("replace", tx => {
+        for (const id of initial.slice(0, 100)) tx.remove(`block:${id}`);
+        expect(ids()).toEqual(initial.slice(100));
+        for (const id of initial.slice(100, 200)) tx.remove(`block:${id}`);
+        tx.put({ kind: "block", data: rows[162]! });
+        tx.update("R201", b => { b.sk = rows[0]!.sk; });
+      });
+      const expected = ["R201", "R162", "R200", ...initial.slice(202)];
+      expect(ids()).toEqual(expected);
+      store.undo();
+      expect(ids()).toEqual(initial);
+      store.redo();
+      expect(ids()).toEqual(expected);
+      expect(new WorkspaceStore({ node: "N", persistence, lazy }).children("d:DB")).toEqual(expected);
+    });
+  }
+  it("erhält bisherige Werte und isoliert die neue Zelle vom Aufrufer", () => {
+    const row = blk("R", "d:DB", "a0", "page", { values: { old: { number: { _0: 5 } } } });
+    const store = new WorkspaceStore({ node: "N", persistence: new MemoryPersistence([{ kind: "block", data: row }]) });
+    const value = { uniqueID: { _0: 42 } };
+    store.transact("set", tx => tx.setCell("R", "new", value));
+    value.uniqueID._0 = 99;
+    const values = () => store.blocks.get("R")!.values;
+    const expected = { ...row.values, new: { uniqueID: { _0: 42 } } };
+    expect(values()).toEqual(expected);
+    store.undo();
+    expect(values()).toEqual(row.values);
+    store.redo();
+    expect(values()).toEqual(expected);
   });
 });

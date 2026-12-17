@@ -75,8 +75,8 @@ export function withCalendarDays(block: Block, prev: Block | undefined): Block {
   const values = block.values;
   if (values) {
     let next: Record<string, PropertyValue> | undefined;
-    for (const [k, pv] of Object.entries(values)) {
-      const d = dateOf(pv);
+    for (const k of Object.keys(values)) {
+      const d = dateOf(values[k]);
       if (!d || typeof d.start !== "number") continue;
       const n = normalizeDate(d, dateOf(prev?.values?.[k]));
       if (n !== d) (next ??= { ...values })[k] = { date: { _0: n } } as PropertyValue;

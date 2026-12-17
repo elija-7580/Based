@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # BSD-147: Prüfungen für den TypeScript-Stack (ADR 0011). Läuft unter Linux ohne Mac.
-#   usage: ci/typecheck/run-ts.sh [--fast | --e2e | --e2e-area <muster>]
+#   usage: ci/typecheck/run-ts.sh [--fast [--e2e-area <muster>] | --e2e | --e2e-area <muster>]
 #   (ohne Option)       typecheck, lint, Unit-Tests in beiden Datenformaten (inkl. Fixture-Runner)
 #   --fast              wie der CI-Job ts-fast (BSD-322): dazu Playwright-Smoke (@smoke, nur Chromium) und der
 #                       Beta-Build-Durchgang (e2e/beta-*, BASED_CHANNEL=beta, BSD-612) – der Merge-Check
@@ -15,7 +15,12 @@ cd "$ROOT"
 mode="${1:-}"
 area=""
 case "$mode" in
-  ""|--fast|--e2e) ;;
+  ""|--e2e) ;;
+  --fast)
+    if (( $# > 1 )); then
+      [[ "$2" == --e2e-area && $# == 3 ]] || { echo "usage: --fast [--e2e-area <muster>]" >&2; exit 2; }
+      area="${3:?--e2e-area braucht ein Muster}"
+    fi ;;
   --e2e-area) area="${2:?--e2e-area braucht ein Muster}" ;;
   *) echo "unbekannte Option: $mode (erlaubt: --fast, --e2e, --e2e-area <muster>)" >&2; exit 2 ;;
 esac
@@ -26,6 +31,12 @@ pnpm lint
 # BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
 node --test ci/design-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs
 node ci/design-guard.mjs --base origin/main
+# Die Pakete laufen parallel. Auf kleinen Maschinen konkurrieren sonst mehrere volle Worker-Pools.
+export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}"
+# Mehr Platz für kurzlebige Objekte in großen Fixtures. Explizite V8-Optionen gehen vor.
+if [[ "${NODE_OPTIONS:-}" != *max-semi-space-size* ]]; then
+  export NODE_OPTIONS="${NODE_OPTIONS:-} --max-semi-space-size=64"
+fi
 pnpm -r test
 # BSD-30: dieselben Tests noch einmal im neuen Format (Spalten als eigene Records).
 BASED_PROPERTY_RECORDS=1 pnpm -r test
@@ -37,8 +48,11 @@ case "$mode" in
     pw --project=chromium --grep @smoke
     # BSD-612: Durchgang im Beta-Build (e2e/beta-*), eigener Build auf eigenem Port (Smoke-Port + 6)
     BASED_CHANNEL=beta BASED_E2E_PORT=$(( ${BASED_E2E_PORT:-4173} + 6 )) pw --project=chromium e2e/beta- ;;
-  --e2e-area)
-    if ls apps/web/e2e | grep -qE "$area"; then pw "$area"; else pw --grep "$area"; fi ;;
   --e2e) CI=1 pnpm --filter @based/web e2e ;;
 esac
+# In Kombination mit --fast alle Browserprüfungen anschließen. Nur den gemeinsamen
+# Vorlauf aus Installation, Typen, Lint und allen Testvarianten einmal ausführen.
+if [[ -n "$area" ]]; then
+  if ls apps/web/e2e | grep -E -- "$area" >/dev/null; then pw "$area"; else pw --grep "$area"; fi
+fi
 echo "ts OK"

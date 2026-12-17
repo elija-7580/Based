@@ -437,7 +437,7 @@ export class QueryEngine {
     if (!db) return { rows: [] };
     let rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true);
     const filter = view.filter as unknown as FilterGroupWire | undefined;
-    if (filter && filter.items.length > 0) rows = rows.filter((r) => this.matchesGroup(r, filter, db));
+    if (filter && filter.items.length > 0) rows = rows.filter(this.groupPredicate(filter, db));
     const q = search?.replace(/^[ \t]+|[ \t]+$/g, "");
     if (q) rows = rows.filter((r) => this.matchesSearch(r, q, db));
     rows = this.sorted(rows, view.sorts ?? [], db);
@@ -465,57 +465,74 @@ export class QueryEngine {
   // MARK: Filter
 
   matchesGroup(row: Block, g: FilterGroupWire, db: Database): boolean {
-    if (g.items.length === 0) return true;
-    const results = g.items.map((item) => () => {
+    return this.groupPredicate(g, db)(row);
+  }
+
+  // Decode filter enums and resolve properties once per query. Do not cache
+  // across runs: both the view and the referenced options can change.
+  private groupPredicate(g: FilterGroupWire, db: Database): (row: Block) => boolean {
+    if (!g.items.length || (g.combinator !== "and" && g.combinator !== "or")) return () => true;
+    const tests = g.items.map((item) => {
       const c = enumCase(item);
-      if (c?.[0] === "condition") return this.matchesCondition(row, c[1] as FilterConditionWire, db);
-      if (c?.[0] === "group") return this.matchesGroup(row, c[1] as FilterGroupWire, db);
-      return true; // BSD-130: Filterart einer neueren Version blendet nichts aus
+      if (c?.[0] === "condition") return this.conditionPredicate(c[1] as FilterConditionWire, db);
+      if (c?.[0] === "group") return this.groupPredicate(c[1] as FilterGroupWire, db);
+      return () => true; // BSD-130: Filterart einer neueren Version blendet nichts aus
     });
-    if (g.combinator === "and") return results.every((f) => f());
-    if (g.combinator === "or") return results.some((f) => f());
-    return true;
+    if (tests.length === 1) return tests[0]!;
+    const and = g.combinator === "and";
+    return row => {
+      for (const test of tests) if (test(row) !== and) return !and;
+      return and;
+    };
   }
 
   matchesCondition(row: Block, c: FilterConditionWire, db: Database): boolean {
-    if (!KNOWN_FILTER_OPS.has(c.op)) return true; // BSD-107
+    return this.conditionPredicate(c, db)(row);
+  }
+
+  private conditionPredicate(c: FilterConditionWire, db: Database): (row: Block) => boolean {
+    if (!KNOWN_FILTER_OPS.has(c.op)) return () => true;
     const p = propertyById(db, c.propertyID) ?? (c.propertyID === TITLE_PROPERTY_ID ? titleProperty(db) : undefined);
-    if (!p) return true;
-    const v = this.value(row, p, db);
-    if (c.op === "isEmpty") return isEmptyValue(v);
-    if (c.op === "isNotEmpty") return !isEmptyValue(v);
+    if (!p) return () => true;
+    if (c.op === "isEmpty") return row => isEmptyValue(this.value(row, p, db));
+    if (c.op === "isNotEmpty") return row => !isEmptyValue(this.value(row, p, db));
     const fv = enumCase(c.value);
-    if (!fv || !["text", "number", "bool", "date", "relative", "options"].includes(fv[0])) return true; // unvollständig
-    const stored = enumCase(row.values?.[p.id]);
+    if (!fv || !["text", "number", "bool", "date", "relative", "options"].includes(fv[0])) return () => true;
     switch (p.type) {
       case "select": case "status": {
-        const id = stored && (stored[0] === "select" || stored[0] === "status") ? (stored[1] as string) : undefined;
         const wanted = this.optionIDs(fv, p);
-        if (wanted.size === 0) return true;
-        const hit = id !== undefined && wanted.has(id);
-        if (c.op === "equals" || c.op === "contains") return hit;
-        if (c.op === "notEquals" || c.op === "notContains") return !hit;
-        return true;
+        if (!wanted.size) return () => true;
+        return row => {
+          const stored = enumCase(row.values?.[p.id]);
+          const id = stored && (stored[0] === "select" || stored[0] === "status") ? (stored[1] as string) : undefined;
+          const hit = id !== undefined && wanted.has(id);
+          if (c.op === "equals" || c.op === "contains") return hit;
+          if (c.op === "notEquals" || c.op === "notContains") return !hit;
+          return true;
+        };
       }
       case "multiSelect": case "person": case "relation": case "files": case "createdBy": case "lastEditedBy": {
-        let have: string[] = [];
-        if (stored?.[0] === "multiSelect" || stored?.[0] === "person") have = stored[1] as string[];
-        else if (stored?.[0] === "relation") have = liveRelationTargets(this.store, stored[1] as string[]);
-        else if (stored?.[0] === "files") have = (stored[1] as { name: string }[]).map((f) => f.name);
-        else if (p.type === "createdBy") have = row.createdBy !== undefined ? [row.createdBy] : [];
-        else if (p.type === "lastEditedBy") have = row.updatedBy !== undefined ? [row.updatedBy] : [];
         const wanted = p.type === "multiSelect" ? this.optionIDs(fv, p) : rawStrings(fv);
-        if (wanted.size === 0) return true;
-        const hit = have.some((h) => wanted.has(h));
-        if (c.op === "contains" || c.op === "equals") return hit;
-        if (c.op === "notContains" || c.op === "notEquals") return !hit;
-        return true;
+        if (!wanted.size) return () => true;
+        return row => {
+          const stored = enumCase(row.values?.[p.id]);
+          let have: string[] = [];
+          if (stored?.[0] === "multiSelect" || stored?.[0] === "person") have = stored[1] as string[];
+          else if (stored?.[0] === "relation") have = liveRelationTargets(this.store, stored[1] as string[]);
+          else if (stored?.[0] === "files") have = (stored[1] as { name: string }[]).map((f) => f.name);
+          else if (p.type === "createdBy") have = row.createdBy !== undefined ? [row.createdBy] : [];
+          else if (p.type === "lastEditedBy") have = row.updatedBy !== undefined ? [row.updatedBy] : [];
+          const hit = have.some((h) => wanted.has(h));
+          if (c.op === "contains" || c.op === "equals") return hit;
+          if (c.op === "notContains" || c.op === "notEquals") return !hit;
+          return true;
+        };
       }
       case "checkbox": {
         const want = fv[0] === "bool" ? (fv[1] as boolean) : fv[0] === "text" ? fv[1] === "true" : true;
-        return c.op === "notEquals" ? truthy(v) !== want : truthy(v) === want;
+        return row => truthy(this.value(row, p, db)) === (c.op === "notEquals" ? !want : want);
       }
-      default: return this.compare(v, c.op, fv);
+      default: return row => this.compare(this.value(row, p, db), c.op, fv);
     }
   }
 

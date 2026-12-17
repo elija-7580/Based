@@ -483,7 +483,7 @@ export function repairUniqueIDs(store: WorkspaceStore, databaseIDs: Iterable<str
   if (fixes.length === 0 || store.isReadOnly) return;
   store.transact("Repair IDs", (tx) => {
     for (const [dbID, fix] of fixes) {
-      for (const [row, n] of fix!.renumber) tx.update(row, (b) => setRowValue(b, fix!.property, pv("uniqueID", n)));
+      for (const [row, n] of fix!.renumber) tx.setCell(row, fix!.property, pv("uniqueID", n));
       if (fix!.next !== undefined) updDB(tx, store, dbID, (d) => { d.nextUniqueID = fix!.next; });
     }
   }, { undoable: false });
@@ -539,7 +539,7 @@ function assignUniqueID(store: WorkspaceStore, tx: Tx, databaseID: string, rowID
   const uid = db?.properties.find((p) => p.type === "uniqueID");
   if (!db || !uid) return;
   const next = db.nextUniqueID ?? 1;
-  tx.update(rowID, (b) => setRowValue(b, uid.id, pv("uniqueID", next)));
+  tx.setCell(rowID, uid.id, pv("uniqueID", next));
   updDB(tx, store, databaseID, (d) => { d.nextUniqueID = next + 1; });
 }
 
@@ -838,7 +838,7 @@ export function addProperty(store: WorkspaceStore, databaseID: string, name: str
       else d.properties.push(prop);
       if (type === "uniqueID") d.nextUniqueID = rowsToNumber.length + 1;
     });
-    rowsToNumber.forEach((r, i) => tx.update(r.id, (b) => setRowValue(b, prop.id, pv("uniqueID", i + 1))));
+    rowsToNumber.forEach((r, i) => tx.setCell(r.id, prop.id, pv("uniqueID", i + 1)));
     const v = opts.showIn ? store.views.get(opts.showIn) : undefined;
     if (v) {
       updView(tx, store, v.id, (view) => {
