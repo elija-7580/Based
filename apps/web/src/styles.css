@@ -1093,3 +1093,9 @@ html:not([data-phone]) .rail-label { max-width: var(--rail-width); font-size: va
 .qf[data-desktop] .qf-key { flex: none; display: flex; justify-content: flex-end; min-width: var(--control-lg); }
 .qf[data-desktop] .qf-head { padding-top: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
 .qf[data-desktop] .qf-none { overflow-wrap: anywhere; }
+.idea-settings, .app-rights, .app-rights section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
+.idea-settings .idea-choices, .idea-settings footer { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.idea-settings footer { justify-content: flex-end; }
+.idea-settings footer > :first-child { margin-inline-end: auto; }
+.qf[data-desktop] .qf-list { scroll-padding-block: var(--space-half); }
+.qf[data-desktop] .qf-jump { text-transform: uppercase; }

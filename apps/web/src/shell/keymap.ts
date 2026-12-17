@@ -458,3 +458,6 @@ for (const [id, label, keys] of [
 (KEYMAP as KeyEntry[]).push(
   { id: "home.retry", label: "Retry failed run", keys: "R", scope: "area", area: "Home", group: "Home" },
 );
+for (let digit = 1; digit <= 9; digit++) {
+  (KEYMAP as KeyEntry[]).push({ id: "find.result." + digit, label: "Open result " + digit, keys: "Alt+" + digit, scope: "area", area: "Quick Find", group: "Quick Find" });
+}

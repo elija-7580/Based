@@ -5,7 +5,8 @@
 // oder eigener based-server, je Client ein eigenes widerrufbares Token). Der MCP ist auf beiden derselbe.
 // Schnipsel und Regeln stehen in aiApps.ts (getestet).
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
+import { IdeaFiling } from "./IdeaFiling.js";
+import { BasedCheck, BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Group, Lines, Note, Row, Snippet, Value } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
@@ -22,7 +23,7 @@ const TARGETS = [{ id: "mac", label: "This Mac" }, { id: "server", label: "Serve
 
 async function serverCall<T>(target: { url: string; token: string }, method: "GET" | "POST" | "DELETE", route: string, body?: unknown): Promise<T> {
   const r = await fetch(`${target.url}${route}`, {
-    method,
+    method, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(30_000),
     headers: { Authorization: `Bearer ${target.token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -140,18 +141,78 @@ function MacTarget() {
   );
 }
 
+type Target = NonNullable<ReturnType<typeof serverTarget>>;
+interface CommandRight {
+  name: string; group: string; write: boolean; approval: "none" | "conditional" | "required"; available: boolean; enabled?: boolean;
+}
+interface Catalog { restricted?: boolean; commands: CommandRight[] }
+const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
+const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+function Access({ target, app, initial, close }: {
+  target: Target; app?: ServerToken | undefined; initial: string[]; close: (names?: string[]) => void;
+}) {
+  const [catalog, setCatalog] = useState<Catalog>();
+  const [names, setNames] = useState(initial);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const path = app ? "/devices/mcp/" + encodeURIComponent(app.id) + "/commands" : "/devices/mcp/commands";
+  const { url, token } = target;
+  useEffect(() => {
+    let live = true;
+    void serverCall<Catalog>({ url, token }, "GET", path).then(data => {
+      if (!live) return;
+      if (app) setNames(data.commands.filter(c => c.enabled).map(c => c.name));
+      setCatalog(data);
+    }).catch(e => { if (live) setError(message(e)); });
+    return () => { live = false; };
+  }, [url, token, path, app]);
+  const save = async () => {
+    if (!catalog || saving) return;
+    if (!app) { close(names); return; }
+    setSaving(true);
+    try {
+      await serverCall(target, "POST", path, { commands: names });
+      close(names);
+    } catch (e) { setError(message(e)); setSaving(false); }
+  };
+  return (
+    <section className="app-rights" aria-label="Command access">
+      <Row label={app?.name ?? "Access for new apps"} hint={catalog ? names.length ? names.length + " commands selected" : "No commands allowed" : error || "Loading permissions…"}>
+        <BasedButton label="Cancel" disabled={saving} onClick={() => close()} />
+        <BasedButton label={app ? "Save access" : "Apply"} variant="primary" busy={saving} disabled={!catalog} onClick={() => void save()} />
+      </Row>
+      {catalog && <>
+        {error && <span role="alert">{error}</span>}
+        {catalog.restricted === false && <Note>This app has unrestricted access. Saving limits it to the selected commands.</Note>}
+        <Row label="Presets">
+          <BasedButton label="Read only" disabled={saving} onClick={() => setNames(readable(catalog.commands))} />
+          <BasedButton label="Clear all" disabled={saving} onClick={() => setNames([])} />
+        </Row>
+        <Lines testID="mcp-commands" gap={3}>
+          {[...new Set(catalog.commands.map(c => c.group))].map(group => (
+            <section key={group} aria-label={group}>
+              <strong>{group}</strong>
+              {catalog.commands.filter(c => c.group === group).map(c => (
+                <BasedCheck key={c.name} label={c.name} checked={names.includes(c.name)} disabled={saving}
+                  description={[c.write ? "Write" : "Read", c.approval === "none" ? "No approval" : c.approval === "required" ? "Approval required" : "Conditional approval", !c.available && "Unavailable until an account is connected"].filter(Boolean).join(" · ")}
+                  onChange={checked => setNames(prev => checked ? [...prev, c.name] : prev.filter(n => n !== c.name))} />
+              ))}
+            </section>
+          ))}
+        </Lines>
+      </>}
+    </section>
+  );
+}
+
 function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
-  const target = serverTarget(syncConfig.get(), s.url);
-  const [tokens, setTokens] = useState<ServerToken[]>([]);
-  const [error, setError] = useState<string>();
-  const url = target?.url, token = target?.token;
-  const load = useCallback(() => {
-    if (!url || !token) return;
-    serverCall<{ devices: ServerToken[] }>({ url, token }, "GET", "/devices").then((v) => setTokens(v.devices), () => setTokens([]));
-  }, [url, token]);
-  useEffect(load, [load]);
+  const sync = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  const target = serverTarget(sync, s.url);
+  const [session, setSession] = useState({ sync, version: 0 });
+  if (sync !== session.sync) setSession({ sync, version: session.version + 1 });
   if (!target) {
     return (
       <Lines gap={3}>
@@ -160,9 +221,35 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
       </Lines>
     );
   }
-  const command = s.cli.target ?? PLACES.cliName;
+  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName} />;
+}
+
+function ServerApps({ target, command }: { target: Target; command: string }) {
+  const [tokens, setTokens] = useState<ServerToken[]>([]);
+  const [error, setError] = useState<string>();
+  const [names, setNames] = useState<string[]>();
+  const [edit, setEdit] = useState<ServerToken | "new">();
+  const [saved, setSaved] = useState("");
+  const { url, token } = target;
+  const load = useCallback(() => {
+    serverCall<{ devices: ServerToken[] }>({ url, token }, "GET", "/devices").then(v => setTokens(v.devices), e => setError(message(e)));
+  }, [url, token]);
+  useEffect(load, [load]);
+  useEffect(() => {
+    let live = true;
+    void serverCall<Catalog>({ url, token }, "GET", "/devices/mcp/commands").then(data => {
+      if (live) setNames(readable(data.commands));
+    }).catch(e => { if (live) setError(message(e)); });
+    return () => { live = false; };
+  }, [url, token]);
+  if (edit) return <Access target={target} app={edit === "new" ? undefined : edit} initial={names ?? []} close={selection => {
+    if (selection && edit === "new") setNames(selection);
+    setSaved(selection && edit !== "new" ? "Saved access for " + edit.name : "");
+    setEdit(undefined);
+  }} />;
   const make = async (c: AIAppClient) => {
-    const r = await serverCall<{ token: string }>(target, "POST", "/devices/mcp", { name: tokenName(c, tokens.map((t) => t.name)) });
+    if (!names) throw new Error("Load command access before creating a token.");
+    const r = await serverCall<{ token: string }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
     load();
     if (!r.token?.startsWith("bdm_")) throw new Error("The server did not issue an MCP-only token.");
     return serverSetup(c, target.url, r.token, command);
@@ -171,13 +258,19 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
     <Lines gap={4}>
       <Row label="Server"><Value testID="ai-apps-server-url">{target.url}</Value></Row>
       <CopyAddress label="MCP address" hint="For apps that connect over HTTP. Each app sends its own token, which Copy setup creates below." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
-      <Note>New app tokens can use the server’s MCP tools, including tools that make changes. They cannot sync the workspace or administer the server. Replace older app tokens marked “Owner access”.</Note>
-      <ClientRows disabled={false} make={make} />
+      {error && <span role="alert">{error}</span>}
+      {saved && <span role="status">{saved}</span>}
+      <Row label="Access for new apps" hint={names ? names.length ? names.length + " commands selected · starts with available read commands" : "No commands allowed" : "Permissions unavailable"}>
+        <BasedButton label="Edit access" disabled={!names} onClick={() => setEdit("new")} />
+      </Row>
+      <Note>New app tokens use only the selected commands. They cannot sync the workspace or administer the server. Replace older app tokens marked “Owner access”.</Note>
+      <ClientRows disabled={!names} make={make} />
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>
           {tokens.map((t) => (
             <Row key={t.id} label={t.name} hint={(t.scope === "mcp" ? "MCP only · " : "Owner access · ") + (t.lastSeenAt ? `Last used ${relative(new Date(t.lastSeenAt))}` : `Added ${relative(new Date(t.createdAt))}`)}>
+              {t.scope === "mcp" && <BasedButton label="Edit access" ariaLabel={"Edit access for " + t.name} onClick={() => setEdit(t)} />}
               <BasedButton label="Revoke" variant="ghost" ariaLabel={`Revoke ${t.name}`} onClick={() => {
                 setError(undefined);
                 serverCall(target, "DELETE", `/devices/${encodeURIComponent(t.id)}`).then(load, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
@@ -186,7 +279,6 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
           ))}
         </Lines>
       ) : null}
-      {error ? <Note>{error}</Note> : null}
     </Lines>
   );
 }
@@ -203,7 +295,7 @@ function ConnectAIAppsDialogContent({ open, onClose, onOpenSync }: { open: boole
   );
 }
 
-function AIAppsSection({ navigate }: SettingsSectionProps) {
+function AIAppsSection({ navigate, client }: SettingsSectionProps) {
   const [open, setOpen] = useState(false);
   const rules = settingsPageVisible("agents");
   const ls = localServer();
@@ -215,6 +307,7 @@ function AIAppsSection({ navigate }: SettingsSectionProps) {
         <BasedButton label="Connect…" variant="primary" onClick={() => setOpen(true)} />
       </Row>
       {local.status === "running" && local.url ? <LocalMcpAddress url={local.url} /> : null}
+      <IdeaFiling client={client} />
       <SemanticSearchSetup onOpenSync={() => navigate({ name: "settings", page: "sync" })} />
       {rules ? <Row label="Permission rules"><BasedButton label="Open Agents & AI" variant="ghost" onClick={() => navigate({ name: "settings", page: "agents" })} /></Row> : null}
       {open ? <ConnectAIAppsDialog open onClose={() => setOpen(false)} onOpenSync={() => { setOpen(false); navigate({ name: "settings", page: "sync" }); }} /> : null}
@@ -222,4 +315,4 @@ function AIAppsSection({ navigate }: SettingsSectionProps) {
   );
 }
 
-registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["MCP", "Claude Code", "Claude Desktop", "Cursor", "Connect AI apps", "based mcp"] });
+registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["MCP", "Claude Code", "Claude Desktop", "Cursor", "Connect AI apps", "based mcp", "Ideas", "Ablage", "whisper", "Berechtigungen"] });

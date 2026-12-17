@@ -113,6 +113,20 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   expect(admin.status).toBe(403);
   const tokens = dialog.getByTestId("ai-apps-tokens");
   await expect(tokens.getByText("Claude Code", { exact: true })).toBeVisible();
+  const headers = { Authorization: "Bearer " + TOKEN };
+  const devices = (await (await fetch(serverURL + "/devices", { headers })).json()).devices as { name: string; id: string }[];
+  const endpoint = serverURL + "/devices/mcp/" + devices.find(d => d.name === "Claude Code")!.id + "/commands";
+  const permissions = async () => (await (await fetch(endpoint, { headers })).json()) as { restricted: boolean; commands: { enabled: boolean; write: boolean; available: boolean }[] };
+  const initial = await permissions();
+  expect(initial.restricted).toBe(true);
+  expect(initial.commands.some(c => c.enabled)).toBe(true);
+  expect(initial.commands.every(c => c.enabled === (!c.write && c.available))).toBe(true);
+  await tokens.getByRole("button", { name: "Edit access for Claude Code" }).click();
+  await expect(dialog.getByTestId("mcp-commands")).toContainText("Approval required");
+  await dialog.getByRole("button", { name: "Clear all" }).click();
+  await dialog.getByRole("button", { name: "Save access" }).click();
+  await expect(dialog.getByRole("status").filter({ hasText: "Saved access" })).toBeVisible();
+  expect((await permissions()).commands.every(c => !c.enabled)).toBe(true);
   // eine zweite App bekommt ein zweites Token mit eigenem Namen
   await dialog.getByRole("button", { name: "Copy setup for Cursor" }).click();
   await expect(tokens.getByText("Cursor", { exact: true })).toBeVisible();

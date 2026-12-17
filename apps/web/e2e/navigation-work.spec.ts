@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test } from "@playwright/test";
+import { installMailFake } from "./mail-fake.js";
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto("/#home");
+  await page.locator("[data-testid=based-root][data-ready]").waitFor();
+});
+
+test("Namen bei 900 auch ohne Baum und direkte Sprünge", async ({ page }) => {
+  const labels = page.locator(".rail-label");
+  await expect(page.getByTestId("sync-card")).toHaveAttribute("aria-label", /Stored/);
+  for (const toggle of [false, true]) {
+    if (toggle) await page.keyboard.press("ControlOrMeta+Backslash");
+    await expect(labels).toHaveCount(7);
+    await expect.poll(() => labels.evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth &&
+      parseFloat(getComputedStyle(e).fontSize) >= 14 && e.getBoundingClientRect().bottom < innerHeight))).toBe(true);
+  }
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.locator(".qf-jump")).toHaveCount(7);
+  await expect(page.getByTestId("qf-command").filter({ hasText: "Agents" }).locator(".qf-jump")).toContainText(/G A/i);
+  await page.keyboard.type("agents");
+  await expect(page.getByTestId("qf-command").first()).toContainText("Agents");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#team/);
+});
+
+test("Die neunte Seite per Taste, die aktive Aktion bleibt im Bild", async ({ page }) => {
+  await page.evaluate("globalThis.__based.client.command({op:'seed',count:20,prefix:'Zebra'})");
+  await page.keyboard.press("ControlOrMeta+k");
+  const field = page.getByLabel("Search pages", { exact: true });
+  await field.pressSequentially("Zebra");
+  const options = page.locator(".qf-list:not([hidden]) .qf-item");
+  await expect(options).toHaveCount(20);
+  await expect(options.locator(".qf-key")).toHaveCount(20);
+  await expect(options.nth(6)).toBeInViewport({ ratio: 1 });
+  const name = await options.nth(8).locator("strong").innerText();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("qf-actions")).toBeVisible();
+  const controlled = await field.getAttribute("aria-controls");
+  await expect(page.locator('[id="' + controlled + '"]')).toHaveCount(1);
+  for (let n = 0; n < await options.count(); n++) await page.keyboard.press("ArrowDown");
+  await expect(options.last()).toHaveAttribute("aria-selected", "true");
+  await expect(options.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Alt+9");
+  await expect(page.getByLabel("Page title")).toHaveValue(name);
+});
+
+test("Neue Person trotz vorheriger Suche sofort als Kontakt öffnen", async ({ page }) => {
+  const field = page.getByLabel("Search pages", { exact: true });
+  await page.keyboard.press("ControlOrMeta+k");
+  await field.pressSequentially("Quentin");
+  await expect(page.getByTestId("qf-none")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+n");
+  await page.getByRole("option", { name: "New person" }).click();
+  const dialog = page.getByTestId("customers-new-contact");
+  await dialog.getByLabel("Name").fill("Quentin Quickfind");
+  await dialog.getByLabel("Email").fill("quentin@example.com");
+  await dialog.getByRole("button", { name: "Create contact" }).click();
+  await expect(page).toHaveURL(/#customer-/);
+  await page.goto("/#library");
+  await expect(page.getByTestId("library")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await field.pressSequentially("Quentin");
+  await expect(page.getByTestId("qf-object")).toContainText("Person");
+  await expect(page.locator(".qf-item")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#customer-/);
+});
+
+test("Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffer", async ({ page }) => {
+  await page.evaluate("globalThis.__based.client.command({op:'seedDatabase',count:20})");
+  await page.keyboard.press("ControlOrMeta+k");
+  const field = page.getByLabel("Search pages", { exact: true });
+  await field.fill("Row 20");
+  await expect(page.locator(".qf-item").first()).toContainText("Row 20");
+  await page.evaluate(`{
+    const client = globalThis.__based.client, search = client.search.bind(client);
+    client.search = async (...args) => { await new Promise(r => setTimeout(r, 350)); return search(...args); };
+  }`);
+  await field.fill("Row 17");
+  await expect(page.locator(".qf-item").filter({ hasText: "Row 20" })).toHaveCount(0);
+  await field.press("Enter");
+  await expect(page.getByLabel("Page title")).toHaveValue("Row 17");
+});
+
+test("Dateiname und Betreff öffnen Datei und Unterhaltung direkt", async ({ page }) => {
+  await page.addInitScript(installMailFake, {});
+  await page.goto("/#drive");
+  await page.reload();
+  await page.getByTestId("drive-file-input").setInputFiles([{ name: "Juniper.txt", mimeType: "text/plain", buffer: Buffer.from("Juniper notes") }]);
+  await expect(page.getByText("Juniper.txt", { exact: true }).first()).toBeVisible();
+  const field = page.getByLabel("Search pages", { exact: true });
+  await page.keyboard.press("ControlOrMeta+k");
+  await field.pressSequentially("Juniper");
+  await page.getByTestId("qf-object").filter({ hasText: "Juniper.txt" }).click();
+  await expect(page.getByTestId("drive-file")).toContainText("Juniper notes");
+  await page.keyboard.press("ControlOrMeta+k");
+  await field.pressSequentially("Quarterly");
+  await expect(page.getByTestId("qf-object").first()).toContainText("Quarterly numbers");
+  await field.press("Enter");
+  await expect(page.getByTestId("mail-reader")).toContainText("Quarterly numbers");
+});
+
+test("Auch der Wert einer Textspalte führt zur Zeilenseite", async ({ page }) => {
+  const id = await page.evaluate("globalThis.__based.client.command({op:'seedDatabase',count:2})");
+  await page.goto("/#page-" + id);
+  const grid = page.getByRole("grid");
+  await grid.focus();
+  await page.keyboard.press("Alt+c");
+  await page.getByTestId("type-text").click();
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Rosenquarz");
+  await page.keyboard.press("Enter");
+  await expect(grid).toContainText("Rosenquarz");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Search pages", { exact: true }).pressSequentially("Rosenquarz");
+  await expect(page.locator(".qf-item").first()).toContainText("Row 1");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Page title")).toHaveValue("Row 1");
+});
+
+test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }) => {
+  const writes: unknown[] = [];
+  await page.addInitScript(() => localStorage.setItem("based.sync", JSON.stringify({ url: "https://studio.example", token: "test-only" })));
+  await page.context().route("https://studio.example/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/transcribe/model") && route.request().method() === "POST") writes.push(route.request().postDataJSON());
+    const json = path.endsWith("/capture-ideas") ? { enabled: false }
+      : path.endsWith("/transcribe") ? { engineInstalled: true, ready: writes.length > 0, models: [{ id: "whisper-base" }] }
+      : path.endsWith("/accounts") ? { accounts: [] } : path.endsWith("/providers") ? { providers: [] }
+      : path.endsWith("/pull") ? { records: [], deletions: [], next: 0, more: false }
+      : path.endsWith("/push") ? { newer: [], deleted: [], seq: 0 } : { seq: 0, oldestSeq: 0 };
+    await route.fulfill({ json, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } });
+  });
+  await page.reload();
+  await page.goto("/#prefs-ai-apps");
+  await page.getByRole("button", { name: "Ablage" }).click();
+  const dialog = page.getByTestId("idea-filing");
+  await expect(dialog.getByRole("button", { name: "Regel aktivieren" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "whisper-base laden…" }).click();
+  expect(writes).toEqual([]);
+  await dialog.getByRole("button", { name: "Download bestätigen" }).click();
+  await expect(dialog).toContainText("Bereit für WAV");
+  expect(writes).toEqual([{ action: "download", id: "whisper-base" }]);
+});
