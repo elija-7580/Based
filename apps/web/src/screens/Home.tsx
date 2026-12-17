@@ -524,6 +524,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             <span className="t-meta" data-testid="home-empty">Nothing else pending</span>}
         </header>
         {phone && agenda}
+        {!phone && <h2 className="sr-only">Work list</h2>}
         {loadError}
         {empty && loadError ? null : empty && !phone ? (
           <section className="home-empty" data-testid="home-empty">

@@ -7,6 +7,7 @@ async function start(page: Page) {
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#home");
   await expect(page.getByTestId("home-empty")).toBeVisible();
+  await expect(page.getByTestId("home").getByRole("heading", { level: 2, name: "Work list" })).toHaveCount(1);
   await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDueTasks" }));
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
   const list = page.getByTestId("home-list");
