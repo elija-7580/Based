@@ -28,7 +28,7 @@
     .dbui-root .dbui-actions:has(.dbui-rules) :is(.dbui-icon-btn, .dbui-chip.ghost) {
       justify-content: center; padding-inline: 0; width: var(--control-sm); min-width: var(--control-sm);
     }
-    .dbui-toolbar:has(.dbui-rules) .dbui-tabs .dbui-tab { padding-right: var(--space-1); }
+    .dbui-toolbar:has(.dbui-rules) .dbui-tabs .dbui-tab { padding-inline: var(--space-1); gap: var(--space-half); }
     .dbui-root .dbui-actions .dbui-rules { max-width: 36cqi; }
     .dbui-root .dbui-actions .dbui-sorted { max-width: 16cqi; padding-inline: var(--space-1); }
     .dbui-root .dbui-actions .dbui-sorted svg { display: none; }
