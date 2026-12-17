@@ -1,61 +1,61 @@
-success 2b672d938e85b40eb712215174d9bc9d9ea83234
-  ✓  187 [webkit] › e2e/chat.spec.ts:153:1 › Vollseite und zurück ins Panel (5.2s)
-  ✓  189 [webkit] › e2e/chat.spec.ts:169:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (5.6s)
-  -  190 [webkit] › e2e/chat.spec.ts:187:1 › Screenshots web-chat-*
-  ✓  188 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (11.4s)
-  ✓  191 [webkit] › e2e/chat.spec.ts:229:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (9.3s)
-  ✓  192 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (8.1s)
-  ✓  194 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (4.8s)
-  ✓  193 [webkit] › e2e/chat.spec.ts:229:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (7.7s)
-(node:19916) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  195 [webkit] › e2e/coding.spec.ts:84:1 › ohne Server: ehrlicher Hinweis (1.3s)
-  ✓  196 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (5.2s)
-  ✓  198 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (4.8s)
-  ✓  197 [webkit] › e2e/coding.spec.ts:89:1 › Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert (12.0s)
-  ✓  199 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · light (5.1s)
-  ✓  200 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (7.7s)
-  ✓  201 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · dark (6.5s)
-  ✓  203 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · light (7.2s)
-  ✓  202 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (9.6s)
-  ✓  204 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · dark (6.5s)
-  ✓  205 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (9.5s)
-  ✓  206 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · light (6.9s)
-  ✓  207 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (6.2s)
-  ✓  208 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · dark (7.6s)
-  ✓  209 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (4.5s)
-  ✓  211 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (4.8s)
-  ✓  210 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · light (6.4s)
-  ✓  212 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (6.1s)
-  ✓  213 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · dark (6.9s)
-  ✓  214 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (4.3s)
-  ✓  215 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · light (6.7s)
-  ✓  216 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (5.1s)
-  ✓  218 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (5.2s)
-  ✓  217 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · dark (7.0s)
-  ✓  220 [webkit] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home (3.9s)
-  ✓  219 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (4.1s)
-  ✓  221 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths return to the unsent assignment (3.4s)
-  ✓  222 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (4.5s)
-  ✓  223 [webkit] › e2e/composer-draft.spec.ts:7:1 › Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text (2.0s)
-  ✓  225 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (4.2s)
-  ✓  224 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (5.2s)
-  ✓  227 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (4.8s)
-  ✓  226 [webkit] › e2e/connected-link.spec.ts:24:3 › Connected: Person mit Projekt verbinden, lösen, rückgängig (light) (6.1s)
-  ✓  229 [webkit] › e2e/connected-link.spec.ts:24:3 › Connected: Person mit Projekt verbinden, lösen, rückgängig (dark) (5.1s)
-  ✓  228 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (7.6s)
-  ✓  231 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (5.7s)
-  ✓  232 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (3.9s)
-  ✓  230 [webkit] › e2e/connections.spec.ts:40:3 › Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen (light) (11.6s)
-  ✓  233 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (7.2s)
-  ✓  234 [webkit] › e2e/connections.spec.ts:40:3 › Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen (dark) (8.7s)
-  ✓  235 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (4.5s)
-  ✓  236 [webkit] › e2e/connections.spec.ts:134:1 › Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Maus bedienbar (2.7s)
-  ✓  237 [webkit] › e2e/connections.spec.ts:156:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (light) (6.3s)
-  ✓  238 [webkit] › e2e/connections.spec.ts:156:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (dark) (5.3s)
-  ✓  239 [webkit] › e2e/connections.spec.ts:195:1 › Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen, entfernen (3.0s)
-  ✓  240 [webkit] › e2e/connections.spec.ts:312:1 › Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anmeldung bei Notion (4.9s)
-  ✓  241 [webkit] › e2e/connections.spec.ts:363:1 › Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gleich die Anmeldung (2.0s)
+success 70d22fe5a2b2e0a365a557b83510c350ae60ab7a
+  ✓  227 [webkit] › e2e/connected-link.spec.ts:24:3 › Connected: Person mit Projekt verbinden, lösen, rückgängig (light) (6.6s)
+  ✓  230 [webkit] › e2e/connected-link.spec.ts:24:3 › Connected: Person mit Projekt verbinden, lösen, rückgängig (dark) (5.7s)
+  ✓  229 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (9.0s)
+  ✓  232 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (6.9s)
+  ✓  233 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (4.5s)
+  ✓  231 [webkit] › e2e/connections.spec.ts:40:3 › Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen (light) (15.0s)
+  ✓  234 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (9.1s)
+  ✓  235 [webkit] › e2e/connections.spec.ts:40:3 › Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen (dark) (9.7s)
+  ✓  237 [webkit] › e2e/connections.spec.ts:134:1 › Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Maus bedienbar (3.7s)
+  ✓  236 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (6.5s)
+  ✓  238 [webkit] › e2e/connections.spec.ts:156:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (light) (7.7s)
+  ✓  239 [webkit] › e2e/connections.spec.ts:156:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (dark) (5.5s)
+  ✓  240 [webkit] › e2e/connections.spec.ts:195:1 › Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen, entfernen (3.3s)
+  ✓  241 [webkit] › e2e/connections.spec.ts:312:1 › Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anmeldung bei Notion (5.8s)
+  ✓  242 [webkit] › e2e/connections.spec.ts:363:1 › Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gleich die Anmeldung (2.5s)
 
+
+  1) [webkit] › e2e/a11y-axe.spec.ts:30:3 › axe: Hauptscreens ohne Verstöße (light) ────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 19
+
+    - Array []
+    + Array [
+    +   "quick-find: color-contrast – #_r_dk_-0 > .qf-kind.t-desc – Element has insufficient color contrast of 4.07 (foreground color: #767570, background color: #f1f1ee, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – #_r_dk_-1 > .qf-kind.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – #_r_dk_-2 > .qf-kind.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – span[data-tip=\"Inbox\"] > .qf-path.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – .grow[data-tip=\"Home\"][aria-description=\"Home\"] > .qf-path.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – span[data-tip=\"Library\"] > .qf-path.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – span[data-tip=\"Tasks\"] > .qf-path.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – span[data-tip=\"Agents\"] > .qf-path.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – span[data-tip=\"Mail\"] > .qf-path.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – span[data-tip=\"Calendar\"] > .qf-path.t-desc – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – .qf-key[aria-hidden=\"true\"] > .t-meta – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – .qf-foot > span:nth-child(1) – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – .qf-foot > span:nth-child(2) – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – .qf-foot > span:nth-child(3) – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – .qf-foot > span:nth-child(4) – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – span:nth-child(5) – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+    +   "quick-find: color-contrast – span:nth-child(6) – Element has insufficient color contrast of 4.49 (foreground color: #767570, background color: #fcfcfc, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+    + ]
+
+      55 |     await expect(page.getByRole("dialog", { name: "Quick Find" })).toBeVisible();
+      56 |     found.push(...await scan(page, "quick-find"));
+    > 57 |     expect(found).toEqual([]);
+         |                   ^
+      58 |   });
+      59 | }
+      60 |
+        at /home/runner/work/Based/Based/apps/web/e2e/a11y-axe.spec.ts:57:19
+
+    Error Context: test-results/a11y-axe-axe-Hauptscreens-ohne-Verstöße-light--webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/a11y-axe.spec.ts:30:3 › axe: Hauptscreens ohne Verstöße (light) ─────────────────
   21 skipped
-  220 passed (12.7m)
+  219 passed (15.5m)
