@@ -113,12 +113,13 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
             })}
           </BasedShowMore>
         </div>
+        </>}
         <div className="chat-composer">
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} />
             {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
-              setup={setup} onError={setError} onSaving={setSaving} />}
+              setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
           {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until you set up a model."}</p>}
           <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
@@ -128,10 +129,10 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
               if (!writable || disabled) return false;
               setError(undefined);
               await rt.submit(text, { projectID });
+              setSettings(false);
               if (thread.current) thread.current.scrollTop = 0;
             }} />
         </div>
-        </>}
       </div>
     </div>
   </section>;

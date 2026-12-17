@@ -5,12 +5,16 @@ import { BasedButton, BasedInlineStatus } from "@based/ui/astryx";
 import { useEffect, useSyncExternalStore } from "react";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 
+const settings = { name: "settings", page: "agents" } as const;
+export type ModelSetup = (target: typeof settings) => void;
+
 const messages = {
   chat: "Draft now. Connect a model to send.",
   summary: "No summary yet. Connect a model to summarize the transcript.",
   team: "No model connected. Assigned tasks will wait.",
   assignment: "No model is set up yet. Based saves the task in Tasks until an agent can run it.",
   request: "No model set up: tasks are saved and wait.",
+  feed: "Connect a model to get agent suggestions.",
   suggestion: "This run will wait for a model.",
   // The task header or the adjacent planner control already explains the current state.
   planner: "",
@@ -19,7 +23,7 @@ const messages = {
 
 type NoticeProps = {
   context: keyof typeof messages;
-  onSetup: () => void;
+  onSetup: ModelSetup;
   testID?: string;
 };
 
@@ -27,7 +31,7 @@ export function ModelNotice({ context, onSetup, testID }: NoticeProps) {
   return (
     <BasedInlineStatus testID={testID} message={messages[context]}
       {...(context === "chat" ? { title: "No model set up" } : {})}
-      action={<BasedButton label="Set up a model" variant="ghost" onClick={onSetup} />} />
+      action={<BasedButton label="Set up a model" variant="ghost" onClick={() => onSetup(settings)} />} />
   );
 }
 
@@ -37,6 +41,11 @@ export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProp
   useEffect(() => {
     if (!loaded && !ready && !config.getState().loaded) void config.load();
   }, [config, loaded, ready]);
-  if (ready || !loaded || config.activeModel()) return null;
+  if (ready || !loaded) return null;
+  if (config.activeModel()) {
+    if (ready === undefined) return null;
+    return <BasedInlineStatus testID={notice.testID} message="The selected model is unavailable here."
+      action={<BasedButton label="Check model settings" variant="ghost" onClick={() => notice.onSetup(settings)} />} />;
+  }
   return <ModelNotice {...notice} />;
 }

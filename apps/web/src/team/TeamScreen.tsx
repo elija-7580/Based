@@ -5,7 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
-import { ModelState } from "../components/ModelState.js";
+import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
@@ -140,7 +140,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           {/* Plans: „Start“ eines Entwurfs ist die primäre Aktion der Ansicht, „New plan“ daher sekundär */}
           {tab === "plans" ? <BasedButton label="New plan" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "plan" })} disabled={!snap} /> : null}
         </header>
-        <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
+        <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} />
         {usageWarn.length ? (
           <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
             <span className="dot error-dot" aria-hidden="true" />
@@ -240,7 +240,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
       {editing?.kind === "routine" && snap ? <RoutineDialog client={client} snap={snap} id={editing.id} preset={editing.preset} onClose={() => setEditing(undefined)} onNavigate={onNavigate} /> : null}
       {editing?.kind === "plan" && snap ? <NewPlanDialog client={client} snap={snap} onClose={() => setEditing(undefined)} onCreated={(id) => onNavigate({ name: "team", plan: id })} /> : null}
       {editing?.kind === "assign" && snap ? (
-        <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} ready={ui.ready} onSetup={() => { setEditing(undefined); onNavigate({ name: "settings", page: "agents" }); }} />
+        <AssignDialog client={client} snap={snap} to={editing.to} name={editing.name} onClose={() => setEditing(undefined)} ready={ui.ready} onSetup={target => { setEditing(undefined); onNavigate(target); }} />
       ) : null}
     </div>
   );
@@ -388,7 +388,7 @@ function SquadDialog({ client, snap, id, onClose }: { client: StoreClient; snap:
 // Elijá 13.12.2026 (Codex-Review F16/F23): eine Aufgabe an einen Agenten ist immer auch eine Aufgabe in Tasks – neu
 // angelegt oder eine bestehende gewählt. Das Ergebnis landet dort, das Projekt reist als Kennung (brain delegate.ts).
 type TaskHit = { id: string; title: string; status?: string };
-function AssignDialog({ client, snap, to, name, onClose, ready, onSetup }: { client: StoreClient; snap: AgentSnapshot; to: Assignee; name: string; onClose: () => void; ready: boolean; onSetup: () => void }) {
+function AssignDialog({ client, snap, to, name, onClose, ready, onSetup }: { client: StoreClient; snap: AgentSnapshot; to: Assignee; name: string; onClose: () => void; ready: boolean; onSetup: ModelSetup }) {
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [task, setTask] = useState("");
   const [projectID, setProjectID] = useState(NONE);

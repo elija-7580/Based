@@ -3,7 +3,8 @@
 // BSD-195/196/160: schlichte Auftragsliste zum Testen des Agenten-Kerns – Eingabe wird sofort eine Karte
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
-import { ModelState } from "../components/ModelState.js";
+import { composerDraft } from "../shell/composerDraft.js";
+import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
@@ -36,7 +37,7 @@ type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
 const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
 
-export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: () => void; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   // Ohne KI (Schalter in Einstellungen) bleibt Tasks da; es fehlen nur Requests und Workflow, die von Agenten handeln.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const [picked, setTab] = useState<Tab>(savedTab);
@@ -132,10 +133,11 @@ const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutr
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
 
-function Requests({ client, state, onReview, onSetup }: { onSetup: () => void; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+function Requests({ client, state, onReview, onSetup }: { onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
-  const [text, setText] = useState("");
+  const draft = composerDraft("requests");
+  const [text, setText] = useState(draft.read);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const snap = state.agents;
@@ -144,12 +146,13 @@ function Requests({ client, state, onReview, onSetup }: { onSetup: () => void; o
 
   const send = async () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || busy) return;
     setBusy(true);
     setError(undefined);
     try {
       await rt.submit(t);
-      setText("");
+      draft.acknowledge(text);
+      setText(value => value === text ? "" : value);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -189,11 +192,11 @@ function Requests({ client, state, onReview, onSetup }: { onSetup: () => void; o
           <Card>
             <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <VStack gap={3}>
-                <TextArea label="Tell the main agent" value={text} onChange={setText} rows={2} width="100%" placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …"
+                <TextArea label="Tell the main agent" value={text} onChange={value => { draft.write(value); setText(value); }} rows={2} width="100%" placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …"
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
                 <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
                   {ui.ready ? <Text type="supporting" color="secondary">Saved first, then planned — also offline.</Text> :
-                    <ModelState context="request" onSetup={onSetup} />}
+                    <ModelState context="request" ready={ui.ready} onSetup={onSetup} />}
                   <Button type="submit" variant="primary" label="Send" isDisabled={!text.trim() || busy || !state.ready} />
                 </HStack>
                 {error ? <Text type="supporting" className="task-error" role="alert">{error}</Text> : null}

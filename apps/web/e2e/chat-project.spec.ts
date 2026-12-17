@@ -49,6 +49,11 @@ test("project requests and drafts remain separate from general chat", async ({ p
   await choose("Portfolio");
   const input = page.getByLabel("Ask the main agent", { exact: true });
   await input.fill("Select a cover image");
+  await page.getByRole("button", { name: "Set up a model", exact: true }).press("Enter");
+  await expect(page.getByTestId("ai-settings")).toBeVisible();
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await expect(input).toHaveValue("Select a cover image");
+  await page.getByRole("button", { name: "Back to project" }).press("Enter");
   await choose("General chat");
   await expect(page.getByTestId("project-thread")).toHaveCount(0);
   await choose("Portfolio");

@@ -280,7 +280,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
       ) : !aiOn ? (
         <p className="t-desc" data-testid="call-no-ai">No summary. Summaries are written by an AI model, and AI is turned off.</p>
       ) : !host?.hasSummaryEngine() ? (
-        <ModelState context="summary" testID="call-no-engine" onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
+        <ModelState context="summary" ready={false} testID="call-no-engine" onSetup={onNavigate} />
       ) : (
         <p className="call-note"><BasedButton label="Generate summary" onClick={() => void generate()} /></p>
       )}

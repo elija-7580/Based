@@ -246,7 +246,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   } : { useText: (x: string) => x }), [brain, brainEvents]);
 
   useEffect(() => {
-    if (!ai.loaded) void config.load();
+    if (!ai.loaded && !config.getState().loaded) void config.load();
   }, [ai.loaded, config]);
 
   // Gesprächsführung nach Odysseus: Slash-Befehle, Bearbeiten, Umbenennen, Export.
@@ -370,6 +370,14 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   ) : null;
 
   const showSettings = pane === "settings";
+  const wasSettings = useRef(false);
+  useEffect(() => {
+    if (showSettings) view.current?.querySelector<HTMLElement>(".chat-main .chat-scroll")?.focus();
+    else if (wasSettings.current && !cli && !document.documentElement.hasAttribute("data-phone")) {
+      view.current?.querySelector<HTMLTextAreaElement>(".chat-composer textarea")?.focus();
+    }
+    wasSettings.current = showSettings;
+  }, [showSettings, cli]);
   const sideShown = useAreaSidebarShown();
   const historyToggle = mode === "panel" || (!sideShown && compact);
   const showHistory = historyToggle && pane === "history";
@@ -425,7 +433,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
         ) : null}
         <div className="chat-main">
           {showSettings ? (
-            <div className="chat-scroll"><AiSettingsSection config={config} compact={compact} /></div>
+            <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} /></div>
           ) : showHistory ? (
             <div className="chat-scroll">
               <ChatHistoryList client={client} chats={chats} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={(id) => void controller.remove(id)} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />

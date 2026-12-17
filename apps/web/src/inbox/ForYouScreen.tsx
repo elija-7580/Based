@@ -136,6 +136,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
               </div>
               <BasedButton label="Refresh" icon={<Icon name="restore" size={16} />} onClick={refresh} busy={refreshing} disabled={!snap} />
             </header>
+            {snap && !opened && <ModelState context="feed" ready={ui.ready} onSetup={onNavigate} />}
             {!snap ? null : rows.length === 0 ? (
               list === "today" && !topic ? (
                 <div className="inbox-empty" data-testid="foryou-empty">
@@ -197,7 +198,7 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
       hold(s.id);
       act(() => client.agents({ op: "suggestionTurnOn", id: s.id }), () => setToast({ text: "Routine turned on", action: { label: "View routines", run: () => onNavigate({ name: "team" }) } }));
     } else if (d.kind === "prompt") {
-      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. Open the run to check its status." }));
+      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. Waiting for a model." }));
     } else {
       const route = targetRoute(d.about?.[0]);
       if (d.action !== "reply") hold(s.id);
@@ -315,7 +316,7 @@ function Detail({ s, modelReady, onClose, onPrimary, onSettle, onStop, onNavigat
             <h3 className="t-meta">What Based will do</h3>
             {d.sends ? <p>{d.sends}</p> : null}
             {d.prompt ? <p className="t-desc foryou-prompt">{d.prompt}</p> : null}
-            {waiting && <ModelState context="suggestion" ready={modelReady} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />}
+            {waiting && <ModelState context="suggestion" ready={modelReady} onSetup={onNavigate} />}
           </section>
         ) : null}
         {d.kind === "routine" && d.routine ? (

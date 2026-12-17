@@ -237,7 +237,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
       onRetry: () => act(() => rt.runner.retry(taskID)), onClose: () => dismissedCards.add(taskID),
       onOpenPage, onSaveAsPage: () => card && saveAsPage(card), onContinueInChat: () => card && continueInChat(card),
-      onRaiseBudget: () => onNavigate({ name: "settings", page: "agents" }), onSetUpModel: () => onNavigate({ name: "settings", page: "agents" }),
+      onRaiseBudget: () => onNavigate({ name: "settings", page: "agents" }), onSetUpModel: onNavigate, modelReady: ui.ready,
       onOpenRun: (id) => onNavigate({ name: "agent", id }), onOpenProject: (id) => onNavigate({ name: "project", id }),
     };
   };
@@ -448,7 +448,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
               <div className="home-cardslot">
                 {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
               </div>
-              <PlannerControls ready={ui.ready || composerView?.waiting === "no model set up"} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={() => onNavigate({ name: "settings", page: "agents" })} />
+              <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={composerView?.phase === "received" && composerView.waiting === "no model set up" ? undefined : onNavigate} />
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
                 placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : "Give the main agent a task…"}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "no model set up"}`} />
