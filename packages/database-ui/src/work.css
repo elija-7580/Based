@@ -24,15 +24,20 @@
     .dbui-actions .dbui-search { width: 16cqi; }
   }
   @container db-tools (max-width: 38rem) {
-    .dbui-root .dbui-actions .dbui-rules { max-width: 34cqi; }
+    /* Bei einer aktiven Regel behalten Tab und Wert ihren Platz. */
+    .dbui-root .dbui-actions:has(.dbui-rules) :is(.dbui-icon-btn, .dbui-chip.ghost) {
+      justify-content: center; padding-inline: 0; width: var(--control-sm); min-width: var(--control-sm);
+    }
+    .dbui-toolbar:has(.dbui-rules) .dbui-tabs .dbui-tab { padding-inline: var(--space-1); }
+    .dbui-root .dbui-actions .dbui-rules { max-width: 36cqi; }
     .dbui-actions .dbui-sorted { max-width: 10cqi; }
-    .dbui-root .dbui-actions .dbui-rules .dbui-chip { max-width: 34cqi; padding-inline: var(--space-2); }
+    .dbui-root .dbui-actions .dbui-rules .dbui-chip { max-width: 36cqi; padding-inline: var(--space-1); }
     .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules,
     .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules .dbui-chip { max-width: 16cqi; }
     .dbui-actions .dbui-search { width: 12cqi; }
     .dbui-root .dbui-actions { gap: var(--space-half); }
     .dbui-root .dbui-toolbar { overflow-x: auto; scrollbar-width: none; }
-    .dbui-root:not(.inline) .dbui-tabs { margin-left: 0; min-width: calc(var(--space-8) * 3); }
+    .dbui-root:not(.inline) .dbui-head .dbui-toolbar .dbui-tabs:has(> [role="tablist"]) { margin-left: 0; min-width: calc(var(--control-md) * 3); }
   }
 }
 

@@ -170,6 +170,8 @@ test("20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel", async ({ page
   await expect(page.locator(".dbui-group-head")).toContainText("No Select");
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(page.getByTestId("filter-chip")).toHaveText("Name starts with Plan 1", { useInnerText: true });
+  await expect.poll(() => page.getByTestId("filter-chip").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(page.getByRole("tab", { selected: true })).toBeInViewport({ ratio: 0.99 });
   await expect(page.getByRole("group", { name: "Database tools" })).toHaveCSS("height", "40px");
   await page.getByRole("button", { name: "Add view", exact: true }).click();
   await page.getByTestId("add-view-list").click();
