@@ -99,6 +99,7 @@ test("Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß", async ({
   const footer = page.locator(".based-dialog-footer");
   await expect(footer.locator(".keycap")).toBeInViewport();
   const input = page.getByRole("dialog", { name: "Rename page" }).getByLabel("Page name");
+  await expect(input).toHaveValue("Lecture notes");
   await input.fill("Discard");
   await footer.getByRole("button", { name: "Cancel" }).click();
   await expect(row).toContainText("Lecture notes");
@@ -110,4 +111,13 @@ test("Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß", async ({
   await expect(kit.locator("[aria-current=page]")).toHaveText("Keep");
   await expect(footer).toBeHidden();
   await expect(kit.getByRole("button", { name: "Rename" })).toBeFocused();
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.getByTestId("astryx-kit").getByLabel("Page name").first().fill("D".repeat(200));
+  await row.getByRole("button").focus();
+  expect(await row.evaluate(el => {
+    const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+    return box(".based-row-title").right <= box(".based-row-info").left &&
+      box(".based-row-info + .based-row-info").right <= box(".based-row-actions").left &&
+      el.scrollWidth <= el.clientWidth;
+  })).toBe(true);
 });

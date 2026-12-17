@@ -152,7 +152,7 @@ export function AstryxKit() {
 
         <Heading level={2}>Work list</Heading>
         <VStack gap={2} data-testid="kit-work">
-          <BasedPageHeader path="Library / " title={name} primary={{ label: "Rename", onClick: () => setDialog(true) }} />
+          <BasedPageHeader path="Library / " title={name} primary={{ label: "Rename", onClick: rename }} />
           <BasedToolbar label="Reading tools">
             <BasedButton label="History" onClick={() => setSheet(true)} />
           </BasedToolbar>

@@ -96,7 +96,7 @@
 
 .based-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0; }
 .based-tools > .breadcrumb { flex: 1; }
-.based-row-info { flex: 0 1 auto; max-width: 22%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.based-row-info { flex: none; max-width: 18%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .based-dialog-footer { flex: none; padding-inline: var(--spacing-4); padding-block-start: var(--spacing-3); }
 .based-detail { display: flex; flex-direction: column; min-width: 0; gap: var(--space-4); }
 @media (pointer: fine) {
@@ -114,3 +114,8 @@
 [data-based-table][role="table"] > [role="row"] { min-height: var(--based-row-height); }
 .dbui-scroll:has(> [data-based-table]) { --dbui-row: var(--size-element-md, var(--control-md)); }
 .keycap { font-variant-emoji: text; }
+/* Bei Stand und Zuständigkeit teilen sich Zeit und Aktion dieselbe Spur.
+   Auch bei langen Titeln bleibt Platz für die ganze Tastenkappe. */
+.based-row[data-actions="hover"] .based-row-info ~ .based-row-end { display: inline-grid; justify-items: end; }
+.based-row-info ~ .based-row-end > * { grid-area: 1 / 1; }
+.based-row[data-actions="hover"] .based-row-info ~ .based-row-end .based-row-actions { position: static; translate: none; }
