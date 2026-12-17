@@ -1,7 +1,7 @@
 // BSD-221 Teil 3a: Läufe (BSD-160-Records) und die Inbox für MCP – damit `based runs`, `based run <id>` und
 // `based inbox` gegen den TS-Server funktionieren. Nur lesen; das Format folgt dem, was die CLI erwartet
 // (`runSnapshot`: erste Zeile „- [Status] …“, Abschnitte „Result:“, „Sub-runs:“; „Sandbox: …“ falls vorhanden).
-import { runActivity, retryBlock, TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
+import { TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
 import { isToolRequest } from "./requests.js";
@@ -43,8 +43,7 @@ export function getRunText(store: WorkspaceStore, id: string): string {
   const r = getRecord<RunData>(store, RUN_TYPE, id);
   if (!r) throw new ToolError(`No run with id ${id}`);
   const d = r.data;
-  const task = d.taskID ? getRecord<TaskData>(store, TASK_TYPE, d.taskID)?.data : undefined;
-  const info = runActivity(r, task);
+  const info = new AgentStore(store).activity(r);
   const out = [line(r)];
   out.push(`Kind: ${d.kind}`, `Agent: ${d.agentID}`, `Started: ${iso(d.startedAt) ?? "?"}`);
   if (d.endedAt !== undefined) out.push(`Ended: ${iso(d.endedAt)}`);
@@ -91,7 +90,11 @@ export function inboxText(store: WorkspaceStore): string {
     (r.data.status === "failed" && ["main", "subagent", "schedule"].includes(r.data.kind)) ||
     (r.data.kind === "schedule" && r.data.status === "cancelled" && r.data.result?.startsWith("Skipped:"))).sort((a, b) => a.data.startedAt - b.data.startedAt);
   if (waiting.length === 0) return "Nothing needs you right now.";
-  return [`${waiting.length} ${waiting.length === 1 ? "run needs" : "runs need"} you:`, ...waiting.map((r) => `${line(r)}${r.data.status === "failed" && retryBlock(r.data) ? " · " + retryBlock(r.data) : ""}${r.data.result ? `\n  ${r.data.result.split("\n")[0]}` : ""}`)].join("\n");
+  const agents = new AgentStore(store);
+  return [`${waiting.length} ${waiting.length === 1 ? "run needs" : "runs need"} you:`, ...waiting.map((r) => {
+    const blocked = r.data.status === "failed" ? agents.activity(r).blocked : undefined;
+    return `${line(r)}${blocked ? " · " + blocked : ""}${r.data.result ? `\n  ${r.data.result.split("\n")[0]}` : ""}`;
+  })].join("\n");
 }
 
 /**

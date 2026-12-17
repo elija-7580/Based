@@ -14,7 +14,7 @@ import {
   type Author, type Block, type BoardFileInfo, type BookmarkMeta, type JSONValue, type SearchFilters, type SearchIndex, type WorkspaceStore,
 } from "@based/core";
 import { mayAppend } from "./agents/writeScope.js";
-import { AGENT_TYPE, getRecord, MAIN_AGENT_ID, RUN_TYPE, type AgentData, type RunData } from "./agents/records.js";
+import { AGENT_TYPE, getRecord, MAIN_AGENT_ID, RUN_TYPE, updateRecord, type AgentData, type RunData } from "./agents/records.js";
 import type { ToolHost, ToolResult } from "./engine.js";
 import type { ToolSpec } from "./messages.js";
 import { AgentBrain } from "./agentbrain/store.js";
@@ -181,12 +181,13 @@ export class WorkspaceTools implements ToolHost {
    * Als Werkzeug-Host für eine Engine mit kurzer Liste: alle Werkzeuge sind aufrufbar, das Modell sieht `listed`
    * (Kern + more_tools/run_tool).
    */
-  host(runID?: string): { specs: ToolSpec[]; listed: string[]; isWrite: (name: string) => boolean; call: WorkspaceTools["call"] } {
+  host(runID?: string): { recordsWrites: (name: string) => boolean; specs: ToolSpec[]; listed: string[]; isWrite: (name: string) => boolean; call: WorkspaceTools["call"] } {
     const compact = this.compact.map((d) => d.spec);
     return {
       specs: [...this.specs, ...compact.filter((c) => !this.defs.has(c.name))],
       listed: compact.map((s) => s.name),
       isWrite: (name) => this.isWrite(name),
+      recordsWrites: (name) => !!runID && name !== "remember",
       call: (name, input, signal, actor) => runID ? this.callForRun(runID, name, input, signal) : this.call(name, input, signal, actor),
     };
   }
@@ -206,8 +207,13 @@ export class WorkspaceTools implements ToolHost {
     if (name === "remember") return this.call(name, input, signal, actor);
     if (name === "append_markdown") {
       try {
-        const args = checkArgs(def, this.takeDryRun(name, input).input);
-        if (typeof args.id === "string" && mayAppend(this.store, run.agentID, args.id)) return this.callSync(name, input, actor);
+        const request = this.takeDryRun(name, input);
+        const args = checkArgs(def, request.input);
+        if (typeof args.id === "string" && mayAppend(this.store, run.agentID, args.id)) {
+          if (!request.dry) this.store.transact("Record agent write intent", tx =>
+            updateRecord<RunData>(tx, RUN_TYPE, runID, d => { d.writeAttempt = name; }), { undoable: false });
+          return this.callSync(name, input, actor);
+        }
       } catch (e) { return this.failed(name, e); }
     }
     return { text: "Outside this agent's write scope. Return the answer for Based to attach to the assigned row.", isError: true };

@@ -163,7 +163,10 @@ it("defaults to assigned tracker results and checks grants again at dispatch and
   const tools = new WorkspaceTools(store).host(run!.id);
   expect((await tools.call("append_markdown", { id: page, markdown: "No" })).isError).toBe(true);
   agents.updateAgent(agent.id, { writeScope: { pages: [page], databases: [{ id: tracker.databaseID }] } });
+  expect((await tools.call("append_markdown", { page_id: page, markdown: "Preview", dry_run: true })).isError).toBe(false);
+  expect(agents.run(run!.id)?.data.writeAttempt).toBeUndefined();
   expect((await tools.call("append_markdown", { page_id: page, markdown: "Allowed" })).isError).toBe(false);
+  expect(agents.run(run!.id)?.data.writeAttempt).toBe("append_markdown");
   expect((await tools.call("append_markdown", { id: outside, page_id: page, markdown: "No" })).isError).toBe(true);
   expect((await tools.call("update_row", { id: row, title: "No" })).isError).toBe(true);
   expect((await tools.call("trash_page", { id: page })).isError).toBe(true);
@@ -172,7 +175,42 @@ it("defaults to assigned tracker results and checks grants again at dispatch and
   expect((await tools.call("append_markdown", { id: page, markdown: "No" })).isError).toBe(true);
   agents.updateRun(run!.id, { status: "done", result: "No" });
   expect(rows.report(run!.id)).toBe(false);
+  expect(agents.activity(agents.run(run!.id)!).target).toEqual({ type: "run", id: run!.id });
   expect(store.children("b:" + row)).toHaveLength(0);
   expect(store.children("b:" + outside)).toHaveLength(0);
   expect(store.children("b:" + page)).toHaveLength(1);
+});
+
+it("a denied target and a dry run leave a row retryable, with one successful result alongside the failure", async () => {
+  let pass = 0, page = "", denied = "";
+  const app = await startApp({ scheduleEvery: 60000, agentEngine: store => ({ runID, policy }) => new ScriptedEngine({
+    tools: new WorkspaceTools(store).host(runID), policy, script: () => ++pass === 1 ? [
+      { tool: "append_markdown", input: { id: denied, markdown: "Denied" } },
+      { tool: "append_markdown", input: { id: page, markdown: "Preview", dry_run: true } },
+      { fail: "Interrupted" },
+    ] : [{ text: "New answer" }],
+  }) });
+  apps.push(app);
+  const store = app.sync.store, agents = new AgentStore(store);
+  agents.saveMain(d => { d.permissions.mode = "free"; });
+  page = createPage(store, { title: "Allowed" });
+  denied = createPage(store, { title: "Outside" });
+  const tracker = createTaskTracker(store, { parent: "w" });
+  const output = addProperty(store, tracker.databaseID, "Result", "text")!;
+  const agent = agents.createAgent({ name: "Reviewer", writeScope: { pages: [page], databases: [{ id: tracker.databaseID, resultPropertyID: output }] } });
+  const row = addRow(store, tracker.databaseID, { title: "Review" })!;
+  setValue(store, row, tracker.properties.assignee, pv("person", [agentPerson(agent.id)]));
+  await vi.waitFor(() => expect(agents.runs()[0]?.data.status).toBe("failed"));
+  const run = agents.runs()[0]!;
+  expect(agents.activity(run).retry).toBe(true);
+  expect(store.children("b:" + denied)).toEqual([]);
+  expect(store.children("b:" + page)).toEqual([]);
+  expect(store.blocks.get(row)?.values?.[output]).toBeUndefined();
+  const before = store.children("b:" + row);
+  expect(before.length).toBeGreaterThan(0);
+  agents.retryRun(run.id);
+  await vi.waitFor(() => expect(store.blocks.get(row)?.values?.[output]).toEqual(pv("text", "New answer")));
+  expect(store.children("b:" + row)).toEqual(expect.arrayContaining([...before, taskResultBlockID(run.id)]));
+  expect(agents.runs()).toHaveLength(1);
+  expect(pass).toBe(2);
 });

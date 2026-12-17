@@ -8,7 +8,7 @@ import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  retryBlock, scheduleActivity, runActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -306,17 +306,17 @@ export class AgentHost {
       case "cancelPlan": return this.checked(() => s.cancelPlan(a.id));
       case "runActivity": {
         const run = s.run(a.id);
-        return run && runActivity(run, run.data.taskID ? s.taskView(run.data.taskID)?.data : undefined);
+        return run && s.activity(run);
       }
       case "scheduleActivity": {
         const schedule = s.schedules().find(item => item.id === a.id);
-        return schedule && scheduleActivity(schedule, s.runs(), workspaceEvents(this.store));
+        return schedule && scheduleActivity(schedule, s.runs(), triggerOf(schedule.data)?.serverCalendar ? workspaceEvents(this.store) : []);
       }
       case "retryRun": return this.checked(() => {
         const run = s.run(a.id);
         if (!run || (a.attempt !== undefined && (a.attempt !== (run.data.retryCount ?? 0) || run.data.status !== "failed")))
           throw new Error("Stand geändert. Bitte den Lauf erneut öffnen.");
-        const blocked = retryBlock(run.data);
+        const blocked = s.activity(run).blocked;
         if (blocked) throw new Error(blocked);
         if (run.data.kind === "main" && run.data.taskID) {
           const task = s.task(run.data.taskID);

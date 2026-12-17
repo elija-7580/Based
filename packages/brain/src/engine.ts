@@ -47,6 +47,8 @@ export interface ToolHost {
   readonly specs: readonly ToolSpec[];
   /** Ändert das Werkzeug etwas im Workspace? (für „Ask before edits“) */
   isWrite(name: string): boolean;
+  /** The host itself records the intent synchronously after validating the target, before mutating. */
+  recordsWrites?(name: string): boolean;
   call(name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult>;
   /**
    * Kurze Werkzeugliste (tools/gateway.ts): nur diese Namen sieht das Modell; den Rest erreicht es über `more_tools`
@@ -140,7 +142,7 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   }
   try {
     if (signal.aborted) throw new AbortError();
-    if (host.isWrite(call.name) && policy.beforeWrite) await policy.beforeWrite(call);
+    if (host.isWrite(call.name) && !host.recordsWrites?.(call.name) && policy.beforeWrite) await policy.beforeWrite(call);
     if (signal.aborted) throw new AbortError();
     return await raceAbort(host.call(call.name, call.arguments, signal), signal);
   } catch (e) {

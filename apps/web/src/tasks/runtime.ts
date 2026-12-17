@@ -225,6 +225,7 @@ export class TasksRuntime {
       get specs() { return specs?.specs ?? []; },
       isWrite: (n) => specs?.write.includes(n) ?? true,
       get listed() { return specs?.listed; },
+      recordsWrites: () => !!runID,
       call: (name, input) => runID ? this.client.agents({ op: "runWorkspaceTool", runID, name, input }) : this.client.chatTool(name, input),
     };
   }

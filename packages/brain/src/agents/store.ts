@@ -2,7 +2,7 @@
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
-import { retryBlock, taskRetryBlock } from "./activity.js";
+import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
 import { derivedID, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
@@ -206,7 +206,7 @@ export class AgentStore {
 
   // MARK: Aufträge (BSD-195)
 
-  taskView(id: string): TaskView | undefined {
+  private taskView(id: string): TaskView | undefined {
     const b = this.store.blocks.get(id);
     if (!b || b.type !== TASK_TYPE || b.trashedAt !== undefined) return undefined;
     const data = readTask((b.props as { task?: unknown } | undefined)?.task);
@@ -294,7 +294,8 @@ export class AgentStore {
   apply(id: string, event: TaskEvent): TaskView {
     const t = this.task(id);
     if (event.type === "retry") {
-      const blocked = taskRetryBlock(t.data) ?? (t.data.runID && this.run(t.data.runID)?.data.writeAttempt);
+      const prior = t.data.runID ? this.run(t.data.runID) : undefined;
+      const blocked = prior ? retryBlock(prior.data, t.data) : taskRetryBlock(t.data);
       if (blocked) throw new Error(blocked);
     }
     // A signed issue is still third-party content. Planning and applying changes need separate approval.
@@ -820,11 +821,15 @@ export class AgentStore {
   }
 
   /** Agenten-Graph: einen fehlgeschlagenen oder abgebrochenen Lauf noch einmal einreihen (abhängige Läufe warten wieder). */
+  activity(run: Rec<RunData>) {
+    const task = run.data.taskID ? this.taskView(run.data.taskID)?.data : undefined;
+    return runActivity(run, task, this.nowMs(), this.store, !run.data.planID || this.plan(run.data.planID)?.data.status === "started");
+  }
+
   retryRun(id: string): Rec<RunData> | undefined {
     const r = this.run(id);
     if (!r || (r.data.status !== "failed" && r.data.status !== "cancelled")) return r;
-    if (retryBlock(r.data) || r.data.kind === "main") return r;
-    if (r.data.planID && this.plan(r.data.planID)?.data.status !== "started") return r;
+    if (r.data.kind === "main" || this.activity(r).blocked) return r;
     return this.updateRun(id, { retry: true, status: "queued", result: "", lease: null, approval: null, resume: null });
   }
 

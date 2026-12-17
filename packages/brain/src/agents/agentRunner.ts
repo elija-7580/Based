@@ -396,7 +396,7 @@ export class AgentRunner {
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
       const modelRef = selected = engine.modelRef ?? selected;
-      const ready = await update({ writeTracking: !resume || !!run.data.writeTracking, chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
+      const ready = await update({ writeTracking: !run.data.chatID || !!run.data.writeTracking, chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!ready || ready.data.status !== "running" || ready.data.resume) return;
       const prompt = resume
         ? `The user approved ${resume.name} once. Run the pending call with the same input and finish the task. Do not repeat completed actions.`

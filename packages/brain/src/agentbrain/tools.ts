@@ -151,6 +151,7 @@ export function combineToolHosts(...hosts: readonly ToolHost[]): ToolHost {
       return [...new Set(hosts.flatMap((h) => h.listed ?? h.specs.map((s) => s.name)))];
     },
     isWrite: (name) => owner(name)?.isWrite(name) ?? true,
+    recordsWrites: (name) => owner(name)?.recordsWrites?.(name) ?? false,
     call: (name, input, signal) => {
       const h = owner(name);
       return h ? h.call(name, input, signal) : Promise.resolve({ text: `Unknown tool ${name}`, isError: true });

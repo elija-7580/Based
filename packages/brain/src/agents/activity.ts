@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { isTrashed, type WorkspaceStore } from "@based/core";
+import { taskOutputID } from "./taskRows.js";
 import { causeOf, DEFAULT_LEAD_MINUTES, triggerOf } from "./routines.js";
 import { isRunFinished, toMs, type Rec, type RunData, type ScheduleData } from "./records.js";
 import type { TaskData } from "./task.js";
 import type { CalendarEvent } from "../calendar/ics.js";
 
 /** No automatic second attempt after a write, even if the remote acknowledgement never arrived. */
-export function retryBlock(d: RunData): string | undefined {
+export function retryBlock(d: RunData, task?: TaskData): string | undefined {
+  if (task && (d.kind === "main" || task.githubIssue)) {
+    const blocked = taskRetryBlock(task);
+    if (blocked) return blocked;
+  }
   if (d.writeAttempt) return `„${d.writeAttempt}“ wurde begonnen. Erst die Wirkung prüfen und bei Bedarf einen neuen Auftrag geben.`;
   if (d.external || d.kind === "request" || d.kind === "chat" || d.captureIdea) return "Im ursprünglichen Vorgang prüfen.";
   if (d.loopGuard || d.result?.startsWith("Skipped:")) return "Ausgelassener Lauf. Bitte den Auslöser prüfen.";
@@ -15,22 +21,27 @@ export function retryBlock(d: RunData): string | undefined {
 }
 
 export function taskRetryBlock(task: TaskData) {
-  if (task.githubIssue?.closeRequestedFor !== undefined || task.githubIssue?.state === "closed")
+  if (task.githubIssue?.closeRequestedFor !== undefined || task.githubIssue?.state === "closed" || (task.githubIssue && task.state === "done"))
     return "Erst den Abschluss auf GitHub prüfen.";
   if (task.state === "failed" && (task.applied?.length || task.delegatedRunIDs?.length || task.undo?.length))
     return "Der Auftrag hat bereits Änderungen oder Teilaufträge ausgelöst. Erst das Ergebnis prüfen.";
   return undefined;
 }
 
-export function runActivity(run: Rec<RunData>, task?: TaskData, nowMs = Date.now()) {
+export function runActivity(run: Rec<RunData>, task?: TaskData, nowMs = Date.now(), store?: WorkspaceStore, planActive = true) {
   const d = run.data, cause = causeOf(d);
-  const pageID = d.captureIdea?.pageID ?? d.taskRowID ?? (typeof d.mailTaskID === "string" ? d.mailTaskID : undefined);
+  const output = d.taskRowID && store ? store.blocks.get(taskOutputID(store, run)) : undefined;
+  const delivered = store && output && !isTrashed(store, output.id) && (output.parent === "b:" + d.taskRowID ||
+    (output.props as { comment?: { rowID?: string } } | undefined)?.comment?.rowID === d.taskRowID);
+  const candidate = d.captureIdea?.pageID ?? (delivered ? d.taskRowID : undefined) ?? (typeof d.mailTaskID === "string" ? d.mailTaskID : undefined);
+  const pageID = candidate && (!store || (store.blocks.has(candidate) && !isTrashed(store, candidate))) ? candidate : undefined;
   const trigger = cause?.event ?? cause?.kind ?? (d.captureIdea ? "capture.received" : d.taskRowID ?
     d.assignee?.startsWith("comment:") ? "comment" : d.assignee?.startsWith("workflow:") ? "workflow" : "assignment" :
     task?.githubIssue ? "github.issue" : d.external ? "external" : d.taskID ? "task" : d.kind);
   const end = d.endedAt === undefined ? (isRunFinished(d.status) ? toMs(run.updatedAt) : nowMs) : toMs(d.endedAt);
   const durationMs = d.durationMs ?? Math.max(0, Math.round(end - toMs(d.startedAt)));
-  const blocked = retryBlock(d) ?? (d.kind === "main" && task ? taskRetryBlock(task) : undefined);
+  const blocked = retryBlock(d, task) ?? (!planActive ? "Der Plan ist nicht aktiv." :
+    d.kind === "main" && task?.runID !== run.id ? "Der Auftrag hat sich geändert." : undefined);
   return {
     id: run.id, attempt: d.retryCount ?? 0, status: d.status, model: d.modelRef || d.model, trigger, durationMs,
     result: d.result, reason: d.status === "failed" || d.status === "cancelled" ? d.result : undefined,
