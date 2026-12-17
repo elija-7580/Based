@@ -9,7 +9,7 @@ import {
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
 import { DBContext, INLINE_PAGE_SIZE, RowNoun, TypeToEdit, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
-import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
+import { countConditions, describeCondition, describeValue, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
 import { SortEditor } from "./menus/SortEditor.js";
@@ -266,12 +266,16 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   return (
     <div className="dbui-actions">
       {showsRows && (chips.length > 0 || nested > 0) && <div className="dbui-rules">
-      {chips.map(({ condition }) => (
-        <button key={condition.id} type="button" className="dbui-chip" data-testid="filter-chip" data-tip={describeCondition(store, db, condition)} onClick={(e) => setFilter(e.currentTarget)} aria-label={`Filter: ${describeCondition(store, db, condition)}`}>
-          {describeCondition(store, db, condition)}
-        </button>
-      ))}
-      {nested > 0 && <button type="button" className="dbui-chip" onClick={(e) => setFilter(e.currentTarget)}>+{nested} rules</button>}
+        {chips.map(({ condition }) => {
+          const label = describeCondition(store, db, condition);
+          const value = describeValue(store, db.properties.find(p => p.id === condition.propertyID), condition.value);
+          return (
+            <button key={condition.id} type="button" className="dbui-chip" data-testid="filter-chip" data-tip={label} onClick={(e) => setFilter(e.currentTarget)} aria-label={`Filter: ${label}`}>
+              {value ? <><span className="dbui-rule-label">{label}</span><span className="dbui-rule-value">{value}</span></> : label}
+            </button>
+          );
+        })}
+        {nested > 0 && <button type="button" className="dbui-chip" onClick={(e) => setFilter(e.currentTarget)}>+{nested} rules</button>}
       </div>}
       {showsRows && <button type="button" className="dbui-chip ghost" aria-label="Filter" {...toolKey("F", "Filter")} onClick={(e) => setFilter(e.currentTarget)}><Icon name="filter" size={14} /><span className="dbui-chip-label">Filter</span></button>}
       {showsRows && (sorts.length

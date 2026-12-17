@@ -91,6 +91,11 @@ test("Spalten und Rückweg aus der geöffneten Zeile", async ({ page }) => {
   await expect(active).toHaveAttribute("data-cell", cell!);
   await expect.poll(offset).toEqual(pos);
   await expect(active).toBeInViewport();
+  await page.keyboard.press("Alt+g");
+  await page.getByLabel("Group by", { exact: true }).selectOption({ index: 1 });
+  await page.keyboard.press("Escape");
+  await scroll.evaluate(el => { el.scrollTop = 0; el.scrollLeft = el.scrollWidth; });
+  await expect(grid.locator(".dbui-group-head").first()).toBeInViewport({ ratio: 0.95 });
 });
 
 test("10.000 Zeilen innerhalb der Grenzen von BSD-215", async ({ page, browserName }) => {

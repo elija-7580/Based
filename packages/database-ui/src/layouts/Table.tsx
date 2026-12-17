@@ -8,6 +8,7 @@ import { dbops, deleteRows, isTaskTracker, personLabel, plainText,
   setValues, visiblePropertyIDs, type Block, type DatabaseView, type PropertySchema, type QueryResult,
 } from "@based/core";
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
+import { rowTitle } from "../logic/rowTitle.js";
 import { TableHistoryContext } from "../tableVisit.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
@@ -68,7 +69,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       <div className="dbui-gutter" role="gridcell" aria-label="Row controls">
         {agent && <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" />}
         {onSelect && (
-          <input type="checkbox" className="dbui-row-check" tabIndex={-1} checked={selected} data-tip={`Select row (${visibleKeys("Shift+Space")})`} aria-label={`Select ${plainText(row.text) || "Untitled"}`}
+          <input type="checkbox" className="dbui-row-check" tabIndex={-1} checked={selected} data-tip={`Select row (${visibleKeys("Shift+Space")})`} aria-label={`Select ${rowTitle(row)}`}
             // BSD-359: kein preventDefault – sonst setzt der Browser das Häkchen nach dem Klick zurück und die gewählte Zeile
             // zeigt ein leeres Kästchen; der Zustand kommt ohnehin aus `selected`.
             onClick={(e) => onSelect(row, e.shiftKey)} onChange={() => undefined} />
@@ -84,7 +85,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           onClick={(e) => { if (p.type === "title" && onOpen && touchOnly()) onOpen(row.id); else onCell(row, col, e.currentTarget); }}>
           <CellView row={row} prop={p} wrap={wrap} blankEmptyTitle onToggleCheckbox={() => onToggle(row, p)} />
           {p.type === "title" && onOpen && (
-            <button type="button" className="dbui-open-btn" tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${plainText(row.text) || "Untitled"}`}>
+            <button type="button" className="dbui-open-btn" tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${rowTitle(row)}`}>
               <Icon name="open" size={12} />Open
             </button>
           )}
@@ -95,8 +96,8 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       {onTool && (
         <div className="dbui-row-tools" role="gridcell" aria-label="Row tools">
           <span className="dbui-row-tools-in" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-            <BasedIconButton size="sm" label={`Duplicate ${plainText(row.text) || "Untitled"}`} tooltip="Duplicate (⌘D)" icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
-            <BasedIconButton size="sm" label={`Delete ${plainText(row.text) || "Untitled"}`} tooltip="Delete (⌘⌫)" icon={<Icon name="trash" size={14} />} onClick={() => onTool(row, "delete")} />
+            <BasedIconButton size="sm" label={`Duplicate ${rowTitle(row)}`} tooltip={`Duplicate (${visibleKeys("Mod+D")})`} icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
+            <BasedIconButton size="sm" label={`Delete ${rowTitle(row)}`} tooltip={`Delete (${visibleKeys("Mod+Backspace")})`} icon={<Icon name="trash" size={14} />} onClick={() => onTool(row, "delete")} />
           </span>
         </div>
       )}

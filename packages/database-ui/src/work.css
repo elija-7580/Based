@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 .dbui-rules { display: contents; }
+.dbui-rule-value { display: none; }
 .dbui-group-tool { display: inline-flex; align-items: center; }
 @media (pointer: coarse) {
   .dbui-root .dbui-group-tool { display: none; }
@@ -30,8 +31,10 @@
     .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules,
     .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules .dbui-chip { max-width: 16cqi; }
     .dbui-actions .dbui-search { width: 12cqi; }
+    .dbui-actions .dbui-rule-value { display: inline; }
+    .dbui-actions .dbui-rule-label { display: none; }
     .dbui-root .dbui-toolbar { overflow-x: auto; scrollbar-width: none; }
-    .dbui-root:not(.inline) .dbui-tabs { min-width: calc(var(--space-8) * 3); }
+    .dbui-root:not(.inline) .dbui-tabs { margin-left: 0; min-width: calc(var(--space-8) * 3); }
   }
 }
 
@@ -44,6 +47,10 @@
 .dbui-scroll[data-freeze] .dbui-vrow:hover .dbui-cell:nth-child(2) { background-color: var(--surface-soft); }
 .dbui-scroll[data-freeze] .dbui-vrow.selected .dbui-cell:nth-child(2),
 .dbui-scroll[data-freeze] .dbui-vrow .dbui-cell.in-range:nth-child(2) { background-color: var(--selected); }
+/* Die Shell setzt .group auf Spaltenfluss. Ein Tabellenkopf gehört an den Zeilenanfang. */
+.dbui-scroll[data-freeze] .dbui-vrow.group {
+  flex-direction: row; padding: 0; background: transparent; border-radius: 0;
+}
 .dbui-scroll[data-freeze] .dbui-vrow > .dbui-group-head { position: sticky; left: 0; }
 .dbui-scroll[data-freeze] .dbui-vrow > .dbui-group-head .dbui-group-title {
   max-width: var(--page-measure); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
