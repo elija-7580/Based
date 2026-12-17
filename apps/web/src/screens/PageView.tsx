@@ -415,7 +415,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {!storeReadOnly && store ? <button type="button" className="btn ghost" onClick={() => setPageFormat(store, pageID, { locked: false })}>Unlock</button> : null}
               </div>
             ) : null}
-            <TitleField key={pageID} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
+            <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
             {page ? (
               <div className="meta-line t-desc">
                 <span>Created {longDate(fromSwift(page.createdAt))}</span>
@@ -652,7 +652,7 @@ function onLastLine(el: HTMLTextAreaElement): boolean {
   return el.selectionEnd === el.value.length;
 }
 
-function TitleField({ id, title, readOnly, onRename }: { id: string; title: string; readOnly: boolean; onRename: (t: string, expected: string) => Promise<boolean> }) {
+function TitleField({ id, title, readOnly, onRename, loading }: { loading: boolean; id: string; title: string; readOnly: boolean; onRename: (t: string, expected: string) => Promise<boolean> }) {
   const [conflict, setConflict] = useState(false);
   const rename = (next: string, expected: string) => {
     void onRename(next, expected).then(ok => { if (!ok) setConflict(true); }, () => setConflict(true));
@@ -736,6 +736,8 @@ function TitleField({ id, title, readOnly, onRename }: { id: string; title: stri
       <textarea
         ref={field}
         aria-label="Page title"
+        disabled={loading}
+        aria-busy={loading || undefined}
         className="title-input title-wrap"
         placeholder="Untitled"
         rows={1}

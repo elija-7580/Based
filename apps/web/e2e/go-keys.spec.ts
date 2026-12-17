@@ -213,3 +213,24 @@ for (const theme of ["light", "dark"] as const) {
     } finally { await page.close(); }
   });
 }
+
+test("the title cannot take input before the page replica is ready", async ({ page }) => {
+  await ready(page);
+  const id = await command(page, { op: "createPage", title: "Keys" });
+  await page.evaluate(() => {
+    const client = (globalThis as unknown as { __based: { client: { openPage(id: string): Promise<unknown> } } }).__based.client;
+    const open = client.openPage.bind(client);
+    const gate = new Promise<void>(resolve => window.addEventListener("test-open-page", () => resolve(), { once: true }));
+    client.openPage = async id => { await gate; return open(id); };
+  });
+  await page.goto("/#page-" + id);
+  const title = page.getByLabel("Page title");
+  await expect(title).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("test-open-page")));
+  await expect(title).toBeEditable();
+  await title.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" gtcs/");
+  await expect(title).toHaveValue("Keys gtcs/");
+  await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+});
