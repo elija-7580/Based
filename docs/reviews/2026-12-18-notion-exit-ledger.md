@@ -124,3 +124,5 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 | Stunde | b82e8f2c | 8cd698e2 | Mailversand |
 |---|---|---|---|
 | 1 | 7 | 7 | 0 |
+
+- Nach #267 auf f506f04b die D3-Anfrage in der Automationsübergabe beantwortet. Home hat bereits einen eigenen Wiederholungsknopf. Der bestehende Knopf nutzt den gemeinsamen Worker. Für die Anzeige des Sperrgrunds und die GitHub-Bestätigung stehen die genauen Voraussetzungen, der zuständige Auftrag und die Rückgabewerte bei B. Keine neue Anforderung an den Datenbankkern.
