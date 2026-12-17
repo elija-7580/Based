@@ -229,3 +229,7 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Telefon · Zeilenseite und Auswahlblatt
+
+Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Blättern, Position, Öffnen und Schließen erreichbar. Eigenschaften stehen untereinander. Das Auswahlblatt zeigt die vorhandene Suche und Liste am unteren sichtbaren Rand. Es folgt der Bildschirmtastatur und hält den Sicherheitsabstand zum Home-Indikator ein. Anker, Auswahl, Schließen und Rückkehr zum Feld bleiben Aufgabe des vorhandenen Steuerelements.
