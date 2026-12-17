@@ -46,11 +46,17 @@ export function HomeList({ list, nowMs, since, selected, desktop, onSelect, onOp
     const host = ref.current;
     if (!desktop || !host || selected || document.activeElement !== host) return;
     const { top, bottom } = host.getBoundingClientRect();
-    const row = Array.from(host.querySelectorAll<HTMLElement>("[data-key]")).find(el => {
-      const box = el.getBoundingClientRect();
-      const label = el.parentElement?.querySelector(".home-group-label")?.getBoundingClientRect();
-      return box.top >= Math.max(top, label?.bottom ?? top) && box.bottom <= bottom;
-    });
+    const rows = host.getElementsByClassName("home-row");
+    let low = 0, high = rows.length;
+    while (low < high) {
+      const i = (low + high) >>> 1;
+      const el = rows[i]!;
+      const label = el.parentElement?.firstElementChild?.getBoundingClientRect();
+      if (el.getBoundingClientRect().top < Math.max(top, label?.bottom ?? top)) low = i + 1;
+      else high = i;
+    }
+    const hit = rows[low] as HTMLElement | undefined;
+    const row = hit && hit.getBoundingClientRect().bottom <= bottom ? hit : undefined;
     if (row?.dataset.key !== cursor) setCursor(row?.dataset.key);
   };
   useLayoutEffect(track);
@@ -85,7 +91,7 @@ export function HomeList({ list, nowMs, since, selected, desktop, onSelect, onOp
               <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID={mail ? "home-review-replies" : "home-row"} title={it.title}
                 {...(mail ? { tabIndex: -1 as const } : {})}
                 icon={<Icon name={mail ? "mail" : failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
-                description={fresh ? ["Since last visit", detail].filter(Boolean).join(" · ") : detail}
+                description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "danger" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
                 data={{ cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}

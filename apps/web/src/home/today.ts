@@ -16,8 +16,8 @@ export function readSnoozed(): Map<string, number> {
   } catch { return new Map(); }
 }
 
-export function setSnoozed(key: string, until?: number) {
-  const next = readSnoozed();
+export function setSnoozed(current: ReadonlyMap<string, number>, key: string, until?: number) {
+  const next = new Map([...current].filter(([, expiry]) => expiry > Date.now()));
   if (until) next.set(key, until);
   else next.delete(key);
   try { sessionStorage.setItem(storageKey, JSON.stringify([...next])); } catch { /* Current view only. */ }

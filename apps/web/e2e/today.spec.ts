@@ -63,6 +63,9 @@ test("Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900"
   await expect(selected).toContainText("Plan the offsite");
   await page.keyboard.press("Escape");
   await expect(list.locator("[data-cursor]")).toBeInViewport({ ratio: 1 });
+  const firstVisible = await list.locator("[data-cursor]").getAttribute("data-key");
+  await page.keyboard.press("j");
+  await expect(selected).toHaveAttribute("data-key", firstVisible!);
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Page title")).toHaveValue("Plan the offsite");
@@ -159,4 +162,19 @@ test("Gedrücktes E erledigt nur die bewusst gewählte Zeile", async ({ page }) 
   await page.keyboard.up("e");
   await expect(list.getByTestId("home-row")).toHaveCount(3);
   await expect(list.locator('[aria-selected="true"]')).toContainText("Pay rent");
+});
+
+test("Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher", async ({ page }) => {
+  const list = await start(page);
+  await page.evaluate(() => Object.defineProperty(window, "sessionStorage", {
+    get() { throw new DOMException("No storage", "SecurityError"); },
+  }));
+  await page.keyboard.press("Home");
+  await page.keyboard.press("h");
+  await expect(list.getByTestId("home-row")).toHaveCount(3);
+  await page.keyboard.press("h");
+  await expect(list.getByTestId("home-row")).toHaveCount(2);
+  await page.keyboard.press("z");
+  await expect(list.getByTestId("home-row")).toHaveCount(3);
+  await expect(list).not.toContainText("File the tax return");
 });

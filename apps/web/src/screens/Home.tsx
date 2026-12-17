@@ -349,9 +349,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const snooze = (it: HomeItem) => {
     if (phone || !it.canDone) return;
     setSelectedKey(selectionAfterDone(list.items, it.key));
-    updateSnoozed(setSnoozed(it.key, Date.now() + 3_600_000));
+    updateSnoozed(current => setSnoozed(current, it.key, Date.now() + 3_600_000));
     setToast({ text: "Snoozed for 1 hour", undo: () => {
-      updateSnoozed(setSnoozed(it.key));
+      updateSnoozed(current => setSnoozed(current, it.key));
       setSelectedKey(it.key);
     } });
   };
@@ -442,7 +442,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           k.open(mail);
         }
       } else if (move) {
-        const next = moveSelection(k.list.items, k.selectedKey, move);
+        const cursor = t?.matches(".home-list") ? t.querySelector<HTMLElement>("[data-cursor]")?.dataset.key : undefined;
+        const next = k.selected?.key ? moveSelection(k.list.items, k.selected.key, move)
+          : cursor ?? moveSelection(k.list.items, undefined, move);
         if (next === undefined) return;
         e.preventDefault();
         setSelectedKey(next);
