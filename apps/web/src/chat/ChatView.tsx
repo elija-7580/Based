@@ -479,12 +479,12 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
               {mode === "panel" ? <ViewContextBar /> : null}
               {loadError}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
-              {s.editing !== undefined ? <EditingBar onCancel={() => { controller.cancelEdit(); fillComposer(inputID, ""); }} /> : null}
               {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
             </>
           )}
           {!cli && (
             <>
+              {s.editing !== undefined ? <EditingBar onCancel={() => { controller.cancelEdit(); fillComposer(inputID, ""); }} /> : null}
               <GithubReview text={draft} />
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
@@ -501,7 +501,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                     return;
                   }
                 }
-                if (e.key === "ArrowUp" && draft === "" && lastUser > 0 && !s.running) { stop(); startEdit(lastUser); return; }
+                if (pane === "chat" && e.key === "ArrowUp" && draft === "" && lastUser > 0 && !s.running) { stop(); startEdit(lastUser); return; }
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
                 {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={() => setPane("settings")} />}

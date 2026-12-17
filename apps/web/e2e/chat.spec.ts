@@ -446,3 +446,24 @@ test("model setup paths preserve a request and show one action on Home", async (
   await expect(card.getByRole("button", { name: "Set up a model" })).toBeVisible();
   await expect(setup).toHaveCount(1);
 });
+
+test("model setup paths return to the unsent assignment", async ({ page }) => {
+  await page.goto("/#team");
+  await expect(page.getByTestId("team-no-model")).toBeVisible();
+  await page.keyboard.press("a");
+  const dialog = page.getByTestId("team-assign-dialog");
+  const text = dialog.getByRole("textbox", { name: "Task" });
+  await text.fill("Plan tomorrow");
+  for (const escape of [true, false]) {
+    await dialog.getByRole("button", { name: "Set up a model" }).press("Enter");
+    const settings = page.getByTestId("assignment-settings");
+    await expect(settings.getByTestId("ai-settings")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(settings).toBeVisible();
+    if (escape) await page.keyboard.press("Escape");
+    else await settings.getByRole("button", { name: "Back to assignment" }).press("Enter");
+    await expect(text).toHaveValue("Plan tomorrow");
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});

@@ -198,7 +198,7 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
       hold(s.id);
       act(() => client.agents({ op: "suggestionTurnOn", id: s.id }), () => setToast({ text: "Routine turned on", action: { label: "View routines", run: () => onNavigate({ name: "team" }) } }));
     } else if (d.kind === "prompt") {
-      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. Waiting for a model." }));
+      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. Check the run for its status." }));
     } else {
       const route = targetRoute(d.about?.[0]);
       if (d.action !== "reply") hold(s.id);

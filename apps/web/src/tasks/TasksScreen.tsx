@@ -146,7 +146,7 @@ function Requests({ client, state, onReview, onSetup }: { onSetup: ModelSetup; o
 
   const send = async () => {
     const t = text.trim();
-    if (!t || busy) return;
+    if (!t || busy || !state.ready) return;
     setBusy(true);
     setError(undefined);
     try {

@@ -11,11 +11,11 @@ export type ModelSetup = (target: typeof settings) => void;
 const messages = {
   chat: "Draft now. Connect a model to send.",
   summary: "No summary yet. Connect a model to summarize the transcript.",
-  team: "No model connected. Assigned tasks will wait.",
-  assignment: "No model is set up yet. Based saves the task in Tasks until an agent can run it.",
+  team: "No model connected. Agents need a model to run.",
+  assignment: "No model is set up yet. The task will be saved, but the run can fail.",
   request: "No model set up: tasks are saved and wait.",
   feed: "Connect a model to get agent suggestions.",
-  suggestion: "This run will wait for a model.",
+  suggestion: "This run needs a model and may fail without one.",
   // The task header or the adjacent planner control already explains the current state.
   planner: "",
   task: "",

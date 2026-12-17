@@ -121,7 +121,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
             {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
-          {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until you set up a model."}</p>}
+          {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until the planner is ready."}</p>}
           <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
             label="Ask the main agent" showDetails={false} disabled={!writable || disabled}
             placeholder="Give the main agent a task"
