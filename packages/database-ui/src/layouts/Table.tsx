@@ -607,7 +607,6 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             return next;
           });
           selectAnchor.current = active.rowID;
-          setRange(null);
         } else if (!e.shiftKey) onOpenPage?.(active.rowID);
         break;
       case "Escape": if (isMulti(range)) setRange(null); else if (!selected.size) setActive(null); break;
@@ -632,7 +631,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           e.preventDefault();
           // Ein Rechteck füllt spaltenweise aus der ersten sichtbaren Zeile.
           // Rohe Werte erhalten Format, Optionen und Uhrzeit. Kein TSV-Rundweg.
-          if (rect) {
+          if (rect && !selected.size) {
             const source = store.blocks.get(visibleOrder[rect.r0]!);
             if (!source || rect.r0 === rect.r1) break;
             const edits = [];

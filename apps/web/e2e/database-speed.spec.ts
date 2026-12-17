@@ -33,7 +33,7 @@ test("Bereich ausfüllen, zurücknehmen und ganze Zeilen markieren", async ({ pa
   await key("Shift+Space");
   await expect(page.getByTestId("selection-bar")).toContainText("3 selected");
   await key("Shift+Space");
-  await expect(page.getByTestId("selection-bar")).toContainText("2 selected");
+  await expect(page.getByTestId("selection-bar")).toHaveCount(0);
   await key("Escape");
   await expect(page.getByTestId("selection-bar")).toHaveCount(0);
 });
@@ -93,6 +93,12 @@ test("Spalten und Rückweg aus der geöffneten Zeile", async ({ page }) => {
   await expect(active).toHaveAttribute("data-cell", cell!);
   await expect.poll(offset).toEqual(pos);
   await expect(active).toBeInViewport();
+  await page.getByRole("button", { name: "Forward", exact: true }).click();
+  await expect(page.getByTestId("row-properties")).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(grid).toBeFocused();
+  await expect(active).toHaveAttribute("data-cell", cell!);
+  await expect.poll(offset).toEqual(pos);
   await page.keyboard.press("Alt+g");
   await page.getByLabel("Group by", { exact: true }).selectOption({ index: 1 });
   await page.keyboard.press("Escape");
@@ -163,7 +169,7 @@ test("20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel", async ({ page
   await expect(page.getByLabel("Pages in view")).toHaveText("10");
   await expect(page.locator(".dbui-group-head")).toContainText("No Select");
   await page.setViewportSize({ width: 900, height: 600 });
-  await expect(page.getByTestId("filter-chip")).toHaveText("Plan 1", { useInnerText: true });
+  await expect(page.getByTestId("filter-chip")).toHaveText("Name starts with Plan 1", { useInnerText: true });
   await expect(page.getByRole("group", { name: "Database tools" })).toHaveCSS("height", "40px");
   await page.getByRole("button", { name: "Add view", exact: true }).click();
   await page.getByTestId("add-view-list").click();

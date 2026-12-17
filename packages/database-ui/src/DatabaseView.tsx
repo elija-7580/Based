@@ -9,7 +9,7 @@ import {
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
 import { DBContext, INLINE_PAGE_SIZE, RowNoun, TypeToEdit, InlineView, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type RelationSource, type RowActions } from "./context.js";
-import { countConditions, describeCondition, describeValue, topConditions } from "./logic/filters.js";
+import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
 import { SortEditor } from "./menus/SortEditor.js";
@@ -278,10 +278,9 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
       {showsRows && (chips.length > 0 || nested > 0) && <div className="dbui-rules">
         {chips.map(({ condition }) => {
           const label = describeCondition(store, db, condition);
-          const value = describeValue(store, db.properties.find(p => p.id === condition.propertyID), condition.value);
           return (
             <button key={condition.id} type="button" className="dbui-chip" data-testid="filter-chip" data-tip={label} onClick={(e) => setFilter(e.currentTarget)} aria-label={`Filter: ${label}`}>
-              {value && label.endsWith(value) ? <><span className="dbui-rule-label">{label.slice(0, -value.length)}</span>{value}</> : label}
+              {label}
             </button>
           );
         })}
@@ -423,7 +422,6 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const [restore, setRestore] = useState(returning?.position);
   useLayoutEffect(() => {
     if (!back || !historyEntry) return;
-    visits.delete(historyEntry);
     setRestore(undefined);
     onViewChange?.(back.view);
     if (back.position) return;
