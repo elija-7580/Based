@@ -8,7 +8,7 @@ import { mermaidPreview } from "./mermaid.js";
 import { appearanceKey, watchAppearance } from "./hostAppearance.js";
 import { HTML_DOCUMENT_HEIGHT, HTML_PREVIEW_HEIGHT, htmlPreviewDoc, htmlPreviewHeight, htmlThemeAt, hostFontFaces, hostScheme, isHtmlDocument, rememberHeight, rememberedHeight } from "./htmlPreview.js";
 import { isEmojiIcon, type ObjectMentionRef, type PageRef } from "../ui/env.js";
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, memo, useId, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { PageEditorProps } from "../ui/props.js";
 import { ASSET_URL_PREFIX, SYNC_CLIPBOARD_PREFIX, syncSourceFromClipboard } from "./prefixes.js";
 import { rememberSyncClipboard } from "../ui/syncClipboard.js";
@@ -20,7 +20,7 @@ import { ImageViewer, imageAt, type ImageView } from "../ui/ImageViewer.js";
 import { PageOutline } from "../ui/Outline.js";
 import { DatabasePicker, MovePicker, PageTargetPicker, type DatabaseRef, type DatabaseSource } from "../ui/MovePicker.js";
 import { fetchBookmarkPreview } from "../ui/linkPreview.js";
-import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuOption } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { EditorController, scrollParent, type Caret } from "./controller.js";
@@ -571,9 +571,7 @@ export function BlockEditor(props: PageEditorProps) {
   const openSlash = (id: string, at: number) => {
     const el = ctrl.editable(id);
     if (!el) return;
-    const r = el.ownerDocument.getSelection()?.getRangeAt(0).getBoundingClientRect();
-    const box = r && (r.width || r.height) ? r : el.getBoundingClientRect();
-    setSlash({ id, at, query: "", index: 0, x: box.left, y: box.bottom + 6, above: box.top - 6 });
+    setSlash({ id, at, query: "", index: 0, ...menuAnchor(el) });
   };
   const updateSlash = (id: string) => {
     const s = slashRef.current;
@@ -656,9 +654,7 @@ export function BlockEditor(props: PageEditorProps) {
   const openMention = (id: string, at: number, trigger: "@" | "[[" = "@") => {
     const el = ctrl.editable(id);
     if (!el) return;
-    const r = el.ownerDocument.getSelection()?.getRangeAt(0).getBoundingClientRect();
-    const box = r && (r.width || r.height) ? r : el.getBoundingClientRect();
-    const st: MentionState = { id, at, trigger, query: "", index: 0, x: box.left, y: box.bottom + 6, above: box.top - 6, items: [] };
+    const st: MentionState = { id, at, trigger, query: "", index: 0, ...menuAnchor(el), items: [] };
     setMention(st);
     void searchMention(st);
   };
@@ -3114,6 +3110,22 @@ const TextField = memo(function TextField({ block }: { block: Block }) {
 
 // MARK: Menüs
 
+function menuAnchor(field: HTMLElement) {
+  const selection = field.ownerDocument.getSelection();
+  const caret = selection?.rangeCount && field.contains(selection.anchorNode) ? selection.getRangeAt(0).getBoundingClientRect() : null;
+  const box = caret && (caret.width || caret.height) ? caret : field.getBoundingClientRect();
+  return { x: box.left, y: box.bottom + 6, above: box.top - 6 };
+}
+
+function revealSelection(el: HTMLElement) {
+  // Nur den Ausschnitt des Menüs bewegen. scrollIntoView scrollt auch die Schreibfläche.
+  const option = el.querySelector<HTMLElement>("[aria-selected=true]");
+  if (option) {
+    const box = option.getBoundingClientRect(), list = el.getBoundingClientRect();
+    el.scrollTop += Math.floor(Math.min(0, box.top - list.top)) || Math.ceil(Math.max(0, box.bottom - list.bottom));
+  }
+}
+
 interface SlashState { id: string; at: number; query: string; index: number; x: number; y: number; above?: number }
 
 /**
@@ -3121,38 +3133,78 @@ interface SlashState { id: string; at: number; query: string; index: number; x: 
  * BSD-498: Mit `above` (Oberkante der Zeile) klappt es über die Zeile, wenn unten zu wenig und oben mehr Platz ist –
  * statt sich über die Zeile zu legen, in der man tippt. Die gewählte Seite bleibt beim Filtern gleich.
  */
-function useFitInWindow(ref: { current: HTMLElement | null }, x: number, y: number, count: number, above?: number) {
+function useFitInWindow(ref: { current: HTMLElement | null }, state: SlashState | MentionState, count: number) {
+  const { ctrl } = useLiveCtx();
+  const { id, index } = state;
+  const menuID = useId();
+  const fieldSize = useRef<{ width: number; height: number } | undefined>(undefined);
+  const position = useRef({ x: state.x, y: state.y, above: state.above });
   const side = useRef<{ y: number; up: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const pad = 8;
-    el.style.maxHeight = "";
-    const r = el.getBoundingClientRect();
-    el.style.left = `${Math.max(pad, Math.min(x, window.innerWidth - r.width - pad))}px`;
-    if (above === undefined) {
-      el.style.top = `${Math.max(pad, Math.min(y, window.innerHeight - r.height - pad))}px`;
-      return;
+    const el = ref.current, field = ctrl.editable(id);
+    if (!el || !field) return;
+    field.setAttribute("aria-controls", menuID);
+    const fit = () => {
+      const { x, y, above } = position.current;
+      const pad = 8;
+      el.style.maxHeight = "";
+      const r = el.getBoundingClientRect();
+      el.style.left = `${Math.max(pad, Math.min(x, window.innerWidth - r.width - pad))}px`;
+      const bottom = window.innerHeight - pad;
+      const anchor = Math.min(y, bottom);
+      const top = Math.max(pad, Math.min(above ?? anchor, bottom));
+      const below = bottom - anchor;
+      if (side.current?.y !== y) side.current = { y, up: above !== undefined && r.height > below && top - pad > below };
+      const up = side.current.up;
+      const height = Math.min(r.height, above === undefined ? bottom - pad : up ? top - pad : below);
+      if (height < r.height) el.style.maxHeight = `${Math.max(0, height)}px`;
+      el.style.top = `${up ? top - height : Math.max(pad, Math.min(anchor, bottom - height))}px`;
+      revealSelection(el);
+    };
+    const resize = () => {
+      position.current = menuAnchor(field);
+      side.current = undefined;
+      fit();
+    };
+    fit();
+    // Der Titel passt seine Höhe erst nach dem Fensterereignis an.
+    const heading = field.closest("article")?.querySelector("h1");
+    let height = heading?.getBoundingClientRect().height;
+    const observer = new ResizeObserver(() => {
+      const next = heading?.getBoundingClientRect().height;
+      const size = field.getBoundingClientRect();
+      if (height === next && fieldSize.current?.width === size.width && fieldSize.current.height === size.height) return;
+      height = next;
+      fieldSize.current = size;
+      resize();
+    });
+    if (!field.closest("[data-phone]")) {
+      fieldSize.current ??= field.getBoundingClientRect();
+      observer.observe(field);
+      if (heading) observer.observe(heading);
     }
-    const roomBelow = window.innerHeight - pad - y;
-    const roomAbove = above - pad;
-    if (side.current?.y !== y) side.current = { y, up: r.height > roomBelow && roomAbove > roomBelow };
-    const room = side.current.up ? roomAbove : roomBelow;
-    const height = Math.min(r.height, room);
-    if (height < r.height) el.style.maxHeight = `${Math.max(0, room)}px`;
-    el.style.top = `${side.current.up ? above - height : y}px`;
-  }, [ref, x, y, count, above]);
+    window.addEventListener("resize", resize);
+    return () => {
+      observer.disconnect();
+      field.removeAttribute("aria-controls");
+      field.removeAttribute("aria-activedescendant");
+      window.removeEventListener("resize", resize);
+    };
+  }, [ref, id, ctrl, menuID, count]);
+  useLayoutEffect(() => {
+    const field = ctrl.editable(id);
+    if (count) field?.setAttribute("aria-activedescendant", menuID + "-" + index);
+    if (ref.current) revealSelection(ref.current);
+  }, [ref, ctrl, id, index, count, menuID]);
+  return menuID;
 }
 
 function SlashMenu({ items, state, onChoose, onHover }: { items: SlashItem[]; state: SlashState; onChoose: (i: SlashItem) => void; onHover: (i: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    ref.current?.querySelector(`[data-index="${state.index}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [state.index]);
-  useFitInWindow(ref, state.x, state.y, items.length, state.above);
+  const menuID = useFitInWindow(ref, state, items.length);
   let group = "";
   return (
-    <div ref={ref} className="bx2-menu bx2-slash" role="listbox" aria-label="Blocks" data-testid="slash-menu" style={{ left: state.x, top: state.y }} onPointerDown={(e) => e.preventDefault()}>
+    <div ref={ref} id={menuID} className="bx2-menu bx2-slash" role="listbox" aria-label="Blocks" data-testid="slash-menu" style={{ left: state.x, top: state.y }} onPointerDown={(e) => e.preventDefault()}>
       {/* BSD-305: ohne Treffer ein Hinweis statt verschwindendem Menü (wie Notion) */}
       {items.length === 0 ? <div className="bx2-menu-empty" role="status">No results</div> : null}
       {items.map((it, i) => {
@@ -3160,11 +3212,11 @@ function SlashMenu({ items, state, onChoose, onHover }: { items: SlashItem[]; st
         return (
           <div key={it.type + it.label}>
             {head ? <div className="bx2-menu-label">{head}</div> : null}
-            <div role="option" aria-selected={i === state.index} data-index={i} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><BlockIcon name={it.icon} /></span>
               <span className="bx2-menu-text">{it.label}</span>
               {it.hint ? <span className="bx2-menu-hint">{it.hint}</span> : null}
-            </div>
+            </BasedMenuOption>
           </div>
         );
       })}
@@ -3544,9 +3596,9 @@ interface MentionState { id: string; at: number; trigger: "@" | "[["; query: str
 function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) {
   const firstDate = state.items.findIndex((x) => x.kind === "date");
   const ref = useRef<HTMLDivElement>(null);
-  useFitInWindow(ref, state.x, state.y, state.items.length, state.above);
+  const menuID = useFitInWindow(ref, state, state.items.length);
   return (
-    <div ref={ref} className="bx2-menu bx2-slash" role="listbox" aria-label="Mention a page" data-testid="mention-menu" style={{ left: state.x, top: state.y }} onPointerDown={(e) => e.preventDefault()}>
+    <div ref={ref} id={menuID} className="bx2-menu bx2-slash" role="listbox" aria-label="Mention a page" data-testid="mention-menu" style={{ left: state.x, top: state.y }} onPointerDown={(e) => e.preventDefault()}>
       {state.items.length && state.items[0]!.kind === "page" ? <div className="bx2-menu-label">Link to page</div> : null}
       {state.items.map((it, i) => (
         <Fragment key={it.kind === "page" ? it.ref.id : it.kind === "object" ? it.ref.link : it.kind === "new" ? "new" : "d" + it.label}>
@@ -3554,27 +3606,27 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
           {i === firstDate ? <div className="bx2-menu-label">Date</div> : null}
           {it.kind === "new" ? <div className="bx2-menu-label">New</div> : null}
           {it.kind === "new" ? (
-            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" title={it.title} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><PlusIcon /></span>
               <span className="bx2-menu-text">New page “{it.title}”</span>
               <span className="bx2-menu-hint">Subpage</span>
-            </div>
+            </BasedMenuOption>
           ) : it.kind === "object" ? (
-            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" data-link={it.ref.link} {...(it.ref.detail ? { title: it.ref.detail } : {})} onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" title={it.ref.detail || it.ref.title} link={it.ref.link} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><MenuIcon name={objectMenuIcon(it.ref.link)} /></span>
               <span className="bx2-menu-text">{it.ref.title || "Untitled"}</span>
-            </div>
+            </BasedMenuOption>
           ) : it.kind === "page" ? (
-            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" title={it.ref.title} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><IconView icon={it.ref.icon} fallback={<BlockIcon name="page" />} /></span>
               <span className="bx2-menu-text">{it.ref.title || "Untitled"}</span>
               {it.ref.path ? <span className="bx2-menu-hint bx2-menu-path">{it.ref.path}</span> : null}
-            </div>
+            </BasedMenuOption>
           ) : (
-            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption id={menuID + "-" + i} selected={i === state.index} index={i} className="bx2-menu-item" title={it.label} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><MenuIcon name={it.remind === true ? "bell" : "calendar"} /></span>
               <span className="bx2-menu-text">{it.label}</span>
-            </div>
+            </BasedMenuOption>
           )}
         </Fragment>
       ))}

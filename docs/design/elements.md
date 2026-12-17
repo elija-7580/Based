@@ -356,3 +356,9 @@ Auf Seiten mit Rückverweisen aus Beiträgen zeigt „Connected“ unter den Sei
 - TableLayout verwendet BasedTableGrid, BasedTableRow und BasedTableCell für das bisher von Hand beschriftete Raster. Ein reines Lesebeispiel hat Tabellenrollen.
 - BasedEmpty ersetzt seinen eigenen Astryx-Knopf samt zweiter Implementierung der Tastenkappe durch BasedButton. Die beiden bestehenden Nebenaktionen in PlansView und CustomersScreen bleiben bis zur Bereichsprüfung erhalten.
 - BasedDialog verwendet für alle Aktionszeilen BasedDialogFooter. BasedHints und BasedKeys bleiben die gemeinsame Leiste und Tastenkappe. BasedListRow übernimmt nun auch Stand und Zuständigkeit.
+
+### D5 · Auswahl beim Schreiben und Verweise
+
+- Bei / und @ bleibt der Fokus im Schreibfeld. Die Eingabe steuert die Auswahl in `BasedMenuOption`, der Variante des Menüs für den Editor. Das ausgewählte Ziel zeigt `BasedKeys`. Nach Größenwechsel und ↑/↓ nur die Liste rollen. Gleicher Eintrag im Design-Kit unter „Editor menu“.
+- `BasedPageHeader` zeigt den Pfad. Enter öffnet die Auswahl, Umschalt+Enter den Vorfahren. Die Zielzeile öffnet mit Enter. Vollständige Namen im Hinweis.
+- Verlinkte und unverlinkte Erwähnungen verwenden `BasedLinkRow` mit Eingabetaste bei Fokus. „Link“ liegt daneben. Aufgabenseiten und Vorschau teilen `TaskActivity` mit `BasedToolbar`, `BasedTextArea` und der Sendetaste.

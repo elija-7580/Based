@@ -5,10 +5,13 @@
 // rechts die Art der Verbindung in `meta`. Die ganze Zeile öffnet das Ding; eine Aktion (z. B. „Unlink“) steht als
 // eigener Knopf daneben, nicht im Knopf. In einer Auswahlliste (`option`) trägt die gewählte Zeile `aria-selected`.
 // Farben und Maße stehen im CSS der App (.backlink), hier nur Aufbau und Zugänglichkeit.
+import { BasedKeys } from "./keys.js";
 import type { ReactNode } from "react";
 
 export interface BasedLinkRowProps {
   label: string;
+  snippet?: string;
+  showKey?: boolean;
   icon?: ReactNode;
   /** Rechts gedämpft: Art der Verbindung („Linked“, „Project“) oder zweite Angabe („Acme Inc.“). */
   meta?: string;
@@ -24,12 +27,14 @@ export interface BasedLinkRowProps {
   testID?: string;
 }
 
-export function BasedLinkRow({ label, icon, meta, onClick, action, option = false, selected = false, object, id, testID }: BasedLinkRowProps) {
+export function BasedLinkRow({ label, snippet, showKey, icon, meta, onClick, action, option = false, selected = false, object, id, testID }: BasedLinkRowProps) {
   const row = (
     <button type="button" className="backlink" onClick={onClick} {...(option ? { role: "option", "aria-selected": selected, tabIndex: -1 } : {})}
       {...(object ? { "data-object": object } : {})} {...(id ? { id } : {})} {...(testID ? { "data-testid": testID } : {})}>
       {icon ? <span className="backlink-icon" aria-hidden="true">{icon}</span> : null}
-      <span className="backlink-title">{label}</span>
+      <span className="backlink-title" data-tip={label}>{label}</span>
+      {snippet && <span className="t-desc unlinked-snippet" data-tip={snippet}>{snippet}</span>}
+      {showKey && <span className="backlink-key" aria-hidden="true"><BasedKeys keys="Enter" /></span>}
       {meta ? <span className="t-meta connected-label">{meta}</span> : null}
     </button>
   );

@@ -4,13 +4,14 @@ import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { HStack, Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { BasedKeys } from "./keys.js";
 import { BasedButton, type BasedButtonProps } from "./button.js";
 
-export function BasedToolbar({ label, children, className }: {
-  label: string; children: ReactNode; className?: string;
+export function BasedToolbar({ label, children, className, testID }: {
+  label: string; children: ReactNode; className?: string; testID?: string;
 }) {
   // Native Tabfolge, auch wenn die Gruppe Eingabefelder enthält.
-  return <section className={className ?? "based-tools"} role="group" aria-label={label}>{children}</section>;
+  return <section data-testid={testID} className={className ?? "based-tools"} role="group" aria-label={label}>{children}</section>;
 }
 
 export function BasedPageHeader({ title, path, history, primary, children, className, testID }: {
@@ -71,4 +72,16 @@ export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, naviga
       <Layout header={<DialogHeader {...header} />} content={content} />
     </Dialog>
   );
+}
+
+/** Variante des Menüs für / und @. Der Eingabefokus bleibt im Text, die Auswahl gehört dem Editor. */
+export function BasedMenuOption({ index, selected, onHover, onClick, title, link, children, className, id }: {
+  index: number; selected: boolean; onHover: (i: number) => void; onClick: () => void;
+  id?: string; title?: string; link?: string; children: ReactNode; className: string;
+}) {
+  return <div role="option" aria-selected={selected} data-index={index} data-link={link} id={id} data-tip={title} className={className}
+    onPointerMove={e => { if (!selected && (e.movementX || e.movementY)) onHover(index); }} onClick={onClick}>
+    {children}
+    <span aria-hidden="true" className="based-option-key"><BasedKeys keys="Enter" /></span>
+  </div>;
 }

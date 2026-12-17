@@ -3,7 +3,7 @@
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
 import { AssignSource } from "../components/AssignSource.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
-import { BasedButton, BasedPageHeader, BasedDetailPanel } from "@based/ui/astryx";
+import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel } from "@based/ui/astryx";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { JobMenu } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -135,6 +135,27 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     };
     window.addEventListener(FIND_EVENT, on);
     return () => window.removeEventListener(FIND_EVENT, on);
+  }, []);
+  const jumpTo = (selector: string) => {
+    const target = article.current?.querySelector<HTMLElement>(selector);
+    if (!target || !target.getClientRects().length) return false;
+    target.focus({ preventScroll: true });
+    (target.closest(".task-activity-compose") ?? target).scrollIntoView({ block: "center" });
+    return true;
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const el = article.current;
+      if (!el || e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.getModifierState("AltGraph") ||
+        (!document.activeElement?.contains(el) && !el.contains(document.activeElement)) ||
+        el.closest("[data-phone], [inert], [aria-hidden=true], .panel[data-pane]:not([data-active])") ||
+        document.activeElement?.closest("[role=dialog], [role=menu], [role=listbox]")) return;
+      const links = e.altKey && !e.shiftKey && e.code === "KeyB" && (e.metaKey || e.key.toLowerCase() === "b");
+      const comment = !e.altKey && e.shiftKey && e.code === "KeyM";
+      if ((links && jumpTo(".backlinks button")) || (comment && jumpTo(".task-activity-compose textarea"))) e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
   }, []);
   const findRoot = useRef(() => article.current).current;
   // Wie Notion: ↑ in der ersten Textzeile (oder Rücktaste in einer leeren ersten Zeile) geht in den Titel.
@@ -284,8 +305,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 <button type="button" className="crumb-link crumb-more" aria-label="Show hidden pages" title={c.hidden.map((h) => h.label).join(" / ")} data-menu-trigger="" aria-haspopup="menu"
                   aria-expanded={crumbMenu?.key === "more"} onClick={(e) => toggleCrumb(e, { key: "more", pages: c.hidden.flatMap((h) => (h.id ? [h.id] : [])) })}>…</button>
               ) : c.id ? (
-                <button type="button" className="crumb-link" aria-label={c.label} title={c.label} data-menu-trigger="" aria-haspopup="menu" aria-expanded={crumbMenu?.key === c.id}
-                  onClick={(e) => toggleCrumb(e, { key: c.id!, self: c.id!, pages: outline?.children[c.id!] ?? [] })}>
+                <button type="button" className="crumb-link" aria-label={c.label} data-tip={c.label + " · Shift+Enter"} data-menu-trigger="" aria-haspopup="menu" aria-expanded={crumbMenu?.key === c.id}
+                  onKeyDown={e => { if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); onOpenPage(c.id!); } }}
+                  aria-keyshortcuts="Shift+Enter" onClick={(e) => toggleCrumb(e, { key: c.id!, self: c.id!, pages: outline?.children[c.id!] ?? [] })}>
                   <CrumbIcon id={c.id} node={outline?.nodes[c.id]} /><span className="crumb-label">{c.label}</span>
                 </button>
               ) : <span className="crumb-text" title={c.label}>{c.label}</span>}
@@ -400,6 +422,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
                 {!guest && !readOnly && page && <JobMenu key={pageID} type="page" id={pageID} client={client} />}
+                {parentID && !readOnly && <span className="page-comment-jump"><BasedButton variant="ghost" label="Comment" keys="Mod+Shift+M" onClick={() => jumpTo(".task-activity-compose textarea")} /></span>}
                 {iconPicker && !readOnly ? (
                   <>
                     <button type="button" className="btn ghost" onClick={() => iconFile.current?.click()}>Upload image</button>
@@ -437,6 +460,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {page ? (
               <div className="meta-line t-desc">
                 <span>Created {longDate(fromSwift(page.createdAt))}</span>
+                {!dbID && <span className="page-links-jump"><BasedButton variant="ghost" label="Backlinks" keys="Mod+Alt+B" onClick={() => jumpTo(".backlinks button")} /></span>}
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
@@ -453,14 +477,16 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 
 /** Menü der Kopfzeile: Fokus auf den ersten Eintrag, ↑/↓ wandern, Escape und Klick daneben schließen. */
 function useMenuKeys(ref: RefObject<HTMLDivElement | null>, onClose: () => void) {
-  useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+  const close = useRef(onClose);
+  useLayoutEffect(() => { close.current = onClose; }, [onClose]);
+  useLayoutEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus({ preventScroll: true });
     const down = (e: globalThis.MouseEvent) => {
       const t = e.target as Element;
-      if (!ref.current?.contains(t) && !t.closest?.("[data-menu-trigger]")) onClose();
+      if (!ref.current?.contains(t) && !t.closest?.("[data-menu-trigger]")) close.current();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") close.current();
       // BSD-238: ↑/↓ zwischen den Einträgen.
       else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && ref.current?.contains(document.activeElement)) {
         const items = [...ref.current.querySelectorAll<HTMLElement>("[role^=menuitem]")];
@@ -475,7 +501,7 @@ function useMenuKeys(ref: RefObject<HTMLDivElement | null>, onClose: () => void)
       window.removeEventListener("mousedown", down);
       window.removeEventListener("keydown", key);
     };
-  }, [ref, onClose]);
+  }, [ref]);
 }
 
 /** Aufgeklappter Breadcrumb-Teil: die Seite selbst (`self`) und darunter ihre Unterseiten bzw. die ausgelassenen Vorfahren. */
@@ -492,11 +518,15 @@ function CrumbMenu({ menu, outline, titles, current, onClose, onOpen }: { menu: 
   const ref = useRef<HTMLDivElement>(null);
   useMenuKeys(ref, onClose);
   const [all, setAll] = useState(false);
+  useLayoutEffect(() => {
+    if (all) ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]")[(menu.self ? 1 : 0) + CRUMB_MENU_FIRST]?.focus();
+  }, [all, menu.self]);
   const shown = all ? menu.pages : menu.pages.slice(0, CRUMB_MENU_FIRST);
   const rest = menu.pages.length - shown.length;
   const row = (id: string, self: boolean) => (
     <button key={id} type="button" role="menuitem" className="menu-item crumb-menu-item" aria-current={id === current ? "page" : undefined} data-self={self ? "" : undefined} title={titles.get(id) ?? "Untitled"} onClick={() => onOpen(id)}>
       <CrumbIcon id={id} node={outline.nodes[id]} /><span className="crumb-menu-title">{titles.get(id) ?? "Untitled"}</span>
+      <span aria-hidden="true" className="page-crumb-key"><BasedKeys keys="Enter" /></span>
     </button>
   );
   return (
@@ -675,11 +705,11 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
   const rename = (next: string, expected: string) => {
     void onRename(next, expected).then(ok => { if (!ok) setConflict(true); }, () => setConflict(true));
   };
-  const [value, setValue] = useState(title);
+  const [value, setValue] = useState(title === "Untitled" ? "" : title);
   const focused = useRef(false);
-  const typed = useRef(false);
+  const selectFresh = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focused.current && !conflict) setValue(title === "Untitled" ? "" : title);
   }, [title, id]);
   // BSD-482: eben angelegte Seite → Schreibmarke in den Titel (sobald das Feld bearbeitbar ist)
@@ -687,7 +717,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
   // BSD-645: was man getippt hat, bevor das Feld da war, kommt jetzt hinein (Enter dazwischen: in die erste Zeile des Textes).
   // BSD-644: Ist inzwischen ein Dialog oder Menü offen (⌘K gleich nach ⌥⌘N), behält er den Fokus – sonst ging Esc an den
   // Titel und Quick Find blieb offen.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (readOnly || !takeFreshPage(id)) return;
     const ahead = takeTypedAhead(id);
     const el = field.current;
@@ -702,9 +732,9 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
       focused.current = document.activeElement === el;
       return;
     }
+    selectFresh.current = !ahead;
     el.focus();
     if (ahead) {
-      typed.current = true;
       const end = ahead.title.length;
       el.setSelectionRange(end, end);
       // Der Editor hängt sich erst nach diesem Feld ein: bis er die Schreibmarke nimmt, fängt freshPage weiter auf.
@@ -728,9 +758,8 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
       return;
     }
     // BSD-617: Steht schon ein Titel da (neue Datenbank: „Untitled database“), ist er markiert – Tippen ersetzt ihn.
-    // Erst im nächsten Bild: der Wert des Feldes kann im selben Durchgang noch nachgezogen werden.
-    typed.current = false;
-    requestAnimationFrame(() => { if (document.activeElement === el && !typed.current) el.select(); });
+    // Direkt vor der ersten Eingabe, ohne zwischen Fokus und Auswahl einen Frame zu verlieren.
+    el.select();
   }, [id, readOnly]);
   useLayoutEffect(() => {
     const el = field.current;
@@ -740,6 +769,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
       el.style.height = `${el.scrollHeight}px`;
     };
     fit();
+    if (selectFresh.current && document.activeElement === el) el.select();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : undefined;
     ro?.observe(el);
     return () => ro?.disconnect();
@@ -762,10 +792,10 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
         value={value}
         readOnly={readOnly}
         onFocus={() => (focused.current = true)}
-        onBlur={() => (focused.current = false)}
+        onBlur={() => { focused.current = false; selectFresh.current = false; }}
         onChange={(e) => {
           const next = e.target.value.replace(/[\r\n]+/g, " ");
-          typed.current = true;
+          selectFresh.current = false;
           setValue(next);
           if (!conflict) rename(next, value);
         }}
