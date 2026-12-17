@@ -10,6 +10,10 @@ export function resolveModel(config: AiConfig = aiConfig()) {
     ready: true, checking: false, source: choice.source ?? (config.isLocal(choice) ? "local" : "device"), ref: choice.ref,
     provider: choice.ref.slice(0, choice.ref.indexOf("/")), model: choice.model,
   } as const;
+  if (config.needsDeviceModel()) return {
+    ready: false, checking: false, settings: "connections",
+    fix: "Gewähltes Modell auf diesem Gerät prüfen oder ein anderes Modell wählen.",
+  } as const;
   const status = config.serverModel();
   return {
     ready: false, checking: status?.checking === true,

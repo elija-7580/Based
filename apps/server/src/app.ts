@@ -439,8 +439,16 @@ export function createApp(opts: AppOptions): App {
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
     defaultPlan: async () => {
-      const model = resolveServerModel(await providerStatus());
-      return model.ready ? (model.source === "plan" ? { ref: model.ref } : {}) : { fix: model.fix };
+      const providers = await providerStatus();
+      const model = resolveServerModel(providers);
+      if (model.ready && model.source === "plan") return { ref: model.ref };
+      if (providers.some(p => p.isDefault && p.kind === "key")) {
+        const plan = providers.find(p => p.kind === "plan" && p.ready && (p.id === "claude" || p.id === "chatgpt"));
+        if (plan) return { ref: plan.id + "/auto" };
+        const hint = resolveServerModel(providers.filter(p => p.kind === "plan"));
+        if (!hint.ready) return { fix: hint.fix };
+      }
+      return model.ready ? {} : { fix: model.fix };
     },
     db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: opts.scheduleEvery !== false,
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });

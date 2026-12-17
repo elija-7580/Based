@@ -180,7 +180,9 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (!fresh || !validParent(setting.parentID) || content(page, fresh.data) !== text) {
       return record("waiting", "Source or destination changed. Check the capture and retry.");
     }
-    if (!selected || selected.modelRef !== model) return record("waiting", "Reconnect the selected subscription on the server.");
+    if (!selected || selected.modelRef !== model) return record("waiting", model.startsWith("claude/")
+      ? "Auf dem Server docker compose exec based claude starten und /login eingeben."
+      : "Auf dem Server anmelden mit docker compose exec based codex login --device-auth.");
     const day = Math.floor(now() / 86400000) * 86400000;
     if (Number(db.all("SELECT count(*) AS n FROM server_effects WHERE tool='capture-idea' AND requested>=?", [day])[0]?.n) >= setting.dailyLimit) {
       limited.add(id);

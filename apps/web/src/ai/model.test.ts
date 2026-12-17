@@ -29,9 +29,23 @@ describe("G1", () => {
     config.setProvider("openai", { baseURL: "http://localhost:9444", models: ["private"] });
     config.setModel("openai/private");
     expect(config.activeModel()).toBeUndefined();
+    expect(resolveModel(config)).toMatchObject({ ready: false, fix: expect.stringContaining("auf diesem Gerät") });
     const storage = { getItem: () => JSON.stringify({ model: "chatgpt/high" }), setItem: vi.fn() };
     expect(new AiConfig({ storage, runtime: () => rt }).activeModel()?.ref).toBe("chatgpt/high");
   });
+  it("wechselt nach fester Serverwahl beim Neustart nicht den API-Anbieter", () => {
+    const { config, rt } = device();
+    rt.note({ providers: [], model: { ready: true, source: "server", ref: "mistral/mock" } });
+    config.setModel("mistral/mock");
+    const settings = JSON.stringify(config.getState().settings);
+    const restored = new AiConfig({ storage: { getItem: () => settings, setItem: vi.fn() }, runtime: () => rt });
+    expect(restored.activeModel()?.ref).toBe("mistral/mock");
+    rt.note({ providers: [], model: { ready: true, source: "server", ref: "openai/billed" } });
+    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("neu wählen") });
+    restored.setModel("openai/billed");
+    expect(restored.activeModel()?.ref).toBe("openai/billed");
+  });
+
   it("schützt eine feste Wahl nach Neustart vor einem Wechsel auf eine bezahlte Route", () => {
     const { config, rt } = device();
     rt.note(plan);
@@ -160,6 +174,9 @@ describe("G1", () => {
     rt.note({ providers: [], model: { ready: true, source: "server", ref: "ollama/selected" } });
     expect(chat.reach()).toBe("local");
     expect(config.models().filter(m => m.ref === "ollama/selected").map(m => config.isLocal(m))).toEqual([true]);
+    config.setModel(undefined);
+    expect(config.models().find(m => m.ref === "ollama/selected")?.source).toBe("server");
+    expect(chat.reach()).toBe("external");
     config.setProvider("compatible", { baseURL: "https://external.example.org", models: ["remote"] });
     config.setModel("compatible/remote");
     rt.note(plan);

@@ -221,7 +221,7 @@ it("follows the current subscription for unpinned ideas without using an API fal
     agentProviders: () => async () => [{
       id: ref.split("/")[0]!, model: ref.split("/")[1]!, name: "Test", kind: ref.startsWith("openai") ? "key" : "plan",
       ready: true, isDefault: true, summary: "OK", fix: undefined,
-    }],
+    }, ...(ref === "openai/plus" ? [{ id: "claude", kind: "plan" as const, ready: true, isDefault: false, summary: "OK", name: "Claude", fix: undefined }] : [])],
     agentEngine: () => req => {
       used.push(req.model!);
       return Object.assign(new ScriptedEngine({ script: success }), { modelRef: req.model! });
@@ -231,11 +231,11 @@ it("follows the current subscription for unpinned ideas without using an API fal
   const store = app.sync.store;
   const parentID = createPage(store, { title: "Ideas" });
   expect((await post(app.url + path, { enabled: true, parentID })).status).toBe(200);
-  for (const choice of ["chatgpt/high", "claude/auto", "openai/other"]) {
+  for (const choice of ["chatgpt/high", "claude/auto", "openai/plus", "openai/other"]) {
     ref = choice;
     saveQuickCapture(store, { source: "inbox", id: ref, at: ++now, text: "A new proposal" });
     await vi.waitFor(() => expect(getRecord<NotificationData>(store, NOTIFICATION_TYPE, receipt("inbox", ref))
-      ?.data.captureIdea?.status).toBe(ref.startsWith("openai") ? "waiting" : "filed"));
+      ?.data.captureIdea?.status).toBe(ref === "openai/other" ? "waiting" : "filed"));
   }
-  expect(used).toEqual(["chatgpt/high", "claude/auto"]);
+  expect(used).toEqual(["chatgpt/high", "claude/auto", "claude/auto"]);
 });

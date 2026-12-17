@@ -59,6 +59,7 @@ export interface AiSettings {
   /** Old installations also saved automatic adoptions as model. Only new explicit choices pin a plan. */
   pinnedPlan?: true;
   pinnedDevice?: true;
+  pinnedServer?: true;
   permission: PermissionMode;
   /** BSD-245: Modus vor dem Plan-Modus. */
   planReturn?: PermissionMode;
@@ -120,6 +121,7 @@ function sanitize(raw: unknown): AiSettings {
   if (isComputeLevel(r.compute)) out.compute = r.compute;
   else if (out.model && (/^chatgpt\/(low|high)$/.test(out.model) ||
     (r.pinnedPlan && /^(claude|chatgpt)\/auto$/.test(out.model)))) out.pinnedPlan = true;
+  else if (r.pinnedServer && out.model) out.pinnedServer = true;
   else if (r.pinnedDevice && out.model && splitModelRef(out.model)) out.pinnedDevice = true;
   return out;
 }
@@ -189,7 +191,7 @@ export class AiConfig {
   /** Expose automatic routing until a model is pinned. Do not persist a server decision as a device setting. */
   getState = (): AiState => {
     if (this.snapshot) return this.snapshot;
-    const followsServer = this.automaticServer?.() && !this.explicitPlan && this.activeModel()?.source;
+    const followsServer = this.automaticServer?.() && !this.explicitPlan && !this.state.settings.pinnedServer && this.activeModel()?.source;
     this.snapshot = followsServer
       ? { ...this.state, settings: { ...this.state.settings, compute: "auto" } }
       : this.state;
@@ -246,7 +248,7 @@ export class AiConfig {
     const hasKey = key ? { ...this.state.hasKey, [kind]: true } : this.state.hasKey;
     const settings = { ...current, providers: { ...current.providers, [kind]: { baseURL, models } } };
     const selected = this.localChoice();
-    if (this.explicitPlan) return this.save(settings, hasKey);
+    if (this.explicitPlan || current.pinnedServer) return this.save(settings, hasKey);
     if (!selected || selected.kind === kind && !models.includes(selected.model)) {
       settings.model = kind + "/" + models[0];
       delete settings.compute;
@@ -259,7 +261,7 @@ export class AiConfig {
     const next: AiSettings = { ...s, providers: { ...s.providers, [kind]: { ...s.providers[kind], ...patch } } };
     // Ein gewähltes Modell, das es nicht mehr gibt, abwählen.
     const chosen = next.model ? splitModelRef(next.model) : undefined;
-    if (chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) {
+    if (!next.pinnedServer && chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) {
       delete next.model;
       delete next.pinnedPlan;
       delete next.pinnedDevice;
@@ -296,8 +298,10 @@ export class AiConfig {
     if (ref && /^(chatgpt|claude)\//.test(ref)) next.pinnedPlan = true;
     else delete next.pinnedPlan;
     const device = ref && !next.pinnedPlan && this.deviceModels().find(m => m.ref === ref);
-    if (device && (this.isLocal(device) || this.serverChoice()?.ref !== ref)) next.pinnedDevice = true;
+    if (device && (this.isLocal(device) || this.runtime?.().serverModel()?.ref !== ref)) next.pinnedDevice = true;
     else delete next.pinnedDevice;
+    if (ref && !next.pinnedDevice && !next.pinnedPlan && this.runtime?.().serverModel()?.ref === ref) next.pinnedServer = true;
+    else delete next.pinnedServer;
     if (ref) next.model = ref;
     else delete next.model;
     delete next.compute;
@@ -307,7 +311,7 @@ export class AiConfig {
   /** BSD-242: Low/Auto/High einschalten (`undefined` = wieder das gewählte Modell). */
   setCompute(level: ComputeLevel | undefined) {
     const next = { ...this.state.settings };
-    if (level) { delete next.pinnedPlan; delete next.pinnedDevice; }
+    if (level) { delete next.pinnedServer; delete next.pinnedPlan; delete next.pinnedDevice; }
     if (level) next.compute = level;
     else delete next.compute;
     this.save(next);
@@ -343,9 +347,10 @@ export class AiConfig {
 
   /** Alle eingetragenen Modelle. */
   models(): ModelChoice[] {
-    const selected = this.serverChoice();
+    const selected = this.serverChoice(this.runtime?.().serverModel());
     const local = this.deviceModels();
-    if (!selected || local.some(m => m.usable && m.ref === selected.ref && this.isLocal(m))) return local;
+    if (!selected || (this.state.settings.model === selected.ref && !this.state.settings.pinnedServer &&
+      local.some(m => m.ref === selected.ref && (this.state.settings.pinnedDevice || this.isLocal(m))))) return local;
     return [selected, ...local.filter(m => m.ref !== selected.ref)];
   }
 
@@ -379,6 +384,10 @@ export class AiConfig {
   serverModel() {
     const runtime = this.runtime?.();
     const status = runtime?.serverModel();
+    if (this.state.settings.pinnedServer && status && !status.checking && runtime?.getState().reachable &&
+      (status.source !== "server" || status.ref !== this.state.settings.model)) {
+      return { ...status, ref: undefined, source: undefined, fix: "Das gewählte Servermodell ist nicht mehr verfügbar. Modell neu wählen." };
+    }
     const pin = this.explicitPlan;
     if (!pin || !runtime || !status || status.checking || !runtime.getState().reachable) return status;
     const id = pin.split("/")[0]!;
@@ -391,16 +400,21 @@ export class AiConfig {
     return { ...status, ref: undefined, source: undefined, fix };
   }
 
-  private serverChoice(): ModelChoice | undefined {
-    const { source, ref } = this.serverModel() ?? {};
+  private serverChoice(status = this.serverModel()): ModelChoice | undefined {
+    const { source, ref } = status ?? {};
     if (!source || !ref) return undefined;
     const choice = splitModelRef(ref);
     return { ref, source, kind: choice?.kind ?? "compatible", model: ref.slice(ref.indexOf("/") + 1), usable: true };
   }
 
+  needsDeviceModel() {
+    const { pinnedDevice, model, pinnedServer } = this.state.settings;
+    return !!pinnedDevice || !!(model && !pinnedServer && this.deviceModels().some(m => m.ref === model && this.isLocal(m)));
+  }
+
   activeModel(): ModelChoice | undefined {
     const server = this.serverModel();
-    if (this.runtime && this.explicitPlan) return this.serverChoice();
+    if (this.runtime && (this.explicitPlan || this.state.settings.pinnedServer)) return this.serverChoice();
     if (this.state.settings.model && this.runtime) {
       const selected = this.deviceModels().find(m => m.ref === this.state.settings.model);
       // Never route a local prompt elsewhere while its vault is locked or loading.

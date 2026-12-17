@@ -5,7 +5,7 @@
 
 | Ablauf | Stand | Branch | PR | Nächster Schritt |
 |---|---|---|---|---|
-| A1 | lokal in Prüfung | automation/model | – | Browser und CI |
+| A1 | lokal in Prüfung | automation/model | #262 | CI und Übergabe |
 | A2 | ausstehend | automation/mail | – | IMAP und Wiederanlauf prüfen |
 | A3 | ausstehend | automation/mcp | – | PR 245 und Rechte prüfen |
 | A4 | ausstehend | automation/capture | – | Aufnahme und Ablage prüfen |
@@ -47,3 +47,4 @@
 - [x] Auch zwei Fälle aus plan-usage.test.ts sind auf 5b60cbfa rot. CODEX_HOME überschreibt den simulierten Authentifizierungspfad. Diesen explizit an die Fixture binden. Alle Erwartungen unverändert lassen.
 - Nach dem zweiten Review auch den konkreten DNS-Aufruf geprüft. Alle 18 Tests der drei Dateien grün. Keine Änderung am Produktivcode oder an Zeitgrenzen. Nächster Schritt ist ts-fast.
 - #260 auf f95cfd3b integriert. Lokaler Gesamtcheck und ts-fast in GitHub grün. A1 auf diese Basis gesetzt.
+- #262. Die Prüfung gegen f95cfd3b hat einen möglichen Wechsel der bezahlten API nach fester Auswahl und missverständliche Hinweise bei gesperrten lokalen Modellen gefunden. Feste Serverwahl bleibt auch nach Neustart erhalten, gleiche Kennungen werden der aktiven Route zugeordnet. Automatische Ideen nutzen auch bei konfiguriertem API-Standard nur ein angemeldetes Abo. Bei blockierter fester Auswahl kommt der passende Anmeldebefehl. Ohne eingerichtete Server-Engine bleibt der bestehende Hinweis zur fehlenden Anbindung. 25 Web- und 20 Servertests bestanden. Übergabe für die Regelauswahl ergänzt.
