@@ -1102,3 +1102,4 @@ html:not([data-phone]) .rail-label { max-width: var(--rail-width); font-size: va
 [data-material] .qf[data-desktop] { background: var(--bg); }
 .qf[data-desktop] .qf-key { align-items: center; gap: var(--space-half); }
 .qf[data-desktop] .keycap { font-variant-emoji: text; }
+html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }

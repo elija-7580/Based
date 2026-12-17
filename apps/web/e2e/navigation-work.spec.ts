@@ -173,3 +173,16 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   await expect(dialog).toContainText("Bereit für WAV");
   expect(writes).toEqual([{ action: "download", id: "whisper-base" }]);
 });
+
+test("Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const trash = page.getByTestId("rail").getByRole("button", { name: /^Trash/ });
+  await trash.focus();
+  await trash.press("Shift+F10");
+  const menu = page.getByTestId("nav-menu");
+  await expect(menu.getByRole("menuitem", { name: "Pin to top" })).toBeFocused();
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(trash).toBeFocused();
+});
