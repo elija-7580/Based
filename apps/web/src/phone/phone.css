@@ -35,6 +35,8 @@ html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, texta
   padding-block: var(--space-1);
   background: var(--surface-raised);
 }
+/* Keep at least the current line height when Dynamic Type changes after the title was fitted. */
+.shell[data-phone] .title-wrap { min-block-size: 1lh; }
 .phone-bar {
   flex: none;
   align-self: center;

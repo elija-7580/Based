@@ -67,22 +67,35 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390]] a
           const basedCapture = { postMessage: async ({ op }: { op: string }) => op === "pair" ? host.readInvitation() : [] };
           Object.defineProperty(window, "webkit", { value: { messageHandlers: { basedCapture } } });
         }, theme);
+        let leaked = false;
+        function checkURL(value: string) {
+          if (value.includes(ticket) || /bd[opr]_[\w-]{16,}/.test(value)) leaked = true;
+        }
+        context.on("request", request => checkURL(request.url()));
+        context.on("page", page => page.on("framenavigated", frame => checkURL(frame.url())));
         const phone = await context.newPage();
         await phone.goto("/");
         const connect = phone.getByRole("button", { name: "Connect", exact: true });
         await expect(connect).toBeEnabled();
         await connect.tap();
-        const code = await phone.getByTestId("pairing-code").locator("strong").textContent();
+        const digits = phone.getByTestId("pairing-code").locator("strong");
+        await digits.scrollIntoViewIfNeeded();
+        await expect(digits).toBeInViewport({ ratio: 1 });
+        const code = await digits.textContent();
         expect(/^\d{6}$/.test(code ?? "")).toBe(true);
         await pairing("approve", { ticket, code });
         await expect(phone.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
-        expect(phone.url().includes(ticket)).toBe(false);
+        expect(leaked).toBe(false);
         await phone.getByTestId("phone-create").tap();
         await phone.getByTestId("new-palette").getByRole("option", { name: "New page", exact: true }).tap();
         const title = "Reiseplanung " + randomUUID().slice(0, 8);
         const field = phone.getByLabel("Page title", { exact: true });
         await field.fill(title);
         await field.blur();
+        const paragraph = "Packliste " + randomUUID().slice(0, 8);
+        await phone.getByTestId("block-editor-tail").first().tap({ position: { x: 32, y: 10 } });
+        await phone.keyboard.insertText(paragraph);
+        await expect.poll(() => onServer(paragraph), { timeout: 25_000 }).toBe(true);
         await expect.poll(() => onServer(title), { timeout: 25_000 }).toBe(true);
         const last = phone.url();
         await phone.close();
@@ -98,6 +111,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390]] a
         const back = await context.newPage();
         await back.goto("/");
         await expect(back.getByLabel("Page title", { exact: true })).toHaveValue(title);
+        await expect(back.getByText(paragraph, { exact: true }).first()).toBeVisible();
         await expect(back).toHaveURL(last);
         const status = back.getByTestId("phone-network");
         await expect(status).toHaveText("Offline");
@@ -107,21 +121,43 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390]] a
           await back.screenshot({ path: `../../docs/design/screens/phone-P8-${browserName}-${width}-${theme}-after.png` });
         }
         await back.getByTestId("block-editor-tail").first().tap({ position: { x: 32, y: 10 } });
+        const note = "Fahrkarte " + randomUUID().slice(0, 8);
+        if (theme === "light") await back.keyboard.insertText(note);
         await back.evaluate(() => {
           Object.defineProperties(visualViewport!, { height: { value: Math.floor(innerHeight / 2) }, offsetTop: { value: 24 } });
           visualViewport!.dispatchEvent(new Event("resize"));
         });
-        const note = "Fahrkarte " + randomUUID().slice(0, 8);
-        await back.keyboard.insertText(note);
+        if (theme === "dark") await back.keyboard.insertText(note);
         await expect(back.getByText(note, { exact: true }).first()).toBeVisible();
         await expect(back.getByTestId("phone-tabs")).toBeHidden();
         const box = (await status.boundingBox())!;
         expect(box.y + box.height).toBeLessThanOrEqual(Math.floor(height / 2) + 24);
+        const lineVisible = () => back.evaluate(() => {
+          const line = getSelection()?.getRangeAt(0).getBoundingClientRect();
+          return !!line?.height && line.bottom <= document.querySelector(".phone-network")!.getBoundingClientRect().top
+            && line.top >= Math.max(visualViewport!.offsetTop, document.querySelector(".page-topbar")!.getBoundingClientRect().bottom);
+        });
+        await expect.poll(lineVisible).toBe(true);
+        await back.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+        await expect.poll(lineVisible).toBe(true);
         expect(await back.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         expect(await onServer(note)).toBe(false);
+        const panel = back.locator(".panel").first();
+        if (width === 844) {
+          // Return to the title with focus still in the last line.
+          await panel.dispatchEvent("touchmove");
+          await panel.evaluate(el => { el.scrollTop = 0; });
+        }
         await context.setOffline(false);
         await expect(status).toBeEmpty();
         await expect.poll(() => onServer(note), { timeout: 30_000 }).toBe(true);
+        if (width === 844) {
+          await context.setOffline(true);
+          await expect(status).toHaveText("Offline");
+          await back.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+          expect(await panel.evaluate(el => el.scrollTop)).toBe(0);
+        }
+        expect(leaked).toBe(false);
       } finally {
         await context.close();
       }

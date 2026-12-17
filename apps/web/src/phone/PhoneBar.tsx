@@ -48,9 +48,58 @@ function subscribeNetwork(update: () => void) {
   };
 }
 
+// The offline line takes space even when the keyboard replaces the tabs. If either
+// the available space or the text size changes, keep the insertion point above it.
+function watchOfflineEditor() {
+  if (typeof ResizeObserver === "undefined") return;
+  let reading = false;
+  const resize = new ResizeObserver(() => {
+    if (reading || navigator.onLine || window.visualViewport?.scale !== 1 || !document.documentElement.hasAttribute("data-phone-typing")) return;
+    const field = document.activeElement;
+    const panel = field?.closest<HTMLElement>(".panel");
+    const selection = document.getSelection();
+    if (!field || !panel || !selection?.rangeCount || !selection.isCollapsed || !field.contains(selection.focusNode)) return;
+    const caret = selection.getRangeAt(0).getBoundingClientRect();
+    const bottom = caret.height ? caret.bottom : field.getBoundingClientRect().bottom;
+    const overflow = bottom - panel.getBoundingClientRect().bottom;
+    if (overflow > 0) panel.scrollTop += Math.ceil(overflow);
+  });
+  function watch() {
+    resize.disconnect();
+    if (navigator.onLine || reading) return;
+    const field = document.activeElement;
+    const panel = field?.closest(".panel");
+    if (field?.matches(".page-body [contenteditable=true]") && panel) {
+      resize.observe(panel);
+      resize.observe(field);
+    }
+  }
+  function follow() {
+    reading = false;
+    watch();
+  }
+  const pause = () => { reading = true; };
+  // A network transition must not end a manual scroll. Resume only on input or focus.
+  watch();
+  for (const event of connectionEvents) window.addEventListener(event, watch);
+  document.addEventListener("focusin", follow);
+  document.addEventListener("input", follow);
+  document.addEventListener("touchmove", pause, { passive: true });
+  document.addEventListener("wheel", pause, { passive: true });
+  return () => {
+    resize.disconnect();
+    for (const event of connectionEvents) window.removeEventListener(event, watch);
+    document.removeEventListener("focusin", follow);
+    document.removeEventListener("input", follow);
+    document.removeEventListener("touchmove", pause);
+    document.removeEventListener("wheel", pause);
+  };
+}
+
 export function PhoneBar({ history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, onCreate }: PhoneBarProps) {
   const [open, setOpen] = useState(false);
   const offline = useSyncExternalStore(subscribeNetwork, () => navigator.onLine === false, () => false);
+  useEffect(watchOfflineEditor, []);
   const { tabs, more } = phoneNavigation({ ai, advanced });
   const active = currentArea(route, homePage);
   const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
