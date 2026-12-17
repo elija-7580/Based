@@ -5,11 +5,10 @@ import { createRoot } from "react-dom/client";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { RecordingBlock, RecordingControls } from "@based/editor";
 import { timecode } from "@based/core";
-import { encodeWav, toMono16k, WHISPER_RATE } from "@based/brain/localmodels";
+import { submitIdea } from "./outbox.js";
 import type { AudioCapture } from "@based/brain";
 import { isTauri } from "../desktop.js";
 import { startBrowserCapture } from "../meeting/capture.js";
-import { saveCapture } from "../inbox/capture.js";
 import type { StoreClient } from "../worker/client.js";
 import { Filing } from "./filing.js";
 import "./window.css";
@@ -24,16 +23,6 @@ function draft(): Draft {
   return { id: crypto.randomUUID(), at: Date.now(), text: "" };
 }
 
-async function wav(blob: Blob) {
-  const ctx = new OfflineAudioContext(1, 1, WHISPER_RATE);
-  const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
-  const samples = toMono16k(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)), audio.sampleRate);
-  if (!samples.length) throw new Error("Empty recording");
-  const bytes = encodeWav(samples);
-  const stamp = new Date().toTimeString().slice(0, 8).replaceAll(":", "-");
-  return { file: new File([new Uint8Array(bytes)], "Idee " + stamp + ".wav", { type: "audio/wav" }), duration: samples.length / WHISPER_RATE };
-}
-
 async function closePanel() {
   if (isTauri()) {
     const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
@@ -41,7 +30,7 @@ async function closePanel() {
   } else window.close();
 }
 
-function CaptureWindow({ client }: { client: StoreClient }) {
+function CaptureWindow({ client, node }: { client: StoreClient; node: string }) {
   const { status, error } = useSyncExternalStore(client.subscribe, client.getState);
   const [item, setItem] = useState(draft);
   const [filing, setFiling] = useState(false);
@@ -62,7 +51,7 @@ function CaptureWindow({ client }: { client: StoreClient }) {
       ? "Offline. Based synchronisiert später." : "Wird zuerst auf diesem Gerät gesichert.";
 
   function edit(text: string) {
-    const next = { ...item, text };
+    const next = { ...item, id: crypto.randomUUID(), text };
     setItem(next);
     setProblem("");
     try { localStorage.setItem(key, JSON.stringify(next)); }
@@ -97,9 +86,8 @@ function CaptureWindow({ client }: { client: StoreClient }) {
         setAudio(recording);
       }
       if (!available) throw new Error("No persistent workspace");
-      const entry = recording ? await wav(recording) : { text: item.text.trim() };
-      const receipt = await saveCapture(client, { id: item.id, source: "inbox", at: recording ? item.at : Date.now(), ...entry });
-      if (!receipt) throw new Error("Missing receipt");
+      const entry = recording ? { bytes: await recording.arrayBuffer() } : { text: item.text.trim() };
+      await submitIdea(client, { node, id: item.id, at: recording ? item.at : Date.now(), ...entry });
       try { localStorage.removeItem(key); } catch { /* The stable ID also protects a replay. */ }
       setSaved(true);
       setAudio(undefined);
@@ -167,8 +155,8 @@ function CaptureWindow({ client }: { client: StoreClient }) {
   </section>;
 }
 
-export function mountCapture(client: StoreClient) {
+export function mountCapture(client: StoreClient, node: string) {
   const panel = document.createElement("div");
   document.body.append(panel);
-  createRoot(panel).render(<CaptureWindow client={client} />);
+  createRoot(panel).render(<CaptureWindow client={client} node={node} />);
 }

@@ -54,11 +54,11 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
 
   function picker(field: "parentID" | "voiceParentID", label: string) {
     const selected = rule?.[field] ?? "";
-    const options = [{ id: "", label: field === "parentID" ? "Seite wählen" : "Aus" }];
+    const options = [{ id: "", label: field === "parentID" ? "Seite wählen" : "Nur fertiger Text" }];
     const name = (id: string) => {
       const title = client.title(id);
       const parent = outline?.nodes[id]?.parent;
-      return { id, label: title.length > 21 ? title.slice(0, 20) + "…" : title, description: (parent ? client.title(parent) + " / " : "") + title };
+      return { id, label: title.length > 21 ? title.slice(0, 20) + "…" : title, description: parent ? client.title(parent) + " / " + title : title.length > 21 ? title : "" };
     };
     if (selected) options.push(name(selected));
     const query = filter.trim().toLowerCase();
@@ -75,7 +75,7 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
   return <>
     <p className="idea-hint" role={message ? "alert" : "status"}>{message || (!target ? "Verbinde zuerst deinen Server unter Sync & server."
       : !rule ? "Lade die Regel vom Server…" : busy ? "Speichere die Regel…"
-      : "Neue Ideen aus dem Eingang gehen als Text an dein Abo. Mit Sprachziel transkribiert dein Server WAV-Aufnahmen lokal.")}</p>
+      : "Neue Texte und fertige Transkripte gehen an dein Abo. Ein Sprachziel aktiviert lokale WAV-Transkription auf dem Server.")}</p>
     {rule && !busy && <>
       <BasedField type="search" label="Zielseiten filtern" labelHidden placeholder="Zielseiten filtern" value={filter} onChange={setFilter} autoFocus />
       <div className="idea-choices">{picker("parentID", "Text")}{picker("voiceParentID", "Sprache")}</div>

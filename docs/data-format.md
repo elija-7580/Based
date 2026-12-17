@@ -199,3 +199,5 @@ Im lokalen Mailcache ergänzen `mail_routine_pending` und `mail_triage` die Zust
 ### 18.12.2026 · Sprachideen
 
 Das optionale Feld `notification.captureIdea.stage` unterscheidet `synced` und `transcribed`. Vor der Serverbestätigung fehlt es. Das Transkript verwendet die vorhandenen Segmente der ursprünglichen Aufnahme. Die Zielseite verlinkt das Original. Die neue lokale Tabelle `server_capture_voice` speichert das optionale Sprachziel der Ideenregel. Ohne Eintrag wird keine Audiodatei automatisch transkribiert.
+
+Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel, während wartende Textideen ihre Freigabe behalten. Das lokale IndexedDB-Verzeichnis `based-idea-outbox` hält bereits abgeschickte Ideen bis zur Bestätigung des dauerhaften Arbeitsbereichs, gebunden an den lokalen Geräteknoten. Wiederholungen verwenden dieselbe Erfassungskennung. Es werden keine Änderungen an bestehenden Workspace-Dateien benötigt.

@@ -347,11 +347,13 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
       return error(e instanceof Error ? e.message : String(e), 500);
     }
   }, { bodyLimit: TRANSCRIBE_BODY_LIMIT });
-  return async (wav: Uint8Array) => {
-    if (wav.length > TRANSCRIBE_BODY_LIMIT || checkWav(wav)) throw new Error("Invalid recording");
+  return async () => {
     const model = await modelPath(), bin = binPath();
     if (!bin || !model) return undefined;
-    const json = await submit(bin, model, wav, {});
-    return localModels.parseWhisperJSON(json as localModels.WhisperJSON);
+    return async (wav: Uint8Array) => {
+      if (wav.length > TRANSCRIBE_BODY_LIMIT || checkWav(wav)) throw new Error("Invalid recording");
+      const json = await submit(bin, model, wav, {});
+      return localModels.parseWhisperJSON(json as localModels.WhisperJSON);
+    };
   };
 }
