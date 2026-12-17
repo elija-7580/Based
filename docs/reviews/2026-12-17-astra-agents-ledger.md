@@ -10,7 +10,7 @@ Start in der Cloud im Worktree Based-astra-agents auf origin/main 69bfd231. PR 2
 | G4 Mail | offen, automatische Freigabe dreimal rot |
 | G5 GitHub | Server und Client lokal geprüft, #240 auf main, Schaltfläche bei Aufgabe 2 |
 | G6 Ideen | Server lokal geprüft, #242 auf main, Gerät und Ton ohne Transkript offen |
-| G7 MCP | in Arbeit |
+| G7 MCP | offen, #245 geschlossen, Beta-Vorbereitung mit Freigabe unvereinbar |
 | G8 Gedächtnis | offen |
 | G9 Last und Neustart | offen |
 
@@ -212,3 +212,5 @@ Aktiv auf astra/agents-mcp ab 5e146682. Kein PR. Nächster Schritt ist der Abgle
 - Der zweite Durchlauf auf aa1c662f bestand den ersten Serverdurchgang mit 429 Tests einschließlich aller Mailrouten. Der letzte Diff-Prüfer fand bei delete_forever mit mehreren Kennungen einen tatsächlichen Fehler. Den laufenden --fast vor dem zweiten Format beendet. Neue Gegenprobe rot, eine ausdrücklich gesperrte Seite wurde trotz nachträglicher Sperre zusammen mit einer erlaubten gelöscht. Der Server prüft jetzt die Pfade aller Ziele, auch beim Leeren. task_list wertet Pfade pro Treffer aus. Die Projektprüfung im Stapel erhält die Zeilendaten. Einschränkungen aus dem Review bleiben für neue Mailaufträge ohne Zeilen-ID nach Verlust der HTTP-Antwort und für eine alte unbeantwortete Freigabe. Vor dem Wiederholen den Faden abfragen und ggf. rowID übergeben, alte Anfragen ablehnen. Keine automatische Wiederholung von unklaren Außenwirkungen.
 
 - Fünfte unabhängige Prüfung abgeschlossen, alle 180 gezielten Prüfungen sowie Typen und Lint grün. Auf dem korrigierten Stand folgen der gesamte lokale --fast und CI vor dem Merge von #245.
+
+- G7 **offen**. 400d3a89 bestand beide Datenformate, Lazy Store, 430 Serverprüfungen und 36 Smoke-Tests. Von zehn Beta-Fällen blieben neun grün. Dritter roter Check nach dem Routenvergleich, dem lokalen Beta-Durchgang und CI 153990519418. Der Test apps/web/e2e/beta-requests.spec.ts nimmt ohne Prüfung an, dass trash_page sofort eine Seite in den Papierkorb verschiebt. Das anschließende delete_forever trifft auf eine aktive Seite. Die Verschiebung ohne Bestätigung zu erlauben, wäre eine Ausnahme von G7. Die E2E-Datei gehört zu Aufgabe 2, dort nötigen Schritt in die Übergabe geschrieben. #245 geschlossen, keine Übernahme der Engine- und Formatänderungen auf main. Keine Server-Tabelle aus G7 zu installieren. Rückkehr auf 5e146682 für G8. Nach Fetch neue Aufträge J7 (Verweise, keine Erwähnung im Link) und J8 (Home seit Zeitpunkt) als eigenständige Nacharbeit nach G9 vermerkt.
