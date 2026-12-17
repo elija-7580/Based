@@ -59,3 +59,7 @@ Die Abschnitte oben protokollieren den damaligen Bedarf. Alle UI-Entwürfe von A
 - J6 und J7 haben Aufgaben und Laufbezug aus #233. Der Resolver aus #231 sowie die gemeinsame Zuweisung mit Quelle, das kontogebundene Delegieren aus Mail und die Auflösung über `/mail/v1/task-links` aus #245 sind auf diesem Hauptstand nicht enthalten. Die Anforderungen an die Rückverweise bei gespeicherten Beiträgen bleiben offen.
 - J8 braucht weiterhin die Abfrage über das bestehende Zeitfenster hinaus.
 - J9 ist serverseitig beantwortet. Die [Übergabe des Servers](2026-12-17-astra-agents-handover.md) nennt Start, Claim, Status, Freigabe, Abbruch und einmaliges Einlösen. Eine Einladung für 120 Sekunden, sechs Ziffern ausschließlich am Hauptgerät eingeben. Der offene Fehler liegt im Aufruf über Menü und Suche und im Rückfokus.
+
+## Nachtrag zu 43cef896
+
+#249 ist auf main. Die bisherige Gruppierung und „Forget“ in der Agentenansicht bleiben verwendbar. Alte Einträge mit „Saved by“ ohne gespeicherte Herkunft nur anzeigen. Die freiwillige Ablage in Abo-Sitzungen braucht eine ausdrückliche Regel. Die Updatehinweise sind im Bericht ergänzt.

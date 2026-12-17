@@ -251,7 +251,7 @@ Diese Entscheidungen sind Vorschläge aus den archivierten Entwürfen. Dein inst
 
 ### Stand für das Update vom Mac
 
-Aus Task 1 sind bis `5e146682` die PRs #233, #236, #240 und #242 enthalten. Die folgenden Hinweise betreffen diesen Serverstand. Die Verträge zur Modellwahl aus #231 und die Übergabe aus einer Mail an einen Agenten aus #245 gehören nicht dazu. [Serveranleitung](../server.md#github-issues) und [Datenformat](../data-format.md) beschreiben die Einzelheiten.
+Aus Aufgabe 1 sind bis `43cef896` die PRs #233, #236, #240, #242 und #249 enthalten. Die folgenden Hinweise betreffen diesen Serverstand. Die Verträge zur Modellwahl aus #231 und die Übergabe aus einer Mail an einen Agenten aus #245 gehören nicht dazu. [Serveranleitung](../server.md#github-issues) und [Datenformat](../data-format.md) beschreiben die Einzelheiten.
 
 - Der Server legt die SQLite-Tabellen `server_routine_pending` und `server_routine_calendar` automatisch an. Der GitHub-Abgleich legt `server_github_sync` an. Kein manuelles Umschreiben alter Aufträge oder Routinen. Alte Zeitpläne ohne Zeitzone behalten die Ortszeit des ausführenden Geräts.
 - Für Abos prüfen, ob über `BASED_CODING_ENV` ein API-Schlüssel an die jeweilige CLI vererbt wird. Eine solche Sitzung wird als ungeeignet für das Abo gemeldet. `BASED_AGENT_PROVIDER` und `BASED_AGENT_MODEL` haben bei expliziter Wahl Vorrang.
@@ -259,7 +259,11 @@ Aus Task 1 sind bis `5e146682` die PRs #233, #236, #240 und #242 enthalten. Die 
 - Bei bestehender eigener Compose-Datei für GitHub die drei Variablen aus der Vorlage unter `based.environment` übernehmen, den Dienst mit der neuen Konfiguration erstellen und als Besitzer `GET /github/v1/status` prüfen. `closeOnDone` erfordert eine eigene Bestätigung je Issue. Die Oberfläche für diese Bestätigung gehört nicht zum gezeigten Modellstatus.
 - #242 legt `server_capture_ideas` und `server_capture_retry` automatisch an. Die Ablage ist optional. Als Besitzer `GET /agents/v1/providers` und `GET /agents/v1/capture-ideas` prüfen. Für eine private Zielseite bei Bedarf einmal `POST /agents/v1/capture-ideas` mit `{"enabled":true,"parentID":"Seiten-ID","model":"chatgpt/auto","dailyLimit":10}` senden. Alternativ `claude/auto`. Für Ton ist ein fertiges Meeting-Transkript nötig. Abschalten mit `{"enabled":false}`.
 
+- [#249](https://github.com/elija-7580/Based/pull/249) ergänzt das optionale Feld `props.memoryAgentID`. Bestehende Zeilen bleiben erhalten. Keine Migration und keine neue Umgebungsvariable. Alte „Saved by“-Angaben genügen für die Anzeige. Automatisch in den nächsten Lauf gelangen nur aktive Einträge mit passender gespeicherter Agentenkennung. Soll der Hauptagent bei Abo-Sitzungen auf dem Server am Ende einer Antwort freiwillig eine Erinnerung ablegen dürfen, in seinen Einstellungen genau `allow based.remember` eintragen. Das ist optional. [Serveranleitung zu Erinnerungen](../server.md#erinnerungen-je-agent)
+
 ## Nicht geschafft
+
+Auch der reine [Berichts-PR #250](https://github.com/elija-7580/Based/pull/250) bleibt offen. Dreimal scheiterte `--fast` im unveränderten Kern auf Basis von `5e146682`. Im letzten Versuch dauerte das Anlegen der ID-Spalte 3294 von erlaubten 2500 ms, das Löschen von 20.000 Zeilen 898 von 700 ms. Die Übernahme des neuen Serverstands aus #249 in den Berichtsbranch erfolgte nach dem letzten Test. Kein grüner Gesamtlauf auf diesem Stand.
 
 Für keinen der neun Entwürfe lagen alle drei Freigaben vor. Direkte Browserprüfungen ersetzen weder `ci/typecheck/run-ts.sh --fast` noch `--e2e-area` und den GitHub-Job `ts-fast`. Die Grenzwerte blieben unverändert.
 
