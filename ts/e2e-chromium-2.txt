@@ -1,61 +1,61 @@
-success cd130a18fd6a8646b4396f8222fb5ff28b29a3fd
-  ✓  282 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (9.7s)
-  ✓  284 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (4.0s)
-  ✓  285 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (2.5s)
-  ✓  287 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.6s)
-  ✓  286 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.2s)
-  ✓  289 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.9s)
-  ✓  288 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.2s)
-  ✓  290 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.0s)
-  ✓  292 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.4s)
+success ce94d40be28a3c2e1f850c93f532ad8f05ba4d02
+  ✓  285 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (1.9s)
+  ✓  287 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.8s)
+  ✓  286 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.0s)
+  ✓  289 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.6s)
+  ✓  288 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.3s)
+  ✓  290 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.3s)
+  ✓  292 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.3s)
   -  293 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
-  ✓  291 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.8s)
+  ✓  291 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.5s)
   ✓  294 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.7s)
-  ✓  295 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (5.9s)
-  ✓  296 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.7s)
-(node:13327) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  295 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (5.4s)
+  ✓  296 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.0s)
+(node:13402) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  298 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.7s)
-  ✓  297 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.5s)
-  ✓  299 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.8s)
-  ✓  300 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.7s)
-  ✓  301 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.4s)
-  ✓  303 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.5s)
-  ✓  302 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (3.4s)
-  ✓  305 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (3.1s)
-  ✓  304 [chromium] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (4.2s)
-  ✓  306 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.9s)
-  ✓  307 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (3.1s)
+  ✓  298 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.5s)
+  ✓  297 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.3s)
+  ✓  299 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.4s)
+  ✓  300 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.1s)
+  ✓  301 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.3s)
+  ✓  302 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (2.8s)
+  ✓  303 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.8s)
+  ✓  304 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.2s)
+  ✓  306 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.4s)
+  ✓  305 [chromium] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (4.7s)
+  ✓  307 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.1s)
 
 
-  1) [chromium] › e2e/home.spec.ts:461:3 › Screenshots Startseite (light) ──────────────────────────
+  1) [chromium] › e2e/go-keys.spec.ts:45:1 › in Titel und Text einer Seite bleiben die Buchstaben Text 
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+    Error: expect(locator).toHaveValue(expected) failed
 
-    Locator:  getByTestId('home-task-card')
-    Expected: "done"
-    Received: "received"
-    Timeout:  10000ms
+    Locator:  getByLabel('Page title')
+    Expected: "Keys gtcs/"
+    Received: "Keys"
+    Timeout:  5000ms
 
     Call log:
-      - Expect "toHaveAttribute" getByTestId('home-task-card') with timeout 10000ms
-      - waiting for getByTestId('home-task-card')
-        24 × locator resolved to <article class="task-cardx" aria-live="polite" data-phase="received" aria-label="Task card" data-testid="home-task-card" data-task-id="9b619b1a-10fd-4d8c-8336-b66e0738b200">…</article>
-           - unexpected value "received"
+      - Expect "toHaveValue" getByLabel('Page title') with timeout 5000ms
+      - waiting for getByLabel('Page title')
+        - locator resolved to <textarea rows="1" readonly placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Keys</textarea>
+        13 × unexpected value "Keys"
+           - locator resolved to <textarea rows="1" placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Keys</textarea>
+        - unexpected value "Keys"
 
 
-      503 |     await shot("received");
-      504 |     await call(page, "setOnline", true);
-    > 505 |     await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
-          |                              ^
-      506 |     await shot("done");
-      507 |     await send(page, "Add this to the project");
-      508 |     await expect(card(page)).toHaveAttribute("data-phase", "question", { timeout: 10_000 });
-        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:505:30
+      50 |   await page.keyboard.press("End");
+      51 |   await page.keyboard.type(" gtcs/");
+    > 52 |   await expect(page.getByLabel("Page title")).toHaveValue("Keys gtcs/");
+         |                                               ^
+      53 |   await expect(page).toHaveURL(new RegExp(`#page-${id}$`));
+      54 |   await expect(page.getByTestId("new-palette")).toHaveCount(0);
+      55 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:52:47
 
-    Error Context: test-results/home-Screenshots-Startseite-light--chromium/error-context.md
+    Error Context: test-results/go-keys-in-Titel-und-Text--c1bc8-bleiben-die-Buchstaben-Text-chromium/error-context.md
 
   1 flaky
-    [chromium] › e2e/home.spec.ts:461:3 › Screenshots Startseite (light) ───────────────────────────
+    [chromium] › e2e/go-keys.spec.ts:45:1 › in Titel und Text einer Seite bleiben die Buchstaben Text 
   5 skipped
-  300 passed (11.6m)
+  300 passed (10.8m)
