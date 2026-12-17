@@ -5,7 +5,7 @@ import { expect, test, chromium, webkit, type Page } from "@playwright/test";
 
 // Linux WebKit has no MediaRecorder. Supply a short, decodable PCM tone at the device boundary.
 // The real capture, file store, offline Inbox and browser audio decoder stay in the test.
-function devices() {
+function devices(attachments = false) {
   const samples = 12000;
   const wave = new Uint8Array(44 + samples * 2);
   const v = new DataView(wave.buffer);
@@ -28,9 +28,14 @@ function devices() {
       this.dispatchEvent(new Event("stop"));
     }
   } });
-  const entries = ["share", "watch"].map((source, i) => ({ id: source + "-1", at: Date.now() + i, source, mime: "text/plain", name: source + ".txt" }));
+  const entries = attachments ? [
+    { id: "share-1", at: Date.now(), source: "share", mime: "image/png", name: "Postcard.png" },
+    { id: "watch-1", at: Date.now(), source: "watch", mime: "audio/wav", name: "Watch.wav", duration: 1.5 },
+  ] : ["share", "watch"].map((source, i) => ({ id: source + "-1", at: Date.now() + i, source, mime: "text/plain", name: source + ".txt" }));
   const handler = { postMessage: async ({ op, id }: { op: string; id: string }) => {
     if (op === "pending") return entries;
+    if (op === "read" && attachments) return id === "watch-1" ? btoa(String.fromCharCode(...wave))
+      : "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
     if (op === "read") return btoa("From " + id);
     if (op === "done") localStorage.setItem("received-" + id, "yes");
   } };
@@ -56,7 +61,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
       });
       try {
         const page = await context.newPage();
-        await page.addInitScript(devices);
+        await page.addInitScript(devices, width === 430);
         await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
         await page.goto("/#home");
         const id = (name: string) => page.getByTestId("phone-" + name);
@@ -155,9 +160,14 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           await action("Close").tap();
         }
         await id("pending").tap();
-        for (const title of ["From watch-1", "From share-1", "Walk through the orchard", "Voice note"]) await expect(dialog).toContainText(title);
-        await action("Play").tap();
-        await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+        const sources = width === 430 ? ["Watch.wav", "Postcard.png"] : ["From watch-1", "From share-1"];
+        for (const title of [...sources, "Walk through the orchard", "Voice note"]) await expect(dialog).toContainText(title);
+        const recordings = width === 430 ? ["Voice note", "Watch.wav"] : ["Voice note"];
+        for (const name of recordings) {
+          const row = dialog.locator(".phone-note-row").filter({ hasText: name });
+          await row.getByRole("button", { name: "Play", exact: true }).tap();
+          await expect.poll(() => row.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       } finally {
         await context.close();

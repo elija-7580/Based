@@ -8,7 +8,7 @@ import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { saveCapture } from "../inbox/capture.js";
 import { composerDraft } from "../shell/composerDraft.js";
-import { filing } from "./filing.js";
+import { filing, waiting } from "./filing.js";
 import { recordNote } from "./voiceNote.js";
 import type { StoreClient } from "../worker/client.js";
 
@@ -31,7 +31,7 @@ function restoredDraft(raw: string) {
   return textDraft("");
 }
 
-function Playback({ client, file }: { client: StoreClient; file: NonNullable<NotificationData["captureFile"]> }) {
+function Playback({ client, file }: { client: StoreClient; file: File | NonNullable<NotificationData["captureFile"]> }) {
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -50,10 +50,13 @@ function Playback({ client, file }: { client: StoreClient; file: NonNullable<Not
     setLoading(true);
     try {
       if (!audio.src) {
-        const result = await client.assetGet(file.id);
-        if (!result.ok) throw new Error(result.message);
-        if (!audio.isConnected) return;
-        audio.src = URL.createObjectURL(new Blob([result.bytes], { type: file.mime ?? "" }));
+        if (file instanceof File) audio.src = URL.createObjectURL(file);
+        else {
+          const result = await client.assetGet(file.id);
+          if (!result.ok) throw new Error(result.message);
+          if (!audio.isConnected) return;
+          audio.src = URL.createObjectURL(new Blob([result.bytes], { type: file.mime ?? "" }));
+        }
       }
       await audio.play();
     } catch { setFailed(true); }
@@ -96,8 +99,9 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
   // A manual dismissal cancels filing on the server too. Keep failed and pending transfers.
   const notes = notifications.filter(n => n.data.kind === "capture" && n.data.captureID && n.data.state !== "done");
 
-  const pending = notes.filter(n => !filing(n.data).page);
-  const queueTitle = pending.length ? "Waiting for filing" : "Filed notes";
+  const pending = notes.filter(n => waiting(n.data));
+  const truncated = notifications.length >= 300;
+  const queueTitle = pending.length ? "Waiting for filing" : truncated ? "Recent captures" : "Filed notes";
   const open = (page: string) => { close(); openPage(page); };
   const receipt = (data: NotificationData) => {
     const { page, label } = filing(data);
@@ -191,7 +195,7 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
   const play = (data?: NotificationData) => data?.captureFile?.mime?.startsWith("audio/")
     ? <Playback key={data.captureFile.id} client={client} file={data.captureFile} /> : null;
   return <>
-    {inbox && notes.length ? <section className="phone-pending">
+    {inbox && (notes.length || truncated) ? <section className="phone-pending">
       <BasedNavRow label={queueTitle} count={pending.length} testID="phone-pending" onClick={() => show("queue")} />
     </section> : null}
     {writable ? <section className="phone-capture" aria-label="Quick capture">
@@ -223,15 +227,15 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
       {panel === "saved" ? <>
         <span role="status">Saved on this device</span>
         {saved ? receipt(saved) : <small>Waiting for filing · Outside the recent Inbox preview</small>}
-        {play(saved)}
+        {draft.current?.file ? <Playback client={client} file={draft.current.file} /> : play(saved)}
       </> : null}
-      {panel === "queue" && notifications.length >= 300 ? <small>Only the latest Inbox entries are shown.</small> : null}
-      {panel === "queue" ? [...pending, ...notes.filter(n => filing(n.data).page)].map(({ id, data }) => (
+      {panel === "queue" && truncated ? <small>Only the latest Inbox entries are shown.</small> : null}
+      {panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))].map(({ id, data }) => (
         <section key={id} className="phone-note-row" aria-label={data.title}>
           <BasedNavRow label={data.title} onClick={() => { if (data.target?.type === "page") { close(); openPage(data.target.id); } }} />
           {play(data)}
           {receipt(data)}
-          {data.captureFiling ? <small>{data.captureFiling.status === "failed" ? "Copy failed · " + (data.captureFiling.reason ?? data.captureFiling.filename)
+          {data.captureFiling && (data.captureIdea || data.captureFile?.mime?.startsWith("audio/")) ? <small>{data.captureFiling.status === "failed" ? "Copy failed · " + (data.captureFiling.reason ?? data.captureFiling.filename)
             : data.captureFiling.status === "copied" ? "File copied to " + data.captureFiling.folder + "/" + data.captureFiling.filename : "Waiting for file sync"}</small> : null}
         </section>
       )) : null}
