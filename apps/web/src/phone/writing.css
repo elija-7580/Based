@@ -45,6 +45,7 @@ html[data-phone-writing] .bx2-slash {
 }
 html[data-phone-writing] .bx2-slash .bx2-menu-item { min-height: var(--phone-hit); }
 html[data-phone-writing] .bx2-slash :is(.bx2-menu-hint, .bx2-menu-label) { display: none; }
+html[data-phone-compact] :is(.page-topbar, .sidebar-show) { display: none; }
 @media (max-height: 32rem) {
   html[data-phone-writing] :is(.page-topbar, .sidebar-show) { display: none; }
 }

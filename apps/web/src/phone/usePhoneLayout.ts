@@ -31,6 +31,7 @@ export function followKeyboard(win: Window) {
     // Keep the rail mounted across the blur between an editor field and a keyboard-focused action.
     const writing = typing && !!win.document.activeElement?.matches(".bx2-field[data-editable-id][contenteditable=true], .phone-writing button");
     root.toggleAttribute("data-phone-writing", writing);
+    root.toggleAttribute("data-phone-compact", writing && height < 280);
     root.toggleAttribute("data-phone-short", writing && height < 150);
     if (typing) {
       const pan = viewport?.offsetTop ?? 0;
@@ -63,6 +64,7 @@ export function followKeyboard(win: Window) {
     root.removeAttribute("data-phone");
     root.removeAttribute("data-phone-typing");
     root.removeAttribute("data-phone-writing");
+    root.removeAttribute("data-phone-compact");
     root.removeAttribute("data-phone-short");
     clearKeyboard();
   };

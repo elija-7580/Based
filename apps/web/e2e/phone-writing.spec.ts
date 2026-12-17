@@ -3,14 +3,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { blockEditor, editorFields, pasteText } from "./editor-helpers.js";
 
-async function keyboard(page: Page, open: boolean) {
-  await page.evaluate(on => {
+async function keyboard(page: Page, open: boolean, height?: number) {
+  await page.evaluate(({ on, available }) => {
     Object.defineProperties(visualViewport, {
-      height: { configurable: true, value: on ? (innerHeight === 320 ? 120 : Math.round(innerHeight * .52)) : innerHeight },
+      height: { configurable: true, value: on ? (available ?? (innerHeight === 320 ? 120 : Math.round(innerHeight * .52))) : innerHeight },
       offsetTop: { configurable: true, value: on ? 32 : 0 },
     });
     visualViewport!.dispatchEvent(new Event("resize"));
-  }, open);
+  }, { on: open, available: height });
 }
 
 // Check the actual touch point before Playwright can scroll a covered control into view.
@@ -89,6 +89,10 @@ for (const [width, height] of [[320, 640], [640, 320], [390, 844], [430, 932], [
         await expect(last).toHaveAttribute("data-depth", "1");
         await touch(button("Outdent"));
         await page.keyboard.press("Enter");
+        if (width === 320) {
+          await keyboard(page, true, 210);
+          await expect(page.locator(".page-topbar")).toBeHidden();
+        }
         await touch(button("Blocks"));
         const menu = page.getByTestId("slash-menu");
         await expect(menu).toBeVisible();

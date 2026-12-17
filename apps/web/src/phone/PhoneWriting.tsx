@@ -92,6 +92,7 @@ function followEditing() {
       ? { field, range: s.getRangeAt(0).cloneRange() } : undefined;
   }
   function restore(e: MouseEvent) {
+    if (e.target instanceof Node && activeField()?.contains(e.target)) write();
     if (!saved || activeField() || !(e.target instanceof Element && e.target.closest(".phone-writing button"))) return;
     const { field, range } = saved;
     saved = undefined;
