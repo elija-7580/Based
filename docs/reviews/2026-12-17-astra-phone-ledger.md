@@ -1,5 +1,5 @@
 # Astra 6.3 · Telefon · Arbeitsstand
-Aktiv ist der Abschlussbericht auf astra/phone-report. Kein offener Telefon-PR. Kein App-Entwurf wurde übernommen.
+Abschlussbericht auf astra/phone-report in [#256](https://github.com/elija-7580/Based/pull/256). Keiner der fünf App-Entwürfe wurde übernommen.
 P1 Nachschlagen, P2 Datenbanken, P3 Aufnahme, P4 Heute, P5 Schreiben, P6 Navigation, P7 Mail/Kalender/Personen und P8 Beitritt sind offen.
 
 ## Verlauf
@@ -96,3 +96,4 @@ P1 Nachschlagen, P2 Datenbanken, P3 Aufnahme, P4 Heute, P5 Schreiben, P6 Navigat
 - 06:02 · Prüfliste Abschlussbericht. Eine Tabelle für P1–P8, je Stand mit Grund, Tippzahl für denselben Schritt, PR oder fehlende Umsetzung, Vergleichsbilder und genauer Gerätetest. Ursachen, umkehrbare Entscheidungen, persönlicher Bedarf, verfehlte Ziele. Links und Dateiinhalte prüfen, unabhängige Prüfung, Schnelllauf und Telefon-Specs, CI für den Bericht. Keine weiteren App-Änderungen.
 - 06:04 · Der Bericht umfasst acht Ergebniszeilen, vier Schlussabschnitte und 36 Telefonbilder einschließlich der Vergleichsbilder der Entwürfe. Alle 37 lokalen Verweise der Berichtsdokumente führen zu Dateien. Eingabe mit dem Original byteweise verglichen. Die Änderung gegenüber 75b4ef94 enthält nur Telefonbilder und Prüfdokumente. Seit 06:03 vollständiger Schnelllauf mit Node 24, einem Worker, V8-Pool 1 und 64 MiB. Unabhängige Prüfung des Berichts und der Fotos angefordert.
 - 06:06 · Unabhängige Berichtsprüfung eingearbeitet. Bei P2 schließt der zusätzliche Tipp das Relationsblatt, ein neuer Zeileneinstieg ist unbelegt. Bei P3 ist die Inhaltsablage für Text belegt und die Vorschau begrenzt. Bei P5 wurden im ersten Durchgang zwei Zeitgrenzen verfehlt. Bei P6 ist nur die erneute Wahl der geöffneten Seite nachgewiesen. Bei P8 wurde eine verzögerte Serverantwort simuliert. „Connect“ ist im Gerätetest ausdrücklich enthalten. In der Übergabe sind die geschlossenen Entwürfe gekennzeichnet. Nächster Schritt ist die Freigabe des Berichts.
+- 06:06 · Abschluss-PR #256 ab 75b4ef94 für Bericht, Prüfverlauf, Übergabe, unveränderten Auftrag, Rundgang und Vergleichsbilder. Die Freigabe betrifft nur diese Dokumentation. Alle acht Produktwege bleiben offen. Der Prüflauf für die Dokumentation wurde mit denselben Vorgaben begonnen. Der jeweilige Merge-Stand ist im PR nachvollziehbar.
