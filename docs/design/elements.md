@@ -235,3 +235,9 @@ On touchscreens the event editor uses labelled native date and time inputs. The 
 Die gemeinsame Telefonleiste verteilt die vorhandenen `BasedNavRow` gleichmäßig auf die verfügbare Breite. Search öffnet dieselbe Suche wie ⌘K in einem Schritt und belegt keinen zweiten Platz unter More. Home, Inbox oder Library, Tasks sofern verfügbar, Search und More erhalten jeweils mindestens die Berührungsfläche `--phone-hit`. Auf kleinen Telefonen nutzt auch der separate `BasedIconButton` zum Erfassen diese Mindestgröße. Bestehende Farben, Schriftwahl und Sicherheitsabstände gelten weiter.
 
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
+
+### 17.12. · Zeilenseite aus der Suche (J2, O12)
+
+- Ganze Seite und Vorschau verwenden dieselben `RowProperties`, dieselben Bearbeitungsfelder und die Sperre der Datenbank. Direkt unter Titel und Metadaten, ohne umgebende Karte. Kein zweiter Titel. Das Vorbild ist [Notions Zeilenseite](https://www.notion.com/help/database-properties).
+- Im Touchbetrieb benutzen Beschriftung und Wert die Mindesthöhe `--touch-hit`. Am Desktop bleibt die Dichte unverändert. Der sichtbare Stand auf Home gehört zum Verlaufseintrag, damit Zurück aus der Suche nicht an den Anfang springt.
+- Für Sprachsteuerung und Screenreader muss der zugängliche Name einer bearbeitbaren Eigenschaft sowohl Aktion und Feld als auch den sichtbaren Wert enthalten (WCAG 2.5.3). Gilt wie bei den Eigenschaftsfeldern in Notions Zeilen für die Vorschau und die ganze Seite gemeinsam.

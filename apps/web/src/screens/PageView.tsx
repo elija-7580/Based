@@ -151,6 +151,20 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 
   const store = replica?.store;
   const page = store?.blocks.get(pageID);
+  // Bei einer einzelnen Zeile fehlt u. U. das Schema. Nur dessen Record in die Replik
+  // holen, nicht die Geschwister der Zeile (auch bei hunderttausend Einträgen).
+  const parentID = page?.parent.startsWith("d:") ? page.parent.slice(2) : undefined;
+  const parentDB = parentID ? store?.databases.get(parentID) : undefined;
+  const [missingSchema, setMissingSchema] = useState<{ pageID: string; parentID: string }>();
+  useEffect(() => {
+    if (!parentID || parentDB) return;
+    let live = true;
+    void client.relationTarget(pageID, parentID).then(found => {
+      if (live && !found) setMissingSchema({ pageID, parentID });
+    }, () => { if (live) setMissingSchema({ pageID, parentID }); });
+    return () => { live = false; };
+  }, [client, pageID, parentID, parentDB]);
+  const Properties = slots.DatabaseView;
   const title = state.titles.get(pageID) ?? "";
   const outline = state.outline;
   const trashed = page?.trashedAt !== undefined;
@@ -418,6 +432,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
+            {Properties && parentDB && store ? (
+              <Properties key={parentDB.id} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
+                store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
+            ) : missingSchema?.pageID === pageID && missingSchema.parentID === parentID ? <p role="status" className="t-desc">Properties unavailable.</p> : null}
           </div>
           <div className="page-body" data-testid="page-content">{body}</div>
         </div>

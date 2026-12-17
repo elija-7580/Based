@@ -4,6 +4,7 @@
 // erledigt, Enter öffnet, Esc hebt die Auswahl auf. Rechts die Vorschau des gewählten Eintrags; ohne Auswahl steht
 // dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
 // der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
+import { useScrollPosition } from "../shell/useScrollPosition.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -44,6 +45,7 @@ import { openOverlay } from "@based/ui/native";
 import { recentPages } from "../shell/storage.js";
 
 interface Props {
+  entry?: Route;
   client: StoreClient;
   state: ShellState;
   showDetails: boolean;
@@ -70,7 +72,7 @@ function keysBlocked(e: KeyboardEvent): boolean {
 }
 
 export const Home = guarded("Home", HomeContent);
-function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
+function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
   const replies = useHomeMail(client, state.ready);
   const [recentList, setRecentList] = useState(recentPages.get);
   useEffect(() => recentPages.subscribe(setRecentList), []);
@@ -307,6 +309,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const keys = useRef({ list, selectedKey, selected, open, done, approve, toast });
   keys.current = { list, selectedKey, selected, open, done, approve, toast };
   const homeRef = useRef<HTMLDivElement>(null);
+  useScrollPosition(homeRef, entry);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   useEffect(() => {

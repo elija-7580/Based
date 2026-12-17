@@ -27,6 +27,8 @@ export interface PageEditorProps {
 }
 
 export interface DatabaseViewProps {
+  /** Ganze Zeilenseite. Nur die Eigenschaften im gleichen Kontext wie in der Vorschau. */
+  rowID?: string;
   /** The current toolbar's create action, including its scope, templates and write protection. */
   createRowRef?: import("react").RefObject<(() => boolean) | null> | undefined;
   store: WorkspaceStore;

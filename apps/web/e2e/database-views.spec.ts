@@ -15,6 +15,7 @@ const swift = (page: Page, y: number, m: number, d: number, h = 0, min = 0) =>
 
 interface SeedView { id: string; name: string; type: string; extra?: Record<string, unknown> }
 interface SeedSpec {
+  locked?: boolean;
   title: string;
   properties: Record<string, unknown>[];
   rows: { id?: string; title: string; values?: Record<string, unknown> }[];
@@ -48,7 +49,7 @@ async function seedDatabase(page: Page, spec: SeedSpec): Promise<string> {
     store.transact("Seed", (tx) => {
       for (const id of [...store.children("d:" + dbID)]) tx.remove("block:" + id);
       for (const v of [...store.views.values()]) if (v.blockID === blockID) tx.remove("view:" + v.id);
-      tx.put({ kind: "database", data: { ...db, properties: s.properties } });
+      tx.put({ kind: "database", data: { ...db, ...(s.locked ? { locked: true } : {}), properties: s.properties } });
       s.views.forEach((v, i) => tx.put({ kind: "view", data: { id: v.id, databaseID: dbID, blockID, name: v.name, type: v.type, sortKey: "a" + i, createdAt: now, updatedAt: now, stamp: db.stamp, ...(v.extra ?? {}) } }));
       tx.put({ kind: "block", data: { ...block, props: { ...block.props, viewIDs: s.views.map((v) => v.id) } } });
       const rows = [...s.rows];
@@ -104,6 +105,34 @@ const VIEWPORT = { width: 1360, height: 860 };
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize(VIEWPORT);
   await fresh(page);
+});
+
+test("Row properties: gesperrte Zeile bleibt lesbar, ohne die Geschwister zu laden", async ({ page }) => {
+  await seedDatabase(page, {
+    title: "Locked", locked: true,
+    properties: [title, status],
+    rows: [
+      { id: "protected-row", title: "Protected", values: { st: pv("status", "todo") } },
+      { id: "sibling-row", title: "Sibling" },
+    ],
+    views: [{ id: "locked-table", name: "Table", type: "table" }],
+  });
+  await page.getByRole("gridcell", { name: /Protected/ }).hover();
+  await page.getByRole("button", { name: "Open Protected" }).click();
+  const fields = page.getByTestId("row-properties");
+  await expect(fields).toContainText("Todo");
+  await expect(fields.getByRole("button", { name: /Edit Status/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open as full page" }).click();
+  await expect(page.getByLabel("Page title")).toHaveValue("Protected");
+  await expect(fields).toContainText("Todo");
+  await expect(fields.getByRole("button", { name: /Edit Status/ })).toHaveCount(0);
+  const sibling = await page.evaluate(async () => {
+    type Replica = { store: { blocks: Map<string, unknown> }; close(): void };
+    const { client } = (globalThis as unknown as { __based: { client: { openPage(id: string): Promise<Replica> } } }).__based;
+    const replica = await client.openPage("protected-row");
+    try { return replica.store.blocks.has("sibling-row"); } finally { replica.close(); }
+  });
+  expect(sibling).toBe(false);
 });
 
 // Dauerhaftes Profil (wie phase2.spec.ts): nur so überleben die Daten in WebKit das Neuladen.
@@ -201,6 +230,16 @@ async function peekScenario(page: Page, browserName: string) {
   await page.getByRole("button", { name: "Open as full page" }).click();
   await expect(peek).toHaveCount(0);
   await expect(page.getByLabel("Page title")).toHaveValue("Charlie");
+
+  // Dieselben Werte und derselbe Editor wie in der Vorschau, auch per Tastatur.
+  const properties = page.getByTestId("row-properties");
+  await expect(properties).toContainText("Done");
+  const note = properties.getByRole("button", { name: /Edit Note.*from the peek/ });
+  await note.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "Edit Note" }).getByLabel("Note").fill("from the page");
+  await page.keyboard.press("Enter");
+  await expect(properties.getByRole("button", { name: /Edit Note.*from the page/ })).toBeVisible();
 
   // Full page als Einstellung der Ansicht: kein Peek.
   await page.getByRole("button", { name: "Back" }).click();

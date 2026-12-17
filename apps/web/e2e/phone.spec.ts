@@ -86,11 +86,14 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   await expect(shell).toHaveAttribute("data-ready", "");
   const tabs = page.getByTestId("phone-tabs");
   await expect(tabs.getByRole("button")).toHaveCount(5);
-  for (const width of [320, 390, 430]) {
-    await page.setViewportSize({ width, height: 844 });
-    const targets = await page.locator(".phone-bar button").evaluateAll(items => items.map(item => {
+  for (const [width, height] of [[320, 720], [430, 932], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    const targets = await page.locator(".phone-bar button").evaluateAll(items => items.map((item, index) => {
+      const label = item.querySelector(".nav-row-label");
       const box = item.getBoundingClientRect();
       return box.height >= 44 && box.width >= 44 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+        && (!label || label.scrollWidth <= label.clientWidth)
+        && (!index || items[index - 1]!.getBoundingClientRect().right <= box.left)
         && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("button") === item;
     }));
     expect(targets).toEqual([true, true, true, true, true, true]);
@@ -160,6 +163,9 @@ for (const [width, height] of [[390, 844], [430, 932]] as const) {
       });
       const task = page.getByTestId("home-row").filter({ hasText: "File the tax return" });
       await expect(task).toBeVisible();
+      const home = page.getByTestId("home");
+      const offset = await home.evaluate(el => { el.scrollTop = 62; return el.scrollTop; });
+      expect(offset).toBeGreaterThan(0);
       const search = page.getByTestId("phone-tabs").getByRole("button", { name: "Search" });
       await expect(search).toBeInViewport();
       await search.tap();
@@ -168,9 +174,21 @@ for (const [width, height] of [[390, 844], [430, 932]] as const) {
       await page.keyboard.type("Row 17");
       await page.getByRole("option").filter({ hasText: "Row 17" }).first().tap();
       await expect(page.getByLabel("Page title")).toHaveValue("Row 17");
+      const edit = page.getByRole("button", { name: "Edit Tags" });
+      await expect(edit).toBeInViewport();
+      expect((await edit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await edit.tap();
+      const options = page.getByLabel("Search options");
+      await expect(options).toBeFocused();
+      await page.keyboard.type("Heute");
+      await page.getByText("Create", { exact: true }).filter({ visible: true }).first().tap();
+      await page.getByLabel("Page title").tap();
+      await expect(page.getByTestId("row-properties")).toContainText("Heute");
+      await noOverflow(page);
       const back = page.getByRole("button", { name: "Back", exact: true }).first();
       await back.tap();
       await expect(task).toBeInViewport();
+      await expect.poll(() => home.evaluate(el => el.scrollTop)).toBe(offset);
       await search.tap();
       await expect(field).toBeFocused();
       await page.keyboard.type("Big 20");
@@ -180,12 +198,12 @@ for (const [width, height] of [[390, 844], [430, 932]] as const) {
       await scroll.evaluate(el => { el.scrollTop = el.scrollHeight; });
       const anchor = page.locator(".dbui-cell.title").getByText("Row 18", { exact: true });
       await expect(anchor).toBeInViewport();
+      await expect(page.getByRole("row").filter({ hasText: "Row 17" })).toContainText("Heute");
       const position = await scroll.evaluate(el => el.scrollTop);
       expect(position).toBeGreaterThan(0);
       await anchor.tap();
       await expect(page.getByLabel("Row title")).toHaveValue("Row 18");
-      await page.getByRole("button", { name: "Edit Tags" }).tap();
-      const options = page.getByLabel("Search options");
+      await edit.tap();
       await expect(options).toBeFocused();
       await page.keyboard.type("Morgen");
       await page.getByText("Create", { exact: true }).filter({ visible: true }).first().tap();
@@ -194,11 +212,13 @@ for (const [width, height] of [[390, 844], [430, 932]] as const) {
       await noOverflow(page);
       await page.getByRole("button", { name: "Close", exact: true }).last().tap();
       await expect(page.getByRole("row").filter({ hasText: "Morgen" })).toHaveCount(1);
+      await expect(page.getByRole("row").filter({ hasText: "Row 18" })).toContainText("Morgen");
       await expect(anchor).toBeInViewport();
       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(position);
       await back.tap();
       await expect(page).toHaveURL(/#home$/);
       await expect(task).toBeInViewport();
+      await expect.poll(() => home.evaluate(el => el.scrollTop)).toBe(offset);
       await task.tap();
       await page.getByTestId("home-preview").getByRole("button", { name: /Mark done/ }).tap();
       await expect(task).toHaveCount(0);

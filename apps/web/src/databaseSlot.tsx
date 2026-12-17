@@ -8,7 +8,7 @@ import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
 import { isTaskTracker, plainText, viewsForBlock } from "@based/core";
 import { BasedHints } from "@based/ui/astryx";
-import { DatabaseView, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
+import { DatabaseView, DBContext, RowProperties, ShellSlots, useDatabaseContext, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
 import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
 const FormView = lazy(() => import("./database/FormView.js").then((m) => ({ default: m.FormView })));
@@ -36,7 +36,7 @@ function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
 
 const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading form" />}><FormView {...p} /></Suspense>;
 
-export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpenPage, asPage, scope, createRowRef }: DatabaseViewProps) {
+export function ShellDatabaseView({ store, blockID, databaseID, rowID, readOnly, onOpenPage, asPage, scope, createRowRef }: DatabaseViewProps) {
   // Ganze Seite: Datenbankseite, oder eine Inline-Datenbank, die per „Open as full page“ als Seite offen ist (BSD-255).
   const fullPage = store.blocks.get(blockID)?.type === "databasePage" || asPage === true;
   // BSD-205: Wochenbeginn aus Einstellungen → Language & region (sonst aus der Sprache des Systems).
@@ -97,6 +97,10 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
     ?? viewsForBlock(store, blockID)[0] ?? [...store.views.values()].find((v) => v.databaseID === databaseID && v.widgetOf === undefined);
   const keyHints = viewKeyHints(shownView?.type);
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
+  if (rowID) {
+    return <PageProperties store={store} databaseID={databaseID} rowID={rowID} readOnly={readOnly}
+      onOpenPage={onOpenPage} weekStart={weekStart} hosts={{ files, people, assignees, relations }} />;
+  }
   return (
     <>
     <div ref={wrap} className={fullPage ? "shell-database full" : "shell-database inline"}>
@@ -105,5 +109,17 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {fullPage && !tracker && keyHints.length ? <div className="shell-database-keys" data-view-type={shownView?.type}><BasedHints testID="database-keys" hints={keyHints} /></div> : null}
     </>
+  );
+}
+
+function PageProperties({ store, databaseID, rowID, readOnly, onOpenPage, weekStart, hosts }:
+  Pick<DatabaseViewProps, "store" | "databaseID" | "readOnly" | "onOpenPage"> &
+  { rowID: string; weekStart: number | undefined; hosts: React.ContextType<typeof ShellSlots> }) {
+  const ctx = useDatabaseContext(store, databaseID, { readOnly, onOpenPage, weekStart });
+  if (!ctx) return null;
+  return (
+    <DBContext.Provider value={ctx}>
+      <ShellSlots.Provider value={hosts}><RowProperties rowID={rowID} /></ShellSlots.Provider>
+    </DBContext.Provider>
   );
 }
