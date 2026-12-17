@@ -268,3 +268,10 @@ export function BasedField({ label, value, onChange, type = "text", hint, placeh
     />
   );
 }
+
+/** Eine Zeile gleichrangiger Ziele. Die native Tabfolge hält den fokussierten Knopf im sichtbaren Teil. */
+export function BasedActionStrip({ label, children, testID }: { label: string; children: ReactNode; testID?: string }) {
+  return <div className="based-action-strip" role="group" aria-label={label} data-testid={testID}>
+    <span className="t-meta">{label}</span>{children}
+  </div>;
+}

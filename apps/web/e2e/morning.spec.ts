@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, test } from "@playwright/test";
+import { installMailFake } from "./mail-fake.js";
+
+for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844], [430, 932]] as const) {
+  const phone = width < 600;
+  test.describe("Home " + width, () => {
+    test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+    for (const theme of ["light", "dark"]) test("reopens an answer and keeps fast typing · " + theme, async ({ page }) => {
+      await page.addInitScript(installMailFake, { accounts: 1 as const, replyReview: true });
+      await page.addInitScript(theme => {
+        try { localStorage.setItem("based.appearance", JSON.stringify({ theme, font: theme === "dark" ? "based" : "system" })); } catch { /* isolated mail frame */ }
+      }, theme);
+      await page.goto("/");
+      const home = page.getByTestId("home");
+      const list = home.getByTestId("home-list");
+      const ask = home.locator("#home-ask");
+      await expect(home.getByTestId("home-empty")).toBeVisible();
+      await page.waitForFunction(() => "__basedTasks" in globalThis);
+      const id = await page.evaluate(async () => {
+        const api = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } }; __basedTasks: { useRules(delay: number): void } };
+        api.__basedTasks.useRules(0);
+        await api.__based.client.command({ op: "seedDueTasks" });
+        return api.__based.client.command({ op: "createPage", title: "Packing list" });
+      });
+      await page.goto("/#page-" + id);
+      await expect(page.getByTestId("block-editor")).toBeVisible();
+      await page.goto("/#home");
+      await expect(list.getByText("Pay rent", { exact: true })).toBeVisible();
+      await list.focus();
+      const question = "What is the capital of Portugal?";
+      await page.keyboard.press("i");
+      await page.keyboard.type(question);
+      await expect(ask).toHaveValue(question);
+      const send = home.getByRole("button", { name: "Send", exact: true });
+      await expect.poll(() => send.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      })).toBe(true);
+      if (phone) await send.tap();
+      else await page.keyboard.press("Enter");
+      const answer = home.getByTestId("home-task-answer");
+      await expect(answer).toContainText("You asked");
+      const text = await answer.innerText();
+      await home.getByRole("button", { name: "Put card away" }).click();
+      const row = list.getByTestId("home-row").filter({ hasText: question });
+      await expect(row).toBeVisible();
+      await page.goto("/#library");
+      await expect(home).toHaveCount(0);
+      await page.goto("/#home");
+      await expect(row).toBeVisible();
+      await list.focus();
+      await page.keyboard.press("End");
+      await expect(row).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("Enter");
+      await expect(answer).toHaveText(text);
+      await expect(answer).toBeFocused();
+      await expect(row).toContainText("Since last visit");
+      await page.keyboard.press("Escape");
+      await expect(list).toBeFocused();
+      await expect(home.getByTestId("home-preview")).toHaveCount(0);
+      await home.getByTestId("home-review-replies").press("Enter");
+      await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);
+      const recent = home.getByTestId("home-recent").getByRole("button", { name: "Open Packing list" });
+      await expect(recent).toBeVisible();
+      if (phone) await recent.tap();
+      else await recent.press("Enter");
+      await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+      await expect(page.getByLabel("Page title")).toHaveValue("Packing list");
+    });
+  });
+}

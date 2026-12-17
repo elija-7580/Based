@@ -77,8 +77,7 @@
   .home-main .home-agenda { padding-block: var(--space-1) var(--space-2); }
 }
 @media (max-height: 44rem) {
-  html:not([data-phone]) .home .agenda-strip:not(:has([data-active])),
-  html:not([data-phone]) .home .home-recent { display: none; }
+  html:not([data-phone]) .home .agenda-strip:not(:has([data-active])) { display: none; }
 }
 html[data-phone] .home { overflow: auto; padding: var(--space-3); }
 html[data-phone] .home:not([data-selected]) .home-inner { display: flex; flex-direction: column; height: auto; }

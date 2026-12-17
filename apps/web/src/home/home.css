@@ -51,7 +51,6 @@
 /* Notizen (Elija 22.11.2026): neu anlegen, importieren, suchen, zuletzt geöffnet */
 .home-notes { display: flex; flex-direction: column; gap: var(--space-2); }
 .home-notes-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
-.home-notes-label { color: var(--muted); margin-right: var(--space-1); user-select: none; }
 .home-search { display: inline-flex; align-items: center; gap: var(--space-1); }
 
 /* Schmal (900 × 600 mit Seitenleiste, offener Chat): eine Spalte – oben die Liste, darunter die rechte Spalte,
@@ -61,7 +60,7 @@
   .home-main { flex: 1 1 0; min-height: 9rem; }
   .home-side { flex: 0 1 auto; max-height: 60%; padding: var(--space-3); }
   .home[data-selected] .home-side { flex-basis: 60%; }
-  .home-idle > :is(.home-sentence, .home-brief), .home-recent, .home-dock-hint, .home-keys { display: none; }
+  .home-idle > :is(.home-sentence, .home-brief), .home-dock-hint, .home-keys { display: none; }
   .home-notes-row { flex-wrap: nowrap; overflow: hidden; }
   .home-empty { padding-top: 0; }
 }

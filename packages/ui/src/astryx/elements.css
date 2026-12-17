@@ -78,3 +78,9 @@
   .based-row[data-actions="hover"] .based-row-meta { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .based-row-actions { transition: none !important; } }
+
+.based-action-strip {
+  display: flex; align-items: center; min-width: 0; gap: var(--space-2);
+  overflow-x: auto; padding: var(--space-1); scroll-padding: var(--space-2);
+}
+.based-action-strip > * { flex: none; }

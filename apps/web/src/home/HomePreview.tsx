@@ -14,7 +14,7 @@ import type { PageReplica, StoreClient } from "../worker/client.js";
 import { clock } from "./hooks.js";
 import { ApprovalDetails } from "./ApprovalDetails.js";
 import { KIND_LABEL } from "./HomeList.js";
-import { TaskCard, type TaskCardHandlers } from "./TaskCard.js";
+import { TaskAnswer, TaskCard, type TaskCardHandlers } from "./TaskCard.js";
 
 const dayLabel = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
@@ -60,6 +60,7 @@ export interface PreviewHandlers {
   canRemember?: boolean;
   approvalInput?: unknown;
   writable?: boolean;
+  answer?: string | undefined;
   onApprove: (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") => void;
   onStopRun: (runID: string) => void;
   onUndoTask: (taskID: string) => void;
@@ -89,8 +90,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           <BasedIconButton label="Close preview" tooltip="Close preview (Esc)" icon={<Icon name="close" size={20} />} onClick={h.onClose} testID="home-preview-close" />
         </span>
       </header>
-      <h2 className="t-section home-preview-title">{item.title}</h2>
-      {subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
+      <h2 tabIndex={-1} className="t-section home-preview-title">{item.title}</h2>
+      {h.answer !== undefined && item.taskID ? <TaskAnswer answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
+      {h.answer === undefined && subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
 
       {item.event && h.writable ? <section className="home-preview-actions">
         <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onOpen(item)} />

@@ -31,12 +31,13 @@ export const rowID = (key: string) => "home-row-" + key.replace(/[^a-zA-Z0-9_-]/
 interface Props {
   list: List;
   nowMs: number;
+  since?: number | undefined;
   selected: string | undefined;
   onSelect: (key: string) => void;
   onOpen: (item: HomeItem) => void;
 }
 
-export function HomeList({ list, nowMs, selected, onSelect, onOpen }: Props) {
+export function HomeList({ list, nowMs, since, selected, onSelect, onOpen }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   // Auswahl per Tastatur bleibt im Blick, ohne dass die Liste bei jedem Klick springt
   useEffect(() => {
@@ -55,10 +56,12 @@ export function HomeList({ list, nowMs, selected, onSelect, onOpen }: Props) {
             const time = homeItemTime(it, nowMs);
             // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
             const failed = it.card?.state === "failed";
+            const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
+            const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
             return (
               <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID="home-row" title={it.title}
                 icon={<Icon name={failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
-                description={it.context ? (failed && it.context !== "Failed" ? `Failed · ${it.context}` : it.context) : undefined}
+                description={fresh ? ["Since last visit", detail].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "danger" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
                 data={{ object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}

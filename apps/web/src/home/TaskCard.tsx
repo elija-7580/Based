@@ -24,6 +24,17 @@ export interface TaskCardHandlers {
   onOpenProject: (id: string) => void;
 }
 
+/** Die Antwort bleibt auch nach dem Schließen des Auftrags direkt auf Home benutzbar. */
+export function TaskAnswer({ answer, onSaveAsPage, onContinueInChat }: { answer: string } & Pick<TaskCardHandlers, "onSaveAsPage" | "onContinueInChat">) {
+  return <>
+    <span tabIndex={-1} className="task-answer-x" data-testid="home-task-answer">{answer}</span>
+    <span className="task-actions">
+      <Button variant="secondary" label="Save as page" onClick={onSaveAsPage} />
+      <Button variant="ghost" label="Continue in chat" onClick={onContinueInChat} />
+    </span>
+  </>;
+}
+
 const WORKING = new Set(["understanding", "executing", "handedOff"]);
 
 export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; projectName: (id: string) => string | undefined } & TaskCardHandlers) {
@@ -92,15 +103,8 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
           </>
         ) : null}
 
-        {p === "answered" && card.answer !== undefined ? (
-          <>
-            <span className="task-answer-x" data-testid="home-task-answer">{card.answer}</span>
-            <span className="task-actions">
-              <Button variant="secondary" label="Save as page" onClick={h.onSaveAsPage} />
-              <Button variant="ghost" label="Continue in chat" onClick={h.onContinueInChat} />
-            </span>
-          </>
-        ) : null}
+        {p === "answered" && card.answer !== undefined ?
+          <TaskAnswer answer={card.answer} onSaveAsPage={h.onSaveAsPage} onContinueInChat={h.onContinueInChat} /> : null}
 
         {p === "done" || p === "undone" || p === "handedOff" ? (
           <>
