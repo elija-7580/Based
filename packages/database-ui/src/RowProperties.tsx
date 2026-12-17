@@ -36,10 +36,10 @@ export function RowProperties({ rowID }: { rowID: string }) {
         const open = (el: HTMLElement) => setEditing({ propID: p.id, anchor: el });
         return (
           <div key={p.id} className="dbui-rowprop" role="listitem">
-            <span className="dbui-rowprop-name" title={p.description ?? p.name}><Icon name={PROPERTY_ICONS[p.type] ?? "text"} size={14} /><span className="dbui-clip">{p.name}</span></span>
-            {canEdit && <span hidden id={id + "-action"}>Edit {p.name}</span>}
+            <span className="dbui-rowprop-name" title={p.description ?? p.name}><Icon name={PROPERTY_ICONS[p.type] ?? "text"} size={14} /><span id={id + "-name"} className="dbui-clip">{p.name}</span></span>
+            {canEdit && <span hidden id={id + "-action"}>Edit</span>}
             <div className={"dbui-rowprop-value" + (canEdit ? " editable" : "")} {...(canEdit ? {
-              role: "button", tabIndex: 0, id, "aria-labelledby": `${id}-action ${id}`,
+              role: "button", tabIndex: 0, id, "aria-labelledby": `${id}-action ${id}-name ${id}`,
               onClick: (e: React.MouseEvent<HTMLElement>) => { if (!(e.target as HTMLElement).closest("a")) open(e.currentTarget); },
               onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(e.currentTarget); } },
             } : {})}>

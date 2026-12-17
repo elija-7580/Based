@@ -53,7 +53,8 @@ for (const density of ["compact", "comfortable"]) {
     })).toBe(height);
     await page.keyboard.press("Space");
     const peek = page.getByTestId("row-peek");
-    await expect(peek.getByTestId("row-properties")).toContainText("Note");
+    await expect(peek.getByTestId("row-properties").getByText("Note")).toBeVisible();
+    await expect(peek.getByRole("button", { name: "Edit Note Empty" })).toBeVisible();
     await page.getByRole("button", { name: "Open as full page" }).click();
     await expect(peek).toHaveCount(0);
     const field = page.getByRole("button", { name: "Edit Note" });
