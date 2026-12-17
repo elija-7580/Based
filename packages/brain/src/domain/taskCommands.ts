@@ -8,7 +8,8 @@
 // Feld-Zuweisung), weil sie als lokale Transaktion in den Store geht.
 import { z } from "zod";
 import { pv, setValue, type Database, type PropertySchema } from "@based/core";
-import { assignTask, type AssignTaskRejection } from "../agents/taskAssignment.js";
+import { TASK_TYPE, type TaskData } from "../agents/task.js";
+import { assignTask, resolveAssignee, type AssignTaskRejection } from "../agents/taskAssignment.js";
 import { addTaskComment, COMMENT_TYPE } from "../agents/taskComments.js";
 import { getRecord } from "../agents/records.js";
 import { statusProperty, taskRowBrief, taskRowDatabase } from "../agents/taskRows.js";
@@ -85,10 +86,15 @@ export const taskList = defineCommand({
 
 export const taskComplete = defineCommand({
   name: "task.complete",
-  summary: "Mark a task as completed. A task that is already closed (completed or canceled) stays as it is.",
+  summary: "Complete the task locally. For GitHub requests, closing the remote issue requires separate confirmation.",
   permission: "tasks.write", effect: "workspace", repeat: "idempotent",
   input: rowInput,
   run: (ctx, { taskID }) => {
+    if (getRecord<TaskData>(ctx.store, TASK_TYPE, taskID)?.data.githubIssue) {
+      if (ctx.actor.kind !== "user") return fail("forbidden", "Only the owner can complete a GitHub request.");
+      const changed = ctx.agents.completeIssue(taskID);
+      return ok(getTask(ctx.store, { kind: "request", id: taskID })!, changed);
+    }
     const t = trackerRow(ctx, taskID);
     if (!t.ok) return t.res;
     const last = lastGroup(t.status);
@@ -151,6 +157,14 @@ export const taskAssign = defineCommand({
   permission: "agents.assign", effect: "agentRun", repeat: "deduplicated",
   input: z.strictObject({ taskID: id, assignee: z.string().trim().min(1).max(200), note: z.string().trim().max(4000).optional() }),
   run: (ctx, input): CommandResult<AssignValue> => {
+    if (getRecord<TaskData>(ctx.store, TASK_TYPE, input.taskID)?.data.githubIssue) {
+      const agent = resolveAssignee(ctx.agents, input.assignee);
+      if ("reason" in agent) return fail(agent.reason, "Unknown agent or squad.");
+      try {
+        const { run, duplicate } = ctx.agents.assignIssue(input.taskID, agent.to, input.note ?? "Review and propose a response.");
+        return ok({ task: getTask(ctx.store, { kind: "request", id: input.taskID })!, runID: run.id, duplicate }, !duplicate);
+      } catch { return fail("task-closed", "Choose an open GitHub issue."); }
+    }
     const r = assignTask(ctx.store, ctx.agents, {
       type: "assignTask", rowID: input.taskID, assignee: input.assignee, source: { kind: "field" },
       brief: ({ row, db }) => [taskRowBrief(ctx.store, row, db), input.note ? `Note from whoever assigned it:\n${input.note}` : ""].filter(Boolean).join("\n\n"),

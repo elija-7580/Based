@@ -219,7 +219,7 @@ Not ported from the Swift server: the resources `brain://about` and
 | `resolve_inbox` | Answer a local approval with the rule `allow based.resolve_inbox`. Project, server and protected requests always require the user in Based. |
 | `ask_main_agent` | Hand a task to the main agent; it appears on Home and its run shows up in `list_runs` |
 | `list_team` | Agents (name, role) and squads (lead, members) |
-| `assign_task` | Give a task to an agent or a squad; it becomes a queued run that Based works on. A squad's lead hands out the parts |
+| `assign_task` | Give a task to an agent or squad. For a GitHub review use `issue_task_id` from `get_project`. Same issue revision and assignee return the same run. `get_run` links to the request. Review does not authorize closing the issue. |
 | `delegate_task` | For a squad's lead during its run: hand one part to a member (`parent_run` links it to the lead's run) |
 | `create_plan` / `start_plan` / `cancel_plan` | Agent graph: a plan of steps with `depends_on`, `wave`, `role`, `agent` (draft first); start turns every step into a queued run that Based starts once its dependencies are done; cancel stops the open runs |
 | `update_plan` | Name, goal, budget (€) of a plan; with a budget steps run on the low model from 80 % and stop at 100 % until it is raised. `create_plan` also takes `template` (feature, research, inbox) and a goal |

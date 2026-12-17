@@ -157,3 +157,7 @@ Am bestehenden `agentRun` sind `modelRef` (Anbieter/Modell für Fortsetzung und 
 Neue serverseitige SQLite-Tabelle `server_routine_pending` für noch nicht entschiedene Ereignisse während der Ruhezeit. Der Start legt sie mit `CREATE TABLE IF NOT EXISTS` an. Sie enthält je Auslöser Schlüssel, Typ, Routine, Ziel, Zeitpunkt und bei Zeilenänderungen den vorherigen Vergleichswert. Nach der Entscheidung und Speicherung des Laufs entfällt der Eintrag. Kein neuer Sync-Datensatz und kein Versionswechsel.
 
 Die ebenfalls automatisch angelegte Tabelle `server_routine_calendar` hält pro aktiver Server-Kalenderroutine die letzte Prüfung in Millisekunden fest. Nach einem Ausfall hat ein bereits begonnener Termin eine Ausfallmeldung mit `trigger.missedMeeting: true`. Diese Meldung startet keine nachträgliche Vorbereitung.
+
+### 17.12.2026 · GitHub-Aufträge
+
+`githubIssue.closeRequestedFor?: number` ist die bei Abschluss der Aufgabe bestätigte GitHub-Änderungszeit in Millisekunden. Das Feld dient zur Zuordnung einer ausstehenden Rückmeldung. Ein synchronisierter Wert allein erteilt keine Schreibberechtigung. `githubIssue.sequence?: number` unterscheidet Änderungen mit gleicher GitHub-Sekunde, ohne Angabe gilt 0. `githubIssue.deliveries?: string[]` enthält bis zu 32 Kennungen für Wiederholungen in derselben Sekunde. Alte Aufträge ohne dieses Feld bleiben lesbar. Der Lauf verweist über das bestehende `taskID` auf den Auftrag. Keine Dateimigration.
