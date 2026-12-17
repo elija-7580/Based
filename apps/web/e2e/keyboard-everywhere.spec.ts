@@ -92,11 +92,14 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await page.keyboard.press("ArrowRight");
   expect(await page.evaluate(() => !!document.activeElement?.closest(".sidebar-view"))).toBe(true);
   await page.getByTestId("sync-status").focus();
-  // Am Fuß der Library stehen jetzt Meetings und Drive, beide auch mit der Tastatur erreichbar.
+  // Alle drei Direktziele am Fuß der Library sind auch mit der Tastatur erreichbar.
   const drive = page.getByTestId("sidebar-drive");
+  const people = page.getByTestId("sidebar-people");
   const meetings = page.getByTestId("sidebar-meetings");
   await page.keyboard.press("ArrowUp");
   await expect(drive).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(people).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(meetings).toBeFocused();
   await page.keyboard.press("ArrowUp");

@@ -472,13 +472,13 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Highlight the parent unless the user pinned a dedicated shortcut.
   const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"],
+    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "home"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child)) entries[parent].active = true;
   }
   // Meeting-Notizen gehören seit 13.12.2026 zu Calendar (neben Calls), nicht mehr als Reiter in die Library.
-  if (route.name === "meetings") entries.calendar.active = true;
+  if (route.name === "meetings") entries[navCommandVisible("calls") ? "calendar" : "library"].active = true;
   // 13.12.2026: Auf einer Seite oder Datenbank war kein Eintrag der Icon-Leiste markiert – man wusste nicht, in welchem
   // Bereich man ist. Seiten gehören zur Library (die Startseite zu Home), Agenten-Projekte (wie Läufe) zu Agents.
   if (route.name === "page" && !entries.home.active) entries.library.active = true;
@@ -686,10 +686,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       />}
       {/* Elija 13.12.2026 (Karte): Drive gehört zur Library und steht in deren Leiste unter dem Seitenbaum, nicht mehr
           als Textlink neben dem Titel. In Drive führt „Pages“ zurück (drive/DriveSidebar.tsx). */}
-      {areaFilled || !(navCommandVisible("drive") || navCommandVisible("calls") || (ai && homePage)) ? null : (
-        <div className="area-section sidebar-files" role="group" aria-label="Files">
+      {areaFilled || !(navCommandVisible("customers") || navCommandVisible("drive") || navCommandVisible("calls") || (ai && homePage)) ? null : (
+        <div className="area-section sidebar-files" role="group" aria-label="Library shortcuts">
           {ai && homePage ? <BasedNavRow label="Agent dashboard" icon={<Icon name="home" size={16} />} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" /> : null}
           {navCommandVisible("calls") ? <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} testID="sidebar-meetings" /> : null}
+          {navCommandVisible("customers") && !direct("customers") ? <BasedNavRow label={entries.customers.name} icon={<Icon name={entries.customers.icon} />} onClick={entries.customers.go} testID="sidebar-people" /> : null}
           {navCommandVisible("drive") ? <BasedNavRow label="Drive" icon={<Icon name="drive" size={16} />} onClick={() => onNavigate({ name: "drive" })} testID="sidebar-drive" /> : null}
         </div>
       )}

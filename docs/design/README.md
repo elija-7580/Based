@@ -197,3 +197,13 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### J4 · Bereiche und Ziele
+
+O04. Die achte Standardposition verdrängte in kleineren Fenstern die Beschriftungen. Die Schiene folgt den sieben Hauptbereichen im Zielbild. Wie in [Linear](https://linear.app/docs/sidebar-and-navigation) gibt es eine kurze gemeinsame Navigation und persönliche Direktzugriffe. „People“ ist zuerst eine Zeile der Library bei Drive. Wer sie täglich nutzt, kann ihren Knopf wie zuvor in der Schiene behalten. In einer gespeicherten Reihenfolge bleibt ihr Platz erhalten. Am Telefon bleiben die Kontakte unter „More“ direkt erreichbar. Die Kontaktdetails selbst ändern sich nicht.
+
+Im Raster hat Schreiben Vorrang. Nach dem Abwählen der Zelle mit Esc darf die Navigation wieder auf G antworten. Die Vorschau der Folgetasten nennt auch Graph, Meetings und Coding, sofern sie im Build und mit der aktuellen KI-Einstellung erreichbar sind. Vorbild sind [Linears Tastenkombinationen](https://linear.app/docs/keyboard-shortcuts).
+
+Der Hinweis nach G kann bei geringer Fensterhöhe die ersten Einträge über den Rand schieben. Die Ziele teilen sich die Breite wie in der [Tastaturhilfe von Gmail](https://support.google.com/mail/answer/6594). Die Reihenfolge beim Lesen bleibt erhalten.
+
+Wenn der persönliche Direktzugriff fehlt, gab es im Kopf von People keinen Weg zurück zum Hauptbereich. Wie bei Drive zeigt der Pfad Library und die Liste. Ein Kontakt behält zusätzlich die Verknüpfung zu People. Das orientiert sich an den verlinkten Pfaden von Notion. Der persönliche Direktzugriff ändert den Ort des Inhalts nicht.

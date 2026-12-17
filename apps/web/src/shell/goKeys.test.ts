@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import { goKeyStep } from "./goKeys.js";
+import { jumpAvailable, workspaceKeys } from "./jumpKeys.js";
 import { KEYMAP } from "./keymap.js";
 import { listKeyAction } from "./listKeys.js";
-import { NAV } from "./sidebarNav.js";
+import { matchCommands, NAV } from "./sidebarNav.js";
 
 describe("Tasten der Hülle (g, c, /, s)", () => {
   it("g + Buchstabe springt in den Bereich; unbekannte zweite Taste bricht ab und gehört nicht der Hülle", () => {
@@ -56,4 +57,22 @@ describe("Tasten in Listen (listKeys)", () => {
     for (const k of ["Enter", "e", "x", "Escape"]) expect(listKeyAction(key(k), -1, 3), k).toBeUndefined();
     expect(listKeyAction(key("e", { metaKey: true }), 1, 3)).toBeUndefined();
   });
+});
+
+it("offers the same destination keys in search, the chord hint and the current build", () => {
+  for (const channel of ["dev", "beta"] as const) for (const ai of [false, true]) {
+    const shown = workspaceKeys(ai, channel).map(e => e.id);
+    for (const entry of KEYMAP.filter(e => e.id.startsWith("go.") && e.keys.startsWith("G "))) {
+      const id = entry.id.slice(3);
+      const key = entry.keys.slice(2).toLowerCase();
+      const jump = goKeyStep({ prefix: "g" }, key, dest => jumpAvailable(dest, ai, channel));
+      const searchable = matchCommands(entry.label, { ai, channel }).some(command => command.id === id);
+      expect(searchable, entry.label).toBe(shown.includes(entry.id));
+      if (shown.includes(entry.id)) expect(jump.action).toEqual({ kind: "jump", id });
+      else expect(jump.taken).toBe(false);
+    }
+    if (channel === "beta") expect(shown).not.toContain("go.graph");
+    if (channel === "dev") expect(shown).toEqual(expect.arrayContaining(["go.graph", "go.meetings", "go.customers", "go.tasks"]));
+    if (!ai) for (const id of ["coding", "chat", "team", "foryou"]) expect(shown).not.toContain("go." + id);
+  }
 });

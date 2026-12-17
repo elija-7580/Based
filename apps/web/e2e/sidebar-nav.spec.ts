@@ -13,8 +13,8 @@ async function ready(page: Page) {
 const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 // Elija 11.12.2026 (Aufbau wie Macro): oben steht eine Icon-Leiste mit einem Knopf je Bereich; der Name ist das Label.
 const topNames = (page: Page) => nav(page).getByTestId("rail").locator(":scope > .rail-btn:not(.rail-create)").evaluateAll((bs) => bs.map((b) => (b.getAttribute("aria-label") ?? "").split(",")[0]!));
-// 13.12.2026: People hat einen eigenen Eintrag hinter Library
-const ALL = ["Inbox", "Home", "Library", "People", "Tasks", "Agents", "Mail", "Calendar"];
+// The seven default areas. People can be pinned and retains its former place in saved layouts.
+const ALL = ["Inbox", "Home", "Library", "Tasks", "Agents", "Mail", "Calendar"];
 
 test("Icon-Leiste: Create, dann ein Knopf je Bereich; unten Trash und Settings; Graph und Coding bleiben über Library und ⌘K erreichbar", { tag: "@smoke" }, async ({ page }) => {
   await ready(page);
@@ -126,8 +126,8 @@ for (const theme of ["light", "dark"] as const) {
       await expect.poll(() => rail.getByRole("button").evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().bottom))), `${width}`).toBeLessThanOrEqual(height);
       const boxes = await rail.getByRole("button").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute("aria-label"), named: e.classList.contains("rail-named"), x: r.x, y: r.y, w: r.width, h: r.height }; }));
       expect(boxes.length, `${width}`).toBeGreaterThanOrEqual(10);
-      // Bereiche mit Namen (15.12.2026) sind 56 × 52; passen sie mit Namen nicht alle hinein (900 × 600), reine Icons 40 × 40
-      expect(boxes.some((b) => b.named), `${width}`).toBe(height >= 700);
+      // Seven labels fit even at 900 × 600. The saved eight-button layout is exercised separately.
+      expect(boxes.filter((b) => b.named).map(b => b.name?.split(",")[0])).toEqual(ALL);
       for (const [i, b] of boxes.entries()) {
         expect(Math.round(b.w), `${b.name} ${width}`).toBe(b.named ? 56 : 40);
         expect(Math.round(b.h), `${b.name} ${width}`).toBe(b.named ? 52 : 40);
@@ -175,7 +175,7 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
   await drag(item("Calendar"), item("Inbox"), (b) => ({ x: b.width / 2, y: 4 }));
   await expect.poll(top).toEqual(["Calendar", ...ALL.slice(0, -1)]);
   await drag(tools.getByRole("button", { name: /^Trash/ }), item("Home"), (b) => ({ x: b.width / 2, y: b.height - 4 }));
-  await expect.poll(top).toEqual(["Calendar", "Inbox", "Home", "Trash", "Library", "People", "Tasks", "Agents", "Mail"]);
+  await expect.poll(top).toEqual(["Calendar", "Inbox", "Home", "Trash", "Library", "Tasks", "Agents", "Mail"]);
   await expect.poll(footer).toEqual(["Search", "Settings"]);
   await drag(item("Calendar"), tools.getByRole("button", { name: "Settings" }), (b) => ({ x: b.width / 2, y: 4 }));
   for (const reload of [false, true]) {
@@ -183,7 +183,7 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     }
-    await expect.poll(top).toEqual(["Inbox", "Home", "Trash", "Library", "People", "Tasks", "Agents", "Mail"]);
+    await expect.poll(top).toEqual(["Inbox", "Home", "Trash", "Library", "Tasks", "Agents", "Mail"]);
     await expect.poll(footer).toEqual(["Search", "Calendar", "Settings"]);
     await tools.getByRole("button", { name: "Calendar" }).click();
     await expect(page.getByTestId("calendar-screen")).toBeVisible();
@@ -215,3 +215,41 @@ for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }]) 
     }
   });
 }
+
+test("A personalized eight-area rail still compacts and can be unpinned across reload", async ({ page }) => {
+  await ready(page);
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.evaluate(() => localStorage.setItem("based.sidebar.nav", JSON.stringify({
+    order: ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"],
+  })));
+  await page.reload();
+  const rail = page.getByTestId("rail");
+  await expect.poll(() => topNames(page)).toEqual(["Inbox", "Home", "Library", "People", "Tasks", "Agents", "Mail", "Calendar"]);
+  await expect(rail.locator(".rail-named")).toHaveCount(0);
+  const compact = await rail.getByRole("button").evaluateAll(items => items.map(el => {
+    const rect = el.getBoundingClientRect();
+    return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom };
+  }));
+  expect(compact.length).toBeGreaterThanOrEqual(10);
+  for (const [index, button] of compact.entries()) {
+    expect(Math.round(button.width)).toBe(40);
+    expect(Math.round(button.height)).toBe(40);
+    expect(button.top).toBeGreaterThanOrEqual(index ? compact[index - 1]!.bottom : 0);
+    expect(button.bottom).toBeLessThanOrEqual(600);
+  }
+  const people = rail.getByRole("button", { name: "People" });
+  await people.click();
+  await expect(people).toHaveAttribute("aria-current", "page");
+  await expect(rail.getByRole("button", { name: "Library" })).not.toHaveAttribute("aria-current", "page");
+  await people.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Unpin from top" }).click();
+  await page.reload();
+  await expect.poll(() => topNames(page)).toEqual(ALL);
+  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+  await expect(rail.locator(".rail-named")).toHaveCount(7);
+  await rail.getByRole("button", { name: "Library" }).click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "People" }).click();
+  await expect(people).toHaveAttribute("aria-current", "page");
+  await page.reload();
+  await expect.poll(() => topNames(page)).toEqual([...ALL, "People"]);
+});

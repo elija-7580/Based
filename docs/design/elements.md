@@ -229,3 +229,11 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### 17.12. · Hauptbereiche und Direktzugriffe (J4, O04)
+
+Die sieben Hauptbereiche nutzen die vorhandenen Knöpfe der Schiene. Search, Trash und Settings bleiben Werkzeuge. Ein untergeordnetes Ziel nutzt in der Bereichsleiste eine BasedNavRow und markiert seinen Hauptbereich in der Schiene. Bei einem persönlichen Direktzugriff markiert die Schiene den Direktzugriff allein. Für People in der Library gilt dieselbe Regel wie für Drive. Der Eintrag im Telefonmenü führt in dieselbe Personenliste. Beim Wechsel der Schrifteinstellung bleiben die Textstile der vorhandenen Zeilen erhalten. Die Tastenvorschau und die Tastatursuche lesen dieselben Ziele wie die Navigation.
+
+Bei langen Folgen im Tastenhinweis stehen die Ziele in zwei Spalten, sobald der Platz reicht. So bleiben auf kleinen Rechnern alle Ziele der laufenden Tastenfolge sichtbar. Auf dem Telefon nutzt die Vorschau die Breite innerhalb der Ränder.
+
+Der Pfad im AreaTopbar bleibt auch bei ausgeblendeten Knöpfen sichtbar. Für Meetings folgt der Hauptbereich dem verfügbaren Einstieg. Mit Calls ist es Calendar, ohne Calls der Meetings-Reiter der Library. Eine ausgeblendete Hauptnavigation wird für einen Sprung nicht automatisch wieder eingeblendet.

@@ -415,3 +415,10 @@ export const firstCombo = (e: KeyEntry) => e.keys.split(" / ")[0]!;
   { id: "list.allVisible", label: "Select visible rows", keys: "Mod+A", scope: "list", group: LISTS },
   { id: "list.range", label: "Select through this row", keys: "Shift+X", scope: "list", group: LISTS },
 );
+
+// Secondary destinations are available even without a personal rail shortcut.
+(KEYMAP as KeyEntry[]).push(
+  { id: "go.graph", label: "Graph", keys: "G G", scope: "global", group: GO },
+  { id: "go.coding", label: "Coding", keys: "G K", scope: "global", group: GO, ai: true },
+  { id: "go.meetings", label: "Meetings", keys: "G E", scope: "global", group: GO },
+);

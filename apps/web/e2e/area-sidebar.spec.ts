@@ -110,10 +110,12 @@ test("Aufbau: eine Leiste je Bereich, Icon-Leiste zeigt den Ort, kein Ziel doppe
   await expect(page.getByTestId("customers-lists")).toBeVisible();
 });
 
-// Elija 13.12.2026 (zwei Karten mit Ja): People ist ein eigener Bereich, Drive steht in der Library-Leiste, Meetings
-// liegen unter Calendar → Calls; über jedem Bereich steht derselbe Kopf (Zurück/Vor, Pfad), der Titel an derselben Kante.
-test("Aufbau: People eigener Bereich, Drive in der Library-Leiste, ein Seitenkopf für alle", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+// The layout saved on 13 December retains the direct People entry and its place.
+test("Aufbau: People an eigener Position, Drive in der Library-Leiste, ein Seitenkopf für alle", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("based.ai", "true");
+    localStorage.setItem("based.sidebar.nav", JSON.stringify({ order: ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"] }));
+  });
   await page.setViewportSize(SIZES[0]!);
   await ready(page, "#library");
   const rail = page.getByTestId("rail");
@@ -127,6 +129,8 @@ test("Aufbau: People eigener Bereich, Drive in der Library-Leiste, ein Seitenkop
   await page.getByTestId("drive-nav-pages").click();
   await expect(page).toHaveURL(/#library$/);
   // People: eigener Eintrag, öffnet mit den Personen
+  await expect(page.getByTestId("sidebar-people")).toHaveCount(0);
+  await expect(rail.locator(":scope > .rail-btn:not(.rail-create)").nth(3)).toHaveAccessibleName("People");
   await rail.getByRole("button", { name: "People" }).click();
   await expect(page).toHaveURL(/#customers/);
   await expect(page.getByTestId("customers-nav-people")).toHaveAttribute("aria-current", "page");

@@ -34,3 +34,7 @@ Tasten an der Stelle gelten, an der man gerade ist.
 - Whiteboard und Graph haben eigene Tasten, stehen aber noch nicht im Register.
 - Kürzel selbst belegen (Einstellungen) – das Register ist dafür vorbereitet, die Verarbeitung noch nicht.
 - Am Mac zu prüfen: Menüleiste (Klick und Kürzelanzeige), ⇧⌘/ gegen die Hilfe-Suche von macOS.
+
+## Bereich wechseln
+
+G U öffnet People, G G den Graph, G E die Besprechungsnotizen, G P die Anrufe und G K Coding. Ausgeblendete Direktzugriffe bleiben über G und ⌘K erreichbar. Bei aktiver Tabellenzelle gehören Buchstaben weiter dem Raster. Esc hebt erst eine Mehrfachauswahl und dann die Zellenauswahl auf. Wenn keine Zelle mehr aktiv ist, öffnet G die Bereichsauswahl. Das gilt für das selbständige Raster außerhalb des Editors.

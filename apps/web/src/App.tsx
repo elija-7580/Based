@@ -49,6 +49,7 @@ import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
 import { Icon, type IconName } from "./icons.js";
 import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
+import { jumpAvailable } from "./shell/jumpKeys.js";
 import { installGoKeys, type GoAction } from "./shell/goKeys.js";
 import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabIntent.js";
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
@@ -265,7 +266,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   useEffect(() => installArrowNav(window), []);
   // Hülle ohne Maus (shell/goKeys.ts): g + Buchstabe springt in einen Bereich, c = Create, / = Suche, s s / s c = geteilte Ansicht.
   const goKeys = useRef<(a: GoAction) => void>(() => undefined);
-  useEffect(() => installGoKeys(window, (a) => goKeys.current(a), (id) => commandVisible(id)), []);
+  useEffect(() => installGoKeys(window, (a) => goKeys.current(a), (id) => jumpAvailable(id, ai)), [ai]);
   useEffect(() => {
     const commands = installCommands(window);
     // BSD-551: Hilfe → „Show Welcome Tour“ (menu.rs, ohne Taste) kommt über denselben Weg.
