@@ -12,6 +12,7 @@ import "./teamspaces.css";
 import markLight from "../../../../docs/design/logo/based-mark-small.svg?url";
 import markDark from "../../../../docs/design/logo/based-mark-small-on-dark.svg?url";
 import { Icon, type IconName } from "../icons.js";
+import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { MoveDialog } from "./MoveDialog.js";
 import { DeleteTeamspaceDialog, TeamspaceDialog, type TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
@@ -598,6 +599,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <div className="sync-card-hint">Click for sync settings</div>
     </div>
   );
+  const workspaceTitle = outline?.workspaceName.trim() ? <span className="ws-name" data-testid="workspace-name" title={outline.workspaceName}>{outline.workspaceName}</span> : <span className="wordmark">based</span>;
   const menuSection = menu ? outline?.nodes[menu.id]?.section : undefined;
 
   // „Show sidebar“: im schmalen Fenster oben links über der Seite, sonst (⌘\) oben in der Icon-Leiste. Überfahren
@@ -653,7 +655,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         <img className="on-light" src={markLight} alt="" />
         <img className="on-dark" src={markDark} alt="" />
         {/* Elija 22.11.2026 (wie auf der Website): oben steht der Name des Workspace, das Zeichen davor bleibt die Marke. */}
-        {outline?.workspaceName.trim() ? <span className="ws-name" data-testid="workspace-name" title={outline.workspaceName}>{outline.workspaceName}</span> : <span className="wordmark">based</span>}
+        {isGuest() ? workspaceTitle : <WorkspaceMenu name={outline?.workspaceName.trim() || "based"} title={workspaceTitle} route={route} navigate={onNavigate} />}
         {outline?.workspaceIcon ? <span className="ws-icon" data-testid="workspace-icon-badge" title={outline.workspaceName} aria-label={`Workspace ${outline.workspaceName}`}>{outline.workspaceIcon}</span> : null}
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"

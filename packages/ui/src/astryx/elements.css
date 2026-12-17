@@ -78,3 +78,7 @@
   .based-row[data-actions="hover"] .based-row-meta { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .based-row-actions { transition: none !important; } }
+
+/* Ein Menü am Titel teilt sich die verfügbare Breite mit den benachbarten Aktionen. */
+.based-menu-host { display: flex; flex: 1; min-width: 0; }
+.based-menu-title { display: flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 100%; }

@@ -122,6 +122,8 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
   const [note, setNote] = useState("");
   const [web, setWeb] = useState(true);
   const [remaining, setRemaining] = useState(120);
+  const invitation = useRef<HTMLDivElement>(null);
+  const digits = useRef<HTMLInputElement>(null);
   const actions = useRef({ access, onChange });
   actions.current = { access, onChange };
   const browserLink = webPairingLink(location.href, address, ticket);
@@ -130,6 +132,18 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
     if (!ticket) return;
     try { return qrDataURL(link); } catch { return; }
   }, [ticket, link]);
+
+  useEffect(() => {
+    if (!ticket) return;
+    const panel = invitation.current;
+    if (!panel) return;
+    if (claimed) {
+      if (panel.contains(document.activeElement) || document.activeElement === document.body) digits.current?.focus();
+    } else {
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "start" });
+    }
+  }, [ticket, claimed]);
 
   useEffect(() => {
     if (!ticket && !approved) return;
@@ -207,8 +221,8 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
   return <VStack gap={2}>
     <BasedField label="Device name" value={name} onChange={setName} disabled={busy || !!ticket} />
     {!ticket ? <Row label="Pair a device" hint="Create a single-use link valid for two minutes.">
-      <BasedButton label="Pair…" busy={busy} onClick={() => void run("start")} />
-    </Row> : <VStack gap={2} data-testid="tailnet-pairing">
+      <span data-testid="pair-device-start"><BasedButton label="Pair…" busy={busy} onClick={() => void run("start")} /></span>
+    </Row> : <div ref={invitation} role="group" aria-label="Pair a device" tabIndex={-1} data-testid="tailnet-pairing"><VStack gap={2}>
       <Row label={claimed ? "Waiting for your approval" : "Scan on your new device"} hint={claimed ? "Enter the code shown on your new device. Cancel if you did not request this." : "Only share this invitation with a device you control."}>
         <Value>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</Value>
       </Row>
@@ -221,11 +235,11 @@ export function PairDevice({ address, access, onChange }: { address: string; acc
         }} />
         {browserLink ? <BasedButton label={web ? "Use native app code" : "Use browser code"} variant="ghost" onClick={() => setWeb(!web)} /> : null}
       </> : null}
-      <BasedField label="Code from new device" inputMode="numeric" autoComplete="off" disabled={busy} value={code}
+      <BasedField inputRef={digits} label="Code from new device" inputMode="numeric" autoComplete="off" disabled={busy} value={code}
         onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} />
       <BasedButton label="Approve device" variant="primary" disabled={!/^\d{6}$/.test(code)} busy={busy} onClick={() => void run("approve")} />
       <BasedButton label="Cancel pairing" variant="ghost" disabled={busy} onClick={() => void run("cancel")} />
-    </VStack>}
+    </VStack></div>}
     {note ? <Text type="supporting" role="status">{note}</Text> : null}
   </VStack>;
 }

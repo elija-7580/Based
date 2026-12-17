@@ -92,11 +92,12 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const cur = Math.min(active, Math.max(0, hits.length - 1));
   const target = useRef<string | undefined>(undefined);
   const open = (hit: SettingsHit) => {
-    target.current = hit.section;
+    const pairing = hit.page === "sync" && (hit.label === "Add a device" || hit.label === "Pair a device");
+    target.current = pairing ? "pair" : hit.section;
     if (hit.section === "diagnostics-dev") setDeveloper(true);
     setQuery("");
     setActive(0);
-    onNavigate({ name: "settings", page: hit.page });
+    onNavigate({ name: "settings", page: pairing ? "pair" : hit.page });
   };
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -130,12 +131,14 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const resultList = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const previous = useRef(pageID);
+  const pairShortcut = useRef(pageID === "pair");
   useEffect(() => {
     if (searching) resultList.current?.querySelectorAll("li")[cur]?.scrollIntoView({ block: "nearest" });
   }, [searching, cur, query]);
   useEffect(() => {
     if (previous.current === pageID) return;
     previous.current = pageID;
+    pairShortcut.current = pageID === "pair";
     if (pageID !== "diagnostics") setDeveloper(devViewPref.get());
     if (!target.current && narrow && pageID) header.current?.focus({ preventScroll: true });
   }, [narrow, pageID]);
@@ -143,6 +146,19 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   // Nach dem Öffnen eines Treffers zum Abschnitt rollen und ihn fokussieren (Screenreader lesen die Überschrift).
   useEffect(() => {
     const id = target.current;
+    if ((pairShortcut.current || id === "pair") && page.id === "sync") {
+      pairShortcut.current = false;
+      target.current = undefined;
+      const root = header.current?.closest(".settings-page");
+      if (!root) return;
+      const find = (selector: string) => root.querySelector<HTMLElement>(selector);
+      const destination = find('[data-testid="pair-device-start"] button')
+        ?? find('[data-testid="tailnet-switch"]')
+        ?? find('[data-testid="settings-section-sync-server"]');
+      destination?.focus({ preventScroll: true });
+      destination?.scrollIntoView({ block: "center" });
+      return;
+    }
     if (!id) return;
     const el = document.querySelector<HTMLElement>(`[data-testid="settings-section-${CSS.escape(id)}"]`);
     if (!el) return;
