@@ -43,6 +43,7 @@ export interface DatabaseViewProps {
 
 /** Unter dem Text einer Datenbankzeile (Peek und ganze Seite): Kommentare und Verlauf, wenn sie eine Aufgabe ist (tasks/TaskActivity.tsx). */
 export interface RowActivityProps {
+  focusPost?: string | undefined;
   rowID: string;
   readOnly: boolean;
 }

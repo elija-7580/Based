@@ -95,6 +95,7 @@ test("Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt 
   await refine.fill("more formal");
   await page.keyboard.press("Enter");
   await expect(box.getByTestId("ai-preview")).toHaveText("Good day to you.");
+  await expect(refine).toBeFocused();
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(box).toBeHidden();
   await expect(editor).toContainText("Good day to you.");

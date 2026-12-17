@@ -32,6 +32,8 @@ export interface MeetingTestHooks {
 /** BSD-281: dazu die Seite der laufenden Aufnahme (Pille oben in der Seitenleiste). */
 export interface WebMeetingHost extends MeetingHost {
   recordingPage(): string | undefined;
+  /** Finalize a saved voice note using the same battery and transcription policy as a meeting. */
+  finishVoiceNote(pageID: string, assetID: string): Promise<void>;
   /** Feedback 18. 11. (Meeting erkannt → „Start transcribing“): Aufnahme im ersten Meeting-Block der Seite starten. */
   startOnPage(pageID: string): Promise<boolean>;
   /**
@@ -256,6 +258,20 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
       } finally {
         r?.close();
       }
+    },
+    async finishVoiceNote(pageID, assetID) {
+      await probeServer();
+      if (!activeTranscriber()) return;
+      const page = await client.openPage(pageID);
+      try {
+        const id = page.store.children("b:" + pageID).find(blockID => {
+          const info = meetingInfo(page.store, blockID);
+          return info?.tracks?.length === 1 && info.tracks[0]?.asset.id === assetID && info.tracks[0].role === "upload";
+        });
+        if (!id || page.store.isReadOnly) return;
+        await recorder.finalize(page.store, id);
+        remember(page.store, id);
+      } finally { page.close(); }
     },
     async importOnPage(pageID, file) {
       let r: PageReplica | undefined;

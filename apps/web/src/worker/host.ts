@@ -127,7 +127,7 @@ export interface OpenedWorkspace {
 }
 
 export interface HostOptions {
-  open: (opts: { device: DeviceNodeStore; opfs?: string; propertyRecords?: boolean; lazy?: boolean }) => Promise<OpenedWorkspace>;
+  open: (opts: { device: DeviceNodeStore; syncURL?: string; opfs?: string; propertyRecords?: boolean; lazy?: boolean }) => Promise<OpenedWorkspace>;
   post: (e: Event) => void;
   fetch?: typeof fetch;
   online?: () => boolean;
@@ -407,7 +407,7 @@ export class StoreHost {
         this.opts.post({ type: "device", node });
       },
     };
-    this.ws = await this.opts.open({ device: deviceStore, ...(opfs === undefined ? {} : { opfs }), ...(propertyRecords === undefined ? {} : { propertyRecords }), ...(lazy ? { lazy: true } : {}) });
+    this.ws = await this.opts.open({ device: deviceStore, ...(sync?.url ? { syncURL: sync.url } : {}), ...(opfs === undefined ? {} : { opfs }), ...(propertyRecords === undefined ? {} : { propertyRecords }), ...(lazy ? { lazy: true } : {}) });
     const store = this.ws.store;
     // BSD-579: „me“ heißt „der Besitzer des Workspaces“ (docs/data-format.md) – ein Gast schreibt unter seiner Kennung
     if (userID) store.userID = userID;

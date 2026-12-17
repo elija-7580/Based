@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Claude-Abo über Claude Code (wie BSD-257 für ChatGPT). TS-based-server mit --coding-root, Fake-`claude` im PATH,
-// freigegebener Schlüssel als erkannte Anmeldung und dem Fake-ACP-Agenten als „claude“. Anbieter „Claude plan“ in
+// isoliertes Abo-Testkonto als Anmeldung und dem Fake-ACP-Agenten als „claude“. Anbieter „Claude plan“ in
 // Einstellungen → Agents & AI wählen, Status sehen, Chat-Turn über die Claude-Code-Sitzung.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
@@ -29,12 +29,13 @@ test.beforeAll(async ({ browserName }) => {
   mkdirSync(bin);
   writeFileSync(join(bin, "claude"), "#!/bin/sh\necho '2.1.0 (Claude Code)'\n");
   chmodSync(join(bin, "claude"), 0o755);
+  writeFileSync(join(dataDir, ".claude.json"), JSON.stringify({ oauthAccount: { organizationName: "Test" } }));
   const agents = join(dataDir, "agents.json");
   writeFileSync(agents, JSON.stringify([{ id: "claude", command: process.execPath, args: [FAKE] }, { id: "codex", enabled: false }, { id: "gemini", enabled: false }, { id: "opencode", enabled: false }]));
-  server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1",
+  server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1",
     "--public-url", `http://localhost:${webPort}`, "--coding-root", root, "--coding-agents", agents], {
     cwd: serverDir,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BASED_TOKEN: TOKEN, BASED_CODING_ENV: "claude=ANTHROPIC_API_KEY", ANTHROPIC_API_KEY: "e2e-not-a-key", BASED_LOG_LEVEL: "warning" },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BASED_TOKEN: TOKEN, HOME: dataDir, ANTHROPIC_API_KEY: "", BASED_LOG_LEVEL: "warning" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   for (let i = 0; i < 150; i++) {

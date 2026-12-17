@@ -4,12 +4,16 @@
 // erledigt, Enter öffnet, Esc hebt die Auswahl auf. Rechts die Vorschau des gewählten Eintrags; ohne Auswahl steht
 // dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
 // der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
+import { FinishedHistory } from "../home/FinishedHistory.js";
+import { flushSync } from "react-dom";
+import { isGuest } from "../shell/guest.js";
+import { targetRoute } from "../inbox/model.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import {
-  briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
+  HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
 import { inboxRows } from "@based/brain";
@@ -39,9 +43,9 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedToast } from "@based/ui/astryx";
+import { BasedActionStrip, BasedButton, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
-import { recentPages } from "../shell/storage.js";
+import { homeVisit, recentPages } from "../shell/storage.js";
 
 interface Props {
   client: StoreClient;
@@ -72,6 +76,8 @@ function keysBlocked(e: KeyboardEvent): boolean {
 export const Home = guarded("Home", HomeContent);
 function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
   const replies = useHomeMail(client, state.ready);
+  const [historyStart, setHistoryStart] = useState<number>();
+  const [since, setSince] = useState<number>();
   const [recentList, setRecentList] = useState(recentPages.get);
   useEffect(() => recentPages.subscribe(setRecentList), []);
   const recent = useMemo(() => {
@@ -237,7 +243,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
       onRetry: () => act(() => rt.runner.retry(taskID)), onClose: () => dismissedCards.add(taskID),
       onOpenPage, onSaveAsPage: () => card && saveAsPage(card), onContinueInChat: () => card && continueInChat(card),
-      onRaiseBudget: () => onNavigate({ name: "settings", page: "agents" }), onSetUpModel: () => onNavigate({ name: "settings", page: "agents" }),
+      onRaiseBudget: () => onNavigate({ name: "settings", page: "agents" }), onSetUpModel: onNavigate, modelReady: ui.ready,
       onOpenRun: (id) => onNavigate({ name: "agent", id }), onOpenProject: (id) => onNavigate({ name: "project", id }),
     };
   };
@@ -245,13 +251,21 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   // MARK: Auswahl, Öffnen, Erledigen
   const [selectedKey, setSelectedKey] = useState<string>();
   const selected = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
+  const selectedTask = selected?.kind === "finished" && selected.taskID ? snap?.tasks.find(t => t.id === selected.taskID) : undefined;
+  const answer = selectedTask && snap ? taskCard(selectedTask, snap.runs, projectName).answer : undefined;
   const [toast, setToast] = useState<{ text: string; undo: () => void }>();
   const closeToast = useCallback(() => setToast(undefined), []);
 
+  const notificationRoute = (it: HomeItem) => targetRoute(inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)))?.head.target);
   const eventBusy = useRef(false);
   const open = (it: HomeItem) => {
     if (it.event) {
-      if (eventBusy.current || state.status.state === "readonly") return;
+      if (state.status.state === "readonly") {
+        flushSync(() => setSelectedKey(it.key));
+        homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
+        return;
+      }
+      if (eventBusy.current) return;
       const event = it.event;
       eventBusy.current = true;
       act(async () => {
@@ -266,6 +280,20 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     if (it.kind === "approval" && isRequest(it.runID)) onNavigate({ name: "notifications", request: it.runID });
     else if (it.pageID) onOpenPage(it.pageID);
     else if (it.runID) onNavigate({ name: "agent", id: it.runID });
+    else if (it.kind === "notification") {
+      const destination = notificationRoute(it);
+      if (destination) onNavigate(destination);
+      else {
+        flushSync(() => setSelectedKey(it.key));
+        homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
+      }
+    } else {
+      // Fragen und Antworten ohne eigene Seite öffnen am Inhalt. Kein Enter auf der Liste bestätigt eine Aktion.
+      flushSync(() => setSelectedKey(it.key));
+      const preview = homeRef.current?.querySelector<HTMLElement>(".home-preview");
+      const target = preview?.querySelector<HTMLElement>('[data-testid="home-task-answer"], .task-actions button:not(:disabled)');
+      (target ?? preview?.querySelector<HTMLElement>("h2"))?.focus();
+    }
   };
 
   const done = (it: HomeItem) => {
@@ -309,6 +337,32 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const homeRef = useRef<HTMLDivElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
+  const recorded = useRef(false);
+  const canVisit = state.ready && !!snap && paneActive && !isGuest();
+  useEffect(() => {
+    if (!canVisit) {
+      recorded.current = false;
+      return;
+    }
+    const visit = () => {
+      if (document.hidden) {
+        recorded.current = false;
+        return;
+      }
+      if (recorded.current) return;
+      recorded.current = true;
+      const now = Date.now();
+      setSince(homeVisit.previous(now));
+      homeVisit.record(now);
+    };
+    visit();
+    document.addEventListener("visibilitychange", visit);
+    return () => document.removeEventListener("visibilitychange", visit);
+  }, [canVisit]);
+  const closePreview = () => {
+    flushSync(() => setSelectedKey(undefined));
+    homeRef.current?.querySelector<HTMLElement>(".home-list")?.focus();
+  };
   useEffect(() => {
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
@@ -356,12 +410,13 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       } else if (e.key === "i") {
         // zum Composer: mit Auswahl erst die Vorschau schließen, dann steht er rechts
         e.preventDefault();
-        setSelectedKey(undefined);
-        requestAnimationFrame(() => document.getElementById("home-ask")?.focus());
+        flushSync(() => setSelectedKey(undefined));
+        const field = homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask");
+        field?.focus();
+        field?.closest(".composer")?.scrollIntoView({ block: "nearest" });
       } else if (e.key === "Escape" && k.selectedKey !== undefined) {
         e.preventDefault();
-        setSelectedKey(undefined);
-        homeRef.current?.querySelector<HTMLElement>("[role=listbox]")?.focus({ preventScroll: true });
+        closePreview();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -370,6 +425,8 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
   const segments = model ? greetingSentence(model, now, titleOf) : [];
   const empty = list.items.length === 0;
+  const limited = (since !== undefined && now - since >= HOME_FINISHED_MS)
+    || allItems.items.filter(it => it.kind === "finished").length >= HOME_FINISHED_MAX;
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
@@ -382,7 +439,12 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
             <HomeBriefExport waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />
           </div>
-          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{replies.count && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : homeListSummary(allItems)}</span></>}</span>
+          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : homeListSummary(allItems)}</span></>}</span>
+          {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
+            icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
+          {limited && <BasedButton variant="ghost" label="View completed work" onClick={() => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS))} />}
+          {historyStart !== undefined && <FinishedHistory client={client} sinceMs={historyStart} onClose={() => setHistoryStart(undefined)}
+            onOpen={item => { setHistoryStart(undefined); open(item); }} />}
           {replies.action}
         </header>
         <HomeAgenda client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
@@ -399,7 +461,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           </section>
         ) : (
           <>
-            <HomeList list={list} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
+            <HomeList list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
             <span className="home-keys"><AreaKeys testID="home-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }]} /></span>
           </>
         )}
@@ -416,13 +478,12 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
                   ) : null}
                 </div>
                 {recent.length ? (
-                  <div className="home-notes-row home-recent" data-testid="home-recent">
-                    <span className="t-meta home-notes-label">Recent</span>
+                  <BasedActionStrip label="Recent" testID="home-recent">
                     {recent.map((r) => (
                       <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
                         icon={<IconView icon={r.icon} fallback={<PageTile id={r.id} database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
                     ))}
-                  </div>
+                  </BasedActionStrip>
                 ) : null}
               </section>
         ) : null}
@@ -430,7 +491,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
       <aside className="home-side" aria-label={selected ? "Preview" : "Ask Based"}>
         {selected ? (
-          <HomePreview canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} client={client} onClose={() => setSelectedKey(undefined)} onOpen={open} onDone={done} onApprove={approve}
+          <HomePreview canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onApprove={approve}
             onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
         ) : (
           <>
@@ -448,10 +509,10 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
               <div className="home-cardslot">
                 {composerView ? <TaskCard card={composerView} projectName={projectName} {...taskHandlers(composerView.id)} /> : null}
               </div>
-              <PlannerControls client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={() => onNavigate({ name: "settings", page: "agents" })} />
+              <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={composerView?.phase === "received" && composerView.waiting === "no model set up" ? undefined : onNavigate} />
               <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || !available || savingModel || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
                 placeholder={projectID && available ? "Give " + projectName(projectID) + " a next step…" : "Give the main agent a task…"}
-                details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "no model set up"}`} />
+                details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
 
             </div>
           </>

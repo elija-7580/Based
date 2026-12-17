@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { editorClient } from "../editorSlot.js";
+
 /** WKScriptMessageHandlerWithReply in the bundled iOS application. No dependency on Tauri or a server. */
 export interface NativeCapture {
   id: string;
@@ -36,14 +38,22 @@ export function startNativeInbox(save: (capture: NativeCapture) => Promise<void>
     try {
       const pending = await port!.postMessage({ op: "pending" });
       if (!Array.isArray(pending)) return;
+      // The workspace can be persistent while its companion asset store is in memory.
+      // Keep the originals in the app group until both stores are available.
+      const status = editorClient()?.getState().status;
+      if (!status?.persistent) return;
+      const filesTemporary = status.storageWarnings?.some(w => w.includes("assets:"));
       for (const item of pending.filter(isTransfer).sort((a, b) => a.at - b.at)) {
         if (stopped) return;
         try {
+          if (filesTemporary && item.mime !== "text/plain") continue;
           const raw = await port!.postMessage({ op: "read", id: item.id });
           if (stopped || typeof raw !== "string" || !raw) continue;
           const binary = atob(raw);
           const data = new Uint8Array(binary.length);
           for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
+          // saveCapture inlines only nonempty, short plain text. Other entries require an asset.
+          if (filesTemporary && (data.length >= 128 * 1024 || !new TextDecoder().decode(data).trim())) continue;
           const { name, mime, ...capture } = item;
           await save({ ...capture, file: new File([data], name, { type: mime, lastModified: item.at }) });
           await port!.postMessage({ op: "done", id: item.id });

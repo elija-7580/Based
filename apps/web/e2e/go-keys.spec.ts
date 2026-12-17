@@ -119,3 +119,134 @@ test("Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schl
   await expect(page).toHaveURL(/#library$/);
   await expect(hud).toHaveCount(0);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Area jump, search and sidebar lead to the same People list · ${theme}`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await ready(page);
+    const jump = async (key: string, dest: string) => {
+      await page.keyboard.press("g");
+      await page.keyboard.press(key);
+      await expect(page).toHaveURL(new RegExp("#" + dest + "$"));
+    };
+    const check = async () => {
+      await expect(page.getByTestId("customers-nav-people")).toHaveAttribute("aria-current", "page");
+      await expect(rail(page).getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+      await expect(rail(page).locator("[aria-current=page]")).toHaveCount(1);
+      await expect(page.getByTestId("area-topbar").getByRole("link", { name: "Library" })).toBeVisible();
+    };
+    for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.keyboard.down("g");
+      await page.keyboard.down("g");
+      await page.keyboard.up("g");
+      const hud = page.getByTestId("chord-hud");
+      await expect(hud).toBeVisible();
+      const box = await hud.boundingBox();
+      await expect(hud).toContainText("Graph");
+      await expect(hud).toContainText("Meetings");
+      await expect(hud).toContainText("Coding");
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+      await page.keyboard.press("u");
+      await check();
+      await jump("l", "library");
+      await page.getByTestId("sidebar-people").click();
+      await check();
+      await jump("l", "library");
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.getByLabel("Search pages").pressSequentially("People");
+      await expect(page.getByTestId("qf-command").first()).toContainText("People");
+      await page.keyboard.press("Enter");
+      await check();
+      await jump("l", "library");
+    }
+    await jump("t", "tasks");
+    const grid = page.getByTestId("tasks-tracker").getByRole("grid");
+    await expect(grid).toBeFocused();
+    const tracker = page.getByTestId("tasks-tracker");
+    await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+    await page.waitForFunction(() => document.activeElement?.matches("input, textarea, [contenteditable=true]"));
+    await page.keyboard.type("gu");
+    await page.keyboard.press("Enter");
+    await expect(tracker.getByRole("row").filter({ hasText: "gu" })).toBeVisible();
+    await expect(page).toHaveURL(/#tasks$/);
+    await expect(grid).toBeFocused();
+    await expect(grid).not.toHaveAttribute("data-jump-ready", "");
+    await page.keyboard.press("g");
+    await expect(page.locator("html")).not.toHaveAttribute("data-chord", "g");
+    await page.keyboard.press("Escape");
+    await expect(grid).toBeFocused();
+    await expect(grid).toHaveAttribute("data-jump-ready", "");
+    await jump("d", "calendar");
+    await jump("e", "meetings");
+    await expect(page.getByTestId("calls-screen")).toBeVisible();
+    await expect(rail(page).getByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+    await jump("g", "graph");
+    await expect(page.getByTestId("graph")).toBeVisible();
+    await expect(rail(page).getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+    await jump("k", "coding");
+    await expect(rail(page).getByRole("button", { name: "Agents" })).toHaveAttribute("aria-current", "page");
+  });
+  test(`Contacts remains a two-tap destination · ${theme}`, async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ baseURL, isMobile: true, hasTouch: true });
+    try {
+      await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+      for (const [width, height] of [[390, 844], [430, 932]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto("/#library");
+        await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+        await page.getByTestId("phone-more").tap();
+        const people = page.getByTestId("phone-customers");
+        await expect(people).toBeVisible();
+        // Wait for the opening scale transition, then hit the target at its full size.
+        await expect.poll(async () => (await people.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+        await expect(people).toBeInViewport();
+        await people.tap();
+        await expect(page.getByTestId("customers-screen")).toBeVisible();
+        await expect(page).toHaveURL(/#customers/);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      }
+    } finally { await page.close(); }
+  });
+}
+
+test("the Library link remains usable in a narrow People header without a page overflow menu", async ({ page }) => {
+  for (const width of [865, 390]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.goto("/#customers");
+    const bar = page.getByTestId("area-topbar");
+    await expect(bar.getByText("People", { exact: true })).toBeVisible();
+    const library = bar.getByRole("link", { name: "Library" });
+    await expect(library).toBeInViewport({ ratio: 1 });
+    await library.click();
+    await expect(page).toHaveURL(/#library$/);
+  }
+});
+
+test("the title cannot take input before the page replica is ready", async ({ page }) => {
+  await ready(page);
+  const id = await command(page, { op: "createPage", title: "Keys" });
+  await page.evaluate(() => {
+    const client = (globalThis as unknown as { __based: { client: { openPage(id: string): Promise<unknown> } } }).__based.client;
+    const open = client.openPage.bind(client);
+    const gate = new Promise<void>(resolve => window.addEventListener("test-open-page", () => resolve(), { once: true }));
+    client.openPage = async id => { await gate; return open(id); };
+  });
+  await page.goto("/#page-" + id);
+  const title = page.getByLabel("Page title");
+  await expect(title).toBeDisabled();
+  await page.getByRole("treeitem", { name: "Keys", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".panel"))).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("test-open-page")));
+  await expect(title).toBeEditable();
+  await title.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" gtcs/");
+  await expect(title).toHaveValue("Keys gtcs/");
+  await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+});

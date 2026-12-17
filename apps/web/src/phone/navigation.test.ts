@@ -6,7 +6,7 @@ import { currentArea, phoneNavigation } from "./navigation.js";
 describe("phone destinations", () => {
   it("keeps the primary rail stable and gives projects and communication their own destinations", () => {
     const { tabs, more } = phoneNavigation({ advanced: false, ai: true, channel: "dev" });
-    expect(tabs).toEqual(["home", "notifications", "tasks"]);
+    expect(tabs).toEqual(["home", "notifications", "tasks", "search"]);
     const items = more.flatMap(group => group.items);
     expect(items).toEqual(expect.arrayContaining(["team", "projects", "chat", "mail", "calendar", "calls", "customers", "library"]));
     expect(items).not.toContain("coding");
@@ -16,6 +16,7 @@ describe("phone destinations", () => {
   it("respects AI and channel availability without duplicate or empty groups", () => {
     for (const channel of ["beta", "dev"] as const) {
       const { tabs, more } = phoneNavigation({ advanced: true, ai: false, channel });
+      expect(tabs.filter(id => id === "search")).toHaveLength(1);
       expect(more.every(group => group.items.length > 0)).toBe(true);
       const items = more.flatMap(group => group.items);
       for (const id of ["team", "projects", "chat", "coding", ...tabs]) expect(items).not.toContain(id);

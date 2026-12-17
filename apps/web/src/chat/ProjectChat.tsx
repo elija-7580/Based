@@ -4,6 +4,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { taskCard } from "@based/brain/home";
 import { BasedButton, BasedEmpty, BasedLinkRow, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
+import { MentionText } from "../components/MentionText.js";
 import { Composer } from "../components/Composer.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { Icon } from "../icons.js";
@@ -85,7 +86,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
                   <span>{card?.head ?? (needsYou ? "Needs your input" : "Agent update")}</span>
                   <span>{relative(new Date((updatedAt + 978_307_200) * 1000))}</span>
                 </div>
-                {card && <p className="thread-input">{card.input}</p>}
+                {card && <p className="thread-input"><MentionText text={card.input} /></p>}
                 {card && deciding && <>
                   {card.plan.map((step) => <div key={step.id} className="t-desc">{step.label}{step.blocked && " · Blocked"}
                     {step.graph && <PlanGraphSteps waves={step.graph} />}</div>)}
@@ -113,14 +114,15 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
             })}
           </BasedShowMore>
         </div>
+        </>}
         <div className="chat-composer">
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} />
-            {writable && <PlannerControls client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
-              setup={setup} onError={setError} onSaving={setSaving} />}
+            {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
+              setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
-          {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until you set up a model."}</p>}
+          {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until the planner is ready."}</p>}
           <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
             label="Ask the main agent" showDetails={false} disabled={!writable || disabled}
             placeholder="Give the main agent a task"
@@ -128,10 +130,10 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
               if (!writable || disabled) return false;
               setError(undefined);
               await rt.submit(text, { projectID });
+              setSettings(false);
               if (thread.current) thread.current.scrollTop = 0;
             }} />
         </div>
-        </>}
       </div>
     </div>
   </section>;

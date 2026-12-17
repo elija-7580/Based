@@ -35,6 +35,7 @@ export function routeOfObject(ref: ObjectRef): Route | undefined {
     case "mail": return { name: "mail", thread: ref.id };
     case "file": return { name: "drive", file: ref.id };
     case "folder": return { name: "drive", folder: ref.id };
+    case "request": return { name: "notifications", request: ref.id };
     case "run": return { name: "agent", id: ref.id };
     case "project": return { name: "project", id: ref.id };
     case "plan": return { name: "team", plan: ref.id };
@@ -56,6 +57,7 @@ export function objectOfRoute(r: Route): ObjectRef | undefined {
     case "call": return { type: "call", id: r.id };
     case "mail": return r.thread ? { type: "mail", id: r.thread } : undefined;
     case "drive": return r.file ? { type: "file", id: r.file } : r.folder ? { type: "folder", id: r.folder } : undefined;
+    case "notifications": return r.request ? { type: "request", id: r.request } : undefined;
     case "agent": return { type: "run", id: r.id };
     case "project": return { type: "project", id: r.id };
     case "chat": return r.id ? { type: "chat", id: r.id, ...(r.message ? { block: r.message } : {}) } : undefined;

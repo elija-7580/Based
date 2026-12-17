@@ -45,8 +45,9 @@ export function groupProperty(db: Database, view: DatabaseView): PropertySchema 
 /** Neue Zeile anlegen; gibt die ID zurück. */
 export function useAddRow(view: DatabaseView) {
   const { store, db, scope } = useDB();
-  return (groupID: string | null, position?: { before: string } | { after: string }) =>
-    addRow(store, db.id, { values: newRowValues(db, scoped(view, scope), groupProperty(db, view), groupID), ...(position ? { position } : {}) });
+  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string }) =>
+    addRow(store, db.id, { values: newRowValues(db, scoped(view, scope), groupProperty(db, view), groupID),
+      ...(option && ("title" in option ? option : { position: option })) });
 }
 
 // Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Zeile öffnet überall dieses Menü (auch in der Tabelle). Wie in

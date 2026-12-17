@@ -8,7 +8,7 @@ import { routeToHash } from "./router.js";
 
 describe("object links", () => {
   it("opens what it copies, for every kind with a page", () => {
-    for (const ref of [{ type: "page", id: "p1" }, { type: "person", id: "c1" }, { type: "call", id: "k1" }, { type: "mail", id: "<m@x>" }, { type: "file", id: "f1" }, { type: "run", id: "r1" }, { type: "project", id: "j1" }, { type: "plan", id: "n1" }]) {
+    for (const ref of [{ type: "request", id: "req-a" }, { type: "page", id: "p1" }, { type: "person", id: "c1" }, { type: "call", id: "k1" }, { type: "mail", id: "<m@x>" }, { type: "file", id: "f1" }, { type: "run", id: "r1" }, { type: "project", id: "j1" }, { type: "plan", id: "n1" }]) {
       const back = objectFromLink(linkOf(ref));
       expect(back).toEqual(ref);
       expect(routeOfObject(back!)).toBeDefined();

@@ -223,6 +223,14 @@ input::placeholder { color: var(--muted); }
 [data-material="glass"] .keys-hud { background: var(--chrome-bg); backdrop-filter: var(--chrome-filter); -webkit-backdrop-filter: var(--chrome-filter); box-shadow: var(--shadow-menu), var(--chrome-edge); }
 .keys-hud-group { display: flex; flex-direction: column; gap: var(--space-1); min-width: calc(var(--sidebar-width) + var(--space-5)); }
 .keys-hud .keys-row { min-height: var(--control-sm); gap: var(--space-5); }
+.keys-hud[data-jumps] .keys-hud-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: min(calc(100vw - var(--space-8) - var(--space-5)), calc(var(--sidebar-width) * 2));
+  column-gap: var(--space-4);
+}
+.keys-hud[data-jumps] .keys-group-title { grid-column: 1 / -1; }
+.keys-hud[data-jumps] .keys-row { gap: var(--space-1); }
 .keys-hud .keys-label { white-space: nowrap; color: var(--ink); font-size: var(--type-ui-size); line-height: var(--type-ui-leading); }
 .keys-sheet .keys-label { font-size: var(--type-ui-size); color: var(--ink); }
 @media (max-width: 45rem) { .keys-columns { column-count: 1; } .keys-hud-group + .keys-hud-group { display: none; } }
@@ -525,7 +533,8 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* Noch schmaler (640 px mit Icon-Leiste, 14.12.2026): Vorfahren-Icons fallen weg (erreichbar über „…“), damit die
    aktuelle Seite Platz für ihren Namen mit „…“ behält statt auf 0 px zu schrumpfen. */
 @container topbar (max-width: 36rem) {
-  .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
+  /* Nur Seiten haben ein „…“-Menü. Der Bereichspfad ist der einzige direkte Rückweg zur Bereichsstartseite. */
+  .page-topbar .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
 }
 .history-buttons { display: flex; gap: 1px; margin-left: calc(-1 * var(--space-2)); }
 .breadcrumb { display: flex; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -736,11 +745,16 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* Editor (@based/editor): Text bündig mit dem Titel, Griffe und Plus in der linken Randspalte wie in Notion. */
 .shell-editor { margin-inline: calc(-1 * var(--space-8)); }
 .shell-database.full { height: calc(100vh - var(--space-8) * 4); min-height: calc(var(--page-measure) / 2); }
-/* Tasten einer ganzen Datenbank: stehen unter der Ansicht; die Ansicht wird um ihre Höhe kürzer, damit die Leiste im
-   Fenster bleibt und nichts überdeckt (die Tabelle rollt in sich). */
-/* 11.12.2026: dazu der Rand der Fläche (oben und unten je 12 px) – sonst lag die Leiste bei 1280 × 820 halb unter dem Rand. */
-.shell-database.full:has(+ .shell-database-keys) { height: calc(100vh - var(--space-8) * 4 - var(--control-sm) - var(--space-2) * 2 - var(--space-5)); }
-.shell-database-keys { padding-block: var(--space-2); }
+/* The shared footer reserves its actual height, including wrapped hints. Give the data
+   the remaining space below the page title. A tall cover can still scroll out of view. */
+@media (pointer: fine) {
+  .panel > .page.page-database:has(.shell-database[data-view-keys]) {
+    flex: 1 1 0; display: flex; flex-direction: column; padding-bottom: 0;
+    & > .page-grid { flex: 1 0 auto; grid-template-rows: auto minmax(calc(var(--space-8) * 4), 1fr); }
+    & > .page-grid > .page-body { contain: size; }
+    & > .page-grid > .page-body > .shell-database.full { height: 100%; min-height: 0; }
+  }
+}
 /* Tasks: die Tasten stehen im Fuß der Fläche (shell/AreaFootKeys.tsx); die Ansicht lässt ihm Platz. */
 .tasks-screen .shell-database.full { height: calc(100vh - var(--space-8) * 4 - var(--space-5)); }
 .shell-database.inline { margin-block: var(--space-2); }
@@ -992,7 +1006,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .home-plain-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .home-plain-search { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Ein Seitenkopf für alle Bereiche (shell/AreaTopbar.tsx, 13.12.2026): dieselbe Zeile wie über einer Seite. */
-.area-topbar a.crumb-link { text-decoration: none; font-size: var(--type-ui-size); }
+.area-topbar a.crumb-link { margin-inline-start: 0; text-decoration: none; font-size: var(--type-ui-size); }
 /* Der Pfad über einem Bereich ist kurz („Library / Pages“) – er kürzt nicht schon bei viel Platz zu „Libra…“. */
 .area-topbar .crumb { flex: none; }
 /* Die Fläche nimmt den Fokus nur auf, wenn das fokussierte Element verschwand (arrowNav, Review 3 H05). Sie ist kein

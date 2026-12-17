@@ -760,6 +760,16 @@ export function BlockEditor(props: PageEditorProps) {
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey;
+    if (e.target instanceof HTMLElement && e.target.matches(".bx2-mention[role=link]")) {
+      if (e.key === "Enter" && !mod && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        const { object, page, missing } = e.target.dataset;
+        if (object) props.objects?.open(object);
+        else if (page && missing !== "true") props.onOpenPage?.(page);
+      }
+      return;
+    }
     const s = slashRef.current;
     if (s) {
       const items = filterSlash(slashAll.current, s.query);
@@ -2442,7 +2452,7 @@ function BlockAIBox({ ai, req, onClose }: { ai: EditorAI; req: AIState; onClose:
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => () => abort.current?.abort(), []);
   // Fokus nach dem Wechsel der Phase auf das, was man jetzt braucht (Feld oder erster Knopf)
-  useEffect(() => { box.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true }); }, [state.phase]);
+  useLayoutEffect(() => { box.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true }); }, [state.phase]);
   const sel = req.selection;
   const run = (r: AIRun) => {
     if (!r.prompt.trim()) return;

@@ -9,6 +9,7 @@ import { BasedButton, BasedEmpty, BasedField, BasedMenu, BasedSwitcher } from "@
 import { useCallback, useEffect, useMemo, useRef, useState, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { timecode } from "@based/core";
+import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { meetingHost } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { useNow } from "../home/hooks.js";
@@ -147,7 +148,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
           <BasedMenu label={meetings ? "New meeting" : "New call"} variant="primary" align="end" items={[
             { label: "New meeting notes", description: "Start with notes only", onSelect: () => void create(false, false) },
             { label: "Record a meeting", description: "Transcript and summary when you stop", onSelect: () => void create(false, true), disabled: !canRecord },
-            { label: "Record a voice note", description: "Capture an idea by talking", onSelect: () => void create(true, true), disabled: !canRecord },
+            { label: "Record a voice note", description: "Capture an idea by talking", onSelect: toggleVoiceNote, disabled: !canRecord },
             { label: "Import a recording", description: "An audio file from your phone or another app", onSelect: () => picker.current?.click() },
           ]} />
         </header>

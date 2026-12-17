@@ -4,10 +4,14 @@
 // Kommentare und Verlauf unter einer Aufgabe (Elija 11.12.2026, Multica-Abgleich Schritt 5): im Peek und auf der ganzen
 // Seite einer Zeile des Aufgaben-Trackers. Der Verlauf mischt Kommentare und Läufe nach Zeit; @Agent im Kommentar gibt
 // dem Agenten einen Lauf, seine Antwort erscheint als Kommentar. Gerechnet wird im Worker (brain agents/taskComments.ts).
+import { AssignSource } from "../components/AssignSource.js";
 import type { ActivityItem } from "@based/brain";
 import "./tasks.css";
+import { commentBody, commentText } from "../shell/composeMention.js";
+import { useComposeMention } from "../components/useComposeMention.js";
+import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
 import { useNow } from "../home/hooks.js";
@@ -27,7 +31,7 @@ const QUICK = [
 ] as const;
 const ago = (now: number, at: number) => { const t = elapsed(now - at); return t === "<1 min" ? "just now" : `${t} ago`; };
 
-export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
+export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
   const c = client;
   // Neu laden, wenn sich Läufe oder Kommentare ändern (der Worker schickt dann einen neuen Agenten-Stand).
   const agents = useSyncExternalStore(c ? (l) => c.subscribe(l) : noSub, () => c?.getState().agents);
@@ -41,6 +45,14 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
     void c.agents<ActivityItem[] | undefined>({ op: "taskActivity", rowID }).then(setItems, () => setItems(undefined));
   }, [c, rowID]);
   useEffect(load, [load, agents]);
+  const mention = useComposeMention(c, setDraft);
+  const target = useRef<HTMLLIElement>(null);
+  const found = !!focusPost && items?.some(item => item.id === focusPost);
+  useEffect(() => {
+    if (!found) return;
+    target.current?.focus({ preventScroll: true });
+    target.current?.scrollIntoView({ block: "center" });
+  }, [found, focusPost]);
 
   if (!c || items === null || items === undefined) return null;
   const post = (body: string, clear: boolean) => {
@@ -49,22 +61,23 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
     setError(undefined);
     c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear) setDraft(""); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
-  const send = () => post(draft, true);
+  const send = () => post(commentBody(draft), true);
   return (
     <section className="task-activity" aria-label="Activity" data-testid="task-activity">
+      {!readOnly && <AssignSource client={c} source={{ type: "task", id: rowID }} />}
       <h3 className="t-label">Activity</h3>
       {items.length ? (
         <ol className="task-activity-list">
           {items.map((it) => it.kind === "comment" ? (
-            <li key={it.id} className="task-activity-comment" data-author={it.author === "me" ? "me" : "agent"} data-testid="task-comment">
+            <li key={it.id} ref={it.id === focusPost ? target : undefined} tabIndex={-1} className="task-activity-comment" data-author={it.author === "me" ? "me" : "agent"} data-testid="task-comment">
               <span className="task-activity-avatar" aria-hidden="true">{it.who.slice(0, 1).toUpperCase()}</span>
               <span className="task-activity-main">
                 <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}</span></span>
-                <span className="task-activity-body">{it.body}</span>
+                <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>
               </span>
             </li>
           ) : (
-            <li key={it.id} className="task-activity-run" data-status={it.status} data-testid="task-run">
+            <li key={it.id} ref={it.id === focusPost ? target : undefined} tabIndex={-1} className="task-activity-run" data-status={it.status} data-testid="task-run">
               <span className={it.status === "running" ? "dot agent" : it.status === "failed" || it.status === "needsYou" ? "dot error-dot" : "dot"} aria-hidden="true" />
               <span className="task-activity-main t-meta">
                 {it.who} {STATUS[it.status] ?? it.status}{it.viaComment ? " (asked in a comment)" : ""} · {ago(now, it.endMs ?? it.atMs)}
@@ -74,8 +87,9 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
           ))}
         </ol>
       ) : <p className="t-meta">No comments yet. Mention an agent with @ to hand it this task.</p>}
+      {!readOnly && mention.dialog}
       {readOnly ? null : (
-        <form className="task-activity-compose" onSubmit={(e) => { e.preventDefault(); send(); }}
+        <form className="task-activity-compose" onInput={mention.onInput} onSubmit={(e) => { e.preventDefault(); send(); }}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); send(); } }}>
           <span className="task-activity-quick" role="group" aria-label="Ask the main agent" data-testid="task-quick">
             {QUICK.map((q) => <BasedButton key={q.label} label={q.label} variant="ghost" disabled={busy} onClick={() => post(`@Main agent ${q.prompt}`, false)} />)}

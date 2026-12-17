@@ -17,10 +17,10 @@ it("opens projects and meetings, and offers capture only in writable workspaces"
   document.body.append(host);
   const root = createRoot(host);
   const history = new History();
-  const onNavigate = vi.fn(), create = vi.fn();
+  const onNavigate = vi.fn(), create = vi.fn(), search = vi.fn();
   const render = (writable: boolean) => flushSync(() => root.render(
     <PhoneBar history={history} route={{ name: "home" }} homePage={undefined} titles={new Map()} notifications={undefined}
-      ai advanced={false} onNavigate={onNavigate} onSearch={vi.fn()} onHome={vi.fn()} onCreate={writable ? create : undefined} />,
+      ai advanced={false} onNavigate={onNavigate} onSearch={search} onHome={vi.fn()} onCreate={writable ? create : undefined} />,
   ));
   const button = (id: string) => document.querySelector<HTMLElement>('[data-testid="phone-' + id + '"]');
   const tap = (id: string) => flushSync(() => button(id)!.click());
@@ -28,6 +28,9 @@ it("opens projects and meetings, and offers capture only in writable workspaces"
     render(false);
     expect(button("create")).toBeNull();
     expect(button("home")?.getAttribute("aria-current")).toBe("page");
+    tap("search");
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(button("menu")).toBeNull();
     render(true);
     tap("create");
     expect(create).toHaveBeenCalledTimes(1);

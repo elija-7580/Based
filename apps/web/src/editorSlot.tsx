@@ -10,6 +10,7 @@ import { migrateEditorPref } from "./shell/storage.js";
 import { assets } from "./assetBridge.js";
 import { EmbeddedBoard } from "./components/Embedded.js";
 import "./assets.css";
+import { Connected } from "./components/Connected.js";
 import { Backlinks } from "./components/Backlinks.js";
 import { Equation, loadTeX, renderTeX, texReady } from "./equation.js";
 import { createMeetingHost, type WebMeetingHost } from "./meeting/host.js";
@@ -130,7 +131,11 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
       <Editor store={store} pageID={pageID} editable={!readOnly} onOpenPage={onOpenPage} blockLink={linkToBlock} focusBlock={focusBlock} theme={theme} renderDatabase={renderDatabase} {...(renderBoard ? { renderBoard } : {})} renderEquation={renderEquation} renderEquationHTML={renderEquationHTML}
         {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})}
         {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} />
-      {client && !hideBacklinks && !embedded ? <div className="shell-backlinks"><Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} /></div> : null}
+      {client && !hideBacklinks && !embedded ? <div className="shell-backlinks">
+        <Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} />
+        {!store.blocks.get(pageID)?.parent.startsWith("d:") &&
+          <Connected key={pageID} client={client} id={pageID} postsOnly readOnly={readOnly} />}
+      </div> : null}
     </div>
   );
 }

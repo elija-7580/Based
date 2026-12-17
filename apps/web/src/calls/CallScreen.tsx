@@ -4,6 +4,7 @@
 // Seite einer Aufnahme (Bereich „Calls“, Aufbau nach Vorbild Macro): Titel, Sprecher und Zeit, Wiedergabe, die
 // Zusammenfassung und das Transkript, in dem ein Klick an die Stelle springt. Gelesen wird der Meeting-Block auf
 // seiner Seite (dieselben Records wie der Block im Editor); Notizen stehen weiter auf der Seite („Open notes“).
+import { ModelState } from "../components/ModelState.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Connected } from "../components/Connected.js";
 import {
@@ -279,10 +280,7 @@ function Call({ client, store, id, pageID, readOnly, wide, onBack, onNavigate, o
       ) : !aiOn ? (
         <p className="t-desc" data-testid="call-no-ai">No summary. Summaries are written by an AI model, and AI is turned off.</p>
       ) : !host?.hasSummaryEngine() ? (
-        <p className="t-desc call-note" data-testid="call-no-engine">
-          No summary yet. Set up a model and Based writes one from the transcript.
-          <BasedButton label="Set up a model" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
-        </p>
+        <ModelState context="summary" ready={false} testID="call-no-engine" onSetup={onNavigate} />
       ) : (
         <p className="call-note"><BasedButton label="Generate summary" onClick={() => void generate()} /></p>
       )}

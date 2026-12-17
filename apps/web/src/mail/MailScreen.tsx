@@ -10,6 +10,7 @@
 // (j/k, Pfeile, Home/End, Enter, e, Esc) kommen aus shell/listKeys.ts, die eigenen stehen im Register
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
+import { AssignSource } from "../components/AssignSource.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
@@ -317,7 +318,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       <MailSidebar s={s} store={store} />
       <div className="mail-main" data-list-keys="open done select">
         <ThreadList client={client} s={s} store={store} act={act} compact={compact} tabs={!sideShown} />
-        {s.openId ? <Reader s={s} store={store} act={act} /> : null}
+        {s.openId ? <Reader client={client} s={s} store={store} act={act} /> : null}
       </div>
       {dialogs}
     </div>
@@ -657,7 +658,7 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
 
 // MARK: Lesefläche
 
-function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Actions }) {
+function Reader({ client, s, store, act }: { client?: StoreClient | undefined; s: MailState; store: MailStore; act: Actions }) {
   const thread = s.open?.id === s.openId ? s.open : undefined;
   const summary = thread ?? s.threads.find((t) => t.id === s.openId);
   const self = useMemo(() => new Set(s.accounts.map((a) => a.email.toLowerCase())), [s.accounts]);
@@ -695,6 +696,7 @@ function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Action
       <div className="mail-reader-scroll" ref={scroller}>
         <div className="mail-reader-col">
           <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
+          {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} />}
           {s.openError ? (
             <div className="mail-list-empty" role="alert" data-testid="mail-reader-error">
               <p className="t-label">This conversation could not be loaded</p>
@@ -713,7 +715,7 @@ function Reader({ s, store, act }: { s: MailState; store: MailStore; act: Action
                 ))}
               </ol>
               {composing ? (
-                <Composer draftKey={id} store={store} onClose={() => undefined} />
+                <Composer client={client} draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}

@@ -11,7 +11,8 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Popover } from "@astryxdesign/core/Popover";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { BasedHints } from "./hints.js";
 import { SearchGlyph } from "./mediaIcons.js";
 import { buttonVariant, dialogPurpose, fieldStatus, menuItems, type BasedButtonVariant, type BasedMenuItem } from "./variants.js";
 
@@ -187,14 +188,17 @@ export interface BasedMenuProps {
   /** Beschriftung des Auslösers (Button). */
   label: string;
   items: readonly BasedMenuItem[];
+  /** Optionaler sichtbarer Titel mit Pfeil. Das Label enthält den vollständigen Namen. */
+  title?: ReactNode;
   variant?: BasedButtonVariant;
   size?: "sm" | "md" | "lg";
   align?: "start" | "end";
 }
 
 /** Menü an einem Button: Einträge mit optionaler Beschreibung, Trennlinien (`{}`), zerstörende Einträge in danger. */
-export function BasedMenu({ label, items, variant = "secondary", size = "md", align = "start" }: BasedMenuProps) {
-  return <DropdownMenu button={{ label, variant: buttonVariant(variant), size }} items={menuItems(items)} alignment={align} />;
+export function BasedMenu({ label, items, title, variant = "secondary", size = "md", align = "start" }: BasedMenuProps) {
+  const content = title ? { width: "100%" as const, children: <span className="based-menu-title">{title}</span> } : {};
+  return <DropdownMenu button={{ label, variant: buttonVariant(variant), size, ...content }} items={menuItems(items)} alignment={align} />;
 }
 
 export interface BasedPopoverProps {
@@ -212,6 +216,41 @@ export function BasedPopover({ label, trigger, children, width, align = "start" 
     <Popover label={label} content={children} alignment={align} padding={4} {...(width ? { width } : {})}>
       {trigger}
     </Popover>
+  );
+}
+
+/** Eingabe in der letzten Tabellenzeile. Erst ein bestätigter Name legt einen Datensatz an. */
+export function BasedRowEntry({ onAdd, onFinish, inputRef }: {
+  onAdd: (title: string) => void;
+  onFinish?: (returnFocus: boolean) => void;
+  inputRef?: Ref<HTMLInputElement>;
+}) {
+  const [name, setName] = useState("");
+  const closing = useRef(false);
+  const submit = (value: string) => {
+    if (value.trim()) onAdd(value);
+    setName("");
+  };
+  return (
+    <div className="based-row-entry" onBlur={(e) => {
+      if (closing.current) return;
+      submit((e.target as HTMLInputElement).value);
+      onFinish?.(false);
+    }}>
+      <BasedField label="New row name" labelHidden placeholder="Type a name…" value={name} onChange={setName}
+        {...(inputRef ? { inputRef } : {})} onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+          if (e.key !== "Enter" && e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === "Enter") submit(e.currentTarget.value);
+          else {
+            setName("");
+            if (onFinish) { closing.current = true; onFinish(true); }
+          }
+        }} />
+      <BasedHints hints={[{ keys: "Enter", label: "add" }, { keys: "Escape", label: "finish" }]} />
+    </div>
   );
 }
 
@@ -267,4 +306,32 @@ export function BasedField({ label, value, onChange, type = "text", hint, placeh
       {...(type === "search" ? { startIcon: SearchGlyph, hasClear: true } : {})}
     />
   );
+}
+
+/** Keep the next action beside the status while there is room for both. */
+export function BasedInlineStatus({ title, message, action, testID }: {
+  title?: string; message: string; action: ReactNode; testID?: string | undefined;
+}) {
+  return (
+    <HStack className="based-inline-status" data-testid={testID} wrap="wrap" gap={2} vAlign="center">
+      {title && <strong className="t-section" role="heading" aria-level={2}>{title}</strong>}
+      {message && <span className="t-desc" role="status">{message}</span>}
+      {action}
+    </HStack>
+  );
+}
+
+/** Interne Ziele im Fließtext behalten die Schrift der umgebenden Zeile und die native Tastaturbedienung. */
+export function BasedObjectLink({ href, label, onOpen }: { href: `#${string}`; label: string; onOpen?: (() => void) | undefined }) {
+  return <a href={href} className="based-object-link" onClick={e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    onOpen?.();
+  }}>{label}</a>;
+}
+
+/** Eine Zeile gleichrangiger Ziele. Die native Tabfolge hält den fokussierten Knopf im sichtbaren Teil. */
+export function BasedActionStrip({ label, children, testID }: { label: string; children: ReactNode; testID?: string }) {
+  return <div className="based-action-strip" role="group" aria-label={label} data-testid={testID}>
+    <span className="t-meta">{label}</span>{children}
+  </div>;
 }

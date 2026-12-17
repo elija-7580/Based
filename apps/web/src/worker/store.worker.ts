@@ -4,6 +4,7 @@
 import { openBlockedMessage, openWorkspace, SqliteHistoryStorage, SqliteYDocStorage } from "@based/sync";
 import { openWasmDatabase, preloadWasm } from "@based/sync/wasm";
 import { IDBAssetStore } from "./assets.js";
+import { workspaceMode } from "./workspaceMode.js";
 import { StoreHost } from "./host.js";
 import { openOpfsAssets } from "./opfsAssets.js";
 import { openOpfsModels } from "./opfsModels.js";
@@ -20,17 +21,16 @@ const host = new StoreHost({
   importedAssets: new IDBAssetStore(),
   // BSD-231: lokale Modelle im OPFS-Ordner `models` (geladen wird nur mit Einwilligung)
   openModels: () => openOpfsModels(),
-  async open({ device, opfs, propertyRecords, lazy }) {
+  async open({ device, opfs, propertyRecords, lazy, syncURL }) {
     // BSD-30: nur einschalten, nie ausschalten – eine umgestellte Datei bleibt es (openWorkspace)
     // BSD-569: ohne Angabe entscheidet die Datei (neu und leer → neues Format); `false` hält ein neues Gerät an
     // einem noch nicht umgestellten Server im alten Format.
-    const mode = propertyRecords === undefined ? {} : { propertyRecords };
     if (opfs) {
       try {
         // Übernahme von einem geschlossenen Tab (tabs.ts): dessen Worker gibt die Datei erst kurz nach dem Lock frei.
         const db = await openWasmDatabase({ opfs, waitMs: 5000 });
         const storageWarnings: string[] = [];
-        const opened = { ...openWorkspace(db, { device, ...mode, lazy: lazy === true }), persistent: true, ...(await openHistory(storageWarnings)), ...(await openAssets(storageWarnings)), ...(await openYDocs(storageWarnings)) };
+        const opened = { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords), lazy: lazy === true }), persistent: true, ...(await openHistory(storageWarnings)), ...(await openAssets(storageWarnings)), ...(await openYDocs(storageWarnings)) };
         return storageWarnings.length ? { ...opened, storageWarnings } : opened;
       } catch (e) {
         // Eine Datei aus einer neueren Version (oder eine, deren Umstellung scheiterte) wird nicht durch einen leeren
@@ -40,11 +40,11 @@ const host = new StoreHost({
         if (blocked) throw new Error(blocked);
         const note = `Not saved on this device: ${e instanceof Error ? e.message : String(e)}`;
         const db = await openWasmDatabase();
-        return { ...openWorkspace(db, { device, ...mode }), persistent: false, note };
+        return { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords) }), persistent: false, note };
       }
     }
     const db = await openWasmDatabase();
-    return { ...openWorkspace(db, { device, ...mode }), persistent: false, note: "In memory only" };
+    return { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords) }), persistent: false, note: "In memory only" };
   },
 });
 

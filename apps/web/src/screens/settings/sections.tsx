@@ -635,7 +635,7 @@ export function registerBuiltinSettings() {
     keywords: ["Workspace name", "Workspace icon", "Export all content", "Trash", "Empty trash"] });
   registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: ["Import from Notion", "Markdown", "Export", "ZIP"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
-    keywords: ["Pair a device", "Connect a device", "QR code", "Login", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
+    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
   registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 10, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
   registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 20, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });

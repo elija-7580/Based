@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { installMailFake, type MailFakeControl } from "./mail-fake.js";
+
+async function start(page: Page, area: string, title = "Weekend plan") {
+  await page.goto("/#" + area);
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  return page.evaluate((title) => (globalThis as unknown as { __based: { client: { command(q: unknown): Promise<string> } } }).__based.client.command({ op: "createPage", title }), title);
+}
+
+async function readable(button: Locator) {
+  await expect(button).toBeEnabled();
+  await expect.poll(() => button.evaluate(element => {
+    const style = getComputedStyle(element);
+    const luminance = (color: string) => {
+      const [r = NaN, g = NaN, b = NaN] = color.match(/[\d.]+/g)!.map(value => {
+        const v = Number(value) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const bg = luminance(style.backgroundColor), fg = luminance(style.color);
+    return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+  })).toBeGreaterThanOrEqual(4.5);
+}
+
+async function insert(page: Page, field: Locator, touch = false, mod = false) {
+  const picker = page.getByRole("dialog", { name: "Mention", exact: true });
+  await field.fill("ann@example.org !");
+  await field.press("ArrowLeft");
+  await page.keyboard.type("@");
+  const input = picker.getByRole("searchbox");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("ann@example.org @!");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("@");
+  await expect(input).toBeFocused();
+  await page.keyboard.type("Weekend");
+  const hit = picker.getByTestId("object-picker-hit").filter({ hasText: "Weekend" }).first();
+  await expect(hit).toBeVisible();
+  if (mod) await readable(picker.getByRole("button", { name: /^Insert/ }));
+  if (touch) await hit.tap();
+  else await input.press(mod ? "ControlOrMeta+Enter" : "Enter");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("x");
+  await expect(field).toHaveValue(/^ann@example.org \[Weekend .*\]\(based:\/\/page\/[^)]+\)x!$/);
+}
+
+for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844], [430, 932]] as const) {
+  const phone = width < 600;
+  test.describe("Mention from mail " + width, () => {
+    test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+    for (const theme of ["light", "dark"]) test("preserves the draft and never sends · " + theme, async ({ page }) => {
+      await page.addInitScript(t => { try { localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); } catch { /* mail frame */ } }, theme);
+      await page.addInitScript(installMailFake, { accounts: 1 as const });
+      const id = await start(page, "mail");
+      await expect(page.getByTestId("mail-row").first()).toBeVisible();
+      await page.keyboard.press("c");
+      const form = page.getByTestId("mail-composer");
+      await form.getByLabel("To").pressSequentially("test@example.org");
+      await expect(page.getByRole("dialog", { name: "Mention" })).toHaveCount(0);
+      await form.getByLabel("Subject").fill("Test");
+      const body = form.getByLabel("Message");
+      await insert(page, body, phone, true);
+      const text = await body.inputValue();
+      const link = form.getByRole("link", { name: "Weekend plan" });
+      await expect(link).toHaveAttribute("href", "#page-" + id);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (phone) await link.tap();
+      else { await page.keyboard.press("Tab"); await expect(link).toBeFocused(); await page.keyboard.press("Enter"); }
+      await expect(page.getByTestId("block-editor")).toBeVisible();
+      await page.goBack();
+      await expect(page.getByTestId("mail-row").first()).toBeVisible();
+      await page.keyboard.press("c");
+      await expect(body).toHaveValue(text);
+      expect(await page.evaluate(() => (globalThis as unknown as { __mailFake: MailFakeControl }).__mailFake.sent.length)).toBe(0);
+    });
+  });
+}
+
+for (const theme of ["light", "dark"]) test("a linked title in a comment opens the page without asking an agent · " + theme, async ({ playwright, browserName, baseURL }) => {
+  // WebKit private contexts have no durable workspace. Test an actual reopen.
+  const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! });
+  try {
+    const page = context.pages()[0] ?? await context.newPage();
+    await page.addInitScript(theme => localStorage.setItem("based.appearance", JSON.stringify({ theme })), theme);
+    const id = await start(page, "tasks", "Weekend with @Main agent");
+    const tracker = page.getByTestId("tasks-tracker");
+    await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+    await page.waitForFunction(() => { const el = document.activeElement as HTMLElement; return el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)); });
+    await page.keyboard.type("Pack bags");
+    await page.keyboard.press("Enter");
+    const labels = await tracker.getByRole("columnheader").allInnerTexts();
+    await tracker.getByRole("row").filter({ hasText: "Pack bags" }).getByRole("gridcell").nth(labels.findIndex(n => n.trim() === "Name")).hover();
+    await tracker.getByRole("button", { name: "Open Pack bags" }).click();
+    const activity = page.getByTestId("task-activity");
+    const field = activity.getByRole("textbox", { name: /^Comment/ });
+    await insert(page, field, false, true);
+    await readable(activity.getByRole("button", { name: /^Comment/ }));
+    await expect(activity.getByTestId("task-comment")).toHaveCount(0);
+    await field.press("ControlOrMeta+Enter");
+    const link = activity.getByTestId("task-comment").getByRole("link", { name: "Weekend with @Main agent" });
+    await expect(link).toHaveAttribute("href", "#page-" + id);
+    await expect(activity.getByTestId("task-run")).toHaveCount(0);
+    await link.press("Enter");
+    await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+    await page.reload();
+    await page.getByTestId("connected").getByText("Activity 1", { exact: true }).click();
+    await expect(page.getByTestId("task-comment")).toBeFocused();
+  } finally { await context.close(); }
+});
+
+test("a submitted chat reference opens its target", async ({ page }) => {
+  const id = await start(page, "chat");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(steps: unknown[], ms: number): void } }).__basedChat.useScript([{ text: "Done." }], 0));
+  const field = page.getByLabel("Ask Based", { exact: true }).first();
+  await insert(page, field);
+  await page.keyboard.press("Enter");
+  const link = page.getByTestId("user-message").getByRole("link", { name: "Weekend plan" });
+  await expect(link).toHaveAttribute("href", "#page-" + id);
+  await link.click();
+  await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+});
+
+test("a request can reference all seven kinds through one picker", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 as const });
+  const from = await start(page, "drive");
+  await page.getByTestId("drive-file-input").setInputFiles({ name: "Luggage.txt", mimeType: "text/plain", buffer: Buffer.from("Private list") });
+  await expect(page.locator('[data-drive-row][data-name="Luggage.txt"]')).toBeVisible();
+  const task = await page.evaluate(async from => {
+    type Query = (q: unknown) => Promise<string>;
+    const c = (globalThis as unknown as { __based: { client: { command: Query; calls: Query; customers: Query } } }).__based.client;
+    await c.calls({ op: "seed", count: 1 });
+    await c.customers({ op: "createContact", name: "Lou Winters", email: "lou@example.org" });
+    await c.command({ op: "seedDatabase", count: 3 });
+    return c.command({ op: "linkedTask", from, title: "Book flights" });
+  }, from);
+  await page.goto("/#tasks");
+  await page.getByTestId("tasks-nav-requests").click();
+  const field = page.getByLabel("Tell the main agent");
+  await field.focus();
+  const targets = [["Weekend plan", "page"], ["Book flights", "page"], ["Lou Winters", "person"], ["Weekly sync with Northwind", "call"],
+    ["Luggage.txt", "file"], ["Row 2", "page"], ["Quarterly numbers are in", "mail"]] as const;
+  for (const [name, type] of targets) {
+    await page.keyboard.type(" @");
+    const dialog = page.getByRole("dialog", { name: "Mention", exact: true });
+    const search = dialog.getByRole("searchbox");
+    await expect(search).toBeFocused();
+    await search.fill(name);
+    const hit = dialog.locator('[data-object^="' + type + ':"]').filter({ hasText: name }).first();
+    await expect(hit).toBeVisible();
+    const position = await hit.evaluate(el => Array.from(el.parentElement!.children).indexOf(el));
+    for (let i = 0; i < position; i++) await search.press("ArrowDown");
+    await search.press("Enter");
+    await expect(field).toBeFocused();
+    expect(await field.inputValue()).toContain("[" + name + "](based://" + type + "/");
+  }
+  const value = await field.inputValue();
+  expect(value).toContain("based://page/" + task);
+  expect(value).not.toMatch(/Private list|lou@example/);
+  await field.press("ControlOrMeta+Enter");
+  const card = page.getByTestId("task-card").filter({ hasText: "Weekend plan" });
+  await expect(card.getByRole("link")).toHaveCount(7);
+  await card.getByRole("link", { name: "Book flights" }).press("Enter");
+  await expect(page).toHaveURL(new RegExp("#page-" + task + "$"));
+});
+
+test("reply mentions only include visible reference text in the fake outgoing message", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 as const });
+  await start(page, "mail");
+  await page.getByTestId("mail-row").filter({ hasText: "Quarterly numbers are in" }).first().click();
+  await page.getByTestId("mail-reader").getByRole("button", { name: "Reply", exact: true }).click();
+  const body = page.getByTestId("mail-composer").getByLabel("Message");
+  await insert(page, body);
+  const text = await body.inputValue();
+  const sent = () => page.evaluate(() => (globalThis as unknown as { __mailFake: MailFakeControl }).__mailFake.sent);
+  expect(await sent()).toHaveLength(0);
+  await body.press("ControlOrMeta+Enter");
+  await expect.poll(sent).toHaveLength(1);
+  expect((await sent())[0]).toMatchObject({ text });
+});

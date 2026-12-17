@@ -3,6 +3,8 @@
 // BSD-195/196/160: schlichte Auftragsliste zum Testen des Agenten-Kerns – Eingabe wird sofort eine Karte
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
+import { composerDraft } from "../shell/composerDraft.js";
+import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
@@ -13,12 +15,13 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
+import { useComposeMention } from "../components/useComposeMention.js";
+import { MentionText } from "../components/MentionText.js";
 import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
+import { BasedButton, BasedTextArea, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
 import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
@@ -35,7 +38,7 @@ type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
 const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
 
-export function TasksScreen({ client, state, onReview }: { onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   // Ohne KI (Schalter in Einstellungen) bleibt Tasks da; es fehlen nur Requests und Workflow, die von Agenten handeln.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const [picked, setTab] = useState<Tab>(savedTab);
@@ -112,7 +115,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
           </header>
           {tab === "tasks"
             ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
-            : <div className="tasks-requests"><Requests client={client} state={state} onReview={onReview} /></div>}
+            : <div className="tasks-requests"><Requests onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}
         </div>
       </article>
       {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
@@ -131,10 +134,13 @@ const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutr
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
 
-function Requests({ client, state, onReview }: { onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+function Requests({ client, state, onReview, onSetup }: { onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
-  const [text, setText] = useState("");
+  const draft = composerDraft("requests");
+  const [text, setText] = useState(draft.read);
+  const write = (value: string) => { draft.write(value); setText(value); };
+  const mention = useComposeMention(client, write);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const snap = state.agents;
@@ -143,12 +149,13 @@ function Requests({ client, state, onReview }: { onReview: (id: string) => void;
 
   const send = async () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t || busy || !state.ready) return;
     setBusy(true);
     setError(undefined);
     try {
       await rt.submit(t);
-      setText("");
+      draft.acknowledge(text);
+      setText(value => value === text ? "" : value);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -186,14 +193,15 @@ function Requests({ client, state, onReview }: { onReview: (id: string) => void;
           </VStack>
 
           <Card>
-            <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            {mention.dialog}
+            <form onInput={mention.onInput} onKeyDown={e => {
+              if (e.target instanceof HTMLTextAreaElement && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); }
+            }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <VStack gap={3}>
-                <TextArea label="Tell the main agent" value={text} onChange={setText} rows={2} width="100%" placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …"
-                  onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+                <BasedTextArea label="Tell the main agent" value={text} onChange={write} rows={2} placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …" />
                 <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                  <Text type="supporting" color="secondary">
-                    {ui.ready ? "Saved first, then planned — also offline." : "No model set up: tasks are saved and wait. Add one in Settings → Agents & AI."}
-                  </Text>
+                  {ui.ready ? <Text type="supporting" color="secondary">Saved first, then planned — also offline.</Text> :
+                    busy ? null : <ModelState context="request" ready={ui.ready} onSetup={onSetup} />}
                   <Button type="submit" variant="primary" label="Send" isDisabled={!text.trim() || busy || !state.ready} />
                 </HStack>
                 {error ? <Text type="supporting" className="task-error" role="alert">{error}</Text> : null}
@@ -267,7 +275,7 @@ function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onU
             </HStack>
             <Text type="code" color="secondary">{clock(d.createdAt)}</Text>
           </HStack>
-          <Text type="body" display="block" className="task-input">{d.input}</Text>
+          <Text type="body" display="block" className="task-input"><MentionText text={d.input} /></Text>
 
           {d.state === "understanding" ? (
             <VStack gap={1} aria-label="Understanding"><Skeleton height={10} width="70%" /><Skeleton height={10} width="45%" index={1} /></VStack>

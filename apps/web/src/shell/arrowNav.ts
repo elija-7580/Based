@@ -40,7 +40,10 @@ function focusTo(el: HTMLElement) {
 /** Nächstgelegenes Bedienelement in Pfeilrichtung, innerhalb derselben Fläche. */
 function spatialTarget(active: HTMLElement, dir: Direction): HTMLElement | undefined {
   const doc = active.ownerDocument;
-  const scope = active.closest<HTMLElement>(SCOPES) ?? doc.body;
+  // Vertical navigation stays in the rail, even when the workspace menu
+  // beside Create is slightly higher. Left and right still cross columns.
+  const rail = dir === "up" || dir === "down" ? active.closest<HTMLElement>(".rail") : null;
+  const scope = rail ?? active.closest<HTMLElement>(SCOPES) ?? doc.body;
   // In der Seitenleiste zählt jede Zeile des Seitenbaums (auch die, die Tab überspringt): von der Fußzeile nach oben
   // landet man auf der letzten Seite, nicht irgendwo weiter oben.
   const rows = scope.matches("nav.sidebar") ? [...scope.querySelectorAll<HTMLElement>("[role=tree] [role=treeitem]")].map(rowTarget).filter((t): t is HTMLElement => !!t) : [];
@@ -226,6 +229,17 @@ export function installArrowNav(win: Window = window): () => void {
       }
     }
     const a = doc.activeElement;
+    // The closed dropdown must not consume the sidebar's arrow traversal.
+    // Enter/Space open it. Once open, the menu owns its arrow keys.
+    if (a instanceof HTMLElement && a.matches(".sidebar .based-menu-host button:not([aria-expanded=true])")
+        && (e.key === "ArrowUp" || e.key === "ArrowDown")
+        && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      const next = spatialTarget(a, e.key === "ArrowUp" ? "up" : "down");
+      if (next) focusTo(next);
+      return;
+    }
     before = { el: a, expanded: a ? (rowOf(a)?.getAttribute("aria-expanded") ?? null) : null };
   };
   const onKey = (e: KeyboardEvent) => {

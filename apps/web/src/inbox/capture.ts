@@ -4,7 +4,10 @@
 import type { QuickCapture } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
 
-export async function saveCapture(client: StoreClient, input: Omit<QuickCapture, "asset"> & { file?: File }) {
+type CaptureInput = Omit<QuickCapture, "asset"> & { file?: File };
+
+/** Keep the asset with its draft across retries when only the receipt is missing. */
+export async function prepareCapture(client: StoreClient, input: CaptureInput): Promise<QuickCapture> {
   const { file, ...item } = input;
   if (file) {
     if (!file.size) throw new Error("The file is empty.");
@@ -15,8 +18,12 @@ export async function saveCapture(client: StoreClient, input: Omit<QuickCapture,
     }
     if (!item.text || input.source === "inbox" || file.type !== "text/plain") {
       const asset = await client.assetPut(file.name, await file.arrayBuffer(), file.type || "application/octet-stream");
-      return client.agents<string>({ op: "saveCapture", item: { ...item, asset } });
+      return { ...item, asset };
     }
   }
-  return client.agents<string>({ op: "saveCapture", item });
+  return item;
+}
+
+export async function saveCapture(client: StoreClient, input: CaptureInput) {
+  return client.agents<string>({ op: "saveCapture", item: await prepareCapture(client, input) });
 }

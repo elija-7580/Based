@@ -43,6 +43,23 @@ export interface MeetingBlockProps {
 export const MEETING_BREADCRUMBS = ["meeting start", "meeting pause", "meeting resume", "meeting stop", "meeting summarize", "meeting play", "meeting stop playback", "meeting tab", "meeting transcribe now"] as const;
 const crumb = (name: (typeof MEETING_BREADCRUMBS)[number]) => noteBreadcrumb(name);
 
+/** Both quick voice notes and editable meetings use these recording controls. */
+export function RecordingControls({ paused, toggle, stop, keys }: {
+  paused: boolean; toggle: () => void; stop: () => void; keys?: string;
+}) {
+  return <>
+    <BasedButton label={paused ? "Resume" : "Pause"} onClick={toggle} />
+    <BasedButton label="Stop" variant="primary" onClick={stop} {...(keys ? { keys } : {})} />
+  </>;
+}
+
+export function RecordingBlock({ recording, status, children, compact = false }: {
+  recording: boolean; status: string; children: ReactNode; compact?: boolean;
+}) {
+  return <div className={compact ? "bx-meet-controls" : "bx-meet bx2-meet"} data-embed=""
+    data-testid="meeting-block" data-status={status} data-recording={recording ? "true" : undefined}>{children}</div>;
+}
+
 export function MeetingBlock(props: MeetingBlockProps) {
   const { store, host, editable, id } = props;
   useStoreRevision(store);
@@ -99,7 +116,7 @@ export function MeetingBlock(props: MeetingBlockProps) {
   const notesHaveText = notesID !== undefined && store.descendants(notesID).some((d) => plainText(store.blocks.get(d)?.text).trim() !== "");
 
   return (
-    <div className="bx-meet bx2-meet" data-embed="" data-testid="meeting-block" data-status={info.status} data-recording={recordingHere ? "true" : undefined}>
+    <RecordingBlock recording={recordingHere} status={info.status}>
       <div className="bx-meet-head">
         <span className="bx-meet-icon" data-live={recordingHere && !hs.paused ? "true" : undefined} aria-hidden>●</span>
         <TitleField store={store} id={id} title={plainText(block.text)} editable={editable} />
@@ -109,12 +126,11 @@ export function MeetingBlock(props: MeetingBlockProps) {
       <div className="bx-meet-controls">
         {recordingHere ? (
           <>
-            <BasedButton label={hs.paused ? "Resume" : "Pause"} onClick={() => {
+            <RecordingControls paused={hs.paused} toggle={() => {
               crumb(hs.paused ? "meeting resume" : "meeting pause");
               if (hs.paused) host?.resume();
               else host?.pause();
-            }} />
-            <BasedButton label="Stop" variant="primary" onClick={() => {
+            }} stop={() => {
               crumb("meeting stop");
               void host?.stop();
             }} />
@@ -196,7 +212,7 @@ export function MeetingBlock(props: MeetingBlockProps) {
           <TranscriptTab store={store} id={id} info={info} editable={editable} recording={recordingHere} mode={hs.transcription} processing={processing} host={host} disabled={!hasTracks || !host} onPlay={play} playingFrom={playback?.from} />
         )}
       </div>
-    </div>
+    </RecordingBlock>
   );
 }
 

@@ -4,6 +4,7 @@
 
 export type ShortcutAction =
   | { kind: "quickFind" }
+  | { kind: "voiceNote" }
   | { kind: "palette" }
   | { kind: "newPage" }
   | { kind: "settings" }
@@ -55,6 +56,7 @@ export function matchShortcut(e: KeyLike): ShortcutAction | undefined {
   const code = e.code ?? "";
   // ⌥ verändert e.key auf dem Mac (⌥N → „˜“): für ⌥⌘N den physischen Code nehmen.
   if (e.altKey && !e.shiftKey && (code === "KeyN" || k === "n")) return { kind: "newPage" };
+  if (e.altKey && e.shiftKey && (code === "KeyM" || k === "m")) return { kind: "voiceNote" };
   if (e.altKey) return undefined;
   if (e.shiftKey) {
     if (code === "KeyL" || k === "l") return { kind: "toggleTheme" };

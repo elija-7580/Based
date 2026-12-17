@@ -7,7 +7,7 @@ import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
 import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
 import { isTaskTracker, plainText, viewsForBlock } from "@based/core";
-import { BasedHints } from "@based/ui/astryx";
+import { AreaKeys } from "./shell/AreaFootKeys.js";
 import { DatabaseView, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
 import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
@@ -95,15 +95,15 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
   const [viewID, setViewID] = useState<string>();
   const shownView = (viewID ? store.views.get(viewID) : undefined)
     ?? viewsForBlock(store, blockID)[0] ?? [...store.views.values()].find((v) => v.databaseID === databaseID && v.widgetOf === undefined);
-  const keyHints = viewKeyHints(shownView?.type);
+  const keyHints = fullPage && !tracker && !nested ? viewKeyHints(shownView?.type) : [];
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
   return (
     <>
-    <div ref={wrap} className={fullPage ? "shell-database full" : "shell-database inline"}>
+    <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
       <DatabaseView createRowRef={createRowRef} key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} onViewChange={setViewID} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
-      {fullPage && !tracker && keyHints.length ? <div className="shell-database-keys" data-view-type={shownView?.type}><BasedHints testID="database-keys" hints={keyHints} /></div> : null}
+      {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}
     </>
   );
 }

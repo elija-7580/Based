@@ -5,6 +5,7 @@
 // Vorher hatten nur Seiten oben Zurück/Vor und einen Pfad; Bereiche (Inbox, Tasks, Agents, People …) begannen direkt
 // mit ihrem Titel, der je Bereich an anderer Stelle stand. Jetzt steht über jedem Bereich dieselbe Zeile wie über einer
 // Seite: Zurück/Vor (⌘[ ⌘]) und der Pfad „Bereich / Ort“. Der Bereich darin führt zu seiner Startansicht.
+import { commandVisible } from "./beta.js";
 import { hiddenRoute } from "./hiddenRoute.js";
 import { BasedMenu, BasedIconButton } from "@based/ui/astryx";
 import { useSyncExternalStore } from "react";
@@ -25,10 +26,11 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     case "drive": return { area: name("library"), root: { name: "library" }, place: "Drive" };
     case "customers": {
       const list = route.view?.startsWith("pipeline") ? "Pipelines" : route.view === "companies" ? "Companies" : route.view === "sales" ? "Follow-ups" : "People";
-      return { area: name("customers"), root: { name: "customers" }, place: list };
+      return { area: name("library"), root: { name: "library" }, place: list,
+        ...(list !== "People" ? { mid: { label: name("customers"), route: { name: "customers" as const } } } : {}) };
     }
     // Detailseiten: die Liste als Zwischenglied (ersetzt den eigenen „‹ Customers“-/„‹ Calls“-Knopf der Seite)
-    case "customer": return { area: name("customers"), root: { name: "customers" }, place: "Contact" };
+    case "customer": return { area: name("library"), root: { name: "library" }, mid: { label: name("customers"), route: { name: "customers" } }, place: "Contact" };
     case "tasks": return { area: name("tasks"), root: { name: "tasks" } };
     case "team": return route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, place: "Run" };
@@ -37,7 +39,9 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     case "coding": case "chat": return undefined;
     case "mail": return { area: name("mail"), root: { name: "mail" } };
     case "calendar": return { area: name("calendar"), root: { name: "calendar" } };
-    case "meetings": return { area: name("calendar"), root: { name: "calendar" }, place: "Meetings" };
+    case "meetings": return commandVisible("calls")
+      ? { area: name("calendar"), root: { name: "calendar" }, place: "Meetings" }
+      : { area: name("library"), root: { name: "library" }, place: "Meetings" };
     case "calls": return { area: name("calendar"), root: { name: "calendar" }, place: route.voice ? "Voice notes" : "Calls" };
     case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: { label: "Calls", route: { name: "calls" } }, place: "Details" };
     case "connections": return { area: name("settings"), root: { name: "settings" }, place: "Connections" };

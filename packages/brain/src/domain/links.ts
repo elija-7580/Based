@@ -29,7 +29,7 @@ export interface ObjectLinkData {
 }
 
 /** Arten, die man von Hand verbinden kann (alles mit eigener Heimat in der App). */
-export const LINKABLE: readonly ObjectType[] = ["page", "row", "task", "project", "agent", "squad", "run", "routine", "plan", "person", "company", "file", "folder", "call"];
+export const LINKABLE: readonly ObjectType[] = ["mail", "page", "row", "task", "project", "agent", "squad", "run", "routine", "plan", "person", "company", "file", "folder", "call"];
 
 export const objectLinkID = (x: string, y: string) => derivedID(OBJECT_LINK_TYPE, x < y ? `${x}|${y}` : `${y}|${x}`);
 
@@ -95,6 +95,8 @@ export function undoUnlink(store: WorkspaceStore, token: string): boolean {
 }
 
 function refFor(store: WorkspaceStore, id: string): ObjectRef | undefined {
+  // An unverified ID must never grant a link to an account on the mail server.
+  if (id.startsWith("mail:")) return;
   if (id === MAIN_AGENT_ID) return { type: "agent", id };
   return objectRefOf(store, id);
 }

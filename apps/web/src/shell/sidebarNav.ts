@@ -26,9 +26,8 @@ export const NAV: readonly NavDef[] = [
   { id: "notifications", name: "Inbox", home: "top", jump: "i" },
   { id: "home", name: "Home", home: "top", jump: "h" },
   { id: "library", name: "Library", home: "top", jump: "l" },
-  // Elija 13.12.2026 (Karte „People, Drive und Meetings je einen festen Platz“): Personen und Firmen sind ein eigener
-  // Bereich, nicht mehr ein Textlink unter Library. Die ID bleibt „customers“ (Links, Pins, Tasten).
-  { id: "customers", name: "People", home: "top", jump: "u" },
+  // Secondary in Library. Keep the same ID for old links and custom rail positions.
+  { id: "customers", name: "People", home: "none", jump: "u" },
   { id: "tasks", name: "Tasks", home: "top", jump: "t" },
   { id: "team", name: "Agents", home: "top", jump: "a" },
   { id: "mail", name: "Mail", home: "top", jump: "m" },
@@ -41,8 +40,8 @@ export const NAV: readonly NavDef[] = [
   { id: "foryou", name: "For you", home: "none", jump: "f" },
   { id: "calls", name: "Calls", home: "none", jump: "p" },
   { id: "drive", name: "Drive", home: "none", jump: "v" },
-  { id: "graph", name: "Graph", home: "none" },
-  { id: "coding", name: "Coding", home: "none" },
+  { id: "graph", name: "Graph", home: "none", jump: "g" },
+  { id: "coding", name: "Coding", home: "none", jump: "k" },
 ];
 
 export interface NavPrefs {
@@ -70,6 +69,10 @@ export function cleanNavPrefs(v: unknown): NavPrefs {
   const lowered = list(o.lowered).filter((id) => !hidden.includes(id) && !pinned.includes(id));
   const order = list(o.order);
   const footerOrder = list(o.footerOrder);
+  // Prior layouts stored top-level positions without a separate pin.
+  if (order.includes("customers") && !hidden.includes("customers") && !lowered.includes("customers") && !pinned.includes("customers")) {
+    pinned.push("customers");
+  }
   return { pinned, hidden, ...(lowered.length ? { lowered } : {}), ...(order.length ? { order } : {}), ...(footerOrder.length ? { footerOrder } : {}) };
 }
 
@@ -152,7 +155,9 @@ export function pinNav(prefs: NavPrefs, id: NavID): NavPrefs {
 
 /** Lösen: zurück an seinen Stammplatz (oben feste bleiben oben, Fuß-Einträge gehen zurück in den Fuß). */
 export function unpinNav(prefs: NavPrefs, id: NavID): NavPrefs {
-  return { pinned: without(prefs.pinned, id), hidden: prefs.hidden, ...keep(prefs, prefs.lowered ?? []) };
+  const next = { pinned: without(prefs.pinned, id), hidden: prefs.hidden, ...keep(prefs, prefs.lowered ?? []) };
+  if (id === "customers" && next.order) next.order = without(next.order, id);
+  return next;
 }
 
 export function hideNav(prefs: NavPrefs, id: NavID): NavPrefs {
