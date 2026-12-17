@@ -10,7 +10,7 @@ import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
 import { MCP_COMMANDS, AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
-import { valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
+import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
 
@@ -76,14 +76,18 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   const rules = main.permissions?.rules ?? "";
   const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
   const target = targetPage(input);
-  const context = { tool: "based." + tool, argument: mainArgument(input), ...(target ? { paths: pagePathCandidates(store, target) } : {}) };
+  const ids = tool === "empty_trash" && /path:/i.test(rules) ? trashedPages(store).map(b => b.id)
+    : Array.isArray(input.ids) ? input.ids.filter((id): id is string => typeof id === "string") : [];
+  if (target) ids.push(target);
+  const context = { tool: "based." + tool, argument: mainArgument(input),
+    ...(ids.length ? { paths: ids.flatMap(id => pagePathCandidates(store, id)) } : {}) };
   const projects = new Set<string>();
   const explicit = input.projectID ?? input.project_id ?? (tool === "update_project" ? input.project : undefined);
   if (typeof explicit === "string") projects.add(explicit);
   if (tool === "update_rows" && Array.isArray(input.rows)) {
     for (const row of input.rows) {
       const id = (row as { id?: unknown } | null)?.id;
-      const refused = mcpRuleRefusal(store, "update_row", row) ?? mcpRuleRefusal(store, "update_rows", { id });
+      const refused = mcpRuleRefusal(store, "update_row", row) ?? mcpRuleRefusal(store, "update_rows", { ...(row as object), rows: undefined, id });
       if (refused) return refused;
     }
   }

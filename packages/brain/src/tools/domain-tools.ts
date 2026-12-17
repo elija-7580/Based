@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { AgentStore } from "../agents/store.js";
-import { mainArgument, Permissions } from "../agents/permissions.js";
+import { mainArgument, pagePathCandidates, Permissions } from "../agents/permissions.js";
 import { describeCommand, DOMAIN_COMMANDS, execute, trackerLinks, type LinkProposal, type ProjectView, type TaskList, type Permission } from "../domain/index.js";
 import { ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -19,20 +19,35 @@ export const MCP_COMMANDS: ReadonlyMap<string, string> = new Map([
 /** A list can contain several projects. Apply each project's own list rule before serializing it. */
 function visibleList(agents: AgentStore, name: string, input: Record<string, unknown>, value: unknown) {
   if (!["task_list", "project_list", "project_propose_links"].includes(name)) return value;
+  const context = { tool: "based." + name, argument: mainArgument(input) };
+  if (name === "task_list") {
+    const main = Permissions.from(agents.main().permissions.rules);
+    const policies = new Map<string, Permissions>();
+    const options = new Map<string, Permissions>();
+    for (const p of agents.projects()) {
+      if (!p.data.permissions) continue;
+      const policy = Permissions.from(p.data.permissions);
+      policies.set(p.id, policy);
+      for (const l of trackerLinks(p.data)) options.set(JSON.stringify([l.databaseID, l.optionID]), policy);
+    }
+    const list = value as TaskList;
+    return { ...list, items: list.items.filter(t => {
+      const project = t.agentProjectID ? policies.get(t.agentProjectID)
+        : t.project ? options.get(JSON.stringify([t.project.databaseID, t.project.optionID])) : undefined;
+      const call = { ...context, paths: pagePathCandidates(agents.store, t.ref.id) };
+      return [main, project].every(policy => {
+        const rule = policy?.ruleVerdict(call);
+        return rule?.effect !== "deny" && rule?.effect !== "ask";
+      });
+    }) };
+  }
   const hidden = new Set<string>();
-  const options = new Set<string>();
   for (const p of agents.projects()) {
-    const rule = Permissions.from(p.data.permissions ?? "").ruleVerdict({ tool: "based." + name, argument: mainArgument(input) });
+    const rule = Permissions.from(p.data.permissions ?? "").ruleVerdict(context);
     if (rule?.effect !== "deny" && rule?.effect !== "ask") continue;
     hidden.add(p.id);
-    for (const l of trackerLinks(p.data)) options.add(JSON.stringify([l.databaseID, l.optionID]));
   }
   if (!hidden.size) return value;
-  if (name === "task_list") {
-    const list = value as TaskList;
-    return { ...list, items: list.items.filter(t => !(t.agentProjectID && hidden.has(t.agentProjectID))
-      && !(t.project && options.has(JSON.stringify([t.project.databaseID, t.project.optionID])))) };
-  }
   if (name === "project_list") return (value as ProjectView[]).filter(p =>
     ![p.ref, ...p.linked].some(ref => ref.kind === "agent" && hidden.has(ref.id)));
   return (value as LinkProposal[]).filter(p => !p.candidates.some(c => hidden.has(c.id)));

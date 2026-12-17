@@ -240,3 +240,23 @@ it("binds the trash snapshot, rejects a missing decision reference and coalesces
   expect(again).toContain(share);
   await vi.waitFor(() => expect(agents.run(share)?.data.status).toBe("done"));
 });
+
+it("checks each target of a destructive operation and filters path-restricted tasks", async () => {
+  const call = await connect("paths");
+  const store = app.sync.store;
+  const agents = new AgentStore(store);
+  const tracker = createTaskTracker(store, { parent: "w" });
+  addRow(store, tracker.databaseID, { title: "Hidden" });
+  addRow(store, tracker.databaseID, { title: "Public" });
+  const ids = ["Allowed", "Secret"].map(title => createPage(store, { title }));
+  trashPages(store, ids);
+  const id = requestID(await call("delete_forever", { ids }));
+  agents.saveMain(d => { d.permissions.rules = "deny based.delete_forever(path:Secret)\ndeny based.empty_trash(path:Secret)\ndeny based.task_list(path:**/Hidden)"; });
+  answerToolRequest(store, id, true);
+  await vi.waitFor(() => expect(agents.run(id)?.data.status).toBe("failed"));
+  expect(ids.every(k => store.blocks.has(k))).toBe(true);
+  await call("delete_forever", { ids }, true);
+  await call("empty_trash", {}, true);
+  const result = JSON.parse(await call("task_list"));
+  expect(result.value.items.map((i: { title: string }) => i.title)).toEqual(["Public"]);
+});
