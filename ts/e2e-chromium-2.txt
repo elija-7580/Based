@@ -1,61 +1,61 @@
-success b590c98f79f103576fcc859eae839465b4941c41
-  ✓  284 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (3.9s)
-  ✓  282 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (9.0s)
-  ✓  286 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (1.7s)
-  ✓  287 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (1.8s)
-  ✓  285 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.5s)
-  ✓  289 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.4s)
-  ✓  288 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (5.9s)
-  ✓  290 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.2s)
-  ✓  292 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.0s)
-  -  293 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
-  ✓  291 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.7s)
-  ✓  294 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (2.9s)
-  ✓  295 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (4.6s)
-  ✓  296 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.4s)
-(node:13467) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 5b60cbfa184089f2a66bc5eadc1d156d6da90c7c
+  ✓  303 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.3s)
+  ✓  306 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (3.8s)
+  ✓  307 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (3.1s)
+  ✓  308 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (5.1s)
+  ✓  309 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.8s)
+  ✓  310 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (5.0s)
+  ✓  311 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (7.3s)
+  ✓  312 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.9s)
+  ✓  314 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.3s)
+  ✓  313 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (6.3s)
+  ✓  316 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (4.2s)
+  ✓  315 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (5.6s)
+  -  318 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  317 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (4.7s)
+  ✓  319 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (6.4s)
+(node:14172) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  298 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.2s)
-  ✓  297 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.5s)
-  ✓  299 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.2s)
-  ✓  301 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.2s)
-  ✓  300 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (2.8s)
-  ✓  302 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.1s)
-  ✓  303 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (2.8s)
-  ✓  305 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.4s)
-  ✓  304 [chromium] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (3.7s)
-  ✓  306 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.2s)
-  ✓  307 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.5s)
+  ✓  321 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.2s)
+  ✓  320 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · light (7.2s)
+  ✓  322 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.2s)
+  ✓  324 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (2.7s)
+  ✓  323 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · dark (7.5s)
+  ✓  325 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.6s)
+  ✓  327 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.7s)
+  ✓  328 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - light (2.8s)
+  ✓  326 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (7.3s)
+  ✓  329 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - dark (3.3s)
+  ✓  330 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (6.8s)
+  ✓  332 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (5.0s)
+  ✓  331 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (9.8s)
+  ✓  333 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.5s)
+  ✓  335 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (6.4s)
+  ✓  334 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 dark (9.2s)
+  ✓  336 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (6.8s)
+  ✓  337 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 light (9.7s)
+  ✓  338 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.6s)
+  ✓  340 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (5.9s)
+  ✓  339 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 dark (9.3s)
+  ✓  341 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.3s)
+  ✓  343 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.0s)
+  ✓  342 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 light (9.2s)
+  ✓  344 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (5.5s)
+  ✓  345 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 dark (9.5s)
+  ✓  346 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (5.5s)
+  ✓  348 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 light (5.8s)
+  ✓  347 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 light (9.8s)
+  ✓  349 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 light (6.0s)
+  ✓  351 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 light (5.6s)
+  ✓  350 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 dark (9.5s)
+  ✓  352 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 light (5.5s)
+  ✓  353 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 light (5.4s)
+  ✓  354 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 dark (5.3s)
+  ✓  355 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 dark (5.2s)
+  ✓  356 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 dark (5.1s)
+  ✓  357 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 dark (5.3s)
+  ✓  358 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 dark (5.2s)
+  ✓  359 [chromium] › e2e/phone-lookup.spec.ts:153:1 › Handy · lesbare Suche über Text bei doppelter Schriftgröße (2.7s)
 
-
-  1) [chromium] › e2e/home.spec.ts:461:3 › Screenshots Startseite (dark) ───────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  getByTestId('home-task-card')
-    Expected: "done"
-    Received: "received"
-    Timeout:  10000ms
-
-    Call log:
-      - Expect "toHaveAttribute" getByTestId('home-task-card') with timeout 10000ms
-      - waiting for getByTestId('home-task-card')
-        24 × locator resolved to <article class="task-cardx" aria-live="polite" data-phase="received" aria-label="Task card" data-testid="home-task-card" data-task-id="6e698d3d-055a-4912-a56b-e33eba456ba5">…</article>
-           - unexpected value "received"
-
-
-      503 |     await shot("received");
-      504 |     await call(page, "setOnline", true);
-    > 505 |     await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
-          |                              ^
-      506 |     await shot("done");
-      507 |     await send(page, "Add this to the project");
-      508 |     await expect(card(page)).toHaveAttribute("data-phase", "question", { timeout: 10_000 });
-        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:505:30
-
-    Error Context: test-results/home-Screenshots-Startseite-dark--chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/home.spec.ts:461:3 › Screenshots Startseite (dark) ────────────────────────────
   5 skipped
-  300 passed (9.9m)
+  354 passed (15.9m)

@@ -1,61 +1,61 @@
-success b590c98f79f103576fcc859eae839465b4941c41
-  ✓  274 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (9.0s)
-  ✓  276 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (7.3s)
-  ✓  275 [webkit] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (18.9s)
-  ✓  277 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (6.9s)
-  ✓  278 [webkit] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (7.9s)
-  ✓  279 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (12.1s)
-  ✓  280 [webkit] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (8.1s)
-  ✓  281 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.2s)
-  ✓  283 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (4.2s)
-  ✓  284 [webkit] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (3.9s)
-  ✓  282 [webkit] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (12.6s)
-  ✓  285 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (14.2s)
-  ✓  286 [webkit] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (12.0s)
-  ✓  288 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (10.4s)
-  ✓  287 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (17.0s)
-  ✓  289 [webkit] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (6.3s)
-  ✓  290 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (6.6s)
-  ✓  292 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (7.9s)
-  ✓  293 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (5.3s)
-  ✓  291 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (20.5s)
-  ✓  295 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (2.6s)
-  ✓  294 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (4.6s)
-(node:29558) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  297 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (7.4s)
-  ✓  298 [webkit] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (4.6s)
-  ✓  296 [webkit] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (16.9s)
-  ✓  300 [webkit] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (3.5s)
-  ✓  299 [webkit] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (5.6s)
-  ✓  301 [webkit] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (3.9s)
-  ✓  303 [webkit] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (3.3s)
-  ✓  302 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (6.4s)
-  ✓  304 [webkit] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (3.2s)
-  ✓  305 [webkit] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (4.6s)
-  ✓  306 [webkit] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (4.7s)
-  ✓  307 [webkit] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.3s)
+success 5b60cbfa184089f2a66bc5eadc1d156d6da90c7c
+  ✓  170 [webkit] › e2e/editor-parity.spec.ts:531:1 › ⌘⌥T klappt alle Toggles auf und wieder zu (5.7s)
+  ✓  169 [webkit] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (8.6s)
+  ✓  171 [webkit] › e2e/editor-parity.spec.ts:555:1 › Esc-Blockauswahl: Pfeile, ⇧↓ erweitern, ⌘D, Löschen, Enter (7.9s)
+  ✓  172 [webkit] › e2e/editor-passthrough.spec.ts:152:1 › Notion-Import: Öffnen und Klicken im Block-Editor ändert keine Records (11.7s)
+  ✓  173 [webkit] › e2e/editor-parity.spec.ts:598:1 › Duplicate kopiert Unterseiten tief (9.5s)
+  ✓  175 [webkit] › e2e/editor-parity.spec.ts:627:1 › Nummerierung 1./a./i. und Spalten 4–5 mit ziehbarer Breite (6.9s)
+  ✓  176 [webkit] › e2e/editor-parity.spec.ts:670:1 › Callout-Icon aus dem Emoji-Picker mit Suche (7.2s)
+  ✓  177 [webkit] › e2e/editor-parity.spec.ts:702:1 › Dateien hochladen: PDF mit Anzeige, Video, Audio und Datei offline (7.8s)
+  ✓  174 [webkit] › e2e/editor-polish.spec.ts:56:1 › Editor in Ruhe und in seinen Zuständen (30.9s)
+  ✓  179 [webkit] › e2e/editor-polish.spec.ts:145:1 › Links und Häkchen im Editor ohne Browser-Blau (4.1s)
+  ✓  178 [webkit] › e2e/editor-parity.spec.ts:736:1 › Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre (10.3s)
+  ✓  180 [webkit] › e2e/editor-polish.spec.ts:167:1 › Blockfarben im Dunkelmodus aus den Tokens (3.7s)
+  -  181 [webkit] › e2e/editor-parity.spec.ts:778:1 › Fotos: Synced-Block-Kopie, Hinweis am Editor
+  ✓  182 [webkit] › e2e/editor-polish.spec.ts:197:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (4.0s)
+  -  183 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+  ✓  185 [webkit] › e2e/elements-size.spec.ts:50:1 › Anklickbares ist mindestens 14 px groß (Kernflächen) (7.5s)
+  -  186 [webkit] › e2e/elements-size.spec.ts:88:1 › Fotos: Seitenleiste mit 14-px-Zeilen
+  ✓  187 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (light) (2.8s)
+  ✓  188 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (light) (3.2s)
+  ✓  189 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (dark) (2.3s)
+  ✓  190 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (2.5s)
+  ✓  191 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (2.7s)
+  ✓  184 [webkit] › e2e/editor-polish.spec.ts:236:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (22.1s)
+  ✓  192 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (2.9s)
+  ✓  193 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (6.1s)
+  ✓  194 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (5.0s)
+  ✓  195 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (6.0s)
+  ✓  197 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (4.3s)
+  ✓  198 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (3.0s)
+  ✓  196 [webkit] › e2e/feedback-1111.spec.ts:61:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (12.3s)
+  ✓  199 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (4.5s)
+  ✓  201 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (4.4s)
+  ✓  200 [webkit] › e2e/feedback-1111.spec.ts:100:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (8.9s)
+  ✓  202 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (4.9s)
+  ✓  203 [webkit] › e2e/feedback-1111.spec.ts:133:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (5.0s)
+  ✓  204 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (4.9s)
+  ✓  205 [webkit] › e2e/feedback-1111.spec.ts:169:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (5.7s)
+  ✓  207 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (3.8s)
+  ✓  206 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (5.4s)
+  ✓  209 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (3.8s)
+  ✓  208 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (4.7s)
+  ✓  210 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (3.4s)
+  ✓  211 [webkit] › e2e/font-consistency.spec.ts:64:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (3.0s)
+  ✓  213 [webkit] › e2e/font-consistency.spec.ts:81:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (2.6s)
+  ✓  212 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (3.0s)
+  ✓  215 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (4.0s)
+  ✓  214 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (7.2s)
+  ✓  216 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (3.3s)
+  ✓  218 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (3.5s)
+  ✓  217 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (7.6s)
+  ✓  219 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (4.4s)
+  ✓  220 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (3.4s)
+  ✓  221 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (3.0s)
+  ✓  222 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (1.7s)
+  ✓  223 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (2.0s)
+  ✓  224 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (2.5s)
+  ✓  225 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (2.3s)
 
-
-  1) [webkit] › e2e/mail.spec.ts:924:1 › Mail: langer Text kürzt mit „…“ und ist per Tooltip lesbar, in allen drei Größen 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: 1
-    Received: 2
-
-      932 |     // Jede Zeile gleich hoch, nichts ragt aus der Liste; Betreff und Absender kürzen mit Ellipse
-      933 |     const boxes = await rows(page).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { right: r.right, left: r.left, height: Math.round(r.height) }; }));
-    > 934 |     expect(new Set(boxes.map((b) => b.height)).size).toBe(1);
-          |                                                      ^
-      935 |     for (const b of boxes) { expect(b.right).toBeLessThanOrEqual(list.x + list.width + 1); expect(b.left).toBeGreaterThanOrEqual(list.x - 1); }
-      936 |     for (const who of ["Facilities and Workplace", "Donaudampf"]) {
-      937 |       const subject = row(page, who).locator(".mail-row-subject");
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:934:54
-
-    Error Context: test-results/mail-Mail-langer-Text-kürz-69f83-lesbar-in-allen-drei-Größen-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/mail.spec.ts:924:1 › Mail: langer Text kürzt mit „…“ und ist per Tooltip lesbar, in allen drei Größen 
-  28 skipped
-  277 passed (24.2m)
+  12 skipped
+  213 passed (13.6m)
