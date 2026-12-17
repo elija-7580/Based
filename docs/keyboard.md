@@ -46,4 +46,4 @@ Bei einem gescheiterten Unteragenten, einer Routine oder einem Schritt im laufen
 
 ### Schnellsuche am Desktop
 
-⌘K oder Strg+K zeigt unter den letzten Seiten die Bereichssprünge. G und danach der angezeigte Buchstabe gelten außerhalb von Textfeldern. Im Suchfeld öffnet ⌥1 bis ⌥9 (Alt+1 bis Alt+9) den jeweiligen Treffer. Enter öffnet die Auswahl. → zeigt deren Aktionen, ← führt zurück. ⌘Enter öffnet in einem Tab, ⌥Enter daneben. In der eingeklappten Leiste bleiben sieben Namen bei 900 × 600 lesbar. ⌘\ schaltet den Baum um.
+⌘K oder Strg+K zeigt unter den letzten Seiten die Bereichssprünge. G und danach der angezeigte Buchstabe gelten außerhalb von Textfeldern. Im Suchfeld öffnet ⌃⇧1 bis ⌃⇧9 (Strg+Umschalt+1 bis 9) den jeweiligen Treffer. Enter öffnet die Auswahl. → zeigt deren Aktionen, ← führt zurück. ⌘Enter öffnet in einem Tab, ⌥Enter daneben. In der eingeklappten Leiste bleiben sieben Namen bei 900 × 600 lesbar. ⌘\ schaltet den Baum um.

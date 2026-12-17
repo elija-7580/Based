@@ -122,9 +122,12 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   expect(initial.commands.some(c => c.enabled)).toBe(true);
   expect(initial.commands.every(c => c.enabled === (!c.write && c.available))).toBe(true);
   await tokens.getByRole("button", { name: "Edit access for Claude Code" }).click();
-  await expect(dialog.getByTestId("mcp-commands")).toContainText("Approval required");
-  await dialog.getByRole("button", { name: "Clear all" }).click();
-  await dialog.getByRole("button", { name: "Save access" }).click();
+  const access = page.getByTestId("command-access");
+  await expect(access.getByTestId("mcp-commands")).toContainText("Approval required");
+  await access.getByRole("button", { name: "Clear all" }).click();
+  await access.getByRole("checkbox").last().scrollIntoViewIfNeeded();
+  await expect(access.getByRole("button", { name: "Save access" })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect(dialog.getByRole("status").filter({ hasText: "Saved access" })).toBeVisible();
   expect((await permissions()).commands.every(c => !c.enabled)).toBe(true);
   // eine zweite App bekommt ein zweites Token mit eigenem Namen

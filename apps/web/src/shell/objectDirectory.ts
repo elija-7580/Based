@@ -93,6 +93,18 @@ export function matchScore(e: ObjectEntry, q: string): number {
   return e.detail?.toLowerCase().includes(q) ? 1 : 0;
 }
 
+/** Die Treffergrenze des Verzeichnisses darf eine Kontaktzeile nicht zur gewöhnlichen Seite machen. */
+export async function contactRows(ids: Set<string>, since: number): Promise<Map<string, ObjectMentionRef>> {
+  const rows = new Map<string, ObjectMentionRef>();
+  await Promise.all(["person", "company"].map(async type => {
+    const source = sources.get(type);
+    if (!source) return;
+    const all = await listOf(source, since);
+    for (const entry of all) if (ids.has(entry.id)) rows.set(entry.id, remember(type, entry));
+  }));
+  return rows;
+}
+
 const LIMIT = 8;
 
 export function objectDirectory(open: (link: string) => void, since = 0): ObjectDirectory {

@@ -147,6 +147,12 @@ interface CommandRight {
 }
 interface Catalog { restricted?: boolean; commands: CommandRight[] }
 const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
+function accessSummary(catalog: Catalog, names: string[]) {
+  if (!names.length) return "No commands allowed";
+  const chosen = catalog.commands.filter(c => names.includes(c.name));
+  return [names.length + " commands", chosen.filter(c => c.write).length + " write",
+    chosen.filter(c => c.approval !== "none").length + " may need approval"].join(" · ");
+}
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 function Access({ target, app, initial, close }: {
@@ -177,11 +183,14 @@ function Access({ target, app, initial, close }: {
     } catch (e) { setError(message(e)); setSaving(false); }
   };
   return (
-    <section className="app-rights" aria-label="Command access">
-      <Row label={app?.name ?? "Access for new apps"} hint={catalog ? names.length ? names.length + " commands selected" : "No commands allowed" : error || "Loading permissions…"}>
+    <BasedDialog open title={app ? "Access for " + app.name : "Access for new apps"} testID="command-access"
+      onClose={() => close()} busy={saving} form onSubmit={() => void save()}
+      actions={<>
         <BasedButton label="Cancel" disabled={saving} onClick={() => close()} />
-        <BasedButton label={app ? "Save access" : "Apply"} variant="primary" busy={saving} disabled={!catalog} onClick={() => void save()} />
-      </Row>
+        <BasedButton label={app ? "Save access" : "Apply"} keys="Mod+Enter" variant="primary" busy={saving} disabled={!catalog} onClick={() => void save()} />
+      </>}>
+      <section className="app-rights" aria-label="Command access">
+      <span role="status">{catalog ? accessSummary(catalog, names) : error || "Loading permissions…"}</span>
       {catalog && <>
         {error && <span role="alert">{error}</span>}
         {catalog.restricted === false && <Note>This app has unrestricted access. Saving limits it to the selected commands.</Note>}
@@ -202,7 +211,8 @@ function Access({ target, app, initial, close }: {
           ))}
         </Lines>
       </>}
-    </section>
+      </section>
+    </BasedDialog>
   );
 }
 
@@ -228,6 +238,7 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   const [tokens, setTokens] = useState<ServerToken[]>([]);
   const [error, setError] = useState<string>();
   const [names, setNames] = useState<string[]>();
+  const [catalog, setCatalog] = useState<Catalog>();
   const [edit, setEdit] = useState<ServerToken | "new">();
   const [saved, setSaved] = useState("");
   const { url, token } = target;
@@ -238,33 +249,34 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   useEffect(() => {
     let live = true;
     void serverCall<Catalog>({ url, token }, "GET", "/devices/mcp/commands").then(data => {
-      if (live) setNames(readable(data.commands));
+      if (live) { setCatalog(data); setNames(readable(data.commands)); }
     }).catch(e => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [url, token]);
-  if (edit) return <Access target={target} app={edit === "new" ? undefined : edit} initial={names ?? []} close={selection => {
-    if (selection && edit === "new") setNames(selection);
-    setSaved(selection && edit !== "new" ? "Saved access for " + edit.name : "");
-    setEdit(undefined);
-  }} />;
   const make = async (c: AIAppClient) => {
     if (!names) throw new Error("Load command access before creating a token.");
     const r = await serverCall<{ token: string }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
     load();
+    if (catalog) setNames(readable(catalog.commands));
     if (!r.token?.startsWith("bdm_")) throw new Error("The server did not issue an MCP-only token.");
     return serverSetup(c, target.url, r.token, command);
   };
   return (
-    <Lines gap={4}>
+    <Lines gap={3}>
+      {edit && <Access target={target} app={edit === "new" ? undefined : edit} initial={names ?? []} close={selection => {
+        if (selection && edit === "new") setNames(selection);
+        setSaved(selection && edit !== "new" ? "Saved access for " + edit.name : "");
+        setEdit(undefined);
+      }} />}
       <Row label="Server"><Value testID="ai-apps-server-url">{target.url}</Value></Row>
-      <CopyAddress label="MCP address" hint="For apps that connect over HTTP. Each app sends its own token, which Copy setup creates below." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
       {error && <span role="alert">{error}</span>}
       {saved && <span role="status">{saved}</span>}
-      <Row label="Access for new apps" hint={names ? names.length ? names.length + " commands selected · starts with available read commands" : "No commands allowed" : "Permissions unavailable"}>
+      <Row label="Access for the next app" hint={names && catalog ? accessSummary(catalog, names) : error ? "Permissions unavailable" : "Loading permissions…"}>
         <BasedButton label="Edit access" disabled={!names} onClick={() => setEdit("new")} />
       </Row>
-      <Note>New app tokens use only the selected commands. They cannot sync the workspace or administer the server. Replace older app tokens marked “Owner access”.</Note>
+      <Note>Copy setup creates a separate token per app. They cannot sync the workspace or administer the server.</Note>
       <ClientRows disabled={!names} make={make} />
+      <CopyAddress label="MCP address" hint="For apps that connect over HTTP. Replace old tokens marked “Owner access”." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>

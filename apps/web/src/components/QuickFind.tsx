@@ -19,7 +19,7 @@ import { linkOf, OBJECT_NOUN, objectAttr, objectFromLink, objectMenu, routeOfObj
 import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
-import { objectDirectory } from "../shell/objectDirectory.js";
+import { contactRows, objectDirectory } from "../shell/objectDirectory.js";
 
 interface Props {
   desktop?: boolean;
@@ -73,7 +73,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   const { retry, attempt, failed, setFailed } = useRetry();
   const [sourceError, setSourceError] = useState(false);
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<{ key: string; hits: QuickFindHit[] }>();
+  const [result, setResult] = useState<{ key: string; hits: QuickFindHit[]; contacts?: Map<string, ObjectMentionRef> }>();
   const [took, setTook] = useState<number | undefined>();
   const [selected, setSelected] = useState<string>();
   const actionList = useRef<HTMLUListElement>(null);
@@ -112,10 +112,16 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     }
     let alive = true;
     const t0 = performance.now();
-    void readDeadline(client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort })).then((r) => {
+    void readDeadline(client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort })).then(async (r) => {
       if (!alive) return;
       if (!r) throw new Error("Missing search response");
-      setResult({ key: searchKey, hits: r.hits });
+      const ids = new Set(r.hits.filter(h => h.kind === "row").map(h => h.pageID));
+      const contacts = desktop && ids.size && !filters.inPage ? await contactRows(ids, since).catch(() => {
+        if (alive) setSourceError(true);
+        return undefined;
+      }) : undefined;
+      if (!alive) return;
+      setResult({ key: searchKey, hits: r.hits, contacts });
       setTook(performance.now() - t0);
     }).catch((e: unknown) => {
       // BSD-643: Die Suche ist gescheitert (Worker-Fehler). Ohne das bliebe ein wartendes Enter für immer stehen:
@@ -130,7 +136,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     return () => {
       alive = false;
     };
-  }, [client, query, filters, currentPage?.id, attempt, setFailed]);
+  }, [client, query, filters, currentPage?.id, attempt, setFailed, desktop, since]);
 
   // Andere Arten aus dem Objekt-Verzeichnis (nicht bei „In this page“: das gilt nur für Seiten).
   const q = query.trim();
@@ -162,16 +168,11 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     ...directoryHits.filter(h => !h.link.startsWith("based://chat/")),
   ];
   // Kontakte und Firmen sind zugleich Zeilen. Ihr Treffer öffnet direkt die vollständige Kontaktseite.
-  const contacts = new Map<string, ObjectMentionRef>();
-  if (desktop) for (const object of others) {
-    const ref = parseObjectLink(object.link);
-    if (ref && (ref.type === "person" || ref.type === "company")) contacts.set(ref.id, object);
-  }
-  const matched = new Set<ObjectMentionRef>();
+  const matched = new Set<string>();
   const pageItems: Item[] = pages.map(page => {
-    const object = page.kind === "row" && contacts.get(page.pageID);
+    const object = hits && result?.contacts?.get(page.pageID);
     if (!object) return page;
-    matched.add(object);
+    matched.add(object.link);
     return { object };
   });
   const linkCommand: NavCommand[] = linked && routeOfObject(linked) ? [{ id: OPEN_LINK + linkOf(linked), label: `Open linked ${OBJECT_NOUN[linked.type] ?? "item"}`, keywords: [] }] : [];
@@ -180,7 +181,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   const jumps: Item[] = desktop && !q && onCommand ? NAV.filter(n => n.home === "top" && navAvailable(n.id, { ai, advanced: true }))
     .map(n => ({ command: { id: n.id, label: n.name, keywords: [] } })) : [];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
-  const items: Item[] = [...commands.map((c) => ({ command: c })), ...pageItems, ...others.filter(o => !matched.has(o)).map((o) => ({ object: o })), ...jumps];
+  const items: Item[] = [...commands.map((c) => ({ command: c })), ...pageItems, ...others.filter(o => !matched.has(o.link)).map((o) => ({ object: o })), ...jumps];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
   const identity = (it: Item) => "object" in it ? it.object.link : "command" in it ? "command:" + it.command.id : "page:" + it.pageID;
   const cur = selected ? Math.max(0, items.findIndex(it => identity(it) === selected)) : 0;
@@ -254,11 +255,18 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     open(p.i, p.how && it && refOfItem(it) ? p.how : undefined);
   }, [hits, searchKey, waiting, items.length]);
 
-  const hint = (i: number, active = cur) => desktop && (
+  const routable = items[cur] && refOfItem(items[cur]!);
+  const hint = (i: number, active = cur) => {
+    if (!desktop) return null;
+    const distance = actions ? actions.entries.slice(Math.min(i, active), Math.max(i, active)).filter(e => !("separator" in e)).length : Math.abs(i - active);
+    const direct = !actions && i < 9;
+    return (
     <span className="qf-key" aria-hidden="true">
-      <BasedKeys keys={i === active ? "Enter" : i < 9 && !actions ? "Alt+" + (i + 1) : i < active ? "ArrowUp" : "ArrowDown"} />
+      <BasedKeys keys={i === active ? "Enter" : direct ? "Ctrl+Shift+" + (i + 1) : i < active ? "ArrowUp" : "ArrowDown"} />
+      {!direct && distance > 1 && <span className="t-meta">×{distance}</span>}
     </span>
-  );
+    );
+  };
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Quick Find" className="qf" data-desktop={desktop || undefined} onKeyDown={(e) => {
@@ -281,13 +289,13 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
             aria-expanded="true"
             aria-controls={actions ? listID + "-actions" : listID}
             aria-activedescendant={actions ? `${listID}-act-${actions.at}` : items[cur] ? `${listID}-${cur}` : undefined}
-            aria-label="Search pages"
-            placeholder="Search pages and content…"
+            aria-label={desktop ? "Search pages, rows, people, mail, files and commands" : "Search pages"}
+            placeholder={desktop ? "Search pages, rows, people, mail, files and commands…" : "Search pages and content…"}
             value={query}
             onChange={(e) => { setQuery(e.target.value); setSelected(undefined); setActions(undefined); pendingEnter.current = undefined; }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
-              if (desktop && !actions && e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+              if (desktop && !actions && !e.altKey && !e.metaKey && e.ctrlKey && e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
                 const i = Number(e.code.slice(-1)) - 1;
                 if (items[i]) { e.preventDefault(); pendingEnter.current = undefined; open(i); return; }
               }
@@ -348,7 +356,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
             <Icon name="chevron" size={14} />
           </label>
         </div> : null}
-        <div className="qf-head t-meta" data-testid="qf-head">{actions ? `Actions · ${actions.title || "Untitled"}` : hits ? (items.length ? (hits.length > 0 && hits.every((h) => h.approx) ? "Closest matches" : "Best matches") : "") : q ? "Searching…" : pages.length ? "Recent" : jumps.length ? "Go to" : ""}</div>
+        <div className="qf-head t-meta" data-testid="qf-head">{actions ? `Actions · ${actions.title || "Untitled"}` : hits ? (items.length ? (hits.length > 0 && hits.every((h) => h.approx) ? "Closest matches" : "Best matches") : "") : q ? "Searching…" : pages.length ? jumps.length ? "Recent and destinations" : "Recent" : jumps.length ? "Go to" : ""}</div>
         {actions ? (
           <ul ref={actionList} id={listID + "-actions"} role="listbox" aria-label="Actions" className="qf-list" data-testid="qf-actions">
             {actions.entries.map((a, i) => "separator" in a ? <li key={"sep" + i} role="presentation" className="qf-sep" /> : (
@@ -366,7 +374,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
             <li key={"cmd:" + h.command.id} id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-command"
               onPointerMove={e => { if (e.movementX || e.movementY) select(i); }} onClick={() => open(i)}>
               <span className="tile"><Icon name={COMMAND_ICON[h.command.id] ?? "right"} size={18} /></span>
-              <span className="grow"><strong>{h.command.label}</strong><span className="t-desc qf-path"> — {isDestination(h.command.id) ? "Go to" : "Command"}</span></span>
+              <span className="grow" title={h.command.label}><strong>{h.command.label}</strong><span className="t-desc qf-path"> — {isDestination(h.command.id) ? "Go to" : "Command"}</span></span>
               {desktop && jump(h.command.id) && <span className="qf-jump" title="Shortcut outside text fields"><BasedKeys keys={"G " + jump(h.command.id)!.toUpperCase()} /></span>}
               {hint(i)}
             </li>
@@ -374,7 +382,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
             <li key={h.object.link} id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-object" data-object={h.object.link}
               onPointerMove={e => { if (e.movementX || e.movementY) select(i); }} onClick={() => open(i)}>
               <span className="tile"><Icon name={OBJECT_ICON[parseObjectLink(h.object.link)?.type ?? ""] ?? "right"} size={18} /></span>
-              <span className="grow">
+              <span className="grow" title={h.object.title}>
                 <strong><Highlight text={h.object.title} query={query} /></strong>
                 {h.object.detail ? <span className="t-desc qf-path"> — <Highlight text={h.object.detail} query={query} /></span> : null}
               </span>
@@ -393,7 +401,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
               onClick={() => open(i)}
             >
               <span className="tile"><Icon name={h.task ? "check" : h.kind === "page" ? "page" : "database"} size={18} /></span>
-              <span className="grow">
+              <span className="grow" title={h.title}>
                 <strong><Highlight text={h.title} query={query} /></strong>
                 {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
                 {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} /></span> : null}
@@ -412,15 +420,15 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
         </ul>
         {incomplete && <LoadProblem what="all search results" retry={retry} />}
         <div className="qf-foot t-meta" aria-hidden="true">
-          <span><BasedKeys keys="ArrowUp / ArrowDown" /> Select</span>
+          {(items.length > 1 || actions) && <span><BasedKeys keys="ArrowUp / ArrowDown" /> Select</span>}
           {actions ? <>
             <span><BasedKeys keys="Enter" /> Run</span>
             <span><BasedKeys keys="ArrowLeft" /> Back</span>
           </> : <>
-            <span><BasedKeys keys="Enter" /> Open</span>
-            {objects ? <span><BasedKeys keys="ArrowRight" /> Actions</span> : null}
-            {objects ? <span><BasedKeys keys="Mod+Enter" /> New tab</span> : null}
-            {desktop && objects && <span><BasedKeys keys="Alt+Enter" /> Split</span>}
+            {items.length > 0 && <span><BasedKeys keys="Enter" /> {routable ? "Open" : "Run"}</span>}
+            {objects && routable ? <span><BasedKeys keys="ArrowRight" /> Actions</span> : null}
+            {objects && routable ? <span><BasedKeys keys="Mod+Enter" /> New tab</span> : null}
+            {desktop && objects && routable && <span><BasedKeys keys="Alt+Enter" /> Split</span>}
             <span><BasedKeys keys="Escape" /> Close</span>
           </>}
         </div>

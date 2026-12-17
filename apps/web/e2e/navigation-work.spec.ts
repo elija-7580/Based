@@ -30,12 +30,21 @@ test("Namen bei 900 auch ohne Baum und direkte Sprünge", async ({ page }) => {
 test("Die neunte Seite per Taste, die aktive Aktion bleibt im Bild", async ({ page }) => {
   await page.evaluate("globalThis.__based.client.command({op:'seed',count:20,prefix:'Zebra'})");
   await page.keyboard.press("ControlOrMeta+k");
-  const field = page.getByLabel("Search pages", { exact: true });
+  const field = page.getByLabel("Search pages");
   await field.pressSequentially("Zebra");
   const options = page.locator(".qf-list:not([hidden]) .qf-item");
   await expect(options).toHaveCount(20);
   await expect(options.locator(".qf-key")).toHaveCount(20);
   await expect(options.nth(6)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".qf")).toHaveCSS("background-color", await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--bg)";
+    document.body.append(probe);
+    const value = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return value;
+  }));
+  await expect(options.nth(11).locator(".qf-key")).toContainText("×11");
   const name = await options.nth(8).locator("strong").innerText();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByTestId("qf-actions")).toBeVisible();
@@ -45,12 +54,12 @@ test("Die neunte Seite per Taste, die aktive Aktion bleibt im Bild", async ({ pa
   await expect(options.last()).toHaveAttribute("aria-selected", "true");
   await expect(options.last()).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("Alt+9");
+  await page.keyboard.press("Control+Shift+9");
   await expect(page.getByLabel("Page title")).toHaveValue(name);
 });
 
 test("Neue Person trotz vorheriger Suche sofort als Kontakt öffnen", async ({ page }) => {
-  const field = page.getByLabel("Search pages", { exact: true });
+  const field = page.getByLabel("Search pages");
   await page.keyboard.press("ControlOrMeta+k");
   await field.pressSequentially("Quentin");
   await expect(page.getByTestId("qf-none")).toBeVisible();
@@ -64,6 +73,15 @@ test("Neue Person trotz vorheriger Suche sofort als Kontakt öffnen", async ({ p
   await expect(page).toHaveURL(/#customer-/);
   await page.goto("/#library");
   await expect(page.getByTestId("library")).toBeVisible();
+  await page.evaluate(`{
+    const c = globalThis.__based.client, request = c.customers.bind(c);
+    c.customers = async (...args) => { await new Promise(r => setTimeout(r, 450)); return request(...args); };
+  }`);
+  await page.keyboard.press("ControlOrMeta+k");
+  await field.pressSequentially("Quentin");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/#customer-/);
+  await expect(page.getByRole("heading", { name: "Quentin Quickfind" }).first()).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await field.pressSequentially("Quentin");
   await expect(page.getByTestId("qf-object")).toContainText("Person");
@@ -75,7 +93,7 @@ test("Neue Person trotz vorheriger Suche sofort als Kontakt öffnen", async ({ p
 test("Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffer", async ({ page }) => {
   await page.evaluate("globalThis.__based.client.command({op:'seedDatabase',count:20})");
   await page.keyboard.press("ControlOrMeta+k");
-  const field = page.getByLabel("Search pages", { exact: true });
+  const field = page.getByLabel("Search pages");
   await field.fill("Row 20");
   await expect(page.locator(".qf-item").first()).toContainText("Row 20");
   await page.evaluate(`{
@@ -89,12 +107,12 @@ test("Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffe
 });
 
 test("Dateiname und Betreff öffnen Datei und Unterhaltung direkt", async ({ page }) => {
-  await page.addInitScript(installMailFake, { accounts: 2 });
+  await page.addInitScript(installMailFake, { accounts: 2 } as const);
   await page.goto("/#drive");
   await page.reload();
   await page.getByTestId("drive-file-input").setInputFiles([{ name: "Juniper.txt", mimeType: "text/plain", buffer: Buffer.from("Juniper notes") }]);
   await expect(page.getByText("Juniper.txt", { exact: true }).first()).toBeVisible();
-  const field = page.getByLabel("Search pages", { exact: true });
+  const field = page.getByLabel("Search pages");
   await page.keyboard.press("ControlOrMeta+k");
   await field.pressSequentially("Juniper");
   await page.getByTestId("qf-object").filter({ hasText: "Juniper.txt" }).click();
@@ -120,7 +138,7 @@ test("Auch der Wert einer Textspalte führt zur Zeilenseite", async ({ page }) =
   await page.keyboard.press("Enter");
   await expect(grid).toContainText("Rosenquarz");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByLabel("Search pages", { exact: true }).pressSequentially("Rosenquarz");
+  await page.getByLabel("Search pages").pressSequentially("Rosenquarz");
   await expect(page.locator(".qf-item").first()).toContainText("Row 1");
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Page title")).toHaveValue("Row 1");

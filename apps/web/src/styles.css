@@ -1099,3 +1099,6 @@ html:not([data-phone]) .rail-label { max-width: var(--rail-width); font-size: va
 .idea-settings footer > :first-child { margin-inline-end: auto; }
 .qf[data-desktop] .qf-list { scroll-padding-block: var(--space-half); }
 .qf[data-desktop] .qf-jump { text-transform: uppercase; }
+[data-material] .qf[data-desktop] { background: var(--bg); }
+.qf[data-desktop] .qf-key { align-items: center; gap: var(--space-half); }
+.qf[data-desktop] .keycap { font-variant-emoji: text; }
