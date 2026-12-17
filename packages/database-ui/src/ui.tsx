@@ -105,13 +105,13 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     setStyle({ top, left, ...(maxHeight !== undefined ? { maxHeight } : {}), ...(matchWidth ? { minWidth: Math.max(r.width, 200) } : {}) });
   }, [anchor, cover, matchWidth, host, layoutKey]);
 
-  // Focus a newly placed task field before the next keyboard event. Calling focus
-  // on the initially hidden popover is a no-op in WebKit.
+  // WebKit ignoriert focus() im noch unsichtbaren Editor. Beim Platzieren
+  // jedes Textfeld vor der nächsten Taste fokussieren, auch in Zeilendetails.
   useLayoutEffect(() => {
     if (style.visibility === "hidden") return;
     const el = ref.current;
-    const title = el?.querySelector<HTMLInputElement>("input[data-task-title-row]");
-    if (title && !el?.contains(document.activeElement)) title.focus({ preventScroll: true });
+    const field = el?.matches(".dbui-cell-editor") ? el.querySelector<HTMLElement>("input, textarea") : null;
+    if (field && !el?.contains(document.activeElement)) field.focus({ preventScroll: true });
   }, [style.visibility]);
 
   useEffect(() => {
