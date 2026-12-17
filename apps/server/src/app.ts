@@ -20,7 +20,7 @@ import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
-import { combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
+import { AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
@@ -233,19 +233,31 @@ export function createApp(opts: AppOptions): App {
     claim: (id: string, name: string, args: unknown) => !mcpRuleRefusal(sync.store, name, args) && ledger.claim(id, name, effectInput(name, args)),
     finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
   };
-  let scanning = true;
+  const requests = new AgentStore(sync.store);
   const queued = new Set<string>();
+  const failed = (id: string) => {
+    log.warning("approved request failed", { id });
+    try {
+      const run = requests.run(id)?.data;
+      if (run?.status === "queued" || run?.status === "running") {
+        requests.updateRun(id, { status: "failed", result: "Could not confirm execution. Check the outcome before requesting again.", resume: null });
+      }
+    } catch { log.warning("could not save request failure", { id }); }
+  };
   const runRequests = () => {
     requestTimer = undefined;
-    const ids = scanning ? undefined : [...queued];
-    scanning = false;
+    const ids = [...queued];
     queued.clear();
-    try { pages.tools({ assets }).runApprovedRequests(effectGate, ids); }
-    catch (e) { log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }); }
-    // The host claims a single request synchronously before awaiting I/O. New approvals can proceed meanwhile.
-    if (mcpExtra) void runApprovedHostRequests(sync.store, mcpExtra, effectGate, ids)
-      .catch((e: unknown) => log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }));
+    for (const id of ids) {
+      try {
+        if (pages.tools({ assets }).runApprovedRequests(effectGate, [id])) continue;
+        if (mcpExtra) void runApprovedHostRequests(sync.store, mcpExtra, effectGate, [id]).catch(() => failed(id));
+      } catch { failed(id); }
+    }
   };
+  for (const { id, data } of requests.runs()) {
+    if (isToolRequest(data) && data.status === "queued" && data.resume?.ok) queued.add(id);
+  }
   const unobserveRequests = sync.store.observe(change => {
     for (const key of change.keys) {
       if (!key.startsWith("block:")) continue;
@@ -258,7 +270,7 @@ export function createApp(opts: AppOptions): App {
       requestTimer ??= setTimeout(runRequests, 50);
     }
   });
-  requestTimer = setTimeout(runRequests, 50);
+  if (queued.size) requestTimer = setTimeout(runRequests, 50);
   const collectAssets = (nowMillis?: number) => assets.collect(referencedAssets(sync.store), TOMBSTONE_RETENTION_DAYS, nowMillis);
 
   // 400 statt 500 für kaputte Anfragen; Meldungen ohne Inhalte.

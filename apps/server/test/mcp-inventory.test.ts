@@ -4,7 +4,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createPipeline, setPrivateNote } from "@based/brain/crm";
-import { addOption, addRow, agentPerson, createPage, createTaskTracker, isTrashed, trashPages } from "@based/core";
+import { addOption, addRow, agentPerson, createPage, createTaskTracker, isTrashed, pv, setValue, trashPages } from "@based/core";
 import { AgentStore, answerToolRequest, createToolRequest, domain, MAIN_AGENT_ID } from "@based/brain";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { auth, startApp } from "./helpers.js";
@@ -151,6 +151,9 @@ it("lists a working tool with the registered input and effect for every command,
   await invoke("project.proposeLinks");
   const link = { projectID, databaseID: tracker.databaseID, optionID };
   await invoke("project.link", link, true);
+  setValue(store, taskID, store.databases.get(tracker.databaseID)!.properties.find(p => p.name === "Project")!.id, pv("select", optionID));
+  agents.updateProject(projectID, { permissions: "deny based.task_complete" });
+  await call("task_complete", { taskID }, true);
   await invoke("project.unlink", link, true);
   agents.updateProject(projectID, { permissions: "deny based.project_link" });
   await call("project_link", link, true);
@@ -173,7 +176,8 @@ it("requires exact, one-time human consent for deletion in free mode, also after
   const request = requestID(await call("trash_page", { id }));
   expect(isTrashed(store, id)).toBe(false);
   await call("resolve_inbox", { run_id: request, decision: "allow" }, true);
-  const change = { name: "trash_page", callID: "request", arguments: { id: other }, ok: true };
+  await call("update_run", { id: request, status: "done" }, true);
+  const change = { server: request, name: "trash_page", callID: "request", arguments: { id: other }, ok: true };
   agents.updateRun(request, { status: "queued", resume: change, approval: null });
   await vi.waitFor(() => expect(agents.run(request)?.data.status).toBe("failed"));
   expect(isTrashed(store, other)).toBe(false);
@@ -182,7 +186,7 @@ it("requires exact, one-time human consent for deletion in free mode, also after
   await approve(fresh);
   expect(isTrashed(store, id)).toBe(true);
   await call("restore_page", { id });
-  agents.updateRun(requestID(fresh), { status: "queued", resume: { ...change, arguments: { id } } });
+  agents.updateRun(requestID(fresh), { status: "queued", resume: { ...change, server: requestID(fresh), arguments: { id } } });
   await vi.waitFor(() => expect(agents.run(requestID(fresh))?.data.status).toBe("failed"));
   expect(isTrashed(store, id)).toBe(false);
 });

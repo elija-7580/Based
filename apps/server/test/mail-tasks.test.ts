@@ -4,7 +4,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { AgentStore, domain, MAIN_AGENT_ID } from "@based/brain";
+import { createPage } from "@based/core";
+import { createContact } from "@based/brain/crm";
+import { AgentStore, domain, delegateTask, MAIN_AGENT_ID } from "@based/brain";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { get, post, startApp } from "./helpers.js";
 import { accountInput, ME, until } from "./mail-helpers.js";
@@ -40,6 +42,7 @@ it("binds a task and its run to the correct mail account without disclosing the 
     const lookup = app.url + "/mail/v1/task-links?";
     const from = new URLSearchParams({ accountID: thread.accountId, threadID: thread.id }).toString();
     expect((await get(lookup + from, {})).status).toBe(401);
+    expect((await get(lookup + from, client)).status).toBe(403);
     for (const q of [from, "rowID=" + rowID, "runID=" + runID, "sourceID=" + sourceID]) {
       expect((await get(lookup + q)).body).toEqual({ links: [{ accountID: thread.accountId, threadID: thread.id, sourceID, rowID, runID }] });
     }
@@ -56,5 +59,33 @@ it("binds a task and its run to the correct mail account without disclosing the 
     expect(secondLink.body!.sourceID).not.toBe(sourceID);
     expect((await get(lookup + from)).body).toEqual({ links: [{ accountID: thread.accountId, threadID: thread.id, sourceID, rowID, runID }] });
     expect(box.sent).toHaveLength(0);
+  } finally { await app.close(); }
+});
+
+it("resolves both task and run back to the original page or person after restarting the server", async () => {
+  const db = join(mkdtempSync(join(tmpdir(), "based-delegate-")), "workspace.sqlite");
+  const start = () => startApp({ db, scheduleEvery: false });
+  let app = await start();
+  try {
+    const store = app.sync.store;
+    const agents = new AgentStore(store);
+    const sources = [
+      { type: "page", id: createPage(store, { title: "Context" }) },
+      { type: "person", id: createContact(store, { name: "Contact" }).id },
+    ] as const;
+    const assigned = sources.map(source => {
+      const result = delegateTask(store, agents, { source, text: "Check", to: { agentID: MAIN_AGENT_ID } });
+      if (result.status !== "assigned") throw new Error("Expected assignment.");
+      return { source, rowID: result.rowID, runID: result.run.id };
+    });
+    await app.close();
+    app = await start();
+    const ix = new domain.RelationIndex(app.sync.store);
+    for (const { source, rowID, runID } of assigned) {
+      for (const ref of [{ type: "task", id: rowID }, { type: "run", id: runID }] as const) {
+        expect(ix.outgoing(ref).map(e => e.to)).toContainEqual(source);
+        expect(ix.outgoing(source).map(e => e.to)).toContainEqual(ref);
+      }
+    }
   } finally { await app.close(); }
 });

@@ -9,8 +9,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
-import { MCP_COMMANDS, AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
-import type { Author, JSONValue, WorkspaceStore } from "@based/core";
+import { MCP_COMMANDS, AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
+import { valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
 
@@ -61,17 +61,32 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   const main = getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent();
   const rules = main.permissions?.rules ?? "";
   const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
-  const projectID = input.projectID ?? input.project_id ?? (tool === "update_project" ? input.project : undefined);
-  if (typeof projectID === "string") {
+  const target = targetPage(input);
+  const context = { tool: "based." + tool, argument: mainArgument(input), ...(target ? { paths: pagePathCandidates(store, target) } : {}) };
+  const projects = new Set<string>();
+  const explicit = input.projectID ?? input.project_id ?? (tool === "update_project" ? input.project : undefined);
+  if (typeof explicit === "string") projects.add(explicit);
+  const task = input.taskID ?? input.issue_task_id;
+  if (typeof task === "string") {
+    const current = getRecord<TaskData>(store, TASK_TYPE, task)?.data.projectID ?? getRecord<RunData>(store, RUN_TYPE, task)?.data.projectID;
+    if (current) projects.add(current);
+    const row = store.blocks.get(task);
+    const db = taskRowDatabase(store, row);
+    const field = db?.properties.find(p => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
+    const option = field && valueCase(row?.values?.[field.id]);
+    if (db && option?.[0] === "select") for (const p of new AgentStore(store).projects()) {
+      if (domain.trackerLinks(p.data).some(l => l.databaseID === db.id && l.optionID === option[1])) projects.add(p.id);
+    }
+  }
+  for (const projectID of projects) {
     const project = getRecord<ProjectData>(store, PROJECT_TYPE, projectID);
-    const local = Permissions.from(project?.data.permissions ?? "").ruleVerdict({ tool: "based." + tool, argument: mainArgument(input) });
+    const local = Permissions.from(project?.data.permissions ?? "").ruleVerdict(context);
     if (local?.effect === "deny" || (local?.effect === "ask" && !protectedWrite(tool, input) && tool !== "update_project")) {
       return "Not allowed by the project rules in Based.";
     }
   }
   if (!rules.trim()) return undefined;
-  const target = targetPage(input);
-  const v = Permissions.from(rules, main.permissions.mode).ruleVerdict({ tool: "based." + tool, argument: mainArgument(input), ...(target ? { paths: pagePathCandidates(store, target) } : {}) });
+  const v = Permissions.from(rules, main.permissions.mode).ruleVerdict(context);
   if (v?.effect === "deny") return `Not allowed by the permission rules in Based (${v.reason}).`;
   if (v?.effect === "ask" && !protectedWrite(tool, input) && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
   return undefined;
