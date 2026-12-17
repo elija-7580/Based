@@ -1115,6 +1115,8 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
   .page:not(.page-database) > .page-grid { row-gap: var(--space-2); }
   .page:not(.page-database) .page-head { margin-bottom: 0; }
   .page:not(.page-database) .meta-line { min-height: var(--control-md); align-items: center; margin-top: 0; gap: var(--space-2); }
+  .page-icon-row:has(.page-comment-jump) { flex-wrap: wrap; }
+  .page-comment-jump { margin-inline-start: auto; }
   .page:has(.backlinks button) .page-links-jump,
   .page:has(.task-activity-compose textarea) .page-comment-jump { display: inline-flex; }
   .crumb-menu-item .page-crumb-key { display: inline-flex; visibility: hidden; margin-inline-start: auto; }

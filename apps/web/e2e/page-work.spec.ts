@@ -103,7 +103,7 @@ test("Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf", 
     };
   })()`);
   const field = page.getByTestId("task-activity").getByRole("textbox", { name: /^Comment/ });
-  await expect(page.locator(".page-comment-jump button")).toBeInViewport();
+  await expect(page.locator(".page-comment-jump button")).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("ControlOrMeta+Alt+m");
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 1 });

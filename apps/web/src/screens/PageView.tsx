@@ -419,6 +419,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
                 {!guest && !readOnly && page && <JobMenu key={pageID} type="page" id={pageID} client={client} />}
+                {parentID && !readOnly && <span className="page-comment-jump"><BasedButton variant="ghost" label="Comment" keys="Mod+Alt+M" onClick={() => jumpTo(".task-activity-compose textarea")} /></span>}
                 {iconPicker && !readOnly ? (
                   <>
                     <button type="button" className="btn ghost" onClick={() => iconFile.current?.click()}>Upload image</button>
@@ -457,7 +458,6 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
               <div className="meta-line t-desc">
                 <span>Created {longDate(fromSwift(page.createdAt))}</span>
                 {!dbID && <span className="page-links-jump"><BasedButton variant="ghost" label="Backlinks" keys="Mod+Alt+B" onClick={() => jumpTo(".backlinks button")} /></span>}
-                {parentID && !readOnly && <span className="page-comment-jump"><BasedButton variant="ghost" label="Add comment" keys="Mod+Alt+M" onClick={() => jumpTo(".task-activity-compose textarea")} /></span>}
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
