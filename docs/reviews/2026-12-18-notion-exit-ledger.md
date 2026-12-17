@@ -7,8 +7,8 @@
 |---|---|---|---|---|
 | A1 | Kern integriert, Anzeigen offen | automation/model | #262 | Task B |
 | A2 | lokal geprüft und integriert | automation/mail | #263 | Echtes Konto beim Besitzer |
-| A3 | in Arbeit | automation/mcp | – | PR 245 und Rechte prüfen |
-| A4 | ausstehend | automation/capture | – | Aufnahme und Ablage prüfen |
+| A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
+| A4 | in Arbeit | automation/capture | – | Aufnahme und Ablage prüfen |
 | A5 | ausstehend | automation/agents | – | Agenten und Dauertest prüfen |
 | B1 | ausstehend | automation/import | – | Hybridimport prüfen |
 | B2 | ausstehend | – | – | Übergabe nach jedem Abruf prüfen |
@@ -69,7 +69,15 @@
 - [x] PR #245 mit main vergleichen. Befehlsinventar und Rechte je Client. Kontogebundene Mailverweise.
 - [x] Papierkorb und endgültiges Löschen verlangen persönliche Zustimmung. Freigabe für eine Aktion, kein Wiederholen oder Umleiten.
 - [x] Bestehende Beta-Erwartungen ohne Abstriche, falls nötig nur Ausgangszustand herstellen. Vorher direkter MCP-Aufruf → nachher Aufruf → einmal bestätigen.
-- [ ] Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast.
+- [x] Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast.
 - #245 (400d3a89, Based, AGPL-3.0-or-later) auf 846db5b1 angepasst. Kontogebundene Mailverweise und ihre Tests sind bereits identisch vorhanden. Elf Domänenbefehle, Inventar und Freigaben übernommen. Die Vorbereitung von beta-requests fordert den Papierkorb an, bestätigt über die App und wartet auf die Serverantwort. Keine der Prüfungen zum endgültigen Löschen oder Ablehnen geändert. 55 Serverfälle grün.
 - Beta-Produktivbuild mit echter Bestätigung von Papierkorb und endgültiger Löschung in beiden Browsern grün. Zusätzlicher Produktivtest ohne Beta mit zwei individuell gewährten Rechten, Bestätigung und Ablehnung in Inbox → AI requests ebenfalls 2/2. Keine Änderung an Views, beide Beta-Themen und alle drei Größen mit bestehenden Layoutprüfungen. Keine Bildschirmfotos von B eingecheckt.
 - Unabhängige Prüfung. Die effektive Liste folgt der authentifizierten Geräte-ID und den verfügbaren Konten. Beim Entzug eines Befehls schließen seine offenen Anfragen, alle anderen bleiben. Keine Freigabe durch MCP selbst. Regeln auch bei Lesen und Löschung verknüpfter Aufgaben und Zuweisungen über stdio prüfen. Die bestehende Vertrauensgrenze bleibt das gekoppelte Besitzergerät. Wer Besitzer-Sync schreiben kann, darf Entscheidungen übertragen. Das lokale Journal bindet Inhalt und Gerät, es ist kein zusätzlicher persönlicher Identitätsnachweis. 58 Tests, Typprüfung und Lint grün. Konfiguration an B übergeben. Ohne explizite Liste bleiben ältere Zugriffe kompatibel.
+- #265 als e1914221 auf main. GitHub ts-fast und lokaler Gesamtcheck mit beiden zusätzlichen Browserfällen grün. Aus direktem Löschen wird Aufruf → einmal persönlich bestätigen. Keine neue Anforderung von B.
+
+## A4 · Ideen
+
+- [ ] Globales Mac-Kürzel, kleines Fenster für Text → Eingabe oder Aufnahme → Stopp. Zuerst lokal, offline und nach Neustart genau einmal übertragen.
+- [ ] Lokale Spracherkennung ohne fremden Audiodienst. Transkript an derselben Aufnahme. Sichtbare und änderbare Zielregel je Art, Abo, verknüpftes Original und Ergebnis.
+- [ ] Eingang mit Fortschritt und Ergebnislink an B übergeben. Bisher App suchen → öffnen → aufnehmen → selbst übertragen und ablegen, Ziel Kürzel → Text oder Aufnahme.
+- [ ] Offline, WAV, Neustart, Serverausfall, Wiederholung. Lokaler Server, MCP, Produktivbuild in beiden Browsern, Checkliste, unabhängige Prüfung und ts-fast. Echte Mac-Probe gesondert.
