@@ -1,5 +1,5 @@
 # Astra 6.3 · Telefon · Arbeitsstand
-Aktiv ist P8 auf astra/phone-navigation ohne PR. P1–P7 offen.
+Aktiv ist P8 auf astra/phone-joining ohne PR. P1–P7 offen.
 P1 Nachschlagen, P2 Datenbanken, P3 Aufnahme, P4 Heute, P5 Schreiben, P6 Navigation, P7 Mail/Kalender/Personen und P8 Beitritt sind offen.
 
 ## Verlauf
@@ -75,3 +75,4 @@ P1 Nachschlagen, P2 Datenbanken, P3 Aufnahme, P4 Heute, P5 Schreiben, P6 Navigat
 - 05:08 · P7 Prüfliste. Mail öffnen und lesen, per Wischen archivieren, einen Schritt rückgängig. Kalender und Tagesansicht. Telefon und Nachricht vom Kontakt aus. Nur mit Testdaten. Nächster Schritt ist die Suche nach der Test-Mailquelle und dem Anrufweg.
 - 05:12 · P7 offen. Je sechs Touch-Kontexte in beiden Browsern wie P6. installMailFake aus der bestehenden Mail-Spec mit einem Testkonto. 12-mal More → Mail → Contract draft v3 → Archive → Undo. Je einmal archive und inbox im Aufrufprotokoll. Bei sechs Chromium-Wischgesten über die Zeile jeweils null Verschiebungen. Kalender startet quer in Week, Wechsel über Day zusätzlich erforderlich, danach Next day und Today in allen zwölf Fällen erreicht. In zwölf Kontaktansichten mit einer Nummer kein tel:- oder sms:-Link, die Hülle schützt den Hauptframe. Einzelheiten in der Übergabe. Einbau der gemeinsamen Aktionen und Hüllennachweis in dieser Nacht nicht geschafft. Kein PR.
 - 05:12 · P8 Prüfliste. QR-Einstieg oder Kurzcode ohne Eingabe auf dem Beitrittsgerät, Rückkehr an die letzte Stelle, lokaler Inhalt bei ausgeschaltetem Netz, Status und Abgleich nach Netzrückkehr. Annahme eines Testtickets ohne echte Zugangsdaten. Nächster Schritt ist der Abgleich mit der Serverübergabe.
+- 05:17 · Eingangsprobe auf main. Erst wurde die simulierte WK-Schnittstelle wegen eines Helfers der tsx-Übersetzung nicht installiert. Nach Korrektur in beiden Browsern echter Server über startApp, ein Tipp auf Connect, sechsstellige Bestätigung durch den Testbesitzer, verbunden, ohne Netz letzte Seite aus dem lokalen Speicher. Im Steuerungsstatus offline, aber in der Telefonansicht nirgends lesbar. WebKit liefert die Änderung an den Server, Chromium blieb im ersten Versuch auch nach Rückkehr des Netzes offline. Nächster Schritt ist die Trennung von Testnetz und Worker-Verhalten.
