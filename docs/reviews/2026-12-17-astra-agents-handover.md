@@ -80,3 +80,9 @@ In `astra/agents-references` liefert `client.connected(id)` pro Gegenstelle weit
 Mail bleibt ohne freigegebene Kontozuordnung ausgenommen. Ältere delegierte Aufträge ohne nachweisbaren Nutzereingang werden nicht aus automatisch ergänztem Kontext rekonstruiert.
 
 Bei Änderungen die Verbindungen erneut laden. Ein Sprungziel wie `u3` ist die Sprungkennung im aktuellen Transkript, keine dauerhafte Nachrichten-ID. Importierte Unterhaltungen bleiben ausgenommen. Bei schon vor dem Update verwaisten alten Agentenprotokollen kann die Herkunft fehlen.
+
+## J8 · Rückblick über das kurze Home-Fenster hinaus
+
+Worker auf `astra/agents-history`. Typ `FinishedPage` aus `@based/brain/home`. Erste Seite mit `client.agents<FinishedPage>({op:"finishedSince",sinceMs,limit:50})` laden, Folgeseite mit demselben `sinceMs` und `cursor: page.nextCursor`. Ohne `nextCursor` sind die im lokalen Store vorhandenen Ergebnisse für diese Abfrage ausgeschöpft. `sinceMs` und `throughMs` sind inklusive, Unixzeit in Millisekunden. Standard 50 Einträge, zulässig 1 bis 100. Neueste zuerst, bei Gleichstand nach Kennung. Die Elemente entsprechen Home mit `kind:"finished"`.
+
+`source:"local"` bedeutet, dass noch nicht synchronisierte oder bereits entfernte Einträge fehlen können. Nach neuem Sync den Zeitraum erneut laden. Die erste Seite setzt die obere Zeitgrenze für die Folgeabfragen. Später eingetroffene Ergebnisse nicht als garantiert enthalten behandeln. Keine Aussage „Es ist nichts passiert“ aus einer leeren Seite ableiten. Die bisherige Kurzansicht behält zehn Einträge aus 24 Stunden.
