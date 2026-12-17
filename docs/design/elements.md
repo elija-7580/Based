@@ -229,3 +229,15 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Ergebnis und zuletzt geöffnete Ziele · J8
+
+- Linear zeigt Details und nächste Handlung nebeneinander. TaskAnswer verwendet den Text und die Aktionen
+  zum Speichern oder Weiterarbeiten aus der bestehenden Antwort. In einer Vorschau keine zweite Fassung,
+  kein zusätzlicher Kopf. Aktive Zeile, Enter, Fokus im Ergebnis, Esc zurück. Neue Ergebnisse tragen in der
+  Beschreibung von BasedListRow den Zusatz „Since last visit“, unabhängig von der Ungelesen-Markierung im Eingang.
+- BasedActionStrip ist eine einzeilige Gruppe von BasedButton für gleichrangige Ziele. Wie bei Notions
+  zuletzt besuchten Seiten bleiben alle Namen auch auf engem Raum mit Tab und horizontaler Bewegung erreichbar.
+  Gemeinsame Abstände und Fokusrahmen, dieselben Seitensymbole in der Seitenleiste und auf Home.
+- Wechsel ins Eingabefeld ohne Zwischenbild. I adressiert die aktive Arbeitsfläche. Beim Schreiben muss
+  auch das untere Ende des zugehörigen Composers erreichbar sein.

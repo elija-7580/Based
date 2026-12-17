@@ -43,3 +43,10 @@ Unterhaltung), Beitrags-ID und Zieltyp samt Ziel-ID. Nach Bearbeiten oder Lösch
 Bei Mail nur für das autorisierte Konto und nach explizitem Speichern, kein Export von Betreff oder Nachricht.
 Die UI soll keine zweite Verknüpfung im Entwurf anlegen. In `packages/brain/src/agents/taskComments.ts`
 bitte Links bei der Suche nach @Agent ausnehmen. Gegenwärtig löst auch ein Titel mit „ @Main agent“ aus.
+
+## J8 · Zeitraum auf Home
+
+`packages/brain/src/home/list.ts` beschränkt finishedItems auf 24 Stunden und zehn Ergebnisse. Für den
+vollständigen Rückblick nach einem Wochenende bitte die Arbeit seit einem übergebenen Zeitpunkt mit Folgecursor
+aus dem Store in `apps/web/src/worker/agents.ts` bereitstellen. Die UI kennzeichnet neue Ergebnisse erst einmal
+innerhalb des gelieferten Fensters. Fehlende Historie ist keine Aussage darüber, dass nichts passiert ist.

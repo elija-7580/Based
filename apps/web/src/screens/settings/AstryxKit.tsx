@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 
@@ -122,6 +122,7 @@ export function AstryxKit() {
               <BasedChip label="Shared only" pressed={false} onChange={() => undefined} disabled />
             </HStack>
             {/* Tastenkürzel in der Schreibweise des Tastatur-Registers (shell/keymap.ts) */}
+            <BasedActionStrip label="Recent"><BasedButton label="Packing list" variant="ghost" onClick={() => setPicked("Packing list")} /><BasedButton label="Reading list" variant="ghost" onClick={() => setPicked("Reading list")} /></BasedActionStrip>
             <HStack gap={4} wrap="wrap" vAlign="center" data-testid="kit-keys">
               <BasedKeys keys="Mod+K" />
               <BasedKeys keys="Mod+Shift+/" />

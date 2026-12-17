@@ -197,3 +197,12 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### Am Morgen wieder einsteigen · J8
+
+Eine fertige Antwort auf Home zeigte nur „Answered“. Wie bei Linear bleibt das Ergebnis in der Vorschau
+lesbar, mit denselben Folgeaktionen wie direkt nach der Frage. Enter führt zur Antwort, Esc zurück zur Liste.
+Neues seit dem vorigen Aufruf dieses Geräts steht als Text in derselben Zeile. Die Übersicht in Superhuman
+lässt neue Einträge an der Zeile erkennen. Auf schmalen Flächen bleiben die letzten Seiten wie in Notion
+zugänglich, ohne die Tagesliste zugunsten einer weiteren Spalte zu verdrängen. Ein schneller Wechsel ins
+Schreibfeld übernimmt wie in Superhuman bereits das erste Zeichen. Farben und Schriftwahl bleiben bestehen.
