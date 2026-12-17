@@ -257,7 +257,7 @@ export class SyncService {
     const protect = (id: string) => {
       if (!runIDs.has(id)) return false;
       const prev = agents.run(id)?.data;
-      if (!prev?.taskRowID || prev.external) return false;
+      if (!prev || (!prev.taskRowID && !prev.scheduleID) || prev.external) return false;
       protectedIDs.add(id);
       return true;
     };

@@ -181,6 +181,8 @@ export interface SquadData {
 }
 
 export interface ScheduleData {
+  /** Ceiling for one run. Otherwise use the task budget of the workspace. */
+  budgetEUR?: number;
   v: 1;
   when: string;
   prompt: string;
