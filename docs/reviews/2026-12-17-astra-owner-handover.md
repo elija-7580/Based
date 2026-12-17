@@ -23,3 +23,7 @@ Auf dem parallelen Telefonzweig ist P3 angekündigt. Gemeinsamer Einstieg für T
 ## J3 und Telefon
 
 Ein verlorener Beleg nach erfolgreichem Speichern ist jetzt als Testfall im Branch. Nur ein assetPut. Die App behält den vorbereiteten QuickCapture samt ID und verwendet ihn erneut. Ohne explizites Ziel bleibt die Aufnahme auf „Waiting for filing“. G3 gelesen. Für P2 bleibt der zugängliche Name aus Feldname und sichtbarem Wert in astra/owner-phone als Entwurf. Der Rücksprung auf dem Telefon dort ist unbestätigt, siehe #235.
+
+## Messung nach G3
+
+Auch auf 1ed87318 mit den Einstellungen aus G3 ist das lokale Budget nicht reproduzierbar eingehalten. Im G3-Stand mit der Navigation aus #239 bremst die Abfrage bei 100.000 Zeilen in packages/core/test/large-database.test.ts (1837/1200 ms). Löschen in packages/core/test/runtime-costs.test.ts dauert 1029/700 ms. Bitte beim Überprüfen der Kernzeiten berücksichtigen. Keine Schwellen ändern.
