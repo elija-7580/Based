@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { describe, expect, it, vi } from "vitest";
+import { AiConfig } from "../chat/aiConfig.js";
+import { ChatController, type ChatBackend } from "../chat/controller.js";
+import { ServerRuntime } from "../chat/serverRuntime.js";
+import { resolveModel } from "./model.js";
+
+const plan = { providers: [{ id: "chatgpt", ready: true }], model: { ready: true, source: "plan" as const, ref: "chatgpt/auto" } };
+
+function device(request?: typeof fetch) {
+  let connection: { url: string; token: string } | undefined = { url: "https://example.org", token: "fixture" };
+  const server = () => connection;
+  const rt = new ServerRuntime({ server, fetch: request });
+  const storage = { getItem: (k: string) => k === "based.ai.serverPlanAdopted" ? "1" : null, setItem: vi.fn() };
+  const config = new AiConfig({ server, runtime: () => rt, storage });
+  rt.subscribe(() => config.modelChanged());
+  const chat = new ChatController({ config, backend: {} as ChatBackend });
+  return { rt, config, storage, chat, switchTo: (token?: string) => {
+    connection = token ? { url: "https://example.org", token } : undefined;
+    config.serverChanged();
+  } };
+}
+
+describe("G1", () => {
+  it("übernimmt späte Antworten nach früherer Abwahl ohne Geräteeintrag, auch bei Wechsel des Modells", async () => {
+    let reply!: (response: Response) => void;
+    const { rt, config, storage, chat } = device(() => new Promise(resolve => { reply = resolve; }));
+    const pending = rt.refresh();
+    expect(resolveModel(config)).toMatchObject({ ready: false, checking: true });
+    expect(chat.canWrite()).toBe(false);
+    reply(Response.json(plan));
+    await pending;
+    expect(chat.getState().ready).toBe(true);
+    expect(resolveModel(config)).toMatchObject({ ready: true, ref: "chatgpt/auto", source: "plan" });
+    expect(storage.setItem).not.toHaveBeenCalled();
+    config.setChatGPT(false);
+    config.setProvider("ollama", { models: ["local"] });
+    config.setCompute("high");
+    expect(config.modelFor({ text: "Hello" }).choice?.ref).toBe("chatgpt/auto");
+    rt.note({ providers: [{ id: "claude", ready: true }] });
+    expect(config.activeModel()?.ref).toBe("claude/auto");
+    rt.note({ providers: [], model: { ready: false, fix: "Reconnect." } });
+    expect(resolveModel(config)).toMatchObject({ ref: "ollama/local", source: "local" });
+    expect(chat.reach()).toBe("local");
+  });
+  it("vergisst die Route des alten Geräts und zeigt genau den nächsten Schritt", async () => {
+    let reply!: (response: Response) => void;
+    const { rt, config, chat, switchTo } = device(() => new Promise(resolve => { reply = resolve; }));
+    rt.note(plan);
+    const pending = rt.refresh();
+    switchTo("other");
+    expect(chat.getState().ready).toBe(false);
+    rt.note({ providers: [], model: { ready: false, fix: "Run codex login." } });
+    reply(Response.json(plan));
+    await pending;
+    expect(resolveModel(config)).toEqual({ ready: false, checking: false, settings: "connections", fix: "Run codex login." });
+    await expect(chat.write("", "Hello", new AbortController().signal)).rejects.toThrow("Run codex login.");
+    switchTo();
+    expect(resolveModel(config)).toMatchObject({ ready: false, checking: false });
+  });
+  it("verwirft alte Antworten derselben Verbindung und weicht nur lokal aus", async () => {
+    let first!: (response: Response) => void;
+    const slow = new Promise<Response>(resolve => { first = resolve; });
+    const request = vi.fn().mockReturnValueOnce(slow).mockResolvedValueOnce(Response.json(plan));
+    const { config, chat, rt } = device(request);
+    config.setProvider("compatible", { baseURL: "https://external.example.org", models: ["remote"] });
+    config.setProvider("ollama", { models: ["local"] });
+    config.setCompute("high");
+    expect(config.modelFor({ text: "hello" }).choice).toBeUndefined();
+    const delayed = config.refreshProviders();
+    await rt.refresh();
+    first(Response.json({ providers: [] }));
+    await delayed;
+    expect(resolveModel(config)).toMatchObject({ provider: "chatgpt", model: "auto" });
+    config.setModel("ollama/local");
+    expect(chat.reach()).toBe("local");
+    config.setModel(undefined);
+    expect(chat.reach()).toBe("external");
+    rt.note(undefined);
+    expect(config.modelFor({ text: "hello" }).choice?.ref).toBe("ollama/local");
+    config.setProvider("ollama", { models: [] });
+    expect(chat.canWrite()).toBe(false);
+  });
+
+  it("hält eine ausdrückliche lokale Wahl auch bei identischer Serverkennung lokal", () => {
+    const { rt, config, chat } = device();
+    config.setProvider("ollama", { models: ["first", "selected"] });
+    config.setModel("ollama/selected");
+    rt.note({ providers: [], model: { ready: true, source: "server", ref: "ollama/selected" } });
+    expect(chat.reach()).toBe("local");
+    expect(config.models().filter(m => m.ref === "ollama/selected").map(m => config.isLocal(m))).toEqual([true]);
+    config.setProvider("compatible", { baseURL: "https://external.example.org", models: ["remote"] });
+    config.setModel("compatible/remote");
+    rt.note(plan);
+    expect(resolveModel(config)).toMatchObject({ source: "plan" });
+    rt.note(undefined);
+    const storage = { getItem: () => JSON.stringify({ v: 1, model: "ollama/selected", providers: config.getState().settings.providers }), setItem: vi.fn() };
+    const restored = new AiConfig({ storage, runtime: () => rt });
+    expect(restored.activeModel()?.ref).toBe("ollama/selected");
+  });
+
+  it("sendet Schreibaufträge an das auf dem Server gewählte Modell und hält den Schlüssel vom Gerät fern", async () => {
+    const { config, rt } = device();
+    rt.note({ providers: [], model: { ready: true, source: "server", ref: "mistral/mock" } });
+    const request = vi.fn(async () => new Response('{"result":{"message":{"content":"Hi"}}}\n'));
+    const chat = new ChatController({ config, fetch: request, backend: {} as ChatBackend });
+    expect(chat.reach()).toBe("external");
+    expect(await chat.write("", "hello", new AbortController().signal)).toBe("Hi");
+    expect(request).toHaveBeenCalledWith("https://example.org/agents/v1/model", expect.objectContaining({ body: expect.stringContaining('"ref":"mistral/mock"') }));
+  });
+});

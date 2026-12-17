@@ -8,6 +8,7 @@ import {
   AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
+import { resolveModel } from "../ai/model.js";
 import { aiConfig, splitModelRef, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
@@ -130,7 +131,7 @@ export class TasksRuntime {
   }
 
   private isReady() {
-    return this.plannerOverride !== undefined || this.config.activeModel() !== undefined;
+    return this.plannerOverride !== undefined || resolveModel(this.config).ready;
   }
 
   /** Einmal nach dem Start des Stores: Stand laden, offene Aufträge fortsetzen, Zeitpläne/Unteragenten prüfen. */

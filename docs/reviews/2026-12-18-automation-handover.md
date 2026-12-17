@@ -1,0 +1,10 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
+
+# Übergabe an Task B
+
+## A1 · Anzeige des Modellstatus
+
+- `apps/web/src/components/ModelState.tsx`, `ModelState` und `ModelNotice`. Bitte `useModel(config)` aus `../ai/model.js` verwenden. Ein gesetztes `ready === true` für Testläufe hat Vorrang. Bei `state.ready` keine Aufforderung. Bei `state.checking` keine Einrichtung einblenden. Bei `!state.ready && !state.checking` für einen verbundenen Server (`config.serverModel() !== undefined`) nur `state.fix` anzeigen. Der Text enthält bei fehlender Anmeldung bereits den Serverbefehl. Kein Schlüsselformular. `state.settings` ist `"sync" | "connections"`. Ohne Server bleibt die Ersteinrichtung verfügbar.
+- `apps/web/src/chat/ChatView.tsx`, Modellmenü im Composer. Bei verbundenem Server ohne verfügbares Modell den letzten Menüpunkt und die Fußzeile auf Verbindungsstatus umstellen. Im Fehlerfall denselben Hinweis nur einmal anzeigen. Bei Erfolg liefert `state` die Felder `ref`, `provider`, `model` und `source` (`plan | server | device | local`).
+- Die Stellen für Calls, Team, Aufgaben, Home-Karte, Planung und Eingang, die direkt `ModelNotice` aufrufen, bitte ebenfalls über `ModelState` führen. Nach Anmeldung ohne Neuladen muss der Hinweis verschwinden. Bitte die Zustände Anmeldung, offline und wieder verbunden in beiden Browsern prüfen.
