@@ -1,0 +1,13 @@
+# Übergabe Telefon
+
+## Task 1
+- P3 · Eingang. Die Transfer-ID aus saveCapture und captureFiling reichen für eine bestätigte Dateikopie. Für „inhaltlich abgelegt“ fehlt eine explizite Zielseiten-ID mit Abschlusszustand. Bitte im Scheduler und Worker bereitstellen. Ohne Beleg bleibt der Eintrag offen.
+- P4 · Home. Bitte angeben, bis zu welchem Zeitpunkt eine Freigabe zurückgenommen werden kann. Eine schon ausgeführte Aktion lässt sich über die Ansicht allein nicht zurückholen.
+- P8 · Sync. Die Abfolge start, claim, approve und redeem ist bekannt. Der sechsstellige Prüfcode setzt bereits ein Ticket voraus. Für Beitritt nur über einen Kurzcode fehlen Serverermittlung und Einlösung.
+
+## Task 2
+- P2/P4 · packages/database-ui/src/layouts/Table.tsx und apps/web/src/database/RowPeek.tsx. Bei variabler Touch-Zeilenhöhe müssen Virtualisierung und Trefferberechnung übereinstimmen. Gewünscht sind ein gemeinsamer Einstieg für Ansicht, Filter und Sortierung sowie ein Weg zum Öffnen ohne Titelfokus.
+- P5 · packages/editor/src/blocks. Bitte eine Schnittstelle für Blockaktionen mit erhaltener Auswahl bereitstellen.
+- P7 · apps/web/src/mail/MailScreen.tsx und die Detailansicht in apps/web/src/customers. Archivieren und Undo als Paar an die Telefonzeile geben, Rufnummer als Telefon- bzw. Nachrichtenlink anbieten.
+- P2 · packages/database-ui/src/RowProperties.tsx. AccessLint meldet bei „Edit Genre“ eine Abweichung vom sichtbaren Wert. Bitte Feldname und Wert gemeinsam vorlesen lassen. In layouts/Table.tsx zudem aria-Attribute an den Größenreglern der Spalten prüfen. Der Auslöser der Telefonbreite bleibt html[data-phone].
+- P2 · RowProperties.tsx und cells/CellView.tsx. Der Link in einer Relation ist ein Knopf innerhalb des Knopfs zum Bearbeiten. AccessLint meldet verschachtelte Ziele. Für getrennte VoiceOver-Aktionen das Bearbeiten auf den Namen links legen und verknüpfte Seiten rechts daneben anbieten. Der Telefonstil erweitert schon jetzt den Tippbereich zum Bearbeiten auf den Eigenschaftsnamen.
