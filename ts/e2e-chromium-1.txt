@@ -1,4 +1,4 @@
-failure 5e146682c28dc7f9d5d191ed26dc3464ac936db4
+failure 43cef8963922a6e1052a6aa06837f9f3a2643ea9
       - waiting for getByTestId('settings-section-ai-providers').getByTestId('claude-plan-status')
         - locator resolved to <div class="fields" data-state="checking" data-testid="claude-plan-status">…</div>
         - unexpected value "checking"
@@ -55,7 +55,7 @@ failure 5e146682c28dc7f9d5d191ed26dc3464ac936db4
     [chromium] › e2e/claude-plan.spec.ts:59:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) 
     [chromium] › e2e/claude-plan.spec.ts:118:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server 
   22 skipped
-  315 passed (12.9m)
+  315 passed (11.5m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/3 --grep-invert @perf
