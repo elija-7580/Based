@@ -367,16 +367,16 @@ html[data-phone] :is(.dbui-options-editor, .dbui-relation-editor) :is(.dbui-menu
 
 html[data-phone] .dbui-option-field .dbui-pill-x { align-items: center; justify-content: center; flex: none; }
 
-/* In a short viewport the linked pages and the results share the remaining height. */
+/* In landscape the current selection and the results share the remaining height. */
 @media (orientation: landscape) {
-  html[data-phone-typing] .dbui-popover.dbui-relation-editor {
+  html[data-phone-typing] .dbui-popover:is(.dbui-relation-editor, .dbui-options-editor) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: max-content;
   }
-  html[data-phone-typing] .dbui-relation-editor > :not(.dbui-menu-scroll) { grid-column: 1; }
+  html[data-phone-typing] :is(.dbui-relation-editor, .dbui-options-editor) > :not(.dbui-menu-scroll) { grid-column: 1; }
   html[data-phone-typing] .dbui-relation-editor > .dbui-menu-heading { display: none; }
-  html[data-phone-typing] .dbui-relation-editor > .dbui-menu-scroll {
+  html[data-phone-typing] :is(.dbui-relation-editor, .dbui-options-editor) > .dbui-menu-scroll {
     grid-column: 2;
     grid-row: 1 / span 2;
     max-height: calc(var(--phone-viewport) - var(--touch-top) - var(--phone-hit) - var(--touch-bottom) - 2 * var(--space-2));
