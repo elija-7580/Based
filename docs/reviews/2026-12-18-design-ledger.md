@@ -6,8 +6,8 @@ SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
 |---|---|---|---|---|---|---|
 | D1 · Bausteine | auf main, Restpunkte im Verlauf | design/system | [#261](https://github.com/elija-7580/Based/pull/261) | Restpunkte mit D3 und D6 prüfen | Felder aus derselben Quelle | siehe Verlauf |
 | D2 · Datenbanken | auf main | design/databases | [#264](https://github.com/elija-7580/Based/pull/264) | Feinschliff zu langen Regeln | einzeilige Leiste, Position je Verlaufseintrag | siehe Verlauf |
-| D3 · Heute | in Prüfung | design/home | [#267](https://github.com/elija-7580/Based/pull/267) | Bildvergleich und Bereichslauf | eine Liste | — |
-| D4 · Navigation | offen | design/navigation | — | Suche und Tastatur prüfen | Namen bei 900 erhalten | — |
+| D3 · Heute | auf main | design/home | [#267](https://github.com/elija-7580/Based/pull/267) | Bestätigung nach Übergabe | eine Liste | — |
+| D4 · Navigation | Messung | design/navigation | — | Suche und Tastatur prüfen | Namen bei 900 erhalten | — |
 | D5 · Seiten | offen | design/pages | — | Fokus beim Laden prüfen | Blockinhalt erhalten | — |
 | D6 · Bereiche | offen | design/areas | — | Bereiche einzeln prüfen | keine neuen Boards | — |
 
@@ -109,3 +109,5 @@ Chromium, 1280 / 900 / 1728, ganze Einträge ohne Scrollen, jeweils beide Farben
 - D3 · Nach PR-Eröffnung aktualisierter Hauptzweig c30ab86 mit #266, GitHub meldete Konflikt im gemeinsamen Tastenregister. Einträge beider Seiten am Ende erhalten. A4 gelesen. Globales Mac-Kürzel neben Q. Filing in D4, Fortschritt und Wiederholen im Eingang in D6.
 - D3 · Zweite unabhängige Prüfung. J/K nehmen nun bei Fokus dieselbe sichtbare Zeile wie Enter. Die Suche nach der ersten vollständigen Zeile verwendet eine binäre Suche. Freigabedetails zeigen Feld und Wert nebeneinander. Ergebnis vor Besuchsmarkierung, Rücknahme im großen Fenster rechts neben der Agenda. Zurückstellen nutzt den Zustand der Ansicht auch bei gesperrtem sessionStorage. Neue Tests für das zweite H ohne Speicher, J nach Scrollen und die Freigabefelder bei 900. Feinschliff · Beim Rollen kann die oberste ungewählte Zeile teilweise hinter dem klebenden Gruppentitel stehen. Der Fokus berücksichtigt den Titel.
 - D3 · 144 Paare mit der nach der zweiten Prüfung gebauten Version einschließlich #266 verglichen. Standardbilder aus dem Test separat gesichtet, Referenzen beibehalten. Bei 900 Titel, Markdown und drei Freigabeaktionen zusammen sichtbar. Unverändert 7/4/7 ganze Zeilen beim Öffnen in beiden Browsern. AccessLint leer 17 → 17, Erfassung 18 → 18, angemeldet und offline je 17 → 17, Anmelden 17 → 18 mit globalem Livebereich. Kein Sprung der Überschriften. Getrennter Zusatzlauf für Freigabe, Tastatur nach Mail und Zurückstellen ohne Speicher.
+- D3 · #267 mit f506f04 auf main. GitHub ts-fast grün auf ac6e943. Bereichslauf 96/96 bestanden, zwei reine Chromium-Bildfälle in WebKit planmäßig ausgelassen. Zusatzprüfung der später ergänzten sechs Fälle 6/6. Telefon separat 144/144 bestanden. Bestätigung des Laufabschlusses bleibt mangels Übergabe offen.
+- D4 · design/navigation auf f506f04. A1 bis A4 gelesen. Rechte von KI-Apps und die Einstellungen für Ideen jetzt berücksichtigen. Vorbilder Linear für die Seitenleiste, Raycast für Befehle und Suchtreffer. Based, Vercel, Bencium und AccessLint für Aufbau, Bedienung, Sichtbarkeit und Tastatur erneut herangezogen.
