@@ -20,7 +20,7 @@ export function followKeyboard(win: Window) {
   let frame = 0;
   function sync() {
     if (viewport && viewport.scale !== 1) return;
-    const editing = win.document.activeElement?.matches("input, textarea, [contenteditable]:not([contenteditable=false])");
+    const editing = win.document.activeElement?.matches("input, textarea, [contenteditable]:not([contenteditable=false]), .phone-writing button");
     if (!editing || width !== win.innerWidth) {
       baseline = win.innerHeight;
       width = win.innerWidth;
@@ -28,6 +28,10 @@ export function followKeyboard(win: Window) {
     const height = viewport?.height ?? win.innerHeight;
     const typing = !!editing && Math.max(baseline, win.innerHeight) - height > 100;
     root.toggleAttribute("data-phone-typing", typing);
+    // Keep the rail mounted across the blur between an editor field and a keyboard-focused action.
+    const writing = typing && !!win.document.activeElement?.matches(".bx2-field[data-editable-id][contenteditable=true], .phone-writing button");
+    root.toggleAttribute("data-phone-writing", writing);
+    root.toggleAttribute("data-phone-short", writing && height < 150);
     if (typing) {
       const pan = viewport?.offsetTop ?? 0;
       root.style.setProperty("--phone-height", Math.round(height + pan) + "px");
@@ -58,6 +62,8 @@ export function followKeyboard(win: Window) {
     viewport?.removeEventListener("scroll", schedule);
     root.removeAttribute("data-phone");
     root.removeAttribute("data-phone-typing");
+    root.removeAttribute("data-phone-writing");
+    root.removeAttribute("data-phone-short");
     clearKeyboard();
   };
 }

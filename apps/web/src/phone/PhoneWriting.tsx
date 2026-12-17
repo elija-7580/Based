@@ -67,10 +67,34 @@ function followEditing() {
   const resize = new ResizeObserver(schedule);
   function focus() {
     resize.disconnect();
-    const panel = activeField()?.closest(".panel");
+    const field = activeField();
+    if (field) resize.observe(field);
+    const panel = field?.closest(".panel");
     if (panel) resize.observe(panel);
   }
+  // Pointer taps keep focus. When the toolbar itself receives keyboard focus,
+  // restore its original range before the chosen command reaches the editor.
+  let saved: { field: HTMLElement; range: Range } | undefined;
+  function remember(e: FocusEvent) {
+    const field = e.target;
+    if (!(field instanceof HTMLElement && field.matches(fieldSelector))) return;
+    const s = document.getSelection();
+    saved = s?.rangeCount && field.contains(s.getRangeAt(0).commonAncestorContainer)
+      ? { field, range: s.getRangeAt(0).cloneRange() } : undefined;
+  }
+  function restore(e: MouseEvent) {
+    if (!saved || activeField() || !(e.target instanceof Element && e.target.closest(".phone-writing button"))) return;
+    const { field, range } = saved;
+    saved = undefined;
+    if (!field.isConnected || !field.contains(range.commonAncestorContainer)) return;
+    field.focus({ preventScroll: true });
+    const s = document.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(range);
+  }
   focus();
+  document.addEventListener("focusout", remember);
+  document.addEventListener("click", restore, true);
   document.addEventListener("focusin", focus);
   document.addEventListener("beforeinput", schedule);
   document.addEventListener("keydown", schedule);
@@ -80,6 +104,8 @@ function followEditing() {
   return () => {
     cancelAnimationFrame(frame);
     resize.disconnect();
+    document.removeEventListener("focusout", remember);
+    document.removeEventListener("click", restore, true);
     document.removeEventListener("focusin", focus);
     document.removeEventListener("beforeinput", schedule);
     document.removeEventListener("keydown", schedule);

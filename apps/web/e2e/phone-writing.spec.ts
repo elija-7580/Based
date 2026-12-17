@@ -6,7 +6,7 @@ import { blockEditor, editorFields, pasteText } from "./editor-helpers.js";
 async function keyboard(page: Page, open: boolean) {
   await page.evaluate(on => {
     Object.defineProperties(visualViewport, {
-      height: { configurable: true, value: on ? Math.round(innerHeight * .52) : innerHeight },
+      height: { configurable: true, value: on ? (innerHeight === 320 ? 120 : Math.round(innerHeight * .52)) : innerHeight },
       offsetTop: { configurable: true, value: on ? 32 : 0 },
     });
     visualViewport!.dispatchEvent(new Event("resize"));
@@ -83,6 +83,11 @@ for (const [width, height] of [[320, 640], [640, 320], [390, 844], [430, 932], [
         await touch(button("Undo"));
         await expect(fields.last()).not.toHaveClass(/bx2-done/);
         await expect(fields.last()).toHaveText("Etappe 59 zum Hafen");
+        await button("Indent").focus();
+        await expect(button("Indent")).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(last).toHaveAttribute("data-depth", "1");
+        await touch(button("Outdent"));
         await page.keyboard.press("Enter");
         await touch(button("Blocks"));
         const menu = page.getByTestId("slash-menu");
@@ -104,6 +109,10 @@ for (const [width, height] of [[320, 640], [640, 320], [390, 844], [430, 932], [
           await page.keyboard.insertText(" am Kai".repeat(6));
           await visibleCaret(page);
         }
+        await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+        await visibleCaret(page);
+        await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+        await visibleCaret(page);
         const mark = await fields.last().evaluate(el => {
           const tail = el.lastChild!;
           getSelection()!.setBaseAndExtent(tail, 1, tail, 7);
