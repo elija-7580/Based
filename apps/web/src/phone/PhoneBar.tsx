@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
 import { BasedDialog, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { PhoneWriting } from "./PhoneWriting.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { currentArea, phoneNavigation, type Area } from "./navigation.js";
 import type { History, Route } from "../shell/router.js";
@@ -63,6 +64,7 @@ export function PhoneBar({ history, route, titles, homePage, ai, advanced, notif
 
   return (
     <>
+      <PhoneWriting />
       <div className="phone-bar">
         <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
           {tabs.map(row)}

@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+.phone-writing { display: none; }
+html[data-phone-typing]:has(.bx2-field[data-editable-id][contenteditable=true]:focus) {
+  --writing-height: calc(var(--phone-hit) + var(--space-1));
+  --writing-menu: clamp(calc(var(--phone-hit) + var(--space-2)), calc(var(--phone-viewport) * .38), 18rem);
+}
+html[data-phone-typing]:has(.bx2-field[data-editable-id][contenteditable=true]:focus) .phone-writing {
+  display: flex;
+  flex: none;
+  height: var(--writing-height);
+  align-items: center;
+  justify-content: space-evenly;
+  width: min(100%, 26rem);
+  align-self: center;
+  background: var(--surface-raised);
+  border-radius: var(--radius-xl);
+}
+.phone-writing button {
+  min-width: var(--phone-hit);
+  min-height: var(--phone-hit);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-body-size);
+}
+html[data-phone-typing]:has(.bx2-slash) .phone-writing { margin-top: var(--writing-menu); }
+/* Override only the editor's inline desktop placement. Both menus keep the
+   editor's own keyboard selection, query, options and dismissal behaviour. */
+html[data-phone-typing] .bx2-slash {
+  box-sizing: border-box;
+  top: calc(var(--phone-height) - var(--writing-height) - var(--writing-menu)) !important;
+  left: 50% !important;
+  translate: -50% 0;
+  width: min(calc(100% - 2 * var(--touch-side)), 26rem);
+  max-width: none;
+  height: var(--writing-menu);
+  max-height: var(--writing-menu) !important;
+  background: var(--surface-card);
+}
+html[data-phone-typing] .bx2-slash .bx2-menu-item { min-height: var(--phone-hit); }
+html[data-phone-typing] .bx2-slash :is(.bx2-menu-hint, .bx2-menu-label) { display: none; }
+@media (max-height: 32rem) {
+  html[data-phone-typing]:has(.bx2-field:focus) :is(.page-topbar, .sidebar-show) { display: none; }
+}
