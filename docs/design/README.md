@@ -197,3 +197,15 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+## Arbeiten mit der Tastatur · 18.12.2026
+
+Ein Pfad, ein Titel, eine vorrangige Aktion. Wie in Notion steht direkt unter einem Zeilentitel die
+Feldliste. Die Seitenvorschau und die ganze Seite beziehen ihre Felder aus demselben Schema und nutzen die
+Editoren der Tabelle. Die Vollseite lädt bei Bedarf nur das fehlende Schema. Eine gesperrte Datenbank bleibt
+auch beim direkten Öffnen gesperrt. Die Titelzeile einer Datenbank lässt möglichst viel Platz für Daten.
+
+Wie in Linear bleiben Stand, Zuständigkeit und Zeit in einer Zeile. Werkzeuge erscheinen auch bei Tastaturfokus.
+Die Dichte gilt für die sichtbare Zeile und für die Berechnung der Scrollposition. Bei wenig Platz weicht zuerst
+ergänzender Text. Wie bei Superhuman stehen Tasten direkt an der Aktion und als kurze Übersicht am Rand der
+Arbeitsfläche. Die Leiste zeigt nur gerade verfügbare Befehle. Keine neuen Farben, Schriften oder Bewegungen.
