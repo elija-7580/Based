@@ -36,7 +36,7 @@ function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
 
 const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading form" />}><FormView {...p} /></Suspense>;
 
-export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, scope, createRowRef }: DatabaseViewProps) {
+export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, scope, historyEntry, createRowRef }: DatabaseViewProps) {
   // Ganze Seite: Datenbankseite, oder eine Inline-Datenbank, die per „Open as full page“ als Seite offen ist (BSD-255).
   const fullPage = store.blocks.get(blockID)?.type === "databasePage" || asPage === true;
   // BSD-205: Wochenbeginn aus Einstellungen → Language & region (sonst aus der Sprache des Systems).
@@ -106,7 +106,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView createRowRef={createRowRef} key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} onViewChange={setViewID} />
+      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} scope={scope} onViewChange={setViewID} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}

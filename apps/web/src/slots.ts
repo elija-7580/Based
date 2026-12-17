@@ -27,6 +27,8 @@ export interface PageEditorProps {
 }
 
 export interface DatabaseViewProps {
+  /** Identität des aktuellen Verlaufseintrags. */
+  historyEntry?: object | undefined;
   /** Nur die Eigenschaften auf der ganzen Zeilenseite. */
   rowID?: string;
   /** The current toolbar's create action, including its scope, templates and write protection. */

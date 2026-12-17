@@ -254,7 +254,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   } else if (dbID) {
     const View = slots.DatabaseView;
     body = View
-      ? <View store={store} blockID={pageID} databaseID={dbID} readOnly={readOnly} onOpenPage={onOpenPage} asPage />
+      ? <View store={store} blockID={pageID} databaseID={dbID} historyEntry={history.route} readOnly={readOnly} onOpenPage={onOpenPage} asPage />
       : <DatabasePlaceholder store={store} databaseID={dbID} title={title} />;
   } else {
     const Editor = slots.PageEditor;

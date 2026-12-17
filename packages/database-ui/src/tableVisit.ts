@@ -17,12 +17,17 @@ export interface TableHistory {
 }
 export const TableHistoryContext = createContext<TableHistory | null>(null);
 
-// Nur beim Öffnen einer Zeile merken. Kein Schreiben in die Datenbank beim Scrollen.
-const visits = new Map<string, { view: string; search: string; position: TableVisit }>();
-export function rememberTable(block: string, view: string, search: string, position: TableVisit) {
-  visits.delete(block);
-  if (visits.size >= 12) visits.delete(visits.keys().next().value!);
-  visits.set(block, { view, search, position });
+// Identität des Verlaufseintrags. Kein Übersprechen zwischen Tabs oder bei frischem Öffnen.
+interface Visit {
+  view: string;
+  search: string;
+  position?: TableVisit | undefined;
+  row: string;
+  scrolls: { left: number; top: number }[];
 }
-export const lastVisit = (block: string) => visits.get(block);
-export const forgetVisit = (block: string) => { visits.delete(block); };
+export const visits = new WeakMap<object, Visit>();
+
+// Die Layouts besitzen getrennte Rollflächen, z. B. Zeitachse und undatierte Zeilen.
+export const scrollers = (body: HTMLElement | null) => Array.from(body?.querySelectorAll<HTMLElement>(
+  ".dbui-scroll, .dbui-board, .dbui-board-scroll, .dbui-cal-scroll, .dbui-tl-scroll, .dbui-tl-side-scroll",
+) ?? []);

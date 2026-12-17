@@ -12,10 +12,10 @@
   .dbui-root:not(.inline) .dbui-tabs { flex: 1 1 auto; }
   .dbui-root:not(.inline) .dbui-actions { flex: 0 0 auto; }
   .dbui-root:not(.inline) .dbui-rules {
-    display: flex; gap: var(--space-1); max-width: 22cqi; overflow-x: auto; scrollbar-width: none;
+    display: flex; gap: var(--space-1); max-width: 25cqi; overflow-x: auto; scrollbar-width: none;
   }
   .dbui-rules .dbui-chip, .dbui-actions .dbui-sorted {
-    flex: none; display: block; max-width: 18cqi; text-overflow: ellipsis; overflow: hidden;
+    flex: none; display: block; max-width: 25cqi; text-overflow: ellipsis; overflow: hidden;
   }
   .dbui-actions .dbui-sorted svg { vertical-align: middle; margin-right: var(--space-1); }
   @container db-tools (max-width: 52rem) {
@@ -52,4 +52,8 @@
 .dbui-scroll[data-freeze] .dbui-vrow > .dbui-group-head { position: sticky; left: 0; }
 .dbui-scroll[data-freeze] .dbui-vrow > .dbui-group-head .dbui-group-title {
   max-width: var(--page-measure); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+
+.dbui-table .dbui-cell.in-range:not(.active)::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border: thin dashed var(--muted);
 }

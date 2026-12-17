@@ -24,6 +24,7 @@ test("Bereich ausfüllen, zurücknehmen und ganze Zeilen markieren", async ({ pa
   await key("Shift+ArrowDown");
   await key("Shift+ArrowDown");
   await expect(grid.locator(".in-range")).toHaveCount(3);
+  await expect.poll(() => grid.locator(".in-range").last().evaluate(el => getComputedStyle(el, "::before").borderStyle)).toBe("dashed");
   await key("ControlOrMeta+d");
   const titles = grid.locator(".dbui-cell.title");
   await expect(titles.nth(2)).toContainText("Row 1");
@@ -83,6 +84,7 @@ test("Spalten und Rückweg aus der geöffneten Zeile", async ({ page }) => {
   const pos = await offset();
   const cell = await active.getAttribute("data-cell");
   await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Previous page" }).click();
   await page.getByRole("button", { name: "Open as full page" }).click();
   await expect(page.getByTestId("row-peek")).toHaveCount(0);
   await expect(page.getByTestId("row-properties")).toBeVisible();
@@ -116,4 +118,66 @@ test("10.000 Zeilen innerhalb der Grenzen von BSD-215", async ({ page, browserNa
   expect(loaded - start).toBeLessThan(60_000);
   expect(moved - loaded).toBeLessThan(10_000);
   expect(edited - moved).toBeLessThan(10_000);
+});
+
+test("20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#home");
+  await page.locator("[data-testid=based-root][data-ready]").waitFor();
+  await page.evaluate(async () => {
+    const { client } = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based;
+    await client.command({ op: "createDatabase", title: "Projekte", rows: 5 });
+  });
+  const key = (k: string) => page.keyboard.press(k);
+  await key("Meta+n");
+  await page.getByTestId("new-palette").waitFor();
+  await page.keyboard.type("datab");
+  await key("Enter");
+  await expect.poll(() => page.getByLabel("Page title").evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart)).toBe(17);
+  await page.keyboard.type("Aufgaben");
+  await key("Enter");
+  await expect(page.getByLabel("New row name")).toBeFocused();
+  for (let i = 1; i <= 20; i++) {
+    await page.keyboard.type("Plan " + String(i).padStart(2, "0"));
+    await key("Enter");
+  }
+  await expect(page.getByLabel("New row name")).toBeFocused();
+  await key("Escape");
+  await expect(page.getByLabel("Pages in view")).toHaveText("20");
+  for (const type of ["select", "date", "relation"]) {
+    await expect(page.getByRole("grid")).toBeFocused();
+    await key("Alt+c");
+    await page.getByTestId("type-" + type).click();
+  }
+  await page.getByLabel("Related database").selectOption({ label: "Projekte" });
+  await key("Escape");
+  await key("Alt+f");
+  await page.getByText("Add filter rule", { exact: true }).click();
+  await page.getByLabel("Operator", { exact: true }).selectOption("startsWith");
+  await page.getByLabel("Value", { exact: true }).click();
+  await page.keyboard.type("Plan 1");
+  await key("Escape");
+  await key("Alt+g");
+  await page.getByLabel("Group by", { exact: true }).selectOption({ label: "Select" });
+  await key("Escape");
+  await expect(page.getByLabel("Pages in view")).toHaveText("10");
+  await expect(page.locator(".dbui-group-head")).toContainText("No Select");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect(page.getByTestId("filter-chip")).toHaveText("Plan 1", { useInnerText: true });
+  await expect(page.getByRole("group", { name: "Database tools" })).toHaveCSS("height", "40px");
+  for (const type of ["board", "list", "calendar", "gallery", "timeline"]) {
+    await page.getByRole("button", { name: "Add view", exact: true }).click();
+    await page.getByTestId("add-view-" + type).click();
+    await page.locator("[data-view-type=" + type + "]").waitFor();
+    await expect(page.getByRole("tab", { selected: true })).toBeInViewport({ ratio: 0.95 });
+  }
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await page.setViewportSize({ width: 900, height: 600 });
+  await key("Alt+v");
+  const current = page.getByRole("tab", { selected: true });
+  await expect(current).toBeInViewport({ ratio: 0.95 });
+  await current.focus();
+  await key("Home");
+  await expect(page.getByLabel("Pages in view")).toHaveText("10");
+  await expect(page.locator(".dbui-group-head")).toContainText("No Select");
 });

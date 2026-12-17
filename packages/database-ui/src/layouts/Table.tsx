@@ -96,7 +96,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       {onTool && (
         <div className="dbui-row-tools" role="gridcell" aria-label="Row tools">
           <span className="dbui-row-tools-in" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-            <BasedIconButton size="sm" label={`Duplicate ${rowTitle(row)}`} tooltip={`Duplicate (${visibleKeys("Mod+D")})`} icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
+            <BasedIconButton size="sm" label={`Duplicate ${rowTitle(row)}`} tooltip={range ? "Duplicate" : `Duplicate (${visibleKeys("Mod+D")})`} icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
             <BasedIconButton size="sm" label={`Delete ${rowTitle(row)}`} tooltip={`Delete (${visibleKeys("Mod+Backspace")})`} icon={<Icon name="trash" size={14} />} onClick={() => onTool(row, "delete")} />
           </span>
         </div>
@@ -348,7 +348,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useImperativeHandle(history?.save, () => (rowID: string) => {
     const el = scrollRef.current;
     if (!el) return undefined;
-    const cell = active?.rowID === rowID ? active : { rowID, col: 0 };
+    const cell = active ?? { rowID, col: 0 };
     return { top: el.scrollTop, left: el.scrollLeft, cell, selected, range: cell === active ? range : null, collapsed };
   });
   useLayoutEffect(() => {

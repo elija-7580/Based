@@ -192,6 +192,7 @@ export interface SplitView {
 
 /** Verlauf einer Hälfte der geteilten Ansicht – für Zurück/Vor in deren Kopf (aktiviert die Hälfte zuerst). */
 export interface PaneHistory {
+  readonly route?: Route | undefined;
   subscribe(fn: () => void): () => void;
   readonly canBack: boolean;
   readonly canForward: boolean;
@@ -514,6 +515,7 @@ export class History {
     const tab = () => this.list.find((t) => t.id === id);
     return {
       subscribe: this.subscribe,
+      get route() { const t = tab(); return t?.entries[t.index]; },
       get canBack() { return (tab()?.index ?? 0) > 0; },
       get canForward() { const t = tab(); return !!t && t.index < t.entries.length - 1; },
       back: () => { this.activate(id); if (this.activeID === id) this.back(); },
