@@ -107,3 +107,4 @@
 - [ ] Protokoll mit Auslöser, Modell, Dauer und Ziel. Kalender und Zeilenauslöser mit nächstem und letztem Lauf sowie verpassten Terminen. Kein Board erforderlich.
 - [ ] GitHub nur mit Testdaten. Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast. Bisher Protokoll suchen → Daten prüfen → neu auslösen, Ziel Grund sehen → sicher wiederholen.
 - Sieben Arten von Eingaben im isolierten Docker-Server vorbereitet. Eigene SQLite-Datei, kein Netzwerk, doppelte Zustellung von Mail, Idee und signiertem GitHub-Ereignis. Nur die getrennte Zuweisung über MCP darf den importierten Auftrag starten. Pilot mit echtem Fünfminutentakt vor dem Tagestest.
+- Typprüfung grün. Der erste Pilot konnte tsx im privaten Archiv ohne Docker-Rechte nicht lesen. Dem Container die lokale Benutzerkennung statt zusätzlicher Rechte geben.
