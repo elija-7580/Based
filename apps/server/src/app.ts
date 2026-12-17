@@ -5,14 +5,14 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { parseKey, trashPages, type WorkspaceStore } from "@based/core";
+import { parseKey, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
 import { EffectLedger } from "./effect-ledger.js";
-import { createMcpServer, mcpRuleRefusal, mcpToolList } from "./mcp.js";
+import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolList } from "./mcp.js";
 import { Pages } from "./pages.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
@@ -20,14 +20,13 @@ import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
-import { AgentBrain, AgentStore, isToolRequest, combineToolHosts, runApprovedHostRequests } from "@based/brain";
+import { AgentBrain, AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
-import { registerMailTasks } from "./mail/tasks.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { registerModelStream } from "./model-stream.js";
@@ -47,6 +46,7 @@ import { ShareService } from "./share.js";
 import { registerGithub, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
 import { routineJournal } from "./routine-journal.js";
+import { registerMailTasks } from "./mail/tasks.js";
 import { registerCaptureIdeas } from "./capture-ideas.js";
 import { registerCaptureTriage } from "./capture-triage.js";
 import { shareTools } from "./share-tools.js";
@@ -232,32 +232,60 @@ export function createApp(opts: AppOptions): App {
     if (calendarTools && caldav.accounts().length) on.push(calendarTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
-  // A host may have completed an approved action just before the server
-  // stopped. Never resend it automatically or leave its request running.
+  // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
+  const effectInput = (name: string, input: unknown) => name === "empty_trash"
+    ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() } : input;
+  const effectGate = {
+    claim: (id: string, name: string, args: unknown) => !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
+    finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
+  };
   const requests = new AgentStore(sync.store);
-  for (const { id, data } of requests.runs()) {
-    if (isToolRequest(data) && data.status === "running" && data.resume?.server === id) {
-      ledger.finish(id, "uncertain");
-      requests.updateRun(id, { status: "failed", result: "Could not confirm execution. Check the outcome before requesting again.", resume: null });
-    }
-  }
-  let hostRequests = false;
+  const queued = new Set<string>();
+  const failed = (id: string) => {
+    log.warning("approved request failed", { id });
+    try {
+      const run = requests.run(id)?.data;
+      if (run?.status === "queued" || run?.status === "running") {
+        requests.updateRun(id, { status: "failed", result: "Could not confirm execution. Check the outcome before requesting again.", resume: null });
+      }
+    } catch { log.warning("could not save request failure", { id }); }
+  };
   const runRequests = () => {
     requestTimer = undefined;
-    try { pages.tools({ assets }).runApprovedRequests(); } catch (e) { log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }); }
-    if (mcpExtra && !hostRequests) {
-      hostRequests = true;
-      void runApprovedHostRequests(sync.store, mcpExtra, {
-        claim: (id, name, args) => !mcpRuleRefusal(sync.store, name, args) && ledger.claim(id, name, args),
-        finish: (id, result) => ledger.finish(id, result),
-      })
-        .catch((e: unknown) => log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }))
-        .finally(() => { hostRequests = false; });
+    const ids = [...queued];
+    queued.clear();
+    for (const id of ids) {
+      try {
+        if (pages.tools({ assets }).runApprovedRequests(effectGate, [id])) continue;
+        const pending = requests.run(id)?.data;
+        if (pending?.status !== "queued" || !pending.resume?.ok) continue;
+        if (!mcpExtra?.specs.some(s => s.name === pending.resume!.name)) { failed(id); continue; }
+        void runApprovedHostRequests(sync.store, mcpExtra, effectGate, [id]).catch(() => failed(id));
+      } catch { failed(id); }
     }
   };
-  const unobserveRequests = sync.store.observe(() => {
-    requestTimer ??= setTimeout(runRequests, 50);
+  for (const { id, data } of requests.runs()) {
+    if (!isToolRequest(data)) continue;
+    if (data.status === "queued" && data.resume?.ok) queued.add(id);
+    if (data.status === "running" && data.resume?.server === id) {
+      // Never replay an external operation whose response did not reach the journal before shutdown.
+      ledger.finish(id, "uncertain");
+      failed(id);
+    }
+  }
+  const unobserveRequests = sync.store.observe(change => {
+    for (const key of change.keys) {
+      if (!key.startsWith("block:")) continue;
+      const id = key.slice(6);
+      const run = getRecord<RunData>(sync.store, RUN_TYPE, id)?.data;
+      if (!run || !isToolRequest(run)) continue;
+      if (run.status === "cancelled" || run.status === "failed") ledger.cancel(id);
+      if (run.status !== "queued" || !run.resume?.ok) continue;
+      queued.add(id);
+      requestTimer ??= setTimeout(runRequests, 50);
+    }
   });
+  if (queued.size) requestTimer = setTimeout(runRequests, 50);
   const collectAssets = (nowMillis?: number) => assets.collect(referencedAssets(sync.store), TOMBSTONE_RETENTION_DAYS, nowMillis);
 
   // 400 statt 500 für kaputte Anfragen; Meldungen ohne Inhalte.
@@ -514,13 +542,51 @@ export function createApp(opts: AppOptions): App {
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token, nicht mit einem Geräte-Token.
   const mainOnly = (caller: Caller<unknown> | undefined) => caller?.kind === "owner" && caller.device === undefined;
   router.add("GET", "/devices", ({ caller }) => json({ devices: devices.list(), current: caller?.kind === "owner" ? caller.device : undefined }));
+  const catalog = () => mcpInventory(pages, assets, mcpExtra);
+  const availability = async () => new Set(mcpInventory(pages, assets, await mcpTools()).map(c => c.name));
+  const commandList = (names: unknown): names is string[] => {
+    if (!Array.isArray(names)) return false;
+    const known = new Set(catalog().map(c => c.name));
+    return names.every(n => typeof n === "string" && known.has(n));
+  };
+  const mcpClient = (id: string) => devices.list().some(d => d.id === id && d.scope === "mcp");
+  router.add("GET", "/devices/mcp/commands", async ({ caller }) => {
+    if (!mainOnly(caller)) return error("only the owner can list commands", 403);
+    const available = await availability();
+    return json({ commands: catalog().map(c => ({ ...c, available: available.has(c.name) })) });
+  });
+  router.add("GET", "/devices/mcp/:id/commands", async ({ caller, params }) => {
+    if (!mainOnly(caller)) return error("only the owner can list commands", 403);
+    if (!mcpClient(params.id!)) return error("app not found", 404);
+    const available = await availability();
+    const names = devices.commands(params.id!);
+    return json({ restricted: !!names, commands: catalog().map(c => ({ ...c, available: available.has(c.name), enabled: !names || names.has(c.name) })) });
+  });
+  router.add("POST", "/devices/mcp/:id/commands", ({ caller, params, body }) => {
+    if (!mainOnly(caller)) return error("only the owner can set commands", 403);
+    const id = params.id!;
+    if (!mcpClient(id)) return error("app not found", 404);
+    let commands: unknown;
+    try { commands = JSON.parse(body.toString("utf8"))?.commands; } catch { return error("invalid request", 400); }
+    if (!commandList(commands)) return error("expected a list of known commands", 400);
+    // Cancel outstanding approvals before replacing the rights, so a later expansion can't resurrect one.
+    for (const request of ledger.revokeCommands(id, new Set(commands))) {
+      const run = requests.run(request)?.data;
+      if (run && isToolRequest(run) && (run.status === "needsYou" || run.status === "queued"))
+        requests.updateRun(request, { status: "cancelled", result: "App permission revoked.", approval: null, resume: null });
+    }
+    devices.setCommands(id, commands);
+    return json({ ok: true });
+  });
   // A separate endpoint prevents older servers from silently issuing an owner token.
   router.add("POST", "/devices/mcp", ({ caller, body }) => {
     if (!mainOnly(caller)) return error("only the owner can add apps", 403);
-    let name: unknown;
-    try { name = JSON.parse(body.toString("utf8"))?.name; } catch { return error("invalid request", 400); }
+    let name: unknown, commands: unknown;
+    try { ({ name, commands } = JSON.parse(body.toString("utf8"))); } catch { return error("invalid request", 400); }
     if (typeof name !== "string" || !name.trim()) return error("app name required", 400);
+    if (commands !== undefined && !commandList(commands)) return error("expected a list of known commands", 400);
     const r = devices.add(name, "mcp");
+    if (commands !== undefined) devices.setCommands(r.device.id, commands);
     log.info("MCP access granted", { device: r.device.id });
     return json(r, 201);
   });
@@ -572,13 +638,15 @@ export function createApp(opts: AppOptions): App {
       } catch {
         return json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, 400);
       }
+      const extra = await mcpTools();
       const device = caller?.kind === "shared" ? undefined : caller?.device;
       const app = device && devices.list().find((d) => d.id === device);
       if (device && !app) return error("Access revoked", 401);
       const server = createMcpServer(pages, {
-        assets, toolList: mcpToolList(url.searchParams.get("tools")), extra: await mcpTools(),
+        assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
+        commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
-        registerEffect: (id, name, input) => ledger.record(id, device, name, input),
+        registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
       });
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // ohne sessionIdGenerator: zustandslos;
       res.on("close", () => {

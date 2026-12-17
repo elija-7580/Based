@@ -266,12 +266,19 @@ und E23 rücken nach vorn (Visualisierungen, HTML). M6 bleibt: aufnehmen kann nu
 | Home | B13 Zeitraum wählen, Begrüßung | Home | – | bewusst nicht | Darstellung. | – |
 | Chat | B14 Chats lesen, Coding-Sitzungen steuern | Chat, Coding | Host-Werkzeuge nur Swift | fehlt im TS-Server | zurückgestellt: AI-Schalter ist für die Beta aus (12.11.) | L |
 
+### Befehlsregister über HTTP-MCP, 17.12.2026
+
+Alle sieben Aufgaben- und vier Projektbefehle aus `DOMAIN_COMMANDS` sind in `docs/mcp.md` aufgeführt.
+`mcp-inventory.test.ts` vergleicht Register, Werkzeuge, Schemata und tatsächliche Aufrufe.
+Löschen, Teilen und Entzug sowie Änderungen am externen Mail- oder Kalenderkonto verlangen auch bei
+„Work freely“ die Bestätigung in Based. Der Server prüft die Freigabe über `server_effects`.
+
 ### T · Teilen und Rechte
 
 | Bereich | Aktion | Wo in der Oberfläche | Werkzeug heute | Lücke | Vorschlag | Aufwand |
 | --- | --- | --- | --- | --- | --- | --- |
 | Teilen | T1 Sehen, wer Zugriff hat | „Share“ | – | erledigt | erledigt 18.11.: `list_shares` (HTTP-Server) | – |
-| Teilen | T2 Link anlegen (view, comment, edit), Einladung | „Share a link“, „Create invite“ | – | erledigt | erledigt 18.11.: `share_page { kind: link \| invite }`: ohne „Work freely“ Rückfrage in der Inbox, der Server führt nach Allow aus | – |
+| Teilen | T2 Link anlegen (view, comment, edit), Einladung | „Share a link“, „Create invite“ | – | erledigt | erledigt 18.11.: `share_page { kind: link \| invite }` braucht eine Rückfrage in der Inbox, der Server führt nach Allow aus | – |
 | Teilen | T3 Zugriff entziehen, Rolle ändern | „Revoke“, „Remove“ | – | erledigt | erledigt 18.11.: `revoke_share` | – |
 | Teilen | T4 Im Web veröffentlichen, Embeds erlauben | „Publish to web“ | – | erledigt | erledigt 18.11.: `share_page { kind: publish }`; Embeds erlauben offen | – |
 | Teilen | T5 Kommentare | – | – | gibt es in Based noch nicht | kommt mit Multi-User (Entscheidung 11.11.) | – |

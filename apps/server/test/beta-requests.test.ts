@@ -34,10 +34,15 @@ async function client(beta: boolean) {
   return { app, call, open };
 }
 
-async function trashedPage(call: (n: string, a?: Record<string, unknown>) => Promise<ToolResult>, title: string) {
+async function trashedPage(app: Awaited<ReturnType<typeof startApp>>, call: (n: string, a?: Record<string, unknown>) => Promise<ToolResult>, title: string) {
   const id = idIn(textOf(await call("create_page", { title })));
   expect(id).not.toBe("");
-  expect((await call("trash_page", { id })).isError).toBeFalsy();
+  const response = await call("trash_page", { id });
+  expect(response.isError).toBeFalsy();
+  expect(textOf(response)).toContain("Asked the user");
+  expect(isTrashed(app.sync.store, id)).toBe(false);
+  answerToolRequest(app.sync.store, /request ([^ )]+)/.exec(textOf(response))![1]!, true);
+  await until(() => isTrashed(app.sync.store, id));
   return id;
 }
 
@@ -49,7 +54,7 @@ const until = async (ok: () => boolean) => {
 describe("BSD-609: Rückfragen von KI-Apps auf der Beta", () => {
   it("Beta: delete_forever legt eine offene Anfrage an und sagt, wo sie wartet; Erlauben löscht die Seite", async () => {
     const { app, call, open } = await client(true);
-    const id = await trashedPage(call, "Old notes");
+    const id = await trashedPage(app, call, "Old notes");
     const del = await call("delete_forever", { ids: [id] });
     expect(del.isError).toBeFalsy();
     expect(textOf(del)).toContain("Asked the user in Based (Settings → Connect AI apps)");
@@ -75,7 +80,7 @@ describe("BSD-609: Rückfragen von KI-Apps auf der Beta", () => {
 
   it("Beta: Ablehnen lässt die Seite im Papierkorb und schließt die Anfrage", async () => {
     const { app, call, open } = await client(true);
-    const id = await trashedPage(call, "Keep me");
+    const id = await trashedPage(app, call, "Keep me");
     expect(textOf(await call("empty_trash"))).toContain("Asked the user in Based (Settings → Connect AI apps)");
     const [req] = open();
     expect(req?.question).toBe("Empty the Trash (1 page)");
@@ -90,7 +95,7 @@ describe("BSD-609: Rückfragen von KI-Apps auf der Beta", () => {
 
   it("Based Next: delete_forever fragt weiter in der Inbox (kein Fehler, nichts gelöscht)", async () => {
     const { app, call } = await client(false);
-    const id = await trashedPage(call, "Ask first");
+    const id = await trashedPage(app, call, "Ask first");
     const del = await call("delete_forever", { ids: [id] });
     expect(del.isError).toBeFalsy();
     expect(textOf(del)).toContain("Asked the user in Based's inbox");

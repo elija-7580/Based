@@ -289,7 +289,7 @@ export function targetPage(input: JSONValue | Record<string, unknown>): string |
   const o = input as Record<string, unknown>;
   // `id`/`parent`: die Namen der einen Werkzeug-Schicht (docs/agent-parity.md); die älteren gehen weiter. Auch die ID
   // einer Datenbank oder Ansicht zählt – `pagePathCandidates` findet die Seite, auf der sie liegt.
-  for (const k of ["page_id", "row_id", "parent_id", "block_id", "id", "parent", "database_id", "view_id", "board"]) if (typeof o[k] === "string" && o[k] !== "") return o[k];
+  for (const k of ["page_id", "row_id", "taskID", "databaseID", "parent_id", "block_id", "id", "parent", "database_id", "view_id", "board"]) if (typeof o[k] === "string" && o[k] !== "") return o[k];
   return undefined;
 }
 

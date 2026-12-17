@@ -8,7 +8,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, it } from "vitest";
-import { answerToolRequest, listRecords, RUN_TYPE, type RunData } from "@based/brain";
+import { AgentStore, answerToolRequest, listRecords, RUN_TYPE, type RunData } from "@based/brain";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { externalRequestTitle } from "../src/mcp.js";
 import { startApp, TOKEN } from "./helpers.js";
@@ -48,7 +48,7 @@ describe("Mail über MCP", () => {
     expect(names).not.toContain("calendar_list");
   });
 
-  it("mit Konto: lesen und Entwurf direkt; senden erst nach Zustimmung im Eingang", async () => {
+  it("liest mit Konto und sendet erst nach Zustimmung im Eingang", async () => {
     const { app, box, client, call } = await setup(true);
     const tools = (await client.listTools()).tools;
     const send = tools.find((t) => t.name === "mail_send");
@@ -72,6 +72,23 @@ describe("Mail über MCP", () => {
     const done = await until(() => listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.id === request.id && r.data.status === "done"), "request done");
     expect(done.data.resume ?? null).toBeNull();
     expect(Buffer.from(box.sent[0]!.raw).toString("utf8")).toContain("Subject: Offer");
+  });
+
+  it("asks for an explicit ask rule on mail writes and checks denial again at execution", async () => {
+    const { app, box, call } = await setup(true);
+    const agents = new AgentStore(app.sync.store);
+    agents.saveMain(d => { d.permissions.rules = "ask based.mail_*"; });
+    const args = { to: "ada@example.org", subject: "Review", text: "Draft." };
+    const draft = await call("mail_draft", args);
+    expect(textOf(draft)).toContain("Asked the user");
+    answerToolRequest(app.sync.store, agents.runs().find(r => r.data.approval?.name === "mail_draft")!.id, false);
+    const send = await call("mail_send", args);
+    expect(textOf(send)).toContain("Asked the user");
+    const id = agents.runs().find(r => r.data.approval?.name === "mail_send")!.id;
+    agents.saveMain(d => { d.permissions.rules = "deny based.mail_send"; });
+    answerToolRequest(app.sync.store, id, true);
+    await until(() => agents.run(id)?.data.status === "failed");
+    expect(box.sent).toHaveLength(0);
   });
 
   it("abgelehnt: nichts geht hinaus", async () => {

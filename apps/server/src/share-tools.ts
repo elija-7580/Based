@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-// Teilen für Agenten (Matrix T1–T4). Sehen und Entziehen gehen immer. Freigeben (Link, Einladung, Veröffentlichen)
-// läuft nur ohne Rückfrage, wenn der Mensch Agenten „Work freely“ gegeben hat; sonst wird es eine Frage in der Inbox
-// (Entscheidung 3). Die Regeln der Freigabe selbst (wer darf was weitergeben) stehen in ShareService.
-import { agentsWorkFreely, ToolError, type ToolCtx, type ToolDef } from "@based/brain";
+// Freigaben über MCP brauchen die Zustimmung in der Inbox. Die Rollen prüft ShareService.
+import { ToolError, type ToolCtx, type ToolDef } from "@based/brain";
 import { fromSwiftDate, isRole, OWNER, ROLE_LABEL, ShareError, type LinkKind, type ShareService, type SharingLink } from "./share.js";
 
 const KINDS: Record<string, LinkKind> = { link: "access", invite: "invite", publish: "publish" };
@@ -16,7 +14,6 @@ export function shareTools(share: ShareService, base = ""): (ctx: ToolCtx) => To
   const url = (l: SharingLink, secret?: string) => (l.kind === "publish" ? `${base}/p/${encodeURIComponent(l.id)}` : secret ? `${base}/s/${secret}` : undefined);
   const day = (d: number | undefined) => (d === undefined ? "" : new Date(fromSwiftDate(d)).toISOString().slice(0, 10));
   return (ctx) => {
-    const free = () => agentsWorkFreely(ctx.store);
     const kindOf = (a: Record<string, unknown>): LinkKind => {
       const k = KINDS[typeof a.kind === "string" ? a.kind : "link"];
       if (!k) throw new ToolError("kind must be link, invite or publish");
@@ -46,17 +43,15 @@ export function shareTools(share: ShareService, base = ""): (ctx: ToolCtx) => To
       },
       {
         group: "pages", write: true,
-        // Erst prüfen, dann fragen; ohne „Work freely“ entscheidet der Mensch in der Inbox.
         ask: (a) => {
           const id = ctx.page(String(a.id)).id;
           const kind = kindOf(a);
           const role = roleOf(a, kind);
-          if (free()) return undefined;
           return kind === "publish" ? `Publish “${ctx.title(id)}” to the web` : `Share “${ctx.title(id)}” by ${kind === "invite" ? "invite" : "link"} (${ROLE_LABEL[role].toLowerCase()})`;
         },
         spec: {
           name: "share_page",
-          description: "Share a page: kind link (anyone with the link), invite (people join with their name) or publish (public web page, read-only). Unless the user lets agents work freely, this asks them in Based's inbox first. The link is shown once.",
+          description: "Share a page: kind link (anyone with the link), invite (people join with their name) or publish (public web page, read-only). Requires approval in Based's inbox. The link is shown once.",
           inputSchema: {
             type: "object", additionalProperties: false, required: ["id"],
             properties: { id: str("Page id"), kind: { type: "string", enum: Object.keys(KINDS) }, role: str("view (default), comment, edit; full only for invites"), label: str(), expires_in_days: { type: "number", exclusiveMinimum: 0 }, uses: { type: "integer", minimum: 1, description: "Invites: how many people may join" } },

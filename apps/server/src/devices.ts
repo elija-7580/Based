@@ -12,6 +12,23 @@ export class OwnerDevices {
   private readonly seen = new Map<string, number>();
   constructor(private readonly db: SqlDatabase, private readonly now: () => number = Date.now) {
     db.exec("CREATE TABLE IF NOT EXISTS owner_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, created REAL NOT NULL, last_seen REAL)");
+    db.exec("CREATE TABLE IF NOT EXISTS mcp_commands (device TEXT PRIMARY KEY, commands TEXT NOT NULL)");
+  }
+
+  /** Absent only for legacy unrestricted clients. An empty list grants nothing. */
+  commands(id: string): Set<string> | undefined {
+    const row = this.db.all("SELECT commands FROM mcp_commands WHERE device=?", [id])[0];
+    if (!row) return undefined;
+    try {
+      const names: unknown = JSON.parse(String(row.commands));
+      if (Array.isArray(names) && names.every(n => typeof n === "string")) return new Set<string>(names);
+    } catch { /* Invalid configuration grants nothing. */ }
+    return new Set();
+  }
+
+  setCommands(id: string, commands: string[]) {
+    this.db.run("INSERT INTO mcp_commands VALUES (?, ?) ON CONFLICT(device) DO UPDATE SET commands=excluded.commands",
+      [id, JSON.stringify([...new Set(commands)].sort())]);
   }
 
   /** Neues Gerät; das Token gibt es nur hier, einmal. */
@@ -34,6 +51,7 @@ export class OwnerDevices {
   remove(id: string): boolean {
     const before = this.db.all("SELECT id FROM owner_devices WHERE id = ?", [id]).length;
     this.db.run("DELETE FROM owner_devices WHERE id = ?", [id]);
+    this.db.run("DELETE FROM mcp_commands WHERE device=?", [id]);
     this.seen.delete(id);
     return before > 0;
   }
