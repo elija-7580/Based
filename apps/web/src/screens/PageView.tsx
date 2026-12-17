@@ -147,6 +147,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const key = (e: KeyboardEvent) => {
       const el = article.current;
       if (!el || e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.getModifierState("AltGraph") ||
+        (!document.activeElement?.contains(el) && !el.contains(document.activeElement)) ||
         el.closest("[inert], [aria-hidden=true], .panel[data-pane]:not([data-active])") ||
         document.activeElement?.closest("[role=dialog], [role=menu], [role=listbox]")) return;
       const links = e.altKey && !e.shiftKey && e.code === "KeyB" && (e.metaKey || e.key.toLowerCase() === "b");

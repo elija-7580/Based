@@ -36,12 +36,15 @@ test("unverlinkte Erwähnung finden und verlinken", async ({ page }) => {
     };
   }`);
   const link = list.getByRole("button", { name: /^Link the mention/ });
-  await link.click();
+  await link.focus();
+  await link.press("Enter");
   await expect(page.getByTestId("backlinks").getByRole("alert")).toContainText("Could not link");
   await expect(page.getByTestId("backlinks").getByRole("alert")).toHaveCSS("display", "block");
-  await link.click();
+  await link.focus();
+  await link.press("Enter");
   await expect(page.getByTestId("backlinks").locator(".backlinks-head").first()).toContainText("1 backlink");
   await expect(toggle).toHaveCount(0);
+  await expect(page.getByTestId("backlinks").getByRole("button", { name: "Weekly notes" })).toBeFocused();
 
   // in der anderen Seite ist der Text jetzt eine Erwähnung
   await page.getByRole("treeitem", { name: "Weekly notes" }).click();

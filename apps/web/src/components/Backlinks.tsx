@@ -1,7 +1,7 @@
 // Backlinks am Seitenende: Seiten, die diese Seite erwähnen oder verlinken (Index im Store-Worker). Frischt sich
 // auf, wenn sich Titel oder Seitenstruktur ändern und wenn das Fenster wieder in den Vordergrund kommt; unverlinkte
 // Erwähnungen nur, wenn sich der eigene Titel ändert (sie durchsuchen den ganzen Text).
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconView } from "@based/editor";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -68,17 +68,32 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
       alive = false;
     };
   }, [client, pageID, tick, unlinkedSettled]);
+  const list = useRef<HTMLUListElement>(null);
+  const returnTo = useRef<{ id: string; trigger: Element } | null>(null);
+  useLayoutEffect(() => {
+    const pending = returnTo.current;
+    if (!pending) return;
+    returnTo.current = null;
+    if (document.activeElement !== pending.trigger && document.activeElement !== document.body) return;
+    const index = links.findIndex(p => p.id === pending.id);
+    list.current?.children[index]?.querySelector("button")?.focus();
+  }, [links]);
   if (links.length === 0 && unlinked.length === 0) return null;
   const link = (m: UnlinkedMentionInfo) => {
     if (linking) return;
+    const trigger = document.activeElement;
     setLinking(m.blockID + ":" + m.start);
     setFailed(false);
-    void client.command<boolean>({ op: "linkMention", blockID: m.blockID, start: m.start, length: m.length, pageID }).then(ok => { setFailed(!ok); setTick(n => n + 1); }, () => setFailed(true)).finally(() => setLinking(undefined));
+    void client.command<boolean>({ op: "linkMention", blockID: m.blockID, start: m.start, length: m.length, pageID }).then(ok => {
+      if (ok && trigger?.closest(".unlinked")) returnTo.current = { id: m.pageID, trigger };
+      setFailed(!ok);
+      setTick(n => n + 1);
+    }, () => setFailed(true)).finally(() => setLinking(undefined));
   };
   return (
     <section className="backlinks" aria-label="Backlinks" data-testid="backlinks">
       {links.length > 0 ? <h2 className="t-meta backlinks-head">{links.length} {links.length === 1 ? "backlink" : "backlinks"}</h2> : null}
-      <ul className="backlinks-list">
+      <ul ref={list} className="backlinks-list">
         {links.map((p) => (
           <li key={p.id}>
             <BasedLinkRow label={p.title || "Untitled"} onClick={() => onOpenPage(p.id)} showKey

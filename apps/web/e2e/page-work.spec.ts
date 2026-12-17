@@ -13,7 +13,7 @@ test("Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text a
     document.addEventListener("focusin", e => {
       if (e.target.matches(".title-input")) {
         const el = e.target;
-        queueMicrotask(() => { el.dataset.firstSelection = el.value.substring(el.selectionStart, el.selectionEnd); });
+        queueMicrotask(() => { el.dataset.firstSelection ??= el.value.substring(el.selectionStart, el.selectionEnd); });
       }
     });
   }`);
@@ -56,10 +56,16 @@ test("Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mi
     await expect(selected).toHaveAttribute("data-index", "8");
     await expect(selected).toBeInViewport({ ratio: 1 });
     await expect(selected.locator(".keycap")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => {
+      const field = document.activeElement;
+      const selected = document.getElementById(field?.getAttribute("aria-activedescendant") ?? "");
+      return selected?.getAttribute("aria-selected") === "true" && selected.closest("[role=listbox]")?.id === field?.getAttribute("aria-controls");
+    })).toBe(true);
     await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement).isContentEditable)).toBe(true);
     if (id === "slash-menu") {
       await expect(selected).not.toHaveAttribute("data-tip");
       await key("Escape");
+      await expect(page.locator(".bx2-field[aria-controls]")).toHaveCount(0);
       await key("Enter");
       await page.setViewportSize({ width: 1280, height: 820 });
     } else {
@@ -107,6 +113,11 @@ test("Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf", 
   })()`);
   const field = page.getByTestId("task-activity").getByRole("textbox", { name: /^Comment/ });
   await expect(page.locator(".page-comment-jump button")).toBeInViewport({ ratio: 1 });
+  const sidebar = page.getByTestId("sidebar-resize").first();
+  await sidebar.focus();
+  await sidebar.press("ControlOrMeta+Shift+m");
+  await expect(sidebar).toBeFocused();
+  await page.getByLabel("Page title", { exact: true }).focus();
   await page.keyboard.press("Control+Alt+m");
   await expect(field).not.toBeFocused();
   await page.keyboard.press("ControlOrMeta+Shift+m");
@@ -134,4 +145,24 @@ test("Menü im Kit hat dieselbe Eingabetaste wie der Editor", async ({ page }) =
   await expect(list.getByRole("option", { selected: true })).toHaveAccessibleName("History");
   await list.press("Enter");
   await expect(page.getByRole("dialog").last()).toBeVisible();
+});
+
+test("Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü", async ({ page }) => {
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  const title = page.getByLabel("Page title", { exact: true });
+  await expect(title).toBeFocused();
+  await title.fill("Entwurf " + "F".repeat(200));
+  await title.press("Enter");
+  await page.keyboard.type("/");
+  const menu = page.getByTestId("slash-menu");
+  await expect(menu).toBeVisible();
+  for (const [width, height] of [[900, 600], [1280, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => menu.evaluate(el => {
+      const caret = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return !!caret && caret.height > 0 && (box.bottom <= caret.top || box.top >= caret.bottom);
+    })).toBe(true);
+  }
 });
