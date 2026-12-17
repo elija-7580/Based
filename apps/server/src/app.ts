@@ -259,7 +259,13 @@ export function createApp(opts: AppOptions): App {
     }
   };
   for (const { id, data } of requests.runs()) {
-    if (isToolRequest(data) && data.status === "queued" && data.resume?.ok) queued.add(id);
+    if (!isToolRequest(data)) continue;
+    if (data.status === "queued" && data.resume?.ok) queued.add(id);
+    if (data.status === "running" && data.resume?.server === id) {
+      // Never replay an external operation whose response did not reach the journal before shutdown.
+      ledger.finish(id, "uncertain");
+      failed(id);
+    }
   }
   const unobserveRequests = sync.store.observe(change => {
     for (const key of change.keys) {

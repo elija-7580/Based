@@ -57,6 +57,20 @@ function protectedWrite(tool: string, input: Record<string, unknown>) {
   return false;
 }
 
+const byTracker = new WeakMap<WorkspaceStore, { revision: number; ids: Map<string, string[]> }>();
+function projectsForOption(store: WorkspaceStore, databaseID: string, optionID: string) {
+  let index = byTracker.get(store);
+  if (index?.revision !== store.revision) {
+    index = { revision: store.revision, ids: new Map() };
+    for (const p of new AgentStore(store).projects()) for (const link of domain.trackerLinks(p.data)) {
+      const key = JSON.stringify([link.databaseID, link.optionID]);
+      index.ids.set(key, [...(index.ids.get(key) ?? []), p.id]);
+    }
+    byTracker.set(store, index);
+  }
+  return index.ids.get(JSON.stringify([databaseID, optionID])) ?? [];
+}
+
 export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknown, canAsk = false): string | undefined {
   const main = getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent();
   const rules = main.permissions?.rules ?? "";
@@ -68,11 +82,12 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   if (typeof explicit === "string") projects.add(explicit);
   if (tool === "update_rows" && Array.isArray(input.rows)) {
     for (const row of input.rows) {
-      const refused = mcpRuleRefusal(store, "update_row", row);
+      const id = (row as { id?: unknown } | null)?.id;
+      const refused = mcpRuleRefusal(store, "update_row", row) ?? mcpRuleRefusal(store, "update_rows", { id });
       if (refused) return refused;
     }
   }
-  const task = input.taskID ?? input.issue_task_id ?? (tool === "update_row" ? input.id ?? input.row_id : undefined);
+  const task = input.taskID ?? input.issue_task_id ?? (tool === "update_row" || tool === "update_rows" ? input.id ?? input.row_id : undefined);
   if (typeof task === "string") {
     const current = getRecord<TaskData>(store, TASK_TYPE, task)?.data.projectID ?? getRecord<RunData>(store, RUN_TYPE, task)?.data.projectID;
     if (current) projects.add(current);
@@ -80,8 +95,8 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
     const db = taskRowDatabase(store, row);
     const field = db?.properties.find(p => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
     const option = field && valueCase(row?.values?.[field.id]);
-    if (db && option?.[0] === "select") for (const p of new AgentStore(store).projects()) {
-      if (domain.trackerLinks(p.data).some(l => l.databaseID === db.id && l.optionID === option[1])) projects.add(p.id);
+    if (db && option?.[0] === "select" && typeof option[1] === "string") {
+      for (const id of projectsForOption(store, db.id, option[1])) projects.add(id);
     }
   }
   for (const projectID of projects) {

@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { AgentStore } from "../agents/store.js";
-import { describeCommand, DOMAIN_COMMANDS, execute, type Permission } from "../domain/index.js";
+import { mainArgument, Permissions } from "../agents/permissions.js";
+import { describeCommand, DOMAIN_COMMANDS, execute, trackerLinks, type LinkProposal, type ProjectView, type TaskList, type Permission } from "../domain/index.js";
 import { ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 
@@ -15,6 +16,28 @@ export const MCP_COMMANDS: ReadonlyMap<string, string> = new Map([
   ["project_link", "project.link"], ["project_unlink", "project.unlink"],
 ]);
 
+/** A list can contain several projects. Apply each project's own list rule before serializing it. */
+function visibleList(agents: AgentStore, name: string, input: Record<string, unknown>, value: unknown) {
+  if (!["task_list", "project_list", "project_propose_links"].includes(name)) return value;
+  const hidden = new Set<string>();
+  const options = new Set<string>();
+  for (const p of agents.projects()) {
+    const rule = Permissions.from(p.data.permissions ?? "").ruleVerdict({ tool: "based." + name, argument: mainArgument(input) });
+    if (rule?.effect !== "deny" && rule?.effect !== "ask") continue;
+    hidden.add(p.id);
+    for (const l of trackerLinks(p.data)) options.add(JSON.stringify([l.databaseID, l.optionID]));
+  }
+  if (!hidden.size) return value;
+  if (name === "task_list") {
+    const list = value as TaskList;
+    return { ...list, items: list.items.filter(t => !(t.agentProjectID && hidden.has(t.agentProjectID))
+      && !(t.project && options.has(JSON.stringify([t.project.databaseID, t.project.optionID])))) };
+  }
+  if (name === "project_list") return (value as ProjectView[]).filter(p =>
+    ![p.ref, ...p.linked].some(ref => ref.kind === "agent" && hidden.has(ref.id)));
+  return (value as LinkProposal[]).filter(p => !p.candidates.some(c => hidden.has(c.id)));
+}
+
 /** Registered only by the server's MCP adapter. No client-supplied role, identity or permission set. */
 export function domainTools(ctx: ToolCtx, canAssign: (args: unknown) => boolean): ToolDef[] {
   return [...MCP_COMMANDS].map(([name, command]) => {
@@ -26,11 +49,12 @@ export function domainTools(ctx: ToolCtx, canAssign: (args: unknown) => boolean)
       run: input => {
         const permissions = new Set<Permission>(["tasks.read", "tasks.write"]);
         if (def.effect === "agentRun" && canAssign(input)) permissions.add("agents.assign");
+        const agents = new AgentStore(ctx.store);
         const result = execute(def, {
-          store: ctx.store, agents: new AgentStore(ctx.store), actor: { kind: "mcp" }, permissions,
+          store: ctx.store, agents, actor: { kind: "mcp" }, permissions,
         }, input);
         if (!result.ok) throw new ToolError(JSON.stringify(result));
-        return JSON.stringify(result);
+        return JSON.stringify({ ...result, value: visibleList(agents, name, input, result.value) });
       },
     };
   });

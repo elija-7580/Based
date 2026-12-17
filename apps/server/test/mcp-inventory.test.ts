@@ -156,6 +156,12 @@ it("lists a working tool with the registered input and effect for every command,
   await call("task_complete", { taskID }, true);
   await call("update_row", { id: taskID, title: "Blocked" }, true);
   await call("update_rows", { rows: [{ id: taskID, title: "Blocked" }] }, true);
+  agents.updateProject(projectID, { permissions: "deny based.update_rows\ndeny based.task_list\ndeny based.project_list\ndeny based.project_propose_links" });
+  await call("update_rows", { rows: [{ id: taskID, title: "Bulk blocked" }] }, true);
+  addRow(store, tracker.databaseID, { title: "Visible" });
+  expect((await invoke("task.list")).value.items.map((i: { title: string }) => i.title)).toEqual(["Visible"]);
+  expect(JSON.stringify((await invoke("project.list")).value)).not.toContain(projectID);
+  expect(JSON.stringify((await invoke("project.proposeLinks")).value)).not.toContain(projectID);
   await invoke("project.unlink", link, true);
   agents.updateProject(projectID, { permissions: "deny based.project_link" });
   await call("project_link", link, true);
@@ -230,7 +236,7 @@ it("binds the trash snapshot, rejects a missing decision reference and coalesces
   answerToolRequest(store, share, true);
   // Repeat synchronously while queued, independent of the HTTP round trip and the server's timer.
   const again = createToolRequest(store, { actor: { kind: "agent", name: agents.run(share)!.data.agentID },
-    name: "share_page", input: { kind: "invite", id: page }, title: "Retry" });
+    name: "share_page", input: { kind: "invite", id: page }, title: "Retry", onCreated: () => { throw new Error("Unexpected duplicate"); } });
   expect(again).toContain(share);
   await vi.waitFor(() => expect(agents.run(share)?.data.status).toBe("done"));
 });

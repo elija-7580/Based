@@ -32,7 +32,7 @@ export function createToolRequest(store: WorkspaceStore, o: { name: string; inpu
   const same = agents.runs().find(({ data }) => {
     if (data.kind !== REQUEST_KIND || data.agentID !== o.actor.name) return false;
     const pending = data.status === "needsYou" ? data.approval : data.status === "queued" || data.status === "running" ? data.resume : undefined;
-    return pending?.name === o.name && canonical(pending.arguments) === canonical(o.input);
+    return pending?.name === o.name && !!pending.server === !!o.onCreated && canonical(pending.arguments) === canonical(o.input);
   });
   if (same) return `Already asked (request ${same.id}); the request is still pending. Check with get_run.`;
   const requestID = makeRecordID();

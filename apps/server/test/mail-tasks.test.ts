@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { createPage } from "@based/core";
 import { createContact } from "@based/brain/crm";
-import { AgentStore, domain, delegateTask, MAIN_AGENT_ID } from "@based/brain";
+import { AgentStore, createToolRequest, domain, delegateTask, MAIN_AGENT_ID } from "@based/brain";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { get, post, startApp } from "./helpers.js";
 import { accountInput, ME, until } from "./mail-helpers.js";
@@ -69,6 +69,11 @@ it("resolves both task and run back to the original page or person after restart
   try {
     const store = app.sync.store;
     const agents = new AgentStore(store);
+    let interrupted = "";
+    createToolRequest(store, { name: "mail_send", title: "Review", input: {}, actor: { kind: "agent", name: "App" },
+      onCreated: id => { interrupted = id; } });
+    agents.updateRun(interrupted, { status: "running", approval: null,
+      resume: { name: "mail_send", callID: "request", arguments: {}, server: interrupted, ok: true } });
     const sources = [
       { type: "page", id: createPage(store, { title: "Context" }) },
       { type: "person", id: createContact(store, { name: "Contact" }).id },
@@ -80,6 +85,7 @@ it("resolves both task and run back to the original page or person after restart
     });
     await app.close();
     app = await start();
+    expect(new AgentStore(app.sync.store).run(interrupted)?.data.status).toBe("failed");
     const ix = new domain.RelationIndex(app.sync.store);
     for (const { source, rowID, runID } of assigned) {
       for (const ref of [{ type: "task", id: rowID }, { type: "run", id: runID }] as const) {
