@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+.dbui-rules { display: contents; }
+@media (pointer: coarse) {
+  .dbui-root .dbui-group-tool { display: none; }
+}
+@media (pointer: fine) {
+  .dbui-root:not(.inline) > .dbui-head { container: db-tools / inline-size; }
+  .dbui-root:not(.inline) .dbui-toolbar,
+  .dbui-root:not(.inline) .dbui-actions { flex-wrap: nowrap; min-width: 0; }
+  .dbui-root:not(.inline) .dbui-tabs { flex: 1 1 auto; }
+  .dbui-root:not(.inline) .dbui-actions { flex: 0 0 auto; }
+  .dbui-root:not(.inline) .dbui-rules {
+    display: flex; gap: var(--space-1); max-width: 22cqi; overflow-x: auto; scrollbar-width: none;
+  }
+  .dbui-rules .dbui-chip, .dbui-actions .dbui-sorted {
+    flex: none; display: block; max-width: 18cqi; text-overflow: ellipsis; overflow: hidden;
+  }
+  .dbui-actions .dbui-sorted svg { vertical-align: middle; margin-right: var(--space-1); }
+  @container db-tools (max-width: 52rem) {
+    .dbui-actions .dbui-chip-label, .dbui-actions .dbui-rowcount { display: none; }
+    .dbui-actions .dbui-chip.ghost { padding-inline: var(--space-2); }
+    .dbui-actions .dbui-search { width: 16cqi; }
+  }
+  @container db-tools (max-width: 38rem) {
+    .dbui-root .dbui-actions .dbui-rules { max-width: 13cqi; }
+    .dbui-actions .dbui-sorted { max-width: 10cqi; }
+    .dbui-actions .dbui-search { width: 12cqi; }
+    .dbui-root .dbui-toolbar { overflow-x: auto; scrollbar-width: none; }
+    .dbui-root:not(.inline) .dbui-tabs { min-width: calc(var(--space-8) * 3); }
+  }
+}
+
+.dbui-scroll[data-freeze] :is(.dbui-th, .dbui-cell, .dbui-calc):nth-child(2) {
+  position: sticky; left: 0; z-index: 1; background-color: var(--bg);
+}
+.dbui-scroll[data-freeze] :is(.dbui-th, .dbui-cell):nth-child(2)::after {
+  content: ""; pointer-events: none; position: absolute; inset: auto 0 0; border-bottom: var(--border-width, thin) solid var(--line);
+}
+.dbui-scroll[data-freeze] .dbui-vrow:hover .dbui-cell:nth-child(2) { background-color: var(--surface-soft); }
+.dbui-scroll[data-freeze] .dbui-vrow.selected .dbui-cell:nth-child(2),
+.dbui-scroll[data-freeze] .dbui-vrow .dbui-cell.in-range:nth-child(2) { background-color: var(--selected); }

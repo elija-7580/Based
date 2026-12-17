@@ -34,3 +34,9 @@ Tasten an der Stelle gelten, an der man gerade ist.
 - Whiteboard und Graph haben eigene Tasten, stehen aber noch nicht im Register.
 - Kürzel selbst belegen (Einstellungen) – das Register ist dafür vorbereitet, die Verarbeitung noch nicht.
 - Am Mac zu prüfen: Menüleiste (Klick und Kürzelanzeige), ⇧⌘/ gegen die Hilfe-Suche von macOS.
+
+### Datenbank auf dem Mac und im Web
+
+Bei Fokus in der ganzen Ansicht außerhalb von Texteingaben führt ⌥V zu den Ansichten. Mit ← und → wechseln, mit Enter die aktive Ansicht bearbeiten. ⌥F öffnet Filter, ⌥S Sortierung, ⌥G Gruppierung in gruppierbaren Ansichten, ⌥/ die Suche und ⌥N eine neue Zeile. Außerhalb von Apple gilt Alt für ⌥.
+
+In der Tabelle öffnet ⌥C den Spaltentyp. ⇧ und Pfeile markieren Zellen. ⇧Leertaste wählt die betroffenen Zeilen oder hebt die Wahl auf. In einem mehrzeiligen Zellbereich füllt ⌘D (Strg+D) jede bearbeitbare, einfügbare Spalte mit ihrem obersten Wert aus. Leere Werte löschen den Inhalt darunter. ⌘Z nimmt das gemeinsam zurück. Ohne Zellbereich dupliziert ⌘D wie bisher.

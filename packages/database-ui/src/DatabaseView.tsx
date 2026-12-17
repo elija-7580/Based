@@ -13,7 +13,10 @@ import { countConditions, describeCondition, topConditions } from "./logic/filte
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
 import { SortEditor } from "./menus/SortEditor.js";
-import { ViewSettings } from "./menus/ViewSettings.js";
+import { BasedToolbar, visibleKeys } from "@based/ui/astryx";
+import { TableHistoryContext, lastVisit, forgetVisit, rememberTable, type TableHistory } from "./tableVisit.js";
+import "./work.css";
+import { GroupSection, supportsGrouping, ViewSettings } from "./menus/ViewSettings.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 import { Icon, MenuItem, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
 import { scoped } from "./logic/filters.js";
@@ -130,6 +133,11 @@ function ViewMenu({ view, anchor, onClose, onEdit, canDelete, onSelect }: {
   );
 }
 
+function toolKey(key: string, label: string) {
+  const shortcut = "Alt+" + key;
+  return { "data-db-command": key === "/" ? "Slash" : "Key" + key, "aria-keyshortcuts": shortcut, title: label + " (" + visibleKeys(shortcut) + ")" };
+}
+
 function Tabs({ views, active, onSelect, blockID, inline, onEdit }: { views: View[]; active: View; onSelect: (id: string) => void; blockID: string; inline?: boolean | undefined; onEdit: (a: Anchor) => void }) {
   const { store, locked } = useDB();
   const [add, setAdd] = useState<Anchor | null>(null);
@@ -148,6 +156,15 @@ function Tabs({ views, active, onSelect, blockID, inline, onEdit }: { views: Vie
       {/* BSD-444: nur die Tabs im Tablist; „Add view“ steht daneben (display: contents hält das Layout) */}
       {!single && <div ref={barRef} className="dbui-contents" role="tablist" aria-label="Views" data-more-left={!inline && more.left ? "" : undefined} data-more-right={!inline && more.right ? "" : undefined}>{views.map((v) => (
         <button key={v.id} type="button" role="tab" className="dbui-tab" aria-selected={v.id === active.id} aria-haspopup="menu" data-view-id={v.id}
+          {...(v.id === active.id ? toolKey("V", v.name) : { title: v.name })}
+          onKeyDown={(e) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+            e.preventDefault();
+            const i = views.indexOf(v);
+            const next = e.key === "Home" ? 0 : e.key === "End" ? views.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + views.length) % views.length;
+            onSelect(views[next]!.id);
+            barRef.current?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
+          }}
           onClick={(e) => { if (v.id === active.id) setMenu({ view: v, anchor: e.currentTarget }); else onSelect(v.id); }}
           onContextMenu={(e) => { e.preventDefault(); onSelect(v.id); setMenu({ view: v, anchor: e.currentTarget }); }}>
           <Icon name={VIEW_ICONS[v.type] ?? "table"} size={14} />{v.name}
@@ -218,6 +235,8 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   const { store, db, locked } = useDB();
   const [templates, setTemplates] = useState<Anchor | null>(null);
   const [filter, setFilter] = useState<Anchor | null>(null);
+  const [group, setGroup] = useState<Anchor | null>(null);
+  const inline = useContext(InlineView);
   const [sort, setSort] = useState<Anchor | null>(null);
   const [settings, setSettings] = useState<Anchor | null>(null);
   // „Edit view“ aus dem Tab-Menü öffnet dieselben Ansichts-Einstellungen am Tab.
@@ -246,25 +265,34 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   });
   return (
     <div className="dbui-actions">
-      {showsRows && chips.map(({ condition }) => (
+      {showsRows && (chips.length > 0 || nested > 0) && <div className="dbui-rules">
+      {chips.map(({ condition }) => (
         <button key={condition.id} type="button" className="dbui-chip" data-testid="filter-chip" onClick={(e) => setFilter(e.currentTarget)} aria-label={`Filter: ${describeCondition(store, db, condition)}`}>
           {describeCondition(store, db, condition)}
         </button>
       ))}
-      {showsRows && nested > 0 && <button type="button" className="dbui-chip" onClick={(e) => setFilter(e.currentTarget)}>+{nested} rules</button>}
-      {showsRows && <button type="button" className="dbui-chip ghost" aria-label="Filter" onClick={(e) => setFilter(e.currentTarget)}><Icon name="filter" size={14} /><span className="dbui-chip-label">Filter</span></button>}
+      {nested > 0 && <button type="button" className="dbui-chip" onClick={(e) => setFilter(e.currentTarget)}>+{nested} rules</button>}
+      </div>}
+      {showsRows && <button type="button" className="dbui-chip ghost" aria-label="Filter" {...toolKey("F", "Filter")} onClick={(e) => setFilter(e.currentTarget)}><Icon name="filter" size={14} /><span className="dbui-chip-label">Filter</span></button>}
       {showsRows && (sorts.length
-        ? <button type="button" className="dbui-chip" onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} />{sorts.length > 1 ? `${sorts.length} sorts` : `${sortName} ${sorts[0]!.ascending ? "↑" : "↓"}`}</button>
-        : <button type="button" className="dbui-chip ghost" aria-label="Sort" onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} /><span className="dbui-chip-label">Sort</span></button>)}
+        ? <button type="button" className="dbui-chip dbui-sorted" {...toolKey("S", "Sort")} onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} />{sorts.length > 1 ? `${sorts.length} sorts` : `${sortName} ${sorts[0]!.ascending ? "↑" : "↓"}`}</button>
+        : <button type="button" className="dbui-chip ghost" aria-label="Sort" {...toolKey("S", "Sort")} onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} /><span className="dbui-chip-label">Sort</span></button>)}
+      {!inline && supportsGrouping(view.type) && (
+        <button type="button" className="dbui-icon-btn dbui-group-tool" aria-label="Group" {...toolKey("G", gp ? "Group by " + gp.name : "Group")}
+          aria-expanded={!!group} onClick={(e) => setGroup(e.currentTarget)}><Icon name="group" size={14} /></button>
+      )}
+      {group && <Popover anchor={group} onClose={() => setGroup(null)} className="dbui-view-settings" label="Grouping">
+        <GroupSection view={live} groups={groups} />
+      </Popover>}
       {showsRows && (searching
-        ? <input className="dbui-input dbui-search" type="search" placeholder="Search" aria-label="Search this view" value={search} autoFocus onChange={(e) => setSearch(e.target.value)}
+        ? <input className="dbui-input dbui-search" type="search" placeholder="Search" aria-label="Search this view" {...toolKey("/", "Search")} value={search} autoFocus onChange={(e) => setSearch(e.target.value)}
             onBlur={() => { if (!search) setSearching(false); }} onKeyDown={(e) => { if (e.key === "Escape") { setSearch(""); setSearching(false); } }} />
-        : <button type="button" className="dbui-icon-btn" aria-label="Search" onClick={() => setSearching(true)}><Icon name="search" size={14} /></button>)}
+        : <button type="button" className="dbui-icon-btn" aria-label="Search" {...toolKey("/", "Search")} onClick={() => setSearching(true)}><Icon name="search" size={14} /></button>)}
       {showsRows && <span className="dbui-rowcount"><span className="dbui-data" aria-label="Pages in view">{result.rows.length.toLocaleString("en-US")}</span> {result.rows.length === 1 ? (noun?.[0] ?? "page") : (noun?.[1] ?? "pages")}</span>}
       <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>
       {!locked && showsRows && !isForm && (
         <span className="dbui-split">
-          <button type="button" className="dbui-chip primary" onClick={() => onNew()}>New</button>
+          <button type="button" className="dbui-chip primary" {...toolKey("N", "New")} onClick={() => { setSearch(""); setSearching(false); onNew(); }}>New</button>
           <button type="button" className="dbui-chip primary dbui-split-more" aria-label="New page templates" aria-haspopup="menu" onClick={(e) => setTemplates(e.currentTarget)}><Icon name="chevronDown" size={14} /></button>
         </span>
       )}
@@ -368,10 +396,18 @@ function Inner({ createRowRef, blockID, viewID, onViewChange, showTitle, peek: p
     const list = viewsForBlock(store, blockID);
     return list.length ? list : [...store.views.values()].filter((v) => v.databaseID === db.id && v.widgetOf === undefined);
   }, [store, blockID, db.id, version]);
-  const [selected, setSelected] = useState<string | undefined>(viewID);
+  const [back] = useState(() => inline ? undefined : lastVisit(blockID));
+  const [selected, setSelected] = useState(viewID ?? back?.view);
   useEffect(() => { if (viewID) setSelected(viewID); }, [viewID]);
   const active = views.find((v) => v.id === selected) ?? views[0];
-  const [search, setSearch] = useState("");
+  const returning = back && active?.id === back.view ? back : undefined;
+  const [search, setSearch] = useState(returning?.search ?? "");
+  const save = useRef<TableHistory["save"]["current"]>(null);
+  const [restore, setRestore] = useState(returning?.position);
+  useEffect(() => {
+    if (back) { forgetVisit(blockID); setRestore(undefined); }
+  }, [back, blockID]);
+  const history = useMemo(() => ({ save, restore }), [restore]);
   const [editView, setEditView] = useState<Anchor | null>(null);
   const clearEditView = useCallback(() => setEditView(null), []);
   const [requestEdit, setRequestEdit] = useState<{ rowID: string } | undefined>(undefined);
@@ -395,14 +431,22 @@ function Inner({ createRowRef, blockID, viewID, onViewChange, showTitle, peek: p
   }, [peekOptions, storage, active, views, store, db.id]);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const leaveForRow = useCallback((rowID: string) => {
+    const view = activeRef.current;
+    if (view && outerOpen && store.blocks.get(rowID)?.parent === "d:" + db.id && !peekOptions?.bypass?.()) {
+      const position = save.current?.(rowID);
+      if (position) rememberTable(blockID, view.id, search, position);
+    }
+    outerOpen?.(rowID);
+  }, [store, db.id, blockID, outerOpen, search, peekOptions]);
   const openRow = useCallback((rowID: string) => {
     const view = activeRef.current;
     const row = store.blocks.get(rowID);
     const mode = openModeOf(view);
-    if (!peekOptions || !view || !row || row.parent !== "d:" + db.id || mode === "fullPage" || peekOptions.bypass?.()) { outerOpen?.(rowID); return; }
+    if (!peekOptions || !view || !row || row.parent !== "d:" + db.id || mode === "fullPage" || peekOptions.bypass?.()) { leaveForRow(rowID); return; }
     setPeek({ rowID, viewID: view.id });
-  }, [peekOptions, store, db.id, outerOpen, setPeek]);
-  const inner = useMemo(() => (peekOptions ? { ...ctx, onOpenPage: openRow } : ctx), [ctx, peekOptions, openRow]);
+  }, [peekOptions, store, db.id, leaveForRow, setPeek]);
+  const inner = useMemo(() => (peekOptions || outerOpen ? { ...ctx, onOpenPage: openRow } : ctx), [ctx, peekOptions, outerOpen, openRow]);
   const onOpenPage = inner.onOpenPage;
   if (!active) return <div className="dbui-empty">This database has no views.</div>;
   const titled = showTitle && !(inline && active.showTitle === false);
@@ -424,7 +468,7 @@ function Inner({ createRowRef, blockID, viewID, onViewChange, showTitle, peek: p
       {/* Inline lässt sich der Titel je Ansicht ausblenden (wie Notions „Show database title“); dann nur noch die Liste. */}
       <div className={"dbui-head" + (titled ? "" : " untitled")}>
         {titled && <Title />}
-        <div className="dbui-toolbar">
+        <BasedToolbar label="Database tools" className="dbui-toolbar">
           <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} />
           <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} noun={noun} />
           {inline && outerOpen ? (
@@ -432,14 +476,16 @@ function Inner({ createRowRef, blockID, viewID, onViewChange, showTitle, peek: p
               <Icon name="open" size={14} />
             </button>
           ) : null}
-        </div>
+        </BasedToolbar>
       </div>
       <div className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={active.type}>
-        <RowNoun.Provider value={noun}><ViewBody key={active.id} view={active} search={search} requestEdit={requestEdit} /></RowNoun.Provider>
+        <TableHistoryContext.Provider value={!inline && active.type === "table" ? history : null}>
+          <RowNoun.Provider value={noun}><ViewBody key={active.id} view={active} search={search} requestEdit={requestEdit} /></RowNoun.Provider>
+        </TableHistoryContext.Provider>
       </div>
       <AutoFill />
       {peek && peekView && peekOptions && (
-        <OuterOpenPage.Provider value={outerOpen}>
+        <OuterOpenPage.Provider value={outerOpen ? leaveForRow : undefined}>
           <Peek state={peek} view={peekView} search={peekView.id === active.id ? search : ""} options={peekOptions} onChange={setPeek} />
         </OuterOpenPage.Provider>
       )}
@@ -477,7 +523,18 @@ export function DatabaseView(props: DatabaseViewProps) {
       <ShellSlots.Provider value={slots}>
       <InlineView.Provider value={inline}>
       <TypeToEdit.Provider value={props.typeToEdit !== false}>
-      <div className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view">
+      <div className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view"
+        onKeyDownCapture={(e) => {
+          if (props.inline || !e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || e.defaultPrevented || isEditable(e.target)) return;
+          const target = e.target as HTMLElement;
+          if (target.closest(".dbui-root") !== e.currentTarget || target.closest("[role=dialog],[role=menu]")) return;
+          const tool = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(".dbui-toolbar [data-db-command]")).find(t => t.dataset.dbCommand === e.code);
+          if (!tool || !tool.getClientRects().length) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.code === "KeyV" || tool.tagName === "INPUT") tool.focus();
+          else tool.click();
+        }}>
         <Inner createRowRef={props.createRowRef} blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} />
       </div>
       </TypeToEdit.Provider>
