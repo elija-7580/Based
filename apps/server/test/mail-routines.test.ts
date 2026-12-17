@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { AgentStore, ScriptedEngine, WorkspaceTools } from "@based/brain";
+import { AgentStore, fromMs, ScriptedEngine, WorkspaceTools } from "@based/brain";
 import { plainText } from "@based/core";
 import { FakeMailTransport, MAIL_EVENTS_PER_SYNC } from "../src/mail/index.js";
 import { startApp } from "./helpers.js";
@@ -95,6 +95,8 @@ it("resumes the same interrupted run between draft and task without repeating in
   await until(() => entered);
   const run = before.agents.runs()[0]!;
   expect(run.data.status).toBe("running");
+  // A different process died with its lease still persisted. Graceful shutdown cannot release that lease.
+  before.agents.updateRun(run.id, { lease: { owner: "server:crashed", until: fromMs(Date.now()) + 300 } });
   await before.stop();
   const after = await start();
   expect(await after.verify()).toBe(run.id);
@@ -142,6 +144,26 @@ it("leaves a visible reason until a server engine is available", async () => {
   await deliver();
   await until(() => before.agents.runs()[0]?.data.result?.includes("Abo-Engine"));
   await before.stop();
+  const after = await start();
+  await after.verify();
+});
+
+it("does not fan one reply out to multiple matching triage rules", async () => {
+  const { start, deliver } = setup();
+  const before = await start();
+  before.agents.createSchedule("Also matches", "", "[mail:triage] Reply.", {
+    trigger: { kind: "event", event: "mail.received" },
+  });
+  await deliver();
+  await before.verify();
+});
+
+it("recognizes a new arrival during a UIDVALIDITY reset without processing old mail", async () => {
+  const { start, deliver, box } = setup();
+  await deliver("old");
+  await (await start()).stop();
+  box.resetValidity("INBOX");
+  await deliver("new");
   const after = await start();
   await after.verify();
 });

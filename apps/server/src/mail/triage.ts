@@ -22,15 +22,24 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     const cause = causeOf(run.data);
     if (cause?.event !== "mail.received" || cause.mailTriage !== true || !cause.subjectID ||
       typeof cause.mailAccountID !== "string" || run.data.resume || run.data.approval) return;
-    return db.all("SELECT source, account_id, answer FROM mail_triage WHERE run=? AND account_id=?",
+    const row = db.all("SELECT source, account_id, answer, message_id, sender FROM mail_triage WHERE run=? AND account_id=?",
       [run.id, cause.mailAccountID])[0];
+    if (!row || typeof row.message_id !== "string" || mail.store.getMessage(String(row.source))) return row;
+    const inbox = mail.store.folderByRole(cause.mailAccountID, "inbox");
+    if (!inbox) return row;
+    const replacement = db.all("SELECT id FROM mail_messages WHERE account_id=? AND folder=? AND message_id=? ORDER BY uid DESC",
+      [cause.mailAccountID, inbox.path, row.message_id]).find(m => mail.store.getMessage(String(m.id))?.from.address.toLowerCase() === row.sender);
+    if (!replacement) return row;
+    db.run("UPDATE mail_triage SET source=? WHERE run=?", [String(replacement.id), run.id]);
+    return { source: String(replacement.id), account_id: row.account_id, answer: row.answer };
   }
   const engine: AgentRunnerOptions["engine"] = async req => {
     const run = req.runID ? agents.run(req.runID) : undefined;
     if (!run || causeOf(run.data)?.mailTriage !== true) return factory(req);
     const row = receipt(run);
     if (!row) throw new Error("Der lokale Mailbeleg fehlt. Eingang prüfen.");
-    const source = String(row.source), account = String(row.account_id);
+    const account = String(row.account_id);
+    let source = String(row.source);
     for (const name of ["mail_read", "mail_draft", "add_row"]) {
       const rule = await req.policy.rules?.({ name, id: name, arguments: { account, message: source } });
       if (req.policy.mode === "plan" || (rule !== "allow" && (rule || req.policy.mode !== "free")))
@@ -58,9 +67,10 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
         try { answer = output.parse(JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ""))); }
         catch { throw new Error("Die Mailantwort ist unvollständig. Entwurf und Aufgabe wurden nicht angelegt."); }
         db.run("UPDATE mail_triage SET answer=? WHERE run=? AND answer IS NULL", [JSON.stringify(answer), run.id]);
+        source = String(receipt(run)?.source ?? source);
         const prior = db.all("SELECT body, state FROM mail_reply_review WHERE source=? AND account_id=?", [source, account])[0];
         if (!prior) await mail.prepareReply(account, source, answer.draft);
-        else if (prior.body !== answer.draft || prior.state !== "pending") throw new Error("Antwort wurde bereits bearbeitet. Entwürfe prüfen.");
+        else if (prior.state === "pending" && prior.body !== answer.draft) throw new Error("Antwort wurde bereits bearbeitet. Entwürfe prüfen.");
         signal.throwIfAborted();
         const current = agents.run(run.id);
         if (current?.data.status !== "running" || current.data.lease?.owner !== run.data.lease?.owner) return;

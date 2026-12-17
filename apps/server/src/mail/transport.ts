@@ -53,6 +53,7 @@ export interface RemoteEnvelope {
   flags: string[];
   /** Datum der Mail (ms); fehlt es, das Eingangsdatum des Servers. */
   date: number;
+  receivedAt?: number | undefined;
   subject: string;
   from?: RemoteAddress | undefined;
   to: RemoteAddress[];

@@ -14,16 +14,26 @@ export class MailRoutines {
 
   constructor(private db: SqlDatabase, private scheduler: Scheduler, private log: Logger) {}
 
-  add(account: AccountRow, row: MessageRow) {
+  add(account: AccountRow, row: MessageRow, newArrival = true) {
     // The mailbox ID is still the handle for mail_read, mail_move and mail_draft. UIDs are not delivery IDs.
     const key = createHash("sha256").update(JSON.stringify([account.id, row.messageId?.trim().toLowerCase() || row.id])).digest("hex");
+    // Rebind an unfinished delivery to a new UID without trusting the sender's header alone.
+    const prior = this.db.all("SELECT run, sender FROM mail_triage WHERE delivery=?", [key])[0];
+    const sender = row.from.address.toLowerCase();
+    if (prior?.sender === sender) {
+      this.db.run(`UPDATE mail_triage SET source=? WHERE delivery=? AND active=1
+        AND NOT EXISTS (SELECT 1 FROM mail_messages m WHERE m.id=mail_triage.source)`, [row.id, key]);
+    }
+    if (!newArrival) return;
+    let claimed = !!prior;
     const event = { messageId: row.id, key, accountID: account.id, account: account.email, subject: row.subject, from: { address: row.from.address, ...(row.from.name ? { name: row.from.name } : {}) }, snippet: row.snippet };
     for (const fire of this.scheduler.mailRules(event)) {
       if (fire.cause.mailTriage && fire.cause.key) {
-        this.db.run(`INSERT INTO mail_triage(run, source, account_id, sender) VALUES (?, ?, ?, ?)
-          ON CONFLICT(run) DO UPDATE SET source=excluded.source
-          WHERE active=1 AND sender=excluded.sender AND NOT EXISTS (SELECT 1 FROM mail_messages m WHERE m.id=mail_triage.source)`,
-          [routineRunID(fire.routineID, fire.cause.key), row.id, account.id, row.from.address.toLowerCase()]);
+        // Review replies has one slot per message. The first matching triage rule owns it.
+        if (claimed) continue;
+        claimed = true;
+        this.db.run("INSERT INTO mail_triage(run, source, account_id, sender, message_id, delivery) VALUES (?, ?, ?, ?, ?, ?)",
+          [routineRunID(fire.routineID, fire.cause.key), row.id, account.id, sender, row.messageId ?? null, key]);
       }
       this.db.run("INSERT OR IGNORE INTO mail_routine_pending(account_id, id, fire) VALUES (?, ?, ?)",
         [account.id, fire.routineID + "/" + key, JSON.stringify(fire)]);

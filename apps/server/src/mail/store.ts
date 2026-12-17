@@ -157,7 +157,8 @@ export class MailStore {
   constructor(readonly db: SqlDatabase) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS mail_triage (
-        run TEXT PRIMARY KEY, source TEXT NOT NULL, account_id TEXT NOT NULL, sender TEXT NOT NULL, answer TEXT, active INTEGER NOT NULL DEFAULT 1
+        run TEXT PRIMARY KEY, source TEXT NOT NULL, account_id TEXT NOT NULL, sender TEXT NOT NULL, message_id TEXT, delivery TEXT UNIQUE NOT NULL,
+        answer TEXT, active INTEGER NOT NULL DEFAULT 1
       );
       CREATE INDEX IF NOT EXISTS mail_triage_source ON mail_triage(source);
       CREATE TABLE IF NOT EXISTS mail_routine_pending (

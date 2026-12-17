@@ -356,7 +356,10 @@ class AccountWorker {
     // Nur wer den Ordner schon einmal im selben Zustand gesehen hat, kann „neu“ von „noch nie geholt“ unterscheiden.
     const baseline = folder.syncedAt !== undefined && folder.uidValidity === status.uidValidity;
     let changed = false;
-    if (folder.uidValidity && folder.uidValidity !== status.uidValidity) { store.deleteFolderMessages(this.id, path); changed = true; }
+    const reset = !!folder.uidValidity && folder.uidValidity !== status.uidValidity;
+    const known = reset && folder.role === "inbox" ? new Set(store.db.all(
+      "SELECT message_id FROM mail_messages WHERE account_id=? AND folder=?", [this.id, path]).map(r => r.message_id)) : undefined;
+    if (reset) { store.deleteFolderMessages(this.id, path); changed = true; }
     const cursor = "next-inbox-uid/" + this.id;
     const nextUid = folder.role === "inbox" && baseline ? Number(store.meta(cursor)) || undefined : undefined;
     const index = store.folderIndex(this.id, path);
@@ -392,8 +395,11 @@ class AccountWorker {
           if ((nextUid && env.uid < nextUid) || index.has(env.uid) || leaving?.has(env.uid)) continue;
           const row = this.rowFor(account, path, status.uidValidity, env);
           store.upsertMessage(row);
-          if (folder.role === "inbox" && account.firstSyncDone && baseline && row.from.address && !sameAddress(row.from.address, account.email)) {
-            this.host.routines?.add(account, row);
+          if (folder.role === "inbox" && account.firstSyncDone && row.from.address && !sameAddress(row.from.address, account.email)) {
+            // After a UIDVALIDITY change only recent, previously unseen RFC IDs are safe to start.
+            const fresh = baseline || (!!known && !!row.messageId && !known.has(row.messageId)
+              && folder.syncedAt !== undefined && (env.receivedAt ?? env.date) > folder.syncedAt);
+            this.host.routines?.add(account, row, fresh);
           }
           added.push(row);
         }
@@ -407,8 +413,8 @@ class AccountWorker {
       changed = true;
     }
     if (folder.role === "inbox" && status.uidNext !== nextUid) store.setMeta(cursor, String(status.uidNext));
+    if (folder.role === "inbox" && added.length && account.state === "connected") this.host.routines?.flush(this.id);
     if (folder.role === "inbox" && account.firstSyncDone && baseline) {
-      if (added.length && account.state === "connected") this.host.routines?.flush(this.id);
       for (const row of added.slice(-MAIL_EVENTS_PER_SYNC)) {
         if (!row.from.address || sameAddress(row.from.address, account.email)) continue;
         this.host.emit({

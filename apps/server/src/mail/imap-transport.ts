@@ -94,6 +94,7 @@ function envelopeOf(m: FetchMessageObject): RemoteEnvelope {
   return {
     uid: m.uid,
     flags: [...(m.flags ?? [])],
+    receivedAt: stamp(m.internalDate),
     date: stamp(env.date) ?? stamp(m.internalDate) ?? 0,
     subject: env.subject ?? "",
     from: addressList(env.from)[0],
