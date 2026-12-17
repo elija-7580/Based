@@ -1,34 +1,4 @@
-success d59e92f6d8f904218f39793b2d2423b5c7932e76
-  ✓  198 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (7.4s)
-  ✓  199 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (7.2s)
-  ✓  197 [webkit] › e2e/feedback-1111.spec.ts:61:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (21.2s)
-  ✓  200 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (7.6s)
-  ✓  202 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (8.2s)
-  ✓  201 [webkit] › e2e/feedback-1111.spec.ts:100:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (14.0s)
-  ✓  203 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (9.0s)
-  ✓  204 [webkit] › e2e/feedback-1111.spec.ts:133:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (7.9s)
-  ✓  205 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (5.2s)
-  ✓  207 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (4.7s)
-  ✓  206 [webkit] › e2e/feedback-1111.spec.ts:169:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (11.1s)
-  ✓  208 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (4.1s)
-  ✓  210 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (5.9s)
-  ✓  209 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (6.7s)
-  ✓  211 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (6.0s)
-  ✓  212 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (7.1s)
-  ✓  213 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (5.2s)
-  ✓  214 [webkit] › e2e/font-consistency.spec.ts:64:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (4.6s)
-  ✓  216 [webkit] › e2e/font-consistency.spec.ts:81:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (4.1s)
-  ✓  215 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (6.3s)
-  ✓  218 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (4.8s)
-  ✓  219 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (4.5s)
-  ✓  217 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (11.2s)
-  ✓  220 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (5.5s)
-  ✓  221 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (11.7s)
-  ✓  222 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (8.0s)
-  ✓  223 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (6.2s)
-  ✓  224 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (5.3s)
-
-
+success 846db5b1a346140bb8a46bce07682f61d2da2085
   1) [webkit] › e2e/crawl.spec.ts:341:1 › keyboard and hostile text crawl in an isolated workspace ─
 
     Error: Expected keyboard focus to remain in the app at http://localhost:4173/#connections
@@ -55,7 +25,37 @@ success d59e92f6d8f904218f39793b2d2423b5c7932e76
 
     Error Context: test-results/crawl-keyboard-and-hostile-f4c10-wl-in-an-isolated-workspace-webkit/error-context.md
 
-  1 flaky
+  2) [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 900 - dark 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByLabel('Page title')
+    Expected: "Artikel 17"
+    Received: "Artikel 20"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveValue" getByLabel('Page title') with timeout 5000ms
+      - waiting for getByLabel('Page title')
+        - locator resolved to <textarea disabled rows="1" readonly aria-busy="true" placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Artikel 20</textarea>
+        13 × unexpected value "Artikel 20"
+           - locator resolved to <textarea rows="1" placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Artikel 20</textarea>
+        - unexpected value "Artikel 20"
+
+
+      73 |         await expect(page.getByRole("option").filter({ hasText: "Artikel 17" }).first()).toBeVisible();
+      74 |         await page.keyboard.press("Enter");
+    > 75 |         await expect(page.getByLabel("Page title")).toHaveValue("Artikel 17");
+         |                                                     ^
+      76 |       } finally { await context.close(); }
+      77 |     });
+      78 |   }
+        at /home/runner/work/Based/Based/apps/web/e2e/database-entry.spec.ts:75:53
+
+    Error Context: test-results/database-entry-Serieneinga-793fb-e-und-Neuladen---900---dark-webkit/error-context.md
+
+  2 flaky
     [webkit] › e2e/crawl.spec.ts:341:1 › keyboard and hostile text crawl in an isolated workspace ──
+    [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 900 - dark 
   12 skipped
-  210 passed (21.8m)
+  209 passed (14.5m)

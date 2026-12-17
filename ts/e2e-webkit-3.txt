@@ -1,61 +1,61 @@
-success d59e92f6d8f904218f39793b2d2423b5c7932e76
-  ✓  193 [webkit] › e2e/native-free.spec.ts:189:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (6.5s)
-  ✓  194 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (4.9s)
-  ✓  195 [webkit] › e2e/native-free.spec.ts:220:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (2.8s)
-  ✓  196 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (2.7s)
-  ✓  197 [webkit] › e2e/native-free.spec.ts:243:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (4.0s)
-  ✓  198 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (3.6s)
-  ✓  200 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (2.8s)
-  ✓  199 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (4.6s)
-  ✓  201 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (3.0s)
-  ✓  202 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (3.6s)
-  ✓  203 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · library (3.5s)
-  ✓  204 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (3.6s)
-  ✓  205 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · hidden tab (3.3s)
-  ✓  206 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (3.0s)
-  ✓  207 [webkit] › e2e/morning.spec.ts:152:1 › Home shows the history limit after a weekend and opens Inbox (3.3s)
-  ✓  209 [webkit] › e2e/morning.spec.ts:167:1 › all four long recent names stay reachable by keyboard on a phone (2.2s)
-  ✓  210 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (16.4s)
-  ✓  208 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (28.5s)
-  ✓  211 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (9.0s)
-  ✓  213 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (3.8s)
-  -  214 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
-  ✓  212 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (6.7s)
-  ✓  216 [webkit] › e2e/objects.spec.ts:32:1 › Rechtsklick auf eine Zeile zeigt die Befehle des Dings, Copy link gibt die based-Adresse (4.8s)
-  ✓  215 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) (6.6s)
-  ✓  217 [webkit] › e2e/objects.spec.ts:52:1 › Copy link in der Seitenleiste kopiert die based-Adresse, nicht die Fensteradresse (4.5s)
-  ✓  218 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (4.9s)
-  ✓  219 [webkit] › e2e/objects.spec.ts:61:1 › Eingefügter Seitenlink wird Erwähnung, ⌘K öffnet einen eingefügten Link (3.0s)
+failure 846db5b1a346140bb8a46bce07682f61d2da2085
 
+    Error Context: test-results/home-Leerzustand-→-Senden--10f1d-do-Rückfrage-Frage-Neuladen-webkit-retry1/error-context.md
 
-  1) [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark 
+  2) [webkit] › e2e/kit-states.spec.ts:185:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+    Test timeout of 30000ms exceeded.
 
-    Locator:  getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
-    Expected: "true"
-    Received: "false"
-    Timeout:  5000ms
-
+    Error: locator.hover: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toHaveAttribute" getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' }) with timeout 5000ms
-      - waiting for getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
-        14 × locator resolved to <div role="option" data-agent="" data-unread="" data-unseen="" data-kind="finished" aria-selected="false" data-testid="home-row" class="based-row home-row" data-key="finished:task:fd4a5416-0554-4de8-8431-3b69054ead4d" id="home-row-finished_task_fd4a5416-0554-4de8-8431-3b69054ead4d">…</div>
-           - unexpected value "false"
+      - waiting for getByTestId('astryx-kit').getByRole('button', { name: 'Add to Favorites' })
+        - locator resolved to <button type="button" data-size="md" data-variant="ghost" aria-pressed="false" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" aria-label="Add to Favorites" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i xnjsko4 xt970qd x2lah0s x1x1rfll x11z29…>…</button>
+      - attempting hover action
+        - waiting for element to be visible and stable
+        - element is visible and stable
+        - scrolling into view if needed
+        - done scrolling
+        - performing hover action
 
 
-      62 |       await list.focus();
-      63 |       await page.keyboard.press("End");
-    > 64 |       await expect(row).toHaveAttribute("aria-selected", "true");
-         |                         ^
-      65 |       await page.keyboard.press("Enter");
-      66 |       await expect(answer).toHaveText(text);
-      67 |       await expect(answer).toBeFocused();
-        at /home/runner/work/Based/Based/apps/web/e2e/morning.spec.ts:64:25
+      116 |   await page.mouse.move(1, 1);
+      117 |   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    > 118 |   if (state === "hover") await loc.hover();
+          |                                    ^
+      119 |   if (state === "pressed") { await loc.hover(); await page.mouse.down(); }
+      120 |   if (state === "focus") {
+      121 |     await loc.focus();
+        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:118:36)
+        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:196:9
 
-    Error Context: test-results/morning-Home-1280-reopens--ddf41-nd-keeps-fast-typing-·-dark-webkit/error-context.md
+    Error Context: test-results/kit-states-Zustands-Galeri-29095-sind-Tokens-–-Knöpfe-light--webkit/error-context.md
 
-  1 flaky
-    [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark 
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.evaluate: Test timeout of 30000ms exceeded.
+
+      134 |  */
+      135 | async function settle(loc: Locator) {
+    > 136 |   await loc.evaluate(async (root) => {
+          |             ^
+      137 |     // zwei Frames: erst danach hat der Browser die Übergänge des neuen Zustands angelegt
+      138 |     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      139 |     const els: Element[] = [root];
+        at settle (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:136:13)
+        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:126:9)
+        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:196:9
+
+    Error Context: test-results/kit-states-Zustands-Galeri-29095-sind-Tokens-–-Knöpfe-light--webkit-retry1/error-context.md
+
+  Slow test file: [webkit] › e2e/mail.spec.ts (6.5m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  2 failed
+    [webkit] › e2e/home.spec.ts:34:1 › Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; Rückfrage; Frage; Neuladen @smoke 
+    [webkit] › e2e/kit-states.spec.ts:185:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
   23 skipped
-  194 passed (12.2m)
+  194 passed (19.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf
