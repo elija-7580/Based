@@ -115,8 +115,8 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
         throw new Error("Storage unavailable. Keep a copy before leaving.");
       }
       const page = await saveCapture(client, item);
-      const id = derivedID("capture-inbox-v1", item.source, item.id);
-      if (!client.getState().agents?.notifications?.some(n => n.id === id && n.data.target?.id === page)) {
+      // The Inbox snapshot is bounded. An older draft can commit outside the preview.
+      if (page !== derivedID("capture-page-v1", item.source, item.id)) {
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
       if (item.text) { unsent.acknowledge(JSON.stringify(item)); setNote(textDraft("")); }
@@ -222,9 +222,10 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
       {panel === "retry" ? <BasedButton variant="secondary" label="Download a copy" onClick={exportDraft} /> : null}
       {panel === "saved" ? <>
         <span role="status">Saved on this device</span>
-        {saved ? receipt(saved) : null}
+        {saved ? receipt(saved) : <small>Waiting for filing · Outside the recent Inbox preview</small>}
         {play(saved)}
       </> : null}
+      {panel === "queue" && notifications.length >= 300 ? <small>Only the latest Inbox entries are shown.</small> : null}
       {panel === "queue" ? [...pending, ...notes.filter(n => filing(n.data).page)].map(({ id, data }) => (
         <section key={id} className="phone-note-row" aria-label={data.title}>
           <BasedNavRow label={data.title} onClick={() => { if (data.target?.type === "page") { close(); openPage(data.target.id); } }} />

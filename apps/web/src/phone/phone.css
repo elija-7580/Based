@@ -365,7 +365,15 @@ html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, 
   }
   html[data-phone-typing] dialog[data-testid="phone-note"] .astryx-stack:last-child { align-self: center; }
 }
-@media (orientation: landscape) and (min-width: 45rem) {
+@media (orientation: landscape) and (min-width: 35rem) {
   .phone-dock:has(.phone-pending) { width: min(100%, 45rem); }
   .phone-pending { flex-basis: min(36%, 14rem); }
+}
+
+@media (orientation: landscape) and (min-width: 35rem) and (max-width: 45rem) {
+  .shell[data-phone] .inbox { padding-block: 0; gap: var(--space-1); }
+  .phone-dock:has(.phone-pending) { padding-inline: var(--space-half); gap: var(--space-1); }
+  .phone-pending { flex-basis: min(31%, 12rem); }
+  .phone-pending .nav-row-label { white-space: normal; }
+  .phone-dock:has(.phone-pending) .phone-tabs .nav-row { flex-direction: column; gap: var(--space-half); }
 }

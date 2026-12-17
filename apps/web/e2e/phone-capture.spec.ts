@@ -47,7 +47,7 @@ async function keyboard(page: Page, height: number, offsetTop: number) {
   }, { height, offsetTop });
 }
 
-for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [844, 390], [932, 430]] as const) {
+for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [568, 320], [844, 390], [932, 430]] as const) {
   for (const theme of ["light", "dark"] as const) {
     test(`Inbox offline · ${width} × ${height} · ${theme}`, async ({ browserName, baseURL }) => {
       // Ephemeral WebKit contexts do not provide the persistent workspace used by the native bridge.
@@ -145,6 +145,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await id("notifications").tap();
         await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
+        expect((await page.getByTestId("notifications-list").boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await page.reload();
         await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
