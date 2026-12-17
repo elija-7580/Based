@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, chromium, webkit, type Page } from "@playwright/test";
+
+// Linux WebKit has no MediaRecorder. Supply a short, decodable PCM tone at the device boundary.
+// The real capture, file store, offline Inbox and browser audio decoder stay in the test.
+function devices() {
+  const samples = 12000;
+  const wave = new Uint8Array(44 + samples * 2);
+  const v = new DataView(wave.buffer);
+  const tag = (at: number, value: string) => wave.set(new TextEncoder().encode(value), at);
+  tag(0, "RIFF"); v.setUint32(4, wave.length - 8, true); tag(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true); tag(36, "data"); v.setUint32(40, samples * 2, true);
+  for (let i = 0; i < samples; i++) v.setInt16(44 + 2 * i, Math.sin(i / 3) * 900, true);
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+    getUserMedia: async () => ({ getTracks: () => [{ stop: () => document.documentElement.dataset.released = "" }] }),
+  } });
+  Object.defineProperty(window, "MediaRecorder", { configurable: true, value: class extends EventTarget {
+    static isTypeSupported() { return false; }
+    mimeType = "audio/wav";
+    ondataavailable?: (event: { data: Blob }) => void;
+    start() {}
+    stop() {
+      this.ondataavailable?.({ data: new Blob([wave]) });
+      this.dispatchEvent(new Event("stop"));
+    }
+  } });
+  const entries = ["share", "watch"].map((source, i) => ({ id: source + "-1", at: Date.now() + i, source, mime: "text/plain", name: source + ".txt" }));
+  const handler = { postMessage: async ({ op, id }: { op: string; id: string }) => {
+    if (op === "pending") return entries;
+    if (op === "read") return btoa("From " + id);
+    if (op === "done") localStorage.setItem("received-" + id, "yes");
+  } };
+  Object.defineProperty(window, "webkit", { value: { messageHandlers: { basedCapture: handler } } });
+}
+
+async function keyboard(page: Page, height: number, offsetTop: number) {
+  await page.evaluate(({ height, offsetTop }) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: height }, offsetTop: { configurable: true, value: offsetTop },
+    });
+    viewport.dispatchEvent(new Event("resize"));
+  }, { height, offsetTop });
+}
+
+for (const [width, height] of [[390, 844], [430, 932], [320, 640], [844, 390], [932, 430]] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`Inbox offline · ${width} × ${height} · ${theme}`, async ({ browserName, baseURL }) => {
+      // Ephemeral WebKit contexts do not provide the persistent workspace used by the native bridge.
+      const context = await (browserName === "webkit" ? webkit : chromium).launchPersistentContext("", {
+        viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme: theme, baseURL,
+      });
+      try {
+        const page = await context.newPage();
+        await page.addInitScript(devices);
+        await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+        await page.goto("/#home");
+        const id = (name: string) => page.getByTestId("phone-" + name);
+        const dialog = page.getByRole("dialog");
+        const action = (name: string) => dialog.getByRole("button", { name, exact: true });
+        await expect(id("text")).toBeVisible();
+        await expect.poll(() => page.evaluate(() => ["watch-1", "share-1"].map(id => localStorage.getItem("received-" + id)))).toEqual(["yes", "yes"]);
+        await context.setOffline(true);
+        for (const button of [id("text"), id("voice")]) {
+          const box = (await button.boundingBox())!;
+          expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+        }
+        await id("text").tap();
+        const field = dialog.getByRole("textbox");
+        await expect(field).toBeFocused();
+        const visible = Math.round(height * 0.45);
+        await keyboard(page, visible, 24);
+        await expect(page.locator("html")).toHaveAttribute("data-phone-typing", "");
+        await field.fill("Walk through the orchard");
+        for (const target of [field, action("Save")]) {
+          const box = (await target.boundingBox())!;
+          expect(box.y).toBeGreaterThanOrEqual(24);
+          expect(box.y + box.height).toBeLessThanOrEqual(visible + 24);
+        }
+        await action("Save").tap();
+        await keyboard(page, height, 0);
+        await expect(dialog).toContainText("Waiting for filing");
+        await action("Done").tap();
+        await id("tasks").tap();
+        await id("voice").tap();
+        await action("Stop").tap();
+        await expect(page.locator("html")).toHaveAttribute("data-released", "");
+        await expect(dialog).toContainText("Waiting for filing");
+        await action("Play").tap();
+        await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+        await action("Done").tap();
+        await id("notifications").tap();
+        await expect(id("pending")).toContainText("4");
+        await context.setOffline(false);
+        await page.reload();
+        await expect(id("pending")).toContainText("4");
+        await context.setOffline(true);
+        await id("pending").tap();
+        for (const title of ["From watch-1", "From share-1", "Walk through the orchard", "Voice note"]) await expect(dialog).toContainText(title);
+        await action("Play").tap();
+        await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}

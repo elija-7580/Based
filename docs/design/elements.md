@@ -229,3 +229,7 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Notiz auf dem Telefon
+
+Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt. Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
