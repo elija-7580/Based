@@ -196,7 +196,7 @@ function Requests({ client, state, onReview, onSetup }: { onSetup: ModelSetup; o
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
                 <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
                   {ui.ready ? <Text type="supporting" color="secondary">Saved first, then planned — also offline.</Text> :
-                    <ModelState context="request" ready={ui.ready} onSetup={onSetup} />}
+                    busy ? null : <ModelState context="request" ready={ui.ready} onSetup={onSetup} />}
                   <Button type="submit" variant="primary" label="Send" isDisabled={!text.trim() || busy || !state.ready} />
                 </HStack>
                 {error ? <Text type="supporting" className="task-error" role="alert">{error}</Text> : null}

@@ -237,3 +237,5 @@ On touchscreens the event editor uses labelled native date and time inputs. The 
 Die Umbruchzeile dafür heißt `BasedInlineStatus`. Sie ordnet optionale Überschrift, Status und Aktion mit dem vorhandenen zweiten Abstand aus dem Theme an. Der Text ist die Live-Region. Eine spätere Änderung der Verfügbarkeit darf nicht den Knopf vorlesen lassen.
 
 Im Zuweisungsdialog verwendet die Einrichtung denselben `BasedDialog` und den vorhandenen Inhalt `AiSettingsSection`. Währenddessen ruht das Tastenkürzel zum Zuweisen. Die normale Chat-Eingabe behält beim Wechsel die Bearbeitungsanzeige.
+
+In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass neue Aufträge warten. Im Projektchat steht dieser Hinweis bereits neben dem Knopf. In Requests verschwindet der Weg zur Einrichtung für die Dauer des Speicherns, damit eine Rückkehr nicht den gerade verschickten Text erneut anbietet.

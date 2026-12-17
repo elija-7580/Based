@@ -16,8 +16,9 @@ const messages = {
   request: "No model set up: tasks are saved and wait.",
   feed: "Connect a model to get agent suggestions.",
   suggestion: "This run needs a model and may fail without one.",
-  // The task header or the adjacent planner control already explains the current state.
-  planner: "",
+  planner: "New requests will wait.",
+  // The task header and the project chat already describe the waiting state.
+  project: "",
   task: "",
 };
 

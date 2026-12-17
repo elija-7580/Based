@@ -38,7 +38,7 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
     {choices.length && snap ? <BasedPicker label="Planner" value={selected?.ref ?? ""} testID="home-planner"
       options={[{ id: "", label: "Same as chat", description: config.activeModel()?.ref ?? "Use your chat model" }, ...choices.map((m) => ({ id: m.ref, label: m.model, description: m.ref }))]}
       onChange={save} /> : null}
-    {setup && <ModelState context="planner" ready={ready} onSetup={setup} />}
+    {setup && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
     {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}
   </section>;
 }
