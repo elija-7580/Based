@@ -4,7 +4,7 @@ import type { AutofillWriter } from "./logic/autofill.js";
 import { autoFillCandidates, autoFillCell, autoFillProperties } from "./logic/autofill.js";
 import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  deleteView, duplicateView, renameView,
+  deleteView, duplicateView, renameView, WORKSPACE_TASKS_DATABASE_ID,
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
@@ -417,7 +417,10 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const [selected, setSelected] = useState(viewID ?? back?.view);
   useEffect(() => { if (viewID) setSelected(viewID); }, [viewID]);
   const selectedView = views.find((v) => v.id === selected) ?? views[0];
-  const taskTable = noun?.[0] === "task" && selectedView?.type === "table";
+  // Only the built-in tracker starts with this layout. The original view and its database
+  // are stamped in one transaction. A later manual move back to the schema order must stick.
+  const taskTable = noun?.[0] === "task" && db.id === WORKSPACE_TASKS_DATABASE_ID && selectedView?.type === "table"
+    && selectedView.updatedAt === db.updatedAt && selectedView.name === "All tasks";
   // Only adapt the original six columns. Both the view settings and the grid must see the same order.
   const active = useMemo(() => {
     const columns = selectedView?.properties;

@@ -1127,3 +1127,8 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 @media (pointer: fine) {
   html[data-material="glass"]:not([data-phone]) { --glass-fill: color-mix(in srgb, var(--surface-card) 94%, transparent); }
 }
+
+/* Keep the keyboard reference visible during archive, undo, upload and other feedback. */
+.shell:not([data-phone]) .panel:has(> .area-keys:not(:empty), .mail-hints) .based-toast {
+  bottom: calc(var(--space-8) * 3);
+}

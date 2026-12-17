@@ -77,11 +77,17 @@ export function IdeaStatus({ id, data, writable }: { id: string; data: Notificat
   const [message, setMessage] = useState("");
   const progress = ideaProgress(data);
   const failed = data.captureIdea?.status === "failed";
+  const [requested, setRequested] = useState(false);
+  useEffect(() => {
+    setRequested(false);
+    setMessage("");
+  }, [failed, progress.reason, target]);
   const retry = async () => {
-    if (!checking || busy) return;
+    if (!checking || busy || requested) return;
     setBusy(true);
     try {
       await workspaceAPI(checking, ideaRoute, { retry: id });
+      setRequested(true);
       setMessage("Retry requested.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Check the server connection.");
@@ -91,8 +97,8 @@ export function IdeaStatus({ id, data, writable }: { id: string; data: Notificat
     }
   };
   return <div className="inbox-idea">
-    <span role="status" className="t-desc">{ideaLabel(data)}{progress.reason ? " · " + progress.reason : ""}{failed && message ? " · " + message : ""}</span>
-    {writable && failed ? target ? <BasedButton label="Retry filing" busy={busy} onClick={() => setChecking(target)} />
+    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && message ? " · " + message : ""}</span>
+    {writable && failed ? target ? <BasedButton label="Retry filing" busy={busy} disabled={requested} onClick={() => setChecking(target)} />
       : <span className="t-desc">Connect to the server to retry filing.</span> : null}
     {writable && failed && checking ? <BasedConfirm open title="Retry filing this idea?" actionLabel="Retry filing"
       description="The server will process the original again using your filing rule and subscription." danger={false}

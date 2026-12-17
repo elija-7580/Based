@@ -2,6 +2,7 @@
 // Kennzahlen, Timeline je Beteiligtem, Schritte (Werkzeug-Aufrufe aus dem Transkript) und Live-Protokoll; rechts
 // Needs you, „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { RunReplies } from "./HomeMailReview.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -110,7 +111,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     Promise.resolve().then(f).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   const r = d.run.data;
-  const triage = causeOf(r)?.mailTriage === true;
+  const cause = causeOf(r);
+  const triage = cause?.mailTriage === true;
   const mailTask = triage && typeof r.mailTaskID === "string" ? r.mailTaskID : undefined;
   const here = ui.active.includes(runID);
   const waiting = r.kind === "main" && r.status === "running" && d.task?.data.state === "delegated";
@@ -172,7 +174,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
           <span className="task-actions">
             {r.chatID && finished ? <Button variant="secondary" label="Open transcript" onClick={() => openChat(r.chatID!)} /> : null}
             {mailTask ? <BasedButton label="Open task" onClick={() => onNavigate({ name: "page", id: mailTask })} /> : null}
-            {triage ? <BasedButton label="Mail → Review replies" onClick={() => onNavigate({ name: "mail" })} /> : null}
+            {triage ? <RunReplies key={runID} client={client} accountID={typeof cause.mailAccountID === "string" ? cause.mailAccountID : undefined} mail={() => onNavigate({ name: "mail" })} /> : null}
             {r.planID ? <BasedButton label="Open plan" ariaLabel="Open the plan this step belongs to" icon={<Icon name="graph" size={16} />} onClick={() => onNavigate({ name: "team", plan: r.planID! })} /> : null}
             {retryable ? <BasedButton label="Retry" keys="R" onClick={retry} /> : null}
             {!finished ? <BasedButton label="Stop" keys="Shift+Backspace" onClick={stop} /> : null}

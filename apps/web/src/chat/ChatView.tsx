@@ -366,7 +366,8 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   const modelState = useModel(config);
   const serverMissing = !s.ready && !modelState.ready && config.serverModel() !== undefined;
   const connection = "Sync & server…";
-  if (serverMissing) computeOptions.push({ name: connection, desc: "Check the server connection", icon: "pick" });
+  const signIn = serverMissing && modelState.settings === "connections";
+  if (serverMissing) computeOptions.push({ name: connection, desc: signIn ? "Check model sign-in on your server" : "Check the server connection", icon: "pick" });
   else computeOptions.push({ name: models.length ? "Manage models…" : "Set up a model…", desc: "Subscriptions, API keys and local models", icon: "pick" });
   const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
@@ -534,7 +535,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   sendDisabled={!s.ready}
                   hide={["agent"]}
                   options={{ compute: computeOptions, permission: permissionOptions }}
-                  foot={{ compute: serverMissing ? (modelState.checking ? "Checking server…" : "Server model unavailable.")
+                  foot={{ compute: serverMissing ? (modelState.checking ? "Checking server…" : signIn ? "Server connected. Model unavailable." : "Server unavailable.")
                     : s.lastRoute?.model ? "Last routed answer: " + s.lastRoute.model : modelState.ready ? modelState.ref + " · " + modelState.source : "Add providers in chat settings.", permission: "Every change by Based is one undo step." }}
                   picked={{ compute: computeLevelName ?? active?.ref ?? (s.ready ? "Scripted" : "No model"), permission: permissionName }}
                   onPick={(key, name) => {

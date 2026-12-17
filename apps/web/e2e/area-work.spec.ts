@@ -16,6 +16,7 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die n�
   const reader = page.getByTestId("mail-keys");
   await expect(list).toBeVisible();
   await expect(reader).toBeHidden();
+  const next = await page.getByTestId("mail-row").nth(1).locator(".mail-row-subject").innerText();
   await page.getByTestId("mail-row").first().click();
   await expect(reader).toContainText("back");
   await expect(reader).not.toContainText("open");
@@ -24,7 +25,10 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die n�
   const before = page.url();
   await page.keyboard.press("e");
   await expect(page).not.toHaveURL(before);
-  await expect(page.getByTestId("mail-reader")).toBeVisible();
+  await expect(page.getByTestId("mail-reader")).toContainText(next);
+  const feedback = page.getByTestId("mail-toast");
+  await expect(feedback).toBeVisible();
+  expect((await feedback.boundingBox())!.y + (await feedback.boundingBox())!.height).toBeLessThan((await reader.boundingBox())!.y);
   await page.keyboard.press("Escape");
   await expect(list).toBeVisible();
   await expect(reader).toBeHidden();
@@ -57,6 +61,10 @@ test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) =
   const headers = tracker.getByRole("columnheader");
   await expect(headers.nth(3)).toContainText("Priority");
   await expect(headers.nth(4)).toContainText("Assignee");
+  await tracker.getByRole("button", { name: "View settings" }).click();
+  await menu.getByRole("menuitem", { name: "Properties" }).click();
+  for (let n = 0; n < 2; n++) await menu.getByRole("button", { name: "Move Assignee down" }).click();
+  await expect(headers.nth(6)).toContainText("Assignee");
 });
 
 test("Eingang erfasst sofort, zeigt den lokalen Beleg und behält das Original", async ({ page }) => {
@@ -73,6 +81,7 @@ test("Eingang erfasst sofort, zeigt den lokalen Beleg und behält das Original",
 });
 
 test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprüfung über den Lauf", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 2 as const, replyReview: true });
   await open(page, "team");
   await expect(page.getByTestId("team-agents")).toBeVisible();
   const ids = await page.evaluate(async () => {
@@ -83,7 +92,7 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
     const task = await c.command({ op: "linkedTask", from, title: "Angebot beantworten" });
     const run = await c.agents({ op: "createRun", data: {
       kind: "schedule", status: "done", title: "Angebot", model: "claude/auto", result: "Antwort vorbereitet.",
-      trigger: { kind: "event", event: "mail.received", mailTriage: true }, mailTaskID: task,
+      trigger: { kind: "event", event: "mail.received", mailTriage: true, mailAccountID: "work" }, mailTaskID: task,
     } });
     return { task, run: run.id };
   });
@@ -95,12 +104,15 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
   await page.keyboard.press("w");
   await expect(page).toHaveURL(new RegExp("#agent-" + ids.run));
   const detail = page.getByTestId("agent-detail");
-  await expect(detail.getByRole("button", { name: "Mail → Review replies" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Review replies" })).toBeVisible();
   await detail.getByRole("button", { name: "Open task", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(ids.task));
   await page.goBack();
-  await detail.getByRole("button", { name: "Mail → Review replies" }).click();
-  await expect(page.getByTestId("mail-screen")).toBeVisible();
+  await detail.getByRole("button", { name: "Review replies" }).click();
+  const review = page.getByTestId("mail-reply-review");
+  await expect(review.getByLabel("Reply to leon@example.org")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __mailFake: { calls: { method: string }[] } })
+    .__mailFake.calls.some(c => c.method === "sendReviewed"))).toBe(false);
 });
 
 test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ page }) => {
@@ -196,7 +208,7 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   const ids = await progress("synced");
   await expect(row).toContainText("Synced");
   await progress("failed", ids.destination);
-  await expect(detail).toContainText("Transcribed · Keine Verbindung.");
+  await expect(detail).toContainText("Transcribed · Filing failed · Keine Verbindung.");
   expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   const retry = detail.getByRole("button", { name: "Retry filing" });
   await retry.click();
@@ -206,6 +218,8 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   await retry.click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Retry filing" }).click();
   await expect(detail).toContainText("Retry requested.");
+  await expect(retry).toBeDisabled();
+  await expect(row).toContainText("Failed");
   expect(requests).toEqual([{ retry: ids.receipt }]);
   await progress("filed", ids.destination);
   await expect(row).toContainText("Filed");

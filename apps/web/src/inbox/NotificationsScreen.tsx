@@ -298,10 +298,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, onDone, onToggle }: { capture: NotificationData | undefined; row: InboxRow; now: number; selected: boolean; picked: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
   const h = row.head;
   const more = row.items.length - 1;
+  const stage = capture?.captureIdea?.status === "failed" ? "Failed" : capture && ideaLabel(capture);
   const sub = [h.subject, h.body].filter(Boolean).join(" · ");
   // Dichtes Zeilenmuster (14.12.2026): eine Zeile wie Home; Betreff und Text dahinter, ganz in der Vorschau.
   return (
-    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={capture ? rowSummary(row) + ", " + ideaLabel(capture) : rowSummary(row)} {...(capture ? { state: ideaLabel(capture) } : {})} className="inbox-row" title={h.title}
+    <BasedListRow as="li" id={`inbox-row-${row.key}`} option selected={selected} ariaLabel={stage ? rowSummary(row) + ", " + stage : rowSummary(row)} {...(stage ? { state: stage } : {})} className="inbox-row" title={h.title}
       icon={<Icon name={categoryIcon(h.category)} size={16} />} unread={row.unseen} description={sub || undefined} meta={shortAge(row.atMs, now)}
       data={{ key: row.key, kind: h.kind, picked: picked ? "" : undefined }} onClick={onSelect} onDoubleClick={onOpen}
       extra={more > 0 ? (
