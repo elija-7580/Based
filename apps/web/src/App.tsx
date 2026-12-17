@@ -654,7 +654,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <TrashUndo client={client} onOpenPage={openPage} />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx}
+      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id) => { setQuickFind(false); openPage(id); }} onClose={() => setQuickFind(false)} objects={objectCtx}
         onCommand={(id) => {
           setQuickFind(false);
           const team = parseTeamCommand(id, state.agents);

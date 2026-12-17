@@ -20,12 +20,14 @@ export const OBJECTS_WITHOUT_SOURCE: Record<string, string> = {
 
 export function registerBuiltinObjectSources(client: StoreClient): () => void {
   let crm: Promise<CustomersOverview> | undefined;
-  let crmAt = 0;
   const overview = () => {
-    if (!crm || Date.now() - crmAt > 10_000) { const pending = client.customers<CustomersOverview>({ op: "overview" });
+    if (!crm) {
+      const pending = client.customers<CustomersOverview>({ op: "overview" });
       crm = pending;
-      crmAt = Date.now();
-      void pending.catch(() => { if (crm === pending) crm = undefined; }); }
+      // Nur gleichzeitig laufende Anfragen bündeln. Über die Gültigkeit entscheidet das Verzeichnis.
+      const clear = () => { if (crm === pending) crm = undefined; };
+      void pending.then(clear, clear);
+    }
     return crm;
   };
   const agents = async () => client.getState().agents ?? await client.agentSnapshot();

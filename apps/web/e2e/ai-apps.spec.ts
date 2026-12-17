@@ -113,9 +113,34 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   expect(admin.status).toBe(403);
   const tokens = dialog.getByTestId("ai-apps-tokens");
   await expect(tokens.getByText("Claude Code", { exact: true })).toBeVisible();
+  const headers = { Authorization: "Bearer " + TOKEN };
+  const devices = (await (await fetch(serverURL + "/devices", { headers })).json()).devices as { name: string; id: string }[];
+  const endpoint = serverURL + "/devices/mcp/" + devices.find(d => d.name === "Claude Code")!.id + "/commands";
+  const permissions = async () => (await (await fetch(endpoint, { headers })).json()) as { restricted: boolean; commands: { enabled: boolean; write: boolean; available: boolean }[] };
+  const initial = await permissions();
+  expect(initial.restricted).toBe(true);
+  expect(initial.commands.some(c => c.enabled)).toBe(true);
+  expect(initial.commands.every(c => c.enabled === (!c.write && c.available))).toBe(true);
+  await tokens.getByRole("button", { name: "Edit access for Claude Code" }).click();
+  const access = page.getByTestId("command-access");
+  await expect(access.getByTestId("mcp-commands")).toContainText("Approval required");
+  await access.getByRole("button", { name: "Clear all" }).click();
+  await access.getByRole("checkbox").last().scrollIntoViewIfNeeded();
+  await expect(access.getByRole("button", { name: "Save access" })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog.getByRole("status").filter({ hasText: "Saved access" })).toBeVisible();
+  expect((await permissions()).commands.every(c => !c.enabled)).toBe(true);
   // eine zweite App bekommt ein zweites Token mit eigenem Namen
+  await dialog.getByRole("button", { name: "Edit access", exact: true }).click();
+  await access.getByRole("button", { name: "Clear all" }).click();
+  await access.getByRole("button", { name: /Apply/ }).click();
+  await expect(dialog).toContainText("No commands allowed");
   await dialog.getByRole("button", { name: "Copy setup for Cursor" }).click();
   await expect(tokens.getByText("Cursor", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("0 write");
+  await tokens.getByRole("button", { name: "Edit access for Cursor" }).click();
+  await expect(access).toContainText("No commands allowed");
+  await access.getByRole("button", { name: "Cancel" }).click();
 
   if (browserName === "chromium") {
     for (const theme of ["light", "dark"] as const) {
@@ -175,8 +200,13 @@ test("BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Serv
   await page.getByRole("button", { name: "Connect…" }).click();
   const dialog = page.getByTestId("ai-apps-dialog");
   await expect(dialog.getByTestId("ai-apps-local-mcp-value")).toHaveText("http://127.0.0.1:47822/mcp");
+  await page.route("**/devices/mcp/commands", r => r.abort(), { times: 1 });
   await dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" }).click();
   const remote = dialog.getByTestId("ai-apps-server-mcp");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect(remote.getByRole("button", { name: "Copy mcp address" })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Edit access", exact: true })).toBeEnabled();
   await expect(remote.getByTestId("ai-apps-server-mcp-value")).toHaveText(`${serverURL}/mcp`);
   await remote.getByRole("button", { name: "Copy mcp address" }).click();
   await expect(remote.getByRole("button", { name: "Copied" })).toBeVisible();

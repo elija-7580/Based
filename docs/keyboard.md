@@ -43,3 +43,9 @@ In der Tabelle öffnet ⌥C den Spaltentyp. ⇧ und Pfeile markieren Zellen. ⇧
 
 Auf Home öffnet Q „New idea“. Tippen und mit ⌘Enter oder Strg+Enter im Eingang speichern. H stellt den ausgewählten erledigbaren Eintrag auf Home in diesem Tab für eine Stunde zurück. Die Fälligkeit bleibt unverändert. Z holt ihn zurück, solange der Hinweis sichtbar ist. Auf einer Mailfreigabe öffnet Enter die Prüfung, ohne zu senden.
 Bei einem gescheiterten Unteragenten, einer Routine oder einem Schritt im laufenden Plan startet R den gewählten Lauf erneut.
+
+### Schnellsuche am Desktop
+
+⌘K oder Strg+K zeigt unter den letzten Seiten die Bereichssprünge. G und danach der angezeigte Buchstabe gelten außerhalb von Textfeldern. Im Suchfeld öffnet ⌃⇧1 bis ⌃⇧9 (Strg+Umschalt+1 bis 9) den jeweiligen Treffer. Enter öffnet die Auswahl. → zeigt deren Aktionen, ← führt zurück. ⌘Enter öffnet in einem Tab, ⌥Enter daneben. In der eingeklappten Leiste bleiben sieben Namen bei 900 × 600 lesbar. ⌘\ schaltet den Baum um.
+
+Auf einem Bereichsknopf öffnet Umschalt+F10 das Menü zum Anpinnen. ↑ und ↓ wechseln die Auswahl. Escape kehrt zum Bereichsknopf zurück.

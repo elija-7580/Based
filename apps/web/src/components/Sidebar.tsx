@@ -442,7 +442,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const trashCount = outline?.trash.length ?? 0;
   // BSD-281: oben Search, Home, Chat (+ Angepinntes), unten Library · Trash · Settings als Icon-Zeile; Rechtsklick pinnt/blendet aus
   const [navPrefs, setNavPrefs] = useState<NavPrefs>(() => cleanNavPrefs(sidebarNavPrefs.get()));
-  const [navMenu, setNavMenu] = useState<{ id: NavID; x: number; y: number } | undefined>();
+  const [navMenu, setNavMenu] = useState<{ id: NavID; x: number; y: number; opener: HTMLElement } | undefined>();
+  const closeNavMenu = useCallback(() => setNavMenu(undefined), []);
   const changeNav = (f: (p: NavPrefs) => NavPrefs) => sidebarNavPrefs.set(f(cleanNavPrefs(sidebarNavPrefs.get())));
   // Eine Wahl, zwei Orte: das Menü hier und die Schalter je Bereich in den Einstellungen.
   useEffect(() => sidebarNavPrefs.subscribe(() => setNavPrefs(cleanNavPrefs(sidebarNavPrefs.get()))), []);
@@ -504,7 +505,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   useEffect(() => setMoreAt(undefined), [route]);
   const onNavMenu = (id: NavID) => (e: React.MouseEvent) => {
     e.preventDefault();
-    setNavMenu({ id, x: e.clientX, y: e.clientY });
+    setNavMenu({ id, x: e.clientX, y: e.clientY, opener: e.currentTarget as HTMLElement });
   };
   // Einträge ziehen: umsortieren und zwischen oben und Fuß verschieben (pro Gerät gemerkt, wie Anpinnen/Ausblenden).
   const navDragging = useRef<NavID | undefined>(undefined);
@@ -566,6 +567,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const railButton = (n: NavEntry, list: "top" | "footer", named = false) => (
     <button key={n.id} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} pages`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} onContextMenu={onNavMenu(n.id)} {...navDrag(n.id, list, n.go)}
+      aria-keyshortcuts="Shift+F10"
       // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
       // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
       onClick={(e) => { n.go(); if (e.detail > 0) e.currentTarget.blur(); }}>
@@ -592,7 +594,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   );
   // Karte neben (nicht in) dem Status: der Status kürzt seinen Text (overflow hidden), Tests lesen seinen Text.
   const syncCard = (
-    <div className="sync-card" id="sync-card" role="tooltip" data-testid="sync-card">
+    <div className="sync-card" id="sync-card" role="tooltip" aria-label={syncLines.map(l => l.label + ": " + l.value).join(". ")} data-testid="sync-card">
       {syncLines.map((l) => (
         <div key={l.label} className="sync-card-row"><span className="sync-card-label">{l.label}</span><span className="sync-card-value">{l.value}</span></div>
       ))}
@@ -608,8 +610,10 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Namen unter den Icons nur, wenn alle Bereiche damit hineinpassen; sonst (niedriges Fenster) wieder reine Icons, damit
   // nichts hinter „More“ verschwindet, nur weil die Namen Platz brauchen.
   const railRoom = railHeight === undefined ? Infinity : railHeight - 24 - 52 - (railOnly ? RAIL_PITCH : 0) - layout.footer.length * RAIL_PITCH;
-  const labelled = railRoom >= layout.top.length * RAIL_PITCH_NAMED;
-  const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
+  // In der schmalen Höhe 44 statt 52 für die sieben Bereiche, auch mit der zusätzlichen Taste zum Aufklappen.
+  const compactNames = !tiny && (layout.top.length <= 7 || layout.footer.length < 3) && railRoom < layout.top.length * RAIL_PITCH_NAMED && railRoom >= layout.top.length * (RAIL_PITCH + 4);
+  const labelled = compactNames || railRoom >= layout.top.length * RAIL_PITCH_NAMED;
+  const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (compactNames ? RAIL_PITCH + 4 : labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
   const activeNav = layout.top.find((id) => entries[id].active);
   const fold = foldRail(layout.top, railFit, activeNav);
   const showButton = (className: string) => (
@@ -633,7 +637,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     ) : null}
     <nav className={"sidebar" + (tiny && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={tiny && !floating} data-picked={picked.size || undefined}
       onMouseEnter={tiny ? peekOpen : undefined} onMouseLeave={tiny ? peekClose : undefined}>
-      <div className="rail" data-testid="rail" ref={railRef}>
+      <div className="rail" data-compact-names={compactNames || undefined} data-testid="rail" ref={railRef}>
         {railOnly ? (
           showButton("icon-btn ghost rail-btn rail-show")
         ) : null}
@@ -703,7 +707,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         <MoreMenu at={moreAt} onClose={closeMore}>{fold.more.map((id) => railButton(entries[id], "top", true))}</MoreMenu>
       ) : null}
       {navMenu ? (
-        <NavMenu menu={navMenu} place={navPlace(navMenu.id, navPrefs, { advanced, ai })} advanced={advanced} ai={ai} prefs={navPrefs} onClose={() => setNavMenu(undefined)}
+        <NavMenu menu={navMenu} place={navPlace(navMenu.id, navPrefs, { advanced, ai })} advanced={advanced} ai={ai} prefs={navPrefs} onClose={closeNavMenu}
           onPin={() => changeNav((p) => pinNav(p, navMenu.id))} onUnpin={() => changeNav((p) => unpinNav(p, navMenu.id))} onHide={() => changeNav((p) => hideNav(p, navMenu.id))}
           onToggle={(id, on) => changeNav((p) => (on ? showNav(p, id) : hideNav(p, id)))}
           onLower={() => changeNav((p) => moveNav(p, navMenu.id, "footer", undefined, { advanced, ai }))}
@@ -997,13 +1001,23 @@ function RecordingPill({ onOpenPage }: { onOpenPage: (id: string) => void }) {
  * (8 px Rand); ist es höher als das Fenster, rollt es.
  */
 function useMenuInWindow(ref: { current: HTMLElement | null }, at: { x: number; y: number }): CSSProperties {
-  const [top, setTop] = useState(at.y);
+  const [pos, setPos] = useState({ top: at.y, left: at.x });
   useLayoutEffect(() => {
-    const h = ref.current?.offsetHeight ?? 0;
-    const margin = 8;
-    setTop(Math.max(margin, Math.min(at.y, window.innerHeight - h - margin)));
-  }, [ref, at.y]);
-  return { left: at.x, top, maxHeight: "calc(100vh - var(--space-4))", overflowY: "auto" };
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const margin = 8;
+      const top = Math.max(margin, Math.min(at.y, window.innerHeight - el.offsetHeight - margin));
+      const left = Math.max(margin, Math.min(at.x, window.innerWidth - el.offsetWidth - margin));
+      setPos(prev => prev.top === top && prev.left === left ? prev : { top, left });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => { window.removeEventListener("resize", measure); observer.disconnect(); };
+  }, [ref, at.x, at.y]);
+  return { ...pos, maxHeight: "calc(100vh - var(--space-4))", overflowY: "auto" };
 }
 
 /** „More“ in der Icon-Leiste: die Bereiche, die oben keinen Platz haben, als Menü neben dem Knopf. */
@@ -1025,7 +1039,7 @@ function MoreMenu({ at, onClose, children }: { at: { x: number; y: number }; onC
 }
 
 function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, onHide, onToggle, onLower, onReset }: {
-  menu: { id: NavID; x: number; y: number };
+  menu: { id: NavID; x: number; y: number; opener: HTMLElement };
   place: "top" | "footer" | "none";
   advanced: boolean;
   ai: boolean;
@@ -1044,14 +1058,9 @@ function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, on
     const away = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
-    const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
     document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
     return () => {
       document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
     };
   }, [onClose]);
   const run = (f: () => void) => () => {
@@ -1063,6 +1072,13 @@ function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, on
   const visible = new Set<NavID>([...l.top, ...l.footer]);
   const pinned = prefs.pinned.includes(menu.id);
   const keyNav = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      menu.opener.focus({ preventScroll: true });
+      return;
+    }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>("[role^='menuitem']") ?? [])];

@@ -10,7 +10,7 @@ import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { Icon, type IconName } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
 import { diagnosticsLog } from "../shell/diagnostics.js";
-import { matchCommands, type NavCommand } from "../shell/sidebarNav.js";
+import { NAV, navAvailable, matchCommands, type NavCommand } from "../shell/sidebarNav.js";
 import { DATE_OPTIONS, SORT_OPTIONS, toSearchFilters, type QuickFindFilters } from "../shell/quickFindFilters.js";
 import type { RecentEntry } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
@@ -19,9 +19,10 @@ import { linkOf, OBJECT_NOUN, objectAttr, objectFromLink, objectMenu, routeOfObj
 import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
-import { objectDirectory } from "../shell/objectDirectory.js";
+import { contactRows, objectDirectory } from "../shell/objectDirectory.js";
 
 interface Props {
+  desktop?: boolean;
   client: StoreClient;
   titles: ReadonlyMap<string, string>;
   recent: RecentEntry[];
@@ -67,17 +68,19 @@ export function refOfItem(it: Item): ObjectRef | undefined {
 }
 
 export const QuickFind = guarded("QuickFind", QuickFindContent);
-function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose, onCommand, objects }: Props) {
+function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen, onClose, onCommand, objects }: Props) {
   const [filters, setFilters] = useState<QuickFindFilters>({ titleOnly: false, inPage: false, date: "any", sort: "bestMatch" });
   const { retry, attempt, failed, setFailed } = useRetry();
   const [sourceError, setSourceError] = useState(false);
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<QuickFindHit[] | undefined>();
+  const [result, setResult] = useState<{ key: string; hits: QuickFindHit[]; resolving?: boolean; contacts?: Map<string, ObjectMentionRef> }>();
   const [took, setTook] = useState<number | undefined>();
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState<string>();
+  const actionList = useRef<HTMLUListElement>(null);
   const [found, setFound] = useState<{ q: string; refs: ObjectMentionRef[] }>();
   const [actions, setActions] = useState<{ title: string; entries: Entry[]; at: number }>();
-  const directory = useMemo(() => (objects ? objectDirectory(() => undefined) : undefined), [objects]);
+  const [since] = useState(() => Date.now());
+  const directory = useMemo(() => (objects ? objectDirectory(() => undefined, desktop ? since : 0) : undefined), [objects, desktop, since]);
   const listID = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -95,27 +98,33 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
   // Review 20.11. (Beta-Weg 6): Enter, bevor die Treffer zur Eingabe da sind, öffnete den obersten Eintrag der alten Liste
   // (zuletzt geöffnete Seiten oder Treffer der vorigen Eingabe) – meist die Seite, die schon offen war. Jetzt wartet
   // Enter auf die Treffer genau dieser Eingabe; Befehle stehen sofort fest und öffnen gleich.
-  const searchKey = query.trim() ? JSON.stringify([query, filters, currentPage?.id]) : "";
-  const shownFor = useRef("");
+  const searchKey = query.trim() ? JSON.stringify([query, filters, currentPage?.id, attempt]) : "";
+  const hits = result?.key === searchKey ? result.hits : undefined;
+  const current = !searchKey || !!hits;
   // Audit A03: ein wartendes Enter merkt sich auch, wohin (Tab, daneben) – ⌘/⌥Enter warten genauso auf die Treffer.
   const pendingEnter = useRef<{ i: number; how?: "tab" | "split" } | undefined>(undefined);
   useEffect(() => {
     setFailed(false);
     if (!query.trim()) {
-      setHits(undefined);
+      setResult(undefined);
       setTook(undefined);
-      shownFor.current = "";
       return;
     }
     let alive = true;
     const t0 = performance.now();
-    void readDeadline(client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort })).then((r) => {
+    void readDeadline(client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort })).then(async (r) => {
       if (!alive) return;
       if (!r) throw new Error("Missing search response");
-      shownFor.current = searchKey;
-      setHits(r.hits);
+      const ids = new Set(r.hits.filter(h => h.kind === "row").map(h => h.pageID));
+      const resolve = desktop && ids.size > 0;
+      if (resolve) setResult({ key: searchKey, hits: r.hits, resolving: true });
+      const contacts = resolve ? await contactRows(ids, since).catch(() => {
+        if (alive) setSourceError(true);
+        return undefined;
+      }) : undefined;
+      if (!alive) return;
+      setResult({ key: searchKey, hits: r.hits, contacts });
       setTook(performance.now() - t0);
-      setSelected(0);
     }).catch((e: unknown) => {
       // BSD-643: Die Suche ist gescheitert (Worker-Fehler). Ohne das bliebe ein wartendes Enter für immer stehen:
       // leere Liste zu dieser Eingabe zeigen (das wartende Enter verfällt dann ohne Treffer), Grund ins Diagnose-Log.
@@ -123,15 +132,13 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
       pendingEnter.current = undefined;
       setFailed(true);
       diagnosticsLog.add("warning", `quick find: search failed (${e instanceof Error ? e.message : String(e)})`);
-      shownFor.current = searchKey;
-      setHits([]);
+      setResult({ key: searchKey, hits: [] });
       setTook(undefined);
-      setSelected(0);
     });
     return () => {
       alive = false;
     };
-  }, [client, query, filters, currentPage?.id, attempt, setFailed]);
+  }, [client, query, filters, currentPage?.id, attempt, setFailed, desktop, since]);
 
   // Andere Arten aus dem Objekt-Verzeichnis (nicht bei „In this page“: das gilt nur für Seiten).
   const q = query.trim();
@@ -143,9 +150,9 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
     void directory.search(q, unavailable).then((refs) => { if (alive) setFound({ q, refs: refs.filter((r) => !!routeOfObject(parseObjectLink(r.link) ?? { type: "", id: "" })) }); }, unavailable);
     return () => { alive = false; };
   }, [directory, q, filters.inPage, attempt]);
-  const directoryHits = found && found.q === q ? found.refs : [];
+  const directoryHits = !filters.inPage && found && found.q === q ? found.refs : [];
 
-  const pages: QuickFindHit[] = hits ?? recent.filter((r) => titles.has(r.id)).slice(0, 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: "page" }));
+  const pages: QuickFindHit[] = q ? hits ?? [] : recent.filter((r) => titles.has(r.id)).slice(0, 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: "page" }));
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
@@ -162,24 +169,56 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
     })),
     ...directoryHits.filter(h => !h.link.startsWith("based://chat/")),
   ];
+  // Kontakte und Firmen sind zugleich Zeilen. Ihr Treffer öffnet direkt die vollständige Kontaktseite.
+  const matched = new Set<string>();
+  const pageItems: Item[] = pages.map(page => {
+    const object = hits && result?.contacts?.get(page.pageID);
+    if (!object) return page;
+    matched.add(object.link);
+    return { object };
+  });
   const linkCommand: NavCommand[] = linked && routeOfObject(linked) ? [{ id: OPEN_LINK + linkOf(linked), label: `Open linked ${OBJECT_NOUN[linked.type] ?? "item"}`, keywords: [] }] : [];
-  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (!incomplete && !waiting && shownFor.current === searchKey && hits !== undefined && hits.length === 0 && !others.length))];
+  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (!incomplete && !waiting && current && hits !== undefined && hits.length === 0 && !others.length))];
+  if (desktop) commands.sort((a, b) => Number(fold(b.label) === fold(q)) - Number(fold(a.label) === fold(q)));
+  const jumps: Item[] = desktop && !q && onCommand ? NAV.filter(n => n.home === "top" && navAvailable(n.id, { ai, advanced: true }))
+    .map(n => ({ command: { id: n.id, label: n.name, keywords: [] } })) : [];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
-  const items: Item[] = [...commands.map((c) => ({ command: c })), ...pages, ...others.map((o) => ({ object: o }))];
+  const items: Item[] = [...commands.map((c) => ({ command: c })), ...pageItems, ...others.filter(o => !matched.has(o.link)).map((o) => ({ object: o })), ...jumps];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
-  const cur = Math.min(selected, Math.max(0, items.length - 1));
+  const identity = (it: Item) => {
+    if ("command" in it) return "command:" + it.command.id;
+    if (!("object" in it)) return "page:" + it.pageID;
+    const ref = parseObjectLink(it.object.link);
+    return ref && (ref.type === "person" || ref.type === "company") ? "page:" + ref.id : it.object.link;
+  };
+  const resolving = (it?: Item) => !!(hits && result?.resolving && it && "kind" in it && it.kind === "row");
+  const cur = selected ? Math.max(0, items.findIndex(it => identity(it) === selected)) : 0;
+  const select = (i: number) => {
+    if (pendingEnter.current?.i !== i) pendingEnter.current = undefined;
+    if (items[i]) setSelected(identity(items[i]));
+  };
   // Die Auswahl bleibt sichtbar, wenn man mit den Pfeiltasten über den Rand der Liste hinausgeht.
   useEffect(() => {
-    list.current?.querySelector<HTMLElement>("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
-  }, [cur, items.length]);
+    (actions ? actionList : list).current?.querySelector<HTMLElement>("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
+  }, [cur, items.length, actions?.at]);
   const filtered = filters.titleOnly || filters.inPage || filters.date !== "any";
-  const setFilter = (next: Partial<QuickFindFilters>) => {
+  const change = (next: Partial<QuickFindFilters>) => {
+    pendingEnter.current = undefined;
+    setActions(undefined);
+    setSelected(undefined);
     setFilters((f) => ({ ...f, ...next }));
+  };
+  const setFilter = (next: Partial<QuickFindFilters>) => {
+    change(next);
     input.current?.focus(); // nach „Clear filters“ weitertippen können
   };
   const open = (i: number, how?: "tab" | "split") => {
     const it = items[i];
     if (!it) return;
+    if (resolving(it)) {
+      pendingEnter.current = { i, how };
+      return;
+    }
     opened.current = true;
     if ("command" in it) { onCommand?.(it.command.id); return; }
     const ref = refOfItem(it);
@@ -190,11 +229,11 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
   /** → : Aktionen des Treffers (wie im Rechtsklick), Enter führt aus, ← oder Esc zurück zur Liste. */
   const showActions = (i: number) => {
     // Audit A03: Aktionen nie für einen Treffer der vorigen Eingabe
-    if (enterWaits(i, commands.length, shownFor.current === searchKey)) return false;
     const it = items[i];
     const ref = it && refOfItem(it);
     const el = list.current?.querySelector<HTMLElement>(`#${CSS.escape(`${listID}-${i}`)}`);
-    if (!objects || !it || !ref || !el) return false;
+    if (!objects || !it || !ref || !el || resolving(it)) return false;
+    pendingEnter.current = undefined;
     const entries = objectMenu(ref, el, objects);
     setActions({ title: "command" in it ? "" : "object" in it ? it.object.title : it.title, entries, at: entries.findIndex((e) => !("separator" in e)) });
     return true;
@@ -215,22 +254,34 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
     return { ...a, at };
   });
   const enter = (how?: "tab" | "split") => {
-    if ((!items.length && chat.loading) || enterWaits(cur, commands.length, shownFor.current === searchKey)) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
+    if ((!items.length && waiting) || (!selected && enterWaits(cur, commands.length, current))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
     else open(cur, how);
   };
   // Die Treffer zur Eingabe sind da: ein wartendes Enter öffnet jetzt (gleiche Stelle in der neuen Liste).
   useEffect(() => {
     const p = pendingEnter.current;
-    if (p === undefined || shownFor.current !== searchKey || (!items.length && chat.loading)) return;
+    if (p === undefined || !current || resolving(items[p.i]) || (!items.length && waiting)) return;
     pendingEnter.current = undefined;
     const it = items[p.i];
     // In einen Tab oder daneben geht nur, was eine Route hat; sonst wie Enter.
     open(p.i, p.how && it && refOfItem(it) ? p.how : undefined);
-  }, [hits, searchKey, chat.loading]);
+  }, [hits, result?.resolving, searchKey, waiting, items.length]);
 
+  const routable = items[cur] && !resolving(items[cur]) && refOfItem(items[cur]!);
+  const hint = (i: number, active = cur) => {
+    if (!desktop) return null;
+    const distance = actions ? actions.entries.slice(Math.min(i, active), Math.max(i, active)).filter(e => !("separator" in e)).length : Math.abs(i - active);
+    const direct = !actions && i < 9;
+    return (
+    <span className="qf-key" aria-hidden="true">
+      <BasedKeys keys={i === active ? "Enter" : direct ? "Ctrl+Shift+" + (i + 1) : i < active ? "ArrowUp" : "ArrowDown"} />
+      {!direct && distance > 1 && <span className="t-meta">×{distance}</span>}
+    </span>
+    );
+  };
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Quick Find" className="qf" onKeyDown={(e) => {
+      <div role="dialog" aria-modal="true" aria-label="Quick Find" className="qf" data-desktop={desktop || undefined} onKeyDown={(e) => {
         if (e.key === "Escape") { e.preventDefault(); if (actions) { setActions(undefined); input.current?.focus(); } else onClose(); return; }
         // BSD-304: Tab bleibt im Dialog (aria-modal) – vom letzten Element zurück zum ersten und umgekehrt.
         if (e.key === "Tab") {
@@ -248,13 +299,18 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
             ref={input}
             role="combobox"
             aria-expanded="true"
-            aria-controls={listID}
+            aria-controls={actions ? listID + "-actions" : listID}
             aria-activedescendant={actions ? `${listID}-act-${actions.at}` : items[cur] ? `${listID}-${cur}` : undefined}
-            aria-label="Search pages"
-            placeholder="Search pages and content…"
+            aria-label={desktop ? "Search pages, rows, people, mail, files and commands" : "Search pages"}
+            placeholder={desktop ? "Search pages, rows, people, mail, files and commands…" : "Search pages and content…"}
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setSelected(0); setActions(undefined); pendingEnter.current = undefined; }}
+            onChange={(e) => { setQuery(e.target.value); setSelected(undefined); setActions(undefined); pendingEnter.current = undefined; }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (desktop && !actions && !e.altKey && !e.metaKey && e.ctrlKey && e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+                const i = Number(e.code.slice(-1)) - 1;
+                if (items[i]) { e.preventDefault(); pendingEnter.current = undefined; open(i); return; }
+              }
               if (actions) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); moveAction(e.key === "ArrowDown" ? 1 : -1); }
                 else if (e.key === "Enter") { e.preventDefault(); runAction(actions.entries[actions.at]); }
@@ -263,20 +319,20 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
               }
               const atEnd = e.currentTarget.selectionStart === e.currentTarget.value.length && e.currentTarget.selectionEnd === e.currentTarget.value.length;
               if (e.key === "ArrowRight" && atEnd && !e.shiftKey && showActions(cur)) { e.preventDefault(); return; }
-              if (e.key === "Enter" && objects && (e.metaKey || e.ctrlKey || e.altKey) && items[cur] && (refOfItem(items[cur]!) || enterWaits(cur, commands.length, shownFor.current === searchKey))) {
+              if (e.key === "Enter" && objects && (e.metaKey || e.ctrlKey || e.altKey) && (!items[cur] || refOfItem(items[cur]!))) {
                 e.preventDefault();
                 enter(e.altKey ? "split" : "tab");
                 return;
               }
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setSelected(Math.max(0, Math.min(items.length - 1, cur + 1)));
+                select(Math.max(0, Math.min(items.length - 1, cur + 1)));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setSelected(Math.max(0, cur - 1));
+                select(Math.max(0, cur - 1));
               } else if (e.key === "PageDown" || e.key === "PageUp") {
                 e.preventDefault();
-                setSelected(Math.max(0, Math.min(items.length - 1, cur + (e.key === "PageDown" ? PAGE : -PAGE))));
+                select(Math.max(0, Math.min(items.length - 1, cur + (e.key === "PageDown" ? PAGE : -PAGE))));
               } else if (e.key === "Enter") {
                 e.preventDefault();
                 enter();
@@ -293,33 +349,34 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
         {/* Elija 22.11.2026: Filter gelten nur für die Suche – sie erscheinen mit dem ersten Zeichen (oder solange einer
             gesetzt ist). Das leere Feld zeigt nur „Recent“ und die Befehle. */}
         {query.trim() || filtered || filters.sort !== "bestMatch" ? <div className="qf-filters" role="group" aria-label="Filters">
-          <BasedChip label="Title only" pressed={filters.titleOnly} onChange={(on) => setFilters((f) => ({ ...f, titleOnly: on }))} />
+          <BasedChip label="Title only" pressed={filters.titleOnly} onChange={(on) => change({ titleOnly: on })} />
           {currentPage ? (
-            <BasedChip label="In this page" pressed={filters.inPage} tooltip={`Only “${currentPage.title}” and its sub-pages`} onChange={(on) => setFilters((f) => ({ ...f, inPage: on }))} />
+            <BasedChip label="In this page" pressed={filters.inPage} tooltip={`Only “${currentPage.title}” and its sub-pages`} onChange={(on) => change({ inPage: on })} />
           ) : null}
           <label className="qf-chip qf-select" data-active={filters.date !== "any" ? "" : undefined}>
             <span className="sr-only">Edited</span>
-            <select aria-label="Edited" value={filters.date} onChange={(e) => setFilters((f) => ({ ...f, date: e.target.value as QuickFindFilters["date"] }))}>
+            <select aria-label="Edited" value={filters.date} onChange={(e) => change({ date: e.target.value as QuickFindFilters["date"] })}>
               {DATE_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
             <Icon name="chevron" size={14} />
           </label>
           <label className="qf-chip qf-select" data-active={filters.sort !== "bestMatch" ? "" : undefined}>
             <span className="sr-only">Sort</span>
-            <select aria-label="Sort" value={filters.sort} onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value as QuickFindFilters["sort"] }))}>
+            <select aria-label="Sort" value={filters.sort} onChange={(e) => change({ sort: e.target.value as QuickFindFilters["sort"] })}>
               {SORT_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
             </select>
             <Icon name="chevron" size={14} />
           </label>
         </div> : null}
-        <div className="qf-head t-meta" data-testid="qf-head">{actions ? `Actions · ${actions.title || "Untitled"}` : hits ? (items.length ? (hits.length > 0 && hits.every((h) => h.approx) ? "Closest matches" : "Best matches") : "") : pages.length ? "Recent" : ""}</div>
+        <div className="qf-head t-meta" data-testid="qf-head">{actions ? `Actions · ${actions.title || "Untitled"}` : hits ? (items.length ? (hits.length > 0 && hits.every((h) => h.approx) ? "Closest matches" : "Best matches") : "") : q ? "Searching…" : pages.length ? jumps.length ? "Recent and destinations" : "Recent" : jumps.length ? "Go to" : ""}</div>
         {actions ? (
-          <ul id={listID} role="listbox" aria-label="Actions" className="qf-list" data-testid="qf-actions">
-            {actions.entries.map((a, i) => "separator" in a ? <li key={"sep" + i} role="separator" className="qf-sep" /> : (
+          <ul ref={actionList} id={listID + "-actions"} role="listbox" aria-label="Actions" className="qf-list" data-testid="qf-actions">
+            {actions.entries.map((a, i) => "separator" in a ? <li key={"sep" + i} role="presentation" className="qf-sep" /> : (
               <li key={a.label} id={`${listID}-act-${i}`} role="option" aria-selected={i === actions.at} className="qf-item" data-danger={a.destructive ? "" : undefined}
-                onMouseMove={() => setActions((s) => (s ? { ...s, at: i } : s))} onClick={() => runAction(a)}>
+                onPointerMove={e => { if (e.movementX || e.movementY) setActions({ ...actions, at: i }); }} onClick={() => runAction(a)}>
                 <span className="tile"><Icon name={(a.icon as IconName | undefined) ?? "right"} size={18} /></span>
                 <span className="grow"><strong>{a.label}</strong></span>
+                {hint(i, actions.at)}
               </li>
             ))}
           </ul>
@@ -327,19 +384,22 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
         <ul ref={list} id={listID} role="listbox" aria-label="Results" className="qf-list" hidden={!!actions} data-took={took === undefined ? undefined : took.toFixed(1)}>
           {items.map((h, i) => "command" in h ? (
             <li key={"cmd:" + h.command.id} id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-command"
-              onMouseMove={() => setSelected(i)} onClick={() => open(i)}>
+              onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }} onClick={() => open(i)}>
               <span className="tile"><Icon name={COMMAND_ICON[h.command.id] ?? "right"} size={18} /></span>
-              <span className="grow"><strong>{h.command.label}</strong><span className="t-desc qf-path"> — {h.command.id === "meeting" ? "Command" : "Go to"}</span></span>
+              <span className="grow" title={h.command.label}><strong>{h.command.label}</strong><span className="t-desc qf-path"> — {isDestination(h.command.id) ? "Go to" : "Command"}</span></span>
+              {desktop && jump(h.command.id) && <span className="qf-jump" title="Shortcut outside text fields"><BasedKeys keys={"G " + jump(h.command.id)!.toUpperCase()} /></span>}
+              {hint(i)}
             </li>
           ) : "object" in h ? (
             <li key={h.object.link} id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-object" data-object={h.object.link}
-              onMouseMove={() => setSelected(i)} onClick={() => open(i)}>
+              onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }} onClick={() => open(i)}>
               <span className="tile"><Icon name={OBJECT_ICON[parseObjectLink(h.object.link)?.type ?? ""] ?? "right"} size={18} /></span>
-              <span className="grow">
-                <strong><Highlight text={h.object.title} query={query} /></strong>
+              <span className="grow" title={h.object.title}>
+                <ResultTitle text={h.object.title} query={query} desktop={desktop} />
                 {h.object.detail ? <span className="t-desc qf-path"> — <Highlight text={h.object.detail} query={query} /></span> : null}
               </span>
               <span className="t-desc qf-kind">{h.object.noun}</span>
+              {hint(i)}
             </li>
           ) : (
             <li
@@ -349,16 +409,17 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
               role="option"
               aria-selected={i === cur}
               className="qf-item"
-              onMouseMove={() => setSelected(i)}
+              onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }}
               onClick={() => open(i)}
             >
               <span className="tile"><Icon name={h.task ? "check" : h.kind === "page" ? "page" : "database"} size={18} /></span>
-              <span className="grow">
-                <strong><Highlight text={h.title} query={query} /></strong>
+              <span className="grow" title={h.title}>
+                <ResultTitle text={h.title} query={query} desktop={desktop} />
                 {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
                 {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} /></span> : null}
               </span>
-              {objects ? <span className="t-desc qf-kind">{h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
+              {objects ? <span className="t-desc qf-kind">{resolving(h) ? "Checking…" : h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
+              {hint(i)}
             </li>
           ))}
           {!incomplete && !waiting && hits && hits.length === 0 && commands.length === 0 && others.length === 0 ? (
@@ -371,14 +432,15 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
         </ul>
         {incomplete && <LoadProblem what="all search results" retry={retry} />}
         <div className="qf-foot t-meta" aria-hidden="true">
-          <span><BasedKeys keys="ArrowUp / ArrowDown" /> Select</span>
+          {(items.length > 1 || actions) && <span><BasedKeys keys="ArrowUp / ArrowDown" /> Select</span>}
           {actions ? <>
             <span><BasedKeys keys="Enter" /> Run</span>
             <span><BasedKeys keys="ArrowLeft" /> Back</span>
           </> : <>
-            <span><BasedKeys keys="Enter" /> Open</span>
-            {objects ? <span><BasedKeys keys="ArrowRight" /> Actions</span> : null}
-            {objects ? <span><BasedKeys keys="Mod+Enter" /> New tab</span> : null}
+            {items.length > 0 && <span><BasedKeys keys="Enter" /> {routable ? "Open" : "Run"}</span>}
+            {objects && routable ? <span><BasedKeys keys="ArrowRight" /> Actions</span> : null}
+            {objects && routable ? <span><BasedKeys keys="Mod+Enter" /> New tab</span> : null}
+            {desktop && objects && routable && <span><BasedKeys keys="Alt+Enter" /> Split</span>}
             <span><BasedKeys keys="Escape" /> Close</span>
           </>}
         </div>
@@ -387,7 +449,18 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
   );
 }
 
-const COMMAND_ICON: Record<string, IconName> = { home: "home", chat: "chat", tasks: "agent", coding: "terminal", graph: "graph", meetings: "mic", meeting: "plus", library: "library", trash: "trash", settings: "settings" };
+function ResultTitle({ text, query, desktop }: { text: string; query: string; desktop?: boolean }) {
+  if (!desktop || text.length <= 48) return <strong><Highlight text={text} query={query} /></strong>;
+  const end = Array.from(text).slice(-12).join("");
+  const split = text.length - end.length;
+  const ranges = highlightRanges(text, query);
+  return <strong className="qf-long"><span>{highlightSlice(text, ranges, 0, split)}</span><span>{highlightSlice(text, ranges, split, text.length)}</span></strong>;
+}
+
+const jump = (id: string) => id === "meetings" ? "e" : NAV.find(n => n.id === id)?.jump;
+const isDestination = (id: string) => jump(id) || id === "dashboard";
+
+const COMMAND_ICON: Record<string, IconName> = { notifications: "bell", calendar: "calendar", team: "agent", customers: "person", mail: "mail", home: "home", chat: "chat", tasks: "check", coding: "terminal", graph: "graph", meetings: "mic", meeting: "plus", library: "library", trash: "trash", settings: "settings" };
 
 const PAGE = 8;
 
@@ -428,15 +501,19 @@ export function highlightRanges(text: string, query: string): [number, number][]
 }
 
 export function Highlight({ text, query }: { text: string; query: string }) {
-  const ranges = highlightRanges(text, query);
-  if (ranges.length === 0) return <>{text}</>;
+  return highlightSlice(text, highlightRanges(text, query), 0, text.length);
+}
+
+function highlightSlice(text: string, ranges: [number, number][], start: number, end: number) {
   const out: ReactNode[] = [];
-  let at = 0;
-  for (const [a, z] of ranges) {
+  let at = start;
+  for (const [from, to] of ranges) {
+    const a = Math.max(start, from), z = Math.min(end, to);
+    if (z <= a) continue;
     if (a > at) out.push(text.slice(at, a));
     out.push(<mark key={a}>{text.slice(a, z)}</mark>);
     at = z;
   }
-  if (at < text.length) out.push(text.slice(at));
+  if (at < end) out.push(text.slice(at, end));
   return <>{out}</>;
 }
