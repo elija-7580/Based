@@ -72,14 +72,14 @@ function followEditing() {
     reading = false;
     schedule();
   }
-  const resize = new ResizeObserver(schedule);
+  const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
   function focus() {
     reading = false;
-    resize.disconnect();
+    resize?.disconnect();
     const field = activeField();
-    if (field) resize.observe(field);
+    if (field) resize?.observe(field);
     const panel = field?.closest(".panel");
-    if (panel) resize.observe(panel);
+    if (panel) resize?.observe(panel);
   }
   // Pointer taps keep focus. When the toolbar itself receives keyboard focus,
   // restore its original range before the chosen command reaches the editor.
@@ -115,7 +115,7 @@ function followEditing() {
   window.visualViewport?.addEventListener("scroll", schedule);
   return () => {
     cancelAnimationFrame(frame);
-    resize.disconnect();
+    resize?.disconnect();
     document.removeEventListener("touchmove", manual);
     document.removeEventListener("wheel", manual);
     document.removeEventListener("focusout", remember);
