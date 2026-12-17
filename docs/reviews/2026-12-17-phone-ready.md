@@ -42,6 +42,8 @@ Diese Entscheidungen betreffen die fünf Entwürfe. Du kannst jede mit dem fett 
 
 ## Nicht geschafft
 
+Auch der [Berichts-PR #256](https://github.com/elija-7580/Based/pull/256) blieb bei Abschluss offen. Auf dem reinen Dokumentationsbranch überschritten zwei Löschmessungen mit 793 und 787 ms die Grenze von 700 ms. Beim dritten fehlgeschlagenen Freigabelauf dauerte das Anlegen der ID-Spalte 2.660 ms bei einer Grenze von 2.500 ms.
+
 Bei keinem der fünf App-Entwürfe waren die lokale Schnellprüfung, der vollständige Bereichslauf und der CI-Merge-Check zusammen grün. Bei P1 scheiterten zuerst Serverfälle der Testumgebung und dann zweimal die ID-Spalte im Core. Bei P2 scheiterte dreimal das Löschen von 20.000 Zeilen. Bei P3 scheiterten zweimal die Löschung und einmal das Anlegen der ID. Bei P5 verfehlten im ersten Schnelllauf die Abfrage und das Anlegen der ID ihre Zeitgrenzen. Danach scheiterten ein Test wegen des inzwischen behobenen ResizeObserver-Fehlers in jsdom und die Löschmessung im Bereichslauf. Bei P8 scheiterten die ID-Spalte mit 2.533 ms und zweimal die Löschung mit 838 und 881 ms. Die Grenzen blieben unverändert.
 
 Im getrennten Browserlauf zu P8 bestanden 92 Tests. Vier optionale Fotoexporte entfielen laut Voreinstellung. In P2 habe ich Liste, Board, Galerie und Kalender nur bei 390 px in Chromium bis zur Zeile verfolgt. Für P4, P6 und P7 blieb es bei Erprobung und Übergabe.
