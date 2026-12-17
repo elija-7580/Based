@@ -1,61 +1,61 @@
-success 07a46e85007ed4d8afdb90c0efbb077305cdf967
-  ✓  212 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · light (9.6s)
-  ✓  213 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (5.9s)
-  ✓  215 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (6.4s)
-  ✓  214 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · dark (8.7s)
-  ✓  216 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (9.0s)
-  ✓  217 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · light (9.1s)
-  ✓  218 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (6.4s)
-  ✓  219 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · dark (9.3s)
-  ✓  220 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (5.1s)
-  ✓  221 [webkit] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home (4.6s)
-  ✓  222 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (6.0s)
-  ✓  223 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths return to the unsent assignment (4.2s)
-  ✓  224 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (4.2s)
-  ✓  225 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (3.4s)
-  ✓  226 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (6.2s)
-  ✓  227 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (4.8s)
-  ✓  228 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (3.3s)
-  ✓  229 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (6.4s)
-  ✓  230 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (3.7s)
+success d59e92f6d8f904218f39793b2d2423b5c7932e76
+  ✓  185 [webkit] › e2e/chat.spec.ts:119:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (3.6s)
+[onAuthenticate] Error: unauthorized
+    at Object.onAuthenticate (/home/runner/work/Based/Based/apps/server/src/collab.ts:80:94)
+    at <anonymous> (/home/runner/work/Based/Based/node_modules/.pnpm/@hocuspocus+server@4.8.0_y-protocols@1.0.7_yjs@13.6.33__yjs@13.6.33/node_modules/@hocuspocus/server/src/Hocuspocus.ts:583:29)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async ClientConnection.ClientConnection.handleQueueingMessage (/home/runner/work/Based/Based/node_modules/.pnpm/@hocuspocus+server@4.8.0_y-protocols@1.0.7_yjs@13.6.33__yjs@13.6.33/node_modules/@hocuspocus/server/src/ClientConnection.ts:531:5)
+  ✓  186 [webkit] › e2e/chat.spec.ts:141:1 › Fehler mit Retry (3.8s)
+  ✓  184 [webkit] › e2e/chatgpt.spec.ts:54:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (10.3s)
+(node:19323) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  187 [webkit] › e2e/chat.spec.ts:153:1 › Vollseite und zurück ins Panel (4.4s)
+  ✓  189 [webkit] › e2e/chat.spec.ts:169:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (5.2s)
+  -  190 [webkit] › e2e/chat.spec.ts:187:1 › Screenshots web-chat-*
+  ✓  188 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (10.4s)
+  ✓  191 [webkit] › e2e/chat.spec.ts:229:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (7.7s)
+  ✓  192 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (7.9s)
+  ✓  194 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (5.3s)
+  ✓  193 [webkit] › e2e/chat.spec.ts:229:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (7.8s)
+(node:19906) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  195 [webkit] › e2e/coding.spec.ts:84:1 › ohne Server: ehrlicher Hinweis (1.4s)
+  ✓  196 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (6.4s)
+  ✓  198 [webkit] › e2e/chat.spec.ts:306:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (3.9s)
+  ✓  197 [webkit] › e2e/coding.spec.ts:89:1 › Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert (12.0s)
+  ✓  199 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · light (6.2s)
+  ✓  200 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (7.7s)
+  ✓  201 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 900 · dark (6.3s)
+  ✓  203 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · light (7.1s)
+  ✓  202 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (9.5s)
+  ✓  204 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1280 · dark (6.1s)
+  ✓  205 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (11.0s)
+  ✓  206 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · light (6.5s)
+  ✓  207 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (5.4s)
+  ✓  208 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 1728 · dark (6.6s)
+  ✓  209 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (4.7s)
+  ✓  210 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · light (6.4s)
+  ✓  211 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (3.8s)
+  ✓  213 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (5.6s)
+  ✓  212 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 390 · dark (6.6s)
+  ✓  214 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (4.5s)
+  ✓  215 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · light (6.5s)
+  ✓  216 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (5.0s)
+  ✓  217 [webkit] › e2e/chat.spec.ts:369:5 › Draft through setup · 430 · dark (6.4s)
+  ✓  218 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (4.6s)
+  ✓  219 [webkit] › e2e/chat.spec.ts:428:1 › model setup paths preserve a request and show one action on Home (3.5s)
+  ✓  220 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (4.3s)
+  ✓  221 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths return to the unsent assignment (3.3s)
+  ✓  223 [webkit] › e2e/composer-draft.spec.ts:7:1 › Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text (2.0s)
+  ✓  222 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (4.3s)
+  ✓  224 [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab (4.0s)
+  ✓  225 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (4.4s)
+  ✓  226 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (2.6s)
+  ✓  227 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (4.9s)
+  ✓  228 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (3.6s)
+  ✓  229 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (2.6s)
+  ✓  230 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (5.5s)
+  ✓  231 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (3.1s)
 
-
-  1) [webkit] › e2e/a11y-axe.spec.ts:30:3 › axe: Hauptscreens ohne Verstöße (light) ────────────────
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  -  1
-    + Received  + 15
-
-    - Array []
-    + Array [
-    +   "quick-find: color-contrast – .qf-head – Element has insufficient color contrast of 2.04 (foreground color: #a3a29e, background color: #e6e6e4, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – #_r_dk_-0 > .grow > strong – Element has insufficient color contrast of 2.34 (foreground color: #999996, background color: #e9e9e6, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – #_r_dk_-0 > .qf-kind.t-desc – Element has insufficient color contrast of 1.61 (foreground color: #b9b9b5, background color: #e9e9e6, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – #_r_dk_-1 > .grow > strong – Element has insufficient color contrast of 2.28 (foreground color: #999996, background color: #e6e6e4, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – #_r_dk_-1 > .qf-kind.t-desc – Element has insufficient color contrast of 1.57 (foreground color: #b9b9b5, background color: #e6e6e4, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – #_r_dk_-2 > .grow > strong – Element has insufficient color contrast of 2.26 (foreground color: #9e9e9d, background color: #ececec, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – #_r_dk_-2 > .qf-kind.t-desc – Element has insufficient color contrast of 1.57 (foreground color: #b9b9b5, background color: #e6e6e4, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – .qf-foot > span:nth-child(1) – Element has insufficient color contrast of 1.56 (foreground color: #bfbfbc, background color: #ececec, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – .qf-foot > span:nth-child(2) – Element has insufficient color contrast of 1.56 (foreground color: #bfbfbc, background color: #ececec, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – .qf-foot > span:nth-child(3) – Element has insufficient color contrast of 1.56 (foreground color: #bfbfbc, background color: #ececec, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – .qf-foot > span:nth-child(4) – Element has insufficient color contrast of 1.56 (foreground color: #bfbfbc, background color: #ececec, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – span:nth-child(5) – Element has insufficient color contrast of 1.56 (foreground color: #bfbfbc, background color: #ececec, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-    +   "quick-find: color-contrast – span[aria-label=\"esc\"] > kbd – Element has insufficient color contrast of 2.24 (foreground color: #9e9e9d, background color: #ebebe9, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-    + ]
-
-      55 |     await expect(page.getByRole("dialog", { name: "Quick Find" })).toBeVisible();
-      56 |     found.push(...await scan(page, "quick-find"));
-    > 57 |     expect(found).toEqual([]);
-         |                   ^
-      58 |   });
-      59 | }
-      60 |
-        at /home/runner/work/Based/Based/apps/web/e2e/a11y-axe.spec.ts:57:19
-
-    Error Context: test-results/a11y-axe-axe-Hauptscreens-ohne-Verstöße-light--webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/a11y-axe.spec.ts:30:3 › axe: Hauptscreens ohne Verstöße (light) ─────────────────
   21 skipped
-  207 passed (15.4m)
+  210 passed (11.6m)
