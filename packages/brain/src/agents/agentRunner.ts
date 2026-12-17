@@ -48,7 +48,7 @@ export interface AgentRunBackend {
   /** Agenten-Graph: Kontext-Paket des Laufs (Seiten des Projekts bzw. Plan-Knotens als Text), siehe AgentStore.contextPack. */
   contextPack?(runID: string): Promise<string>;
   /** Update auf die Projektseite (Hauptagent schreibt Ergebnisse ins Projekt). */
-  projectUpdate?(projectID: string, markdown: string): Promise<void>;
+  projectUpdate?(projectID: string, markdown: string, runID: string): Promise<void>;
 }
 
 export interface AgentEngineRequest {
@@ -473,7 +473,7 @@ export class AgentRunner {
       const stillThere = (await b.runs()).find((r) => r.id === runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;
       const finished = await update({ status: failed ? "failed" : abort.signal.aborted ? "cancelled" : "done", result, lease: null });
-      if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`).catch(() => undefined);
+      if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`, runID).catch(() => undefined);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

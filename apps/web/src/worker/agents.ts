@@ -15,6 +15,7 @@ export type AgentAction =
   | { op: "snapshot" }
   | ({ op: "finishedSince" } & FinishedQuery)
   | { op: "runBrainSpecs" }
+  | { op: "runWorkspaceTool"; runID: string; name: string; input: JSONValue }
   | { op: "runBrainTool"; runID: string; name: string; input: JSONValue }
   | { op: "saveCapture"; item: QuickCapture }
   | { op: "calendarRange"; fromMs: number; toMs: number; zone: string }
@@ -79,7 +80,7 @@ export type AgentAction =
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
-  | { op: "projectUpdate"; id: string; markdown: string }
+  | { op: "projectUpdate"; id: string; markdown: string; runID?: string }
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
@@ -198,6 +199,11 @@ export class AgentHost {
       case "runBrainSpecs": return this.memoryTools().then((host) => {
         const specs = host.specs.filter((spec) => RUN_BRAIN_TOOLS.has(spec.name));
         return { specs, write: specs.filter((spec) => host.isWrite(spec.name)).map((spec) => spec.name) };
+      });
+      case "runWorkspaceTool": return this.tools().then((host) => {
+        const lease = s.run(a.runID)?.data.lease;
+        if (!lease || isServerOwner(lease.owner)) return { text: "This tool needs an active local run.", isError: true };
+        return host.callForRun(a.runID, a.name, a.input);
       });
       case "runBrainTool": return this.memoryTools().then((host) => {
         const run = s.run(a.runID);
@@ -329,7 +335,7 @@ export class AgentHost {
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
-      case "projectUpdate": return s.projectUpdate(a.id, a.markdown);
+      case "projectUpdate": return s.projectUpdate(a.id, a.markdown, a.runID);
       case "contextPack": return s.contextPack(a.id);
       case "plans": return s.plans();
       case "schedules": return s.schedules();

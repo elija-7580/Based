@@ -3,10 +3,10 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AgentStore, MAIN_AGENT_ID, ScriptedEngine, runActivity, scheduleActivity } from "@based/brain";
+import { AgentStore, MAIN_AGENT_ID, ScriptedEngine, WorkspaceTools, TaskRowAgents, taskResultBlockID, runActivity, scheduleActivity } from "@based/brain";
 import { homeModel } from "@based/brain/home";
 import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
-import { createTaskTracker } from "@based/core";
+import { addRow, addProperty, agentPerson, createDatabase, createPage, createTaskTracker, pv, setRelationTarget, setValue } from "@based/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -104,4 +104,75 @@ it("reports future calendar matches and row events without assigning arbitrary d
   const list = await (await mcp(app.url))("list_schedules");
   expect(list).toContain("next matching row.created in " + db);
   expect(list).toContain(new Date(startMs - 600000).toISOString().slice(0,16).replace("T", " "));
+});
+
+it("answers a granted non-tracker row with relation context, attribution and only the empty result property", async () => {
+  const model = new ScriptedEngine({ script: [{ text: "Call Ada" }], label: "local/fixture" });
+  const app = await startApp({ scheduleEvery: 60000, agentEngine: () => () => model });
+  apps.push(app);
+  const store = app.sync.store, agents = new AgentStore(store);
+  const db = createDatabase(store, { parent: "w", title: "Clients" }).databaseID;
+  const owner = addProperty(store, db, "Owner", "person")!;
+  const output = addProperty(store, db, "Answer", "text")!;
+  const notes = addProperty(store, db, "Notes", "text")!;
+  const ref = addProperty(store, db, "Project", "relation")!;
+  const projects = createDatabase(store, { parent: "w", title: "Projects" }).databaseID;
+  setRelationTarget(store, db, ref, projects);
+  const related = addRow(store, projects, { title: "Gallery" })!;
+  const ada = agents.createAgent({ name: "Scout", writeScope: { pages: [], databases: [{ id: db, resultPropertyID: output }] } });
+  const other = agents.createAgent({ name: "Other" });
+  const row = addRow(store, db, { title: "Follow up" })!;
+  setValue(store, row, notes, pv("text", "Only on Fridays"));
+  setValue(store, row, ref, pv("relation", [related]));
+  setValue(store, row, owner, pv("person", [agentPerson(ada.id), agentPerson(other.id)]));
+  await vi.waitFor(() => expect(store.blocks.get(row)?.values?.[output]).toEqual(pv("text", "Call Ada")));
+  expect(agents.runs()).toHaveLength(1);
+  const run = agents.runs()[0]!;
+  expect(model.requests[0]?.prompt).toContain("Only on Fridays");
+  expect(model.requests[0]?.prompt).toContain("Gallery (" + related + ")");
+  expect(store.blocks.get(row)?.values?.[notes]).toEqual(pv("text", "Only on Fridays"));
+  const block = taskResultBlockID(run.id);
+  for (const id of [row, block]) {
+    const author = store.blocks.get(id)?.author;
+    expect(store.workspace.authors?.[author!]).toMatchObject({ kind: "agent", name: "Scout", model: "local/fixture" });
+  }
+  const read = await mcp(app.url);
+  expect(await read("get_run", { run_id: run.id })).toContain("based://page/" + row);
+  expect(await read("read_page", { id: row })).toContain("Call Ada");
+  const next = addRow(store, db, { title: "Check" })!;
+  setValue(store, next, output, pv("text", "My own answer"));
+  setValue(store, next, owner, pv("person", [agentPerson(ada.id)]));
+  await vi.waitFor(() => expect(store.children("b:" + next).length).toBeGreaterThan(0));
+  expect(store.blocks.get(next)?.values?.[output]).toEqual(pv("text", "My own answer"));
+  expect(store.children("b:" + related)).toHaveLength(0);
+});
+
+it("defaults to assigned tracker results and checks grants again at dispatch and delivery", async () => {
+  const app = await startApp({ scheduleEvery: false });
+  apps.push(app);
+  const store = app.sync.store, agents = new AgentStore(store);
+  const agent = agents.createAgent({ name: "Scoped" });
+  const tracker = createTaskTracker(store, { parent: "w" });
+  const page = createPage(store, { title: "Allowed" });
+  const outside = createPage(store, { title: "Private" });
+  const row = addRow(store, tracker.databaseID, { title: "Work" })!;
+  setValue(store, row, tracker.properties.assignee, pv("person", [agentPerson(agent.id)]));
+  const rows = new TaskRowAgents(store, agents);
+  const [run] = rows.assignRow(row);
+  expect(agents.claimRun(run!.id, "server:test")).toBe(true);
+  const tools = new WorkspaceTools(store).host(run!.id);
+  expect((await tools.call("append_markdown", { id: page, markdown: "No" })).isError).toBe(true);
+  agents.updateAgent(agent.id, { writeScope: { pages: [page], databases: [{ id: tracker.databaseID }] } });
+  expect((await tools.call("append_markdown", { page_id: page, markdown: "Allowed" })).isError).toBe(false);
+  expect((await tools.call("append_markdown", { id: outside, page_id: page, markdown: "No" })).isError).toBe(true);
+  expect((await tools.call("update_row", { id: row, title: "No" })).isError).toBe(true);
+  expect((await tools.call("trash_page", { id: page })).isError).toBe(true);
+  expect((await tools.call("run_tool", { name: "append_markdown", args: { id: outside, markdown: "No" } })).isError).toBe(true);
+  agents.updateAgent(agent.id, { writeScope: { pages: [], databases: [] } });
+  expect((await tools.call("append_markdown", { id: page, markdown: "No" })).isError).toBe(true);
+  agents.updateRun(run!.id, { status: "done", result: "No" });
+  expect(rows.report(run!.id)).toBe(false);
+  expect(store.children("b:" + row)).toHaveLength(0);
+  expect(store.children("b:" + outside)).toHaveLength(0);
+  expect(store.children("b:" + page)).toHaveLength(1);
 });

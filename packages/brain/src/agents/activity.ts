@@ -24,7 +24,7 @@ export function taskRetryBlock(task: TaskData) {
 
 export function runActivity(run: Rec<RunData>, task?: TaskData, nowMs = Date.now()) {
   const d = run.data, cause = causeOf(d);
-  const pageID = d.captureIdea?.pageID ?? d.taskRowID;
+  const pageID = d.captureIdea?.pageID ?? d.taskRowID ?? (typeof d.mailTaskID === "string" ? d.mailTaskID : undefined);
   const trigger = cause?.event ?? cause?.kind ?? (d.captureIdea ? "capture.received" : d.taskRowID ?
     d.assignee?.startsWith("comment:") ? "comment" : d.assignee?.startsWith("workflow:") ? "workflow" : "assignment" :
     task?.githubIssue ? "github.issue" : d.external ? "external" : d.taskID ? "task" : d.kind);

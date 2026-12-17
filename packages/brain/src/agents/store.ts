@@ -1,6 +1,7 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
+import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
 import { retryBlock, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
@@ -55,6 +56,7 @@ export interface AgentSnapshot {
 }
 
 export interface AgentInput {
+  writeScope?: AgentWriteScope;
   name: string;
   role?: string;
   instructions?: string;
@@ -521,6 +523,7 @@ export class AgentStore {
       if (v) d[key] = v;
       else delete d[key];
     };
+    if (input.writeScope !== undefined) d.writeScope = cleanScope(input.writeScope);
     set("role", input.role, AGENT_ROLE_MAX);
     set("instructions", input.instructions, AGENT_INSTRUCTIONS_MAX);
     set("model", input.model, 200);
@@ -1020,9 +1023,15 @@ export class AgentStore {
   }
 
   /** Update des Hauptagenten auf die Projektseite (Seite wird bei Bedarf angelegt). Kein Undo-Schritt. */
-  projectUpdate(projectID: string, markdown: string) {
+  projectUpdate(projectID: string, markdown: string, runID?: string) {
     const p = getRecord<ProjectData>(this.store, PROJECT_TYPE, projectID);
     if (!p) throw new Error("This project no longer exists.");
+    if (runID) {
+      const r = this.run(runID);
+      if (!r || r.data.projectID !== projectID) return;
+      // Preserve automatic project logs for existing projects. Explicit boundaries apply here too.
+      if (writeScope(this.store, r.data.agentID) && (!p.data.pageID || !mayAppend(this.store, r.data.agentID, p.data.pageID))) return;
+    }
     const day = new Date(this.nowMs()).toISOString().slice(0, 10);
     this.store.transact("Project update", (tx) => {
       let page = p.data.pageID && this.store.blocks.get(p.data.pageID) ? p.data.pageID : undefined;

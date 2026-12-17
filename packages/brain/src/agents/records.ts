@@ -151,6 +151,7 @@ export interface ProjectData {
 export interface AgentData {
   v: 1;
   kind: "main" | "agent";
+  writeScope?: import("./writeScope.js").AgentWriteScope;
   model?: string;
   /** € je Kalendermonat; `undefined` = unbegrenzt. */
   monthlyBudgetEUR?: number;

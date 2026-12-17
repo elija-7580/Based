@@ -9,7 +9,7 @@ import {
   blockCommands, createPage, derivedID, isTrashed, meetingInfo, meetingTranscript, plainText, replaceTranscript, transcriptText, type WorkspaceStore,
 } from "@based/core";
 import {
-  fromMs, getRecord, MAIN_AGENT_ID, NOTIFICATION_TYPE, putRecord, RUN_TYPE, toMs, updateRecord,
+  writeScope, mayAppend, fromMs, getRecord, MAIN_AGENT_ID, NOTIFICATION_TYPE, putRecord, RUN_TYPE, toMs, updateRecord,
   type AgentRunnerOptions, type ChatEngine, type NotificationData, type RunData,
 } from "@based/brain";
 import type { SqlDatabase } from "@based/sync";
@@ -137,6 +137,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     const kind = audio ? "voice" : "text";
     const authorizedAt = generation[kind];
     const destination = audio ? setting.voiceParentID ?? setting.parentID : setting.parentID;
+    const permitted = () => !writeScope(store, MAIN_AGENT_ID) || mayAppend(store, MAIN_AGENT_ID, destination);
     let stage: NonNullable<Receipt["stage"]> = "synced";
     pendingAudio.delete(id);
     pendingModel.delete(id);
@@ -190,6 +191,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         }, { undoable: false });
       });
     };
+    if (!permitted()) return record("waiting", "Die Zielseite ist für den Hauptagenten nicht freigegeben.");
     if (!manual && toMs(data.at) > now() + 60_000) return record("waiting", "Check device time and confirm this capture.");
     let text = content(page, data);
     if (!text && audio?.mime === "audio/wav" && setting.voiceParentID) {
@@ -256,7 +258,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     finally { clearTimeout(selectTimeout); }
     if (!sameRule()) return;
     const fresh = receipt(id, setting, !!manual);
-    if (!fresh || !validParent(destination) || content(page, fresh.data) !== text) {
+    if (!fresh || !permitted() || !validParent(destination) || content(page, fresh.data) !== text) {
       return record("waiting", "Source or destination changed. Check the capture and retry.");
     }
     if (!selected || selected.modelRef !== model) return record("waiting", model.startsWith("claude/")
@@ -291,7 +293,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       ]);
       if (!sameRule()) return;
       const current = receipt(id, setting, !!manual)!;
-      if (controller.signal.aborted || !validParent(destination) || content(page, current.data) !== text
+      if (controller.signal.aborted || !permitted() || !validParent(destination) || content(page, current.data) !== text
         || store.blocks.has(pageID) || store.persistence?.tombstone(`block:${pageID}`)) {
         return record("failed", "Source or destination changed. Check the note before retrying.");
       }

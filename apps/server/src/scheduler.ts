@@ -51,7 +51,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore): AgentRunB
     fireDueSchedule: (id, n) => a(() => agents.fireDueSchedule(id, n)),
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     chatLoad: (id) => a(() => chats.load(id)),
-    projectUpdate: (id, md) => a(() => agents.projectUpdate(id, md)),
+    projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
     contextPack: (id) => a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
   };
@@ -137,8 +137,10 @@ export class Scheduler {
     });
     if (tasks && !this.store.isReadOnly) {
       // Replay only the assignment and delivery gaps once, including a crash between the two commits.
+      const grants = new Set([this.agents.main(), ...this.agents.agents().map(a => a.data)].flatMap(a =>
+        Array.isArray(a.writeScope?.databases) ? a.writeScope.databases.map(d => d?.id) : []));
       for (const db of this.store.databases.values()) {
-        if (isTaskTracker(this.store.blocks.get(db.blockID))) tasks.noteEdited(this.store.children("d:" + db.id));
+        if (grants.has(db.id) || isTaskTracker(this.store.blocks.get(db.blockID))) tasks.noteEdited(this.store.children("d:" + db.id));
       }
       for (const run of this.agents.runs()) if (run.data.taskRowID) tasks.report(run.id);
       this.wakeRunner();

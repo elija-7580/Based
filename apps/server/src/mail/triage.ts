@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { z } from "zod";
-import { addRow, ensureWorkspaceTasks, isTrashed, type WorkspaceStore } from "@based/core";
-import { AgentStore, causeOf, RUN_TYPE, updateRecord, type AgentRunnerOptions, type Rec, type RunData } from "@based/brain";
+import { WORKSPACE_TASKS_DATABASE_ID, addRow, ensureWorkspaceTasks, isTrashed, type WorkspaceStore } from "@based/core";
+import { writeScope, AgentStore, causeOf, RUN_TYPE, updateRecord, type AgentRunnerOptions, type Rec, type RunData } from "@based/brain";
 import { REVIEW_MAX } from "@based/brain/mail";
 import type { MailService } from "./service.js";
 
@@ -38,6 +38,12 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     if (!run || causeOf(run.data)?.mailTriage !== true) return factory(req);
     const row = receipt(run);
     if (!row) throw new Error("Der lokale Mailbeleg fehlt. Eingang prüfen.");
+    const checkTarget = () => {
+      const scope = writeScope(store, run.data.agentID);
+      if (scope && !scope.databases.some(target => target?.id === WORKSPACE_TASKS_DATABASE_ID))
+        throw new Error("Die Aufgabenliste ist für diesen Agenten nicht freigegeben.");
+    };
+    checkTarget();
     const account = String(row.account_id);
     let source = String(row.source);
     for (const name of ["mail_read", "mail_draft", "add_row"]) {
@@ -68,13 +74,16 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
         catch { throw new Error("Die Mailantwort ist unvollständig. Entwurf und Aufgabe wurden nicht angelegt."); }
         db.run("UPDATE mail_triage SET answer=? WHERE run=? AND answer IS NULL", [JSON.stringify(answer), run.id]);
         source = String(receipt(run)?.source ?? source);
+        checkTarget();
         const prior = db.all("SELECT body, state FROM mail_reply_review WHERE source=? AND account_id=?", [source, account])[0];
         if (!prior) await mail.prepareReply(account, source, answer.draft);
         else if (prior.state === "pending" && prior.body !== answer.draft) throw new Error("Antwort wurde bereits bearbeitet. Entwürfe prüfen.");
         signal.throwIfAborted();
         const current = agents.run(run.id);
         if (current?.data.status !== "running" || current.data.lease?.owner !== run.data.lease?.owner) return;
-        const id = current.data.mailTaskID ?? store.atomic("Mail task", () => {
+        checkTarget();
+        const author = { kind: "agent" as const, name: agents.agentName(run.data.agentID), model: model.label };
+        const id = current.data.mailTaskID ?? store.withActor(author, () => store.atomic("Mail task", () => {
           const tracker = ensureWorkspaceTasks(store);
           if (!tracker || isTrashed(store, tracker.blockID) || store.databases.get(tracker.databaseID)?.locked)
             throw new Error("Aufgabenliste prüfen.");
@@ -82,7 +91,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
           if (!task) throw new Error("Aufgabe konnte nicht gespeichert werden.");
           store.transact("Link task", tx => updateRecord<RunData>(tx, RUN_TYPE, run.id, d => { d.mailTaskID = task; }));
           return task;
-        });
+        }));
         yield { type: "text", text: "Aufgabe #" + String(id) + " · Entwurf unter Mail → Review replies.\n" + answer.summary };
       },
     };

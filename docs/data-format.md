@@ -205,3 +205,7 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 ### Schutz vor doppelten Aufträgen und Eingangsbelege (18.12.2026)
 
 `agentRun.props.run` kann `writeTracking: true` und `writeAttempt: string` enthalten. Der Name des zuletzt begonnenen Schreibwerkzeugs bleibt nach fehlender Empfangsbestätigung erhalten. Keine Argumente im Marker. Ältere Läufe mit Chat und ohne Nachweis nicht automatisch wiederholen. `notification.props.notification.runID` verweist optional auf den ursprünglichen Lauf. Bei einem neuen Versuch kommt der Zähler zur Herleitung der Meldungskennung hinzu. Unveränderte Kennungen für den ersten Versuch. Keine Migration.
+
+### Schreibziele von Agenten (18.12.2026)
+
+`agentProfile.props.agent.writeScope` ist optional. Form `{pages: string[], databases: {id: string, resultPropertyID?: string}[]}`. Kennungen sind exakt und vererben sich nicht auf Unterseiten. Ohne Eintrag bleibt die Ergebnisrückgabe für zugewiesene Tracker-Aufgaben bestehen. Zwei leere Listen erteilen keine Schreibziele. Nur ein leeres Textfeld der zugewiesenen Zeile darf die Antwort aufnehmen. Der Ergebnisblock verwendet die vorhandene Autorentabelle aus BSD-522. Keine Umschreibung alter Einträge.

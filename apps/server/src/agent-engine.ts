@@ -40,11 +40,11 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   const provider = new AnthropicProvider({ apiKey: o.apiKey, ...(o.baseURL ? { baseURL: o.baseURL } : {}), ...(o.fetch ? { fetch: o.fetch } : {}) });
   // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten und gibt
   // sich nichts selbst frei).
-  const workspace = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host(); // kurze Liste für das Modell, alles aufrufbar
-  const tools = combineToolHosts(workspace, ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []));
+  const workspaceTools = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }); // kurze Liste für das Modell, alles aufrufbar
+  const tools = (runID?: string) => combineToolHosts(workspaceTools.host(runID), ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []));
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
-  return (req) => new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools, policy: req.policy });
+  return (req) => new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools: tools(req.runID), policy: req.policy });
 }
 
 // MARK: Alle Anbieter (11.12.2026): Abo-Anmeldungen und API-Keys
@@ -223,9 +223,10 @@ export class ServerAgents {
   /** Engine-Fabrik für den AgentRunner. */
   engine(): AgentRunnerOptions["engine"] {
     // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten).
-    const workspace = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] }).host();
-    const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []), ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []));
+    const workspaceTools = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain"] });
     return async (req) => {
+      const workspace = workspaceTools.host(req.runID);
+      const tools = combineToolHosts(workspace, ...(this.c.mail ? [mailToolHost(this.c.mail)] : []), ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []));
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
       // A run pinned to a subscription must never silently spend API credit on retry.
       if (req.runID && asked && !this.usable(asked.kind)) throw new Error(`Selected provider ${asked.kind} unavailable. Reconnect it on the server, then retry.`);

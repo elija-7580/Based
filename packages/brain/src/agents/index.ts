@@ -21,3 +21,4 @@ export * from "./graph.js";
 export * from "./taskComments.js";
 export * from "./taskWorkflow.js";
 export * from "./taskSubtasks.js";
+export * from "./writeScope.js";
