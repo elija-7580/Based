@@ -445,7 +445,7 @@ for (const [id, label, keys] of whiteboard) {
 // Datenbankwerkzeuge bei Fokus innerhalb der Ansicht. Eingabefelder behalten die Option-Zeichen.
 for (const [id, label, keys] of [
   ["view", "Focus the view tabs", "Alt+V"], ["filter", "Filter", "Alt+F"], ["sort", "Sort", "Alt+S"],
-  ["group", "Group", "Alt+G"], ["search", "Search this view", "Alt+/"], ["new", "New row", "Alt+N"],
+  ["group", "Group", "Alt+G"], ["search", "Search this view", "Alt+L"], ["new", "New row", "Alt+N"],
   ["column", "Add property", "Alt+C"], ["rows", "Toggle selected rows", "Shift+Space"],
 ] as const) {
   (KEYMAP as KeyEntry[]).push({ id: "db." + id, label, keys, scope: "database", group: "Database table" });

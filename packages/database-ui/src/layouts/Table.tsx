@@ -68,7 +68,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       <div className="dbui-gutter" role="gridcell" aria-label="Row controls">
         {agent && <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" />}
         {onSelect && (
-          <input type="checkbox" className="dbui-row-check" tabIndex={-1} checked={selected} aria-label={`Select ${plainText(row.text) || "Untitled"}`}
+          <input type="checkbox" className="dbui-row-check" tabIndex={-1} checked={selected} data-tip={`Select row (${visibleKeys("Shift+Space")})`} aria-label={`Select ${plainText(row.text) || "Untitled"}`}
             // BSD-359: kein preventDefault – sonst setzt der Browser das Häkchen nach dem Klick zurück und die gewählte Zeile
             // zeigt ein leeres Kästchen; der Zustand kommt ohnehin aus `selected`.
             onClick={(e) => onSelect(row, e.shiftKey)} onChange={() => undefined} />
@@ -375,10 +375,10 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const a = offsets[col], b = offsets[col + 1];
     if (!el || a === undefined || b === undefined) return;
     if (freeze && col === 0) return;
-    const start = freeze ? offsets[1]! : GUTTER;
+    const start = freeze ? widths[0]! : GUTTER;
     if (a - start < el.scrollLeft) el.scrollLeft = a - start;
     else if (b > el.scrollLeft + el.clientWidth) el.scrollLeft = b - el.clientWidth + GUTTER;
-  }, [offsets, freeze]);
+  }, [offsets, freeze, widths]);
   useEffect(() => { if (active) revealCol(active.col); }, [active, revealCol]);
 
   // BSD-536: Zwischen dem ersten getippten Zeichen und dem Fokus des Zelleneditors kommen weitere Tasten noch bei der
@@ -609,7 +609,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           setRange(null);
         } else if (!e.shiftKey) onOpenPage?.(active.rowID);
         break;
-      case "Escape": if (isMulti(range)) setRange(null); else setActive(null); break;
+      case "Escape": if (isMulti(range)) setRange(null); else if (!selected.size) setActive(null); break;
       // BSD-238: ⇧F10 / Menütaste öffnet das Zeilenmenü der aktiven Zeile.
       case "F10": case "ContextMenu": {
         if (e.key === "F10" && !e.shiftKey) break;
@@ -862,7 +862,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             )}
           </div>
           {props.map((p, i) => <HeaderCell key={p.id} p={p} width={widths[i]!} view={view} onResize={resize(p.id)} />)}
-          {!locked && <div className="dbui-contents" role="columnheader"><button type="button" className="dbui-th-add" aria-label="Add property" title={`Add property (${visibleKeys("Alt+C")})`} aria-keyshortcuts="Alt+C" onClick={(e) => setAddProp(e.currentTarget)}><Icon name="plus" size={14} /></button></div>}
+          {!locked && <div className="dbui-contents" role="columnheader"><button type="button" className="dbui-th-add" aria-label="Add property" data-tip={`Add property (${visibleKeys("Alt+C")})`} aria-keyshortcuts="Alt+C" onClick={(e) => setAddProp(e.currentTarget)}><Icon name="plus" size={14} /></button></div>}
         </div>
         {vItems.map((vi) => {
           const it = items[vi.index] as FlatItem;

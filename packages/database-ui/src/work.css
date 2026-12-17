@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 .dbui-rules { display: contents; }
+.dbui-group-tool { display: inline-flex; align-items: center; }
 @media (pointer: coarse) {
   .dbui-root .dbui-group-tool { display: none; }
 }
@@ -23,8 +24,11 @@
     .dbui-actions .dbui-search { width: 16cqi; }
   }
   @container db-tools (max-width: 38rem) {
-    .dbui-root .dbui-actions .dbui-rules { max-width: 13cqi; }
+    .dbui-root .dbui-actions .dbui-rules { max-width: 26cqi; }
     .dbui-actions .dbui-sorted { max-width: 10cqi; }
+    .dbui-root .dbui-actions .dbui-rules .dbui-chip { max-width: 26cqi; padding-inline: var(--space-2); }
+    .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules,
+    .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules .dbui-chip { max-width: 16cqi; }
     .dbui-actions .dbui-search { width: 12cqi; }
     .dbui-root .dbui-toolbar { overflow-x: auto; scrollbar-width: none; }
     .dbui-root:not(.inline) .dbui-tabs { min-width: calc(var(--space-8) * 3); }
@@ -35,8 +39,12 @@
   position: sticky; left: 0; z-index: 1; background-color: var(--bg);
 }
 .dbui-scroll[data-freeze] :is(.dbui-th, .dbui-cell):nth-child(2)::after {
-  content: ""; pointer-events: none; position: absolute; inset: auto 0 0; border-bottom: var(--border-width, thin) solid var(--line);
+  content: ""; pointer-events: none; position: absolute; inset: auto 0 0; border-bottom: thin solid var(--line);
 }
 .dbui-scroll[data-freeze] .dbui-vrow:hover .dbui-cell:nth-child(2) { background-color: var(--surface-soft); }
 .dbui-scroll[data-freeze] .dbui-vrow.selected .dbui-cell:nth-child(2),
 .dbui-scroll[data-freeze] .dbui-vrow .dbui-cell.in-range:nth-child(2) { background-color: var(--selected); }
+.dbui-scroll[data-freeze] .dbui-vrow > .dbui-group-head { position: sticky; left: 0; }
+.dbui-scroll[data-freeze] .dbui-vrow > .dbui-group-head .dbui-group-title {
+  max-width: var(--page-measure); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
