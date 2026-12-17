@@ -32,6 +32,11 @@ test("Bereich ausfüllen, zurücknehmen und ganze Zeilen markieren", async ({ pa
   await expect(titles.nth(2)).toContainText("Row 3");
   await key("Shift+Space");
   await expect(page.getByTestId("selection-bar")).toContainText("3 selected");
+  await key("ControlOrMeta+d");
+  await expect(titles.nth(2)).toContainText("Row 1");
+  await expect(page.getByLabel("Pages in view")).toHaveText("120");
+  await key("ControlOrMeta+z");
+  await expect(titles.nth(2)).toContainText("Row 3");
   await key("Shift+Space");
   await expect(page.getByTestId("selection-bar")).toHaveCount(0);
   await key("Escape");
@@ -50,8 +55,9 @@ test("Werkzeuge, Direktzugriff und Auswahl bei 900", async ({ page }) => {
   await expect(page.getByLabel("Group by", { exact: true })).toBeFocused();
   await key("Escape");
   await key("Alt+s");
-  await expect(page.getByLabel("Add sort", { exact: true })).toBeVisible();
+  await page.getByLabel("Add sort", { exact: true }).selectOption({ index: 1 });
   await key("Escape");
+  await expect(tools.locator(".dbui-sorted")).toHaveAttribute("data-tip", /Sort .+ ↑/);
   await key("Alt+f");
   await page.getByText("Add filter rule", { exact: true }).click();
   await key("Escape");
@@ -104,6 +110,40 @@ test("Spalten und Rückweg aus der geöffneten Zeile", async ({ page }) => {
   await page.keyboard.press("Escape");
   await scroll.evaluate(el => { el.scrollTop = 0; el.scrollLeft = el.scrollWidth; });
   await expect(grid.locator(".dbui-group-head").first()).toBeInViewport({ ratio: 0.95 });
+});
+
+test("Zurück nach manuellem Scrollen und Herausfiltern der geöffneten Zeile", async ({ page }) => {
+  const { grid, scroll } = await openTable(page);
+  const key = (k: string) => page.keyboard.press(k);
+  for (let i = 0; i < 3; i++) {
+    await key("Alt+c");
+    await page.getByTestId("type-text").click();
+    await expect(grid).toBeFocused();
+  }
+  await key("Alt+l");
+  await page.getByLabel("Search this view").fill("Row 1");
+  await expect(page.getByLabel("Pages in view")).toHaveText("32");
+  await grid.focus();
+  await key("Home");
+  await key("ArrowRight");
+  const left = () => scroll.evaluate(el => el.scrollLeft);
+  await scroll.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  const x = await left();
+  expect(x).toBeGreaterThan(0);
+  for (const rename of [false, true]) {
+    await key("Space");
+    await page.getByRole("button", { name: "Open as full page" }).click();
+    const title = page.getByLabel("Page title").last();
+    await expect(title).toHaveValue(/^Row 1/);
+    if (rename) {
+      await title.fill("Other");
+      await title.press("Tab");
+    }
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(grid).toBeFocused();
+    await expect.poll(left).toBe(x);
+    await expect(page.getByLabel("Pages in view")).toHaveText(rename ? "31" : "32");
+  }
 });
 
 test("10.000 Zeilen innerhalb der Grenzen von BSD-215", async ({ page, browserName }) => {

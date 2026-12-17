@@ -356,7 +356,6 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (rowIndex(visit.cell.rowID) < 0 || !props[visit.cell.col]) {
       setActive(null);
       setRange(null);
-      return;
     }
     scrollRef.current.scrollLeft = visit.left;
     gridRef.current?.focus({ preventScroll: true });
@@ -380,7 +379,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (a - start < el.scrollLeft) el.scrollLeft = a - start;
     else if (b > el.scrollLeft + el.clientWidth) el.scrollLeft = b - el.clientWidth + GUTTER;
   }, [offsets, freeze, widths]);
-  useEffect(() => { if (active) revealCol(active.col); }, [active, revealCol]);
+  // Die aktive Zelle kann beim Verlassen bewusst aus dem sichtbaren Bereich gerollt sein.
+  useEffect(() => { if (active && active !== visit?.cell) revealCol(active.col); }, [active, revealCol, visit]);
 
   // BSD-536: Zwischen dem ersten getippten Zeichen und dem Fokus des Zelleneditors kommen weitere Tasten noch bei der
   // Tabelle an. Sie werden hier gesammelt und vom Editor beim Öffnen übernommen (null = nichts offen).
@@ -631,7 +631,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           e.preventDefault();
           // Ein Rechteck füllt spaltenweise aus der ersten sichtbaren Zeile.
           // Rohe Werte erhalten Format, Optionen und Uhrzeit. Kein TSV-Rundweg.
-          if (rect && !selected.size) {
+          if (rect) {
             const source = store.blocks.get(visibleOrder[rect.r0]!);
             if (!source || rect.r0 === rect.r1) break;
             const edits = [];

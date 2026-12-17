@@ -161,7 +161,14 @@ test("Relation zu einer anderen Datenbank: Ziel wählen, verknüpfen, sichtbar a
   await expect(db.getByRole("row").filter({ hasText: "Moving house" }).locator(".dbui-relation")).toHaveText("Book the van");
   await page.goto(`/#page-${ids.tasks}`);
 
+  // Die Rückkehr von einer anderen Datenbank behält auch die Suchanfrage.
+  await db.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByLabel("Search this view").fill("Book the van");
+  await expect(page.getByLabel("Pages in view")).toHaveText("1");
   // Klick auf die Verknüpfung öffnet die Zielzeile
   await db.getByRole("row").filter({ hasText: "Book the van" }).locator(".dbui-relation").click();
   await expect(page.getByLabel("Page title").last()).toHaveValue("Moving house");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByLabel("Search this view")).toHaveValue("Book the van");
+  await expect(db.getByRole("grid")).toBeFocused();
 });

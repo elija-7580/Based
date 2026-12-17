@@ -257,6 +257,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   const nested = countConditions(view.filter) - chips.length;
   const sorts = view.sorts ?? [];
   const sortName = sorts[0] ? db.properties.find((p) => p.id === sorts[0]!.propertyID)?.name ?? "?" : "";
+  const sortLabel = sorts.length > 1 ? `${sorts.length} sorts` : sorts[0] ? `${sortName} ${sorts[0]!.ascending ? "↑" : "↓"}` : "";
   const gp = groupProperty(db, view);
   const groups = useMemo(() => {
     if (!gp) return [];
@@ -288,7 +289,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
       </div>}
       {showsRows && <button type="button" className="dbui-chip ghost" aria-label="Filter" {...toolKey("F", "Filter")} onClick={(e) => setFilter(e.currentTarget)}><Icon name="filter" size={14} /><span className="dbui-chip-label">Filter</span></button>}
       {showsRows && (sorts.length
-        ? <button type="button" className="dbui-chip dbui-sorted" {...toolKey("S", "Sort")} onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} />{sorts.length > 1 ? `${sorts.length} sorts` : `${sortName} ${sorts[0]!.ascending ? "↑" : "↓"}`}</button>
+        ? <button type="button" className="dbui-chip dbui-sorted" {...toolKey("S", "Sort " + sortLabel)} onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} />{sortLabel}</button>
         : <button type="button" className="dbui-chip ghost" aria-label="Sort" {...toolKey("S", "Sort")} onClick={(e) => setSort(e.currentTarget)}><Icon name="sort" size={14} /><span className="dbui-chip-label">Sort</span></button>)}
       {!inline && supportsGrouping(view.type) && (
         <span className="dbui-group-tool" data-db-command="KeyG">
@@ -463,7 +464,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   activeRef.current = active;
   const leaveForRow = useCallback((rowID: string) => {
     const view = activeRef.current;
-    if (historyEntry && view && outerOpen && store.blocks.get(rowID)?.parent === "d:" + db.id && !peekOptions?.bypass?.()) {
+    if (historyEntry && view && outerOpen && !peekOptions?.bypass?.()) {
       const position = save.current?.(rowID);
       visits.set(historyEntry, {
         view: view.id, position, search, row: rowID,
@@ -471,7 +472,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
       });
     }
     outerOpen?.(rowID);
-  }, [store, db.id, historyEntry, outerOpen, search, peekOptions]);
+  }, [historyEntry, outerOpen, search, peekOptions]);
   const openRow = useCallback((rowID: string) => {
     const view = activeRef.current;
     const row = store.blocks.get(rowID);

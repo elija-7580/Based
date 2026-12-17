@@ -28,7 +28,7 @@
     .dbui-root .dbui-actions:has(.dbui-rules) :is(.dbui-icon-btn, .dbui-chip.ghost) {
       justify-content: center; padding-inline: 0; width: var(--control-sm); min-width: var(--control-sm);
     }
-    .dbui-toolbar:has(.dbui-rules) .dbui-tabs .dbui-tab { padding-inline: var(--space-1); }
+    .dbui-toolbar:has(.dbui-rules) .dbui-tabs .dbui-tab { padding-right: var(--space-1); }
     .dbui-root .dbui-actions .dbui-rules { max-width: 36cqi; }
     .dbui-actions .dbui-sorted { max-width: 10cqi; }
     .dbui-root .dbui-actions .dbui-rules .dbui-chip { max-width: 36cqi; padding-inline: var(--space-1); }
@@ -37,7 +37,11 @@
     .dbui-actions .dbui-search { width: 12cqi; }
     .dbui-root .dbui-actions { gap: var(--space-half); }
     .dbui-root .dbui-toolbar { overflow-x: auto; scrollbar-width: none; }
-    .dbui-root:not(.inline) .dbui-head .dbui-toolbar .dbui-tabs:has(> [role="tablist"]) { margin-left: 0; min-width: calc(var(--control-md) * 3); }
+    /* Der erste Reiter hängt im Seitenrand. Der Rollbereich muss ihn einschließen. */
+    .page.page-database .dbui-root:not(.inline) .dbui-toolbar {
+      margin-left: calc(-1 * var(--space-2)); padding-left: var(--space-2);
+    }
+    .dbui-root:not(.inline) .dbui-toolbar .dbui-tabs { min-width: calc(var(--control-md) * 3); }
   }
 }
 
