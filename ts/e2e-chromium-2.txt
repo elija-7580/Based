@@ -1,61 +1,61 @@
-success ce94d40be28a3c2e1f850c93f532ad8f05ba4d02
-  ✓  285 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (1.9s)
-  ✓  287 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.8s)
-  ✓  286 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.0s)
-  ✓  289 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.6s)
-  ✓  288 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (6.3s)
-  ✓  290 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.3s)
+success 1ed8731857faca33157cab4336f1c74fc58d3a40
+  ✓  280 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (4.9s)
+  ✓  283 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (3.0s)
+  ✓  282 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (9.3s)
+  ✓  284 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (4.0s)
+  ✓  285 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (2.6s)
+  ✓  287 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (1.9s)
+  ✓  286 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.9s)
+  ✓  289 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.2s)
+  ✓  288 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (5.5s)
+  ✓  290 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.1s)
+  ✓  291 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (4.9s)
   ✓  292 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.3s)
-  -  293 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
-  ✓  291 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.5s)
-  ✓  294 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.7s)
-  ✓  295 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (5.4s)
-  ✓  296 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.0s)
-(node:13402) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  -  294 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  293 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.3s)
+  ✓  295 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (5.0s)
+  ✓  296 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.3s)
+(node:14068) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  298 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.5s)
-  ✓  297 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.3s)
-  ✓  299 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.4s)
-  ✓  300 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.1s)
-  ✓  301 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.3s)
+  ✓  298 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.3s)
+  ✓  297 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (2.9s)
+  ✓  299 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.6s)
+  ✓  300 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (2.8s)
+  ✓  301 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.1s)
+  ✓  303 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.2s)
   ✓  302 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (2.8s)
-  ✓  303 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.8s)
-  ✓  304 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.2s)
-  ✓  306 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.4s)
-  ✓  305 [chromium] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (4.7s)
-  ✓  307 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.1s)
+  ✓  305 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.6s)
+  ✓  304 [chromium] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (3.9s)
+  ✓  306 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.2s)
+  ✓  307 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.4s)
 
 
-  1) [chromium] › e2e/go-keys.spec.ts:45:1 › in Titel und Text einer Seite bleiben die Buchstaben Text 
+  1) [chromium] › e2e/go-keys.spec.ts:57:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
 
-    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toBeVisible() failed
 
-    Locator:  getByLabel('Page title')
-    Expected: "Keys gtcs/"
-    Received: "Keys"
-    Timeout:  5000ms
+    Locator: locator('.panel[data-pane=right]').getByTestId('calendar-screen')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
 
     Call log:
-      - Expect "toHaveValue" getByLabel('Page title') with timeout 5000ms
-      - waiting for getByLabel('Page title')
-        - locator resolved to <textarea rows="1" readonly placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Keys</textarea>
-        13 × unexpected value "Keys"
-           - locator resolved to <textarea rows="1" placeholder="Untitled" aria-label="Page title" class="title-input title-wrap">Keys</textarea>
-        - unexpected value "Keys"
+      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
+      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
 
 
-      50 |   await page.keyboard.press("End");
-      51 |   await page.keyboard.type(" gtcs/");
-    > 52 |   await expect(page.getByLabel("Page title")).toHaveValue("Keys gtcs/");
-         |                                               ^
-      53 |   await expect(page).toHaveURL(new RegExp(`#page-${id}$`));
-      54 |   await expect(page.getByTestId("new-palette")).toHaveCount(0);
-      55 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:52:47
+      73 |   await page.keyboard.press("g");
+      74 |   await page.keyboard.press("d");
+    > 75 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
+         |                                                                                        ^
+      76 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
+      77 |   await page.keyboard.press("s");
+      78 |   await page.keyboard.press("c");
+        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:75:88
 
-    Error Context: test-results/go-keys-in-Titel-und-Text--c1bc8-bleiben-die-Buchstaben-Text-chromium/error-context.md
+    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
 
   1 flaky
-    [chromium] › e2e/go-keys.spec.ts:45:1 › in Titel und Text einer Seite bleiben die Buchstaben Text 
+    [chromium] › e2e/go-keys.spec.ts:57:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
   5 skipped
-  300 passed (10.8m)
+  300 passed (10.3m)
