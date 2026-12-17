@@ -2,7 +2,8 @@
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
 import { AssignSource } from "../components/AssignSource.js";
-import { BasedButton } from "@based/ui/astryx";
+import { HistoryButtons } from "../shell/AreaTopbar.js";
+import { BasedButton, BasedPageHeader, BasedDetailPanel } from "@based/ui/astryx";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { JobMenu } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -153,6 +154,22 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 
   const store = replica?.store;
   const page = store?.blocks.get(pageID);
+  // Bei einem direkten Treffer enthält die Replik mitunter nur die Zeile.
+  // Dasselbe Schema wie im Peek laden, ohne alle Geschwister zu öffnen.
+  const parentID = page?.parent.startsWith("d:") ? page.parent.slice(2) : undefined;
+  const parentDB = parentID ? store?.databases.get(parentID) : undefined;
+  const Properties = slots.DatabaseView;
+  const [schemaAttempt, setSchemaAttempt] = useState(0);
+  const [schemaError, setSchemaError] = useState(false);
+  useEffect(() => {
+    if (!parentID || parentDB || !Properties) return;
+    let live = true;
+    setSchemaError(false);
+    void client.relationTarget(pageID, parentID).then(found => {
+      if (live && !found) setSchemaError(true);
+    }, () => { if (live) setSchemaError(true); });
+    return () => { live = false; };
+  }, [client, pageID, parentID, parentDB, Properties, schemaAttempt]);
   const title = state.titles.get(pageID) ?? "";
   const outline = state.outline;
   const trashed = page?.trashedAt !== undefined;
@@ -256,12 +273,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 
   return (
     <>
-      <header className="topbar page-topbar t-desc">
-        <div className="history-buttons">
-          <BasedIconButton label="Back" tooltip="Back (⌘[)" disabled={!history.canBack} icon={<Icon name="back" size={18} />} onClick={() => history.back()} />
-          <BasedIconButton label="Forward" tooltip="Forward (⌘])" disabled={!history.canForward} icon={<Icon name="forward" size={18} />} onClick={() => history.forward()} />
-        </div>
-        <nav aria-label="Breadcrumb" className="breadcrumb">
+      <BasedPageHeader className="topbar page-topbar t-desc" title={title || "Untitled"}
+        history={<HistoryButtons history={history} />} path={<>
           {/* BSD-301: tiefe Seiten – erster und die zwei letzten Vorfahren, dazwischen „…“ (wie Notion); jeder Teil
               kürzt mit „…“, der volle Name steht im Tooltip. Ein Klick klappt die Seite mit ihren Unterseiten auf
               (wie Notion), „…“ die ausgelassenen Vorfahren. */}
@@ -279,8 +292,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
               <span aria-hidden="true">/</span>
             </span>
           ))}
-          <span className="crumb-current" aria-current="page" title={title || "Untitled"}>{title || "Untitled"}</span>
-        </nav>
+        </>}>
         <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : isGuest() && state.status.state === "memory" ? "Shared link" : SYNC_LABEL[state.status.state]}</span>
         {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
         {page && !trashed ? (
@@ -305,7 +317,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             }} />
           </>
         ) : null}
-      </header>
+      </BasedPageHeader>
       {crumbMenu && outline ? <CrumbMenu menu={crumbMenu} outline={outline} titles={state.titles} current={pageID} onClose={() => setCrumbMenu(undefined)} onOpen={(id) => { setCrumbMenu(undefined); onOpenPage(id); }} /> : null}
       {menu ? (
         <PageMenu pos={menu} onClose={() => setMenu(undefined)} onHistory={() => { setMenu(undefined); setHistoryOpen(true); }}
@@ -415,7 +427,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {!storeReadOnly && store ? <button type="button" className="btn ghost" onClick={() => setPageFormat(store, pageID, { locked: false })}>Unlock</button> : null}
               </div>
             ) : null}
-            <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
+            <BasedDetailPanel title={
+              <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
+            } fields={parentID && Properties && store && (
+              parentDB ? <Properties key={pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
+                store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
+                : <p role="status" className="t-desc">{schemaError ? <>Properties unavailable. <BasedButton label="Try again" onClick={() => setSchemaAttempt(n => n + 1)} /></> : "Loading properties…"}</p>
+            )} />
             {page ? (
               <div className="meta-line t-desc">
                 <span>Created {longDate(fromSwift(page.createdAt))}</span>

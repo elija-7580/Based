@@ -1,6 +1,6 @@
 // Property-Liste einer Zeile (Seitenkopf im Peek): Name links, Wert rechts; Klick öffnet den Zellen-Editor.
 // Läuft im DBContext der Datenbank.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { pv, setValue, valueCase, type Block, type PropertySchema } from "@based/core";
 import { CellEditor, isEditable } from "./cells/CellEditor.js";
 import { CellView } from "./cells/CellView.js";
@@ -17,6 +17,7 @@ function isEmptyCell(row: Block, p: PropertySchema): boolean {
 }
 
 export function RowProperties({ rowID }: { rowID: string }) {
+  const prefix = useId();
   const { store, db, locked } = useDB();
   const row = store.blocks.get(rowID);
   const [editing, setEditing] = useState<{ propID: string; anchor: HTMLElement } | null>(null);
@@ -29,14 +30,16 @@ export function RowProperties({ rowID }: { rowID: string }) {
   };
   return (
     <div className="dbui-rowprops" role="list" aria-label="Properties" data-testid="row-properties">
-      {props.map((p) => {
+      {props.map((p, index) => {
+        const id = prefix + "-" + index;
         const canEdit = !locked && isEditable(p.type);
         const open = (el: HTMLElement) => setEditing({ propID: p.id, anchor: el });
         return (
           <div key={p.id} className="dbui-rowprop" role="listitem">
-            <span className="dbui-rowprop-name" title={p.description ?? p.name}><Icon name={PROPERTY_ICONS[p.type] ?? "text"} size={14} /><span className="dbui-clip">{p.name}</span></span>
+            <span className="dbui-rowprop-name" title={p.description ?? p.name}><Icon name={PROPERTY_ICONS[p.type] ?? "text"} size={14} /><span id={id + "-name"} className="dbui-clip">{p.name}</span></span>
+            {canEdit && <span hidden id={id + "-action"}>Edit</span>}
             <div className={"dbui-rowprop-value" + (canEdit ? " editable" : "")} {...(canEdit ? {
-              role: "button", tabIndex: 0, "aria-label": `Edit ${p.name}`,
+              role: "button", tabIndex: 0, id, "aria-labelledby": `${id}-action ${id}-name ${id}`,
               onClick: (e: React.MouseEvent<HTMLElement>) => { if (!(e.target as HTMLElement).closest("a")) open(e.currentTarget); },
               onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(e.currentTarget); } },
             } : {})}>

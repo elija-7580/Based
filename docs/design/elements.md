@@ -335,3 +335,24 @@ Wenn das Gerät kein Netz meldet, steht „Offline“ als ruhiger Status in der 
 „Assign to agent…“ öffnet dasselbe BasedDialog auf einer Seite, an einer Person, in einer Aufgabe und im Mailverlauf. Die Auswahl verwendet BasedPicker, die Anweisung ein BasedTextArea. Die beschriftete Aktion „Assign“ erfordert eine selbst eingegebene Anweisung. Die Ansicht eines Laufs öffnet sich erst nach „Open run“. Ohne eingeschaltete Agenten oder mit Lesezugriff entfällt die Aktion.
 
 Auf Seiten mit Rückverweisen aus Beiträgen zeigt „Connected“ unter den Seitenverweisen die Quellen und einzelne Sprungziele als BasedLinkRow. Bei langen Titeln stehen die vier zuletzt geöffneten Seiten auf dem Telefon untereinander. Die vollständigen Namen sind zugänglich. Auf Home steht die Eingabe vor den Projektvorschlägen.
+
+### Ergänzung zu Abschnitt 4 · Gemeinsame Arbeitsflächen (18.12.2026)
+
+| Baustein in @based/ui/astryx | Einsatz |
+| --- | --- |
+| BasedPageHeader | Pfad mit Verlauf, Titel und Platz für eine Hauptaktion mit BasedButton und keys. Bei Dokumenten bleibt der Titel editierbar. |
+| BasedToolbar | Benannte Werkzeuggruppe in Lesereihenfolge. Tab erreicht jedes Ziel. In engem Platz bleiben alle Aktionen erreichbar. |
+| BasedListRow | Titel, optionaler Stand und Zuständigkeit, ergänzender Text, Zeit und Aktionen. Tasten über BasedButton. Dichte nach der Höhe von md. |
+| BasedTableRow und BasedTableCell | Semantik und Auswahl des Rasters. Die Datenbank liefert Position, Breite und Inhalte. Die Höhe folgt demselben Dichtewert wie die Liste. |
+| BasedDetailPanel | Titel und Felder in dieser Reihenfolge für Vorschau und Vollseite. RowProperties verwendet CellView und CellEditor in beiden Fällen. |
+| BasedEmpty | Bei neuen Leerzuständen genau ein nächster Schritt mit BasedButton. Bestehende zweite Aktionen bleiben bis zur Prüfung ihres Bereichs erhalten. |
+| BasedDialogFooter | Aktionen bleiben im Dialog erreichbar, Hauptaktion zuletzt. Bei Platzmangel umbrechen. |
+| BasedKeys und BasedHints | Eine flache Kappe pro Kombination, in der Fläche über AreaKeys. Auf Touch bleibt die Leiste verborgen. |
+
+### Ersetzte Varianten der Arbeitsfläche
+
+- PageView und AreaTopbar ersetzen ihre doppelten Verlaufsknöpfe und den aktuellen Pfadteil durch HistoryButtons und BasedPageHeader.
+- RowPeek ersetzt seine eigenen Drawer- und Dialograhmen durch BasedDetailOverlay. RowPeek und PageView verwenden für Titel und Eigenschaften BasedDetailPanel und RowProperties.
+- TableLayout verwendet BasedTableGrid, BasedTableRow und BasedTableCell für das bisher von Hand beschriftete Raster. Ein reines Lesebeispiel hat Tabellenrollen.
+- BasedEmpty ersetzt seinen eigenen Astryx-Knopf samt zweiter Implementierung der Tastenkappe durch BasedButton. Die beiden bestehenden Nebenaktionen in PlansView und CustomersScreen bleiben bis zur Bereichsprüfung erhalten.
+- BasedDialog verwendet für alle Aktionszeilen BasedDialogFooter. BasedHints und BasedKeys bleiben die gemeinsame Leiste und Tastenkappe. BasedListRow übernimmt nun auch Stand und Zuständigkeit.

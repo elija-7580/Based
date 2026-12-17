@@ -11,7 +11,7 @@ import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeR
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
-import { BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
@@ -76,8 +76,8 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       </div>
       {lead > 0 && <div className="dbui-col-spacer" style={{ width: lead }} aria-hidden />}
       {props.slice(from, to).map((p, i) => { const col = from + i; return (
-        <div key={p.id} role="gridcell" className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "")} style={{ width: widths[col] }}
-          data-cell={`${row.id}:${col}`} id={col === activeCol ? activeCellID(row.id, col) : undefined} aria-selected={col === activeCol || (col >= c0 && col <= c1)}
+        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "")} style={{ width: widths[col] }}
+          data-cell={`${row.id}:${col}`} id={col === activeCol ? activeCellID(row.id, col) : undefined} selected={col === activeCol || (col >= c0 && col <= c1)}
           // Touch (kein schwebender Zeiger, also auch kein „Open“ beim Überfahren): ein Tipp auf den Titel öffnet die Zeile.
           onClick={(e) => { if (p.type === "title" && onOpen && touchOnly()) onOpen(row.id); else onCell(row, col, e.currentTarget); }}>
           <CellView row={row} prop={p} wrap={wrap} blankEmptyTitle onToggleCheckbox={() => onToggle(row, p)} />
@@ -86,7 +86,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
               <Icon name="open" size={12} />Open
             </button>
           )}
-        </div>
+        </BasedTableCell>
       ); })}
       {/* Aktionen direkt an der Zeile (14.12.2026): rechts im sichtbaren Bereich, blendet beim Überfahren und in der
           Zeile mit der aktiven Zelle ein; nimmt keinen Platz in der Zeile ein (elements.md, Abschnitt 5). */}
@@ -247,6 +247,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const props = useMemo(() => propIDs.split("\u0001").flatMap((id) => propertyOf(db, id) ?? []), [propIDs, db]);
   // Platz für die Spalten (ohne Rand, Kästchen-Spalte und „+“): die Tabelle füllt die Seite, solange niemand eine Breite
   // festgelegt hat (logic/layout.ts fillWidths). 0 = noch nicht gemessen.
+  const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -254,11 +255,15 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const measure = () => {
       const cs = gridRef.current ? getComputedStyle(gridRef.current) : null;
       const margin = cs ? (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0) : 0;
+      const height = gridRef.current?.firstElementChild?.clientHeight;
+      if (height) setRowHeight(height);
       setRoom(Math.max(0, Math.floor(el.clientWidth - margin)));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    const head = gridRef.current?.firstElementChild;
+    if (head) ro.observe(head);
     return () => ro.disconnect();
   }, []);
   const stored = hasStoredWidths(view);
@@ -324,12 +329,15 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     rangeExtractor,
     count: items.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_HEIGHT : ROW_HEIGHT),
+    estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_HEIGHT : rowHeight),
     getItemKey: (i) => items[i]?.key ?? i,
     overscan: 8,
-    paddingStart: ROW_HEIGHT,
+    paddingStart: rowHeight,
+    scrollPaddingStart: rowHeight,
+    scrollPaddingEnd: rowHeight,
   });
 
+  useLayoutEffect(() => { virtualizer.measure(); }, [virtualizer, rowHeight]);
   useLayoutEffect(() => {
     if (!appending) { lastAdded.current = undefined; if (entering) setEntering(false); return; }
     entry.current?.focus({ preventScroll: true });
@@ -697,7 +705,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       if (moved && scroller) {
         const b = scroller.getBoundingClientRect(), edge = 40;
         const dx = last.x > b.right - edge ? 12 : last.x < b.left + edge ? -12 : 0;
-        const dy = last.y > b.bottom - edge && scroller.scrollHeight > scroller.clientHeight ? 12 : last.y < b.top + edge + ROW_HEIGHT && scroller.scrollTop > 0 ? -12 : 0;
+        const dy = last.y > b.bottom - edge && scroller.scrollHeight > scroller.clientHeight ? 12 : last.y < b.top + edge + rowHeight && scroller.scrollTop > 0 ? -12 : 0;
         if (dx || dy) { scroller.scrollBy(dx, dy); frame = requestAnimationFrame(update); }
       }
     };
@@ -768,7 +776,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   return (
     <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
       {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
-      <div className="dbui-table" role="grid" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
+      <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
         tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} data-range={rect ? "" : undefined} onFocus={(e) => {
@@ -783,7 +791,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           if (e.button !== 0 || t.closest("input, textarea, select, button, a, [contenteditable]")) return;
           e.preventDefault();
           if (document.activeElement !== e.currentTarget) { focusByPointer.current = true; e.currentTarget.focus({ preventScroll: true }); focusByPointer.current = false; }
-        }} style={{ width: total, height: virtualizer.getTotalSize() + ROW_HEIGHT }}>
+        }} style={{ width: total, height: virtualizer.getTotalSize() + rowHeight }}>
         <div className="dbui-thead" role="row" style={{ width: total }}>
           <div className="dbui-gutter" role="columnheader">
             {!locked && rowOrder.length > 0 && (
@@ -820,17 +828,17 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           }
           if (it.kind !== "row") return null;
           return (
-            <div key={vi.key} role="row" className={"dbui-vrow" + (wrap ? " wrap" : "") + (selected.has(it.row.id) ? " selected" : "")} aria-selected={selected.has(it.row.id) || undefined} style={style} data-index={vi.index} data-row-id={it.row.id} data-active={active?.rowID === it.row.id ? "" : undefined}
+            <BasedTableRow key={vi.key} className={"dbui-vrow" + (wrap ? " wrap" : "") + (selected.has(it.row.id) ? " selected" : "")} selected={selected.has(it.row.id) || undefined} style={style} data-index={vi.index} data-row-id={it.row.id} data-active={active?.rowID === it.row.id ? "" : undefined}
               // Rechtsklick auf die Zeile = Zeilenmenü wie in Liste, Board und Kalender (15.12.2026); im offenen
               // Zelleneditor bleibt das Menü für Text (Kopieren, Einsetzen).
               onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable='true']")) return; e.preventDefault(); setMenu({ row: it.row, anchor: { x: e.clientX, y: e.clientY } }); }}
               aria-rowindex={vi.index + 2} ref={wrap ? virtualizer.measureElement : undefined}>
               <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active?.rowID === it.row.id ? active.col : -1} range={rangeOf(it.row.id)} agent={isAgentEdit(it.row)} wrap={wrap}
                 onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} onTool={locked || touchOnly() ? undefined : onTool} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} />
-            </div>
+            </BasedTableRow>
           );
         })}
-      </div>
+      </BasedTableGrid>
       {hidden > 0 && inline && (
         <button type="button" className="dbui-load-more" onClick={() => setLimit((l) => l + inline.pageSize)}>
           Load more <span className="dbui-count">{Math.min(hidden, inline.pageSize)} of {hidden}</span>

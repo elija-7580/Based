@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
+import { HStack, Layout, LayoutContent } from "@astryxdesign/core/Layout";
+import type { ComponentPropsWithRef, ReactNode } from "react";
+import { BasedButton, type BasedButtonProps } from "./button.js";
+
+export function BasedToolbar({ label, children, className }: {
+  label: string; children: ReactNode; className?: string;
+}) {
+  // Native Tabfolge, auch wenn die Gruppe Eingabefelder enthält.
+  return <section className={className ?? "based-tools"} role="group" aria-label={label}>{children}</section>;
+}
+
+export function BasedPageHeader({ title, path, history, primary, children, className, testID }: {
+  title: string; path?: ReactNode; history?: ReactNode; children?: ReactNode;
+  primary?: Omit<BasedButtonProps, "variant">; className?: string; testID?: string;
+}) {
+  return (
+    <header className={className ?? "based-tools"} data-testid={testID}>
+      {history && <BasedToolbar label="History" className="history-buttons">{history}</BasedToolbar>}
+      <nav aria-label="Breadcrumb" className="breadcrumb">
+        {path}
+        <span className="crumb-current" aria-current="page" title={title}>{title}</span>
+      </nav>
+      {children}
+      {primary && <BasedButton {...primary} variant="primary" />}
+    </header>
+  );
+}
+
+/** Die Felder gehören zum Titel, auch wenn die Vollseite den Editor separat lädt. */
+export function BasedDetailPanel({ title, fields, children }: {
+  title: ReactNode; fields: ReactNode; children?: ReactNode;
+}) {
+  return <section className="based-detail">{title}{fields}{children}</section>;
+}
+
+export function BasedTableGrid({ staticTable, ...props }: Omit<ComponentPropsWithRef<"div">, "role"> & { staticTable?: boolean }) {
+  return <div {...props} data-based-table="" role={staticTable ? "table" : "grid"} />;
+}
+
+type GridPart = Omit<ComponentPropsWithRef<"div">, "role" | "aria-selected"> & { selected?: boolean | undefined };
+
+export function BasedTableRow({ selected, ...props }: GridPart) {
+  return <div {...props} role="row" aria-selected={selected} />;
+}
+
+export function BasedTableCell({ selected, staticTable, ...props }: GridPart & { staticTable?: boolean }) {
+  return <div {...props} role={staticTable ? "cell" : "gridcell"} aria-selected={selected} />;
+}
+
+export function BasedDialogFooter({ children }: { children: ReactNode }) {
+  return <HStack className="based-dialog-footer" gap={2} wrap="wrap" hAlign="end">{children}</HStack>;
+}
+
+export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, navigation, expand, side, children }: {
+  open: boolean; onOpenChange: (open: boolean) => void; title: string; subtitle: ReactNode;
+  navigation: ReactNode; expand: ReactNode; children: ReactNode;
+  side: { width: number; handle: ReactNode } | undefined;
+}) {
+  const header = { title, subtitle, startContent: navigation, endContent: expand, onOpenChange };
+  const content = <LayoutContent>{side?.handle}{children}</LayoutContent>;
+  return side ? (
+    <Drawer isOpen={open} onOpenChange={onOpenChange} label={title + ": page"} hasScrim={false} width={side.width}>
+      <Layout header={<DrawerHeader {...header} />} content={content} />
+    </Drawer>
+  ) : (
+    <Dialog isOpen={open} onOpenChange={onOpenChange} width="min(60rem, 92vw)" maxHeight="88dvh">
+      <Layout header={<DialogHeader {...header} />} content={content} />
+    </Dialog>
+  );
+}

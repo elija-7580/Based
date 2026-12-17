@@ -7,7 +7,7 @@
 // Seite: Zurück/Vor (⌘[ ⌘]) und der Pfad „Bereich / Ort“. Der Bereich darin führt zu seiner Startansicht.
 import { commandVisible } from "./beta.js";
 import { hiddenRoute } from "./hiddenRoute.js";
-import { BasedMenu, BasedIconButton } from "@based/ui/astryx";
+import { BasedMenu, BasedIconButton, BasedPageHeader, visibleKeys } from "@based/ui/astryx";
 import { useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
 import { NAV } from "./sidebarNav.js";
@@ -64,6 +64,15 @@ export function SplitMenu({ route, ai, homePage, onSplit }: {
   return items.length ? <BasedMenu label="Split view" items={items} variant="ghost" align="end" /> : null;
 }
 
+export function HistoryButtons({ history }: { history: PaneHistory }) {
+  return (
+    <>
+        <BasedIconButton label="Back" tooltip={`Back (${visibleKeys("Mod+[")})`} disabled={!history.canBack} icon={<Icon name="back" size={18} />} onClick={() => history.back()} />
+        <BasedIconButton label="Forward" tooltip={`Forward (${visibleKeys("Mod+]")})`} disabled={!history.canForward} icon={<Icon name="forward" size={18} />} onClick={() => history.forward()} />
+    </>
+  );
+}
+
 export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   route: Route; history: PaneHistory; onNavigate: (r: Route) => void; splitMenu?: React.ReactNode;
 }) {
@@ -73,13 +82,9 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   // „Agents / Agents“, „People / People“: heißt der Ort wie der Bereich, steht nur der Bereich da (15.12.2026).
   const c: NonNullable<ReturnType<typeof areaCrumbs>> = raw.place === raw.area && !raw.mid ? { area: raw.area, root: raw.root } : raw;
   return (
-    <header className="topbar area-topbar t-desc" data-testid="area-topbar">
-      <div className="history-buttons">
-        <BasedIconButton label="Back" tooltip="Back (⌘[)" disabled={!history.canBack} icon={<Icon name="back" size={18} />} onClick={() => history.back()} />
-        <BasedIconButton label="Forward" tooltip="Forward (⌘])" disabled={!history.canForward} icon={<Icon name="forward" size={18} />} onClick={() => history.forward()} />
-      </div>
-      <nav aria-label="Breadcrumb" className="breadcrumb">
-        {(c.place ? [{ label: c.area, route: c.root }, ...(c.mid ? [c.mid] : [])] : []).map((l) => (
+    <BasedPageHeader className="topbar area-topbar t-desc" testID="area-topbar" title={c.place ?? c.area}
+      history={<HistoryButtons history={history} />} path={
+        (c.place ? [{ label: c.area, route: c.root }, ...(c.mid ? [c.mid] : [])] : []).map((l) => (
           <span key={l.label} className="crumb">
             {/* Führt der Teil dorthin, wo man schon ist (Library → Pages), ist er Text statt eines toten Links. */}
             {routeToHash(l.route) === routeToHash(route) ? <span className="crumb-label">{l.label}</span> : (
@@ -89,10 +94,9 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
             )}
             <span aria-hidden="true">/</span>
           </span>
-        ))}
-        <span className="crumb-current" aria-current="page">{c.place ?? c.area}</span>
-      </nav>
+        ))
+      }>
       {splitMenu ? <span className="area-split">{splitMenu}</span> : null}
-    </header>
+    </BasedPageHeader>
   );
 }

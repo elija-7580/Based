@@ -20,7 +20,7 @@ export interface BasedHintsProps {
 
 export function BasedHints({ hints, testID }: BasedHintsProps) {
   return (
-    <p className="based-hints" aria-label={"Keyboard: " + hints.map((h) => `${h.keys} ${h.label}`).join(", ")} {...(testID ? { "data-testid": testID } : {})}>
+    <p className="based-hints" role="group" aria-label={"Keyboard: " + hints.map((h) => `${h.keys} ${h.label}`).join(", ")} {...(testID ? { "data-testid": testID } : {})}>
       {hints.map((h) => <span key={h.keys + h.label}><BasedKeys keys={h.keys} />{h.label}</span>)}
     </p>
   );

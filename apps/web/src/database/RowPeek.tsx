@@ -2,10 +2,7 @@
 // bedienbar), Center Peek = Astryx-Dialog. Inhalt: Titel, Property-Liste (@based/database-ui), Seiteninhalt im
 // Editor-Steckplatz. Welche Zeile offen ist und die Reihenfolge fürs Blättern kommen aus @based/database-ui.
 import { createContext, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from "react";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
+import { BasedDetailPanel, BasedDetailOverlay, BasedIconButton } from "@based/ui/astryx";
 import { plainText } from "@based/core";
 import { RowProperties, type PeekRenderProps } from "@based/database-ui";
 import { BlockView } from "../components/BlockView.js";
@@ -77,8 +74,7 @@ function Body({ p }: { p: Props }) {
   return (
     <InPeek.Provider value={true}>
       <div ref={bodyRef} className="row-peek-body" data-testid="row-peek" data-row-id={p.rowID} data-mode={p.mode} tabIndex={-1} data-autofocus={titleFirst(p) ? undefined : ""}>
-        <Title p={p} />
-        <RowProperties rowID={p.rowID} />
+        <BasedDetailPanel title={<Title p={p} />} fields={<RowProperties key={p.rowID} rowID={p.rowID} />} />
         <div className="row-peek-content" data-testid="row-peek-content">
           {settled !== p.rowID
             ? <p className="t-desc row-peek-loading" aria-busy="true">Opening…</p>
@@ -200,26 +196,21 @@ export function RowPeek(p: Props) {
   const position = p.index >= 0 ? `${(p.index + 1).toLocaleString("en-US")} of ${p.total.toLocaleString("en-US")}` : "Not in this view";
   const nav = (
     <span className="row-peek-nav">
-      <IconButton label="Previous page" tooltip="Previous page (⌃⇧↑)" variant="ghost" icon={<Icon name="up" size={16} />} isDisabled={!p.onPrev} onClick={() => p.onPrev?.()} />
-      <IconButton label="Next page" tooltip="Next page (⌃⇧↓)" variant="ghost" icon={<Icon name="down" size={16} />} isDisabled={!p.onNext} onClick={() => p.onNext?.()} />
+      <BasedIconButton label="Previous page" tooltip="Previous page (⌃⇧↑)" variant="ghost" icon={<Icon name="up" size={16} />} disabled={!p.onPrev} onClick={() => p.onPrev?.()} />
+      <BasedIconButton label="Next page" tooltip="Next page (⌃⇧↓)" variant="ghost" icon={<Icon name="down" size={16} />} disabled={!p.onNext} onClick={() => p.onNext?.()} />
     </span>
   );
   const full = p.onOpenFull
-    ? <IconButton label="Open as full page" tooltip="Open as full page" variant="ghost" icon={<Icon name="expand" size={16} />} onClick={() => p.onOpenFull?.()} />
+    ? <BasedIconButton label="Open as full page" tooltip="Open as full page" variant="ghost" icon={<Icon name="expand" size={16} />} onClick={() => p.onOpenFull?.()} />
     : null;
   const subtitle = <span className="row-peek-position" data-testid="row-peek-position">{position}</span>;
-  const content = <LayoutContent><Body p={p} /></LayoutContent>;
-  const sideContent = <LayoutContent><ResizeHandle width={width} onWidth={(w) => peekWidthPref.set(w)} /><Body p={p} /></LayoutContent>;
-  if (p.mode === "centerPeek") {
-    return (
-      <Dialog isOpen={isOpen} onOpenChange={onOpenChange} width="min(60rem, 92vw)" maxHeight="88dvh">
-        <Layout header={<DialogHeader title={p.databaseTitle} subtitle={subtitle} startContent={nav} endContent={full} onOpenChange={onOpenChange} />} content={content} />
-      </Dialog>
-    );
-  }
   return (
-    <Drawer isOpen={isOpen} onOpenChange={onOpenChange} label={`${p.databaseTitle}: page`} hasScrim={false} width={`${width}px`}>
-      <Layout header={<DrawerHeader title={p.databaseTitle} subtitle={subtitle} startContent={nav} endContent={full} onOpenChange={onOpenChange} />} content={sideContent} />
-    </Drawer>
+    <BasedDetailOverlay open={isOpen} onOpenChange={onOpenChange} title={p.databaseTitle}
+      subtitle={subtitle} navigation={nav} expand={full}
+      side={p.mode === "centerPeek" ? undefined : {
+        width, handle: <ResizeHandle width={width} onWidth={(w) => peekWidthPref.set(w)} />,
+      }}>
+      <Body p={p} />
+    </BasedDetailOverlay>
   );
 }

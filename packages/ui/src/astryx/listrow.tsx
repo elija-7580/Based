@@ -11,6 +11,8 @@ import type { MouseEvent, ReactNode } from "react";
 
 export interface BasedListRowProps {
   title: string;
+  state?: string;
+  owner?: string;
   /** Icon 16 links (in `muted`; `iconTone="ink"`: wartet auf den Nutzer, `danger`: gescheitert). */
   icon?: ReactNode;
   iconTone?: "muted" | "ink" | "danger";
@@ -48,7 +50,7 @@ export interface BasedListRowProps {
 }
 
 export function BasedListRow({
-  title, icon, iconTone = "muted", description, meta, metaTone = "muted", extra, actions, actionsShown = "hover", unread, agent = false, option = false,
+  title, state, owner, icon, iconTone = "muted", description, meta, metaTone = "muted", extra, actions, actionsShown = "hover", unread, agent = false, option = false,
   selected = false, below, onClick, onDoubleClick, as = "div", id, className, ariaLabel, tabIndex, testID, data,
 }: BasedListRowProps) {
   const Tag = as;
@@ -63,6 +65,8 @@ export function BasedListRow({
         {icon ? <span className="based-row-icon" data-tone={iconTone} aria-hidden="true">{icon}</span> : null}
         <span className="based-row-title" title={title}>{title}</span>
         {description ? <span className="based-row-desc t-desc">{description}</span> : <span className="based-row-fill" />}
+        {state && <span className="based-row-info t-desc" title={state}>{state}</span>}
+        {owner && <span className="based-row-info t-desc" title={owner}>{owner}</span>}
         {extra ? <span className="based-row-extra">{extra}</span> : null}
         {meta !== undefined || actions ? (
           <span className="based-row-end">
