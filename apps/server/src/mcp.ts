@@ -134,6 +134,9 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
   server.server.setRequestHandler(CallToolRequestSchema, async (req): Promise<CallToolResult> => {
     // run_tool {name, args} meint das Werkzeug darin: Regeln, Rückfragen und Herkunft gelten für dieses.
     const { name, input: args } = unwrap(req.params.name, (req.params.arguments ?? {}) as JSONValue);
+    if (name === "remember" && args && typeof args === "object" && "saved_by" in args) {
+      return fail("The active Based run supplies the memory author. Omit saved_by.");
+    }
     // Mail und Kalender des Servers: Regeln wie oben; Senden, Einladen, Löschen nur nach Zustimmung im Eingang.
     if (extra && isExtra(name)) {
       if (extra.isWrite(name) || name.startsWith("calendar_")) {

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type RunData } from "@based/brain";
+import { AgentBrain, AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type RunData } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
 import { addRow, agentPerson, createTaskTracker, pv, setValue, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ServerAgents, type ServerProviderStatus } from "../src/agent-engine.js";
@@ -75,6 +75,27 @@ describe("Agenten auf dem Server mit Abo", () => {
     await waitFor(() => runsOf(app).some((r) => r.data.endedAt !== undefined), 4000);
     expect(runsOf(app)[0]!.data).toMatchObject({ status: "done", taskRowID: row, result: expect.stringContaining(row), modelRef: "claude/auto" });
     expect(store.children("b:" + row)).toHaveLength(2);
+  });
+
+  it("uses the subscription for learning and recall in fresh sessions, only saving with permission", async () => {
+    const { app, now } = await server({ claude: true });
+    const agents = new AgentStore(app.sync.store, () => now);
+    const agentID = agents.createAgent({ name: "Meetings", model: "claude/auto" }).id;
+    const run = async (text: string) => {
+      const run = agents.assign({ agentID }, text);
+      await app.scheduler.cycle();
+      await waitFor(() => agents.run(run.id)?.data.endedAt !== undefined, 4000);
+      expect(agents.run(run.id)?.data).toMatchObject({ status: "done", modelRef: "claude/auto" });
+      return agents.run(run.id)!.data.result;
+    };
+    const brain = new AgentBrain(app.sync.store);
+    await run("learn-review-day");
+    expect(brain.activeMemories()).toHaveLength(0);
+    expect(await run("read-review-day")).toBe("Unknown");
+    agents.saveMain(d => { d.permissions.rules = "allow based.remember"; });
+    expect(await run("learn-review-day")).toBe("Noted.");
+    expect(brain.activeMemories()).toMatchObject([{ by: agentID, title: "Weekly reviews are on Tuesday." }]);
+    expect(await run("read-review-day")).toContain("Weekly reviews are on Tuesday.");
   });
 
   it("names an expired subscription and keeps the selected plan on retry", async () => {

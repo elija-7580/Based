@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { parseKey, type WorkspaceStore } from "@based/core";
+import { parseKey, trashPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
@@ -20,7 +20,7 @@ import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
-import { combineToolHosts, runApprovedHostRequests } from "@based/brain";
+import { AgentBrain, combineToolHosts, runApprovedHostRequests } from "@based/brain";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
@@ -430,6 +430,13 @@ export function createApp(opts: AppOptions): App {
     now: opts.nowMillis ?? Date.now, interval: opts.scheduleEvery ?? 30_000,
   });
   const github = registerGithub(router, sync.store, opts.github, opts.nowMillis ?? Date.now, ledger, opts.scheduleEvery !== false, db);
+  router.add("DELETE", "/agents/v1/:agentID/memories/:id", ({ params }) => {
+    const id = params.id!;
+    const found = new AgentBrain(sync.store).memories().some(m => m.id === id && m.by === params.agentID);
+    if (!found) return error("No such memory for this agent.", 404);
+    if (sync.store.isReadOnly || !trashPages(sync.store, [id]).length) return error("Could not move the memory to Trash.", 409);
+    return json({ id, trashed: true });
+  });
   router.add("GET", "/agents/v1/background", () => json({
     enabled: !!scheduler.projects && opts.scheduleEvery !== false && !sync.store.isReadOnly,
     ...(scheduler.projects ? { model: scheduler.projects.model.label } : {}), github: github.status(),

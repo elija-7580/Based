@@ -39,3 +39,11 @@ Für die nächste Seite den Wert von `nextOffset` als `offset` übergeben. Bei `
 Für den Umzug zuerst einen kleinen Teilbestand importieren und Seitenstruktur, Zeilenzahlen, Beziehungen und Dateien mit dem Original vergleichen. Eine zweite MCP-Verbindung kann über `recall` und `about_me` prüfen, ob dieselben Erinnerungen bereitstehen. Die Quelldaten bis zur Kontrolle aufbewahren.
 
 Weitere Angaben zu [MCP](mcp.md) und [Verbindungen](workspace-connect.md).
+
+## Gedächtnis je Agent
+
+`about_me` mit `{"view":"memories","agent_id":"<Kennung aus list_team>"}` liefert die aktiven Einträge
+dieses Agenten mit ID und `agent_id`. Die Seitenzählung gilt für die gefilterte Liste. Ohne Filter bleiben
+die gemeinsamen Einträge und alle Autoren sichtbar. `saved_by` ist der Based-Laufzeit vorbehalten.
+Externe Clients speichern mit `remember` im gemeinsamen Gedächtnis. Eine Ersetzung braucht denselben Autor.
+Über Vergessen entscheidet der Besitzer in Based.
