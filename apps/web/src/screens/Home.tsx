@@ -333,10 +333,17 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const recorded = useRef(false);
   useEffect(() => {
     if (!state.ready || !snap || !paneActive || recorded.current || isGuest()) return;
-    recorded.current = true;
-    const now = Date.now();
-    setSince(homeVisit.previous(now));
-    homeVisit.record(now);
+    const visit = () => {
+      if (document.hidden || recorded.current) return;
+      recorded.current = true;
+      const now = Date.now();
+      setSince(homeVisit.previous(now));
+      homeVisit.record(now);
+    };
+    visit();
+    if (recorded.current) return;
+    document.addEventListener("visibilitychange", visit);
+    return () => document.removeEventListener("visibilitychange", visit);
   }, [state.ready, snap, paneActive]);
   const closePreview = () => {
     flushSync(() => setSelectedKey(undefined));

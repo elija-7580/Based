@@ -102,3 +102,31 @@ for (const width of [390, 430]) {
     });
   });
 }
+
+test("Home shows work completed while away and Enter opens the result", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("home-empty")).toBeVisible();
+  await page.waitForFunction(() => !!localStorage.getItem("based.homeVisit"));
+  await page.goto("/#library");
+  await expect(page.getByTestId("home")).toHaveCount(0);
+  await page.evaluate(async () => {
+    type Client = { agents(a: unknown): Promise<{ id: string }> };
+    const c = (globalThis as unknown as { __based: { client: Client } }).__based.client;
+    const r = await c.agents({ op: "assign", to: { agentID: "00000000-0000-4000-8000-0000000a6e17" }, task: "Summarize launch notes" });
+    await c.agents({ op: "updateRun", id: r.id, patch: { status: "done", result: "Launch confirmed for Monday." } });
+    await c.agents({ op: "inboxSync" });
+  });
+  await page.goBack();
+  const list = page.getByTestId("home-list");
+  const run = list.getByTestId("home-row").filter({ hasText: "Summarize launch notes" });
+  await expect(run).toContainText("Since last visit");
+  await expect(run).toContainText("Launch confirmed for Monday.");
+  await list.focus();
+  await page.keyboard.press("End");
+  await expect(run).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("agent-result")).toContainText("Launch confirmed for Monday.");
+  await page.goBack();
+  await expect(run).toBeVisible();
+  await expect(run).not.toContainText("Since last visit");
+});

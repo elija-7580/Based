@@ -91,7 +91,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
         </span>
       </header>
       <h2 tabIndex={-1} className="t-section home-preview-title">{item.title}</h2>
-      {h.answer !== undefined && item.taskID ? <TaskAnswer answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
+      {h.answer !== undefined && item.taskID ? <TaskAnswer writable={!!h.writable} answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
       {h.answer === undefined && subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
 
       {item.event && h.writable ? <section className="home-preview-actions">

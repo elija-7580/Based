@@ -25,13 +25,13 @@ export interface TaskCardHandlers {
 }
 
 /** Die Antwort bleibt auch nach dem Schließen des Auftrags direkt auf Home benutzbar. */
-export function TaskAnswer({ answer, onSaveAsPage, onContinueInChat }: { answer: string } & Pick<TaskCardHandlers, "onSaveAsPage" | "onContinueInChat">) {
+export function TaskAnswer({ answer, onSaveAsPage, onContinueInChat, writable = true }: { answer: string; writable?: boolean } & Pick<TaskCardHandlers, "onSaveAsPage" | "onContinueInChat">) {
   return <>
     <span tabIndex={-1} className="task-answer-x" data-testid="home-task-answer">{answer}</span>
-    <span className="task-actions">
+    {writable && <span className="task-actions">
       <Button variant="secondary" label="Save as page" onClick={onSaveAsPage} />
       <Button variant="ghost" label="Continue in chat" onClick={onContinueInChat} />
-    </span>
+    </span>}
   </>;
 }
 
