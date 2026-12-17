@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MAIN_AGENT_ID, RulesPlannerEngine, scheduleRunID, TaskRunner, toMs } from "@based/brain";
+import type { FinishedPage } from "@based/brain/home";
+import { fromMs, MAIN_AGENT_ID, RulesPlannerEngine, scheduleRunID, TaskRunner, toMs } from "@based/brain";
 import { StoreClient } from "./client.js";
 import { LOCAL_CALENDAR } from "@based/brain/calendar";
 import { BrainClient } from "../brain/client.js";
@@ -188,4 +189,31 @@ it("does not take the server queue on a lost connection or a missing subscriptio
   }
   server.note({ executes: false, providers: [] });
   expect(server.reservesQueue()).toBe(false);
+});
+
+it("continues a weekend of finished work across a SQLite worker restart", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-finished-"));
+  dirs.push(dir);
+  const file = join(dir, "home.sqlite");
+  const first = setup(file);
+  await first.client.init({});
+  const sinceMs = Date.now() - 72 * 3_600_000;
+  const backend = clientRunBackend(first.client);
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) ids.push((await backend.createRun({ title: "Weekend " + i, agentID: MAIN_AGENT_ID,
+    status: "done", kind: "schedule", endedAt: fromMs(sinceMs), result: "Delivered" })).id);
+  const query = { op: "finishedSince", sinceMs, limit: 7 } as const;
+  const a = await first.client.agents<FinishedPage>(query);
+  expect(a.items).toHaveLength(7);
+  expect(a.nextCursor).toBeDefined();
+  first.host.stop();
+  const second = setup(file);
+  await second.client.init({});
+  const b = await second.client.agents<FinishedPage>({ ...query, cursor: a.nextCursor! });
+  expect(b.nextCursor).toBeUndefined();
+  expect([...a.items, ...b.items].map(item => item.runID)).toEqual(ids.sort());
+  expect(b.items.every(it => it.context === "Delivered")).toBe(true);
+  await expect(second.client.agents({ ...query, sinceMs: NaN })).rejects.toThrow();
+  const cursor = { ...a.nextCursor!, throughMs: Date.now() + 86_400_000 };
+  await expect(second.client.agents({ ...query, cursor })).rejects.toThrow("cursor");
 });

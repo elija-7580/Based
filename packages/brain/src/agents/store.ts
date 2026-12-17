@@ -214,14 +214,19 @@ export class AgentStore {
     return t;
   }
 
-  /** Die neuesten 200 plus offene Übergaben – eine späte Rückgabe muss beantwortbar bleiben. */
-  tasks(): TaskView[] {
+  /** All readable task records for explicit queries, before the snapshot limit. */
+  taskRecords(): TaskView[] {
     const out: TaskView[] = [];
     for (const id of this.store.rootIDs(TASK_TYPE)) {
       const t = this.taskView(id);
       if (t) out.push(t);
     }
-    return out.sort((a, b) => b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1))
+    return out;
+  }
+
+  /** Die neuesten 200 plus offene Übergaben – eine späte Rückgabe muss beantwortbar bleiben. */
+  tasks(): TaskView[] {
+    return this.taskRecords().sort((a, b) => b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1))
       .filter(({ data }, index) => index < TASK_LIMIT || (!!data.serverRequest && !["done", "filed", "undone"].includes(data.state))
         || (!!data.githubIssue && data.state === "question") || (data.delegatedRunIDs?.length && (data.state === "delegated" || data.state === "question")));
   }

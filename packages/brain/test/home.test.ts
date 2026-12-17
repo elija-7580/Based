@@ -2,12 +2,12 @@
 // die Startseite (Auftragskarte in ihren Zuständen, welcher Auftrag am Composer steht, Bogen-Buckets, Kosten,
 // Begrüßungssatz, Agent-/Projekt-Detail).
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AgentStore, fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData, type ScheduleData, type TaskData, type TaskView } from "../src/index.js";
 import { createDatabase, keysBetween, pv, setValue } from "@based/core";
 import { CRM_BLOCK_ID } from "../src/crm/customers.js";
 import {
-  agentDetail, doneValue, dueItems, groupByProject, showCost, arcGeometry, arcStageHeight, fitArcWidth, arcPath, arcPoint, arcTicks, composerTask, costLine, frameStart, greetingSentence, homeModel, overlaps, placeSide,
+  finishedSince, homeList, agentDetail, doneValue, dueItems, groupByProject, showCost, arcGeometry, arcStageHeight, fitArcWidth, arcPath, arcPoint, arcTicks, composerTask, costLine, frameStart, greetingSentence, homeModel, overlaps, placeSide,
   projectDetail, ringLayout, taskCard, timeToT, visibleTicks, type HomeModel, BRIEF_DAYS, briefChartLabel, briefLabel, briefWindow, dayStart, morningBrief,
 } from "../src/home/index.js";
 
@@ -546,4 +546,76 @@ it("only an accepted project goal counts as complete when its steps have finishe
   expect(completed()).toBe("0");
   s.tasks[0]!.data.state = "done";
   expect(completed()).toBe("1");
+});
+
+it("pages the available finished records beyond Home's 24-hour and 200-request windows", () => {
+  let time = NOW - 72 * hour;
+  const store = new WorkspaceStore({ node: "a", persistence: new MemoryPersistence(), now: () => fromMs(time) });
+  const agents = new AgentStore(store, () => time);
+  const sinceMs = time;
+  const old = agents.createTask("Weekend");
+  agents.fileNote(old.id, "Saved");
+  time += hour;
+  for (let i = 0; i < 201; i++) agents.createTask("Pending " + i);
+  expect(agents.tasks().some(t => t.id === old.id)).toBe(false);
+  const job = (title: string, end: number) => agents.createRun({
+    kind: "schedule", title, status: "done", endedAt: fromMs(end), agentID: MAIN_AGENT_ID, result: title + " result",
+  });
+  job("Before", sinceMs - 1);
+  job("Future", NOW + 1);
+  const same = Array.from({ length: 213 }, (_, i) => job("Reminder " + i, time).id).sort();
+  const task = agents.createTask("Delegation");
+  agents.fileNote(task.id, "Saved");
+  const delegated = agents.createRun({ kind: "subagent", title: "Delegate", agentID: MAIN_AGENT_ID, status: "failed",
+    endedAt: fromMs(NOW), taskID: task.id, result: "Login expired" });
+  for (const kind of ["main", "chat"] as const) agents.createRun({ kind, status: "done", title: kind, agentID: MAIN_AGENT_ID });
+  const query = { sinceMs, limit: 4 };
+  let page = finishedSince(agents, query, NOW);
+  expect(page.items[0]).toMatchObject({ runID: delegated.id, taskID: task.id, context: "Login expired", atMs: NOW });
+  const items = [...page.items];
+  expect(page.nextCursor).toBeDefined();
+  for (const cursor of [
+    { ...page.nextCursor!, throughMs: NOW + 1 }, { ...page.nextCursor!, atMs: sinceMs - 1 },
+    { ...page.nextCursor!, atMs: NOW + 1 }, { ...page.nextCursor!, id: "" },
+  ]) expect(() => finishedSince(agents, { ...query, cursor }, NOW)).toThrow();
+  expect(() => finishedSince(agents, { ...query, sinceMs: 0, cursor: page.nextCursor! }, NOW)).toThrow();
+  const later = job("Later", NOW + 2);
+  agents.updateRun(same.at(-1)!, { result: "Updated detail" });
+  const reads = vi.spyOn(agents, "runs");
+  while (page.nextCursor) {
+    expect(items.length).toBeLessThan(same.length + 2);
+    page = finishedSince(agents, { ...query, cursor: page.nextCursor }, NOW + hour);
+    expect(page.throughMs).toBe(NOW);
+    items.push(...page.items);
+    expect(finishedSince(agents, { sinceMs: NOW + 2 }, NOW + hour).items.map(i => i.runID)).toEqual([later.id]);
+  }
+  expect(items.map(i => i.runID ?? i.taskID)).toEqual([delegated.id, ...same, old.id]);
+  expect(items.at(-2)?.context).toBe("Updated detail");
+  expect(reads).toHaveBeenCalledTimes(1);
+  reads.mockRestore();
+  expect(items.at(-1)).toMatchObject({ atMs: sinceMs, card: { state: "filed" } });
+  expect(finishedSince(agents, { sinceMs: NOW + 3 }, NOW + hour)).toMatchObject({ items: [], source: "local" });
+  for (const limit of [0, -1, 1.5, 101, NaN]) expect(() => finishedSince(agents, { sinceMs, limit }, NOW)).toThrow();
+  expect(() => finishedSince(agents, { sinceMs: NaN }, NOW)).toThrow();
+});
+
+it("keeps project details and the 24-hour and ten-item bounds in the short Home list", () => {
+  const projectID = "launch";
+  const done = task("ask", { state: "done", projectID, result: "Prepared", at: NOW });
+  const boundary = task("day", { state: "done", at: NOW - 24 * hour });
+  const earlier = task("old", { state: "done", at: NOW - 24 * hour - 1 });
+  const short = (runs: Rec<RunData>[]) => homeList({ nowMs: NOW, model: homeModel({
+    nowMs: NOW, frame: "week", approvals: [], snapshot: snap({ tasks: [done, boundary, earlier], runs }),
+  }) }).items;
+  const main = run("main", { kind: "main", taskID: done.id, status: "done", endMs: NOW });
+  expect(short([main]).map(i => i.taskID)).toEqual(["ask", "day"]);
+  const answered = task("answer", { state: "done", answer: "Yes", projectID, at: NOW });
+  const linked = run("answer-mirror", { kind: "main", taskID: answered.id, status: "done", endMs: NOW, result: "Mirror" });
+  const view = homeModel({ snapshot: snap({ tasks: [answered], runs: [linked] }), approvals: [], nowMs: NOW, frame: "week", projectName: () => "Launch" });
+  expect(view.done).toMatchObject([{ taskID: answered.id, projectID, detail: "Answered" }]);
+  const recent = Array.from({ length: 14 }, (_, i) => run("r" + i, { status: "done", endMs: NOW - (i + 1) * min }));
+  const items = short([main, ...recent]);
+  expect(items).toHaveLength(10);
+  expect(items[0]).toMatchObject({ taskID: done.id, context: "Prepared", projectID, card: { state: "done", projectID } });
+  expect(items.slice(1).map(i => i.runID)).toEqual(recent.slice(0, 9).map(r => r.id));
 });
