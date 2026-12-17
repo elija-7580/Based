@@ -20,6 +20,7 @@ function eligible(mail: MailService, account: AccountRow, m: MessageRow): boolea
   const tracked = new Set(mail.store.folders(account.id)
     .filter(f => f.role === "sent" || f.role === "drafts" || f.role === "inbox").map(f => f.path));
   return !mail.store.threadMessages(m.threadId).some(other => other.id !== m.id && tracked.has(other.folder)
+    && !(other.folder === m.folder && m.messageId && other.messageId === m.messageId && same(other.from.address, m.from.address))
     && (other.date > m.date || (other.date === m.date && (other.folder !== m.folder || other.uid > m.uid))));
 }
 

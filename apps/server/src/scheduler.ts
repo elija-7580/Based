@@ -23,6 +23,7 @@ export interface SchedulerOptions {
   journal?: RoutineJournal;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
+  recover?: AgentRunnerOptions["recover"];
   engine?: AgentRunnerOptions["engine"] | undefined;
 }
 
@@ -84,7 +85,7 @@ export class Scheduler {
       ? new AgentRunner({
         backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + randomUUID(), now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
-        approvals: "defer", ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), {

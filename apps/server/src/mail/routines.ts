@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { createHash } from "node:crypto";
-import type { RoutineFire } from "@based/brain";
+import { routineRunID, type RoutineFire } from "@based/brain";
 import type { SqlDatabase } from "@based/sync";
 import type { Logger } from "../log.js";
 import type { Scheduler } from "../scheduler.js";
@@ -19,6 +19,10 @@ export class MailRoutines {
     const key = createHash("sha256").update(JSON.stringify([account.id, row.messageId?.trim().toLowerCase() || row.id])).digest("hex");
     const event = { messageId: row.id, key, accountID: account.id, account: account.email, subject: row.subject, from: { address: row.from.address, ...(row.from.name ? { name: row.from.name } : {}) }, snippet: row.snippet };
     for (const fire of this.scheduler.mailRules(event)) {
+      if (fire.cause.mailTriage && fire.cause.key) {
+        this.db.run("INSERT OR IGNORE INTO mail_triage(run, source, account_id) VALUES (?, ?, ?)",
+          [routineRunID(fire.routineID, fire.cause.key), row.id, account.id]);
+      }
       this.db.run("INSERT OR IGNORE INTO mail_routine_pending(account_id, id, fire) VALUES (?, ?, ?)",
         [account.id, fire.routineID + "/" + key, JSON.stringify(fire)]);
     }

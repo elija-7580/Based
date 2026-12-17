@@ -81,6 +81,8 @@ export interface AgentRunnerOptions {
   /** Höchstens so viele Läufe gleichzeitig (Standard 2). */
   concurrency?: number;
   runTimeoutMs?: number;
+  /** Local journal proves the interrupted operation is idempotent. */
+  recover?: (run: Rec<RunData>) => boolean;
   canStart?: (run: Rec<RunData>) => boolean;
   now?: () => number;
   onChange?: () => void;
@@ -189,13 +191,17 @@ export class AgentRunner {
       // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
       // Die Spiegelung des Hauptauftrags folgt dem TaskRunner, auch während die delegierten Läufe arbeiten.
       if (r.data.external === true || r.data.kind === "main") continue;
-      if (!isServerOwner(this.owner) && causeOf(r.data)?.serverCalendar === true) continue;
+      if (!isServerOwner(this.owner) && (causeOf(r.data)?.serverCalendar === true || causeOf(r.data)?.mailTriage === true)) continue;
       const lease = r.data.lease;
       if (!lease || lease.owner === this.owner || toMs(lease.until) <= this.now()) {
         const guard = lease?.owner === this.owner ? { abandonedLease: lease } : { requireExpired: true };
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
         if (r.data.status === "needsYou" && r.data.approval && this.o.approvals !== "deny") {
           if (lease) await this.o.backend.updateRun(r.id, { ...guard, lease: null });
+          continue;
+        }
+        if (r.data.status === "running" && this.o.recover?.(r)) {
+          await this.o.backend.updateRun(r.id, { ...guard, status: "queued", lease: null, reserveUSD: null });
           continue;
         }
         await this.o.backend.updateRun(r.id, { ...guard, status: "failed", result: "Interrupted — Based was closed while this ran.", lease: null, approval: null });
@@ -210,7 +216,7 @@ export class AgentRunner {
     const queued = startableRuns(runs).filter((r) => {
       if (this.o.canStart && !this.o.canStart(r)) return false;
       if (r.data.resume?.server && this.o.approvals !== "defer") return false;
-      if (!isServerOwner(this.owner) && causeOf(r.data)?.serverCalendar === true) return false;
+      if (!isServerOwner(this.owner) && (causeOf(r.data)?.serverCalendar === true || causeOf(r.data)?.mailTriage === true)) return false;
       if (r.data.planID && budgets?.get(r.data.planID)?.level === "stop") return false;
       // Keine Startschleife durch die Änderung running → queued, solange ein anderer Lauf das Geld reserviert.
       return r.data.result !== BUDGET_BUSY || !holds.some(({ data }) => data.agentID === r.data.agentID ||
