@@ -736,11 +736,16 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* Editor (@based/editor): Text bündig mit dem Titel, Griffe und Plus in der linken Randspalte wie in Notion. */
 .shell-editor { margin-inline: calc(-1 * var(--space-8)); }
 .shell-database.full { height: calc(100vh - var(--space-8) * 4); min-height: calc(var(--page-measure) / 2); }
-/* Tasten einer ganzen Datenbank: stehen unter der Ansicht; die Ansicht wird um ihre Höhe kürzer, damit die Leiste im
-   Fenster bleibt und nichts überdeckt (die Tabelle rollt in sich). */
-/* 11.12.2026: dazu der Rand der Fläche (oben und unten je 12 px) – sonst lag die Leiste bei 1280 × 820 halb unter dem Rand. */
-.shell-database.full:has(+ .shell-database-keys) { height: calc(100vh - var(--space-8) * 4 - var(--control-sm) - var(--space-2) * 2 - var(--space-5)); }
-.shell-database-keys { padding-block: var(--space-2); }
+/* The shared footer reserves its actual height, including wrapped hints. Give the data
+   the remaining space below the page title. A tall cover can still scroll out of view. */
+@media (pointer: fine) {
+  .panel > .page.page-database:has(.shell-database[data-view-keys]) {
+    flex: 1 1 0; display: flex; flex-direction: column; padding-bottom: 0;
+    & > .page-grid { flex: 1 0 auto; grid-template-rows: auto minmax(calc(var(--space-8) * 4), 1fr); }
+    & > .page-grid > .page-body { contain: size; }
+    & > .page-grid > .page-body > .shell-database.full { height: 100%; min-height: 0; }
+  }
+}
 /* Tasks: die Tasten stehen im Fuß der Fläche (shell/AreaFootKeys.tsx); die Ansicht lässt ihm Platz. */
 .tasks-screen .shell-database.full { height: calc(100vh - var(--space-8) * 4 - var(--space-5)); }
 .shell-database.inline { margin-block: var(--space-2); }

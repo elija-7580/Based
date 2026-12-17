@@ -34,3 +34,7 @@ Tasten an der Stelle gelten, an der man gerade ist.
 - Whiteboard und Graph haben eigene Tasten, stehen aber noch nicht im Register.
 - Kürzel selbst belegen (Einstellungen) – das Register ist dafür vorbereitet, die Verarbeitung noch nicht.
 - Am Mac zu prüfen: Menüleiste (Klick und Kürzelanzeige), ⇧⌘/ gegen die Hilfe-Suche von macOS.
+
+### Stand 17.12. · J5
+
+Der ältere Hinweis zu Graph ist erledigt. Das Whiteboard führt seine vorhandenen Werkzeuge unter „Whiteboard“. Die Kurzanzeige richtet sich nach dem Fokus auf der Zeichenfläche. In der Library bewegt J/K den Fokus auf die Namen. Enter öffnet, Alt+Enter öffnet daneben, X wählt aus, Shift+X erweitert die Auswahl und Esc hebt sie auf. Home/End springen zum ersten bzw. letzten Namen. Buchstaben im Suchfeld bleiben Text. Vollseitendatenbanken zeigen ihre ansichtsabhängigen Tasten am selben Ort wie Listen.

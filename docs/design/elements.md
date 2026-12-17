@@ -229,3 +229,9 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### J5 · Tasten im Bereich
+
+Eine Vollseitendatenbank verwendet wie die Library und People genau ein `AreaKeys` je Arbeitsfläche. Der Fuß belegt die Höhe der sichtbaren `BasedHints`, auch bei Umbruch. Der Inhalt kann bis zur letzten Zeile rollen. Auf Touch bleibt die Leiste ausgeblendet. Eine eingebettete Tabelle, eine Zeilenvorschau und eine leere Ansicht ohne verfügbare Tastaturaktionen belegen keinen zusätzlichen Fuß. Die Library zeigt in der leeren Ansicht die vorhandene globale Suche. Das Design-Kit zeigt die Tastenkappen in derselben Reihenfolge wie die Liste.
+
+Der Tastaturfokus liegt auf dem echten Zeilentitel. X ändert den Zustand der Checkbox, die Auswahl bleibt vom Fokus getrennt. Die Kurzanzeige eines Whiteboards hat Vorrang vor den normalen Blocktasten, solange die Zeichenfläche selbst Tastendrücke empfängt. Farben, Maße und Schriftwahl folgen den vorhandenen Elementen. O05 und die Vorbilder stehen in der Designübersicht.

@@ -13,7 +13,16 @@ const CHORD_GROUP: Record<string, string> = { g: "Go to", s: "Split view" };
 export function ShortcutHud({ ai }: { ai: boolean }) {
   const shown = useSyncExternalStore(keyHints.subscribe, keyHints.get);
   // `shown` ist der Auslöser: die Stelle gilt für den Moment, in dem die Anzeige erscheint
-  const groups = useMemo(() => (shown ? hudFor(scopeOf(document.activeElement), { ai, list: listSupport(document.activeElement), area: areaOf(document.activeElement) ?? areaOf(document.querySelector("main .panel[data-active], main .panel:not([data-pane])")) }) : []), [shown, ai]);
+  const groups = useMemo(() => {
+    if (!shown) return [];
+    const focus = document.activeElement;
+    // The canvas handles its own keys only on the root. Tool buttons, text and slides own theirs.
+    if (focus?.matches(".wb-root:not([data-editing], [data-present], [data-tool=text])")
+        && focus.querySelector('[data-testid="board-tool-pen"]:enabled')) {
+      return hudFor("global", { ai, area: "Whiteboard" });
+    }
+    return hudFor(scopeOf(focus), { ai, list: listSupport(focus), area: areaOf(focus) ?? areaOf(document.querySelector("main .panel[data-active], main .panel:not([data-pane])")) });
+  }, [shown, ai]);
   // Nach „g“ oder „s“ (shell/goKeys.ts): dieselbe Anzeige, nur mit den Tasten, die jetzt folgen können.
   const chord = useSyncExternalStore(chordHint.subscribe, chordHint.get);
   const chordGroup = chord ? CHORD_GROUP[chord] : undefined;

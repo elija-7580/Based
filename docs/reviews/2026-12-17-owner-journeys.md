@@ -48,3 +48,5 @@ Geprüfter Quellstand `ce94d40b` vor der Änderung. Die Zuordnung stammt aus `sh
 [Schiene mit Namen](../design/screens/owner-2026-12-17/j4-nav-900-light.jpg) · [Folgetasten](../design/screens/owner-2026-12-17/j4-where-900-dark.jpg) · [Pfad im Kopf](../design/screens/owner-2026-12-17/j4-people-1280-light.jpg).
 
 O13 · Vom Fokus im leeren Aufgabenraster zu Calendar. Am Hauptstand zuerst den Fokus aus dem Raster bewegen. Im Entwurf G D. Mit aktiver Zelle zuerst Esc. Eine G-Taste im Textfeld bleibt Text. Vorbild Linear. Ursache 1 und 2 wie O04.
+
+O12 · J5, [Datenbank bei 900 × 600](../design/screens/owner-2026-12-17/j5-dbkeys-900-light.jpg). Oberkante des Hinweises bei 601,19. Die Mindesthöhe der Tabelle und der gesonderte Fuß addieren sich. Superhuman reserviert Platz für die Befehle am unteren Rand. [Library](../design/screens/owner-2026-12-17/j5-library-900-light.jpg) benötigt vom Titel bei fünf Einträgen in allen zehn Vorher-Bildern sechs Tab bis zum ersten Namen. Linear und Superhuman bewegen die Auswahl mit J und K. **4 Hinweise** und **1 Fokus und Eingabe**.

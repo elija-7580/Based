@@ -197,3 +197,11 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### J5 · Am Listenanfang und am Fensterrand
+
+O05. In der Library brauchte der Weg vom Titel zum ersten Namen sechs Tab-Schritte. Wie in [Linear](https://linear.app/docs/keyboard-shortcuts) und Superhuman erreicht J die erste Zeile, K die vorige, X wählt aus und Enter öffnet. Der sichtbare Fokus gehört dem echten Titelknopf, auch bei langen Listen. Die Suche behält die Buchstaben. Ein Tastendruck im Menü gehört dem Menü.
+
+Im kleinen Desktopfenster begann die Tastenleiste der Vollseitendatenbank unterhalb der Fensterkante. Der feste Fuß des aktiven Bereichs zeigt wie in Superhuman die verfügbaren Befehle. Die Datenbank erhält den Platz zwischen dem Titel und diesem Fuß. Eingebettete Ansichten erzeugen keinen zweiten Fuß. Am Telefon bleibt der Platz den Inhalten und der vorhandenen Touch-Navigation vorbehalten.
+
+Die Tastatursuche findet die vorhandenen Werkzeuge des Whiteboards unter Whiteboard. Bei Fokus auf der beschreibbaren Zeichenfläche erscheint die Auswahl der Werkzeuge beim Halten der Befehlstaste. Vorbild ist die Werkzeughilfe in Figma. Graph und People behalten ihre bereits vorhandenen Tasten.

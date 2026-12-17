@@ -415,3 +415,21 @@ export const firstCombo = (e: KeyEntry) => e.keys.split(" / ")[0]!;
   { id: "list.allVisible", label: "Select visible rows", keys: "Mod+A", scope: "list", group: LISTS },
   { id: "list.range", label: "Select through this row", keys: "Shift+X", scope: "list", group: LISTS },
 );
+
+// Whiteboard tools already handled by BoardController. Keep the editor out of the shell bundle.
+// The browser test compares these entries with the live toolbar.
+const whiteboard = [
+  ["select", "Select", "V"], ["hand", "Hand", "H"], ["pen", "Pen", "P"],
+  ["highlighter", "Highlighter", "Shift+P"], ["eraser", "Eraser", "E"], ["lasso", "Lasso", "L"],
+  ["text", "Text", "T"], ["note", "Sticky note", "N"], ["shape", "Shape", "R"],
+  ["connector", "Connector", "A"], ["frame", "Frame", "F"],
+  ["next", "Focus the next object", "Tab / Shift+Tab"], ["edit", "Place, edit or open", "Enter"],
+  ["clear", "Cancel or return to Select", "Escape"], ["delete", "Delete selection", "Backspace / Delete"],
+  ["duplicate", "Duplicate selection", "Mod+D"], ["fit", "Fit to contents", "Mod+0"],
+] as const;
+for (const [id, label, keys] of whiteboard) {
+  (KEYMAP as KeyEntry[]).push({
+    id: "whiteboard." + id, label, keys, scope: "area", area: "Whiteboard", group: "Whiteboard",
+    hud: ["select", "hand", "pen", "text", "note", "clear"].includes(id),
+  });
+}
