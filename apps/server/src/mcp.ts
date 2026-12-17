@@ -54,7 +54,7 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   const target = targetPage(input);
   const v = Permissions.from(rules, main.permissions.mode).ruleVerdict({ tool: "based." + tool, argument: mainArgument(input), ...(target ? { paths: pagePathCandidates(store, target) } : {}) });
   if (v?.effect === "deny") return `Not allowed by the permission rules in Based (${v.reason}).`;
-  if (v?.effect === "ask" && tool !== "update_project" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
+  if (v?.effect === "ask" && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
   return undefined;
 }
 
@@ -157,6 +157,24 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
       if (refused) return fail(refused);
       // A client bypasses executeTool. Queue project policy changes for human review,
       // and bind the request to the original project even if its name changes later.
+      // A client-provided name is not an authenticated Based agent. Never silently delegate main-agent rights.
+      if (name === "create_schedule" || name === "update_schedule") {
+        try {
+          const input = checkArgs(def, args);
+          const agents = new AgentStore(pages.store);
+          const schedule = name === "update_schedule" ? agents.schedules().find((s) => s.id === input.id) : undefined;
+          if (name === "update_schedule" && !schedule) return fail("No such schedule.");
+          const main = agents.main();
+          const rule = Permissions.from(main.permissions.rules, main.permissions.mode).ruleVerdict({ tool: "based." + name, argument: mainArgument(input) });
+          if (rule?.effect === "deny") return fail("Not allowed by the permission rules in Based.");
+          if (rule?.effect !== "allow" || input.delete === true || (schedule && schedule.data.agentID !== MAIN_AGENT_ID)) {
+            return text(createToolRequest(pages.store, {
+              name, input, actor: opts.appActor ?? mcpActor(server), title: name === "create_schedule" ? "Create a background routine" : "Change a background routine",
+              preview: JSON.stringify(input, null, 2), ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
+            }));
+          }
+        } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
+      }
       if (name === "update_project") {
         try {
           const input = checkArgs(def, args);

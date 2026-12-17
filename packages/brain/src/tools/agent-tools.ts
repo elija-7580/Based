@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Läufe, Inbox, Hauptagent und Projekte (BSD-221 Teil 3). Die Texte folgen dem, was die CLI erwartet (`runs.ts`).
+import { triggerOf, type RoutineTrigger } from "../agents/routines.js";
 import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, toMs, type AgentData, type ProjectStatus } from "../agents/records.js";
 import { dueItems } from "../home/due.js";
@@ -11,6 +12,10 @@ import type { ToolCtx } from "./context.js";
 import { createProjectText, getProjectText, getRunText, inboxText, listProjectsText, listRunsText, resolveInboxText, updateProjectStatusText } from "./runs.js";
 
 /** Was `parseSchedule` liest (lokale Zeit des Geräts bzw. Servers). */
+const timing = {
+  timeZone: str("IANA time zone, for example Europe/Berlin. Specify the user's zone for clock times."),
+  budget_eur: { type: "number", minimum: 0, description: "Maximum euros per run. Defaults to the task budget." },
+};
 const SCHEDULE_FORMS = "“daily 07:30”, “weekdays 18:00”, “weekly mon,thu 09:00”, “monthly 1 08:00”, “every 2h”, “hourly” or once “2026-12-01 09:00” (local time)";
 
 export function agentTools(ctx: ToolCtx): ToolDef[] {
@@ -132,9 +137,11 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       group: "agents", write: false,
       spec: { name: "list_schedules", description: "Scheduled agent runs: when, what, next run, on or off.", inputSchema: obj({}) },
       run: () => {
-        const all = new AgentStore(store).schedules();
+        const agents = new AgentStore(store);
+        const all = agents.schedules();
+        const defaultBudget = agents.main().perTaskEUR ?? 0.5;
         if (all.length === 0) return "No schedules.";
-        return all.map((s) => `- ${s.data.when} — ${s.data.prompt.split("\n")[0]!.slice(0, 120)} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${s.data.nextAt !== undefined ? ` · next ${new Date(toMs(s.data.nextAt)).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`).join("\n");
+        return all.map((s) => `- ${triggerOf(s.data)?.event ?? s.data.when} — ${s.data.prompt.split("\n")[0]!.slice(0, 120)} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${s.data.nextAt !== undefined ? ` · next ${new Date(toMs(s.data.nextAt)).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}${s.data.when ? " · " + (s.data.timeZone ?? "no saved time zone (host local)") : ""} · €${s.data.budgetEUR ?? defaultBudget}/run`).join("\n");
       },
     },
     // BSD-591: Zeitplan direkt anlegen (vorher nur über ask_main_agent). Läuft als Hauptagent mit dessen Regeln und Budget.
@@ -142,19 +149,26 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       group: "agents", write: true,
       spec: {
         name: "create_schedule",
-        description: "Schedule a recurring or one-time run of Based's main agent. It runs with the main agent's permission rules and budget; list_schedules shows it, update_schedule changes or deletes it.",
+        description: "Create a main-agent routine with either when and timeZone or an event trigger. Subject to approval. Calendar triggers use the Based calendar on the server.",
         inputSchema: obj({
-          name: str("Short name shown in Based"),
+          ...timing, name: str("Short name shown in Based"),
           when: str(SCHEDULE_FORMS),
+          trigger: obj({
+            event: { type: "string", enum: ["row.created", "row.changed", "page.created", "calendar.event", "capture.received", "mail.received", "call.transcribed"] },
+            databaseID: S, propertyID: S, equals: S, titleContains: S, fromContains: S,
+            leadMinutes: { type: "integer", minimum: 0, maximum: 1440 },
+          }, ["event"]),
           prompt: { type: "string", minLength: 1, maxLength: 4000, description: "What the agent should do each time" },
           project: str("Project id or name (optional)"),
           enabled: { type: "boolean", description: "Start turned on (default true)" },
-        }, ["when", "prompt"]),
+        }, ["prompt"]),
       },
       run: (a) => {
         const agents = new AgentStore(store);
         const prompt = needStr(a, "prompt").trim();
-        const when = needStr(a, "when").trim();
+        const event = a.trigger as Omit<RoutineTrigger, "kind"> | undefined;
+        if (event && (a.when !== undefined || a.timeZone !== undefined)) throw new ToolError("Use either trigger or when with timeZone.");
+        const when = event ? "" : needStr(a, "when").trim();
         const ref = optStr(a, "project");
         let projectID: string | undefined;
         if (ref) {
@@ -165,8 +179,11 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
         const name = optStr(a, "name")?.trim() || prompt.split("\n")[0]!.slice(0, 80);
         let s: ReturnType<AgentStore["createSchedule"]>;
         try {
-          s = agents.createSchedule(name, when, prompt, { ...(projectID ? { projectID } : {}), ...(typeof a.enabled === "boolean" ? { enabled: a.enabled } : {}) });
+          s = agents.createSchedule(name, when, prompt, {
+            ...(event ? { trigger: { ...event, kind: "event", ...(event.event === "calendar.event" ? { serverCalendar: true } : {}) } as RoutineTrigger } : {}),
+            ...(typeof a.timeZone === "string" ? { timeZone: a.timeZone } : {}), ...(typeof a.budget_eur === "number" ? { budgetEUR: a.budget_eur } : {}), ...(projectID ? { projectID } : {}), ...(typeof a.enabled === "boolean" ? { enabled: a.enabled } : {}) });
         } catch (e) { throw new ToolError(`${e instanceof Error ? e.message : String(e)} Use ${SCHEDULE_FORMS}.`); }
+        if (event) return `Scheduled “${s.name}” · ${triggerOf(s.data)?.event} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}`;
         const next = s.data.nextAt !== undefined ? ` · next ${new Date(toMs(s.data.nextAt)).toISOString().slice(0, 16).replace("T", " ")} UTC` : " · no future run";
         return `Scheduled “${s.name}” · ${s.data.when} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${next}`;
       },
@@ -176,14 +193,18 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "update_schedule",
         description: "Change a schedule: turn it on or off, change when it runs or what it does, or delete it. New schedules: create_schedule.",
-        inputSchema: obj({ id: str("Schedule id"), enabled: { type: "boolean" }, when: str(SCHEDULE_FORMS), prompt: S, delete: { type: "boolean" } }, ["id"]),
+        inputSchema: obj({ ...timing, id: str("Schedule id"), enabled: { type: "boolean" }, when: str(SCHEDULE_FORMS), prompt: S, delete: { type: "boolean" } }, ["id"]),
       },
       run: (a) => {
         const agents = new AgentStore(store);
         const id = needStr(a, "id");
-        if (!agents.schedules().some((s) => s.id === id)) throw new ToolError(`No schedule ${id} (list_schedules shows them).`);
+        const schedule = agents.schedules().find((s) => s.id === id);
+        if (!schedule) throw new ToolError(`No schedule ${id} (list_schedules shows them).`);
+        if (triggerOf(schedule.data) && (a.when !== undefined || a.timeZone !== undefined)) throw new ToolError("Event routines have no clock time or time zone.");
         if (a.delete === true) { agents.deleteSchedule(id); return "Deleted the schedule."; }
-        const patch: { enabled?: boolean; when?: string; prompt?: string } = {};
+        const patch: { enabled?: boolean; when?: string; prompt?: string; timeZone?: string; budgetEUR?: number } = {};
+        if (typeof a.timeZone === "string") patch.timeZone = a.timeZone;
+        if (typeof a.budget_eur === "number") patch.budgetEUR = a.budget_eur;
         if (typeof a.enabled === "boolean") patch.enabled = a.enabled;
         if (optStr(a, "when")) patch.when = optStr(a, "when")!;
         if (optStr(a, "prompt")) patch.prompt = optStr(a, "prompt")!;

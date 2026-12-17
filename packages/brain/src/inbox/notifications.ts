@@ -123,11 +123,12 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
       out.push(draft(["needsYou", r.id, call], { kind: "needsYou", at: r.updatedAt, key: `${target.type}:${target.id}`, title: d.kind === "request" ? "A tool asks for your approval" : `${who} needs your approval`, subject, body: clip(d.approval?.name ? `Wants to use ${d.approval.name}` : undefined), actor, target }));
       continue;
     }
-    if (d.status !== "done" && d.status !== "failed") continue;
+    const skipped = d.kind === "schedule" && d.status === "cancelled" && d.result?.startsWith("Skipped:");
+    if (d.status !== "done" && d.status !== "failed" && !skipped) continue;
     if (d.kind === "request") continue;
     const at = d.endedAt ?? r.updatedAt;
     if (toMs(at) < nowMs - RUN_NOTIFY_WINDOW_MS) continue;
-    const failed = d.status === "failed";
+    const failed = d.status === "failed" || skipped;
     if (d.kind === "schedule") {
       const routine = (d.scheduleID ? src.routineName?.(d.scheduleID) : undefined) ?? subject ?? "Routine";
       out.push(draft([failed ? "routineFailed" : "routineFinished", r.id], { kind: failed ? "routineFailed" : "routineFinished", at, key: d.scheduleID ? `routine:${d.scheduleID}` : `run:${r.id}`, title: failed ? `${routine} failed` : `${routine} finished`, subject: routine === subject ? undefined : subject, body: clip(d.result), actor, target: { type: "run", id: r.id } }));

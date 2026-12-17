@@ -42,6 +42,7 @@ import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
 import { registerGithub, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
+import { routineJournal } from "./routine-journal.js";
 import { registerCaptureTriage } from "./capture-triage.js";
 import { shareTools } from "./share-tools.js";
 import { CardDav } from "./carddav.js";
@@ -187,7 +188,7 @@ export function createApp(opts: AppOptions): App {
   const web = opts.web === false ? undefined : webApi(opts.web ?? {});
   const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
   const ledger = new EffectLedger(db, opts.nowMillis);
-  const scheduler = new Scheduler(sync.store, { log, ledger, ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+  const scheduler = new Scheduler(sync.store, { log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const agentProviders = opts.agentProviders?.(sync.store);
