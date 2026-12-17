@@ -329,3 +329,9 @@ Bei weniger als 150 CSS-Pixeln sichtbarer Höhe nimmt die offene Auswahlliste ku
 ### Netzstatus am Telefon
 
 Wenn das Gerät kein Netz meldet, steht „Offline“ als ruhiger Status in der Textgröße der Oberfläche über der unteren Navigation. Während der Eingabe bleibt der Hinweis oberhalb der Tastatur im Seitenfluss. Er nimmt keinen Fokus und verschwindet bei Netzrückkehr. Der Zustand des Abgleichs mit dem Server steht weiter in „Sync & server“.
+
+### Gemeinsame Zuweisung und Rückverweise
+
+„Assign to agent…“ öffnet dasselbe BasedDialog auf einer Seite, an einer Person, in einer Aufgabe und im Mailverlauf. Die Auswahl verwendet BasedPicker, die Anweisung ein BasedTextArea. Die beschriftete Aktion „Assign“ erfordert eine selbst eingegebene Anweisung. Die Ansicht eines Laufs öffnet sich erst nach „Open run“. Ohne eingeschaltete Agenten oder mit Lesezugriff entfällt die Aktion.
+
+Auf Seiten mit Rückverweisen aus Beiträgen zeigt „Connected“ unter den Seitenverweisen die Quellen und einzelne Sprungziele als BasedLinkRow. Bei langen Titeln stehen die vier zuletzt geöffneten Seiten auf dem Telefon untereinander. Die vollständigen Namen sind zugänglich. Auf Home steht die Eingabe vor den Projektvorschlägen.

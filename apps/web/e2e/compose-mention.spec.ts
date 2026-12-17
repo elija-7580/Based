@@ -82,31 +82,36 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
   });
 }
 
-for (const theme of ["light", "dark"]) test("a linked title in a comment opens the page without asking an agent · " + theme, async ({ page }) => {
-  await page.addInitScript(theme => localStorage.setItem("based.appearance", JSON.stringify({ theme })), theme);
-  const id = await start(page, "tasks", "Weekend with @Main agent");
-  const tracker = page.getByTestId("tasks-tracker");
-  await tracker.getByRole("button", { name: "New", exact: true }).last().click();
-  await page.waitForFunction(() => { const el = document.activeElement as HTMLElement; return el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)); });
-  await page.keyboard.type("Pack bags");
-  await page.keyboard.press("Enter");
-  const labels = await tracker.getByRole("columnheader").allInnerTexts();
-  await tracker.getByRole("row").filter({ hasText: "Pack bags" }).getByRole("gridcell").nth(labels.findIndex(n => n.trim() === "Name")).hover();
-  await tracker.getByRole("button", { name: "Open Pack bags" }).click();
-  const activity = page.getByTestId("task-activity");
-  const field = activity.getByRole("textbox", { name: /^Comment/ });
-  await insert(page, field, false, true);
-  await readable(activity.getByRole("button", { name: /^Comment/ }));
-  await expect(activity.getByTestId("task-comment")).toHaveCount(0);
-  await field.press("ControlOrMeta+Enter");
-  const link = activity.getByTestId("task-comment").getByRole("link", { name: "Weekend with @Main agent" });
-  await expect(link).toHaveAttribute("href", "#page-" + id);
-  await expect(activity.getByTestId("task-run")).toHaveCount(0);
-  await link.press("Enter");
-  await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
-  await page.reload();
-  await page.getByTestId("connected").getByText("Activity 1", { exact: true }).click();
-  await expect(page.getByTestId("task-comment")).toBeFocused();
+for (const theme of ["light", "dark"]) test("a linked title in a comment opens the page without asking an agent · " + theme, async ({ playwright, browserName, baseURL }) => {
+  // WebKit private contexts have no durable workspace. Test an actual reopen.
+  const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! });
+  try {
+    const page = context.pages()[0] ?? await context.newPage();
+    await page.addInitScript(theme => localStorage.setItem("based.appearance", JSON.stringify({ theme })), theme);
+    const id = await start(page, "tasks", "Weekend with @Main agent");
+    const tracker = page.getByTestId("tasks-tracker");
+    await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+    await page.waitForFunction(() => { const el = document.activeElement as HTMLElement; return el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)); });
+    await page.keyboard.type("Pack bags");
+    await page.keyboard.press("Enter");
+    const labels = await tracker.getByRole("columnheader").allInnerTexts();
+    await tracker.getByRole("row").filter({ hasText: "Pack bags" }).getByRole("gridcell").nth(labels.findIndex(n => n.trim() === "Name")).hover();
+    await tracker.getByRole("button", { name: "Open Pack bags" }).click();
+    const activity = page.getByTestId("task-activity");
+    const field = activity.getByRole("textbox", { name: /^Comment/ });
+    await insert(page, field, false, true);
+    await readable(activity.getByRole("button", { name: /^Comment/ }));
+    await expect(activity.getByTestId("task-comment")).toHaveCount(0);
+    await field.press("ControlOrMeta+Enter");
+    const link = activity.getByTestId("task-comment").getByRole("link", { name: "Weekend with @Main agent" });
+    await expect(link).toHaveAttribute("href", "#page-" + id);
+    await expect(activity.getByTestId("task-run")).toHaveCount(0);
+    await link.press("Enter");
+    await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+    await page.reload();
+    await page.getByTestId("connected").getByText("Activity 1", { exact: true }).click();
+    await expect(page.getByTestId("task-comment")).toBeFocused();
+  } finally { await context.close(); }
 });
 
 test("a submitted chat reference opens its target", async ({ page }) => {
