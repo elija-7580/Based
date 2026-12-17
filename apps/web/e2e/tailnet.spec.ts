@@ -115,9 +115,15 @@ test("Workspace menu opens device pairing and returns to the same place", async 
   const menu = page.getByRole("button", { name: /^Workspace menu/ });
   await expect(menu).toBeVisible();
   await menu.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Add a device" })).toBeVisible();
+  const addDevice = page.getByRole("menuitem", { name: "Add a device" });
+  await expect(addDevice).toBeVisible();
+  // The dropdown transfers keyboard focus on its first animation frame.
+  // Enter before that frame would toggle the trigger a second time.
+  await expect(addDevice).toBeFocused();
   await page.keyboard.press("Home");
+  await expect(addDevice).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#prefs-pair$/);
   const pair = page.getByRole("button", { name: "Pair…" });
   await expect(pair).toBeFocused();
   await expect(pair).toBeInViewport({ ratio: 1 });
