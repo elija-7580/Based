@@ -276,3 +276,27 @@ Aktiv auf astra/agents-references ab a49eb793. Kein PR. Nächster Schritt ist di
 - 76 Brain- und acht Worker-Tests mit Typprüfung und Lint grün. Die zweite unabhängige Prüfung fand verschachtelte Zielklammern, Referenzdefinitionen ohne Abstand, irrtümlich geschluckte normale Erwähnungen und veraltete Auftragslängen. Zwei neue Gegenproben zunächst rot. Klammern werden jetzt paarweise zugeordnet, bei Definitionen zählt die erste eindeutige Adresse. Der zusätzliche Auftrag ist über seinen Beginn abgetrennt. Der Index behält die Zuordnung eines bereits erkannten Agentenchats, solange der Chat vorhanden ist. Bei unbekannter Herkunft vor dem Update kann ein bereits verwaistes altes Protokoll weiterhin wie ein eigener Chat aussehen. Importierte Chats bleiben vorsichtshalber ausgenommen, auch bei Fortsetzung. Die Sprungkennung gilt für die geladene Unterhaltung im bestehenden Navigationsschema und ist kein dauerhafter Beleg nach einer Bearbeitung. Keine nachträgliche Umschreibung alter Chatbeiträge. Übergabe entsprechend ergänzt.
 
 - Nach Korrektur der zweiten Befunde alle 84 Tests, Brain- und Web-Typprüfung und Lint grün. Nächster Schritt PR und beide Merge-Prüfungen.
+
+- [PR #253](https://github.com/elija-7580/Based/pull/253) offen bei 843497dd. Erster --fast lokal und CI laufen.
+
+- Erster --fast auf 843497dd rot im letzten Core-Durchgang mit Lazy Store. Das Anlegen der ID-Spalte bei 100.000 Zeilen dauerte 2535 ms bei einer Grenze unter 2500. J7 verändert weder Core noch die Messung. Beide betroffenen Core-Dateien danach im selben Format mit zehn Tests grün. Zweiter vollständiger --fast auf dem gleichen Stand mit unveränderten Grenzen.
+
+- Zweiter --fast auf 843497dd mit 36 Smoke- und zehn Beta-Tests grün, CI 154031115459 grün. Erzeugte Screens gesichert und zurückgesetzt. PR #253 als 026785d4 auf main, danach Fetch, Merge und Übergabe unverändert.
+
+## Anfrage J8 aus Aufgabe 2 · Prüfliste
+
+Aktiv auf astra/agents-history ab 026785d4, kein PR. Nächster Schritt ist die Abgrenzung des Home-Rückblicks.
+
+- Vollständige verfügbare abgeschlossene Arbeit seit übergebenem Zeitpunkt, Folgecursor auch bei gleichen Zeiten und mehr als zehn Ergebnissen. Vorhandene Kurzansicht unverändert.
+- Keine erfundene Aussage über fehlende Historie. Gleiche Zuordnung und sichtbare Ergebnisse wie Home, ohne Modell, Board, Hintergrundabfrage oder Doppelzählung.
+- Workerzugriff mit Tests für Zeitraum, Grenzen und Folgeseiten, Übergabe an Aufgabe 2, unabhängige Diffprüfung, lokaler --fast und CI.
+
+- Neben dem Home-Fenster begrenzt AgentStore.tasks den Snapshot auf 200 neue Aufträge und einige offene Ausnahmen. Die erste Gegenprobe meldete die fehlende Abfrage. Neue Leseoperation finishedSince verwendet jetzt die zugrundeliegenden Aufgaben- und Laufrecords. Die Kartenregeln teilen sich Home und Rückblick. Erster Wochenendtest und Fortsetzung über Worker-Neustart grün. Zeitgrenzen inklusive. Der Cursor verwendet Abschlusszeit und Kennung und hält das obere Ende der Abfrage fest. Die einzelnen Folgeseiten lesen den dann vorhandenen lokalen Stand. Nach neuem Sync für nachträglich gelieferte Ereignisse von vorn abgleichen. Nächster Schritt sind unabhängige Prüfung und Typen.
+
+- Erster J8-Durchgang 69 Tests, Pakettypen und Lint grün. Das unabhängige Review beanstandete einen in die Zukunft gesetzten Cursor und die fehlende direkte Vergleichsprobe für Auftragskarten. Neue Gegenprobe zunächst rot mit überschreibbarer Zeitgrenze. Ein solcher Cursor wird jetzt abgewiesen. Weiterhin inklusive 24-Stunden-Grenze, maximal zehn Einträge und Aufgabe mit Ergebnis und Projekt in der kurzen Liste direkt getestet. Zweite unabhängige Diffprüfung läuft.
+
+- 70 Prüfungen und Typen und Lint grün. Zweite unabhängige Prüfung fand fehlende Abdeckung für die Antwortkarte mit gespiegeltem Hauptlauf und die wiederholte Sortierung der ganzen verfügbaren Liste. Die neue Probe mit 213 zeitgleichen Läufen zählte 53 Lesevorgänge für 53 Folgeseiten. Die letzte Abfrage bleibt jetzt je AgentStore und Revision im Speicher, der Cursor dient als Suchschlüssel. Ein anderer Zeitraum oder geänderter Stand führt zur Neuberechnung. Ein gespiegelter Hauptlauf bestimmt weder die Antwortkarte noch den Projektnamen. taskCard benutzt die übergebenen Läufe für delegierte Aufträge, die bereits durch den gemeinsamen Filter ausgeschlossen sind, und den Namensauflöser für die hier nicht verwendeten Aktionsbeschriftungen. Die direkte Probe mit Antwort, Projekt und Hauptlauf ist grün. Abschließende Prüfung des Cursors angefordert.
+
+- 70 Tests und Typen und Lint nach dem Einbau des Zwischenspeichers grün. Drittes Review fand, dass zwei Abfragen sich verdrängen und die bisherige Aktualisierungsprobe nur ein Ergebnis außerhalb des Zeitfensters betraf. Der Index wächst jetzt auf das früheste angefragte Datum der aktuellen Revision. Verschiedene obere Grenzen und Cursor setzen auf demselben sortierten Stand an. Die neue Probe fragt zwischen den Seiten auch die neueren Ergebnisse ab und ändert ein noch nicht angezeigtes Ergebnis innerhalb des Fensters. Sie findet den korrigierten Text und bestätigt nur einen Lesevorgang für alle 53 Folgeseiten einschließlich der abwechselnden Abfragen.
+
+- Nach der letzten Anpassung 70 gezielte Prüfungen, Brain- und Web-Typen und Lint grün. Für J8 keine Datensatzänderung, Variable oder Migration. Weiter mit PR, vollständigem --fast und CI.

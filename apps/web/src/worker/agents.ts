@@ -2,7 +2,7 @@
 // die Einstellungen des Hauptagenten liegen als Records im Store (AgentStore); geplant und gerechnet wird im
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
-import { dueRule } from "@based/brain/home";
+import { dueRule, finishedSince, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews } from "../inbox/approval.js";
@@ -13,6 +13,7 @@ import {
 
 export type AgentAction =
   | { op: "snapshot" }
+  | ({ op: "finishedSince" } & FinishedQuery)
   | { op: "runBrainSpecs" }
   | { op: "runBrainTool"; runID: string; name: string; input: JSONValue }
   | { op: "saveCapture"; item: QuickCapture }
@@ -222,6 +223,7 @@ export class AgentHost {
       case "calendarImport": return importAppointments(this.store, a.fields);
       case "calendarChange": return changeWorkspaceEvent(this.store, a.change);
       case "snapshot": return this.primed(this.snapshot());
+      case "finishedSince": return finishedSince(s, a, Date.now());
       case "reconcileDelegations": return s.reconcileDelegations();
       case "createTask": return this.checked(() => s.createTask(a.input, { ...(a.id ? { id: a.id } : {}), ...(a.source ? { source: a.source } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
       case "tasks": return s.tasks();

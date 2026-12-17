@@ -9,7 +9,8 @@ import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "./brief.js";
 import type { DueItem } from "./due.js";
 import type { InboxRow } from "../inbox/notifications.js";
-import type { ArcCard, HomeModel, NeedsYou, RingCard } from "./model.js";
+import type { AgentStore } from "../agents/store.js";
+import { completedCards, type ArcCard, type HomeModel, type NeedsYou, type RingCard } from "./model.js";
 
 export type HomeGroupID = "needs" | "running" | "queued" | "overdue" | "today" | "tomorrow" | "week" | "open" | "finished" | "earlier";
 
@@ -114,18 +115,69 @@ function needsItem(n: NeedsYou, nowMs: number): HomeItem {
   return { ...base, kind: "question", title: n.card.input, context: n.card.head, taskID: n.taskID, ...(n.card.projectID ? { projectID: n.card.projectID } : {}) };
 }
 
+const newest = (a: Pick<ArcCard, "atMs" | "id">, b: Pick<ArcCard, "atMs" | "id">) =>
+  b.atMs - a.atMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
 function finishedItems(done: readonly ArcCard[], nowMs: number): HomeItem[] {
   const flat = done.flatMap((c) => (c.kind === "group" ? c.items ?? [] : [c])).filter((c) => c.kind === "task" || c.kind === "run");
-  return flat.filter((c) => c.atMs >= nowMs - HOME_FINISHED_MS).sort((a, b) => b.atMs - a.atMs || (a.id < b.id ? -1 : 1)).slice(0, HOME_FINISHED_MAX).map((c) => {
-    const it: HomeItem = { key: "finished:" + c.id, kind: "finished", group: "finished", title: c.title, atMs: c.atMs, agent: true, canDone: true, card: c };
-    const context = c.state === "failed" ? c.detail ?? "Failed" : c.detail;
-    if (context) it.context = context;
-    if (c.pageID) it.pageID = c.pageID;
-    if (c.taskID) it.taskID = c.taskID;
-    if (c.runID) it.runID = c.runID;
-    if (c.projectID) it.projectID = c.projectID;
-    return it;
-  });
+  return flat.filter((c) => c.atMs >= nowMs - HOME_FINISHED_MS).sort(newest).slice(0, HOME_FINISHED_MAX).map(finishedItem);
+}
+
+function finishedItem(c: ArcCard): HomeItem {
+  const it: HomeItem = { key: "finished:" + c.id, kind: "finished", group: "finished", title: c.title, atMs: c.atMs, agent: true, canDone: true, card: c };
+  const context = c.state === "failed" ? c.detail ?? "Failed" : c.detail;
+  if (context) it.context = context;
+  if (c.pageID) it.pageID = c.pageID;
+  if (c.taskID) it.taskID = c.taskID;
+  if (c.runID) it.runID = c.runID;
+  if (c.projectID) it.projectID = c.projectID;
+  return it;
+}
+
+export interface FinishedCursor { sinceMs: number; throughMs: number; atMs: number; id: string }
+export interface FinishedQuery { sinceMs: number; limit?: number; cursor?: FinishedCursor }
+export interface FinishedPage {
+  source: "local";
+  sinceMs: number;
+  throughMs: number;
+  items: HomeItem[];
+  nextCursor?: FinishedCursor;
+}
+
+// Reuse one ordered index per store revision, widening its range only on demand.
+const history = new WeakMap<AgentStore, { sinceMs: number; revision: number; cards: ArcCard[] }>();
+
+/** Inclusive bounds, most recent first. The cursor fixes the upper time bound, not a copy of the store. */
+export function finishedSince(agents: AgentStore, query: FinishedQuery, nowMs: number): FinishedPage {
+  const { sinceMs, limit = 50, cursor } = query;
+  if (!Number.isSafeInteger(sinceMs) || sinceMs < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+    throw new Error("Choose a start time in milliseconds and a limit from 1 to 100.");
+  if (cursor !== undefined && (!cursor || cursor.sinceMs !== sinceMs || !Number.isSafeInteger(cursor.throughMs) || cursor.throughMs > nowMs ||
+      !Number.isFinite(cursor.atMs) || cursor.atMs < sinceMs || cursor.atMs > cursor.throughMs ||
+      typeof cursor.id !== "string" || !/^(task|run):.+$/.test(cursor.id))) throw new Error("Invalid history cursor.");
+  const throughMs = cursor?.throughMs ?? nowMs;
+  const revision = agents.store.revision;
+  let cached = history.get(agents);
+  if (!cached || cached.revision !== revision || cached.sinceMs > sinceMs) {
+    const cards = completedCards({ tasks: agents.taskRecords(), runs: agents.runs() }, undefined, sinceMs)
+      .filter(c => Number.isFinite(c.atMs)).sort(newest);
+    cached = { sinceMs, revision, cards };
+    history.set(agents, cached);
+  }
+  const { cards } = cached;
+  let start = 0, end = cards.length;
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2);
+    if (cursor ? newest(cards[mid]!, cursor) <= 0 : cards[mid]!.atMs > throughMs) start = mid + 1;
+    else end = mid;
+  }
+  const items = cards.slice(start, start + limit).filter(c => c.atMs >= sinceMs).map(c => finishedItem({ ...c }));
+  const page: FinishedPage = { source: "local", sinceMs, throughMs, items };
+  if (cards.length > start + limit && cards[start + limit]!.atMs >= sinceMs) {
+    const { id, atMs } = cards[start + limit - 1]!;
+    page.nextCursor = { sinceMs, throughMs, id, atMs };
+  }
+  return page;
 }
 
 /** Hängt Benachrichtigungen an die Einträge mit demselben Ziel; gibt die übrigen als eigene Einträge zurück. */

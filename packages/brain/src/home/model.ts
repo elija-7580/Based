@@ -270,19 +270,18 @@ export interface HomeInput {
   due?: readonly DueItem[];
 }
 
-export function homeModel(i: HomeInput): HomeModel {
-  const { snapshot: s, nowMs, frame } = i;
-  const span = FRAME_SPAN_MS[frame];
-  const name = i.projectName ?? ((id: string) => s.projects.find((p) => p.id === id)?.name);
-  const runsOfTask = new Map<string, Rec<RunData>[]>();
-  for (const r of s.runs) if (r.data.taskID && AGENT_KINDS.has(r.data.kind)) runsOfTask.set(r.data.taskID, [...(runsOfTask.get(r.data.taskID) ?? []), r]);
+/** Same completion and delegation rules for the Home snapshot and the longer, on-demand history. */
+export function completedCards(s: Pick<AgentSnapshot, "tasks" | "runs">, composerID?: string, sinceMs = -Infinity): ArcCard[] {
+  const runsOfTask = new Set<string>();
+  for (const r of s.runs) if (r.data.taskID && AGENT_KINDS.has(r.data.kind)) runsOfTask.add(r.data.taskID);
 
   const done: ArcCard[] = [];
   for (const t of s.tasks) {
-    if (t.id === i.composerID || !isFinished(t.data.state) || t.data.state === "undone") continue;
+    if (t.id === composerID || !isFinished(t.data.state) || t.data.state === "undone" || toMs(t.data.updatedAt) < sinceMs) continue;
     // hat der Auftrag Agenten gestartet, stehen deren Läufe auf dem Bogen
     if (runsOfTask.has(t.id)) continue;
-    const card = taskCard(t, s.runs, name);
+    // All tasks with a subagent run have already been excluded.
+    const card = taskCard(t, []);
     const c: ArcCard = {
       id: "task:" + t.id, kind: "task", title: t.title || t.data.input, atMs: toMs(t.data.updatedAt), taskID: t.id,
       state: t.data.state === "done" ? "done" : t.data.state === "filed" ? "filed" : "failed",
@@ -294,6 +293,28 @@ export function homeModel(i: HomeInput): HomeModel {
     if (t.data.projectID) c.projectID = t.data.projectID;
     done.push(c);
   }
+  for (const r of s.runs) {
+    const d = r.data;
+    if (d.kind === "chat" || d.kind === "main" || !isRunFinished(d.status)) continue;
+    const atMs = toMs(d.endedAt ?? d.startedAt);
+    if (atMs < sinceMs) continue;
+    const c: ArcCard = {
+      id: "run:" + r.id, kind: "run", title: d.title || r.name, atMs, runID: r.id,
+      state: d.status === "done" ? "done" : "failed",
+    };
+    if (d.result) c.detail = d.result;
+    if (d.taskID) c.taskID = d.taskID;
+    if (d.projectID) c.projectID = d.projectID;
+    done.push(c);
+  }
+  return done;
+}
+
+export function homeModel(i: HomeInput): HomeModel {
+  const { snapshot: s, nowMs, frame } = i;
+  const span = FRAME_SPAN_MS[frame];
+  const name = i.projectName ?? ((id: string) => s.projects.find((p) => p.id === id)?.name);
+  const done = completedCards(s, i.composerID);
   const running: RingCard[] = [];
   const queued: RingCard[] = [];
   const byID = new Map(s.runs.map((r) => [r.id, r]));
@@ -323,16 +344,8 @@ export function homeModel(i: HomeInput): HomeModel {
       if (d.status === "running" && !tracking.has(r.id) && d.taskID !== i.composerID && !asking(r)) running.push(ringCard(r));
       continue;
     }
-    if (isRunFinished(d.status)) {
-      const c: ArcCard = {
-        id: "run:" + r.id, kind: "run", title: d.title || r.name, atMs: toMs(d.endedAt ?? d.startedAt), runID: r.id,
-        state: d.status === "done" ? "done" : "failed",
-      };
-      if (d.result) c.detail = d.result;
-      if (d.taskID) c.taskID = d.taskID;
-      if (d.projectID) c.projectID = d.projectID;
-      done.push(c);
-    } else if (d.status === "needsYou" && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
+    if (isRunFinished(d.status)) continue;
+    if (d.status === "needsYou" && !i.approvals.some((a) => a.runID === r.id) && !(i.active ?? []).includes(r.id)) {
       needsYou.push({ kind: "stale", id: "stale:" + r.id, runID: r.id, title: d.title || r.name, ...(d.taskID ? { taskID: d.taskID } : {}) });
     } else if (d.status === "queued" && !asking(r)) {
       const card = ringCard(r);
