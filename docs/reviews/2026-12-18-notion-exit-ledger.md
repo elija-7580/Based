@@ -116,6 +116,8 @@
 - Erster eigener roter Gesamtcheck A5. Projektbudget stoppte eine bereits vorab genehmigte Anfrage noch vor dem ersten Modellaufruf. Die neue Sperre behandelte das erstmals angelegte Protokoll als Altbestand. Auf c30ab861 alle 1351 aktiven Brain-Tests grün. Jetzt zählt das Vorhandensein eines vorherigen Chats. 56 gezielte Tests einschließlich unverändertem Projektbudget grün. Nächster Schritt ist der erneute Gesamtcheck. D1 bleibt erledigt.
 - Zweiter Tagestest am 17.12. um 21:20:07 MEZ mit allen neuen Schutzregeln aus 8cd698e2 gestartet. Ein separates, unveränderliches Archiv pro Container. Kein Netzwerk, pro Test eigener Dienst auf Loopback und eigener Speicher. Auch hier sechs von sechs Ereignissen in der ersten Minute über MCP abrufbar. Beide Durchgänge werden getrennt gezählt. Erwarteter Abschluss am 18.12. ab 21:20 MEZ.
 - Lokaler Gesamtcheck auf 8cd698e2 grün mit Standardformat, Eigenschafts-Records und verzögertem Laden. 36 Smoke-, 10 Beta- und 2 zusätzliche Browserfälle. Keine Testfotos eingecheckt. Branch an GitHub übertragen. Noch ausstehend sind die zwei realen Zeitmessungen, die erneute Prüfung und der Merge-Check.
+- Nach #267 auf f506f04b die D3-Anfrage in der Automationsübergabe beantwortet. Home hat bereits einen eigenen Wiederholungsknopf. Der bestehende Knopf nutzt den gemeinsamen Worker. Für die Anzeige des Sperrgrunds und die GitHub-Bestätigung stehen die genauen Voraussetzungen, der zuständige Auftrag und die Rückgabewerte bei B. Keine neue Anforderung an den Datenbankkern.
+- Um 22:50 MEZ den Fortbestand nach der Erneuerung der Cloud-Sitzung kontrolliert. Beide Container laufen seit dem ursprünglichen Start. Nur die Überwachung der Protokolle musste wieder verbunden werden.
 
 ### Stündliche Prüfung im isolierten Docker-Dienst
 
@@ -124,5 +126,3 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 | Stunde | b82e8f2c | 8cd698e2 | Mailversand |
 |---|---|---|---|
 | 1 | 7 | 7 | 0 |
-
-- Nach #267 auf f506f04b die D3-Anfrage in der Automationsübergabe beantwortet. Home hat bereits einen eigenen Wiederholungsknopf. Der bestehende Knopf nutzt den gemeinsamen Worker. Für die Anzeige des Sperrgrunds und die GitHub-Bestätigung stehen die genauen Voraussetzungen, der zuständige Auftrag und die Rückgabewerte bei B. Keine neue Anforderung an den Datenbankkern.
