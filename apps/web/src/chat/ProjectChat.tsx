@@ -117,7 +117,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} />
-            {writable && <PlannerControls client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
+            {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={setup} onError={setError} onSaving={setSaving} />}
           </div>
           {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until you set up a model."}</p>}

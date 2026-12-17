@@ -268,3 +268,16 @@ export function BasedField({ label, value, onChange, type = "text", hint, placeh
     />
   );
 }
+
+/** Keep the next action beside the status while there is room for both. */
+export function BasedInlineStatus({ title, message, action, testID }: {
+  title?: string; message: string; action: ReactNode; testID?: string | undefined;
+}) {
+  return (
+    <HStack className="based-inline-status" data-testid={testID} wrap="wrap" gap={2} vAlign="center">
+      {title && <strong className="t-section" role="heading" aria-level={2}>{title}</strong>}
+      {message && <span className="t-desc" role="status">{message}</span>}
+      {action}
+    </HStack>
+  );
+}

@@ -197,3 +197,9 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### J6 · Entwürfe und Modellstatus
+
+O06. Bisher sperrte fehlende Einrichtung das ganze Schreibfeld. Selbst der erste Gedanke ließ sich nicht festhalten. Wie bei einem Entwurf in [Superhuman](https://help.superhuman.com/) bleibt das Schreiben unabhängig vom Versand möglich. Die Modellauswahl dient der Einrichtung und darf den Entwurf im Chat nicht ersetzen. Beim Wechsel zurück steht der Text im selben Feld. Senden bleibt eine bewusste Aktion.
+
+Wie bei der Zuweisung in [Linear](https://linear.app/docs/creating-issues) steht der Hinweis dort, wo die nächste Aktion erfolgt. Eine ruhige Zeile nennt die konkrete Folge und bietet die Einrichtung an. Die Zeile unterscheidet Entwurf, gespeicherten Auftrag und fehlende Zusammenfassung. Auf dem Telefon darf die Aktion unter den Text umbrechen. Im Chat, bei der Planung und in der Zuweisung erscheint kein zweiter Rahmen um diese Zeile.

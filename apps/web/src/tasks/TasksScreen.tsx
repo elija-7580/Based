@@ -3,6 +3,7 @@
 // BSD-195/196/160: schlichte Auftragsliste zum Testen des Agenten-Kerns – Eingabe wird sofort eine Karte
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
+import { ModelState } from "../components/ModelState.js";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
@@ -35,7 +36,7 @@ type Tab = "tasks" | "requests";
 const TAB_KEY = "based.tasks.tab";
 const savedTab = (): Tab => { try { return sessionStorage.getItem(TAB_KEY) === "requests" ? "requests" : "tasks"; } catch { return "tasks"; } };
 
-export function TasksScreen({ client, state, onReview }: { onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+export function TasksScreen({ client, state, onReview, onSetup }: { onSetup: () => void; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   // Ohne KI (Schalter in Einstellungen) bleibt Tasks da; es fehlen nur Requests und Workflow, die von Agenten handeln.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const [picked, setTab] = useState<Tab>(savedTab);
@@ -112,7 +113,7 @@ export function TasksScreen({ client, state, onReview }: { onReview: (id: string
           </header>
           {tab === "tasks"
             ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
-            : <div className="tasks-requests"><Requests client={client} state={state} onReview={onReview} /></div>}
+            : <div className="tasks-requests"><Requests onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}
         </div>
       </article>
       {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
@@ -131,7 +132,7 @@ const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutr
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
 
-function Requests({ client, state, onReview }: { onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+function Requests({ client, state, onReview, onSetup }: { onSetup: () => void; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const [text, setText] = useState("");
@@ -191,9 +192,8 @@ function Requests({ client, state, onReview }: { onReview: (id: string) => void;
                 <TextArea label="Tell the main agent" value={text} onChange={setText} rows={2} width="100%" placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …"
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
                 <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                  <Text type="supporting" color="secondary">
-                    {ui.ready ? "Saved first, then planned — also offline." : "No model set up: tasks are saved and wait. Add one in Settings → Agents & AI."}
-                  </Text>
+                  {ui.ready ? <Text type="supporting" color="secondary">Saved first, then planned — also offline.</Text> :
+                    <ModelState context="request" onSetup={onSetup} />}
                   <Button type="submit" variant="primary" label="Send" isDisabled={!text.trim() || busy || !state.ready} />
                 </HStack>
                 {error ? <Text type="supporting" className="task-error" role="alert">{error}</Text> : null}

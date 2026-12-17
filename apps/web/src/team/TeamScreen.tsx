@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { ModelState } from "../components/ModelState.js";
 import { AgentDesigner } from "./AgentDesigner.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { onAssignRequest, takeAssign } from "./commands.js";
@@ -139,12 +140,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           {/* Plans: „Start“ eines Entwurfs ist die primäre Aktion der Ansicht, „New plan“ daher sekundär */}
           {tab === "plans" ? <BasedButton label="New plan" variant="secondary" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setEditing({ kind: "plan" })} disabled={!snap} /> : null}
         </header>
-        {!ui.ready ? (
-          <p className="t-desc team-note" data-testid="team-no-model">
-            No model connected.{" "}
-            <BasedButton label="Set up a model" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
-          </p>
-        ) : null}
+        <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         {usageWarn.length ? (
           <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
             <span className="dot error-dot" aria-hidden="true" />
@@ -433,12 +429,7 @@ function AssignDialog({ client, snap, to, name, onClose, ready, onSetup }: { cli
         <BasedButton label="Assign task" variant="primary" onClick={send} busy={busy} keys="Mod+Enter" />
       </>}>
       {/* Bedienung 15.12.2026: ohne Modell scheiterte die Aufgabe sofort nach dem Zuweisen – das steht jetzt vorher da */}
-      {!ready ? (
-        <p className="t-desc team-note" data-testid="team-assign-no-model">
-          No model is set up yet. The task is saved in Tasks, but the agent can't run it until you add one.{" "}
-          <BasedButton label="Set up a model" variant="ghost" onClick={onSetup} />
-        </p>
-      ) : null}
+      <ModelState context="assignment" ready={ready} testID="team-assign-no-model" onSetup={onSetup} />
       <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode} onChange={(v) => { setMode(v as "new" | "existing"); setError(undefined); }} testID="team-assign-mode" />
       {mode === "new" ? (
         <BasedTextArea label="Task" value={task} onChange={(v) => { setTask(v); setError(undefined); }} rows={5} autoFocus required placeholder={"First line is the title.\nThen what should be done, and what a good result looks like."} {...(error ? { error } : {})} />

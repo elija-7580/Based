@@ -6,6 +6,7 @@
 // Routine übernehmen, Done) und die Themen, rechts die Zeilen nach Wichtigkeit. Ein Klick öffnet den Vorschlag als
 // Dialog; erst dort wird etwas gestartet („Run“ ist die Zustimmung). Erledigtes und Verworfenes bleibt bis zum
 // Verlassen an seinem Platz stehen, mit Undo. Daten: Records `suggestion` (@based/brain inbox/).
+import { ModelState } from "../components/ModelState.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import {
@@ -70,7 +71,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
       try {
         await inboxTicker(client).tick();
         if (askAgent) await client.agents({ op: "suggestionsRefresh" });
-        setToast({ text: askAgent ? "Looking through your workspace. New suggestions show up here in a moment." : !ui.ready ? "Suggestions are up to date. Set up a model to let an agent look for more." : refreshWaitLabel(wait) });
+        setToast({ text: askAgent ? "Looking through your workspace. New suggestions show up here in a moment." : !ui.ready ? "Local suggestions are up to date." : refreshWaitLabel(wait) });
       } catch (e) {
         setToast({ text: message(e) });
       } finally {
@@ -196,7 +197,7 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
       hold(s.id);
       act(() => client.agents({ op: "suggestionTurnOn", id: s.id }), () => setToast({ text: "Routine turned on", action: { label: "View routines", run: () => onNavigate({ name: "team" }) } }));
     } else if (d.kind === "prompt") {
-      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. It starts as soon as a model is set up." }));
+      act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. Open the run to check its status." }));
     } else {
       const route = targetRoute(d.about?.[0]);
       if (d.action !== "reply") hold(s.id);
@@ -314,7 +315,7 @@ function Detail({ s, modelReady, onClose, onPrimary, onSettle, onStop, onNavigat
             <h3 className="t-meta">What Based will do</h3>
             {d.sends ? <p>{d.sends}</p> : null}
             {d.prompt ? <p className="t-desc foryou-prompt">{d.prompt}</p> : null}
-            {waiting && !modelReady ? <p className="t-desc">No model is set up yet, so the run waits in the queue.</p> : null}
+            {waiting && <ModelState context="suggestion" ready={modelReady} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />}
           </section>
         ) : null}
         {d.kind === "routine" && d.routine ? (

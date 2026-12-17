@@ -7,6 +7,7 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
+import { ModelNotice } from "../../components/ModelState.js";
 
 export function AstryxKit() {
   const [dialog, setDialog] = useState(false);
@@ -131,6 +132,7 @@ export function AstryxKit() {
               <BasedButton label="Mark done" keys="E" />
             </HStack>
             <BasedHints testID="kit-hints" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }]} />
+            <ModelNotice context="assignment" onSetup={() => setPicked("Set up a model")} />
             {/* Leerzustand: Icon-Kachel, Titel, ein Satz, nächster Schritt mit Tastenkappe */}
             <BasedEmpty testID="kit-empty" icon={<Icon name="library" />} title="Nothing here yet" description="Pages, databases and rows you create show up here."
               action={{ label: "New page", keys: "Mod+N", onClick: () => setPicked("New page") }} secondary={{ label: "Import", onClick: () => setPicked("Import") }} />

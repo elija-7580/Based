@@ -229,3 +229,9 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### J6 · Modellstatus am Arbeitsgegenstand
+
+`ModelState` kombiniert den vorhandenen sekundären Textstil mit einer einzelnen Aktion `BasedButton` in der Größe der übrigen Aktionen. Ohne eigenen Hintergrund. Das Element darf im vorhandenen Steuerelement für die Planung nur die Aktion enthalten, wenn der Zustand bereits genannt ist. In Chat, Anruf, Agenten, Zuweisung, Auftrag, Planung und Vorschlägen zeigt es den gemeinsamen Zustand. Während die Konfiguration geladen wird, erscheint keine Aufforderung zur Einrichtung. Das Design-Kit enthält ein Beispiel für eine ausstehende Zuweisung. Farben und Schriftwahl kommen aus den vorhandenen Text- und Knopftokens. O06 und die Vorbilder stehen in der Designübersicht.
+
+Die Umbruchzeile dafür heißt `BasedInlineStatus`. Sie ordnet optionale Überschrift, Status und Aktion mit dem vorhandenen zweiten Abstand aus dem Theme an. Der Text ist die Live-Region. Eine spätere Änderung der Verfügbarkeit darf nicht den Knopf vorlesen lassen.

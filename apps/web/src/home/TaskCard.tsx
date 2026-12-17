@@ -1,6 +1,7 @@
 // BSD-197 (Mockup v10, TaskCardsV10): die Auftragskarte direkt über dem Composer. Zeigt live den Zustand aus dem
 // Record (Received → Understanding → Rückfrage · Vorschlag → läuft → erledigt / beantwortet / Fallback). Skill-Chips
 // und Redact-Platzhalter liefert der Kern noch nicht – sie erscheinen hier deshalb (noch) nicht.
+import { ModelState } from "../components/ModelState.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { BasedButton, BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
@@ -39,7 +40,7 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
       <span className="input">{card.input}</span>
       <section className="phase" key={p} aria-label={p}>
         {p === "received" && card.waiting === "no model set up" ? (
-          <span className="task-actions"><Button variant="secondary" label="Set up a model" onClick={h.onSetUpModel} /></span>
+          <ModelState context="task" onSetup={h.onSetUpModel} />
         ) : null}
 
         {p === "understanding" || p === "executing" ? (

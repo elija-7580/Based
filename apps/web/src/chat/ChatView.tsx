@@ -1,6 +1,7 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { ModelState } from "../components/ModelState.js";
 import { GithubReview } from "./GithubReview.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Highlight } from "../components/QuickFind.js";
@@ -366,14 +367,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
 
   const empty = s.ready ? (
     <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your notes, or tell Based what to write. It can search, read and change pages and databases." />
-  ) : (
-    <BasedEmpty
-      icon={<Icon name="chat" />}
-      title="No model set up"
-      description="Connect ChatGPT or Claude, add an API key, or choose a local model."
-      action={{ label: "Set up a model", variant: "primary", onClick: () => setPane("settings") }}
-    />
-  );
+  ) : null;
 
   const showSettings = pane === "settings";
   const sideShown = useAreaSidebarShown();
@@ -479,6 +473,10 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
               {s.editing !== undefined ? <EditingBar onCancel={() => { controller.cancelEdit(); fillComposer(inputID, ""); }} /> : null}
               {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
+            </>
+          )}
+          {!cli && (
+            <>
               <GithubReview text={draft} />
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
@@ -498,6 +496,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                 if (e.key === "ArrowUp" && draft === "" && lastUser > 0 && !s.running) { stop(); startEdit(lastUser); return; }
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
               }}>
+                {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={() => setPane("settings")} />}
                 {scope && <div className="chat-contexts">{scope}</div>}
                 <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
                 <Composer client={client} key={draftKey} draftKey={draftKey}
@@ -505,9 +504,10 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   showDetails={mode === "page" || !!total}
                   inputID={inputID}
                   autoFocus={!globalThis.document?.documentElement.hasAttribute("data-phone")}
-                  placeholder={!s.ready ? "Choose a model to start" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask your notes, or tell Based what to do. / for commands"}
+                  placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask your notes, or tell Based what to do. / for commands"}
                   submitRequest={submitRequest}
                   onSubmit={(text) => {
+                    setPane("chat");
                     if (runCommand(text)) return;
                     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
                     if (brain && !brain.gate(text, controller.reach(text))) return false;
@@ -516,7 +516,8 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   }}
                   busy={s.running}
                   onStop={() => controller.stop()}
-                  disabled={!s.ready || s.loading}
+                  disabled={s.loading}
+                  sendDisabled={!s.ready}
                   hide={["agent"]}
                   options={{ compute: computeOptions, permission: permissionOptions }}
                   foot={{ compute: s.lastRoute?.model ? "Last routed answer: " + s.lastRoute.model : "Add providers in chat settings.", permission: "Every change by Based is one undo step." }}

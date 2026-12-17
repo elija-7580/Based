@@ -59,6 +59,8 @@ export interface ComposerProps {
   busy?: boolean;
   onStop?: () => void;
   disabled?: boolean;
+  /** The draft stays editable when only delivery is unavailable. */
+  sendDisabled?: boolean;
   placeholder?: string;
   /** Eigene Optionen je Pille (z. B. die eingetragenen Modelle unter Compute). */
   options?: Partial<Record<ComposerMenuKey, ComposerOption[]>>;
@@ -84,7 +86,7 @@ export interface ComposerProps {
   onAttach?: () => void;
 }
 
-export function Composer({ client, showDetails, onSubmit, busy = false, onStop, disabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
+export function Composer({ client, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
@@ -114,7 +116,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
   const dictation = useDictation(field, setText, !live || disabled || sending, draftKey);
   const [failed, setFailed] = useState<string>();
   const submit = () => {
-    if (!onSubmit || disabled || sending || dictation.active || !text.trim()) return;
+    if (!onSubmit || disabled || sendDisabled || sending || dictation.active || !text.trim()) return;
     setFailed(undefined);
     const sent = text;
     const done = (ok: boolean | void) => {
@@ -239,7 +241,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
               <Icon name="stop" size={16} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sending || dictation.active || !text.trim())}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || dictation.active || !text.trim())}>
             <Icon name="send" size={18} />
           </button>
         </div>

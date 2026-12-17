@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { ModelState } from "../components/ModelState.js";
 import { useState, useSyncExternalStore } from "react";
 import type { AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedPicker } from "@based/ui/astryx";
+import { BasedPicker } from "@based/ui/astryx";
 import { aiConfig } from "../chat/aiConfig.js";
-import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 
-export function PlannerControls({ client, snap, projectID, setProject, hideProject, setup, onError, onSaving }: {
+export function PlannerControls({ client, snap, projectID, setProject, hideProject, setup, ready, onError, onSaving }: {
   client: StoreClient; snap: AgentSnapshot | undefined; projectID: string; setProject: (id: string) => void; hideProject?: boolean;
-  setup: () => void; onError: (error: string | undefined) => void; onSaving: (v: boolean) => void;
+  ready: boolean; setup: () => void; onError: (error: string | undefined) => void; onSaving: (v: boolean) => void;
 }) {
   const config = aiConfig();
   useSyncExternalStore(config.subscribe, config.getState);
@@ -37,7 +37,7 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
       options={[{ id: "", label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} onChange={setProject} /> : null}
     {choices.length && snap ? <BasedPicker label="Planner" value={selected?.ref ?? ""} testID="home-planner"
       options={[{ id: "", label: "Same as chat", description: config.activeModel()?.ref ?? "Use your chat model" }, ...choices.map((m) => ({ id: m.ref, label: m.model, description: m.ref }))]}
-      onChange={save} /> : <BasedButton label="Set up a model" variant="ghost" icon={<Icon name="model" size={16} />} onClick={setup} />}
+      onChange={save} /> : <ModelState context="planner" ready={ready} onSetup={setup} />}
     {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}
   </section>;
 }
