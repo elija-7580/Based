@@ -1,6 +1,8 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { useModel } from "../ai/model.js";
+import { routeToHash } from "../shell/router.js";
 import { ModelState } from "../components/ModelState.js";
 import { GithubReview } from "./GithubReview.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
@@ -361,7 +363,11 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
   ];
   const levelOptions: ComposerOption[] = routing ? LEVELS.map((l) => ({ name: l.name, desc: l.desc, icon: l.icon })) : [];
   const computeOptions: ComposerOption[] = [...levelOptions, ...models.map((m) => ({ name: m.ref, desc: config.isLocal(m) ? "On this device" : m.kind === "chatgpt" ? "Your ChatGPT plan via Codex" : m.kind === "claude" ? "Your Claude plan via Claude Code" : providerInfo(m.kind).name, icon: (config.isLocal(m) ? "fast" : "model") as ComposerOption["icon"] }))];
-  computeOptions.push({ name: models.length ? "Manage models…" : "Set up a model…", desc: "Subscriptions, API keys and local models", icon: "pick" });
+  const modelState = useModel(config);
+  const serverMissing = !s.ready && !modelState.ready && config.serverModel() !== undefined;
+  const connection = "Sync & server…";
+  if (serverMissing) computeOptions.push({ name: connection, desc: "Check the server connection", icon: "pick" });
+  else computeOptions.push({ name: models.length ? "Manage models…" : "Set up a model…", desc: "Subscriptions, API keys and local models", icon: "pick" });
   const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
@@ -443,7 +449,7 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
           ) : (
             <>
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
-                {s.error ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
+                {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
                   <ChatMessages items={t.items} running={s.running} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => controller.retry()} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
                     actions={{ busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)), savePage: (n) => report(saveAsPage(n)), ...(brain ? { saveSkill: (n: number) => report(draftSkill(n)) } : {}) }} />
@@ -528,14 +534,18 @@ export function ChatView({ client, history, controller, chats, mode, onClose, on
                   sendDisabled={!s.ready}
                   hide={["agent"]}
                   options={{ compute: computeOptions, permission: permissionOptions }}
-                  foot={{ compute: s.lastRoute?.model ? "Last routed answer: " + s.lastRoute.model : "Add providers in chat settings.", permission: "Every change by Based is one undo step." }}
+                  foot={{ compute: serverMissing ? (modelState.checking ? "Checking server…" : "Server model unavailable.")
+                    : s.lastRoute?.model ? "Last routed answer: " + s.lastRoute.model : modelState.ready ? modelState.ref + " · " + modelState.source : "Add providers in chat settings.", permission: "Every change by Based is one undo step." }}
                   picked={{ compute: computeLevelName ?? active?.ref ?? (s.ready ? "Scripted" : "No model"), permission: permissionName }}
                   onPick={(key, name) => {
                     if (key === "compute") {
                       const lvl = LEVELS.find((l) => l.name === name);
                       if (lvl) config.setCompute(lvl.level);
                       else if (models.some((m) => m.ref === name)) config.setModel(name);
-                      else setPane("settings");
+                      else if (name === connection) {
+                        if (mode === "panel") onClose?.();
+                        window.location.hash = routeToHash({ name: "settings", page: "sync" });
+                      } else setPane("settings");
                     } else if (key === "permission") {
                       const p = PERMISSIONS.find((x) => x.name === name);
                       if (p) config.setPermission(p.mode as PermissionMode);

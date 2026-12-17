@@ -14,7 +14,7 @@ import { AssignSource } from "../components/AssignSource.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { displayName, formatAddress, type MailAttachment, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { VirtualList } from "@based/ui";
-import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedKeys, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
@@ -36,6 +36,7 @@ import { objectAttr } from "../shell/objects.js";
 import { idleFocus } from "../shell/idleFocus.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
+const listKeys = [{ keys: "J / K", label: "to move" }, { keys: "Enter", label: "to open" }, { keys: "X", label: "select" }, { keys: "E", label: "archive" }, { keys: "C", label: "compose" }];
 const COMPACT_REM = 44;
 /** Mit der Konto-Pille davor wird es früher eng. */
 const COMPACT_REM_ACCOUNTS = 52;
@@ -66,6 +67,7 @@ export interface MailScreenProps {
 export function MailScreen({ client, onNavigate, threadId, store = mailStore() }: MailScreenProps) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const root = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
   const [compact, setCompact] = useState(false);
   // Leiste des Bereichs zu sehen: Konten und Ansichten stehen dort. Sonst (⌘\, schmales Fenster, nicht aktive Hälfte) als Reiter hier.
   const sideShown = useAreaSidebarShown();
@@ -76,7 +78,11 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const measure = () => setCompact(el.clientWidth < (several ? COMPACT_REM_ACCOUNTS : COMPACT_REM) * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16));
+    const measure = () => {
+      const rem = el.clientWidth / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+      setCompact(rem < (several ? COMPACT_REM_ACCOUNTS : COMPACT_REM));
+      setNarrow(rem <= 36);
+    };
     measure();
     const ro = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     ro?.observe(el);
@@ -314,7 +320,9 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
 
   return (
     <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} ref={root}>
-      <AreaKeys testID="mail-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "archive" }, { keys: "R", label: "reply" }, { keys: "C", label: "new message" }, { keys: "/", label: "search" }]} />
+      {s.openId ? <AreaKeys testID="mail-keys" hints={[{ keys: "Esc", label: "back" }, { keys: "J / K", label: "move" }, { keys: "E", label: "archive" }, { keys: "R", label: "reply" }, { keys: "L", label: "flag" }]} />
+        : !s.threads.length ? <AreaKeys testID="mail-keys" hints={[{ keys: "C", label: "compose" }, { keys: "/", label: "search" }]} />
+        : narrow && !s.picked?.length ? <AreaKeys testID="mail-keys" hints={listKeys} /> : null}
       <MailSidebar s={s} store={store} />
       <div className="mail-main" data-list-keys="open done select">
         <ThreadList client={client} s={s} store={store} act={act} compact={compact} tabs={!sideShown} />
@@ -640,13 +648,7 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
                 <BasedButton label="Clear" keys="Esc" variant="ghost" onClick={() => store.clearPicks()} />
               </div>
             ) : (
-              <p className="t-meta mail-hints" data-testid="mail-hints">
-                <span><BasedKeys keys="J / K" /> to move</span>
-                <span><BasedKeys keys="Enter" /> to open</span>
-                <span><BasedKeys keys="X" /> select</span>
-                <span><BasedKeys keys="E" /> archive</span>
-                <span><BasedKeys keys="C" /> compose</span>
-              </p>
+              <div className="mail-hints"><BasedHints testID="mail-hints" hints={listKeys} /></div>
             )}
             {s.more ? <BasedButton label={s.loadingMore ? "Loading…" : "Load more"} variant="ghost" busy={s.loadingMore} onClick={() => void store.loadMore()} /> : null}
           </footer>
