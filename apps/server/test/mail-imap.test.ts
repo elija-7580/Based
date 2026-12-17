@@ -218,14 +218,16 @@ describe("IMAP/SMTP wirklich: Fehler", () => {
     expect(await kind(t.connect(creds(dead.port, smtp.port, true)))).toBe("imap:refused");
     expect(await kind(t.verifySmtp(creds(imap.port, dead.port, true)))).toBe("smtp:refused");
     // Keep the real IMAP transport, but make the negative DNS result independent of the host resolver.
+    let queried: string | undefined;
     const missing = createImapSmtpTransport({
       connectTimeoutMs: 4000,
       tls: { lookup: (host, _options, done) => {
-        expect(host).toBe("no-such-host.invalid");
+        queried = host;
         queueMicrotask(() => done(Object.assign(new Error("Unknown host"), { code: "ENOTFOUND" }), ""));
       } },
     });
     expect(await kind(missing.connect({ ...creds(imap.port, smtp.port, true), imap: { host: "no-such-host.invalid", port: 993, secure: true } }))).toBe("imap:host");
+    expect(queried).toBe("no-such-host.invalid");
   });
 
   it("der Dienst macht daraus Meldungen für Menschen", async () => {

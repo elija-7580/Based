@@ -40,3 +40,4 @@
 - [ ] Zweiter Basisfehler auf 5b60cbfa bestätigt. Die Testanmeldung „CLI fehlt“ findet das auf dem Cloud-Rechner installierte Codex. Nur in diesem Fall den Suchpfad auf das leere Testverzeichnis beschränken. Beide Umgebungsabhängigkeiten gemeinsam im kleinen Test-PR beheben.
 - [x] IMAP und ChatGPT nach Korrektur 12/12 grün. Die erste unabhängige Prüfung hat keine weiteren Fehler benannt.
 - [ ] Auch zwei Fälle aus plan-usage.test.ts sind auf 5b60cbfa rot. CODEX_HOME überschreibt den simulierten Authentifizierungspfad. Diesen explizit an die Fixture binden. Alle Erwartungen unverändert lassen.
+- Nach dem zweiten Review auch den konkreten DNS-Aufruf geprüft. Alle 18 Tests der drei Dateien grün. Keine Änderung am Produktivcode oder an Zeitgrenzen. Nächster Schritt ist ts-fast.

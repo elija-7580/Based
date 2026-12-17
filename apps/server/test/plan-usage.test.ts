@@ -40,7 +40,7 @@ describe("Abo-Verbrauch", () => {
     const asked: { url: string; auth: string | null; account: string | null }[] = [];
     let t = NOW;
     const usage = planUsage({
-      home: "/h", now: () => t,
+      home: "/h", codexHome: "/h/.codex", now: () => t,
       readText: files({
         "/h/.claude/.credentials.json": JSON.stringify({ claudeAiOauth: { accessToken: "claude-token", expiresAt: NOW + 3_600_000, subscriptionType: "max" } }),
         "/h/.codex/auth.json": JSON.stringify({ tokens: { access_token: "codex-token", account_id: "acc-1" } }),
@@ -70,12 +70,12 @@ describe("Abo-Verbrauch", () => {
   });
 
   it("ohne Anmeldung, abgelaufen, abgewiesen, Anbieter stumm", async () => {
-    const none = await planUsage({ home: "/h", readText: files({}), fetch: (async () => json({})) as typeof fetch })();
+    const none = await planUsage({ home: "/h", codexHome: "/h/.codex", readText: files({}), fetch: (async () => json({})) as typeof fetch })();
     expect(none.map((p) => p.state)).toEqual(["signedOut", "signedOut"]);
     expect(none[0]!.note).toContain("`claude`");
 
     const expired = await planUsage({
-      home: "/h", now: () => NOW,
+      home: "/h", codexHome: "/h/.codex", now: () => NOW,
       readText: files({
         "/h/.claude/.credentials.json": JSON.stringify({ claudeAiOauth: { accessToken: "x", expiresAt: NOW - 1 } }),
         "/h/.codex/auth.json": JSON.stringify({ tokens: { access_token: "y" } }),
@@ -85,7 +85,7 @@ describe("Abo-Verbrauch", () => {
     expect(expired.map((p) => p.state)).toEqual(["expired", "expired"]);
 
     const down = await planUsage({
-      home: "/h", now: () => NOW,
+      home: "/h", codexHome: "/h/.codex", now: () => NOW,
       readText: files({ "/h/.claude/.credentials.json": JSON.stringify({ claudeAiOauth: { accessToken: "x" } }), "/h/.codex/auth.json": JSON.stringify({ tokens: { access_token: "y" } }) }),
       fetch: (async (url: string) => { if (url.includes("anthropic")) return json({}, 429); throw new Error("offline"); }) as typeof fetch,
     })();
