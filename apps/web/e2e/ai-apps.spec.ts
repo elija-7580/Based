@@ -131,8 +131,16 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   await expect(dialog.getByRole("status").filter({ hasText: "Saved access" })).toBeVisible();
   expect((await permissions()).commands.every(c => !c.enabled)).toBe(true);
   // eine zweite App bekommt ein zweites Token mit eigenem Namen
+  await dialog.getByRole("button", { name: "Edit access", exact: true }).click();
+  await access.getByRole("button", { name: "Clear all" }).click();
+  await access.getByRole("button", { name: /Apply/ }).click();
+  await expect(dialog).toContainText("No commands allowed");
   await dialog.getByRole("button", { name: "Copy setup for Cursor" }).click();
   await expect(tokens.getByText("Cursor", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("0 write");
+  await tokens.getByRole("button", { name: "Edit access for Cursor" }).click();
+  await expect(access).toContainText("No commands allowed");
+  await access.getByRole("button", { name: "Cancel" }).click();
 
   if (browserName === "chromium") {
     for (const theme of ["light", "dark"] as const) {

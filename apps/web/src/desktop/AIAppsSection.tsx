@@ -183,7 +183,7 @@ function Access({ target, app, initial, close }: {
     } catch (e) { setError(message(e)); setSaving(false); }
   };
   return (
-    <BasedDialog open title={app ? "Access for " + app.name : "Access for new apps"} testID="command-access"
+    <BasedDialog open width={640} title={app ? "Access for " + app.name : "Access for new apps"} testID="command-access"
       onClose={() => close()} busy={saving} form onSubmit={() => void save()}
       actions={<>
         <BasedButton label="Cancel" disabled={saving} onClick={() => close()} />

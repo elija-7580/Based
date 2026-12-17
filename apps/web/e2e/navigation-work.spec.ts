@@ -21,8 +21,13 @@ test("Namen bei 900 auch ohne Baum und direkte Sprünge", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.locator(".qf-jump")).toHaveCount(7);
   await expect(page.getByTestId("qf-command").filter({ hasText: "Agents" }).locator(".qf-jump")).toContainText(/G A/i);
+  const field = page.getByLabel("Search pages");
+  await field.press("Alt+5");
+  await expect(field).toBeFocused();
+  await field.fill("");
   await page.keyboard.type("agents");
   await expect(page.getByTestId("qf-command").first()).toContainText("Agents");
+  await expect(page.locator(".qf-foot")).not.toContainText("Split");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#team/);
 });
