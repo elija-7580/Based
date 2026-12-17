@@ -130,6 +130,19 @@ test("Relation zu einer anderen Datenbank: Ziel wählen, verknüpfen, sichtbar a
     await page.emulateMedia({ colorScheme: "light" });
   }
 
+  // Beide Detailgrößen müssen auch die aufgelösten Werte der anderen Datenbank zeigen.
+  await page.keyboard.press("Space");
+  const peek = page.getByTestId("row-peek");
+  const linked = page.getByTestId("row-properties").locator(".dbui-rowprop-value").filter({ hasText: "Moving house" });
+  await expect(peek).toBeVisible();
+  await expect(linked).toHaveCount(2);
+  await page.getByRole("button", { name: "Open as full page" }).click();
+  await expect(peek).toHaveCount(0);
+  await expect(page.getByLabel("Page title").last()).toHaveValue("Book the van");
+  await expect(linked).toHaveCount(2);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(db.getByRole("grid")).toBeFocused();
+
   // nach dem Neuladen steht sie noch da (nur Chromium: WebKit-Testprofile haben kein OPFS, ein Neuladen verlöre dort alles)
   if (testInfo.project.name === "chromium") {
     await page.reload();

@@ -165,6 +165,17 @@ test("20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel", async ({ page
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(page.getByTestId("filter-chip")).toHaveText("Plan 1", { useInnerText: true });
   await expect(page.getByRole("group", { name: "Database tools" })).toHaveCSS("height", "40px");
+  await page.getByRole("button", { name: "Add view", exact: true }).click();
+  await page.getByTestId("add-view-list").click();
+  await page.locator("[data-view-type=list]").waitFor();
+  await page.getByRole("tab", { name: "Table", exact: true }).click();
+  await expect(page.getByLabel("Pages in view")).toHaveText("10");
+  await expect(page.locator(".dbui-group-head")).toContainText("No Select");
+});
+
+test("Aktive Ansicht bleibt beim Verkleinern sichtbar", async ({ page }) => {
+  await openTable(page);
+  const key = (k: string) => page.keyboard.press(k);
   for (const type of ["board", "list", "calendar", "gallery", "timeline"]) {
     await page.getByRole("button", { name: "Add view", exact: true }).click();
     await page.getByTestId("add-view-" + type).click();
@@ -178,6 +189,6 @@ test("20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel", async ({ page
   await expect(current).toBeInViewport({ ratio: 0.95 });
   await current.focus();
   await key("Home");
-  await expect(page.getByLabel("Pages in view")).toHaveText("10");
-  await expect(page.locator(".dbui-group-head")).toContainText("No Select");
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(page.getByLabel("Pages in view")).toHaveText("120");
 });
