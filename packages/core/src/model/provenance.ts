@@ -89,15 +89,21 @@ export function originAfterEdit(current: string | undefined, actor: Actor, creat
   return current === "ai" ? "mixed" : current;
 }
 
+/** Ein zusätzlicher oder entfernter Wert beweist die Änderung ohne Vergleich aller Zellen.
+ * Fehlende und explizit undefinierte Werte zählen für JSON gleichermaßen nicht. */
+export function differentColumns(before: Block, after: Block): boolean {
+  const a = before.values, b = after.values;
+  if (!a || !b || a === b) return false;
+  const x = Object.keys(a), y = Object.keys(b);
+  if (x.length === y.length) return false;
+  const [keys, values] = x.length > y.length ? [x, a] : [y, b];
+  return keys.every(key => values[key] !== undefined);
+}
+
 /** Hat sich der Inhalt eines Blocks geändert (nicht nur Lage, Papierkorb oder Stempel)? */
 export function contentChanged(before: Block | undefined, after: Block): boolean {
   if (!before) return true;
-  // Neue Spalte: ein zusätzlicher gespeicherter Wert genügt, auch bei langen Texten und Listen.
-  if (after.values && before.values && after.values !== before.values) {
-    for (const key of Object.keys(after.values)) {
-      if (after.values[key] !== undefined && !Object.hasOwn(before.values, key)) return true;
-    }
-  }
+  if (differentColumns(before, after)) return true;
   return before.type !== after.type || !same(before.text, after.text) || !same(before.props, after.props) || !same(before.values, after.values);
 }
 

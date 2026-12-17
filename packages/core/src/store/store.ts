@@ -7,7 +7,7 @@ import { canonicalEqual, cloneRecord } from "../json.js";
 import { compareStamps, StampClock, ZERO_STAMP, type Stamp } from "../hlc.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { diffProperties } from "../model/property-records.js";
-import type { Actor } from "../model/provenance.js";
+import { differentColumns, type Actor } from "../model/provenance.js";
 import { applyProvenance } from "./provenance-ops.js";
 import type { Block, Database, DatabaseView, PropertyRecord, PropertySchema, PropertyValue, RecordKind, WireRecord, Workspace } from "../model/records.js";
 
@@ -1149,7 +1149,8 @@ export class WorkspaceStore {
       }
       // Gleiches Objekt = nicht angefasst (Tx.put ersetzt immer durch eine Kopie; der Schnappschuss teilt `data`).
       // Spart den Vergleich als Text bei Records, die nur neu gestempelt werden (Wiederherstellen von 8.000 Seiten).
-      const unchanged = prev !== undefined && (prev.data === cur.data || same(cur, prev));
+      const changedColumns = prev?.kind === "block" && cur.kind === "block" && differentColumns(prev.data, cur.data);
+      const unchanged = prev !== undefined && !changedColumns && (prev.data === cur.data || same(cur, prev));
       if (unchanged && !tx.forced.has(key)) continue;
       if (restamp) {
         // BSD-578: Datum ohne Uhrzeit bekommt seinen Kalendertag (nur eigene Änderungen; was von anderen Geräten
@@ -1159,7 +1160,9 @@ export class WorkspaceStore {
           if (dated !== cur.data) cur = { kind: "block", data: dated };
         }
         cur = this.stamped(cur, now, tx.preserveTimestamps || unchanged);
-        this.restore(key, cur);
+        // Der Block ist bereits indexiert. Datum und Stempel ändern weder Position noch Typ.
+        if (cur.kind === "block") this.blocks.set(cur.data.id, cur.data);
+        else this.restore(key, cur);
       }
       upserts.push(cur);
       before.set(key, prev);
