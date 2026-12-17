@@ -14,7 +14,7 @@ Start in der Cloud im Worktree Based-astra-agents auf origin/main 69bfd231. PR 2
 | G8 Gedächtnis | lokal geprüft, #249 auf main |
 | G9 Last und Neustart | lokal geprüft, #251 auf main |
 
-Nächster Schritt ist die Prüfung von AGENTS.md, Graph, Übergabe und Automatisierung.
+Der aktuelle Arbeitsschritt steht jeweils im letzten Eintrag. Die ersten Prüfungen betrafen AGENTS.md, Graph, Übergabe und Automatisierung.
 
 ## G1 Prüfliste
 
@@ -300,3 +300,22 @@ Aktiv auf astra/agents-history ab 026785d4, kein PR. Nächster Schritt ist die A
 - 70 Tests und Typen und Lint nach dem Einbau des Zwischenspeichers grün. Drittes Review fand, dass zwei Abfragen sich verdrängen und die bisherige Aktualisierungsprobe nur ein Ergebnis außerhalb des Zeitfensters betraf. Der Index wächst jetzt auf das früheste angefragte Datum der aktuellen Revision. Verschiedene obere Grenzen und Cursor setzen auf demselben sortierten Stand an. Die neue Probe fragt zwischen den Seiten auch die neueren Ergebnisse ab und ändert ein noch nicht angezeigtes Ergebnis innerhalb des Fensters. Sie findet den korrigierten Text und bestätigt nur einen Lesevorgang für alle 53 Folgeseiten einschließlich der abwechselnden Abfragen.
 
 - Nach der letzten Anpassung 70 gezielte Prüfungen, Brain- und Web-Typen und Lint grün. Für J8 keine Datensatzänderung, Variable oder Migration. Weiter mit PR, vollständigem --fast und CI.
+
+- [PR #254](https://github.com/elija-7580/Based/pull/254) auf 2baf0064 offen. Erster vollständiger --fast lokal und CI laufen.
+
+- Erster --fast auf 2baf0064 bei der bestehenden CPU-Messung mit Lazy Store rot. 100.000 Zeilen, ID-Spalte 3068 statt unter 2500 ms. In den beiden anderen Formaten grün, kein geänderter Core-Code. Einzelwiederholung der zehn Prüffälle für große Datenbanken und Laufzeiten grün. Zweiter --fast mit einem Vitest-Worker je Paket, unveränderte Grenzen.
+
+- Zweiter vollständiger --fast auf 2baf0064 und CI 154045230501 grün. 36 Smoke- und zehn Beta-Fälle lokal grün. Erzeugte Bilder gesichert und zurückgesetzt. #254 als 75b4ef94 auf main. Nach Fetch main eingemischt, Übergabe unverändert.
+
+## Abschlussprüfung und Bericht
+
+Aktiv auf astra/agents-report ab 75b4ef94, kein PR. Nächster Schritt ist der lokale Docker-Build.
+
+- Den zusammengeführten Stand als Serverimage mit Standard-CLIs bauen. Größe und Start als eingeschränkter Nutzer, Health und Authentifizierung prüfen. Keine echten Dienste oder Updates.
+- Einen deutschen Bericht mit G1 bis G9, Status, PR, Prüfbelegen, exakter Realprüfung je Zeile, Schritten vom Mac, allen Variablen und Migrationen sowie Systemursachen und offenen Punkten erstellen.
+- Übergabe und Protokoll aktualisieren. Bericht zuletzt mit unabhängigem Review und beiden grünen Prüfungen über eigenen PR nach main.
+
+- Start des Berichts mit Abgleich von scripts/update.sh (nur gelesen), deploy/README.md, deploy/update-server.sh, Datenformat, GitHub- und Aufnahmevertrag. In der Anleitung stehen 5 GB, im aktuellen Skript beträgt die Standardgrenze 4 GB. Den Unterschied und das automatische Leeren des Build-Caches im Bericht benennen. Bestehende eigene Compose-Dateien werden nicht ersetzt.
+- Docker-Build aus Git-Archiv 75b4ef94 mit allen Standard-CLIs, lokalem Cloud-Proxy und temporärem CA-Mount erfolgreich. Image based-agents:75b4ef94 mit 2.695.232.504 Bytes, 196.442 Bytes mehr als beim ersten G1-Build. Compose-Vorlage mit Testwerten und config --quiet gültig. Eingeschränkter Start als UID 1000, Dateisystem nur lesbar, tmpfs für Daten und /tmp, keine Netzwerkverbindung, keine zusätzlichen Linux-Rechte. Health ok, viermal 401 anonym, dreimal 200 mit Besitzerzugang. Alle fünf CLIs im Pfad, fünf Tabellen und Index mit GitHub-Fixture vorhanden, SQLite quick_check ok. Testcontainer beendet. Nur frühere eigene Docker-Testschichten freigegeben. Nächster Schritt ist der Abschlussbericht.
+
+- Erste unabhängige Prüfung des Berichts fand unvollständige Geräteproben zu G1, G3, G4, G5, G8 und G9 und eine unklare Reihenfolge bei Konfigurationsänderungen und Sicherung. Die Betriebsprobe nennt jetzt 24 Eingänge, der Mailtest trennt Bestätigung und ausdrückliche Einzelregel. Die Zehn-Minuten-Routine bleibt bei gestopptem Testserver aktiv. Das MCP-Ergebnis nennt den zusätzlichen Termin, coveredThrough steht im Lauf. Schutz der alten Konfiguration, Platzbedarf und Rückweg vorgezogen. GitHub erst nach der Grundprüfung einrichten. Die Antwortfelder von get_capture, Login, GitHub-Abschluss, Zeitplan und Update-Befehle nochmals mit dem Quelltext verglichen. Kein Live-Zugriff.
