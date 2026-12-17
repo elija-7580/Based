@@ -23,6 +23,19 @@ function device(request?: typeof fetch) {
 }
 
 describe("G1", () => {
+  it("bevorzugt die Serverwahl vor alten automatisch gespeicherten Abos", () => {
+    const { rt, config } = device();
+    config.setClaudePlan(true);
+    const settings = JSON.stringify(config.getState().settings);
+    const restored = new AiConfig({ storage: { getItem: () => settings, setItem: vi.fn() }, runtime: () => rt });
+    rt.note({ providers: [
+      { id: "claude", summary: "ok", ready: true },
+      { id: "chatgpt", summary: "ok", ready: true, isDefault: true },
+    ] });
+    expect(restored.activeModel()?.ref).toBe("chatgpt/auto");
+    rt.note({ providers: [{ id: "claude", ready: true, summary: "ok" }], model: { ...plan.model, ref: "chatgpt/high" } });
+    expect(restored.activeModel()?.ref).toBe("chatgpt/high");
+  });
   it("unterscheidet offline, ausgeloggt und wieder verbunden ohne Geräteschlüssel", () => {
     const { rt, config, chat } = device();
     rt.note(plan);

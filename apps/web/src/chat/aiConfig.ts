@@ -156,6 +156,7 @@ export class AiConfig {
   /** Chat → Codex-Sitzung auf dem Server (nur für diese Seite; nach Neuladen beginnt eine neue mit Transkript). */
   private readonly codexSessions = new Map<string, string>();
 
+  private explicitPlan: string | undefined;
   private readonly runtime: AiConfigOptions["runtime"];
 
   constructor(opts: AiConfigOptions = {}) {
@@ -264,6 +265,7 @@ export class AiConfig {
 
   /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
   setModel(ref: string | undefined) {
+    this.explicitPlan = ref && /^(chatgpt|claude)\//.test(ref) ? ref : undefined;
     const next = { ...this.state.settings };
     if (ref) next.model = ref;
     else delete next.model;
@@ -315,11 +317,19 @@ export class AiConfig {
     return [selected, ...local.filter(m => m.ref !== selected.ref)];
   }
 
+  private planReady(kind: ProviderKind) {
+    if (!this.runtime) return this.server() !== undefined;
+    return this.serverModel()?.ref?.startsWith(kind + "/") === true ||
+      this.providers().some(p => p.id === kind && p.ready);
+  }
+
   private deviceModels(): ModelChoice[] {
     const { settings, hasKey } = this.state;
     return KINDS.flatMap((kind) => {
       const p = settings.providers[kind];
-      const usable = providerInfo(kind).viaServer ? (this.runtime ? this.serverModel()?.ref?.startsWith(kind + "/") === true || this.providers().some(p => p.id === kind && p.ready) : this.server() !== undefined) : p.baseURL.trim() !== "" && (!providerInfo(kind).needsKey || hasKey[kind]);
+      const usable = providerInfo(kind).viaServer
+        ? this.planReady(kind)
+        : p.baseURL.trim() !== "" && (!providerInfo(kind).needsKey || hasKey[kind]);
       return p.models.map((model) => ({ ref: `${kind}/${model}`, kind, model, usable }));
     });
   }
@@ -349,7 +359,7 @@ export class AiConfig {
     if (this.state.settings.model) {
       // Eine lokale Wahl bleibt auch nach einem Neustart lokal.
       const selected = this.deviceModels().find(m => m.usable && m.ref === this.state.settings.model &&
-        (this.isLocal(m) || providerInfo(m.kind).viaServer));
+        (this.isLocal(m) || m.ref === this.explicitPlan));
       if (selected) return selected;
     }
     if (server.checking) return undefined;
@@ -395,6 +405,7 @@ export class AiConfig {
   modelChanged() { this.set({}); }
 
   serverChanged() {
+    this.explicitPlan = undefined;
     this.codexSessions.clear();
     this.set({});
   }

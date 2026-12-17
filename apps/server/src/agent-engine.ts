@@ -111,6 +111,9 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
   if (selected?.ready && selected.model && (selected.kind === "key" || ["chatgpt", "claude"].includes(selected.id))) {
     return { ready: true, ref: selected.id + "/" + selected.model, source: selected.kind === "plan" ? "plan" : "server" } as const;
   }
+  if (selected?.kind === "key") {
+    return { ready: false, fix: selected.fix ? "Auf dem Server " + selected.fix + " prüfen." : "Servermodell prüfen." } as const;
+  }
   const missing = providers.find(p => p.fix?.startsWith("BASED_AGENT_MODEL="));
   const blocked = providers.find(p => p.summary.includes("BASED_CODING_ENV"));
   const login = selected?.kind === "plan" ? selected : providers.find(p => p.fix === "claude" || p.fix === "codex login");

@@ -30,7 +30,7 @@ test.beforeAll(async ({ browserName }) => {
   server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1",
     "--public-url", `http://localhost:${webPort}`, "--coding-root", root, "--coding-agents", agents], {
     cwd: serverDir,
-    env: { ...process.env, HOME: dataDir, BASED_CODING_ENV: "", PATH: `${bin}:${process.env.PATH}`, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" },
+    env: { HOME: dataDir, PATH: `${bin}:${process.env.PATH}`, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   for (let i = 0; i < 150; i++) {
@@ -61,14 +61,19 @@ test("Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel",
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
 
-  await page.reload();
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
-  const panel = page.getByTestId("chat-panel");
-  await expect(panel).toBeVisible();
-  await expect(panel.getByText("chatgpt/auto", { exact: true }).first()).toBeVisible();
-  await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
-  await panel.getByLabel("Ask Based").fill("hello");
-  await panel.getByLabel("Ask Based").press("Enter");
-  await expect(panel.getByTestId("assistant-message").last()).toContainText("Hi there", { timeout: 30_000 });
+  await page.keyboard.press("Escape");
+  for (const restart of [false, true]) {
+    if (restart) {
+      await page.reload();
+      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    }
+    if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
+    const panel = page.getByTestId("chat-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("chatgpt/auto", { exact: true }).first()).toBeVisible();
+    await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
+    await panel.getByLabel("Ask Based").fill("hello");
+    await panel.getByLabel("Ask Based").press("Enter");
+    await expect(panel.getByTestId("assistant-message").last()).toContainText("Hi there", { timeout: 30_000 });
+  }
 });

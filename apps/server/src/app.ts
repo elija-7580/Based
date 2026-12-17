@@ -440,7 +440,7 @@ export function createApp(opts: AppOptions): App {
   const ideas = registerCaptureIdeas(router, {
     defaultPlan: async () => {
       const model = resolveServerModel(await providerStatus());
-      return model.ready && model.source === "plan" ? model.ref.split("/")[0] + "/auto" : undefined;
+      return model.ready && model.source === "plan" ? model.ref : undefined;
     },
     db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: opts.scheduleEvery !== false,
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });

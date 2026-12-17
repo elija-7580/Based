@@ -24,7 +24,7 @@ export interface ServerRuntimeState {
 
 type Server = { url: string; token: string };
 type ServerModel = { checking?: boolean; ref?: string; source?: "plan" | "server"; fix?: string };
-type Providers = { calendarTriggers?: boolean; executes?: boolean; model?: ServerModel & { ready?: boolean }; providers?: { id?: string; ready?: boolean }[] };
+type Providers = { calendarTriggers?: boolean; executes?: boolean; model?: ServerModel & { ready?: boolean }; providers?: Partial<ServerProvider>[] };
 
 function loginHint(body: Providers) {
   return body.providers?.some(p => p?.id === "chatgpt") ?
@@ -40,7 +40,8 @@ function resolveResponse(body?: Providers): ServerModel {
     if (m.source === "server" || (m.source === "plan" && /^(claude|chatgpt)\//.test(m.ref))) return { ref: m.ref, source: m.source };
   }
   // Ältere Server liefern nur die Liste. Ohne explizite Modellroute niemals einen Schlüssel voraussetzen.
-  const plan = body.providers?.find(p => p?.ready === true && (p.id === "claude" || p.id === "chatgpt"));
+  const plans = body.providers?.filter(p => p?.ready === true && (p.id === "claude" || p.id === "chatgpt"));
+  const plan = plans?.find(p => p.isDefault) ?? plans?.[0];
   return plan ? { ref: plan.id + "/auto", source: "plan" } : { fix: loginHint(body) };
 }
 

@@ -211,3 +211,31 @@ it("does not disclose text to an unverified or paid fallback and resumes on conf
   expect(unknown.requests).toHaveLength(0);
   expect(paid.requests).toHaveLength(0);
 });
+
+it("follows the current subscription for unpinned ideas without using an API fallback", async () => {
+  let ref = "chatgpt/high";
+  let now = epoch;
+  const used: string[] = [];
+  const app = await startApp({
+    nowMillis: () => now, scheduleEvery: 3_600_000,
+    agentProviders: () => async () => [{
+      id: ref.split("/")[0]!, model: ref.split("/")[1]!, name: "Test", kind: ref.startsWith("openai") ? "key" : "plan",
+      ready: true, isDefault: true, summary: "OK", fix: undefined,
+    }],
+    agentEngine: () => req => {
+      used.push(req.model!);
+      return Object.assign(new ScriptedEngine({ script: success }), { modelRef: req.model! });
+    },
+  });
+  cleanups.push(() => app.close());
+  const store = app.sync.store;
+  const parentID = createPage(store, { title: "Ideas" });
+  expect((await post(app.url + path, { enabled: true, parentID })).status).toBe(200);
+  for (const choice of ["chatgpt/high", "claude/auto", "openai/other"]) {
+    ref = choice;
+    saveQuickCapture(store, { source: "inbox", id: ref, at: ++now, text: "A new proposal" });
+    await vi.waitFor(() => expect(getRecord<NotificationData>(store, NOTIFICATION_TYPE, receipt("inbox", ref))
+      ?.data.captureIdea?.status).toBe(ref.startsWith("openai") ? "waiting" : "filed"));
+  }
+  expect(used).toEqual(["chatgpt/high", "claude/auto"]);
+});

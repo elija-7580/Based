@@ -110,6 +110,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (prior?.status === "failed" && !manual) return;
     waiting.set(page, id);
     const started = now();
+    let model = setting.model;
     const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
     const sameRule = () => {
       if (stopped || rule !== setting || store.isReadOnly || receipt(id, setting, !!manual)?.page !== page) return false;
@@ -126,7 +127,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         v: 1, kind: "subagent", external: true, title: "Develop idea · " + data.title.slice(0, 120), agentID: MAIN_AGENT_ID,
         status: status === "filed" ? "done" : status === "waiting" ? "needsYou" : status,
         captureIdea: { receiptID: id, sourceID: page, ...(answer ? { pageID } : {}) },
-        modelRef: setting.model, model: setting.model, startedAt: fromMs(started), budgetEUR: 0, costEUR: 0,
+        modelRef: model, model, startedAt: fromMs(started), budgetEUR: 0, costEUR: 0,
         usage: { ...usage }, result: answer ?? reason ?? "",
         ...(finished ? { endedAt: fromMs(now()), durationMs: Math.max(0, now() - started) } : {}),
       };
@@ -156,11 +157,19 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (!text) return record("waiting", data.captureFile ? "Waiting for the recording transcript." : "Waiting for the original note.");
     if (!validParent(setting.parentID)) return record("waiting", "Restore the destination page.");
     if (!engine) return record("waiting", "Connect the selected subscription on the server.");
+    if (model === "subscription") {
+      const plan = await opts.defaultPlan?.();
+      if (!sameRule()) return;
+      if (!plan || !/^(?:claude\/auto|chatgpt\/(auto|low|high))$/.test(plan)) {
+        return record("waiting", "Auf dem Server ein Abo anmelden.");
+      }
+      model = plan;
+    }
     let selected: ChatEngine | undefined;
     let selectTimeout: ReturnType<typeof setTimeout> | undefined;
     try {
       selected = await Promise.race([
-        engine({ model: setting.model, runID, policy: { mode: "plan", rules: () => "deny", approve: async () => false } }),
+        engine({ model, runID, policy: { mode: "plan", rules: () => "deny", approve: async () => false } }),
         new Promise<undefined>(resolve => { selectTimeout = setTimeout(() => resolve(undefined), 15_000); }),
       ]);
     } catch { /* The selected plan is unavailable. Never fall back to a paid API. */ }
@@ -170,7 +179,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (!fresh || !validParent(setting.parentID) || content(page, fresh.data) !== text) {
       return record("waiting", "Source or destination changed. Check the capture and retry.");
     }
-    if (!selected || selected.modelRef !== setting.model) return record("waiting", "Reconnect the selected subscription on the server.");
+    if (!selected || selected.modelRef !== model) return record("waiting", "Reconnect the selected subscription on the server.");
     const day = Math.floor(now() / 86400000) * 86400000;
     if (Number(db.all("SELECT count(*) AS n FROM server_effects WHERE tool='capture-idea' AND requested>=?", [day])[0]?.n) >= setting.dailyLimit) {
       limited.add(id);
@@ -298,7 +307,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
   }
   const status = () => ({ enabled: !!rule, available: !!engine && opts.background, ...rule });
   router.add("GET", ROUTE, () => json(status()));
-  router.add("POST", ROUTE, async ({ body }) => {
+  router.add("POST", ROUTE, ({ body }) => {
     let input: Partial<Rule> & { enabled?: boolean; retry?: string };
     try { input = JSON.parse(body.toString("utf8")); } catch { return error("Invalid settings", 400); }
     if (!input || store.isReadOnly) return error("Workspace unavailable", 409);
@@ -318,11 +327,9 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     const dailyLimit = input.dailyLimit ?? 10;
     const { parentID } = input;
     if (input.enabled) {
-      // Resolve once on opt-in. A later change of server default cannot switch an existing filing rule.
-      const previous = rule;
-      const model = input.model === undefined ? rule?.model ?? await opts.defaultPlan?.() : input.model;
-      if (previous !== rule || store.isReadOnly) return error("Settings changed. Try again.", 409);
-      if (typeof parentID !== "string" || !validParent(parentID) || (model !== "chatgpt/auto" && model !== "claude/auto")
+      // An omitted choice follows the signed-in subscription, never a paid key. Keep any existing explicit pin.
+      const model = input.model === undefined ? rule?.model ?? "subscription" : input.model;
+      if (typeof parentID !== "string" || !validParent(parentID) || (model !== "subscription" && model !== "chatgpt/auto" && model !== "claude/auto")
         || !Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 100) return error("Choose a destination, a subscription and a daily limit from 1 to 100.", 400);
       if (rule?.parentID === parentID && rule.model === model) {
         db.run("UPDATE server_capture_ideas SET daily_limit=? WHERE id=1", [dailyLimit]);

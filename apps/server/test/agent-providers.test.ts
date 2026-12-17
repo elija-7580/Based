@@ -67,7 +67,7 @@ describe("Agenten auf dem Server mit Abo", () => {
     const { app, now } = await server({ codex: "chatgpt", env: { BASED_ANTHROPIC_API_KEY: "fixture" } });
     const parentID = createPage(app.sync.store, { title: "Ideas" });
     const settings = await post(app.url + "/agents/v1/capture-ideas", { enabled: true, parentID });
-    expect(settings.body).toMatchObject({ model: "chatgpt/auto" });
+    expect(settings.body).toMatchObject({ model: "subscription" });
     const device = await post(app.url + "/devices", { name: "mac" });
     const r = await get(app.url + "/agents/v1/providers", { Authorization: "Bearer " + device.body!.token });
     expect(r.body?.model).toEqual({ ready: true, source: "plan", ref: "chatgpt/auto" });
