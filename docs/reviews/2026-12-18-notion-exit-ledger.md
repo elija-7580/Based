@@ -37,3 +37,4 @@
 - [ ] Auf 5b60cbfa reproduziert. `no-such-host.invalid` antwortet hier erst nach Ablauf der vier Sekunden. Erwartet wird `imap:host`, tatsächlich kommt `imap:timeout`.
 - [ ] Ausschließlich DNS für diesen einen Negativfall lokal mit ENOTFOUND beantworten. Transport, Zuordnung, übrige Verbindungsproben und alle Zeitgrenzen beibehalten.
 - [ ] IMAP-Tests, Typprüfung, unabhängige Prüfung und ts-fast. Danach A1 auf die neue Basis setzen. Branch `automation/imap-dns`.
+- [ ] Zweiter Basisfehler auf 5b60cbfa bestätigt. Die Testanmeldung „CLI fehlt“ findet das auf dem Cloud-Rechner installierte Codex. Nur in diesem Fall den Suchpfad auf das leere Testverzeichnis beschränken. Beide Umgebungsabhängigkeiten gemeinsam im kleinen Test-PR beheben.
