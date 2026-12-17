@@ -1,61 +1,61 @@
-success f506f04bd944091c08763fe707bbdb4824a8cf00
-  ✓  196 [webkit] › e2e/native-free.spec.ts:189:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (6.8s)
-  ✓  199 [webkit] › e2e/native-free.spec.ts:220:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (3.9s)
-  ✓  198 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (5.3s)
-  ✓  201 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (3.4s)
-  ✓  200 [webkit] › e2e/native-free.spec.ts:243:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (4.3s)
-  ✓  202 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (3.5s)
-  ✓  204 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (3.1s)
-  ✓  203 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (6.7s)
-  ✓  205 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (3.4s)
-  ✓  206 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (4.3s)
-  ✓  207 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · library (4.0s)
-  ✓  208 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (3.7s)
-  ✓  209 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · hidden tab (3.5s)
-  ✓  210 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (4.1s)
-  ✓  211 [webkit] › e2e/morning.spec.ts:152:1 › Home shows the history limit after a weekend and opens Inbox (4.5s)
-  ✓  213 [webkit] › e2e/morning.spec.ts:167:1 › all four long recent names stay reachable by keyboard on a phone (2.9s)
-  ✓  214 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (18.7s)
-  ✓  212 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (30.4s)
-  ✓  215 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (9.6s)
-  ✓  216 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (6.0s)
-  ✓  217 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (4.8s)
-  -  219 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
-  ✓  218 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) (7.0s)
-  ✓  220 [webkit] › e2e/objects.spec.ts:32:1 › Rechtsklick auf eine Zeile zeigt die Befehle des Dings, Copy link gibt die based-Adresse (4.9s)
-  ✓  221 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (5.2s)
-  ✓  222 [webkit] › e2e/objects.spec.ts:52:1 › Copy link in der Seitenleiste kopiert die based-Adresse, nicht die Fensteradresse (4.2s)
-  ✓  223 [webkit] › e2e/objects.spec.ts:61:1 › Eingefügter Seitenlink wird Erwähnung, ⌘K öffnet einen eingefügten Link (2.8s)
+success 2b672d938e85b40eb712215174d9bc9d9ea83234
+  ✓  211 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (3.2s)
+  ✓  213 [webkit] › e2e/navigation-work.spec.ts:12:1 › Namen bei 900 auch ohne Baum und direkte Sprünge (2.6s)
+  ✓  214 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (3.1s)
+  ✓  215 [webkit] › e2e/navigation-work.spec.ts:35:1 › Die neunte Seite per Taste, die aktive Aktion bleibt im Bild (3.7s)
+  ✓  217 [webkit] › e2e/navigation-work.spec.ts:66:1 › Neue Person trotz vorheriger Suche sofort als Kontakt öffnen (6.1s)
+  ✓  218 [webkit] › e2e/navigation-work.spec.ts:99:1 › Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffer (2.1s)
+  ✓  219 [webkit] › e2e/navigation-work.spec.ts:115:1 › Dateiname und Betreff öffnen Datei und Unterhaltung direkt (3.5s)
+  ✓  220 [webkit] › e2e/navigation-work.spec.ts:133:1 › Auch der Wert einer Textspalte führt zur Zeilenseite (3.4s)
+  ✓  221 [webkit] › e2e/navigation-work.spec.ts:153:1 › Ideenablage lädt das Sprachmodell nur nach Bestätigung (3.5s)
+  ✓  222 [webkit] › e2e/navigation-work.spec.ts:187:1 › Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück (2.0s)
+  ✓  223 [webkit] › e2e/navigation-work.spec.ts:204:1 › Lange Seitennamen behalten ihre Endung (1.6s)
+  ✓  216 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (28.7s)
+  ✓  225 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (5.0s)
+  ✓  224 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (14.1s)
+  ✓  226 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (8.6s)
+  ✓  227 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (2.9s)
+  -  228 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
 
 
-  1) [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light 
+  1) [webkit] › e2e/graph-drag.spec.ts:14:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen 
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+    Error: expect(received).toBeGreaterThan(expected)
 
-    Locator:  getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
-    Expected: "true"
-    Received: "false"
-    Timeout:  5000ms
+    Expected: > 5
+    Received:   1.4176446641078444
 
-    Call log:
-      - Expect "toHaveAttribute" getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' }) with timeout 5000ms
-      - waiting for getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
-        14 × locator resolved to <div role="option" data-agent="" data-unread="" data-unseen="" data-kind="finished" aria-selected="false" data-testid="home-row" class="based-row home-row" data-key="finished:task:d8d0dfc4-d39a-48d7-855e-96f860fa7a48" id="home-row-finished_task_d8d0dfc4-d39a-48d7-855e-96f860fa7a48">…</div>
-           - unexpected value "false"
+      54 |   // der Knoten bleibt, wo er abgelegt wurde; der Nachbar ist gefolgt; weit Entferntes hat sich nicht bewegt
+      55 |   expect(Math.hypot(after.tip.x - target.x, after.tip.y - target.y)).toBeLessThan(1.5);
+    > 56 |   expect(Math.hypot(after.next.x - before.next.x, after.next.y - before.next.y)).toBeGreaterThan(5);
+         |                                                                                  ^
+      57 |   expect(Math.hypot(after.far.x - before.far.x, after.far.y - before.far.y)).toBeLessThan(0.01);
+      58 |   // die Seite ohne Verbindung ebenso – außer der Knoten wurde in ihre Nähe gelegt (dann darf sie ausweichen)
+      59 |   const near = (p: { x: number; y: number }) => Math.hypot(before.lonely.x - p.x, before.lonely.y - p.y) < 130;
+        at /home/runner/work/Based/Based/apps/web/e2e/graph-drag.spec.ts:56:82
 
+    Error Context: test-results/graph-drag-Knoten-ziehen-U-31ade-en-der-Knoten-bleibt-liegen-webkit/error-context.md
 
-      62 |       await list.focus();
-      63 |       await page.keyboard.press("End");
-    > 64 |       await expect(row).toHaveAttribute("aria-selected", "true");
-         |                         ^
-      65 |       await page.keyboard.press("Enter");
-      66 |       await expect(answer).toHaveText(text);
-      67 |       await expect(answer).toBeFocused();
-        at /home/runner/work/Based/Based/apps/web/e2e/morning.spec.ts:64:25
+  2) [webkit] › e2e/mail.spec.ts:924:1 › Mail: langer Text kürzt mit „…“ und ist per Tooltip lesbar, in allen drei Größen 
 
-    Error Context: test-results/morning-Home-1280-reopens--c3ca5-d-keeps-fast-typing-·-light-webkit/error-context.md
+    Error: expect(received).toBe(expected) // Object.is equality
 
-  1 flaky
-    [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light 
+    Expected: 1
+    Received: 2
+
+      932 |     // Jede Zeile gleich hoch, nichts ragt aus der Liste; Betreff und Absender kürzen mit Ellipse
+      933 |     const boxes = await rows(page).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { right: r.right, left: r.left, height: Math.round(r.height) }; }));
+    > 934 |     expect(new Set(boxes.map((b) => b.height)).size).toBe(1);
+          |                                                      ^
+      935 |     for (const b of boxes) { expect(b.right).toBeLessThanOrEqual(list.x + list.width + 1); expect(b.left).toBeGreaterThanOrEqual(list.x - 1); }
+      936 |     for (const who of ["Facilities and Workplace", "Donaudampf"]) {
+      937 |       const subject = row(page, who).locator(".mail-row-subject");
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:934:54
+
+    Error Context: test-results/mail-Mail-langer-Text-kürz-69f83-lesbar-in-allen-drei-Größen-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/graph-drag.spec.ts:14:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen 
+    [webkit] › e2e/mail.spec.ts:924:1 › Mail: langer Text kürzt mit „…“ und ist per Tooltip lesbar, in allen drei Größen 
   23 skipped
-  198 passed (13.8m)
+  201 passed (12.3m)

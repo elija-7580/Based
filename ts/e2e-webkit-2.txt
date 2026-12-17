@@ -1,61 +1,61 @@
-failure f506f04bd944091c08763fe707bbdb4824a8cf00
+success 2b672d938e85b40eb712215174d9bc9d9ea83234
+  ✓  164 [webkit] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (14.0s)
+  ✓  165 [webkit] › e2e/editor-parity.spec.ts:531:1 › ⌘⌥T klappt alle Toggles auf und wieder zu (12.4s)
+  ✓  166 [webkit] › e2e/editor-passthrough.spec.ts:152:1 › Notion-Import: Öffnen und Klicken im Block-Editor ändert keine Records (19.1s)
+  ✓  167 [webkit] › e2e/editor-parity.spec.ts:555:1 › Esc-Blockauswahl: Pfeile, ⇧↓ erweitern, ⌘D, Löschen, Enter (11.6s)
+  ✓  169 [webkit] › e2e/editor-parity.spec.ts:598:1 › Duplicate kopiert Unterseiten tief (14.1s)
+  ✓  170 [webkit] › e2e/editor-parity.spec.ts:627:1 › Nummerierung 1./a./i. und Spalten 4–5 mit ziehbarer Breite (12.0s)
+  ✓  171 [webkit] › e2e/editor-parity.spec.ts:670:1 › Callout-Icon aus dem Emoji-Picker mit Suche (14.0s)
+  ✓  168 [webkit] › e2e/editor-polish.spec.ts:56:1 › Editor in Ruhe und in seinen Zuständen (42.8s)
+  ✓  173 [webkit] › e2e/editor-polish.spec.ts:145:1 › Links und Häkchen im Editor ohne Browser-Blau (7.6s)
+  ✓  172 [webkit] › e2e/editor-parity.spec.ts:702:1 › Dateien hochladen: PDF mit Anzeige, Video, Audio und Datei offline (15.2s)
+  ✓  174 [webkit] › e2e/editor-polish.spec.ts:167:1 › Blockfarben im Dunkelmodus aus den Tokens (6.9s)
+  ✓  176 [webkit] › e2e/editor-polish.spec.ts:197:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (6.5s)
+  ✓  175 [webkit] › e2e/editor-parity.spec.ts:736:1 › Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre (16.2s)
+  -  178 [webkit] › e2e/editor-parity.spec.ts:778:1 › Fotos: Synced-Block-Kopie, Hinweis am Editor
+  -  179 [webkit] › e2e/editor-parity.spec.ts:829:1 › Rechtsklick → Paste behält die Formatierung
+  ✓  180 [webkit] › e2e/elements-size.spec.ts:50:1 › Anklickbares ist mindestens 14 px groß (Kernflächen) (10.4s)
+  -  181 [webkit] › e2e/elements-size.spec.ts:88:1 › Fotos: Seitenleiste mit 14-px-Zeilen
+  ✓  177 [webkit] › e2e/editor-polish.spec.ts:236:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (28.8s)
+  ✓  182 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (light) (5.1s)
+  ✓  183 [webkit] › e2e/editor-polish.spec.ts:311:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (9.0s)
+  ✓  184 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (light) (7.2s)
+  ✓  186 [webkit] › e2e/empty-page.spec.ts:30:3 › Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an (dark) (4.6s)
+  ✓  185 [webkit] › e2e/editor-polish.spec.ts:358:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (9.3s)
+  ✓  187 [webkit] › e2e/empty-page.spec.ts:53:3 › Geöffnete Zeile: Kopf leise, leerer Inhalt mit Hinweis (dark) (3.9s)
+  ✓  188 [webkit] › e2e/feedback-1111.spec.ts:17:1 › schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status kürzt (4.8s)
+  ✓  189 [webkit] › e2e/empty-page.spec.ts:80:1 › Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text (5.7s)
+  ✓  190 [webkit] › e2e/feedback-1111.spec.ts:38:1 › Seitenleiste ausblenden: Knopf in der Kopfzeile, zurück über „Show sidebar“, Taste an der Stelle von \ (8.9s)
+  ✓  191 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (9.6s)
+  ✓  193 [webkit] › e2e/feedback-2011.spec.ts:66:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (5.1s)
+  ✓  194 [webkit] › e2e/feedback-2011.spec.ts:79:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (8.0s)
+  ✓  192 [webkit] › e2e/feedback-1111.spec.ts:61:1 › Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt über ⌘K, zurückstellen (20.9s)
+  ✓  195 [webkit] › e2e/find.spec.ts:27:1 › ⌘F: Fundstellen zählen, Enter/⇧Enter/⌘G wandern, Tippen im Editor zählt nach, Esc schließt @smoke (7.2s)
+  ✓  197 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (8.8s)
+  ✓  196 [webkit] › e2e/feedback-1111.spec.ts:100:1 › Graph: kommt eine Seite dazu, bleibt das Bild stehen – nur die neue sucht sich einen Platz (14.3s)
+  ✓  198 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (8.2s)
+  ✓  199 [webkit] › e2e/feedback-1111.spec.ts:133:1 › Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-Navigation); Seiteninhalt und Eingaben schon (8.0s)
+  ✓  200 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (7.9s)
+  ✓  202 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (4.9s)
+  ✓  201 [webkit] › e2e/feedback-1111.spec.ts:169:1 › Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen (9.8s)
+  ✓  203 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (5.6s)
+  ✓  204 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (6.2s)
+  ✓  205 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (4.4s)
+  ✓  206 [webkit] › e2e/font-consistency.spec.ts:26:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (8.6s)
+  ✓  207 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (6.6s)
+  ✓  208 [webkit] › e2e/font-consistency.spec.ts:64:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (4.3s)
+  ✓  209 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (6.2s)
+  ✓  210 [webkit] › e2e/font-consistency.spec.ts:81:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (3.2s)
+  ✓  211 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (6.4s)
+  ✓  213 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (5.9s)
+  ✓  212 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (12.4s)
+  ✓  214 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (5.6s)
+  ✓  216 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (4.7s)
+  ✓  215 [webkit] › e2e/font-consistency.spec.ts:92:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (11.2s)
+  ✓  217 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (5.9s)
+  ✓  218 [webkit] › e2e/font-consistency.spec.ts:153:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (5.9s)
+  ✓  219 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (4.9s)
+  ✓  220 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (3.1s)
 
-    Error: expect(locator).toBeInViewport() failed
-
-    Locator:  getByRole('tab', { selected: true })
-    Expected: in viewport
-    Received: viewport ratio 0.91886967420578
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeInViewport" getByRole('tab', { selected: true }) with timeout 5000ms
-      - waiting for getByRole('tab', { selected: true })
-        12 × locator resolved to <button role="tab" type="button" class="dbui-tab" aria-selected="true" aria-haspopup="menu" data-tip="Table (⌥V)" data-db-command="KeyV" aria-keyshortcuts="Alt+V" data-view-id="393b3c08-58a7-478a-9ce9-32de61a947cf">…</button>
-           - unexpected value "viewport ratio 0.91886967420578"
-
-
-      213 |   await expect(page.getByTestId("filter-chip")).toHaveText("Name starts with Plan 1", { useInnerText: true });
-      214 |   await expect.poll(() => page.getByTestId("filter-chip").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    > 215 |   await expect(page.getByRole("tab", { selected: true })).toBeInViewport({ ratio: 0.99 });
-          |                                                           ^
-      216 |   await expect(page.getByRole("group", { name: "Database tools" })).toHaveCSS("height", "40px");
-      217 |   await page.getByRole("button", { name: "Add view", exact: true }).click();
-      218 |   await page.getByTestId("add-view-list").click();
-        at /home/runner/work/Based/Based/apps/web/e2e/database-speed.spec.ts:215:59
-
-    Error Context: test-results/database-speed-20-Titel-mi-8a1f5-ter-Gruppe-und-Sichtwechsel-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toBeInViewport() failed
-
-    Locator:  getByRole('tab', { selected: true })
-    Expected: in viewport
-    Received: viewport ratio 0.91886967420578
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeInViewport" getByRole('tab', { selected: true }) with timeout 5000ms
-      - waiting for getByRole('tab', { selected: true })
-        12 × locator resolved to <button role="tab" type="button" class="dbui-tab" aria-selected="true" aria-haspopup="menu" data-tip="Table (⌥V)" data-db-command="KeyV" aria-keyshortcuts="Alt+V" data-view-id="0301e2b4-5058-47d3-a092-450eeda426a2">…</button>
-           - unexpected value "viewport ratio 0.91886967420578"
-
-
-      213 |   await expect(page.getByTestId("filter-chip")).toHaveText("Name starts with Plan 1", { useInnerText: true });
-      214 |   await expect.poll(() => page.getByTestId("filter-chip").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    > 215 |   await expect(page.getByRole("tab", { selected: true })).toBeInViewport({ ratio: 0.99 });
-          |                                                           ^
-      216 |   await expect(page.getByRole("group", { name: "Database tools" })).toHaveCSS("height", "40px");
-      217 |   await page.getByRole("button", { name: "Add view", exact: true }).click();
-      218 |   await page.getByTestId("add-view-list").click();
-        at /home/runner/work/Based/Based/apps/web/e2e/database-speed.spec.ts:215:59
-
-    Error Context: test-results/database-speed-20-Titel-mi-8a1f5-ter-Gruppe-und-Sichtwechsel-webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/database-speed.spec.ts:170:1 › 20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel 
   12 skipped
-  207 passed (16.7m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf
+  208 passed (21.1m)
