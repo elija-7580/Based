@@ -338,7 +338,7 @@ html[data-phone-typing] dialog[data-testid="phone-note"] {
   margin-block-start: calc(var(--phone-pan, 0rem) + var(--touch-top));
   margin-block-end: auto;
 }
-@media (max-width: 22rem) {
+@media (max-width: 24rem) {
   .phone-dock, .phone-bar { gap: var(--space-half); }
   .phone-dock .phone-tabs { padding-inline: 0; }
   .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
@@ -357,4 +357,8 @@ html[data-phone-typing] .phone-dock { padding: 0; }
     resize: none;
   }
   html[data-phone-typing] dialog[data-testid="phone-note"] .astryx-stack:last-child { align-self: center; }
+}
+@media (orientation: landscape) and (min-width: 45rem) {
+  .phone-dock:has(.phone-pending) { width: min(100%, 45rem); }
+  .phone-pending { flex-basis: min(36%, 14rem); }
 }

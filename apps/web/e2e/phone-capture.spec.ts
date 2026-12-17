@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { fileURLToPath } from "node:url";
 import { expect, test, chromium, webkit, type Page } from "@playwright/test";
 
 // Linux WebKit has no MediaRecorder. Supply a short, decodable PCM tone at the device boundary.
@@ -46,7 +47,7 @@ async function keyboard(page: Page, height: number, offsetTop: number) {
   }, { height, offsetTop });
 }
 
-for (const [width, height] of [[390, 844], [430, 932], [320, 640], [844, 390], [932, 430]] as const) {
+for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [844, 390], [932, 430]] as const) {
   for (const theme of ["light", "dark"] as const) {
     test(`Inbox offline · ${width} × ${height} · ${theme}`, async ({ browserName, baseURL }) => {
       // Ephemeral WebKit contexts do not provide the persistent workspace used by the native bridge.
@@ -63,11 +64,27 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [844, 390], [
         const action = (name: string) => dialog.getByRole("button", { name, exact: true });
         await expect(id("text")).toBeVisible();
         await expect.poll(() => page.evaluate(() => ["watch-1", "share-1"].map(id => localStorage.getItem("received-" + id)))).toEqual(["yes", "yes"]);
+        // Like the WKWebView shell, serve the bundled app files locally while disconnected.
+        await context.route(/^https?:/, route => {
+          const url = new URL(route.request().url());
+          if (url.origin !== baseURL || !/^\/(?:assets\/[a-zA-Z0-9_.-]+)?$/.test(url.pathname)) return route.abort();
+          const path = url.pathname === "/" ? "/index.html" : url.pathname;
+          return route.fulfill({ path: fileURLToPath(new URL("../dist" + path, import.meta.url)) });
+        });
         await context.setOffline(true);
         for (const button of [id("text"), id("voice")]) {
           const box = (await button.boundingBox())!;
           expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
           expect(box.x + box.width).toBeLessThanOrEqual(width);
+        }
+        const targets = await page.locator(".phone-dock button").evaluateAll(items => items.map(b => {
+          const r = b.getBoundingClientRect();
+          return { left: r.left, right: r.right, size: Math.min(r.width, r.height) };
+        }));
+        expect(targets).toHaveLength(7);
+        for (const [index, box] of targets.entries()) {
+          expect(box.left).toBeGreaterThanOrEqual(targets[index - 1]?.right ?? 0);
+          expect(box.size).toBeGreaterThanOrEqual(44);
         }
         await id("text").tap();
         const field = dialog.getByRole("textbox");
@@ -86,19 +103,42 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [844, 390], [
         await expect(dialog).toContainText("Waiting for filing");
         await action("Done").tap();
         await id("tasks").tap();
+        await expect(page.locator(".tasks-screen")).toBeVisible();
         await id("voice").tap();
+        await expect(action("Stop")).toBeEnabled();
+        if (width === 320) {
+          // Lost acknowledgement after a real write. Retry must reuse the same transfer ID.
+          await page.evaluate(() => {
+            type Client = { agents: (cmd: { op: string }) => Promise<unknown> };
+            const { client } = (window as unknown as { __based: { client: Client } }).__based;
+            const send = client.agents.bind(client);
+            client.agents = async cmd => {
+              const result = await send(cmd);
+              if (cmd.op === "saveCapture") {
+                client.agents = send;
+                throw new Error("Missing acknowledgement");
+              }
+              return result;
+            };
+          });
+        }
         await action("Stop").tap();
+        if (width === 320) {
+          await expect(dialog).toContainText("Missing acknowledgement");
+          await page.keyboard.press("Escape");
+          await action("Retry").tap();
+        }
         await expect(page.locator("html")).toHaveAttribute("data-released", "");
         await expect(dialog).toContainText("Waiting for filing");
         await action("Play").tap();
         await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
         await action("Done").tap();
         await id("notifications").tap();
+        await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
-        await context.setOffline(false);
         await page.reload();
+        await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
-        await context.setOffline(true);
         await id("pending").tap();
         for (const title of ["From watch-1", "From share-1", "Walk through the orchard", "Voice note"]) await expect(dialog).toContainText(title);
         await action("Play").tap();

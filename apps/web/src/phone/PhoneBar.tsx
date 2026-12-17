@@ -76,7 +76,7 @@ export function PhoneBar({ history, route, titles, homePage, ai, advanced, notif
           </div>
         ) : null}
       </div>
-      <PhoneCapture inbox={active === "notifications"} writable={!!onCreate} notifications={notifications} openPage={id => onNavigate({ name: "page", id })} />
+      {tabs.includes("notifications") ? <PhoneCapture inbox={active === "notifications"} writable={!!onCreate} notifications={notifications} openPage={id => onNavigate({ name: "page", id })} /> : null}
       {open ? (
         <BasedDialog open title="More" onClose={() => setOpen(false)} testID="phone-menu">
           {!tabs.includes("search") ? <div className="phone-search">{row("search")}</div> : null}
