@@ -425,10 +425,10 @@ export function createApp(opts: AppOptions): App {
     db, store: sync.store, model: opts.projectModel, ledger, imageText: images.imageText,
     now: opts.nowMillis ?? Date.now, interval: opts.scheduleEvery ?? 30_000,
   });
-  const github = registerGithub(router, sync.store, opts.github, opts.nowMillis ?? Date.now);
+  const github = registerGithub(router, sync.store, opts.github, opts.nowMillis ?? Date.now, ledger, opts.scheduleEvery !== false, db);
   router.add("GET", "/agents/v1/background", () => json({
     enabled: !!scheduler.projects && opts.scheduleEvery !== false && !sync.store.isReadOnly,
-    ...(scheduler.projects ? { model: scheduler.projects.model.label } : {}), github: github(),
+    ...(scheduler.projects ? { model: scheduler.projects.model.label } : {}), github: github.status(),
   }));
   router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, calendarTriggers: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
@@ -650,6 +650,7 @@ export function createApp(opts: AppOptions): App {
       share.close();
       captureTriage.stop();
       await captureTriage.filing?.settle();
+      github.stop();
       scheduler.stop();
       contactsSync?.stop();
       unobserveRequests();

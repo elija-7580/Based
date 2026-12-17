@@ -84,6 +84,11 @@ export interface TaskData {
   githubIssue?: {
     repo: string; number: number; title: string; state: "open" | "closed";
     updatedAt: number; receivedAt: number; closedByGitHub?: boolean;
+    /** Distinguishes multiple deliveries within GitHub's one-second timestamp precision. */
+    sequence?: number;
+    deliveries?: string[];
+    /** Only an explicit task completion, never the completion of a planning run. */
+    closeRequestedFor?: number;
   };
   undo?: UndoEntry[];
   /** Antworttext (Aktion answer). */

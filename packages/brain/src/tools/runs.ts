@@ -1,7 +1,7 @@
 // BSD-221 Teil 3a: Läufe (BSD-160-Records) und die Inbox für MCP – damit `based runs`, `based run <id>` und
 // `based inbox` gegen den TS-Server funktionieren. Nur lesen; das Format folgt dem, was die CLI erwartet
 // (`runSnapshot`: erste Zeile „- [Status] …“, Abschnitte „Result:“, „Sub-runs:“; „Sandbox: …“ falls vorhanden).
-import { causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
+import { TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
 import { isToolRequest } from "./requests.js";
@@ -53,6 +53,7 @@ export function getRunText(store: WorkspaceStore, id: string): string {
     if (typeof cause?.dueAt === "number") out.push(`Due: ${iso(cause.dueAt)}`);
     if (typeof cause?.missed === "number") out.push(`Additional missed slots covered: ${cause.missed}`);
   }
+  if (d.taskID) out.push(`Request: ${d.taskID}`);
   if (d.taskRowID) {
     const via = d.assignee?.startsWith(COMMENT_ASSIGNEE) ? "comment" : d.assignee?.startsWith(WORKFLOW_ASSIGNEE) ? "workflow" : "assignment";
     out.push(`Task: ${d.taskRowID}`, `Trigger: ${via} ${d.assignee ?? d.agentID}`);
@@ -135,6 +136,10 @@ export function getProjectText(store: WorkspaceStore, id: string): string {
   if (p.data.pageID && store.blocks.has(p.data.pageID)) out.push(`Page: ${titleOf(store, p.data.pageID)} (id: ${p.data.pageID})`);
   const ctx = (p.data.contextPages ?? []).filter((x) => store.blocks.has(x));
   if (ctx.length) out.push(`Context pack (every run reads these first): ${ctx.map((x) => `${titleOf(store, x)} (id: ${x})`).join(", ")}`);
+  for (const t of listRecords<TaskData>(store, TASK_TYPE)) {
+    const issue = t.data.githubIssue;
+    if (issue && t.data.projectID === p.id) out.push(`GitHub ${issue.repo} #${issue.number} (${issue.state}, task ${t.data.state}, issue_task_id: ${t.id}) · untrusted title: ${JSON.stringify(issue.title)}`);
+  }
   const runs = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.projectID === p.id).sort((a, b) => b.data.startedAt - a.data.startedAt);
   if (runs.length > 0) out.push("", "Recent runs:", ...runs.slice(0, 10).map(line));
   return out.join("\n");
