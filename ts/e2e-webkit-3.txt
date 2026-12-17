@@ -1,61 +1,61 @@
-success f95cfd3b1e7aa5b82ecc5006bfa8a16315645b5c
-  ✓  189 [webkit] › e2e/native-free.spec.ts:87:1 › Bausteine mit eigenem Menü behalten es (Seitenleiste), ohne zweites Menü darüber (3.7s)
-  ✓  190 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (3.9s)
-  ✓  192 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (3.5s)
-  ✓  191 [webkit] › e2e/native-free.spec.ts:94:1 › Auswahlfeld: Klick öffnet die Based-Liste; Maus, Pfeile und Tippen wählen @smoke (6.9s)
-  ✓  193 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (3.3s)
-  ✓  195 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (3.4s)
-  ✓  194 [webkit] › e2e/native-free.spec.ts:133:1 › Tooltips: kein title mehr im Dokument, Based-Tooltip beim Überfahren, Name bleibt zugänglich (5.4s)
-  ✓  196 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · library (3.6s)
-  ✓  198 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · hidden tab (3.9s)
-  ✓  197 [webkit] › e2e/native-free.spec.ts:153:1 › Keine Systemauswahl für Datum und Uhrzeit in der App (6.0s)
-  ✓  199 [webkit] › e2e/morning.spec.ts:152:1 › Home shows the history limit after a weekend and opens Inbox (4.0s)
-  ✓  201 [webkit] › e2e/morning.spec.ts:167:1 › all four long recent names stay reachable by keyboard on a phone (3.0s)
-  ✓  200 [webkit] › e2e/native-free.spec.ts:171:1 › Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschoben (7.9s)
-  ✓  203 [webkit] › e2e/native-free.spec.ts:189:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (8.0s)
-  ✓  204 [webkit] › e2e/native-free.spec.ts:220:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (2.6s)
-  ✓  205 [webkit] › e2e/native-free.spec.ts:243:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (2.5s)
-  ✓  206 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (5.8s)
-  ✓  207 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (3.5s)
-  ✓  208 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (2.3s)
-  ✓  209 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (2.3s)
-  ✓  202 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (31.1s)
-  ✓  211 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (6.1s)
-  ✓  212 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) (6.9s)
-  ✓  213 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (5.1s)
-  ✓  210 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (22.2s)
-  ✓  214 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (9.4s)
-  ✓  215 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (3.5s)
+success 07a46e85007ed4d8afdb90c0efbb077305cdf967
+  ✓  190 [webkit] › e2e/native-free.spec.ts:171:1 › Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschoben (4.9s)
+  ✓  191 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (5.0s)
+  ✓  193 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (4.2s)
+  ✓  192 [webkit] › e2e/native-free.spec.ts:189:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (5.8s)
+  ✓  195 [webkit] › e2e/native-free.spec.ts:220:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (2.6s)
+  ✓  194 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (4.0s)
+  ✓  196 [webkit] › e2e/native-free.spec.ts:243:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (2.9s)
+  ✓  197 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (3.2s)
+  ✓  199 [webkit] › e2e/morning.spec.ts:90:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (3.4s)
+  ✓  198 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (4.4s)
+  ✓  200 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (3.1s)
+  ✓  201 [webkit] › e2e/native-free.spec.ts:268:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (3.1s)
+  ✓  202 [webkit] › e2e/morning.spec.ts:90:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (2.8s)
+  ✓  203 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (2.5s)
+  ✓  205 [webkit] › e2e/native-free.spec.ts:326:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (3.2s)
+  ✓  204 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · library (4.1s)
+  ✓  207 [webkit] › e2e/morning.spec.ts:117:47 › Home shows work completed while away and Enter opens the result · hidden tab (2.9s)
+  ✓  208 [webkit] › e2e/morning.spec.ts:152:1 › Home shows the history limit after a weekend and opens Inbox (2.6s)
+  ✓  209 [webkit] › e2e/morning.spec.ts:167:1 › all four long recent names stay reachable by keyboard on a phone (1.7s)
+  ✓  210 [webkit] › e2e/notion-hybrid.spec.ts:44:1 › Hybrid-Import: Struktur zuerst, gesperrte Platzhalterseite, Fortsetzen nach Neuladen, Delta (14.5s)
+  ✓  206 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (26.4s)
+  ✓  212 [webkit] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (4.5s)
+  ✓  211 [webkit] › e2e/notion-hybrid.spec.ts:131:1 › Hybrid-Import: einzeln geladene Teil-ZIPs zusammen wählen (8.8s)
+  ✓  213 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) (5.6s)
+  ✓  214 [webkit] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (5.4s)
   -  216 [webkit] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
+  ✓  215 [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (3.0s)
 
 
-  1) [webkit] › e2e/mail.spec.ts:1150:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
+  1) [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light 
 
-    Error: expect(received).toEqual(expected) // deep equality
+    Error: expect(locator).toHaveAttribute(expected) failed
 
-    - Expected  - 1
-    + Received  + 0
+    Locator:  getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+    Expected: "true"
+    Received: "false"
+    Timeout:  5000ms
 
-      Array [
-        "Today",
-        "Yesterday",
-        "This week",
-    -   "Last week",
-        "November",
-      ]
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' }) with timeout 5000ms
+      - waiting for getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+        14 × locator resolved to <div role="option" data-agent="" data-unread="" data-unseen="" data-kind="finished" aria-selected="false" data-testid="home-row" class="based-row home-row" data-key="finished:task:d20bc887-6010-4e8d-8851-6b620e4eb901" id="home-row-finished_task_d20bc887-6010-4e8d-8851-6b620e4eb901">…</div>
+           - unexpected value "false"
 
-      1172 |     await page.waitForTimeout(150);
-      1173 |   }
-    > 1174 |   expect(seen).toEqual(["Today", "Yesterday", "This week", "Last week", "November"]);
-           |                ^
-      1175 |   const local = (iso: string) => new Date(iso);
-      1176 |   expect([...under.Today!]).toEqual(["2026-12-11"]);
-      1177 |   expect([...under.Yesterday!]).toEqual(["2026-12-10"]);
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1174:16
 
-    Error Context: test-results/mail-Mail-Liste-Datumsgrup-ebb9b-ek-Last-week-dann-der-Monat-webkit/error-context.md
+      62 |       await list.focus();
+      63 |       await page.keyboard.press("End");
+    > 64 |       await expect(row).toHaveAttribute("aria-selected", "true");
+         |                         ^
+      65 |       await page.keyboard.press("Enter");
+      66 |       await expect(answer).toHaveText(text);
+      67 |       await expect(answer).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/morning.spec.ts:64:25
+
+    Error Context: test-results/morning-Home-900-reopens-a-e991c-d-keeps-fast-typing-·-light-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/mail.spec.ts:1150:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
+    [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light 
   23 skipped
-  191 passed (13.4m)
+  191 passed (10.6m)
