@@ -28,6 +28,11 @@ export class EffectLedger {
       ON CONFLICT(id) DO NOTHING RETURNING id`, [id, tool, fingerprint(tool, id), at, at]).length === 1;
   }
 
+  /** Release a one-shot reservation only when the provider definitively rejected the write. */
+  rejectedOnce(id: string, tool: string) {
+    this.db.run("DELETE FROM server_effects WHERE id=? AND tool=? AND digest=? AND state='running'", [id, tool, fingerprint(tool, id)]);
+  }
+
   record(id: string, device: string | undefined, tool: string, args: unknown) {
     const at = this.now();
     this.db.run("INSERT INTO server_effects VALUES (?, ?, ?, ?, ?, 'pending', ?)", [id, device ?? null, tool, fingerprint(tool, args), at, at]);

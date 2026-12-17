@@ -50,22 +50,28 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "assign_task",
         description: "Give a task to one of Based's agents or to a squad (see list_team). It becomes a queued run that Based works on in the background; follow it with get_run.",
-        inputSchema: obj({ agent: str("Agent name or id (or “main”)"), squad: str("Squad name or id, instead of agent"), task: TASK, project_id: str("Project id the work belongs to") }, ["task"]),
+        inputSchema: obj({ agent: str("Agent name or id (or “main”)"), squad: str("Squad name or id, instead of agent"), task: TASK, issue_task_id: str("Open GitHub request id from get_project. Links this review to the issue."), project_id: str("Project id the work belongs to") }, ["task"]),
       },
       run: (a) => guard(() => {
         const s = new AgentStore(store);
         const agent = optStr(a, "agent"), squad = optStr(a, "squad"), projectID = optStr(a, "project_id");
         if ((agent === undefined) === (squad === undefined)) throw new ToolError("Pass either agent or squad.");
-        const opts = projectID ? { projectID } : {};
+        const issueID = optStr(a, "issue_task_id");
+        if (issueID && projectID && s.task(issueID).data.projectID !== projectID) throw new ToolError("This issue belongs to a different project.");
+        const assign = (to: Parameters<AgentStore["assign"]>[0]) => issueID
+          ? s.assignIssue(issueID, to, needStr(a, "task"))
+          : { run: s.assign(to, needStr(a, "task"), projectID ? { projectID } : {}), duplicate: false };
         if (agent !== undefined) {
           const who = agentByRef(s, agent);
-          const run = s.assign({ agentID: who.id }, needStr(a, "task"), opts);
+          const { run, duplicate } = assign({ agentID: who.id });
+          if (duplicate) return `Already assigned (run id: ${run.id}, status: ${run.data.status}).`;
           return `Assigned to ${who.name} (run id: ${run.id}). It is queued and runs in Based.`;
         }
         const k = squad!.trim();
         const q = s.squads().find((x) => x.id === k) ?? s.squads().find((x) => x.name.toLowerCase() === k.toLowerCase());
         if (!q) throw new ToolError(`No squad named “${squad}”. Squads: ${s.squads().map((x) => x.name).join(", ") || "none"}`);
-        const run = s.assign({ squadID: q.id }, needStr(a, "task"), opts);
+        const { run, duplicate } = assign({ squadID: q.id });
+        if (duplicate) return `Already assigned (run id: ${run.id}, status: ${run.data.status}).`;
         return `Assigned to the squad ${q.name}; its lead ${s.agentName(q.data.leaderID)} hands out the parts (run id: ${run.id}).`;
       }),
     },
