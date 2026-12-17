@@ -27,3 +27,9 @@ Ein verlorener Beleg nach erfolgreichem Speichern ist jetzt als Testfall im Bran
 ## Messung nach G3
 
 Auch auf 1ed87318 mit den Einstellungen aus G3 ist das lokale Budget nicht reproduzierbar eingehalten. Im G3-Stand mit der Navigation aus #239 bremst die Abfrage bei 100.000 Zeilen in packages/core/test/large-database.test.ts (1837/1200 ms). Löschen in packages/core/test/runtime-costs.test.ts dauert 1029/700 ms. Bitte beim Überprüfen der Kernzeiten berücksichtigen. Keine Schwellen ändern.
+
+## J6 und J7 · Quelle einer Zuweisung
+
+Auf main 1ed87318 fehlt der Mailfaden in `packages/brain/src/domain/relations.ts` (ObjectType, refFor) und `packages/brain/src/domain/links.ts` (LINKABLE). Mail bleibt auf dem Server. Das vorhandene `linkedTask` in `apps/web/src/worker/host.ts` prüft Quellen im Workspace. Für MailScreen, Connected und den Objektwähler bitte einen autorisierten, kontogebundenen Verweis auf den Faden anbieten, der weder Betreff noch Inhalt in den Workspace übernehmen muss. Eine nackte ID darf keine lokale Aufgabe oder ein fremdes Konto treffen. Benötigt werden die Abfragen vom Faden zu Aufgabe und Lauf und zurück, auch nach Neustart. Die Oberfläche hat heute nur `based://mail/…` als Ziel.
+
+Für Seite, Person und Mail bitte in `apps/web/src/worker/agents.ts` und `packages/brain/src/agents/delegate.ts` die explizite Quelle am Aufruf `delegate` unterstützen. Ziel ist ein gemeinsamer Schreibvorgang für Verbindung und Zuweisung mit `rowID` und `run.id` als Antwort. Heute benötigen Seite und Person erst `linkedTask` und dann `delegate` auf der neuen Zeile. Im Fehlerfall bleibt die angelegte Aufgabe bestehen. Für bestehende Aufgaben ist `rowID` verfügbar. Kein impliziter Versand von Objektdaten.
