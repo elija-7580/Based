@@ -11,7 +11,9 @@
 // Projekt: Die Aufgabe bekommt die Option „Project“ des Trackers, die zum Agenten-Projekt gehört. Gibt es keine, wird
 // eine gleichnamige freie Option genommen oder angelegt und ausdrücklich verbunden (`trackerOptions`, projects.ts).
 // Datenformat: keine neue Form – Zeile, Personen-Wert, Auswahl-Option und Lauf gab es schon.
-import { addOption, addRow, agentPerson, ensureWorkspaceTasks, makeBlock, makeRecordID, plainText, sortKeys, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
+import { addOption, addRow, agentPerson, isTrashed, ensureWorkspaceTasks, makeBlock, makeRecordID, plainText, sortKeys, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
+import { linkObjects } from "../domain/links.js";
+import { objectRefOf } from "../domain/relations.js";
 import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
 import { statusGroup, statusProperty, taskRowBrief, taskRowDatabase } from "./taskRows.js";
 import { getRecord, PROJECT_TYPE, type ProjectData, type Rec, type RunData } from "./records.js";
@@ -25,11 +27,12 @@ export interface DelegateInput {
   /** Bestehende Aufgabe (Zeile eines Aufgaben-Trackers). */
   rowID?: string;
   projectID?: string;
+  source?: { type: "page" | "person"; id: string };
 }
 
 export type DelegateResult =
   | { status: "assigned" | "duplicate"; rowID: string; run: Rec<RunData> }
-  | { status: "rejected"; reason: AssignTaskRejection | "empty" | "no-tracker" | "unknown-project"; message: string };
+  | { status: "rejected"; reason: AssignTaskRejection | "empty" | "no-tracker" | "unknown-project" | "invalid-source"; message: string };
 
 const TITLE_MAX = 120;
 
@@ -45,6 +48,34 @@ export function splitTaskText(text: string): { title: string; body: string } {
 }
 
 export function delegateTask(store: WorkspaceStore, agents: AgentStore, input: DelegateInput): DelegateResult {
+  const { source } = input;
+  const invalid: DelegateResult = { status: "rejected", reason: "invalid-source", message: "Choose an existing page or person." };
+  if (source && ((source.type !== "page" && source.type !== "person") || !source.id
+    || objectRefOf(store, source.id)?.type !== source.type || isTrashed(store, source.id)
+    || (source.type === "page" && store.blocks.get(source.id)?.type !== "page"))) return invalid;
+  if (store.isReadOnly) return { status: "rejected", reason: "read-only", message: "This workspace is read-only." };
+  // Roll back the row, project and assignee as well as the links if the assignment is refused.
+  const rollback = new Error("Rejected delegation");
+  let rejected: DelegateResult = invalid;
+  try {
+    return store.atomic("Delegate task", () => {
+      const result = assign(store, agents, input);
+      if (result.status === "rejected") {
+        rejected = result;
+        throw rollback;
+      }
+      if (source) for (const id of [result.rowID, result.run.id]) {
+        if ("error" in linkObjects(store, source.id, id)) throw rollback;
+      }
+      return result;
+    });
+  } catch (e) {
+    if (e === rollback) return rejected;
+    throw e;
+  }
+}
+
+function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput): DelegateResult {
   if (store.isReadOnly) return { status: "rejected", reason: "read-only", message: "This workspace is read-only." };
   const project = input.projectID ? getRecord<ProjectData>(store, PROJECT_TYPE, input.projectID) : undefined;
   if (input.projectID && !project) return { status: "rejected", reason: "unknown-project", message: "This project no longer exists." };

@@ -9,8 +9,8 @@ Start in der Cloud im Worktree Based-astra-agents auf origin/main 69bfd231. PR 2
 | G3 Routinen | Server und Worker lokal geprüft, #236 auf main, Anzeige Task 2 |
 | G4 Mail | offen, automatische Freigabe dreimal rot |
 | G5 GitHub | Server und Client lokal geprüft, #240 auf main, Schaltfläche bei Aufgabe 2 |
-| G6 Ideen | in Arbeit |
-| G7 MCP | offen |
+| G6 Ideen | Server lokal geprüft, #242 auf main, Gerät und Ton ohne Transkript offen |
+| G7 MCP | in Arbeit |
 | G8 Gedächtnis | offen |
 | G9 Last und Neustart | offen |
 
@@ -169,3 +169,28 @@ Aktiv auf astra/agents-capture ab c40a906a. Kein PR. Nächster Schritt ist die Z
 - [PR #242](https://github.com/elija-7580/Based/pull/242) auf astra/agents-capture bei fb923ac9 offen. Erster vollständiger lokaler Schnellcheck und CI laufen.
 
 - Erster vollständiger lokaler --fast auf fb923ac9 gescheitert. Der Server prüft die Gesamtliste in mcp.test.ts getrennt vom Brain-Inventar. Genau die beiden neuen Werkzeuge fehlten in der Erwartung. Beide ergänzt, vollständigen Mengenvergleich und Grenzen der kurzen Liste beibehalten. 77 Server- und 103 Brain-Tests plus Lint danach grün. Zweiter lokaler Durchlauf und neue CI als Nächstes.
+
+- Zweiter vollständiger --fast lokal mit 36 Smoke- und 10 Beta-Tests grün. CI Merge-Check 153964043226 auf 32763d41 grün, #242 als 5e146682 auf main. Nach Fetch und Merge neue Owner-Übergabe zu verknüpften Aufträgen in G7 übernommen.
+
+## G7 Prüfliste
+
+Aktiv auf astra/agents-mcp ab 5e146682. Kein PR. Nächster Schritt ist der Abgleich zwischen Befehlsregister und MCP einschließlich Freigaben.
+
+- Dokumentation und vorhandene Werkzeuge, alle fachlichen Befehle einschließlich Tests vergleichen. Echter HTTP-MCP-Zugriff mit denselben Berechtigungen. Inventartest muss bei fehlender Abdeckung scheitern.
+- Außenwirkung und Löschung nur nach Freigabe über das Serverjournal, Aufruf mit konkreter Nutzlast binden. Keine doppelte Ausführung oder Abkürzung über allgemeine Werkzeuge. Keine neuen Befugnisse aus Nutzlasten ableiten.
+- Anfrage aus Aufgabe 2 prüfen. Gemeinsames Anlegen und Zuweisen aus Seite und Person, kontogebundene Mailquelle ohne Übernahme von Betreff oder Inhalt. Sichere Zuordnung in beide Richtungen auch nach Neustart. Kein Versand.
+- Ohne App oder Board, keine Vollabfrage pro Ereignis oder unnötige Modellarbeit. Server- und Regressionstests, unabhängige Prüfung und beide Merge-Checks.
+
+- Die vier MCP- und Architektur-Dokumente mit dem Register abgeglichen. Sieben Aufgaben- und vier Projektbefehle. Die bisherige Liste prüft nur einzelne Werkzeuge und keine Registerparität. Die Lösch- und Freigabewerkzeuge im Workspace verwenden teils nur den lokalen Aufruf, der Freigabeweg für IMAP/CalDAV kennt das Serverjournal. Ziel ist derselbe einmalige Nachweis für beide Pfade, auch über run_tool und bei gelockerten Agentenrechten. Die direkte Bedienbarkeit von Rollen und die Grenze zu den Serverdaten bleiben bestehen.
+
+
+- Sieben Aufgaben- und vier Projektwerkzeuge durchlaufen dasselbe Befehlsregister wie die App. Der erste Test meldete fehlendes task_get und eine Löschung ohne Freigabe. Die neuen MCP-Fälle einschließlich drei bisher unbelegter Kontaktwerkzeuge laufen inzwischen über HTTP. Das Serverjournal bindet Bestätigungen an den konkreten Werkzeugaufruf. Eine parallele Typprüfung ließ den dynamischen Import des Journaltests ins Zeitlimit laufen. In Folge 66 Server- und 92 Brain-Prüfungen grün.
+- Die neue Gegenprobe zu J6/J7 fand nach abgelehnter Zuweisung zwei zusätzliche Datensätze. Anlegen, Zuweisen und Verknüpfen von Seite oder Person liegen jetzt in einer Transaktion. Mail braucht einen autorisierten Serveraufruf. Der Test erhält bisher 404 statt 401. Nächster Schritt sind der Mailverweis und die gesamte Prüfliste.
+
+
+
+- Erste vollständige Teilprüfung mit Mail und Verknüpfungen grün, 168 Tests, drei Typprüfungen und Lint. Das unabhängige Review fand doppelte Fadenkennungen, fehlende Kontrolle der Quelle nach Sync, wiederholte Anfragen in anderer Schlüsselreihenfolge, wechselnden Papierkorb, asymmetrische Rechte und ungeprüfte Freigabekennungen. Die Gegenproben waren bei gleicher Faden-ID, fehlender Serverkennung und einem gesperrten Zuweisungsnamen rot. Danach 169 Teilprüfungen, Typen und Lint grün. Die Server-Tabelle server_mail_sources bindet Konto, Faden, Quelle, Aufgabe und Lauf. Nur die Besitzerroute kann die Zuordnung anlegen. Der Zugriff benötigt beide unveränderten Verknüpfungen. Zusätzliche Indizes für Faden, Aufgabe und Lauf. Leeren des Papierkorbs bindet die Liste der Ziele. Entscheidungen nach dem Start lesen nur die betroffenen Aufträge. Alle Änderungen am externen Mail- und Kalenderkonto brauchen über MCP eine Freigabe.
+- Die Besitzergeräte dürfen wie bisher Entscheidungen über den Sync übermitteln. Unabhängige kryptografische Bestätigung je Geräteentscheidung liegt außerhalb des vorhandenen Vertrauensmodells. Ein MCP-Zugang hat keinen Zugriff auf diesen Sync. Das Prüfen der Berechtigung zum Lesen einzelner Aufgaben sperrt keinen davon unabhängigen Listenbefehl. Projektrechte werden für Zielkennungen und beim Freigeben geprüft. Für Seite und Person nutzt die Prüfung den Worker-Befehl im Brain, alle Verbindungen verwenden dasselbe Speicherformat. Mailprüfung mit echtem Neustart und fremdem MCP-Zugang. Doku und Übergabe ergänzt. Nächster Schritt zweite Prüfung und PR.
+
+
+- 169 gezielte Prüfungen inklusive direkter Sperre im Projekt und synchroner Wiederholung während der Warteschlange, Lint und Server-Typprüfung grün. Zweites unabhängiges Review läuft. Weiter mit den Merge-Prüfungen auf astra/agents-mcp.

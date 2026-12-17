@@ -22,7 +22,7 @@ import { COMMENT_TYPE, replyCommentID, type CommentData } from "../agents/taskCo
 import { taskResultBlockID } from "../agents/taskRows.js";
 import { COMPANIES_DB_ID, PEOPLE_DB_ID } from "../crm/customers.js";
 
-export type ObjectType = "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder" | "call";
+export type ObjectType = "mail" | "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder" | "call";
 
 export interface ObjectRef { type: ObjectType; id: string }
 
@@ -128,7 +128,8 @@ export class RelationIndex {
       const { a: ga, b: gb } = x.data;
       if (!ga || !gb || typeof ga.id !== "string" || typeof gb.id !== "string") continue;
       // Art neu bestimmen (eine Zeile kann inzwischen in einem Tracker stehen); gespeicherte Art nur als Rückfall
-      const a = objectRefOf(store, ga.id) ?? ga, b = objectRefOf(store, gb.id) ?? gb;
+      const a = ga.type === "mail" ? ga : objectRefOf(store, ga.id) ?? ga;
+      const b = gb.type === "mail" ? gb : objectRefOf(store, gb.id) ?? gb;
       this.known.add(x.id);
       this.add("reference", "linked", a, b);
       this.add("reference", "linked", b, a);
@@ -266,6 +267,7 @@ export function relationsOf(ix: RelationIndex, ref: ObjectRef, opts: { links?: L
 
 /** Titel eines Objekts, wie Listen ihn zeigen (Seiten und Zeilen: Titel; Records, Calls, Dateien: ihr Text). */
 export function objectTitle(store: WorkspaceStore, ref: ObjectRef): string {
+  if (ref.type === "mail") return "Mail thread";
   if (ref.type === "agent" && ref.id === MAIN_AGENT_ID) return "Based";
   const b = store.blocks.get(ref.id);
   if (!b) return "";

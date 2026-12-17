@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { parseKey, type WorkspaceStore } from "@based/core";
+import { parseKey, trashedPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
@@ -20,7 +20,7 @@ import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
-import { combineToolHosts, runApprovedHostRequests } from "@based/brain";
+import { combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
@@ -43,6 +43,7 @@ import { ShareService } from "./share.js";
 import { registerGithub, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
 import { routineJournal } from "./routine-journal.js";
+import { registerMailTasks } from "./mail/tasks.js";
 import { registerCaptureIdeas } from "./capture-ideas.js";
 import { registerCaptureTriage } from "./capture-triage.js";
 import { shareTools } from "./share-tools.js";
@@ -181,6 +182,7 @@ export function createApp(opts: AppOptions): App {
   const db = typeof opts.db === "string" || opts.db === undefined ? openNodeDatabase(opts.db ?? ":memory:") : opts.db;
   const sync = new SyncService(db, { ...opts, executesTasks: !!opts.agentEngine });
   const pages = new Pages(sync.store);
+  pages.canAssign = args => !mcpRuleRefusal(sync.store, "assign_task", args) && !mcpRuleRefusal(sync.store, "task_assign", args);
   if (opts.requestPlace) pages.requestPlace = opts.requestPlace;
   const share = new ShareService(sync.store, sync.persistence, opts.nowMillis);
   share.onScopeChange = () => sync.wake();
@@ -224,23 +226,39 @@ export function createApp(opts: AppOptions): App {
     if (calendarTools && caldav.accounts().length) on.push(calendarTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
-  let hostRequests = false;
+  // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
+  const effectInput = (name: string, input: unknown) => name === "empty_trash"
+    ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() } : input;
+  const effectGate = {
+    claim: (id: string, name: string, args: unknown) => !mcpRuleRefusal(sync.store, name, args) && ledger.claim(id, name, effectInput(name, args)),
+    finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
+  };
+  let scanning = true;
+  const queued = new Set<string>();
   const runRequests = () => {
     requestTimer = undefined;
-    try { pages.tools({ assets }).runApprovedRequests(); } catch (e) { log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }); }
-    if (mcpExtra && !hostRequests) {
-      hostRequests = true;
-      void runApprovedHostRequests(sync.store, mcpExtra, {
-        claim: (id, name, args) => !mcpRuleRefusal(sync.store, name, args) && ledger.claim(id, name, args),
-        finish: (id, result) => ledger.finish(id, result),
-      })
-        .catch((e: unknown) => log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }))
-        .finally(() => { hostRequests = false; });
-    }
+    const ids = scanning ? undefined : [...queued];
+    scanning = false;
+    queued.clear();
+    try { pages.tools({ assets }).runApprovedRequests(effectGate, ids); }
+    catch (e) { log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }); }
+    // The host claims a single request synchronously before awaiting I/O. New approvals can proceed meanwhile.
+    if (mcpExtra) void runApprovedHostRequests(sync.store, mcpExtra, effectGate, ids)
+      .catch((e: unknown) => log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }));
   };
-  const unobserveRequests = sync.store.observe(() => {
-    requestTimer ??= setTimeout(runRequests, 50);
+  const unobserveRequests = sync.store.observe(change => {
+    for (const key of change.keys) {
+      if (!key.startsWith("block:")) continue;
+      const id = key.slice(6);
+      const run = getRecord<RunData>(sync.store, RUN_TYPE, id)?.data;
+      if (!run || !isToolRequest(run)) continue;
+      if (run.status === "cancelled" || run.status === "failed") ledger.cancel(id);
+      if (run.status !== "queued" || !run.resume?.ok) continue;
+      queued.add(id);
+      requestTimer ??= setTimeout(runRequests, 50);
+    }
   });
+  requestTimer = setTimeout(runRequests, 50);
   const collectAssets = (nowMillis?: number) => assets.collect(referencedAssets(sync.store), TOMBSTONE_RETENTION_DAYS, nowMillis);
 
   // 400 statt 500 für kaputte Anfragen; Meldungen ohne Inhalte.
@@ -412,6 +430,7 @@ export function createApp(opts: AppOptions): App {
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
     registerMailRoutes(router, mail);
+    registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.onEvent((e) => {
       try { scheduler.mailReceived({ messageId: e.messageId, subject: e.subject, from: { address: e.from.address, ...(e.from.name ? { name: e.from.name } : {}) }, account: e.account, snippet: e.snippet }); } catch (err) { log.warning("mail: routine trigger failed", { error: err instanceof Error ? err.name : "unknown" }); }
@@ -538,7 +557,7 @@ export function createApp(opts: AppOptions): App {
       const server = createMcpServer(pages, {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra: await mcpTools(),
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
-        registerEffect: (id, name, input) => ledger.record(id, device, name, input),
+        registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
       });
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // ohne sessionIdGenerator: zustandslos;
       res.on("close", () => {

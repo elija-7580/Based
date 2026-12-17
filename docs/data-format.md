@@ -165,3 +165,14 @@ Die ebenfalls automatisch angelegte Tabelle `server_routine_calendar` hält pro 
 ### 17.12.2026 · Ideenablage
 
 Ein Hinweis der Art `capture` kann `captureIdea` mit `status` (waiting, running, failed oder filed), `reason?`, `runID?` und `pageID?` tragen. Die vorhandene Ziel-ID des Hinweises bezeichnet weiterhin das Original. `captureIdea.pageID` bezeichnet nur die Seite mit der Ausarbeitung. Am Lauf sind optional `captureIdea.receiptID`, `sourceID` und nach Erfolg `pageID` gespeichert. Die IDs für Original und Eingang bleiben unverändert, als weitere Quelle ist `mcp` möglich. Eine serverseitige Freigabe wird nie aus diesen Feldern abgeleitet. Keine Dateimigration.
+
+### 17.12.2026 · Mailfaden als Quelle und Freigaben aus HTTP-MCP
+
+`objectLink` erlaubt zusätzlich den Endpunkt `{type:"mail",id:"mail:…"}`. Nur der Server legt den Verweis
+nach Prüfung von Konto und Faden an. Zwei Verbindungen zeigen auf Aufgabe und Lauf. Die Zuordnung zu den
+Kennungen von Konto und Faden bleibt in der serverlokalen Tabelle `server_mail_sources`. Beim Nachschlagen
+prüft der Server beide Verbindungen und den vorhandenen Faden. Der Verweis enthält keinen Nachrichtentext.
+
+Bei `agentRun` der Art `request` aus HTTP-MCP kann das vorhandene optionale `approval.server` beziehungsweise
+`resume.server` die Kennung des Laufs im Serverjournal tragen. Freigabe reiht die Entscheidung zur einmaligen
+Ausführung am Server ein. Alte Datensätze bleiben unverändert.

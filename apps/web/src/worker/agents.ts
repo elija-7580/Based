@@ -37,7 +37,7 @@ export type AgentAction =
   | { op: "clearExamples" }
   | { op: "runs" }
   /** Elijá 13.12.: „Assign task“ legt immer eine Aufgabe an oder nimmt eine bestehende (Antwort: DelegateResult). */
-  | { op: "delegate"; to: Assignee; text: string; rowID?: string; projectID?: string }
+  | { op: "delegate"; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
   | { op: "searchTasks"; q: string; limit?: number }
   /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
@@ -238,7 +238,7 @@ export class AgentHost {
       case "addExample": return s.addExample(a.example);
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
-      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
       case "callTranscribed": return this.routines.transcribed(a.id);
       case "callTasks": return domain.openCallTasks(this.store, a.email);
       case "finishCallTask": return this.checked(() => domain.finishCallTask({

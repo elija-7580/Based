@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { AgentStore, domain, MAIN_AGENT_ID } from "@based/brain";
+import { FakeMailTransport } from "../src/mail/fake-transport.js";
+import { get, post, startApp } from "./helpers.js";
+import { accountInput, ME, until } from "./mail-helpers.js";
+
+it("binds a task and its run to the correct mail account without disclosing the subject, even across restart", async () => {
+  const transport = new FakeMailTransport();
+  const db = join(mkdtempSync(join(tmpdir(), "based-thread-")), "workspace.sqlite");
+  const box = transport.mailbox(ME);
+  await box.deliver({ from: "anna@example.org", subject: "Private subject", text: "Confidential details." });
+  const start = () => startApp({ db, scheduleEvery: false, mail: { transport } });
+  let app = await start();
+  try {
+    await app.mail.addAccount(accountInput());
+    await until(async () => (await app.mail.accounts())[0]?.state === "connected");
+    const thread = (await app.mail.threads()).threads[0]!;
+    const args = { accountID: thread.accountId, threadID: thread.id, to: { agentID: MAIN_AGENT_ID }, text: "Check proposal" };
+    const url = app.url + "/mail/v1/delegate";
+    expect((await post(url, args, {})).status).toBe(401);
+    const device = await post(app.url + "/devices/mcp", { name: "Outside" });
+    const client = { Authorization: "Bearer " + device.body!.token };
+    expect((await post(url, args, client)).status).toBe(403);
+    expect((await post(url, { ...args, accountID: "other" })).status).toBe(404);
+    expect((await post(url, { ...args, to: { agentID: "gone" } })).status).toBe(409);
+    expect(new AgentStore(app.sync.store).runs()).toHaveLength(0);
+    const result = await post(url, args);
+    expect(result.status).toBe(200);
+    const { sourceID, rowID, runID } = result.body!;
+    expect(sourceID).toMatch(/^mail:/);
+    expect(domain.objectLinks(app.sync.store)).toHaveLength(2);
+    expect(JSON.stringify([...app.sync.store.blocks.values()])).not.toMatch(/Private subject|Confidential details|anna@example/);
+    await app.close();
+    app = await start();
+    const lookup = app.url + "/mail/v1/task-links?";
+    const from = new URLSearchParams({ accountID: thread.accountId, threadID: thread.id }).toString();
+    expect((await get(lookup + from, {})).status).toBe(401);
+    for (const q of [from, "rowID=" + rowID, "runID=" + runID, "sourceID=" + sourceID]) {
+      expect((await get(lookup + q)).body).toEqual({ links: [{ accountID: thread.accountId, threadID: thread.id, sourceID, rowID, runID }] });
+    }
+    expect((await get(lookup + "threadID=" + thread.id)).status).toBe(400);
+    expect((await get(lookup + from.replace(thread.accountId, "other"))).status).toBe(404);
+    const another = "different@example.org";
+    await transport.mailbox(another).deliver({ from: "b@example.org", subject: "Second account" });
+    await app.mail.addAccount(accountInput(another));
+    await until(async () => (await app.mail.threads()).threads.length === 2);
+    const second = (await app.mail.threads()).threads.find(t => t.accountId !== thread.accountId)!;
+    app.mail.store.db.run("UPDATE mail_messages SET thread_id=? WHERE account_id=?", [thread.id, second.accountId]);
+    const secondLink = await post(app.url + "/mail/v1/delegate", { ...args, accountID: second.accountId });
+    expect(secondLink.status).toBe(200);
+    expect(secondLink.body!.sourceID).not.toBe(sourceID);
+    expect((await get(lookup + from)).body).toEqual({ links: [{ accountID: thread.accountId, threadID: thread.id, sourceID, rowID, runID }] });
+    expect(box.sent).toHaveLength(0);
+  } finally { await app.close(); }
+});
