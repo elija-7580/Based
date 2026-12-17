@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test } from "@playwright/test";
+import { spawn, type ChildProcess } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
+const TOKEN = "e2e-chatgpt-token-0123456789";
+const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
+const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
+
+let server: ChildProcess;
+let dataDir: string;
+let serverURL: string;
+
+test.beforeAll(async ({ browserName }) => {
+  const serverPort = 20_000 + webPort + 3800 + (browserName === "webkit" ? 100 : 0);
+  serverURL = `http://127.0.0.1:${serverPort}`;
+  dataDir = mkdtempSync(join(tmpdir(), "based-e2e-chatgpt-"));
+  const root = realpathSync(mkdtempSync(join(dataDir, "root-")));
+  const bin = join(dataDir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "codex"), "#!/bin/sh\nif [ \"$1\" = \"login\" ]; then echo 'Logged in using ChatGPT' >&2; exit 0; fi\necho 'codex-cli 0.58.0'\n");
+  chmodSync(join(bin, "codex"), 0o755);
+  const agents = join(dataDir, "agents.json");
+  writeFileSync(agents, JSON.stringify([{ id: "codex", command: process.execPath, args: [FAKE] }, { id: "claude", enabled: false }, { id: "gemini", enabled: false }, { id: "opencode", enabled: false }]));
+  server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1",
+    "--public-url", `http://localhost:${webPort}`, "--coding-root", root, "--coding-agents", agents], {
+    cwd: serverDir,
+    env: { ...process.env, HOME: dataDir, BASED_CODING_ENV: "", PATH: `${bin}:${process.env.PATH}`, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  for (let i = 0; i < 150; i++) {
+    try {
+      if ((await fetch(`${serverURL}/health`)).ok) return;
+    } catch {
+      // startet noch
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error("based-server did not start");
+});
+
+test.afterAll(() => {
+  server?.kill();
+  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+});
+
+test("Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => localStorage.setItem("based.ai.serverPlanAdopted", "1"));
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
+  await page.getByLabel("Server URL").fill(serverURL);
+  await page.getByLabel("Token").fill(TOKEN);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
+  const panel = page.getByTestId("chat-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("chatgpt/auto", { exact: true }).first()).toBeVisible();
+  await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
+  await panel.getByLabel("Ask Based").fill("hello");
+  await panel.getByLabel("Ask Based").press("Enter");
+  await expect(panel.getByTestId("assistant-message").last()).toContainText("Hi there", { timeout: 30_000 });
+});

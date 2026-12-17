@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentBrain, AgentStore, CodingSessions, fromMs, listRecords, MAIN_AGENT_ID, putRecord, RUN_TYPE, SCHEDULE_TYPE, type AgentDefinition, type RunData } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
-import { addRow, agentPerson, createTaskTracker, pv, setValue, MemoryPersistence, WorkspaceStore } from "@based/core";
+import { createPage, addRow, agentPerson, createTaskTracker, pv, setValue, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ServerAgents, type ServerProviderStatus } from "../src/agent-engine.js";
 import { serverProvider } from "../../web/src/ai/serverProvider.js";
 import { get, post, startApp, TOKEN } from "./helpers.js";
@@ -65,6 +65,9 @@ const runsOf = (app: { sync: { store: WorkspaceStore } }) => listRecords<RunData
 describe("Agenten auf dem Server mit Abo", () => {
   it("G1: frisches Gerät und Scheduler wählen das angemeldete Abo vor einem Serverschlüssel", async () => {
     const { app, now } = await server({ codex: "chatgpt", env: { BASED_ANTHROPIC_API_KEY: "fixture" } });
+    const parentID = createPage(app.sync.store, { title: "Ideas" });
+    const settings = await post(app.url + "/agents/v1/capture-ideas", { enabled: true, parentID });
+    expect(settings.body).toMatchObject({ model: "chatgpt/auto" });
     const device = await post(app.url + "/devices", { name: "mac" });
     const r = await get(app.url + "/agents/v1/providers", { Authorization: "Bearer " + device.body!.token });
     expect(r.body?.model).toEqual({ ready: true, source: "plan", ref: "chatgpt/auto" });

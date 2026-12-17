@@ -198,6 +198,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const models = opts.agentModels?.(sync.store);
   const agentProviders = opts.agentProviders?.(sync.store);
+  const providerStatus = async () => models ? models.status() : await agentProviders?.() ?? [];
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
   const devices = new OwnerDevices(db);
@@ -436,7 +437,12 @@ export function createApp(opts: AppOptions): App {
   void images.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
-  const ideas = registerCaptureIdeas(router, { db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: opts.scheduleEvery !== false,
+  const ideas = registerCaptureIdeas(router, {
+    defaultPlan: async () => {
+      const model = resolveServerModel(await providerStatus());
+      return model.ready && model.source === "plan" ? model.ref.split("/")[0] + "/auto" : undefined;
+    },
+    db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: opts.scheduleEvery !== false,
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });
   const captureTriage = registerCaptureTriage(router, {
     ...(opts.cloudRoots ? { filing: { assets, source: opts.cloudRoots } } : {}),
@@ -456,7 +462,7 @@ export function createApp(opts: AppOptions): App {
     ...(scheduler.projects ? { model: scheduler.projects.model.label } : {}), github: github.status(),
   }));
   router.add("GET", "/agents/v1/providers", async () => {
-    const providers = models ? await models.status() : await agentProviders?.() ?? [];
+    const providers = await providerStatus();
     return json({ executes: scheduler.executes, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
   });
   if (models) registerModelStream(router, models);

@@ -20,6 +20,7 @@ const sources = ["inbox", "share", "watch", "mcp"];
 type Rule = { parentID: string; model: string; dailyLimit: number; since: number };
 type Receipt = NonNullable<NotificationData["captureIdea"]>;
 type Options = {
+  defaultPlan?: () => Promise<string | undefined>;
   db: SqlDatabase; store: WorkspaceStore; ledger: EffectLedger; now: () => number;
   engine: AgentRunnerOptions["engine"] | undefined; background: boolean; onError: () => void;
 };
@@ -297,7 +298,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
   }
   const status = () => ({ enabled: !!rule, available: !!engine && opts.background, ...rule });
   router.add("GET", ROUTE, () => json(status()));
-  router.add("POST", ROUTE, ({ body }) => {
+  router.add("POST", ROUTE, async ({ body }) => {
     let input: Partial<Rule> & { enabled?: boolean; retry?: string };
     try { input = JSON.parse(body.toString("utf8")); } catch { return error("Invalid settings", 400); }
     if (!input || store.isReadOnly) return error("Workspace unavailable", 409);
@@ -315,8 +316,12 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     }
     if (typeof input.enabled !== "boolean") return error("Choose enabled", 400);
     const dailyLimit = input.dailyLimit ?? 10;
-    const { parentID, model } = input;
+    const { parentID } = input;
     if (input.enabled) {
+      // Resolve once on opt-in. A later change of server default cannot switch an existing filing rule.
+      const previous = rule;
+      const model = input.model === undefined ? rule?.model ?? await opts.defaultPlan?.() : input.model;
+      if (previous !== rule || store.isReadOnly) return error("Settings changed. Try again.", 409);
       if (typeof parentID !== "string" || !validParent(parentID) || (model !== "chatgpt/auto" && model !== "claude/auto")
         || !Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 100) return error("Choose a destination, a subscription and a daily limit from 1 to 100.", 400);
       if (rule?.parentID === parentID && rule.model === model) {

@@ -23,6 +23,17 @@ function device(request?: typeof fetch) {
 }
 
 describe("G1", () => {
+  it("unterscheidet offline, ausgeloggt und wieder verbunden ohne Geräteschlüssel", () => {
+    const { rt, config, chat } = device();
+    rt.note(plan);
+    rt.disconnect();
+    expect(chat.canWrite()).toBe(false);
+    expect(resolveModel(config)).toMatchObject({ ready: false, settings: "sync", fix: expect.stringContaining("Server nicht erreichbar") });
+    rt.note({ providers: [{ id: "chatgpt", ready: false }], model: { ready: false } });
+    expect(resolveModel(config)).toMatchObject({ ready: false, settings: "connections", fix: expect.stringContaining("codex login --device-auth") });
+    rt.note(plan);
+    expect(chat.canWrite()).toBe(true);
+  });
   it("übernimmt späte Antworten nach früherer Abwahl ohne Geräteeintrag, auch bei Wechsel des Modells", async () => {
     let reply!: (response: Response) => void;
     const { rt, config, storage, chat } = device(() => new Promise(resolve => { reply = resolve; }));
