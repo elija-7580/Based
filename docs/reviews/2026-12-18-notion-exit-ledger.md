@@ -5,8 +5,8 @@
 
 | Ablauf | Stand | Branch | PR | Nächster Schritt |
 |---|---|---|---|---|
-| A1 | lokal in Prüfung | automation/model | #262 | CI und Übergabe |
-| A2 | ausstehend | automation/mail | – | IMAP und Wiederanlauf prüfen |
+| A1 | Kern integriert, Anzeigen offen | automation/model | #262 | Task B |
+| A2 | in Arbeit | automation/mail | – | IMAP und Wiederanlauf prüfen |
 | A3 | ausstehend | automation/mcp | – | PR 245 und Rechte prüfen |
 | A4 | ausstehend | automation/capture | – | Aufnahme und Ablage prüfen |
 | A5 | ausstehend | automation/agents | – | Agenten und Dauertest prüfen |
@@ -24,7 +24,7 @@
 - [ ] Dieselbe aktuelle Serverentscheidung für Chat, Anrufe, Team, Aufgaben, Home, Planung, Eingang und Ideen. Feste Modellvorgaben und ausdrücklich lokale Wahl respektieren.
 - [x] Keine Geräteübernahme nötig. Abo ohne Schlüssel, Abmeldung mit deutschem Anmeldebefehl, offline, Wiederverbindung und Serverwechsel prüfen. Keine unbeabsichtigte Abrechnung.
 - [x] Produktivbuild mit lokalem Testserver in Chromium und WebKit, einschließlich Claude und ChatGPT. Sichtbare Arbeit außerhalb der Zuständigkeit an B übergeben.
-- [ ] Prüflauf, unabhängige Prüfung, grünes ts-fast. Bisher Verbinden → Anbieter wählen → aktivieren → schreiben, Ziel Verbinden → schreiben.
+- [x] Prüflauf, unabhängige Prüfung, grünes ts-fast. Bisher Verbinden → Anbieter wählen → aktivieren → schreiben, Ziel Verbinden → schreiben.
 - Vorprobe auf 5b60cbfa mit Chromium und lokalem Server bestanden, alle vier Tests aus claude-plan und chatgpt. Graph nach erneutem Abruf mit Node-Proxy verfügbar. WebKit-Bibliotheken im Arbeitsbereich ergänzt.
 - Modell und Tests aus #231 (a839bb41, Based, AGPL-3.0-or-later) an #233 angepasst. Feste Serverwahl bleibt bestehen, angemeldete Abos haben sonst Vorrang. Keine neue Speicherung von Zugangsdaten. Anzeige an B übergeben.
 - Erste gezielte Prüfung auf ed8a5542 grün (18 Server- und 20 Webtests sowie pnpm -r typecheck). Beim Aktivieren der Ideenregel ohne Modell wird das aktuelle Abo festgehalten. Offline- und Neustarttests ergänzt. Bestehende E2E-Tests erwarten noch den manuellen Klick.
@@ -48,3 +48,11 @@
 - Nach dem zweiten Review auch den konkreten DNS-Aufruf geprüft. Alle 18 Tests der drei Dateien grün. Keine Änderung am Produktivcode oder an Zeitgrenzen. Nächster Schritt ist ts-fast.
 - #260 auf f95cfd3b integriert. Lokaler Gesamtcheck und ts-fast in GitHub grün. A1 auf diese Basis gesetzt.
 - #262. Die Prüfung gegen f95cfd3b hat einen möglichen Wechsel der bezahlten API nach fester Auswahl und missverständliche Hinweise bei gesperrten lokalen Modellen gefunden. Feste Serverwahl bleibt auch nach Neustart erhalten, gleiche Kennungen werden der aktiven Route zugeordnet. Automatische Ideen nutzen auch bei konfiguriertem API-Standard nur ein angemeldetes Abo. Bei blockierter fester Auswahl kommt der passende Anmeldebefehl. Ohne eingerichtete Server-Engine bleibt der bestehende Hinweis zur fehlenden Anbindung. 25 Web- und 20 Servertests bestanden. Übergabe für die Regelauswahl ergänzt.
+- #262 mit 07a46e85 auf main. Auf 39e16277 beide Browser 12/12 grün, lokaler Gesamtcheck und GitHub ts-fast grün. Verbinden → Modell aktivieren → schreiben wurde Verbinden → schreiben. Hinweise und Oberflächencheckliste bei B offen. Keine neue Übergabe von B.
+
+## A2 · Mail
+
+- [ ] Pro Konto und Message-ID genau ein Lauf und ein Entwurf, auch bei anderer UID, Wiederverbindung, Neustart im Lauf und gleichzeitigem IDLE und Abruf.
+- [ ] Fenster entfernen oder explizit machen. Kein stiller Versand. Ohne Message-ID bisherige sichere Identität behalten.
+- [ ] Ohne offene App mit simuliertem Abo zusammenfassen, Aufgabe anlegen und Antwort entwerfen. Bisher Mail öffnen → lesen → Aufgabe anlegen → Entwurf schreiben, Ziel nur Entwurf prüfen.
+- [ ] Testtransport, Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast.
