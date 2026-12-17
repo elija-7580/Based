@@ -1,6 +1,19 @@
 # based-server (TypeScript, ADR 0011) – Sync v2, /collab, MCP, Dateien. BSD-75: läuft nicht als root, Dateisystem
 # schreibgeschützt bis auf /data (siehe docker-compose.yml), HEALTHCHECK auf /health.
+# Gleicher MIT-Stand wie in der Mac-App. Nur das lokale CPU-Programm und die Lizenz kommen ins Image.
+FROM node:22-bookworm-slim AS voice
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates cmake g++ make curl \
+ && curl -fsSL --retry 3 https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/48f628a84833905ee4a0658ee6d4a5c915ce1997 -o /tmp/whisper.tar.gz \
+ && echo '17c4189d2ba98fedac681dc76944476217008f2c7268784bd519bf069ca37e3a  /tmp/whisper.tar.gz' | sha256sum -c - \
+ && mkdir /src && tar -xzf /tmp/whisper.tar.gz --strip-components=1 -C /src \
+ && cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+    -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+ && cmake --build /build --target whisper-cli --parallel 2
+
 FROM node:22-bookworm-slim
+COPY --from=voice /build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=voice /src/LICENSE /usr/local/share/doc/whisper.cpp/LICENSE
+ENV BASED_WHISPER_BIN=/usr/local/bin/whisper-cli BASED_WHISPER_THREADS=2
 ENV CI=1 PNPM_HOME=/pnpm NODE_ENV=production
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 WORKDIR /app
