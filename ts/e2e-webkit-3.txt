@@ -1,61 +1,61 @@
-failure 846db5b1a346140bb8a46bce07682f61d2da2085
+success 9583d2ba57609ec5591c495710e9789453ea51e8
+  2) [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light 
 
-    Error Context: test-results/home-Leerzustand-→-Senden--10f1d-do-Rückfrage-Frage-Neuladen-webkit-retry1/error-context.md
+    Error: expect(locator).toHaveAttribute(expected) failed
 
-  2) [webkit] › e2e/kit-states.spec.ts:185:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
+    Locator:  getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+    Expected: "true"
+    Received: "false"
+    Timeout:  5000ms
 
-    Test timeout of 30000ms exceeded.
-
-    Error: locator.hover: Test timeout of 30000ms exceeded.
     Call log:
-      - waiting for getByTestId('astryx-kit').getByRole('button', { name: 'Add to Favorites' })
-        - locator resolved to <button type="button" data-size="md" data-variant="ghost" aria-pressed="false" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" aria-label="Add to Favorites" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x1v15ycx xioom0i xnjsko4 xt970qd x2lah0s x1x1rfll x11z29…>…</button>
-      - attempting hover action
-        - waiting for element to be visible and stable
-        - element is visible and stable
-        - scrolling into view if needed
-        - done scrolling
-        - performing hover action
+      - Expect "toHaveAttribute" getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' }) with timeout 5000ms
+      - waiting for getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+        13 × locator resolved to <div role="option" data-agent="" data-unread="" data-unseen="" data-kind="finished" aria-selected="false" data-testid="home-row" class="based-row home-row" data-key="finished:task:a01cd1de-cd9e-41a4-bbb8-134ac72f1306" id="home-row-finished_task_a01cd1de-cd9e-41a4-bbb8-134ac72f1306">…</div>
+           - unexpected value "false"
 
 
-      116 |   await page.mouse.move(1, 1);
-      117 |   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    > 118 |   if (state === "hover") await loc.hover();
-          |                                    ^
-      119 |   if (state === "pressed") { await loc.hover(); await page.mouse.down(); }
-      120 |   if (state === "focus") {
-      121 |     await loc.focus();
-        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:118:36)
-        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:196:9
+      62 |       await list.focus();
+      63 |       await page.keyboard.press("End");
+    > 64 |       await expect(row).toHaveAttribute("aria-selected", "true");
+         |                         ^
+      65 |       await page.keyboard.press("Enter");
+      66 |       await expect(answer).toHaveText(text);
+      67 |       await expect(answer).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/morning.spec.ts:64:25
 
-    Error Context: test-results/kit-states-Zustands-Galeri-29095-sind-Tokens-–-Knöpfe-light--webkit/error-context.md
+    Error Context: test-results/morning-Home-1280-reopens--c3ca5-d-keeps-fast-typing-·-light-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+  3) [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light 
 
-    Test timeout of 30000ms exceeded.
+    Error: expect(locator).toHaveAttribute(expected) failed
 
-    Error: locator.evaluate: Test timeout of 30000ms exceeded.
+    Locator:  getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+    Expected: "true"
+    Received: "false"
+    Timeout:  5000ms
 
-      134 |  */
-      135 | async function settle(loc: Locator) {
-    > 136 |   await loc.evaluate(async (root) => {
-          |             ^
-      137 |     // zwei Frames: erst danach hat der Browser die Übergänge des neuen Zustands angelegt
-      138 |     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      139 |     const els: Element[] = [root];
-        at settle (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:136:13)
-        at setState (/home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:126:9)
-        at /home/runner/work/Based/Based/apps/web/e2e/kit-states.spec.ts:196:9
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' }) with timeout 5000ms
+      - waiting for getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+        14 × locator resolved to <div role="option" data-agent="" data-unread="" data-unseen="" data-kind="finished" aria-selected="false" data-testid="home-row" class="based-row home-row" data-key="finished:task:3b00e9bf-e26f-4d69-96f9-7cf7bf08b6f6" id="home-row-finished_task_3b00e9bf-e26f-4d69-96f9-7cf7bf08b6f6">…</div>
+           - unexpected value "false"
 
-    Error Context: test-results/kit-states-Zustands-Galeri-29095-sind-Tokens-–-Knöpfe-light--webkit-retry1/error-context.md
 
-  Slow test file: [webkit] › e2e/mail.spec.ts (6.5m)
-  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
-  2 failed
-    [webkit] › e2e/home.spec.ts:34:1 › Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; Rückfrage; Frage; Neuladen @smoke 
-    [webkit] › e2e/kit-states.spec.ts:185:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) 
+      62 |       await list.focus();
+      63 |       await page.keyboard.press("End");
+    > 64 |       await expect(row).toHaveAttribute("aria-selected", "true");
+         |                         ^
+      65 |       await page.keyboard.press("Enter");
+      66 |       await expect(answer).toHaveText(text);
+      67 |       await expect(answer).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/morning.spec.ts:64:25
+
+    Error Context: test-results/morning-Home-390-reopens-a-9ede9-d-keeps-fast-typing-·-light-webkit/error-context.md
+
+  3 flaky
+    [webkit] › e2e/mail.spec.ts:1150:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
+    [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light 
+    [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light 
   23 skipped
-  194 passed (19.5m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf
+  191 passed (17.0m)
