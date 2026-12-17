@@ -26,6 +26,8 @@ pnpm lint
 # BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
 node --test ci/design-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs
 node ci/design-guard.mjs --base origin/main
+# Die Pakete laufen parallel. Auf kleinen Maschinen konkurrieren sonst mehrere volle Worker-Pools.
+export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}"
 pnpm -r test
 # BSD-30: dieselben Tests noch einmal im neuen Format (Spalten als eigene Records).
 BASED_PROPERTY_RECORDS=1 pnpm -r test

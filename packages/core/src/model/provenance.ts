@@ -92,6 +92,12 @@ export function originAfterEdit(current: string | undefined, actor: Actor, creat
 /** Hat sich der Inhalt eines Blocks geändert (nicht nur Lage, Papierkorb oder Stempel)? */
 export function contentChanged(before: Block | undefined, after: Block): boolean {
   if (!before) return true;
+  // Neue Spalte: ein zusätzlicher gespeicherter Wert genügt, auch bei langen Texten und Listen.
+  if (after.values && before.values && after.values !== before.values) {
+    for (const key of Object.keys(after.values)) {
+      if (after.values[key] !== undefined && !Object.hasOwn(before.values, key)) return true;
+    }
+  }
   return before.type !== after.type || !same(before.text, after.text) || !same(before.props, after.props) || !same(before.values, after.values);
 }
 
