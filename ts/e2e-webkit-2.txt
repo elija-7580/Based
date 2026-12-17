@@ -1,4 +1,4 @@
-failure c30ab86171d8697dae4e196cc958579917b7e29b
+failure f506f04bd944091c08763fe707bbdb4824a8cf00
 
     Error: expect(locator).toBeInViewport() failed
 
@@ -10,7 +10,7 @@ failure c30ab86171d8697dae4e196cc958579917b7e29b
     Call log:
       - Expect "toBeInViewport" getByRole('tab', { selected: true }) with timeout 5000ms
       - waiting for getByRole('tab', { selected: true })
-        12 × locator resolved to <button role="tab" type="button" class="dbui-tab" aria-selected="true" aria-haspopup="menu" data-tip="Table (⌥V)" data-db-command="KeyV" aria-keyshortcuts="Alt+V" data-view-id="e7636fe8-aee2-430f-9cae-33b393487517">…</button>
+        12 × locator resolved to <button role="tab" type="button" class="dbui-tab" aria-selected="true" aria-haspopup="menu" data-tip="Table (⌥V)" data-db-command="KeyV" aria-keyshortcuts="Alt+V" data-view-id="393b3c08-58a7-478a-9ce9-32de61a947cf">…</button>
            - unexpected value "viewport ratio 0.91886967420578"
 
 
@@ -37,7 +37,7 @@ failure c30ab86171d8697dae4e196cc958579917b7e29b
     Call log:
       - Expect "toBeInViewport" getByRole('tab', { selected: true }) with timeout 5000ms
       - waiting for getByRole('tab', { selected: true })
-        12 × locator resolved to <button role="tab" type="button" class="dbui-tab" aria-selected="true" aria-haspopup="menu" data-tip="Table (⌥V)" data-db-command="KeyV" aria-keyshortcuts="Alt+V" data-view-id="bbdf4b2e-a60f-4555-a0c7-8f7b304d43f3">…</button>
+        12 × locator resolved to <button role="tab" type="button" class="dbui-tab" aria-selected="true" aria-haspopup="menu" data-tip="Table (⌥V)" data-db-command="KeyV" aria-keyshortcuts="Alt+V" data-view-id="0301e2b4-5058-47d3-a092-450eeda426a2">…</button>
            - unexpected value "viewport ratio 0.91886967420578"
 
 
@@ -55,7 +55,7 @@ failure c30ab86171d8697dae4e196cc958579917b7e29b
   1 failed
     [webkit] › e2e/database-speed.spec.ts:170:1 › 20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel 
   12 skipped
-  215 passed (13.8m)
+  207 passed (16.7m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=2/5 --grep-invert @perf
