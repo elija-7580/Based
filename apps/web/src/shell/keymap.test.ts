@@ -32,7 +32,7 @@ describe("Tastatur-Register", () => {
 
   it("die App-Kürzel im Register lösen genau ihre Aktion aus (shortcuts.ts)", () => {
     const kinds: Record<string, string> = {
-      quickFind: "quickFind", palette: "palette", newPage: "newPage", settings: "settings", shortcuts: "shortcuts", toggleTheme: "toggleTheme",
+      voiceNote: "voiceNote", quickFind: "quickFind", palette: "palette", newPage: "newPage", settings: "settings", shortcuts: "shortcuts", toggleTheme: "toggleTheme",
       reportProblem: "reportProblem", back: "back", forward: "forward", openParent: "openParent", home: "home", focusSidebar: "focusSidebar",
       find: "find", findNext: "findStep", findPrevious: "findStep", newTab: "newTab", closeTab: "closeTab", nextTab: "cycleTab", previousTab: "cycleTab",
     };
@@ -156,4 +156,12 @@ describe("Audit A-R4: Anzeige und Suche passen zur Stelle", () => {
     const ids = KEYMAP.map((e) => e.id);
     expect(ids).toEqual(expect.arrayContaining(["calendar.week", "calendar.today", "team.planEdit", "project.edit"]));
   });
+});
+
+it("keeps the Mac global voice shortcut in sync with the register and the main window", () => {
+  const voice = KEYMAP.find(e => e.id === "voiceNote")!;
+  const shell = readFileSync(new URL("../../../desktop/src-tauri/src/lib.rs", import.meta.url), "utf8");
+  expect(shell).toContain(`on_shortcut("${comboAccelerator(firstCombo(voice))}"`);
+  expect(shell).toContain('emit("desktop://voice-note"');
+  expect(matchShortcut(press("Mod+Shift+M"))).toBeUndefined();
 });

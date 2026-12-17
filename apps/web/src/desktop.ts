@@ -166,6 +166,20 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
   }
 }
 
+/** Register only once the workspace can listen. Never queue a delayed microphone activation. */
+export async function listenForVoiceNote(trigger: () => void) {
+  if (!isTauri() || isPageWindow() || !/Mac/.test(navigator.platform)) return;
+  const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+  const win = getCurrentWebviewWindow();
+  if (win.label !== "main") return;
+  const off = await win.listen("desktop://voice-note", trigger);
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("register_voice_note").catch(() => {
+    void showMessage("The voice shortcut is unavailable outside Based. Use Record a voice note in the New menu.", { title: "Voice note" });
+  });
+  return off;
+}
+
 /** Einstieg aus main.tsx: im Browser ohne Wirkung. */
 export async function startDesktop(tabs?: { close: () => void; count: () => number }) {
   if (!isTauri()) return;

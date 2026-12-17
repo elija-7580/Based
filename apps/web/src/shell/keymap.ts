@@ -415,3 +415,6 @@ export const firstCombo = (e: KeyEntry) => e.keys.split(" / ")[0]!;
   { id: "list.allVisible", label: "Select visible rows", keys: "Mod+A", scope: "list", group: LISTS },
   { id: "list.range", label: "Select through this row", keys: "Shift+X", scope: "list", group: LISTS },
 );
+
+// Voice notes share one command across the app and the Mac shell.
+(KEYMAP as KeyEntry[]).push({ id: "voiceNote", label: "Start or stop a voice note", keys: "Mod+Alt+Shift+M", scope: "global", group: G, hud: true });

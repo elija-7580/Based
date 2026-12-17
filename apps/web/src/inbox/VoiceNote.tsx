@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { RecordingBlock, RecordingControls } from "@based/editor";
+import { BasedButton, BasedDialog, BasedIconButton } from "@based/ui/astryx";
+import { comboLabel } from "@based/ui";
+import { timecode } from "@based/core";
+import type { AudioCapture, QuickCapture } from "@based/brain";
+import { listenForVoiceNote } from "../desktop.js";
+import { Icon } from "../icons.js";
+import { meetingHost } from "../editorSlot.js";
+import { startBrowserCapture } from "../meeting/capture.js";
+import type { StoreClient } from "../worker/client.js";
+import { prepareCapture } from "./capture.js";
+import "./voiceNote.css";
+
+export const VOICE_NOTE = "based:voice-note";
+export const voiceKeys = () => comboLabel("Mod+Alt+Shift+M", /Mac|iPhone|iPad/.test(navigator.platform));
+export function toggleVoiceNote() {
+  window.dispatchEvent(new Event(VOICE_NOTE));
+}
+
+export function QuickActions({ children, writable }: { children: ReactNode; writable: boolean }) {
+  if (!writable) return children;
+  return <div className="quick-actions">
+    {children}
+    <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" />} onClick={toggleVoiceNote} />
+  </div>;
+}
+
+interface Draft { id: string; at: number; file: File; duration: number; item?: QuickCapture }
+type State =
+  | { kind: "request" | "saving" }
+  | { kind: "recording"; capture: AudioCapture; paused: boolean }
+  | { kind: "error"; message: string; draft?: Draft };
+
+function Elapsed({ capture }: { capture: AudioCapture }) {
+  const [, update] = useState(0);
+  useEffect(() => {
+    const interval = setInterval(() => update(n => n + 1), 500);
+    return () => clearInterval(interval);
+  }, []);
+  return <span className="t-meta">{timecode(capture.elapsed())}</span>;
+}
+
+function Download({ file }: { file: File }) {
+  const [url, setURL] = useState("");
+  useEffect(() => {
+    const local = URL.createObjectURL(file);
+    setURL(local);
+    return () => URL.revokeObjectURL(local);
+  }, [file]);
+  return url ? <a download={file.name} href={url}>Download original</a> : null;
+}
+
+/** One in-flight permission request, recording or save, even on repeated key presses. */
+export function VoiceNote({ client, enabled, onSaved }: {
+  client: StoreClient; enabled: boolean; onSaved: (page: string) => void;
+}) {
+  const [state, setState] = useState<State>();
+  const current = useRef<State | undefined>(undefined);
+  const change = (next: State | undefined) => { current.current = next; setState(next); };
+
+  async function save(draft: Draft) {
+    change({ kind: "saving" });
+    let page: string;
+    try {
+      const { at, duration, id, file } = draft;
+      draft.item ??= await prepareCapture(client, { at, duration, id, file, source: "inbox" });
+      page = await client.agents<string>({ op: "saveCapture", item: draft.item });
+      if (!page) throw new Error("No receipt");
+    } catch {
+      change({ kind: "error", draft, message: draft.file.size > 64 * 1024 * 1024
+        ? "This recording is over 64 MB. Download the original before closing."
+        : "Save not confirmed. Retry or download the original before closing." });
+      return;
+    }
+    // Neither navigation nor transcription can make a receipt unconfirmed.
+    const assetID = draft.item.asset?.id;
+    if (assetID) void meetingHost()?.finishVoiceNote(page, assetID).catch(() => undefined);
+    change(undefined);
+    try { onSaved(page); }
+    catch { change({ kind: "error", message: "Saved to Inbox. Open the recording there." }); }
+  }
+
+  async function stop() {
+    const live = current.current;
+    if (live?.kind !== "recording") return;
+    change({ kind: "saving" });
+    try {
+      const [track] = await live.capture.stop();
+      if (!(track?.data instanceof Blob) || !track.data.size) throw new Error("Empty audio");
+      const at = Date.now();
+      const suffix = track.name.split(".").pop();
+      const name = "Voice note — " + new Date(at).toLocaleString() + "." + suffix;
+      const file = new File([track.data], name.replaceAll("/", "-").replaceAll(":", "-"), { type: track.mime });
+      return save({ id: crypto.randomUUID(), at, file, duration: Math.max(track.duration, 0.01) });
+    } catch {
+      change({ kind: "error", message: "No audio was saved. Check your microphone and try again." });
+    }
+  }
+
+  const toggle = async () => {
+    if (current.current?.kind === "recording") return stop();
+    if (current.current) return;
+    if (!enabled) return change({ kind: "error", message: "Open a writable workspace to record a voice note." });
+    const host = meetingHost();
+    if (host?.getState().recording) return change({ kind: "error", message: "Stop the current recording first." });
+    host?.stopPlayback();
+    const request: State = { kind: "request" };
+    change(request);
+    try {
+      const capture = await startBrowserCapture({ systemAudio: false, onChunk() {} });
+      if (current.current !== request) { await capture.stop(); return; }
+      change({ kind: "recording", capture, paused: false });
+    } catch {
+      if (current.current === request) change({ kind: "error", message: "Microphone unavailable. Allow access in system or browser settings and try again." });
+    }
+  };
+
+  useEffect(() => {
+    const trigger = () => { void toggle(); };
+    window.addEventListener(VOICE_NOTE, trigger);
+    return () => window.removeEventListener(VOICE_NOTE, trigger);
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    const subscription = listenForVoiceNote(toggleVoiceNote).catch(() => undefined);
+    return () => { void subscription.then(off => off?.()); };
+  }, [enabled]);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      const s = current.current;
+      if (s && (s.kind === "recording" || s.kind === "saving" || (s.kind === "error" && s.draft))) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      const s = current.current;
+      current.current = undefined;
+      if (s?.kind === "recording") void s.capture.stop();
+    };
+  }, []);
+
+  if (!state) return null;
+  const draft = state.kind === "error" ? state.draft : undefined;
+  return <BasedDialog open title="Voice note" testID="voice-dialog" busy={state.kind === "saving" || !!draft}
+    onClose={() => state.kind === "recording" ? void stop() : change(undefined)}>
+    {state.kind === "request" && <span role="status">Waiting for microphone access…</span>}
+    {state.kind === "saving" && <span role="status">Saving recording…</span>}
+    {state.kind === "recording" && <RecordingBlock recording compact status="recording">
+      <span role="status" className="t-desc">{state.paused ? "Paused" : "Recording microphone"}</span>
+      <Elapsed capture={state.capture} />
+      <RecordingControls paused={state.paused} keys="Mod+Alt+Shift+M" stop={() => void stop()} toggle={() => {
+        if (state.paused) state.capture.resume(); else state.capture.pause();
+        change({ ...state, paused: !state.paused });
+      }} />
+    </RecordingBlock>}
+    {state.kind === "error" && <span role="alert" className="t-desc">{state.message}</span>}
+    {draft && <>
+      <Download file={draft.file} />
+      {draft.file.size <= 64 * 1024 * 1024 && <BasedButton label="Retry saving" variant="primary" onClick={() => void save(draft)} />}
+      <BasedButton label="Discard unsaved recording" variant="ghost" onClick={() => change(undefined)} />
+    </>}
+  </BasedDialog>;
+}

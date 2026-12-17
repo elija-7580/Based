@@ -34,3 +34,7 @@ Tasten an der Stelle gelten, an der man gerade ist.
 - Whiteboard und Graph haben eigene Tasten, stehen aber noch nicht im Register.
 - Kürzel selbst belegen (Einstellungen) – das Register ist dafür vorbereitet, die Verarbeitung noch nicht.
 - Am Mac zu prüfen: Menüleiste (Klick und Kürzelanzeige), ⇧⌘/ gegen die Hilfe-Suche von macOS.
+
+## Aufnahme
+
+⌘⌥⇧M startet eine Sprachnotiz und stoppt sie beim zweiten Drücken. Im Browser außerhalb von Apple gilt Strg+Alt+Umschalt+M. In der laufenden Mac-App registriert die Hülle die Kombination auch für den Wechsel aus einem anderen Programm. Ein belegtes globales Kürzel lässt sich weiterhin in Based verwenden. Die Aufnahme verwendet nur das Mikrofon. Das Original steht nach dem Stoppen im Eingang. Die Transkription richtet sich nach dem eingerichteten Dienst.

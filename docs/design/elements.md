@@ -229,3 +229,11 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### 17.12. · Aufnahme und Ablage (J3, O03)
+
+Der gemeinsame Aufnahmeblock zeigt Mikrofon, laufende Zeit, Pause und Stop. Im kurzen Sprachmodus steht er im BasedDialog, das Original danach im normalen Editor. Der primäre Knopf stoppt und speichert. Beim Fehler bleiben die Daten erreichbar. Ein BasedIconButton mit dem vorhandenen Mikrofon ergänzt die mobile Leiste, nie auf einer Karte über dem Text. Die Telefonziele nutzen das vorhandene Berührungsmaß. Desktop und Telefon folgen den bisherigen Farben und Schriften.
+
+Der Status im Kopf und im Eingang ist eine einzelne Textzeile in der Nebenfarbe, mit Umbruch für lange Ablageziele. „Waiting for filing“ ist unabhängig von der Verfügbarkeit eines Transkripts. Eine bestätigte Dateikopie zeigt Ordner und Dateinamen. Bei einem Fehler steht der Grund dort. Vorbild sind die Direktaufnahme von Sprachmemos und der getrennte Verarbeitungsstand bei [Notion AI Meeting Notes](https://www.notion.com/help/ai-meeting-notes).
+
+Bei offener Bildschirmtastatur bleibt nur die Mikrofonaktion in der unteren Zeile, ohne schwebende Abdeckung und in unveränderter Zielgröße.

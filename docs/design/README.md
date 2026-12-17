@@ -197,3 +197,11 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### J3 · Idee festhalten
+
+Bei einer Idee war erst die Befehlspalette zu durchsuchen. Der bisherige Befehl startete eine Besprechung ohne Eintrag im Eingang. Vorbild für die unmittelbare Aufnahme ist [Apple Sprachmemos](https://support.apple.com/guide/iphone/make-a-recording-iph4d2a39a3b/ios), für die systemweite Tastenkombination der [Schnelleintrag in Things](https://culturedcode.com/things/support/articles/2249437/). Der Einstieg liegt am Telefon bei den Erstellungsaktionen und am Desktop in der Tastaturhilfe. Die Besprechung bleibt ein eigener Befehl.
+
+Gezählt wird vom geöffneten Bereich bis zum laufenden Mikrofon. Start und Stopp sind jeweils eine Aktion. Die lokale Originalaufnahme steht vor der Transkription und der späteren Ablage zur Verfügung. Die Liste im Eingang und der Kopf der Originalseite benennen denselben Stand.
+
+Wenn beim Schreiben die Telefonleiste der Tastatur weicht, bleibt das Aufnahmesymbol erreichbar. Wie die Mikrofontaste der iOS-Tastatur behält es einen eigenen Platz in der letzten Zeile. Die Eingabe wird dafür nicht überdeckt.

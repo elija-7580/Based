@@ -2,6 +2,7 @@
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
 import { BasedButton } from "@based/ui/astryx";
+import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { JobMenu } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
@@ -418,6 +419,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
+            <VoiceStatus data={voiceReceipt(state.agents, pageID)} />
           </div>
           <div className="page-body" data-testid="page-content">{body}</div>
         </div>

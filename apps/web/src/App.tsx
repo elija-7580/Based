@@ -9,6 +9,7 @@ import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
 import { ImportDialog } from "./components/ImportExport.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
+import { QuickActions, toggleVoiceNote, VoiceNote, voiceKeys } from "./inbox/VoiceNote.js";
 import { CaptureDialog } from "./inbox/CaptureDialog.js";
 import { createCommands, NewPalette, type PaletteCommand } from "./components/NewPalette.js";
 import { requestCreate } from "./shell/createIntent.js";
@@ -329,14 +330,6 @@ export function App({ client, history }: { client: StoreClient; history: History
     const id = await client.command<string | undefined>({ op: "createMeetingPage" });
     if (id) openPage(id);
   }, [client, openPage]);
-  // 23. 11. (Elija: „Ideen festhalten mit Audio“): ein Befehl – neue Notiz, die Aufnahme läuft sofort.
-  const newVoiceNote = useCallback(async () => {
-    const id = await client.command<string | undefined>({ op: "createMeetingPage" });
-    if (!id) return;
-    openPage(id);
-    await meetingHost()?.startOnPage(id);
-  }, [client, openPage]);
-
   // „Write anywhere“ (Mac-App, opt-in): Tastenkürzel in jedem Programm; geschrieben wird hier, mit Modell und
   // Gedächtnis. Eigener Chunk – der Browser und die Handy-Hülle laden ihn nie.
   useEffect(() => {
@@ -433,6 +426,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       switch (a.kind) {
         // Sofort zeichnen, damit das Suchfeld den Fokus hat, bevor die nächste Taste kommt (schnelles Tippen nach ⌘K).
         case "quickFind": flushSync(() => { setPalette(false); setQuickFind((v) => !v); }); break;
+        case "voiceNote": if (!e.repeat) toggleVoiceNote(); break;
         case "palette": setQuickFind(false); setPalette((v) => !v); break;
         case "newPage": void newPage(); break;
         // BSD-421: ⌘, in den Einstellungen geht zurück, wo man war
@@ -501,7 +495,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
-    ...(commandVisible("meeting") ? [{ id: "voice-note", title: "Record a voice note", icon: "mic", keywords: "audio idea memo dictate record sprachnotiz", run: () => void newVoiceNote() } satisfies PaletteCommand] : []),
+    ...(commandVisible("meeting") ? [{ id: "voice-note", title: "Record a voice note", icon: "mic", keywords: "audio idea memo dictate record sprachnotiz", hint: voiceKeys(), run: toggleVoiceNote } satisfies PaletteCommand] : []),
     // Aufgaben-Tracker: fertige Datenbank mit Status, Priorität, Fälligkeit, Projekt (nach den festen Ziffern 1–5; nicht
     // auf beta, dort bleibt die Liste, wie sie ist). Heißt „project tracker“, damit „tasks“ + Enter die Vorlage Tasks trifft.
     ...(CHANNEL !== "beta" ? [{ id: "task-tracker", title: "New project tracker", icon: "database", keywords: "priorities kanban roadmap todo", run: () => void newTaskTracker() } satisfies PaletteCommand] : []),
@@ -641,10 +635,13 @@ export function App({ client, history }: { client: StoreClient; history: History
         </div>
       </main>
       {phone ? (
+        <QuickActions writable={state.ready && state.status.state !== "readonly" && !isGuest()}>
         <PhoneBar history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette(true); }} />
+        </QuickActions>
       ) : null}
+      <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={state.notice} onDismiss={client.dismissNotice} />
       <PromptHost />

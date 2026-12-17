@@ -34,3 +34,5 @@ export type { BoardEmbed, BoardViewProps } from "./whiteboard/BoardView.js";
 export { BOARD_TOOLS, BoardController, describeObject, minimapTransform } from "./whiteboard/controller.js";
 export type { BoardScene, BoardTool } from "./whiteboard/controller.js";
 export { BoardSession } from "./whiteboard/session.js";
+
+export { RecordingBlock, RecordingControls } from "./blocks/meeting.js";
