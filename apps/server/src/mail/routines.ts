@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { createHash } from "node:crypto";
+import type { RoutineFire } from "@based/brain";
+import type { SqlDatabase } from "@based/sync";
+import type { Logger } from "../log.js";
+import type { Scheduler } from "../scheduler.js";
+import type { AccountRow, MessageRow } from "./store.js";
+
+/** A short-lived outbox in the same transaction as the IMAP envelope. The run ID makes replay safe. */
+export class MailRoutines {
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private stopped = false;
+
+  constructor(private db: SqlDatabase, private scheduler: Scheduler, private log: Logger) {}
+
+  add(account: AccountRow, row: MessageRow) {
+    // The mailbox ID is still the handle for mail_read, mail_move and mail_draft. UIDs are not delivery IDs.
+    const key = createHash("sha256").update(JSON.stringify([account.id, row.messageId?.trim().toLowerCase() || row.id])).digest("hex");
+    const event = { messageId: row.id, key, accountID: account.id, account: account.email, subject: row.subject, from: { address: row.from.address, ...(row.from.name ? { name: row.from.name } : {}) }, snippet: row.snippet };
+    for (const fire of this.scheduler.mailRules(event)) {
+      this.db.run("INSERT OR IGNORE INTO mail_routine_pending(account_id, id, fire) VALUES (?, ?, ?)",
+        [account.id, fire.routineID + "/" + key, JSON.stringify(fire)]);
+    }
+  }
+
+  flush(account: string) {
+    if (this.stopped || this.timers.has(account)) return;
+    let retry = false;
+    try {
+      for (const row of this.db.all("SELECT id, fire, attempts FROM mail_routine_pending WHERE account_id = ? ORDER BY rowid", [account])) {
+        const fire = JSON.parse(String(row.fire)) as RoutineFire;
+        try {
+          this.scheduler.deliverMail(fire, Number(row.attempts));
+          this.db.run("DELETE FROM mail_routine_pending WHERE id = ?", [String(row.id)]);
+        } catch {
+          retry = true;
+          this.db.run("UPDATE mail_routine_pending SET attempts = attempts + 1 WHERE id = ?", [String(row.id)]);
+        }
+      }
+    } catch { retry = true; }
+    if (retry) {
+      this.log.warning("mail: pending routine delivery will retry");
+      const timer = setTimeout(() => { this.timers.delete(account); this.flush(account); }, 5000);
+      timer.unref();
+      this.timers.set(account, timer);
+    }
+  }
+
+  close() {
+    this.stopped = true;
+    for (const timer of this.timers.values()) clearTimeout(timer);
+    this.timers.clear();
+  }
+}

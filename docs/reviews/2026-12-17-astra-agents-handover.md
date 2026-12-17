@@ -39,3 +39,5 @@ Bitte in `apps/web/src/` die bisherigen Einrichtungstexte in `calls/CallScreen.t
 ## G3 auf astra/agents-routines
 
 Worker `createSchedule` und `updateSchedule.patch` akzeptieren `timeZone?: string` und `budgetEUR?: number`. In `apps/web/src/team/RoutineDialog.tsx` und `team/routines.ts` bitte die IANA-Zone am Termin anzeigen, bei alten Routinen den fehlenden Eintrag benennen und den Auslöser `capture.received` anbieten. `run.data.trigger.dueAt` nennt die Fälligkeit, `missed` weitere zusammengefasste Termine. `routineFailed` verweist auf den Lauf. Das vorhandene `home/AgentDetail.tsx` kann `retryRun` auslösen. In Home und Inbox bitte Grund und Weg zur Detailkarte auch für gestoppte Routinen anzeigen.
+
+G3 ist mit #236 auf main. Die serverseitige Freigabe schützt Routinen anderer Agenten auch bei erlaubtem Bearbeiten. G1 bleibt auf dem geschlossenen PR #231 und ist kein verfügbarer Import auf main. Für die lokalen CPU-Messungen hat der unveränderte Schnellcheck hier mit Node 24, `NODE_OPTIONS="--max-semi-space-size=128 --v8-pool-size=1"` und `VITEST_MAX_WORKERS=2` bestanden. Kein Setzen von CI und keine Änderung an den Tests.

@@ -6,8 +6,8 @@ Start in der Cloud im Worktree Based-astra-agents auf origin/main 69bfd231. PR 2
 | --- | --- |
 | G1 Modell | offen, #231 geschlossen, lokaler Schnellcheck rot |
 | G2 Aufgaben | lokal geprüft, #233 auf main |
-| G3 Routinen | in Arbeit |
-| G4 Mail | offen |
+| G3 Routinen | Server und Worker lokal geprüft, #236 auf main, Anzeige Task 2 |
+| G4 Mail | offen, automatische Freigabe dreimal rot |
 | G5 GitHub | offen |
 | G6 Ideen | offen |
 | G7 MCP | offen |
@@ -104,3 +104,21 @@ Jetzt astra/agents-routines von ce94d40b, kein offener PR. Nächster Schritt ist
 
 - Die dritte Prüfung zeigte eine verspätete Capture-Seite, eine nachgehende Geräteuhr, eine Änderung des Auftragstexts nach dem Termin, dauernde Fehler bei einer Kalenderroutine und eine mögliche Umbenennung während einer Freigabe. Der Beleg wartet jetzt ereignisgesteuert auf die Seite. Kalender führen eine eigene Prüfzeit ab Aktivierung und speichern wiederholte Fehler als Lauf. Der abgedeckte Zeitraum gilt auch bei langsamer Uhr. Projektauflösung für Freigaben bindet die ID. Der letzte Autor einer Zeile zählt bei der Filterung. Der Produktivpfad ist in tasks/runtime.ts:71 an fireDueSchedule und im Worker an AgentStore.fireDueSchedule gebunden. claimSchedule bleibt nur der alte Ersatzweg. 126 Tests einschließlich Nichtnull-Budget, getrennter Lieferung nach 31 Minuten und abweichender Uhren grün.
 - Grenze aus der Prüfung bleibt für den Sonderfall, dass ein Gerät ausschließlich einen Löschvermerk und einen veralteten Zeitplan besitzt. Der Löschvermerk enthält keine Daten über weitere zusammengefasste Intervalle. Die gelöschte ID wird nicht wiederhergestellt. Der Server schützt seit G3 seine Ausführungsdaten bei eingehenden Geräteänderungen. Das Format eines Löschvermerks bleibt unverändert.
+
+- Erster vollständiger --fast für G3 auf 5cca7d78 nach Typcheck und Lint rot. Die bestehende CPU-Prüfung beim Löschen von 20.000 aus 40.000 Zeilen brauchte 820 ms statt unter 700. Keine Beobachter im Messfall, der neue created-Zweig wird dort nicht ausgeführt. 10 Einzelprüfungen grün, mit 128 MiB Semi-Space und einem V8-Hintergrundthread weitere 10 je Format grün. Kein Eingriff in das Messverfahren. Zweiter vollständiger Durchlauf auf unverändertem Codestand.
+
+- Zweiter vollständiger --fast auf 5cca7d78 mit beiden Datenformaten, Lazy Store, 36 Smoke- und 10 Beta-Prüfungen grün. CI Merge-Check 153924915264 grün. #236 als 1ed87318 auf main. Nach Fetch main eingemischt, Übergabe erneut gelesen. Keine neue Umgebungsvariable. Die beiden SQLite-Tabellen entstehen automatisch. Die Anzeige der Zeitzone und der Zugang zur Detailkarte gehören zu Aufgabe 2.
+
+## G4 Prüfliste
+
+Aktiv auf astra/agents-mail von 1ed87318, kein PR. Nächster Schritt sind der IMAP- und Freigabepfad.
+
+- Eine neue Mail erzeugt genau einen Lauf je passender Routine anhand der Message-ID, auch bei Wiederholung und Neustart. Keine App oder Ansicht erforderlich.
+- Entwurf oder Ablage mit nachweisbarem Ergebnis. Senden und Außenwirkung nur nach Freigabe, außer bei ausdrücklicher Erlaubnis genau dieser Routine. Keine allgemeine Erlaubnis ableiten.
+- Ereignisse, deterministische Filter vor Modell, kein Vollscan pro Nachricht, Budget und Ergebnis im Lauf und per MCP. Fehler dürfen nicht still als zugestellt gelten.
+- Echter lokaler Server mit vorhandenen IMAP-Fixtures, kontrollierter Uhr und Skriptmodell. Unabhängige Prüfung und beide Merge-Checks. Echtes Konto und Zustellung im Bericht offen lassen.
+
+- Der bisherige Eingang nimmt die interne Nachrichtennummer aus Konto, Ordner, UIDVALIDITY und UID. Zwei Zustellungen derselben Message-ID können zwei Läufe ergeben. Eine Lücke liegt zwischen Schreiben des Caches und Ereignis. Außerdem schneidet das Anzeigelimit nach 50 Nachrichten ab. IMAP-IDLE und Timer laufen parallel. Entscheidung für einen transaktionalen, nur lokalen Zustellpuffer neben dem Mail-Cache, getrennt vom Anzeigelimit, Message-ID je Konto und weiterhin die interne Kennung für Werkzeuge. Die vorhandenen Regeln fragen auch bei allgemeinem allow für mail_send immer nach. Eine Ausnahme darf nur der Serverbetreiber für eine einzelne Version einer Routine und ein festes Ziel erteilen, mit Einmalbuchung.
+
+- Die neue lokale IMAP-Probe scheiterte zuerst am Eingang während der Anmeldung für IDLE. Mit Lückenschluss, IDLE statt Abfrage bei aktiver Überwachung und neuer Zustellliste danach 33 Tests grün. Gegen die lokalen IMAP-/SMTP-Fixtures entstand nur ein Entwurf trotz doppelter Message-ID. mail_send wartete bei allgemeiner Werkzeugfreigabe. Die Abo-CLI hat im Gegensatz zum Modell über API keine Mailwerkzeuge. Versuchsweise strukturierte Antworten in einen eng begrenzten Werkzeugaufruf übersetzt. Die Tests für unterbrochene Zustellung, einmalig bestätigten Versand nach Neustart und Nachrichten außerhalb der letzten 50 waren grün. Zwei Typfehler im Entwurf behoben, danach Typcheck und Lint grün.
+- G4 **offen**. Drei gezielte Prüfungen desselben Falls für automatischen Versand an ein festes Ziel sind fehlgeschlagen. Erst wartete der Test vergeblich auf den Abschluss. Im zweiten Durchgang belegte ein neuer Vergleich, dass die Versionskennung nach SQLite-Laden durch eine andere JSON-Schlüsselreihenfolge abwich. Mit kanonischer Reihenfolge stimmte die Kennung, beim dritten Test blieben trotzdem beide Journalzeilen für automatische und manuelle Freigabe auf pending. Kein Versand ohne Freigabe. Keine weitere Korrektur nach der Abbruchgrenze. Zwischenstand auf astra/agents-mail ohne PR und ohne Merge archiviert. Die versuchte Variable BASED_MAIL_AUTO_SEND und die SQLite-Erweiterung sind deshalb NICHT Teil des Updates. Es gab keinen echten Postfachzugriff. Rückkehr zu main 1ed87318 für G5.

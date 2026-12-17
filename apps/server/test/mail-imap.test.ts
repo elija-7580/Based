@@ -8,6 +8,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { MailEvent } from "@based/brain/mail";
+import { mailToolHost } from "@based/brain/mail";
+import { AgentStore, causeOf, ScriptedEngine } from "@based/brain";
+import { startApp } from "./helpers.js";
 import { openNodeDatabase } from "@based/sync/node";
 import { SMTPServer } from "smtp-server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -230,3 +233,42 @@ describe("IMAP/SMTP wirklich: Fehler", () => {
     await service.testAccount({ email: EMAIL, user: USER, password: PASS, imap: c.imap, smtp: c.smtp });
   });
 });
+
+it("delivers one draft per RFC Message-ID through IDLE and pauses a send for approval", async () => {
+  const imap = await imapServer({ secure: true }), smtp = await smtpServer({ secure: true });
+  const now = Date.now();
+  const transport = trusting();
+  let sessions = 0;
+  const app = await startApp({
+    mail: { transport, pollMs: 60_000, now: () => now }, nowMillis: () => now, scheduleEvery: 3_600_000,
+    agentEngine: (_, ctx) => ({ policy }) => {
+      sessions++;
+      return new ScriptedEngine({ policy, tools: mailToolHost(ctx.mail!), script: [
+        { tool: "mail_draft", input: { to: "carl@example.org", subject: "Draft", text: "See you." } },
+        { tool: "mail_send", input: { to: "carl@example.org", subject: "Meeting", text: "See you." } },
+        { text: "Sent" },
+      ] });
+    },
+  });
+  closers.push(() => app.close());
+  const agents = new AgentStore(app.sync.store, () => now);
+  agents.saveMain((d) => { d.permissions = { mode: "free", rules: "allow based.*" }; });
+  const rule = agents.createSchedule("New mail", "", "Draft a response", { trigger: { kind: "event", event: "mail.received", fromContains: "carl@" }, budgetEUR: 0.12 });
+  const c = creds(imap.port, smtp.port, true);
+  await app.mail.addAccount({ email: EMAIL, user: USER, password: PASS, senderName: "Test User", imap: c.imap, smtp: c.smtp });
+  await until(async () => (await app.mail.accounts())[0]?.state === "connected");
+  const add = (from: string) => imap.server.appendMessage("INBOX", [], undefined, mail(from, "Lunch", "Tomorrow at noon?", ["Message-ID: <same@example.org>"]));
+  add("sue@example.org");
+  await until(async () => (await app.mail.threads()).threads.some((t) => t.subject === "Lunch"));
+  expect(sessions).toBe(0);
+  add("carl@example.org");
+  const waiting = await until(() => agents.runs().find((r) => r.data.status === "needsYou"), "mail_send approval");
+  add("carl@example.org");
+  await until(async () => (await app.mail.folders()).find((f) => f.role === "inbox")?.total === 5, "duplicate delivery");
+  expect(agents.runs().filter((r) => r.data.scheduleID === rule.id)).toHaveLength(1);
+  expect(waiting.data).toMatchObject({ budgetEUR: 0.12, approval: { name: "mail_send", server: expect.any(String) } });
+  expect(causeOf(waiting.data)?.subjectID).toBeTruthy();
+  expect((await app.mail.threads({ folder: "drafts" })).threads.map((t) => t.subject)).toEqual(["Draft"]);
+  expect(smtp.received).toHaveLength(0);
+  expect(sessions).toBe(1);
+}, 15_000);

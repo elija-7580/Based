@@ -2,7 +2,8 @@
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Connections der Agenten laufen auf dem Server (noch) nicht mit – sie leben in der App.
 import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isComputeLevel, ModelEngine, OpenAIProvider, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
-import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
+import { AgentStore, causeOf, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
+import { mailPlan } from "./mail/plan.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { which } from "@based/brain/acp-node";
@@ -202,9 +203,14 @@ export class ServerAgents {
       const plan = this.plan;
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
         const backend = localPlanBackend(plan.coding, plan.host);
-        // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
-        if (choice.kind === "claude") return Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: claudePlanAgent(backend) }), { modelRef: choice.kind + "/" + choice.model });
-        return Object.assign(new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: new Map(), policy: req.policy }), { modelRef: choice.kind + "/" + choice.model });
+        const run = req.runID && this.c.mail ? new AgentStore(this.store).run(req.runID)?.data : undefined;
+        const mail = run?.scheduleID && causeOf(run)?.event === "mail.received";
+        const engine = Object.assign(new CodexChatEngine({
+          backend, sessions: new Map(), policy: mail ? { mode: "plan", approve: async () => false } : req.policy,
+          level: choice.kind === "claude" ? "auto" : req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto",
+          ...(choice.kind === "claude" ? { plan: claudePlanAgent(backend) } : {}),
+        }), { modelRef: choice.kind + "/" + choice.model });
+        return mail && run ? mailPlan(engine, run, tools, req.policy) : engine;
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {

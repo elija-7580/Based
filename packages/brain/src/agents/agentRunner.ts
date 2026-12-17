@@ -97,6 +97,7 @@ export interface AgentRunnerOptions {
   /** Der Server prüft die Freigabe vor der Werkzeugwirkung gegen sein eigenes Journal. */
   approvalGate?: {
     register(run: Rec<RunData>, question: RunApproval): string;
+    claimMail?(run: Rec<RunData>, call: ToolCall): string | undefined;
     claim(run: Rec<RunData>, question: RunApproval): boolean;
     finish(id: string, outcome: "done" | "uncertain"): void;
   };
@@ -334,6 +335,14 @@ export class AgentRunner {
             }
             preApproved = undefined;
             return resolve(true);
+          }
+          if (call.name === "mail_send" && !resume && !claimed && !run.data.retryCount &&
+            perms.ruleVerdict({ tool: "based.mail_send", argument: mainArgument(call.arguments) })?.effect !== "ask") {
+            const id = this.o.approvalGate?.claimMail?.(run, call);
+            if (id) {
+              claimed = { id, call: call.id };
+              return resolve(true);
+            }
           }
           const approval: RunApproval = { callID: call.id, name: call.name, arguments: call.arguments };
           if (pause) {

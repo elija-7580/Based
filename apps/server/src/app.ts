@@ -42,6 +42,7 @@ import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
 import { registerGithub, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
+import { MailRoutines } from "./mail/routines.js";
 import { routineJournal } from "./routine-journal.js";
 import { registerCaptureTriage } from "./capture-triage.js";
 import { shareTools } from "./share-tools.js";
@@ -118,6 +119,7 @@ export interface AppOptions extends SyncServiceOptions {
    * und kürzere Takte; `false` = keine /mail/v1-Routen, der Dienst verbindet nie.
    */
   mail?: MailAppOptions | false | undefined;
+  mailAutoSend?: string | undefined;
   /** Kalender mit Schreibrecht über CalDAV (iCloud …): Konten in `<db>.caldav.json`; `false` = keine Routen. */
   caldav?: CalDavAccountsOptions | false | undefined;
   /** Websuche und Seiten lesen (web-research.ts, /web/v1); `false` = keine Routen, kein Netz. */
@@ -188,7 +190,7 @@ export function createApp(opts: AppOptions): App {
   const web = opts.web === false ? undefined : webApi(opts.web ?? {});
   const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
   const ledger = new EffectLedger(db, opts.nowMillis);
-  const scheduler = new Scheduler(sync.store, { log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+  const scheduler = new Scheduler(sync.store, { log, ledger, mailAutoSend: opts.mailAutoSend, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.agentEngine ? { engine: opts.agentEngine(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) }) } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const agentProviders = opts.agentProviders?.(sync.store);
@@ -411,9 +413,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.mail !== false) {
     registerMailRoutes(router, mail);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
-    mail.onEvent((e) => {
-      try { scheduler.mailReceived({ messageId: e.messageId, subject: e.subject, from: { address: e.from.address, ...(e.from.name ? { name: e.from.name } : {}) }, account: e.account, snippet: e.snippet }); } catch (err) { log.warning("mail: routine trigger failed", { error: err instanceof Error ? err.name : "unknown" }); }
-    });
+    mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));
     mail.start();
   }
   void brain.start();

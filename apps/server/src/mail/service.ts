@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mail: der Dienst hinter /mail/v1 – erfüllt `MailApi` aus @based/brain/mail. Je Konto hält ein Arbeiter eine
-// IMAP-Sitzung, gleicht Ordner und Köpfe in den Zwischenspeicher ab (`store.ts`), wartet auf neue Mail (IDLE, dazu
+// IMAP-Sitzung, gleicht Ordner und Köpfe in den Zwischenspeicher ab (`store.ts`), wartet auf neue Mail (IDLE, bei Ausfall
 // regelmäßiges Nachfragen) und meldet sie als `mail.received`. Inhalte werden erst geholt, wenn jemand eine Mail
 // öffnet. Aktionen ändern zuerst den Zwischenspeicher, dann den Server; scheitert der, wird zurückgestellt.
 // Ins Protokoll kommen nur Zähler und Fehlerarten – nie Adressen, Betreffs, Inhalte oder Passwörter.
@@ -21,6 +21,7 @@ import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type Pars
 import { assignRoles, providerStoresSent, ROLE_NAMES } from "./roles.js";
 import { sanitizeMailHtml } from "./sanitize.js";
 import { MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
+import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
 import * as review from "./review.js";
 import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
@@ -36,7 +37,7 @@ export interface MailServiceOptions {
   transport: MailTransport;
   log: Logger;
   now?: (() => number) | undefined;
-  /** Abstand des Nachfragens im Posteingang (Standard 60 s) – auch wenn IDLE läuft. */
+  /** Abstand des Nachfragens im Posteingang (Standard 60 s) bei fehlendem IDLE. */
   pollMs?: number | undefined;
   /** Abstand des vollen Abgleichs aller Ordner (Standard 15 min). */
   resyncMs?: number | undefined;
@@ -109,6 +110,7 @@ const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim(
 const roleOf = (s: string): MailFolderRole | undefined => (MAIL_ROLES as readonly string[]).includes(s) ? (s as MailFolderRole) : undefined;
 
 type Host = {
+  routines?: MailRoutines;
   store: MailStore;
   transport: MailTransport;
   log: Logger;
@@ -131,6 +133,7 @@ class AccountWorker {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private stopWatch: (() => void) | undefined;
+  private idle = false;
   private lastFull = 0;
   private poking = false;
 
@@ -202,7 +205,17 @@ class AccountWorker {
       this.failures = 0;
       this.setState("connected", undefined, { syncedAt: this.host.now(), firstSyncDone: true });
       const inbox = this.host.store.folderByRole(this.id, "inbox");
-      if (inbox) this.stopWatch = await session.watch(inbox.path, () => this.poke());
+      this.host.routines?.flush(this.id);
+      this.idle = false;
+      if (inbox) {
+        const stop = await session.watch(inbox.path, () => this.poke(), (active) => {
+          if (this.session !== session) return;
+          this.idle = active;
+          this.schedulePoll();
+        });
+        if (this.session !== session || this.stopped) { stop(); return; }
+        this.stopWatch = stop;
+      }
       this.schedulePoll();
     } catch (e) {
       this.host.log.warning("mail: first sync failed", { error: e instanceof MailTransportError ? e.kind : e instanceof Error ? e.name : "unknown" });
@@ -252,9 +265,9 @@ class AccountWorker {
     if (this.pollTimer) clearTimeout(this.pollTimer);
     const timer = setTimeout(() => {
       this.pollTimer = undefined;
-      const full = this.host.now() - this.lastFull >= this.host.opts.resyncMs;
-      void (full ? this.run((s) => this.fullSync(s)) : this.syncInbox()).catch(() => undefined).finally(() => this.schedulePoll());
-    }, this.host.opts.pollMs);
+      const full = this.idle || this.host.now() - this.lastFull >= this.host.opts.resyncMs;
+      void (full ? this.run((s) => this.fullSync(s, this.idle)) : this.syncInbox()).catch(() => undefined).finally(() => this.schedulePoll());
+    }, this.idle ? this.host.opts.resyncMs : this.host.opts.pollMs);
     timer.unref?.();
     this.pollTimer = timer;
   }
@@ -300,7 +313,7 @@ class AccountWorker {
   // MARK: Abgleich
 
   /** Ordnerliste und alle gewünschten Ordner (Posteingang zuerst). */
-  async fullSync(session: MailSession) {
+  async fullSync(session: MailSession, skipWatchedInbox = false) {
     const { store } = this.host;
     const remote = (await session.listFolders()).filter((f) => !f.flags.some((x) => /^\\(noselect|nonexistent)$/i.test(x)));
     const roles = assignRoles(remote);
@@ -323,6 +336,7 @@ class AccountWorker {
     const wanted = store.folders(this.id).filter((f) => f.wanted).sort((a, b) => (a.role === "inbox" ? 0 : 1) - (b.role === "inbox" ? 0 : 1));
     let fresh = 0;
     for (const f of wanted) {
+      if (skipWatchedInbox && f.role === "inbox") continue;
       try {
         fresh += await this.syncFolder(session, f.path);
       } catch (e) {
@@ -349,10 +363,12 @@ class AccountWorker {
     const baseline = folder.syncedAt !== undefined && folder.uidValidity === status.uidValidity;
     let changed = false;
     if (folder.uidValidity && folder.uidValidity !== status.uidValidity) { store.deleteFolderMessages(this.id, path); changed = true; }
+    const cursor = "next-inbox-uid/" + this.id;
+    const nextUid = folder.role === "inbox" && baseline ? Number(store.meta(cursor)) || undefined : undefined;
     const index = store.folderIndex(this.id, path);
     let envelopes: RemoteEnvelope[] = [];
     if (index.size === 0) {
-      if (status.total > 0) envelopes = await session.fetchEnvelopes(path, { newest: limit });
+      if (status.total > 0) envelopes = await session.fetchEnvelopes(path, nextUid ? { fromUid: nextUid } : { newest: limit });
     } else {
       let min = Infinity, max = 0;
       for (const uid of index.keys()) { if (uid < min) min = uid; if (uid > max) max = uid; }
@@ -382,6 +398,9 @@ class AccountWorker {
           if (index.has(env.uid) || leaving?.has(env.uid)) continue;
           const row = this.rowFor(account, path, status.uidValidity, env);
           store.upsertMessage(row);
+          if (folder.role === "inbox" && account.firstSyncDone && baseline && row.from.address && !sameAddress(row.from.address, account.email)) {
+            this.host.routines?.add(account, row);
+          }
           added.push(row);
         }
       });
@@ -392,7 +411,9 @@ class AccountWorker {
       store.saveFolder({ ...folder, uidValidity: status.uidValidity, unread: status.unread, total: status.total, syncedAt: this.host.now() });
       changed = true;
     }
+    if (folder.role === "inbox" && status.uidNext !== nextUid) store.setMeta(cursor, String(status.uidNext));
     if (folder.role === "inbox" && account.firstSyncDone && baseline) {
+      if (added.length && !this.connecting) this.host.routines?.flush(this.id);
       for (const row of added.slice(-MAIL_EVENTS_PER_SYNC)) {
         if (!row.from.address || sameAddress(row.from.address, account.email)) continue;
         this.host.emit({
@@ -515,6 +536,8 @@ export class MailService implements MailApi {
     };
   }
 
+  bindRoutines(routines: MailRoutines) { this.host.routines = routines; }
+
   // MARK: Lebenszyklus
 
   /** Verbindet alle nicht pausierten Konten. Ohne Konten passiert nichts (kein Netz, keine Zeitgeber). */
@@ -531,6 +554,7 @@ export class MailService implements MailApi {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    this.host.routines?.close();
     await this.delivery.stop();
     for (const w of this.waiters) w.done();
     await Promise.all([...this.workers.values()].map((w) => w.stop()));

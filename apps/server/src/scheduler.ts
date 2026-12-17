@@ -6,8 +6,9 @@
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragen
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
+import { MailSendGrants } from "./mail/grants.js";
 import { workspaceEvents } from "@based/brain/calendar";
-import { TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { BackgroundProjects } from "./background.js";
 import type { EffectLedger } from "./effect-ledger.js";
@@ -21,13 +22,14 @@ export interface SchedulerOptions {
   log?: Logger;
   ledger?: EffectLedger;
   journal?: RoutineJournal;
+  mailAutoSend?: string | undefined;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
   engine?: AgentRunnerOptions["engine"] | undefined;
 }
 
 // Keine Rohdaten im Journal. Eine alte Freigabe darf weder für einen anderen Lauf noch geänderte Eingaben gelten.
-function approvalGate(ledger: EffectLedger): NonNullable<AgentRunnerOptions["approvalGate"]> {
+function approvalGate(ledger: EffectLedger, grants: MailSendGrants | undefined): NonNullable<AgentRunnerOptions["approvalGate"]> {
   const scope = (r: Rec<RunData>, q: RunApproval) => [r.id, r.data.agentID, r.data.projectID, r.data.chatID, q.callID, q.arguments];
   return {
     register(run, question) {
@@ -35,6 +37,7 @@ function approvalGate(ledger: EffectLedger): NonNullable<AgentRunnerOptions["app
       ledger.record(id, undefined, question.name, scope(run, question));
       return id;
     },
+    claimMail: (r, call) => grants?.claim(r, call),
     claim: (r, q) => !!q.server && ledger.claim(q.server, q.name, scope(r, q)),
     finish: (id, outcome) => ledger.finish(id, outcome),
   };
@@ -63,6 +66,7 @@ export class Scheduler {
   private deadline: number | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly agents: AgentStore;
+  private readonly grants: MailSendGrants | undefined;
   private readonly tasks: TaskRowAgents | undefined;
   private readonly now: () => number;
   /** Teil 2: führt Läufe aus, wenn ein Modell eingerichtet ist. */
@@ -76,6 +80,7 @@ export class Scheduler {
   constructor(readonly store: WorkspaceStore, private readonly opts: SchedulerOptions = {}) {
     this.now = opts.now ?? Date.now;
     this.agents = new AgentStore(store, this.now);
+    this.grants = opts.ledger && opts.mailAutoSend ? new MailSendGrants(this.agents, opts.ledger, opts.mailAutoSend, opts.log) : undefined;
     this.projects = opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {
       server: true, wake: () => this.wakeRunner(), onError: () => opts.log?.warning("scheduler: task assignment failed"),
@@ -84,7 +89,7 @@ export class Scheduler {
       ? new AgentRunner({
         backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + randomUUID(), now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
-        approvals: "defer", ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger, this.grants) } : {}),
       })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), {
@@ -224,11 +229,28 @@ export class Scheduler {
     return fired;
   }
 
+  mailRules(event: RoutineMailEvent) {
+    return mailFires(this.agents.schedules(), event);
+  }
+
+  deliverMail(fire: RoutineFire, attempts = 0) {
+    if (this.store.isReadOnly) throw new Error("Workspace is read-only");
+    try {
+      const run = this.agents.fireRoutine(fire.routineID, fire.cause, this.now());
+      if (run?.data.status === "queued") this.grants?.register(run);
+      return run;
+    } catch (error) {
+      if (attempts < 2) throw error;
+      this.agents.failRoutineDelivery(fire.routineID, fire.cause);
+      return undefined;
+    }
+  }
+
   /** Neue Mail (vom Mail-Dienst des Servers): passende Routinen als Läufe anlegen. Gibt die Zahl der angelegten Läufe zurück. */
   mailReceived(e: RoutineMailEvent): number {
     if (this.store.isReadOnly) return 0;
     let fired = 0;
-    for (const f of mailFires(this.agents.schedules(), e)) if (this.agents.fireRoutine(f.routineID, f.cause, this.now())) fired += 1;
+    for (const f of this.mailRules(e)) if (this.deliverMail(f)) fired++;
     return fired;
   }
 

@@ -156,6 +156,9 @@ export interface ThreadFilter {
 export class MailStore {
   constructor(readonly db: SqlDatabase) {
     db.exec(`
+      CREATE TABLE IF NOT EXISTS mail_routine_pending (
+        account_id TEXT NOT NULL, id TEXT PRIMARY KEY, fire TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+      );
       CREATE TABLE IF NOT EXISTS mail_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS mail_accounts (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, sender_name TEXT, email TEXT NOT NULL, user TEXT NOT NULL, password BLOB NOT NULL,
@@ -265,6 +268,8 @@ export class MailStore {
   removeAccount(id: string) {
     this.transaction(() => {
       this.db.run("DELETE FROM mail_messages WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_routine_pending WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_meta WHERE key = ?", ["next-inbox-uid/" + id]);
       this.db.run("DELETE FROM mail_reply_review WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_folders WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_accounts WHERE id = ?", [id]);

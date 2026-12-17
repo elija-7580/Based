@@ -270,7 +270,7 @@ class ImapSession implements MailSession {
     return this.guard(async () => { await this.client.mailboxCreate(path); });
   }
 
-  async watch(path: string, onChange: () => void): Promise<() => void> {
+  async watch(path: string, onChange: () => void, onIdle?: (active: boolean) => void): Promise<() => void> {
     // Eigene Verbindung: sie bleibt im Ordner und im IDLE, während die andere Befehle ausführt.
     let active = true;
     let again: ReturnType<typeof setTimeout> | undefined;
@@ -280,6 +280,7 @@ class ImapSession implements MailSession {
       idler.on("error", () => undefined);
       try {
         await idler.connect();
+        if (!idler.capabilities.has("IDLE")) { await end(idler); return; }
         await idler.mailboxOpen(path, { readOnly: true });
       } catch {
         // Ohne zweite Verbindung (Grenze des Anbieters) bleibt das regelmäßige Nachfragen des Dienstes.
@@ -291,10 +292,13 @@ class ImapSession implements MailSession {
       idler.on("exists", onChange);
       idler.on("expunge", onChange);
       idler.on("flags", onChange);
+      onIdle?.(true);
+      onChange(); // Close the gap between the initial fetch and the IDLE subscription.
       // Fällt nur die wartende Verbindung weg, bleibt die Sitzung: einmal nachsehen lassen und später neu warten.
       idler.on("close", () => {
         if (this.idler !== idler) return;
         this.idler = undefined;
+        onIdle?.(false);
         if (!active || this.dead || this.closedByUs) return;
         onChange();
         again = setTimeout(() => { again = undefined; if (active && !this.dead && !this.closedByUs) void arm(); }, this.rearmMs);

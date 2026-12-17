@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Läufe, Inbox, Hauptagent und Projekte (BSD-221 Teil 3). Die Texte folgen dem, was die CLI erwartet (`runs.ts`).
-import { triggerOf, type RoutineTrigger } from "../agents/routines.js";
+import { mailRevision, triggerOf, type RoutineTrigger } from "../agents/routines.js";
 import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, toMs, type AgentData, type ProjectStatus } from "../agents/records.js";
 import { dueItems } from "../home/due.js";
@@ -141,7 +141,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
         const all = agents.schedules();
         const defaultBudget = agents.main().perTaskEUR ?? 0.5;
         if (all.length === 0) return "No schedules.";
-        return all.map((s) => `- ${triggerOf(s.data)?.event ?? s.data.when} — ${s.data.prompt.split("\n")[0]!.slice(0, 120)} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${s.data.nextAt !== undefined ? ` · next ${new Date(toMs(s.data.nextAt)).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}${s.data.when ? " · " + (s.data.timeZone ?? "no saved time zone (host local)") : ""} · €${s.data.budgetEUR ?? defaultBudget}/run`).join("\n");
+        return all.map((s) => `- ${triggerOf(s.data)?.event ?? s.data.when} — ${s.data.prompt.split("\n")[0]!.slice(0, 120)} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${s.data.nextAt !== undefined ? ` · next ${new Date(toMs(s.data.nextAt)).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}${s.data.when ? " · " + (s.data.timeZone ?? "no saved time zone (host local)") : ""} · €${s.data.budgetEUR ?? defaultBudget}/run${triggerOf(s.data)?.event === "mail.received" ? " · revision " + mailRevision(s) : ""}`).join("\n");
       },
     },
     // BSD-591: Zeitplan direkt anlegen (vorher nur über ask_main_agent). Läuft als Hauptagent mit dessen Regeln und Budget.
