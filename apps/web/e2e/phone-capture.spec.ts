@@ -89,7 +89,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await id("text").tap();
         const field = dialog.getByRole("textbox");
         await expect(field).toBeFocused();
-        const visible = Math.round(height * 0.45);
+        const visible = width === 320 ? 220 : Math.round(height * 0.45);
         await keyboard(page, visible, 24);
         await expect(page.locator("html")).toHaveAttribute("data-phone-typing", "");
         await field.fill("Walk through the orchard");
@@ -97,11 +97,20 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           const box = (await target.boundingBox())!;
           expect(box.y).toBeGreaterThanOrEqual(24);
           expect(box.y + box.height).toBeLessThanOrEqual(visible + 24);
+          await expect.poll(() => target.evaluate(node => {
+            const r = node.getBoundingClientRect();
+            return [r.top + 4, r.bottom - 4].every(y => node.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+          })).toBe(true);
         }
         await action("Save").tap();
         await keyboard(page, height, 0);
         await expect(dialog).toContainText("Waiting for filing");
         await action("Done").tap();
+        if (width === 390) {
+          await id("text").tap();
+          await field.fill("Unsent idea");
+          await action("Close").tap();
+        }
         await id("tasks").tap();
         await expect(page.locator(".tasks-screen")).toBeVisible();
         await id("voice").tap();
@@ -139,6 +148,11 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await page.reload();
         await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
+        if (width === 390) {
+          await id("text").tap();
+          await expect(field).toHaveValue("Unsent idea");
+          await action("Close").tap();
+        }
         await id("pending").tap();
         for (const title of ["From watch-1", "From share-1", "Walk through the orchard", "Voice note"]) await expect(dialog).toContainText(title);
         await action("Play").tap();

@@ -5,7 +5,30 @@ import { afterEach, expect, it, vi } from "vitest";
 import { startNativeInbox, type CapturePort, type NativeCapture } from "./nativeInbox.js";
 import { subscribeNativePairing } from "./nativePairing.js";
 
-afterEach(() => vi.unstubAllGlobals());
+const status = vi.hoisted(() => ({ persistent: true, storageWarnings: [] as string[] }));
+vi.mock("../editorSlot.js", () => ({ editorClient: () => ({ getState: () => ({ status }) }) }));
+afterEach(() => { status.storageWarnings = []; vi.unstubAllGlobals(); });
+
+it("keeps the Watch original when files are in memory only, then retries on foreground", async () => {
+  const entry = { source: "watch", id: "voice", at: 10, name: "Idea.m4a", mime: "audio/mp4" };
+  const requests: string[] = [];
+  const port: CapturePort = { async postMessage(req) {
+    requests.push(req.op);
+    return req.op === "pending" ? [entry] : btoa("voice");
+  } };
+  const save = vi.fn().mockResolvedValue(undefined);
+  status.storageWarnings = ["Files you add are kept in memory only (assets: quota)."];
+  const stop = startNativeInbox(save, port);
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(requests).toEqual(["pending"]);
+    expect(save).not.toHaveBeenCalled();
+    status.storageWarnings = [];
+    window.dispatchEvent(new Event("based:capture-inbox"));
+    await vi.waitFor(() => expect(requests).toEqual(["pending", "pending", "read", "done"]));
+    expect(save).toHaveBeenCalledTimes(1);
+  } finally { stop(); }
+});
 
 it("acknowledges committed captures only, retries failed saves and coalesces foreground events", async () => {
   const success: NativeCapture[] = [];

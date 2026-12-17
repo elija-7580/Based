@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { editorClient } from "../editorSlot.js";
+
 /** WKScriptMessageHandlerWithReply in the bundled iOS application. No dependency on Tauri or a server. */
 export interface NativeCapture {
   id: string;
@@ -36,6 +38,10 @@ export function startNativeInbox(save: (capture: NativeCapture) => Promise<void>
     try {
       const pending = await port!.postMessage({ op: "pending" });
       if (!Array.isArray(pending)) return;
+      // The workspace can be persistent while its companion asset store is in memory.
+      // Keep the originals in the app group until both stores are available.
+      const status = editorClient()?.getState().status;
+      if (!status?.persistent || status.storageWarnings?.some(w => w.includes("assets:"))) return;
       for (const item of pending.filter(isTransfer).sort((a, b) => a.at - b.at)) {
         if (stopped) return;
         try {

@@ -7,6 +7,8 @@ import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedTextArea }
 import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { saveCapture } from "../inbox/capture.js";
+import { composerDraft } from "../shell/composerDraft.js";
+import { filing } from "./filing.js";
 import { recordNote } from "./voiceNote.js";
 import type { StoreClient } from "../worker/client.js";
 
@@ -14,6 +16,20 @@ type Recording = NonNullable<Awaited<ReturnType<typeof recordNote>>>;
 type Notes = Parameters<typeof unreadCount>[0];
 type Note = Parameters<typeof saveCapture>[1];
 type Panel = "text" | "starting" | "recording" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
+
+function textDraft(text: string) {
+  return { id: crypto.randomUUID(), source: "inbox" as const, at: Date.now(), text };
+}
+
+function restoredDraft(raw: string) {
+  try {
+    const item = JSON.parse(raw);
+    if (typeof item.text === "string" && typeof item.id === "string" && item.id.length === 36 && Number.isFinite(item.at)) {
+      return { id: item.id as string, source: "inbox" as const, at: item.at as number, text: item.text as string };
+    }
+  } catch { /* An empty tab has no draft. */ }
+  return textDraft("");
+}
 
 function Playback({ client, file }: { client: StoreClient; file: NonNullable<NotificationData["captureFile"]> }) {
   const player = useRef<HTMLAudioElement>(null);
@@ -64,7 +80,14 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
 }) {
   const client = editorClient();
   const [panel, show] = useState<Panel>();
-  const [text, setText] = useState("");
+  const [unsent] = useState(() => composerDraft("phone-inbox"));
+  const [note, setNote] = useState(() => restoredDraft(unsent.read()));
+  const { text } = note;
+  const edit = (value: string) => {
+    const next = textDraft(value);
+    setNote(next);
+    unsent.write(value ? JSON.stringify(next) : "");
+  };
   const [error, setError] = useState("");
   const recording = useRef<Recording | undefined>(undefined);
   const draft = useRef<Note | undefined>(undefined);
@@ -72,6 +95,14 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
   const permission = useRef<AbortController | undefined>(undefined);
   // A manual dismissal cancels filing on the server too. Keep failed and pending transfers.
   const notes = notifications.filter(n => n.data.kind === "capture" && n.data.captureID && n.data.state !== "done");
+
+  const pending = notes.filter(n => !filing(n.data).page);
+  const queueTitle = pending.length ? "Waiting for filing" : "Filed notes";
+  const open = (page: string) => { close(); openPage(page); };
+  const receipt = (data: NotificationData) => {
+    const { page, label } = filing(data);
+    return page ? <BasedButton variant="secondary" label={label} onClick={() => open(page)} /> : <small>{label}</small>;
+  };
 
   const save = useCallback(async (item: Note) => {
     if (!client || saving.current) return;
@@ -88,13 +119,13 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
       if (!client.getState().agents?.notifications?.some(n => n.id === id && n.data.target?.id === page)) {
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
-      setText("");
+      if (item.text) { unsent.acknowledge(JSON.stringify(item)); setNote(textDraft("")); }
       show("saved");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn’t save this note.");
       show("retry");
     } finally { saving.current = false; }
-  }, [client]);
+  }, [client, unsent]);
 
   const stop = () => {
     show("saving");
@@ -145,7 +176,7 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
   const submit = () => {
-    if (panel === "text" && text.trim()) void save({ id: crypto.randomUUID(), source: "inbox", at: Date.now(), text });
+    if (panel === "text" && text.trim()) void save(note);
   };
   const close = () => {
     permission.current?.abort();
@@ -161,20 +192,20 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
     ? <Playback key={data.captureFile.id} client={client} file={data.captureFile} /> : null;
   return <>
     {inbox && notes.length ? <section className="phone-pending">
-      <BasedNavRow label="Waiting for filing" count={notes.length} testID="phone-pending" onClick={() => show("queue")} />
+      <BasedNavRow label={queueTitle} count={pending.length} testID="phone-pending" onClick={() => show("queue")} />
     </section> : null}
     {writable ? <section className="phone-capture" aria-label="Quick capture">
       <BasedIconButton label="Text note" testID="phone-text" icon={<Icon name="edit" size={22} />} onClick={() => show("text")} />
       <BasedIconButton label="Voice note" testID="phone-voice" icon={<Icon name="mic" size={22} />} onClick={start} />
     </section> : null}
-    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? "Text note" : panel === "queue" ? "Waiting for filing" : panel === "recording" || panel === "starting" ? "Voice note" : "Inbox"}
+    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? "Text note" : panel === "queue" ? queueTitle : panel === "recording" || panel === "starting" ? "Voice note" : "Inbox"}
       onClose={close} {...(panel === "text" ? { onSubmit: submit } : {})}
       actions={panel === "text" ? <BasedButton variant="primary" label="Save" disabled={!text.trim()} onClick={submit} />
         : panel === "recording" ? <BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={stop} />
         : panel === "starting" ? <BasedButton variant="secondary" label="Cancel" onClick={close} />
         : panel === "discard" ? <>
             <BasedButton variant="secondary" label="Keep" onClick={() => show("retry")} />
-            <BasedButton variant="danger" label="Discard" onClick={() => { setText(""); close(); }} />
+            <BasedButton variant="danger" label="Discard" onClick={() => { if (draft.current?.text) edit(""); close(); }} />
           </>
         : panel === "retry" ? <>
             <BasedButton variant="ghost" label="Discard…" onClick={() => show("discard")} />
@@ -182,7 +213,7 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
           </>
         : !busy ? <BasedButton variant="primary" label="Done" onClick={close} /> : null}>
       {temporary ? <span role="alert">Temporary storage. Notes may disappear on reload.</span> : null}
-      {panel === "text" ? <BasedTextArea label="Note" value={text} onChange={setText} autoFocus /> : null}
+      {panel === "text" ? <BasedTextArea label="Note" value={text} onChange={edit} autoFocus /> : null}
       {panel === "recording" ? <RecordingTime session={recording.current!} /> : null}
       {panel === "starting" ? <span role="status">Starting microphone…</span> : null}
       {panel === "saving" ? <span role="status">Saving…</span> : null}
@@ -190,13 +221,15 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
       {panel === "discard" ? <span>This removes the unsaved draft from this screen.</span> : null}
       {panel === "retry" ? <BasedButton variant="secondary" label="Download a copy" onClick={exportDraft} /> : null}
       {panel === "saved" ? <>
-        <span role="status">{temporary ? "" : "Saved on this device · "}Waiting for filing</span>
+        <span role="status">Saved on this device</span>
+        {saved ? receipt(saved) : null}
         {play(saved)}
       </> : null}
-      {panel === "queue" ? notes.map(({ id, data }) => (
+      {panel === "queue" ? [...pending, ...notes.filter(n => filing(n.data).page)].map(({ id, data }) => (
         <section key={id} className="phone-note-row" aria-label={data.title}>
           <BasedNavRow label={data.title} onClick={() => { if (data.target?.type === "page") { close(); openPage(data.target.id); } }} />
           {play(data)}
+          {receipt(data)}
           {data.captureFiling ? <small>{data.captureFiling.status === "failed" ? "Copy failed · " + (data.captureFiling.reason ?? data.captureFiling.filename)
             : data.captureFiling.status === "copied" ? "File copied to " + data.captureFiling.folder + "/" + data.captureFiling.filename : "Waiting for file sync"}</small> : null}
         </section>
