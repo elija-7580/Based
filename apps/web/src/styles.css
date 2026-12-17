@@ -1081,3 +1081,15 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .calendar-transfer { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .calendar-transfer strong:not(:first-child) { margin-top: var(--space-3); }
 .calendar-source { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+
+/* Namen und Kurzbefehle auf dem Desktop. Die schmalere Höhe behält auch „Show sidebar“. */
+html:not([data-phone]) .rail-label { max-width: var(--rail-width); font-size: var(--type-ui-size); }
+.rail[data-compact-names] .icon-btn.rail-btn.rail-named { height: calc(var(--control-lg) + var(--space-1)); padding-block: var(--space-half); }
+.qf[data-desktop] .qf-item { min-height: var(--control-md); padding-block: var(--space-1); gap: var(--space-2); }
+.qf[data-desktop] .qf-item .tile { width: var(--space-5); height: var(--space-5); background: transparent; }
+.qf[data-desktop] .qf-item .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qf[data-desktop] .qf-item mark { color: var(--ink); }
+.qf[data-desktop] .qf-foot { flex-wrap: wrap; gap: var(--space-3); }
+.qf[data-desktop] .qf-key { flex: none; display: flex; justify-content: flex-end; min-width: var(--control-lg); }
+.qf[data-desktop] .qf-head { padding-top: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.qf[data-desktop] .qf-none { overflow-wrap: anywhere; }

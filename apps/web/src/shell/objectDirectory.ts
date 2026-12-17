@@ -66,10 +66,10 @@ function notify() {
   for (const l of listeners) l();
 }
 
-async function listOf(source: ObjectSource): Promise<ObjectEntry[]> {
+async function listOf(source: ObjectSource, since = 0): Promise<ObjectEntry[]> {
   if (!source.list) return [];
   const hit = cache.get(source.type);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.entries;
+  if (hit && hit.at >= since && Date.now() - hit.at < FRESH_MS) return hit.entries;
   if (hit?.loading) return hit.loading;
   const loading = readDeadline(source.list()).catch((error) => { cache.delete(source.type); throw error; });
   cache.set(source.type, { at: hit?.at ?? 0, entries: hit?.entries ?? [], loading });
@@ -95,7 +95,7 @@ export function matchScore(e: ObjectEntry, q: string): number {
 
 const LIMIT = 8;
 
-export function objectDirectory(open: (link: string) => void): ObjectDirectory {
+export function objectDirectory(open: (link: string) => void, since = 0): ObjectDirectory {
   return {
     async search(query, unavailable) {
       const q = query.trim().toLowerCase();
@@ -104,7 +104,7 @@ export function objectDirectory(open: (link: string) => void): ObjectDirectory {
           // Eigene Suche ab zwei Zeichen (große Mengen: Mail, ganze Lauf-Geschichte); sonst die Liste der Art
           if (s.search && q.length >= 2) return (await readDeadline(s.search(q))).map((e) => ({ e, type: s.type, score: Math.max(2, matchScore(e, q)) }));
           if (s.search && !s.list) return [];
-          return (await listOf(s)).map((e) => ({ e, type: s.type, score: matchScore(e, q) }));
+          return (await listOf(s, since)).map((e) => ({ e, type: s.type, score: matchScore(e, q) }));
         } catch { unavailable?.(s.type); return []; }
       }));
       const hits = all.flat().filter((h) => h.score > 0);

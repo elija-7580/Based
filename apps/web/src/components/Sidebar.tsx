@@ -592,7 +592,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   );
   // Karte neben (nicht in) dem Status: der Status kürzt seinen Text (overflow hidden), Tests lesen seinen Text.
   const syncCard = (
-    <div className="sync-card" id="sync-card" role="tooltip" data-testid="sync-card">
+    <div className="sync-card" id="sync-card" role="tooltip" aria-label={syncLines.map(l => l.label + ": " + l.value).join(". ")} data-testid="sync-card">
       {syncLines.map((l) => (
         <div key={l.label} className="sync-card-row"><span className="sync-card-label">{l.label}</span><span className="sync-card-value">{l.value}</span></div>
       ))}
@@ -608,8 +608,10 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Namen unter den Icons nur, wenn alle Bereiche damit hineinpassen; sonst (niedriges Fenster) wieder reine Icons, damit
   // nichts hinter „More“ verschwindet, nur weil die Namen Platz brauchen.
   const railRoom = railHeight === undefined ? Infinity : railHeight - 24 - 52 - (railOnly ? RAIL_PITCH : 0) - layout.footer.length * RAIL_PITCH;
-  const labelled = railRoom >= layout.top.length * RAIL_PITCH_NAMED;
-  const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
+  // In der schmalen Höhe 44 statt 52 für die sieben Bereiche, auch mit der zusätzlichen Taste zum Aufklappen.
+  const compactNames = !tiny && layout.top.length <= 7 && railRoom < layout.top.length * RAIL_PITCH_NAMED && railRoom >= layout.top.length * (RAIL_PITCH + 4);
+  const labelled = compactNames || railRoom >= layout.top.length * RAIL_PITCH_NAMED;
+  const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (compactNames ? RAIL_PITCH + 4 : labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
   const activeNav = layout.top.find((id) => entries[id].active);
   const fold = foldRail(layout.top, railFit, activeNav);
   const showButton = (className: string) => (
@@ -633,7 +635,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     ) : null}
     <nav className={"sidebar" + (tiny && floating ? " peek" : railOnly ? (floating ? " view-peek" : " rail-only") : "")} aria-label="Workspace" hidden={tiny && !floating} data-picked={picked.size || undefined}
       onMouseEnter={tiny ? peekOpen : undefined} onMouseLeave={tiny ? peekClose : undefined}>
-      <div className="rail" data-testid="rail" ref={railRef}>
+      <div className="rail" data-compact-names={compactNames || undefined} data-testid="rail" ref={railRef}>
         {railOnly ? (
           showButton("icon-btn ghost rail-btn rail-show")
         ) : null}
