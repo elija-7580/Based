@@ -19,7 +19,7 @@ const model = "chatgpt/auto";
 const epoch = Date.UTC(2026, 11, 17, 6);
 const receipt = (source: string, id: string) => derivedID("capture-inbox-v1", source, id);
 
-const success = [{ text: answer }, { event: { type: "result" as const, text: answer, isError: false } }];
+const success = [{ event: { type: "usage" as const, inputTokens: 5, outputTokens: 20 } }, { text: answer }, { event: { type: "result" as const, text: answer, isError: false } }];
 async function fixture(engine = new ScriptedEngine({ script: success })) {
   let now = epoch;
   vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -29,7 +29,7 @@ async function fixture(engine = new ScriptedEngine({ script: success })) {
       ...(available ? { agentEngine: () => (req) => {
         expect(req.model).toBe(model);
         expect(req.policy.mode).toBe("plan");
-        return engine;
+        return Object.assign(engine, { modelRef: model });
       } } : {}),
     });
     cleanups.push(() => app.close());
@@ -62,7 +62,7 @@ it("waits for a subscription, completes transferred notes on restart and never d
     expect(next.store.blocks.has(original)).toBe(true);
     expect(next.store.blocks.get(result.pageID!)?.parent).toBe("b:" + parentID);
     expect(next.store.children("b:" + result.pageID).map(id => plainText(next.store.blocks.get(id)!.text)).join(" ")).toContain(answer);
-    expect(next.agents.run(result.runID!)?.data).toMatchObject({ status: "done", result: answer, modelRef: model });
+    expect(next.agents.run(result.runID!)?.data).toMatchObject({ status: "done", result: answer, modelRef: model, usage: { inputTokens: 5, outputTokens: 20 } });
   }
   expect(next.store.children("b:" + parentID)).toHaveLength(2);
   expect(engine.requests).toHaveLength(2);
@@ -184,4 +184,30 @@ it("cancels an active idea when the owner dismisses its receipt", async () => {
   store.transact("Dismiss", tx => updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, receipt("share", "stop"), data => { data.state = "done"; }));
   await vi.waitFor(() => expect(agents.run(runID)?.data.status).toBe("cancelled"));
   expect(store.children("b:" + parentID)).toHaveLength(0);
+});
+
+it("does not disclose text to an unverified or paid fallback and resumes on confirmed reconnection", async () => {
+  const unknown = new ScriptedEngine({ script: success });
+  const paid = Object.assign(new ScriptedEngine({ script: success }), { modelRef: "openai/other" });
+  const plan = Object.assign(new ScriptedEngine({ script: success }), { modelRef: model });
+  let selected: ScriptedEngine = unknown;
+  let now = epoch;
+  const app = await startApp({ nowMillis: () => now, agentEngine: () => () => selected, scheduleEvery: 3_600_000 });
+  cleanups.push(() => app.close());
+  const store = app.sync.store;
+  const parentID = createPage(store, { title: "Ideas" });
+  const settings = { enabled: true, parentID, model };
+  await post(app.url + path, settings);
+  const status = (id: string) => getRecord<NotificationData>(store, NOTIFICATION_TYPE, receipt("share", id))?.data.captureIdea?.status;
+  for (const [id, engine] of [["unknown", unknown], ["paid", paid]] as const) {
+    selected = engine;
+    saveQuickCapture(store, { source: "share", id, at: ++now, text: "First attempt" });
+    await vi.waitFor(() => expect(status(id)).toBe("waiting"));
+  }
+  selected = plan;
+  await post(app.url + path, settings);
+  await vi.waitFor(() => expect(store.children("b:" + parentID)).toHaveLength(2));
+  expect(plan.requests).toHaveLength(2);
+  expect(unknown.requests).toHaveLength(0);
+  expect(paid.requests).toHaveLength(0);
 });

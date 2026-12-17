@@ -24,15 +24,21 @@ type Options = {
   engine: AgentRunnerOptions["engine"] | undefined; background: boolean; onError: () => void;
 };
 
-async function elaborate(engine: ChatEngine, text: string, signal: AbortSignal) {
+async function elaborate(engine: ChatEngine, text: string, signal: AbortSignal, usage: RunData["usage"]) {
   const parts: string[] = [];
   let complete = false;
   for await (const event of engine.run({ system: SYSTEM, prompt: JSON.stringify({ idea: text }) }, signal)) {
     if (signal.aborted || event.type === "failed" || event.type === "toolUse" || event.type === "permissionRequest") throw new Error();
+    if (event.type === "usage") {
+      usage.inputTokens += event.inputTokens;
+      usage.outputTokens += event.outputTokens;
+      usage.costUSD += event.costUSD ?? 0;
+    }
     if (event.type === "text") parts.push(event.text);
     if (event.type === "result") {
       if (event.isError) throw new Error();
       complete = true;
+      if (!usage.costUSD && event.costUSD) usage.costUSD = event.costUSD;
       if (!parts.length) parts.push(event.text);
     }
   }
@@ -103,6 +109,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (prior?.status === "failed" && !manual) return;
     waiting.set(page, id);
     const started = now();
+    const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
     const sameRule = () => {
       if (stopped || rule !== setting || store.isReadOnly || receipt(id, setting, !!manual)?.page !== page) return false;
       const current = getRecord<RunData>(store, RUN_TYPE, runID)?.data;
@@ -119,7 +126,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         status: status === "filed" ? "done" : status === "waiting" ? "needsYou" : status,
         captureIdea: { receiptID: id, sourceID: page, ...(answer ? { pageID } : {}) },
         modelRef: setting.model, model: setting.model, startedAt: fromMs(started), budgetEUR: 0, costEUR: 0,
-        usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, result: answer ?? reason ?? "",
+        usage: { ...usage }, result: answer ?? reason ?? "",
         ...(finished ? { endedAt: fromMs(now()), durationMs: Math.max(0, now() - started) } : {}),
       };
       if (finished) waiting.delete(page);
@@ -162,7 +169,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (!fresh || !validParent(setting.parentID) || content(page, fresh.data) !== text) {
       return record("waiting", "Source or destination changed. Check the capture and retry.");
     }
-    if (!selected || (selected.modelRef && selected.modelRef !== setting.model)) return record("waiting", "Reconnect the selected subscription on the server.");
+    if (!selected || selected.modelRef !== setting.model) return record("waiting", "Reconnect the selected subscription on the server.");
     const day = Math.floor(now() / 86400000) * 86400000;
     if (Number(db.all("SELECT count(*) AS n FROM server_effects WHERE tool='capture-idea' AND requested>=?", [day])[0]?.n) >= setting.dailyLimit) {
       limited.add(id);
@@ -187,7 +194,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     try {
       record("running");
       const answer = await Promise.race([
-        elaborate(selected, text, controller.signal),
+        elaborate(selected, text, controller.signal, usage),
         new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(new Error()), { once: true })),
       ]);
       if (!sameRule()) return;
