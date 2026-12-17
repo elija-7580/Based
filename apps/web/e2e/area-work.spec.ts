@@ -48,6 +48,15 @@ test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) =
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("person-agent").filter({ hasText: "Main agent" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await tracker.getByRole("button", { name: "View settings" }).click();
+  const menu = page.getByRole("dialog", { name: "View settings" });
+  await menu.getByRole("menuitem", { name: "Properties" }).click();
+  await menu.getByRole("button", { name: "Move Assignee down" }).click();
+  await page.keyboard.press("Escape");
+  const headers = tracker.getByRole("columnheader");
+  await expect(headers.nth(3)).toContainText("Priority");
+  await expect(headers.nth(4)).toContainText("Assignee");
 });
 
 test("Eingang erfasst sofort, zeigt den lokalen Beleg und behält das Original", async ({ page }) => {
@@ -107,7 +116,7 @@ test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ pag
   await expect(dialog.getByRole("button", { name: "Prepare mail triage" })).toHaveCount(0);
 });
 
-test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurück", async ({ page }) => {
+async function connect(page: Page) {
   let ready = false;
   await page.context().route("https://home.example/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -123,6 +132,11 @@ test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurüc
   await page.getByLabel("Token", { exact: true }).fill("token-for-test");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
+  return () => { ready = true; };
+}
+
+test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurück", async ({ page }) => {
+  const login = await connect(page);
   await page.goto("/#home");
   await expect(page.getByTestId("home-empty")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+j");
@@ -133,7 +147,7 @@ test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurüc
   await expect(page.getByText("Sync & server…", { exact: true })).toBeVisible();
   await expect(page.getByText("Set up a model…")).toBeHidden();
   await page.keyboard.press("Escape");
-  ready = true;
+  login();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(button).toContainText("chatgpt/auto");
   await button.click();
@@ -144,4 +158,62 @@ test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurüc
   await button.click();
   await page.getByText("Sync & server…", { exact: true }).click();
   await expect(page.getByLabel("Server URL")).toBeVisible();
+});
+
+test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beide Seiten", async ({ page }) => {
+  await connect(page);
+  const requests: unknown[] = [];
+  await page.route("**/agents/v1/capture-ideas", async route => {
+    if (route.request().method() === "POST") requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true }, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } });
+  });
+  await open(page, "notifications");
+  await expect(page.getByTestId("notifications-empty")).toBeVisible();
+  await page.keyboard.press("q");
+  await page.getByLabel("Note or link").fill("Skizze");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const detail = page.getByTestId("notifications-detail");
+  await expect(detail).toContainText("Saved locally");
+  const row = page.locator(".inbox-row[data-kind=capture]");
+  // Only the receipt is simulated. The original and the destination are real local pages.
+  const progress = (state: string, pageID?: string) => page.evaluate(async ({ state, pageID }) => {
+    type Receipt = { id: string; data: { kind: string; target: { id: string } } };
+    const client = (window as unknown as { __based: { client: {
+      getState(): { agents: { notifications: Receipt[] } }; set(patch: object): void;
+      command(cmd: object): Promise<string>;
+    } } }).__based.client;
+    const destination = pageID ?? await client.command({ op: "createPage", title: "Ausarbeitung" });
+    const { agents } = client.getState();
+    const item = agents.notifications.find(n => n.data.kind === "capture")!;
+    const captureIdea = {
+      runID: "example-run", pageID: destination, stage: state === "synced" ? state : "transcribed",
+      status: state === "synced" ? "waiting" : state, reason: state === "failed" ? "Keine Verbindung. " + "a".repeat(200) : undefined,
+    };
+    client.set({ agents: { ...agents, notifications: agents.notifications.map(n =>
+      n === item ? { ...n, data: { ...n.data, captureIdea } } : n) } });
+    return { receipt: item.id, original: item.data.target.id, destination };
+  }, { state, pageID });
+  const ids = await progress("synced");
+  await expect(row).toContainText("Synced");
+  await progress("failed", ids.destination);
+  await expect(detail).toContainText("Transcribed · Keine Verbindung.");
+  expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const retry = detail.getByRole("button", { name: "Retry filing" });
+  await retry.click();
+  await page.keyboard.press("Escape");
+  await expect(detail).toBeVisible();
+  expect(requests).toEqual([]);
+  await retry.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Retry filing" }).click();
+  await expect(detail).toContainText("Retry requested.");
+  expect(requests).toEqual([{ retry: ids.receipt }]);
+  await progress("filed", ids.destination);
+  await expect(row).toContainText("Filed");
+  await detail.getByRole("button", { name: "Open original" }).click();
+  await expect(page).toHaveURL(new RegExp(ids.original));
+  await page.goBack();
+  await row.click();
+  await progress("filed", ids.destination);
+  await detail.getByRole("button", { name: "Open filed idea" }).click();
+  await expect(page).toHaveURL(new RegExp(ids.destination));
 });

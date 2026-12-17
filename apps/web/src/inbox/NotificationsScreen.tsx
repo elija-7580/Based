@@ -139,7 +139,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
-    if (el.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
+    if (e.defaultPrevented || !e.currentTarget.contains(el) || el.closest("input, textarea, [contenteditable=true], dialog, [role=dialog], [role=alertdialog], [role=menu]")) return;
     if (e.key === "q" && writable && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       setCapture({});

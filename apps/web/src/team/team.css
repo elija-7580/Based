@@ -254,6 +254,12 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .agent-live-run { gap: var(--space-1); padding-block: var(--space-1); color: var(--ink); text-decoration: none; font-size: var(--type-ui-size); }
 .agent-live-run > button { justify-self: start; }
 .agent-last { display: flex; align-items: center; gap: var(--space-2); }
+.agent-last > button { flex: none; }
+@container team-rows (max-width: 48rem) {
+  .based-row[data-last] .based-row-line { flex-wrap: wrap; row-gap: 0; }
+  .based-row[data-last] .based-row-desc { order: 1; flex: 0 0 100%; }
+  .based-row[data-last] .based-row-end { margin-inline-start: auto; }
+}
 .agent-last .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-testid="team-agents"] .based-row-below { padding-block-end: 0; }
 .agent-overview + .team-rows { margin-top: calc(-1 * var(--space-4)); }

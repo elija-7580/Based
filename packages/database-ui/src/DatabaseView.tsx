@@ -264,7 +264,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
     const opts = (gp.options ?? []).map((o) => ({ id: o.id, title: o.name }));
     return ["select", "status", "multiSelect"].includes(gp.type) ? [{ id: "", title: `No ${gp.name}` }, ...opts] : (result.groups ?? []).map((g) => ({ id: g.id, title: g.title }));
   }, [gp, result.groups]);
-  const live = store.views.get(view.id) ?? view;
+  const live = noun?.[0] === "task" ? view : store.views.get(view.id) ?? view;
   const showsRows = view.type !== "dashboard";
   const isForm = view.type === "form";
   useImperativeHandle(createRowRef, () => () => {
