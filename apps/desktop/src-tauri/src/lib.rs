@@ -4,6 +4,8 @@ use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
 mod anywhere;
+#[cfg(target_os = "macos")]
+mod capture;
 mod menu;
 mod system_audio;
 use menu::{CHECK_UPDATES, CLOSE_TAB, CLOSE_WINDOW, INSTALL_CLI, REPORT_PROBLEM};
@@ -524,6 +526,8 @@ pub fn run() {
         ])
         .setup(|app| {
             create_main_window(app)?;
+            #[cfg(target_os = "macos")]
+            capture::register(app.handle());
             Ok(())
         })
         .menu(menu::build)

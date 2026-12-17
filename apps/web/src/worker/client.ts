@@ -267,6 +267,19 @@ export class StoreClient {
   // MARK: API
 
   async init(opts: { device?: string; sync?: SyncConfig; opfs?: string } = {}): Promise<InitResult> {
+    const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : undefined;
+    if (params?.get("window") === "page" && params.get("capture") === "idea" && !params.has("guest")) {
+      // A normal secondary page window owns no tabs. Use its existing single writer, theme and offline store.
+      const shell = document.getElementById("root");
+      if (shell) {
+        shell.inert = true;
+        shell.hidden = true;
+        void import("../capture/window.js").then(m => m.mountCapture(this)).catch(() => {
+          shell.hidden = false;
+          shell.inert = false;
+        });
+      }
+    }
     const req: Request = { type: "init" };
     if (opts.device) req.device = opts.device;
     if (opts.sync) req.sync = opts.sync;
