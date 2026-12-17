@@ -31,17 +31,19 @@ test("unverlinkte Erwähnung finden und verlinken", async ({ page }) => {
     const c = globalThis.__based.client, send = c.command.bind(c);
     let first = true;
     c.command = op => {
-      if (op.op === "linkMention" && first) { first = false; return Promise.resolve(false); }
+      if (op.op === "linkMention" && first) { first = false; return new Promise(done => { globalThis.rejectLink = () => done(false); }); }
       return send(op);
     };
   }`);
   const link = list.getByRole("button", { name: /^Link the mention/ });
   await link.focus();
   await link.press("Enter");
+  await expect(list.getByRole("button", { name: /^Link/ })).toBeDisabled();
+  await page.evaluate("globalThis.rejectLink()");
   await expect(page.getByTestId("backlinks").getByRole("alert")).toContainText("Could not link");
   await expect(page.getByTestId("backlinks").getByRole("alert")).toHaveCSS("display", "block");
-  await link.focus();
-  await link.press("Enter");
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.getByTestId("backlinks").locator(".backlinks-head").first()).toContainText("1 backlink");
   await expect(toggle).toHaveCount(0);
   await expect(page.getByTestId("backlinks").getByRole("button", { name: "Weekly notes" })).toBeFocused();

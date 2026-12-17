@@ -53,7 +53,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
   const composing = !!items && !readOnly;
   useEffect(() => {
     const el = composer.current;
-    if (!el) return;
+    if (!el || el.closest("[data-phone]")) return;
     const keepVisible = () => {
       if (el.contains(document.activeElement)) el.scrollIntoView({ block: "nearest", behavior: "instant" });
     };

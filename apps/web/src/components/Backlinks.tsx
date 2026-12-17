@@ -69,6 +69,12 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
     };
   }, [client, pageID, tick, unlinkedSettled]);
   const list = useRef<HTMLUListElement>(null);
+  const retry = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (linking || !failed) return;
+    if (document.activeElement === document.body) retry.current?.focus();
+    retry.current = null;
+  }, [failed, linking]);
   const returnTo = useRef<{ id: string; trigger: Element } | null>(null);
   useLayoutEffect(() => {
     const pending = returnTo.current;
@@ -82,10 +88,12 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
   const link = (m: UnlinkedMentionInfo) => {
     if (linking) return;
     const trigger = document.activeElement;
+    retry.current = trigger instanceof HTMLElement && trigger.closest(".unlinked") ? trigger : null;
     setLinking(m.blockID + ":" + m.start);
     setFailed(false);
     void client.command<boolean>({ op: "linkMention", blockID: m.blockID, start: m.start, length: m.length, pageID }).then(ok => {
       if (ok && trigger?.closest(".unlinked")) returnTo.current = { id: m.pageID, trigger };
+      if (ok) retry.current = null;
       setFailed(!ok);
       setTick(n => n + 1);
     }, () => setFailed(true)).finally(() => setLinking(undefined));

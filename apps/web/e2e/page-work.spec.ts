@@ -177,3 +177,18 @@ test("Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü"
     })).toBe(true);
   }
 });
+
+test("Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile", async ({ page }) => {
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  const title = page.getByLabel("Page title", { exact: true });
+  await expect(title).toBeFocused();
+  await title.press("Enter");
+  await page.keyboard.type("Text vor der Auswahl /");
+  const menu = page.getByTestId("slash-menu");
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => { (document.activeElement as HTMLElement).style.maxWidth = "10ch"; });
+  await expect.poll(() => menu.evaluate(el => {
+    const line = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
+    return !!line && document.activeElement!.getBoundingClientRect().height > 40 && el.getBoundingClientRect().top >= line.bottom;
+  })).toBe(true);
+});

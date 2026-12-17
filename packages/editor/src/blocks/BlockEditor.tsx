@@ -3137,6 +3137,7 @@ function useFitInWindow(ref: { current: HTMLElement | null }, state: SlashState 
   const { ctrl } = useLiveCtx();
   const { id, index } = state;
   const menuID = useId();
+  const fieldSize = useRef<{ width: number; height: number } | undefined>(undefined);
   const position = useRef({ x: state.x, y: state.y, above: state.above });
   const side = useRef<{ y: number; up: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
@@ -3171,11 +3172,17 @@ function useFitInWindow(ref: { current: HTMLElement | null }, state: SlashState 
     let height = heading?.getBoundingClientRect().height;
     const observer = new ResizeObserver(() => {
       const next = heading?.getBoundingClientRect().height;
-      if (height === next) return;
+      const size = field.getBoundingClientRect();
+      if (height === next && fieldSize.current?.width === size.width && fieldSize.current.height === size.height) return;
       height = next;
+      fieldSize.current = size;
       resize();
     });
-    if (heading) observer.observe(heading);
+    if (!field.closest("[data-phone]")) {
+      fieldSize.current ??= field.getBoundingClientRect();
+      observer.observe(field);
+      if (heading) observer.observe(heading);
+    }
     window.addEventListener("resize", resize);
     return () => {
       observer.disconnect();
