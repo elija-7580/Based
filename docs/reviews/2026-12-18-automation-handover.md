@@ -14,3 +14,4 @@
 
 - In der Routinenbearbeitung eine Vorlage mit Auslöser `{kind:"event", event:"mail.received"}` und Auftrag `[mail:triage] Fasse die Mail zusammen, lege eine Aufgabe an und bereite eine Antwort vor.` anbieten. Optional `titleContains` und `fromContains` am Auslöser. Nur ein Serverabo und ein Agent mit Rechten für `mail_read`, `mail_draft`, `add_row`. Kein Senden.
 - Im Lauf bei `trigger.mailTriage === true` das Feld `mailTaskID` als Link zur Zeile unter Tasks verwenden und auf Mail → Review replies verweisen. Dort liegen die Antworten bis zur persönlichen Freigabe. Die übrigen Mailroutinen behalten ihre bisherigen Anweisungen.
+- D1. Die drei gemeldeten Testfehler sind mit #260 auf f95cfd3b behoben.
