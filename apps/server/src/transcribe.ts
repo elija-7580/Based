@@ -294,6 +294,11 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
   const catalog = !cfg.model && cfg.modelsDir ? new ServerModels(cfg.modelsDir, cfg, log) : undefined;
   const modelPath = async () => (cfg.model ? (existsSync(cfg.model) ? cfg.model : undefined) : await catalog?.path());
   const binPath = () => (cfg.bin && existsSync(cfg.bin) ? cfg.bin : cfg.find?.());
+  const submit = (bin: string, model: string, wav: Uint8Array, options: { language?: string; prompt?: string }) => {
+    const run = queue.then(() => runWhisper({ ...cfg, bin, model }, wav, options));
+    queue = run.catch(() => undefined);
+    return run;
+  };
   router.add("GET", "/local/transcribe", async () => {
     const models = await catalog?.state();
     return json({
@@ -332,8 +337,7 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
     const bin = binPath();
     if (!bin || !model) return error("whisper.cpp or its model is missing on the server", 503);
     const started = Date.now();
-    const run = queue.then(() => runWhisper({ ...cfg, bin, model }, body, { language, ...(prompt ? { prompt } : {}) }));
-    queue = run.catch(() => undefined);
+    const run = submit(bin, model, body, { language, ...(prompt ? { prompt } : {}) });
     try {
       const result = await run;
       log.info("transcribed", { seconds: Math.round((body.length - 44) / 32_000), ms: Date.now() - started });
@@ -343,4 +347,13 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
       return error(e instanceof Error ? e.message : String(e), 500);
     }
   }, { bodyLimit: TRANSCRIBE_BODY_LIMIT });
+  return async () => {
+    const model = await modelPath(), bin = binPath();
+    if (!bin || !model) return undefined;
+    return async (wav: Uint8Array) => {
+      if (wav.length > TRANSCRIBE_BODY_LIMIT || checkWav(wav)) throw new Error("Invalid recording");
+      const json = await submit(bin, model, wav, {});
+      return localModels.parseWhisperJSON(json as localModels.WhisperJSON);
+    };
+  };
 }

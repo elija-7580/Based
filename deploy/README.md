@@ -159,3 +159,16 @@ An absent label is reported as unknown. Public health responses stay unchanged.
   with an error. Monitor the backup service. Check the decrypted archive,
   account keys and encrypted assets in an isolated restore before relying on
   it. Keep the private age key off the server.
+
+## Sprachideen auf dem eigenen Server
+
+Das Server-Image enthält das CPU-Programm [whisper.cpp v1.8.7](https://github.com/ggml-org/whisper.cpp/tree/48f628a84833905ee4a0658ee6d4a5c915ce1997) samt MIT-Lizenz. Es verarbeitet die WAV-Aufnahme lokal. Die Modelldatei kommt erst nach deiner Zustimmung auf den Server. Im Verzeichnis `deploy` auf dem Server einmal ausführen, um Whisper base (mehrsprachig, MIT, rund 148 MB) aus dem Katalog zu laden. Das Programm prüft Größe und SHA-256.
+
+```sh
+docker compose exec -T based node -e 'fetch("http://127.0.0.1:8787/local/transcribe/model",{method:"POST",headers:{Authorization:"Bearer "+process.env.BASED_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({action:"download",id:"whisper-base"})}).then(async r=>{if(!r.ok)throw Error(await r.text());console.log("Download angefordert")})'
+docker compose exec -T based node -e 'fetch("http://127.0.0.1:8787/local/transcribe",{headers:{Authorization:"Bearer "+process.env.BASED_TOKEN}}).then(r=>r.json()).then(console.log)'
+```
+
+Wiederhole den zweiten Befehl bis `ready: true`. Bei einem Downloadfehler prüfe die Meldung im Feld `model`. Die Server-App braucht Zugriff auf die Modellquelle bei Hugging Face. Für spätere Aufnahmen ist dafür kein Netzzugriff nötig.
+
+Auf dem Mac öffnet ⌘⌥⇧I das Ideenfenster. Unter „Ablage“ wählst du je eine vorhandene, synchronisierte Seite für Text und Sprache. „Regel aktivieren“ erlaubt die automatische Ausarbeitung neuer Eingänge. Der Text einschließlich Transkript geht an das angemeldete Abo. Ohne Sprachziel startet keine automatische Transkription. Bei einer Änderung der Ziele bleiben ältere, noch nicht abgelegte Eingänge zur Prüfung erhalten. Das Standardlimit beträgt zehn Ausarbeitungen je UTC-Tag. Die Sprachaufnahme endet nach fünf Minuten automatisch.

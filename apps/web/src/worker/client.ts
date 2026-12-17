@@ -267,6 +267,11 @@ export class StoreClient {
   // MARK: API
 
   async init(opts: { device?: string; sync?: SyncConfig; opfs?: string } = {}): Promise<InitResult> {
+    const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : undefined;
+    const idea = params?.get("window") === "page" && params.get("capture") === "idea" && !params.has("guest");
+    const shell = idea ? document.getElementById("root") : null;
+    if (shell) { shell.inert = true; shell.hidden = true; }
+    const mount = shell ? import("../capture/window.js") : undefined;
     const req: Request = { type: "init" };
     if (opts.device) req.device = opts.device;
     if (opts.sync) req.sync = opts.sync;
@@ -274,8 +279,13 @@ export class StoreClient {
     try {
       const r = await this.request<InitResult>(req);
       this.set({ ready: true });
+      if (shell && mount) (await mount).mountCapture(this, r.node);
+      if (r.persistent && params && !params.has("guest") && !params.has("window") && typeof indexedDB !== "undefined") {
+        void import("../capture/outbox.js").then(m => m.recoverIdeas(this, r.node)).catch(() => undefined);
+      }
       return r;
     } catch (e) {
+      if (shell) { shell.hidden = false; shell.inert = false; }
       this.set({ error: e instanceof Error ? e.message : String(e) });
       throw e;
     }

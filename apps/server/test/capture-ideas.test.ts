@@ -239,3 +239,22 @@ it("follows the current subscription for unpinned ideas without using an API fal
   }
   expect(used).toEqual(["chatgpt/high", "claude/auto", "claude/auto"]);
 });
+
+it("keeps waiting text authorized when only the voice target changes", async () => {
+  const { open, tick, engine } = await fixture();
+  const { app, store, read } = await open(false);
+  const parentID = createPage(store, { title: "Text" });
+  const voiceParentID = createPage(store, { title: "Voice" });
+  await post(app.url + path, { enabled: true, parentID, model });
+  saveQuickCapture(store, { source: "inbox", id: "pending", text: "Test the prototype", at: tick() });
+  await vi.waitFor(() => expect(read("inbox", "pending")?.status).toBe("waiting"));
+  tick(5000);
+  await post(app.url + path, { enabled: true, parentID, voiceParentID, model });
+  expect(read("inbox", "pending")?.status).toBe("waiting");
+  await cleanups.pop()!();
+  const next = await open(true);
+  await vi.waitFor(() => expect(next.read("inbox", "pending")?.status).toBe("filed"));
+  expect(next.store.children("b:" + parentID)).toHaveLength(1);
+  expect(next.store.children("b:" + voiceParentID)).toHaveLength(0);
+  expect(engine.requests).toHaveLength(1);
+});
