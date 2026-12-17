@@ -156,6 +156,14 @@ export interface ThreadFilter {
 export class MailStore {
   constructor(readonly db: SqlDatabase) {
     db.exec(`
+      CREATE TABLE IF NOT EXISTS mail_triage (
+        run TEXT PRIMARY KEY, source TEXT NOT NULL, account_id TEXT NOT NULL, sender TEXT NOT NULL, message_id TEXT, delivery TEXT UNIQUE NOT NULL,
+        answer TEXT, active INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE INDEX IF NOT EXISTS mail_triage_source ON mail_triage(source);
+      CREATE TABLE IF NOT EXISTS mail_routine_pending (
+        account_id TEXT NOT NULL, id TEXT PRIMARY KEY, fire TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+      );
       CREATE TABLE IF NOT EXISTS mail_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS mail_accounts (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, sender_name TEXT, email TEXT NOT NULL, user TEXT NOT NULL, password BLOB NOT NULL,
@@ -174,6 +182,9 @@ export class MailStore {
         answered INTEGER NOT NULL, has_attachments INTEGER NOT NULL, search TEXT NOT NULL DEFAULT '',
         body_at REAL, body_text TEXT, body_html TEXT, body_meta TEXT,
         UNIQUE (account_id, folder, uid));
+      CREATE TRIGGER IF NOT EXISTS mail_triage_forget AFTER DELETE ON mail_messages BEGIN
+        DELETE FROM mail_triage WHERE source = OLD.id AND active=0;
+      END;
       CREATE TABLE IF NOT EXISTS mail_reply_review (
         source TEXT PRIMARY KEY, account_id TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL, created REAL NOT NULL);
       CREATE INDEX IF NOT EXISTS mail_review_queue ON mail_reply_review(account_id, state, created);
@@ -265,6 +276,9 @@ export class MailStore {
   removeAccount(id: string) {
     this.transaction(() => {
       this.db.run("DELETE FROM mail_messages WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_triage WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_routine_pending WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_meta WHERE key = ?", ["next-inbox-uid/" + id]);
       this.db.run("DELETE FROM mail_reply_review WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_folders WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_accounts WHERE id = ?", [id]);
@@ -399,9 +413,8 @@ export class MailStore {
   trimFolder(accountId: string, folder: string, keep: number): number {
     const edge = this.db.all("SELECT uid FROM mail_messages WHERE account_id = ? AND folder = ? ORDER BY uid DESC LIMIT 1 OFFSET ?", [accountId, folder, keep])[0];
     if (!edge) return 0;
-    const n = num(this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ?", [accountId, folder, num(edge.uid)])[0]?.n);
-    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ?", [accountId, folder, num(edge.uid)]);
-    return n;
+    this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND uid <= ? AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain'))", [accountId, folder, num(edge.uid)]);
+    return num(this.db.all("SELECT changes() AS n")[0]?.n);
   }
   countMessages(accountId?: string): number {
     return num((accountId === undefined ? this.db.all("SELECT COUNT(*) AS n FROM mail_messages") : this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ?", [accountId]))[0]?.n);

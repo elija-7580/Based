@@ -25,6 +25,8 @@ import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-resear
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
+import { mailTriage } from "./mail/triage.js";
+import { MailRoutines } from "./mail/routines.js";
 import { registerMailTasks } from "./mail/tasks.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
@@ -193,8 +195,9 @@ export function createApp(opts: AppOptions): App {
   const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}) });
   const ledger = new EffectLedger(db, opts.nowMillis);
   const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}) });
+  const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const scheduler = new Scheduler(sync.store, { log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
-    ...(engine ? { engine } : {}) });
+    ...(triage ?? (engine ? { engine } : {})) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const models = opts.agentModels?.(sync.store);
   const agentProviders = opts.agentProviders?.(sync.store);
@@ -428,9 +431,7 @@ export function createApp(opts: AppOptions): App {
     registerMailRoutes(router, mail);
     registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
-    mail.onEvent((e) => {
-      try { scheduler.mailReceived({ messageId: e.messageId, subject: e.subject, from: { address: e.from.address, ...(e.from.name ? { name: e.from.name } : {}) }, account: e.account, snippet: e.snippet }); } catch (err) { log.warning("mail: routine trigger failed", { error: err instanceof Error ? err.name : "unknown" }); }
-    });
+    mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));
     mail.start();
   }
   void brain.start();

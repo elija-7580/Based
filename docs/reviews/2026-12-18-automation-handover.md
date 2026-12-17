@@ -9,3 +9,10 @@
 - `apps/web/src/chat/ChatView.tsx`, Modellmenü im Composer. Bei verbundenem Server ohne verfügbares Modell den letzten Menüpunkt und die Fußzeile auf Verbindungsstatus umstellen. Im Fehlerfall denselben Hinweis nur einmal anzeigen. Bei Erfolg liefert `state` die Felder `ref`, `provider`, `model` und `source` (`plan | server | device | local`).
 - Die Stellen für Calls, Team, Aufgaben, Home-Karte, Planung und Eingang, die direkt `ModelNotice` aufrufen, bitte ebenfalls über `ModelState` führen. Nach Anmeldung ohne Neuladen muss der Hinweis verschwinden. Bitte die Zustände Anmeldung, offline und wieder verbunden in beiden Browsern prüfen.
 - Bei der Ideenregel für neue Einträge „Aktuelles Abo“ mit `model: "subscription"` verwenden. Bei Änderungen den zurückgegebenen Wert beibehalten. Nur bei ausdrücklicher Wahl auf `"chatgpt/auto"` oder `"claude/auto"` festlegen.
+
+## A2 · Neue Mail
+
+- In der Routinenbearbeitung eine Vorlage mit Auslöser `{kind:"event", event:"mail.received"}` und Auftrag `[mail:triage] Fasse die Mail zusammen, lege eine Aufgabe an und bereite eine Antwort vor.` anbieten. Optional `titleContains` und `fromContains` am Auslöser. Nur ein Serverabo und ein Agent mit Rechten für `mail_read`, `mail_draft`, `add_row`. Kein Senden.
+- Im Lauf bei `trigger.mailTriage === true` das Feld `mailTaskID` als Link zur Zeile unter Tasks verwenden und auf Mail → Review replies verweisen. Dort liegen die Antworten bis zur persönlichen Freigabe. Die übrigen Mailroutinen behalten ihre bisherigen Anweisungen.
+- D1. Die drei gemeldeten Testfehler sind mit #260 auf f95cfd3b behoben.
+- Mehrere passende Antwortregeln teilen eine Quelle. Nur die erste passende Triage-Regel startet. Im laufenden Eingang laufen alle neuen Nachrichten durch die Filter. Nach UIDVALIDITY-Wechsel gilt das Fenster der letzten 500 Nachrichten mit neuer Eingangszeit. Die Antwortprüfung gilt für die letzten 24 Stunden. Bei fehlender Server-Engine steht der Wartegrund in `result`.

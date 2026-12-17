@@ -5,8 +5,8 @@
 
 | Ablauf | Stand | Branch | PR | Nächster Schritt |
 |---|---|---|---|---|
-| A1 | lokal in Prüfung | automation/model | #262 | CI und Übergabe |
-| A2 | ausstehend | automation/mail | – | IMAP und Wiederanlauf prüfen |
+| A1 | Kern integriert, Anzeigen offen | automation/model | #262 | Task B |
+| A2 | in Arbeit | automation/mail | #263 | CI |
 | A3 | ausstehend | automation/mcp | – | PR 245 und Rechte prüfen |
 | A4 | ausstehend | automation/capture | – | Aufnahme und Ablage prüfen |
 | A5 | ausstehend | automation/agents | – | Agenten und Dauertest prüfen |
@@ -24,7 +24,7 @@
 - [ ] Dieselbe aktuelle Serverentscheidung für Chat, Anrufe, Team, Aufgaben, Home, Planung, Eingang und Ideen. Feste Modellvorgaben und ausdrücklich lokale Wahl respektieren.
 - [x] Keine Geräteübernahme nötig. Abo ohne Schlüssel, Abmeldung mit deutschem Anmeldebefehl, offline, Wiederverbindung und Serverwechsel prüfen. Keine unbeabsichtigte Abrechnung.
 - [x] Produktivbuild mit lokalem Testserver in Chromium und WebKit, einschließlich Claude und ChatGPT. Sichtbare Arbeit außerhalb der Zuständigkeit an B übergeben.
-- [ ] Prüflauf, unabhängige Prüfung, grünes ts-fast. Bisher Verbinden → Anbieter wählen → aktivieren → schreiben, Ziel Verbinden → schreiben.
+- [x] Prüflauf, unabhängige Prüfung, grünes ts-fast. Bisher Verbinden → Anbieter wählen → aktivieren → schreiben, Ziel Verbinden → schreiben.
 - Vorprobe auf 5b60cbfa mit Chromium und lokalem Server bestanden, alle vier Tests aus claude-plan und chatgpt. Graph nach erneutem Abruf mit Node-Proxy verfügbar. WebKit-Bibliotheken im Arbeitsbereich ergänzt.
 - Modell und Tests aus #231 (a839bb41, Based, AGPL-3.0-or-later) an #233 angepasst. Feste Serverwahl bleibt bestehen, angemeldete Abos haben sonst Vorrang. Keine neue Speicherung von Zugangsdaten. Anzeige an B übergeben.
 - Erste gezielte Prüfung auf ed8a5542 grün (18 Server- und 20 Webtests sowie pnpm -r typecheck). Beim Aktivieren der Ideenregel ohne Modell wird das aktuelle Abo festgehalten. Offline- und Neustarttests ergänzt. Bestehende E2E-Tests erwarten noch den manuellen Klick.
@@ -48,3 +48,17 @@
 - Nach dem zweiten Review auch den konkreten DNS-Aufruf geprüft. Alle 18 Tests der drei Dateien grün. Keine Änderung am Produktivcode oder an Zeitgrenzen. Nächster Schritt ist ts-fast.
 - #260 auf f95cfd3b integriert. Lokaler Gesamtcheck und ts-fast in GitHub grün. A1 auf diese Basis gesetzt.
 - #262. Die Prüfung gegen f95cfd3b hat einen möglichen Wechsel der bezahlten API nach fester Auswahl und missverständliche Hinweise bei gesperrten lokalen Modellen gefunden. Feste Serverwahl bleibt auch nach Neustart erhalten, gleiche Kennungen werden der aktiven Route zugeordnet. Automatische Ideen nutzen auch bei konfiguriertem API-Standard nur ein angemeldetes Abo. Bei blockierter fester Auswahl kommt der passende Anmeldebefehl. Ohne eingerichtete Server-Engine bleibt der bestehende Hinweis zur fehlenden Anbindung. 25 Web- und 20 Servertests bestanden. Übergabe für die Regelauswahl ergänzt.
+- #262 mit 07a46e85 auf main. Auf 39e16277 beide Browser 12/12 grün, lokaler Gesamtcheck und GitHub ts-fast grün. Verbinden → Modell aktivieren → schreiben wurde Verbinden → schreiben. Hinweise und Oberflächencheckliste bei B offen. Keine neue Übergabe von B.
+
+## A2 · Mail
+
+- [x] Pro Konto und Message-ID genau ein Lauf und ein Entwurf, auch bei anderer UID, Wiederverbindung, Neustart im Lauf und gleichzeitigem IDLE und Abruf.
+- [x] Fenster entfernen oder explizit machen. Kein stiller Versand. Ohne Message-ID bisherige sichere Identität behalten.
+- [x] Ohne offene App mit simuliertem Abo zusammenfassen, Aufgabe anlegen und Antwort entwerfen. Bisher Mail öffnen → lesen → Aufgabe anlegen → Entwurf schreiben, Ziel nur Entwurf prüfen.
+- [ ] Testtransport, Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast.
+- Zustellung aus dem eigenen Vorversuch 1852d351 (Based, AGPL-3.0-or-later) angepasst. Keine Versandregel übernommen. Der Cache speichert ausstehende Routinen im selben SQLite-Schreibvorgang wie die Mail. Ein Hash aus Konto und Message-ID bestimmt den Lauf, während die UID den Inhalt adressiert. Ohne Message-ID bleibt die lokale Kennung. Alle neuen Eingänge nach dem ersten Abgleich durchlaufen die Filter. Nur Benachrichtigungen bleiben auf 50 begrenzt. Regelmäßiger voller Abgleich auch bei IDLE. Erste 36 Tests grün.
+- Vier neue Serverfälle grün. Die ausdrücklich gewählte Routine mit Präfix `[mail:triage]` schreibt eine Aufgabe in Tasks und einen lokalen Antwortentwurf in Mail → Review replies. Die CLI entscheidet nur über Texte. Die Antwort wird unter der Laufkennung zwischengespeichert, so bleibt ein Abbruch zwischen Entwurf und Aufgabe wiederaufnehmbar. Doppelte UIDs, Verbindungsabbruch, gleichzeitiges IDLE und Abruf, unterbrochene Zustellung und abgelehnter Versand getestet. Keine SMTP-Aktion.
+- Produktionsbuild mit lokalem Server und Codex-Testprozess vor dem Öffnen der App. Chromium und WebKit sahen jeweils genau einen Entwurf. Nach unabhängiger Prüfung den Schutz der Quellmail bis zum Abschluss verlängert, UID-Wechsel nach der Modellantwort und Abruf von mehr als 50 Nachrichten am Stück ergänzt. IDLE und regelmäßiges Nachfragen bleiben gemeinsam aktiv, da die IMAP-Fähigkeitsliste noch keine laufende Überwachung garantiert. 94 Tests grün. Regulärer Stopp gibt nur nachweislich wiederaufnehmbare Mailarbeit zurück. Für fehlende Engine einen sichtbaren Wartegrund ergänzt.
+- Nach Rebase auf d59e92f6 alle sieben neuen Mailtests grün. Hinweise zu D1 in der Designübergabe entsprechen den drei bereits in #260 behobenen Fehlern. Keine weitere Anforderung.
+- #263. Erster lokaler Gesamtcheck rot in zwei Varianten von automation-soak.test.ts. Auf d59e92f6 alle drei Fälle grün. Geänderte Identität betrifft die Erwartung, die noch aus der UID abgeleitet wurde. Test gibt jetzt feste Message-IDs vor, prüft deren Hash und den zugehörigen lokalen Nachrichtenverweis getrennt. Alle 144 erwarteten Kennungen pro Durchgang, Status und MCP-Prüfungen bleiben erhalten. Jetzt 10/10 in beiden Tests.
+- Zweite unabhängige Prüfung. Bei mehreren passenden Triage-Regeln übernimmt die erste den einzigen Antwortplatz pro Eingang. Bei UID-Wechsel wird die neue Quelle nach Konto, Message-ID und Absender vor dem Entwurf erneut geprüft. Nach Neubau des Ordners (UIDVALIDITY) kommen nur eindeutig neue RFC-IDs mit Eingangszeit nach dem letzten Abgleich aus dem geladenen Fenster in Betracht. Das Fenster beträgt dort und beim ersten Einlesen 500 Köpfe, im laufenden Betrieb gibt es keine 50er-Grenze für Auslöser. Die 24-Stunden-Grenze der Antwortprüfung und die Sicherheitsgrenzen von 20 Läufen je Routine und 60 Ereignissen pro Stunde bleiben. Ein Test speichert eine fremde abgelaufene Lease. 32/32 grün. Zweiter eigener roter Check war ein Typfehler des Ersatzbelegs. Auf d59e92f6 grün, nach expliziter Feldzuordnung ebenfalls grün, Lint grün. Aufgaben- und Ergebnisanzeige gehört zu B. Browser prüft den Entwurf, der Server vorab Aufgabe und Zusammenfassung.

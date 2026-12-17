@@ -7,7 +7,7 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { BackgroundProjects } from "./background.js";
 import type { EffectLedger } from "./effect-ledger.js";
@@ -23,6 +23,7 @@ export interface SchedulerOptions {
   journal?: RoutineJournal;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
+  recover?: AgentRunnerOptions["recover"];
   engine?: AgentRunnerOptions["engine"] | undefined;
 }
 
@@ -57,6 +58,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore): AgentRunB
 }
 
 export class Scheduler {
+  private readonly owner = "server:" + randomUUID();
   private readonly calendarFailures = new Map<string, number>();
   private activeCalendars = new Set<string>();
   private settled: ReturnType<typeof setTimeout> | undefined;
@@ -82,9 +84,9 @@ export class Scheduler {
     }) : undefined;
     this.runner = opts.engine
       ? new AgentRunner({
-        backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: "server:" + randomUUID(), now: this.now,
+        backend: storeRunBackend(this.agents, new ChatStore(store)), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
-        approvals: "defer", ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), {
@@ -210,7 +212,13 @@ export class Scheduler {
     this.unobserve?.();
     this.unobserve = undefined;
     this.projects?.stop();
-    for (const id of this.runner?.activeRuns ?? []) this.runner?.cancel(id);
+    for (const id of this.runner?.activeRuns ?? []) {
+      const run = this.agents.run(id);
+      if (run?.data.status === "running" && this.opts.recover?.(run)) {
+        this.agents.updateRun(id, { requireOwner: this.owner, status: "queued", lease: null, reserveUSD: null });
+      }
+      this.runner?.cancel(id);
+    }
   }
 
   /** Eine Runde: fällige Zeitpläne anlegen, dann (mit Modell) wartende Läufe starten. */
@@ -224,11 +232,35 @@ export class Scheduler {
     return fired;
   }
 
+  mailFinished(id: string) {
+    const run = this.agents.run(id);
+    return run && ["done", "failed", "cancelled"].includes(run.data.status);
+  }
+
+  mailRules(event: RoutineMailEvent) {
+    return mailFires(this.agents.schedules(), event);
+  }
+
+  deliverMail(fire: RoutineFire, attempts = 0) {
+    if (this.store.isReadOnly) throw new Error("Workspace is read-only");
+    try {
+      const run = this.agents.fireRoutine(fire.routineID, fire.cause, this.now(), { recordSkipped: true });
+      if (!this.executes && fire.cause.mailTriage && run?.data.status === "queued") {
+        this.agents.updateRun(run.id, { result: "Wartet auf eine Abo-Engine auf dem Server." });
+      }
+      return run;
+    } catch (error) {
+      if (attempts < 2) throw error;
+      this.agents.failRoutineDelivery(fire.routineID, fire.cause);
+      return undefined;
+    }
+  }
+
   /** Neue Mail (vom Mail-Dienst des Servers): passende Routinen als Läufe anlegen. Gibt die Zahl der angelegten Läufe zurück. */
   mailReceived(e: RoutineMailEvent): number {
     if (this.store.isReadOnly) return 0;
     let fired = 0;
-    for (const f of mailFires(this.agents.schedules(), e)) if (this.agents.fireRoutine(f.routineID, f.cause, this.now(), { recordSkipped: true })) fired += 1;
+    for (const f of this.mailRules(e)) if (this.deliverMail(f)) fired += 1;
     return fired;
   }
 

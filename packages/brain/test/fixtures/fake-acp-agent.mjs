@@ -20,6 +20,10 @@ async function prompt(p) {
   const blocks = p.prompt;
   // Nur der letzte Absatz zählt als Befehl (Based kann Anweisungen/Transkript davorsetzen, BSD-257).
   const t = blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n").split("\n\n").at(-1) ?? "";
+  if (t.includes("Return only JSON") && t.includes("Lunch on Tuesday?") && t.includes("unsent reply body")) {
+    text(sid, JSON.stringify({ summary: "Anna asks about lunch.", task: "Check Tuesday", draft: "Tuesday works." }));
+    return { stopReason: "end_turn" };
+  }
   if (t === "read-review-day") {
     text(sid, blocks.some(b => b.type === "text" && b.text.includes("Weekly reviews are on Tuesday.")) ? "Weekly reviews are on Tuesday." : "Unknown");
     return { stopReason: "end_turn" };

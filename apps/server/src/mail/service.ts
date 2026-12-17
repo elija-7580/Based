@@ -21,6 +21,7 @@ import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type Pars
 import { assignRoles, providerStoresSent, ROLE_NAMES } from "./roles.js";
 import { sanitizeMailHtml } from "./sanitize.js";
 import { MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
+import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
 import * as review from "./review.js";
 import { MailTransportError, type MailCredentials, type MailSession, type MailTransport, type RemoteEnvelope } from "./transport.js";
@@ -109,6 +110,7 @@ const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim(
 const roleOf = (s: string): MailFolderRole | undefined => (MAIL_ROLES as readonly string[]).includes(s) ? (s as MailFolderRole) : undefined;
 
 type Host = {
+  routines?: MailRoutines;
   store: MailStore;
   transport: MailTransport;
   log: Logger;
@@ -202,7 +204,13 @@ class AccountWorker {
       this.failures = 0;
       this.setState("connected", undefined, { syncedAt: this.host.now(), firstSyncDone: true });
       const inbox = this.host.store.folderByRole(this.id, "inbox");
-      if (inbox) this.stopWatch = await session.watch(inbox.path, () => this.poke());
+      this.host.routines?.flush(this.id);
+      if (inbox) {
+        const stop = await session.watch(inbox.path, () => this.poke());
+        if (this.session !== session || this.stopped) { stop(); return; }
+        this.stopWatch = stop;
+        this.poke(); // A delivery may have raced the first scan and IDLE registration.
+      }
       this.schedulePoll();
     } catch (e) {
       this.host.log.warning("mail: first sync failed", { error: e instanceof MailTransportError ? e.kind : e instanceof Error ? e.name : "unknown" });
@@ -348,11 +356,16 @@ class AccountWorker {
     // Nur wer den Ordner schon einmal im selben Zustand gesehen hat, kann „neu“ von „noch nie geholt“ unterscheiden.
     const baseline = folder.syncedAt !== undefined && folder.uidValidity === status.uidValidity;
     let changed = false;
-    if (folder.uidValidity && folder.uidValidity !== status.uidValidity) { store.deleteFolderMessages(this.id, path); changed = true; }
+    const reset = !!folder.uidValidity && folder.uidValidity !== status.uidValidity;
+    const known = reset && folder.role === "inbox" ? new Set(store.db.all(
+      "SELECT message_id FROM mail_messages WHERE account_id=? AND folder=?", [this.id, path]).map(r => r.message_id)) : undefined;
+    if (reset) { store.deleteFolderMessages(this.id, path); changed = true; }
+    const cursor = "next-inbox-uid/" + this.id;
+    const nextUid = folder.role === "inbox" && baseline ? Number(store.meta(cursor)) || undefined : undefined;
     const index = store.folderIndex(this.id, path);
     let envelopes: RemoteEnvelope[] = [];
     if (index.size === 0) {
-      if (status.total > 0) envelopes = await session.fetchEnvelopes(path, { newest: limit });
+      if (status.total > 0) envelopes = await session.fetchEnvelopes(path, nextUid ? { fromUid: nextUid } : { newest: limit });
     } else {
       let min = Infinity, max = 0;
       for (const uid of index.keys()) { if (uid < min) min = uid; if (uid > max) max = uid; }
@@ -379,12 +392,19 @@ class AccountWorker {
         // Älteste zuerst, damit eine Antwort die Unterhaltung ihrer Vorgängerin findet.
         const leaving = this.host.leaving(this.id, path);
         for (const env of [...envelopes].sort((a, b) => a.date - b.date || a.uid - b.uid)) {
-          if (index.has(env.uid) || leaving?.has(env.uid)) continue;
+          if ((nextUid && env.uid < nextUid) || index.has(env.uid) || leaving?.has(env.uid)) continue;
           const row = this.rowFor(account, path, status.uidValidity, env);
           store.upsertMessage(row);
+          if (folder.role === "inbox" && account.firstSyncDone && row.from.address && !sameAddress(row.from.address, account.email)) {
+            // After a UIDVALIDITY change only recent, previously unseen RFC IDs are safe to start.
+            const fresh = baseline || (!!known && !!row.messageId && !known.has(row.messageId)
+              && folder.syncedAt !== undefined && (env.receivedAt ?? env.date) > folder.syncedAt);
+            this.host.routines?.add(account, row, fresh);
+          }
           added.push(row);
         }
       });
+      if (folder.role === "inbox") this.host.routines?.release(this.id);
       store.trimFolder(this.id, path, limit);
       changed = true;
     }
@@ -392,6 +412,8 @@ class AccountWorker {
       store.saveFolder({ ...folder, uidValidity: status.uidValidity, unread: status.unread, total: status.total, syncedAt: this.host.now() });
       changed = true;
     }
+    if (folder.role === "inbox" && status.uidNext !== nextUid) store.setMeta(cursor, String(status.uidNext));
+    if (folder.role === "inbox" && added.length && account.state === "connected") this.host.routines?.flush(this.id);
     if (folder.role === "inbox" && account.firstSyncDone && baseline) {
       for (const row of added.slice(-MAIL_EVENTS_PER_SYNC)) {
         if (!row.from.address || sameAddress(row.from.address, account.email)) continue;
@@ -408,7 +430,7 @@ class AccountWorker {
   private rowFor(account: AccountRow, folder: string, uidValidity: string, env: RemoteEnvelope): MessageRow {
     const { store } = this.host;
     const id = messageIdFor(account.id, folder, uidValidity, env.uid);
-    const messageId = env.messageId?.toLowerCase();
+    const messageId = env.messageId?.trim().toLowerCase();
     let threadId: string | undefined;
     if (!env.serverThreadId) {
       // Kennt der Zwischenspeicher die Mail, auf die geantwortet wird (oder eine frühere der Kette)? Dann deren Unterhaltung.
@@ -515,6 +537,8 @@ export class MailService implements MailApi {
     };
   }
 
+  bindRoutines(routines: MailRoutines) { this.host.routines = routines; }
+
   // MARK: Lebenszyklus
 
   /** Verbindet alle nicht pausierten Konten. Ohne Konten passiert nichts (kein Netz, keine Zeitgeber). */
@@ -531,6 +555,7 @@ export class MailService implements MailApi {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    this.host.routines?.close();
     await this.delivery.stop();
     for (const w of this.waiters) w.done();
     await Promise.all([...this.workers.values()].map((w) => w.stop()));

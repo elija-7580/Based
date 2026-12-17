@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,8 @@ it.each([75, 10])("accounts for each input once across replays and restarts, bur
   const expected: string[] = [];
   const schedules = new Map<string, string>();
   const previous = new Map<string, string>();
+  const mailKeys = new Map<string, string>();
+  const messageID = (wave: number, i: number) => "<input-" + wave + "-" + i + "@example.org>";
   const input = (event: string, subject: string, suffix = "") => {
     const key = event + ":" + subject + suffix;
     expected.push(routineRunID(schedules.get(event)!, key));
@@ -55,7 +58,10 @@ it.each([75, 10])("accounts for each input once across replays and restarts, bur
       else {
         expect(data.scheduleID).toBe(schedules.get(cause.event!));
         expect(id).toBe(routineRunID(data.scheduleID!, cause.key!));
-        expect(cause.key).toContain(cause.event + ":" + cause.subjectID);
+        if (cause.event === "mail.received") {
+          expect(mailKeys.has(cause.subjectID!)).toBe(true);
+          expect(cause.key).toBe("mail.received:" + mailKeys.get(cause.subjectID!));
+        } else expect(cause.key).toContain(cause.event + ":" + cause.subjectID);
       }
       if (previous.has(id)) expect(data.status).toBe(previous.get(id));
       previous.set(id, data.status);
@@ -82,7 +88,7 @@ it.each([75, 10])("accounts for each input once across replays and restarts, bur
     for (let wave = 0; wave < rounds; wave++) {
       const store = app.sync.store;
       for (let i = 0; i < batch; i++) {
-        await inbox.deliver({ from: { address: "anna@example.org" }, subject: "Input " + wave + "-" + i, text: "Review", date: now + i });
+        await inbox.deliver({ messageId: messageID(wave, i), from: { address: "anna@example.org" }, subject: "Input " + wave + "-" + i, text: "Review", date: now + i });
       }
       await inbox.deliver({ from: { address: "other@example.org" }, subject: "Ignore " + wave, text: "No run" });
       await app.mail.syncAccount(account.id);
@@ -90,7 +96,9 @@ it.each([75, 10])("accounts for each input once across replays and restarts, bur
       for (let i = 0; i < batch; i++) {
         const message = threads.find(t => t.subject === "Input " + wave + "-" + i)!;
         expect(message.messageIds).toHaveLength(1);
-        input("mail.received", message.messageIds[0]!);
+        const key = createHash("sha256").update(JSON.stringify([account.id, messageID(wave, i)])).digest("hex");
+        mailKeys.set(message.messageIds[0]!, key);
+        input("mail.received", key);
       }
       await verify();
 
