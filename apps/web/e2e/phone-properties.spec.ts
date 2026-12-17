@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
 test.use({ hasTouch: true, isMobile: true });
 
-async function books(page: Page, theme: string) {
+async function books(page: Page, theme: string, center: boolean) {
   await page.addInitScript(theme => localStorage.setItem("based.appearance", JSON.stringify({ theme })), theme);
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -41,11 +41,11 @@ async function books(page: Page, theme: string) {
       }
       const date = { date: { _0: { start: 819625872, end: 829709872, includeTime: true } } };
       rows.forEach((r, i) => tx.put({ kind: "block", data: {
-        ...store.blocks.get(r), text: ["Die Verwandlung", "Der Prozess", "Das Schloss"][i] ?? "Buch " + i, values: { date },
+        ...store.blocks.get(r), text: ["Die Verwandlung", "M", "Das Schloss"][i] ?? "Buch " + i, values: { date },
       } }));
     });
     history.navigate({ name: "page", id });
-  }, theme === "dark");
+  }, center);
 }
 
 async function keyboard(page: Page, open: boolean) {
@@ -65,7 +65,13 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
     test(`Zeilenseite, Auswahl und Relation per Touch · ${width} · ${theme}`, async ({ page }, info) => {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: theme });
-      await books(page, theme);
+      const center = (theme === "dark") !== (width === 320 || width === 932);
+      const inset = info.project.name === "chromium" && width === 430 ? 34 : 0;
+      if (inset) {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: inset, left: 0, right: 0 } });
+      }
+      await books(page, theme, center);
       const shot = async (name: string) => {
         if (process.env.BASED_SCREENSHOTS === "1" && width === 390 && theme === "light" && info.project.name === "chromium") {
           await page.screenshot({ path: `${screens}/phone-P2-${name}-after.png` });
@@ -85,9 +91,9 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       await expect.poll(() => genre.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
       const pane = detail.locator(".astryx-layout-content").first();
       await expect.poll(() => pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-      await expect(page.getByTestId("row-peek")).toHaveAttribute("data-mode", theme === "dark" ? "centerPeek" : "sidePeek");
+      await expect(page.getByTestId("row-peek")).toHaveAttribute("data-mode", center ? "centerPeek" : "sidePeek");
       await shot("detail");
-      for (const [field, option] of [[genre, "Roman"], [relation, "Der Prozess"]] as const) {
+      for (const [field, option] of [[genre, "Roman"], [relation, "M"]] as const) {
         await field.tap();
         const sheet = page.locator(".dbui-popover").filter({ has: page.getByRole("listbox") });
         const choice = sheet.getByRole("option", { name: option, exact: true });
@@ -95,11 +101,11 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
         await expect(sheet.locator("input").first()).toBeFocused();
         for (const open of [false, true, false]) {
           await keyboard(page, open);
-          await expect.poll(() => sheet.evaluate(el => {
+          await expect.poll(() => sheet.evaluate((el, bottom) => {
             const box = el.getBoundingClientRect(), vp = visualViewport!;
             const gap = vp.height + vp.offsetTop - box.bottom;
-            return box.top >= vp.offsetTop + 44 && gap >= -1 && gap <= 24 && box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
-          })).toBe(true);
+            return box.top >= vp.offsetTop + 44 && gap >= bottom - 1 && gap <= Math.max(24, bottom + 1) && box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
+          }, inset)).toBe(true);
           await expect.poll(() => detail.evaluate(el => {
             const box = el.getBoundingClientRect(), vp = visualViewport!;
             return Math.abs(box.top - vp.offsetTop) < 1 && Math.abs(box.height - vp.height) < 1;
@@ -119,7 +125,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       await expect(detail).toBeHidden();
       await row.tap();
       await expect(genre).toContainText("Roman");
-      await expect(relation).toContainText("Der Prozess");
+      await expect(relation).toContainText("M");
       await genre.tap();
       const remove = page.getByRole("button", { name: "Remove Roman" });
       await expect(remove).toBeVisible();
@@ -131,13 +137,22 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       const name = await props.getByText("Fortsetzung", { exact: true }).boundingBox();
       await page.touchscreen.tap(name!.x + name!.width / 2, name!.y + name!.height / 2);
       const linked = page.locator(".dbui-relation-editor");
-      await expect(linked.getByRole("button", { name: "Unlink Der Prozess" })).toBeVisible();
+      await expect(linked.getByRole("button", { name: "Unlink M" })).toBeVisible();
       await keyboard(page, true);
       await expect(linked.getByRole("option").first()).toBeInViewport({ ratio: 0.95 });
-      await keyboard(page, false);
       await detail.getByRole("heading", { name: "Leseliste" }).tap();
-      await props.getByRole("checkbox").tap();
-      await expect(props.getByRole("checkbox")).toBeChecked();
+      await expect(linked).toBeHidden();
+      await keyboard(page, false);
+      const check = props.getByRole("checkbox");
+      await check.scrollIntoViewIfNeeded();
+      const box = await check.boundingBox();
+      await page.touchscreen.tap(box!.x + box!.width + 8, box!.y + box!.height / 2);
+      await expect(check).toBeChecked();
+      const link = relation.locator(".dbui-relation");
+      const target = await link.boundingBox();
+      expect(Math.min(target!.width, target!.height)).toBeGreaterThanOrEqual(44);
+      await link.tap();
+      await expect(detail.getByLabel("Row title")).toHaveValue("M");
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     });
   }

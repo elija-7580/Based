@@ -335,6 +335,7 @@ html[data-phone] .dbui-rowprop-value :is(.dbui-relation, .dbui-link) {
   display: inline-flex;
   align-items: center;
   min-height: var(--phone-hit);
+  min-width: var(--phone-hit);
 }
 /* Keep the linked page actionable. Tapping the property name edits the field, even
    when links fill the value column. Stretch the checkbox hit area without growing its glyph. */
