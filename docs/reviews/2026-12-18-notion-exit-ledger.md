@@ -126,3 +126,4 @@ Je Stand die Anzahl eindeutiger abgeschlossener Läufe bis zum Uhrsignal. In bei
 | Stunde | b82e8f2c | 8cd698e2 | Mailversand |
 |---|---|---|---|
 | 1 | 7 | 7 | 0 |
+| 2 | 14 | 14 | 0 |
