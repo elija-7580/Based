@@ -1,4 +1,33 @@
-failure 1ed8731857faca33157cab4336f1c74fc58d3a40
+failure c40a906a3cf060e4dbace1c7cad13a0365dce864
+      - waiting for getByTestId('settings-section-ai-providers').getByTestId('claude-plan-status')
+        - locator resolved to <div class="fields" data-state="checking" data-testid="claude-plan-status">…</div>
+        - unexpected value "checking"
+        33 × locator resolved to <div class="fields" data-state="needs-setup" data-testid="claude-plan-status">…</div>
+           - unexpected value "needs-setup"
+
+
+      130 |   // Die Hülle meldet ihren lokalen Server (im Browser über den Test-Haken)
+      131 |   await page.evaluate((p) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest(p), { status: "running", url: serverURL, token: TOKEN });
+    > 132 |   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
+          |                        ^
+      133 |   // Noch kein Modell eingerichtet: das auf dem Server angemeldete Abo wird von selbst übernommen (AiConfig.adoptServerPlan),
+      134 |   // ohne „Use Claude plan“ (Mac-Test 12.12.: „Claude plan … connected“, aber „No model is set up“).
+      135 |   await expect(section.getByText("In use")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/claude-plan.spec.ts:132:24
+
+    Error Context: test-results/claude-plan-Claude-Abo-in--dfeb5-ne-verbundenen-based-server-chromium/error-context.md
+
+    Error Context: test-results/claude-plan-Claude-Abo-in--dfeb5-ne-verbundenen-based-server-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('settings-section-ai-providers').getByTestId('claude-plan-status')
+    Expected: "ready"
+    Received: "needs-setup"
+    Timeout:  15000ms
+
     Call log:
       - Expect "toHaveAttribute" getByTestId('settings-section-ai-providers').getByTestId('claude-plan-status') with timeout 15000ms
       - waiting for getByTestId('settings-section-ai-providers').getByTestId('claude-plan-status')
@@ -21,41 +50,12 @@ failure 1ed8731857faca33157cab4336f1c74fc58d3a40
 
     Error Context: test-results/claude-plan-Claude-Abo-in--dfeb5-ne-verbundenen-based-server-chromium-retry1/error-context.md
 
-  4) [chromium] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen 
-
-    Error: expect(locator).toBeHidden() failed
-
-    Locator:  getByTestId('ai-box')
-    Expected: hidden
-    Received: visible
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeHidden" getByTestId('ai-box') with timeout 5000ms
-      - waiting for getByTestId('ai-box')
-        14 × locator resolved to <div role="dialog" aria-label="Ask AI" data-testid="ai-box" class="bx2-menu bx2-ai">…</div>
-           - unexpected value "visible"
-
-
-       97 |   await expect(box.getByTestId("ai-preview")).toHaveText("Good day to you.");
-       98 |   await page.keyboard.press("ControlOrMeta+Enter");
-    >  99 |   await expect(box).toBeHidden();
-          |                     ^
-      100 |   await expect(editor).toContainText("Good day to you.");
-      101 |   await expect(editor).not.toContainText("Hey there!");
-      102 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/editor-ai.spec.ts:99:21
-
-    Error Context: test-results/editor-ai-Nachschärfen-zwe-6fe5f-ürzel-stehen-an-den-Knöpfen-chromium/error-context.md
-
   3 failed
     [chromium] › e2e/claude-plan.spec.ts:59:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) 
     [chromium] › e2e/claude-plan.spec.ts:59:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) 
     [chromium] › e2e/claude-plan.spec.ts:118:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server 
-  1 flaky
-    [chromium] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen 
   22 skipped
-  314 passed (12.3m)
+  315 passed (11.6m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/3 --grep-invert @perf

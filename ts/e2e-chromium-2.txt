@@ -1,61 +1,61 @@
-success 1ed8731857faca33157cab4336f1c74fc58d3a40
-  ✓  280 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (4.9s)
-  ✓  283 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (3.0s)
-  ✓  282 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (9.3s)
-  ✓  284 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (4.0s)
-  ✓  285 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (2.6s)
-  ✓  287 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (1.9s)
-  ✓  286 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.9s)
-  ✓  289 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.2s)
-  ✓  288 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (5.5s)
-  ✓  290 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.1s)
-  ✓  291 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (4.9s)
-  ✓  292 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.3s)
-  -  294 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+success c40a906a3cf060e4dbace1c7cad13a0365dce864
+  ✓  252 [chromium] › e2e/notion-api.spec.ts:107:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (3.4s)
+  ✓  253 [chromium] › e2e/notion-hybrid.spec.ts:153:1 › Hybrid-Import: Markdown-Export wird erklärt statt halb importiert (2.2s)
+  -  255 [chromium] › e2e/notion-hybrid.spec.ts:171:1 › Hybrid-Import: Bildschirmfotos
+  ✓  256 [chromium] › e2e/objects.spec.ts:32:1 › Rechtsklick auf eine Zeile zeigt die Befehle des Dings, Copy link gibt die based-Adresse (2.8s)
+  ✓  254 [chromium] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) (4.8s)
+  ✓  257 [chromium] › e2e/objects.spec.ts:52:1 › Copy link in der Seitenleiste kopiert die based-Adresse, nicht die Fensteradresse (2.2s)
+  ✓  259 [chromium] › e2e/objects.spec.ts:61:1 › Eingefügter Seitenlink wird Erwähnung, ⌘K öffnet einen eingefügten Link (2.1s)
+  ✓  258 [chromium] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (dark) (5.4s)
+  ✓  260 [chromium] › e2e/old-webkit-esc.spec.ts:31:1 › WebKit ohne :popover-open: Esc schließt den Side Peek ohne Fehler (2.0s)
+  ✓  262 [chromium] › e2e/old-webkit-esc.spec.ts:50:1 › WebKit ohne :popover-open: Esc schließt die schwebende Seitenleiste ohne Fehler (2.2s)
+  ✓  261 [chromium] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (light) (2.7s)
+  ✓  264 [chromium] › e2e/one-menu.spec.ts:31:49 › Ein Menü: alle Menü-Familien sehen gleich aus (dark) (2.7s)
+  ✓  265 [chromium] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (2.9s)
+  ✓  266 [chromium] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (1.6s)
+  ✓  267 [chromium] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (2.6s)
+  ✓  268 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light) (3.1s)
+  ✓  269 [chromium] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark) (3.0s)
+  ✓  263 [chromium] › e2e/overflow.spec.ts:85:1 › Leerer Workspace: nichts läuft über (18.1s)
+  ✓  270 [chromium] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (2.8s)
+  ✓  272 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (3.4s)
+  ✓  273 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (2.4s)
+  ✓  274 [chromium] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (2.1s)
+  ✓  275 [chromium] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (2.9s)
+  ✓  276 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.3s)
+  ✓  277 [chromium] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.3s)
+  ✓  278 [chromium] › e2e/paper-brief.spec.ts:8:1 › the Home briefing fits a phone and saves a local EPUB (1.6s)
+  ✓  271 [chromium] › e2e/overflow.spec.ts:99:1 › Extrem-Workspace: lange Titel, langes Wort, tiefe Verschachtelung (17.6s)
+  ✓  280 [chromium] › e2e/overflow.spec.ts:119:1 › Gliederung überdeckt nie den Text (1.3s)
+  ✓  279 [chromium] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (4.1s)
+  ✓  282 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (3.1s)
+  ✓  283 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (4.0s)
+  ✓  281 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (9.1s)
+  ✓  285 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (1.8s)
+  ✓  284 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (3.8s)
+  ✓  286 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (1.9s)
+  ✓  287 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (2.8s)
+  ✓  289 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (2.7s)
+  ✓  288 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (5.4s)
+  ✓  290 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (4.1s)
+  -  292 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
+  ✓  291 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (5.5s)
   ✓  293 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.3s)
-  ✓  295 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (5.0s)
-  ✓  296 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.3s)
-(node:14068) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  294 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (4.3s)
+  ✓  295 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.4s)
+(node:13359) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  298 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.3s)
-  ✓  297 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (2.9s)
-  ✓  299 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.6s)
-  ✓  300 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (2.8s)
-  ✓  301 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.1s)
-  ✓  303 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.2s)
-  ✓  302 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (2.8s)
-  ✓  305 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.6s)
-  ✓  304 [chromium] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (3.9s)
-  ✓  306 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.2s)
-  ✓  307 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.4s)
+  ✓  297 [chromium] › e2e/phone.spec.ts:24:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (1.9s)
+  ✓  296 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (2.9s)
+  ✓  298 [chromium] › e2e/phone.spec.ts:39:1 › Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück (2.6s)
+  ✓  300 [chromium] › e2e/phone.spec.ts:61:1 › Handy: Tipp auf den Titel einer Zeile öffnet die Zeile (2.1s)
+  ✓  299 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (2.8s)
+  ✓  301 [chromium] › e2e/phone.spec.ts:74:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (2.9s)
+  ✓  302 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (3.0s)
+  ✓  304 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.5s)
+  ✓  303 [chromium] › e2e/phone.spec.ts:83:1 › phone tabs, creation, workspace destinations and returning to a wide screen (3.9s)
+  ✓  305 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.1s)
+  ✓  306 [chromium] › e2e/phone.spec.ts:126:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.2s)
 
-
-  1) [chromium] › e2e/go-keys.spec.ts:57:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
-      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-
-
-      73 |   await page.keyboard.press("g");
-      74 |   await page.keyboard.press("d");
-    > 75 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
-         |                                                                                        ^
-      76 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
-      77 |   await page.keyboard.press("s");
-      78 |   await page.keyboard.press("c");
-        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:75:88
-
-    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/go-keys.spec.ts:57:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
   5 skipped
-  300 passed (10.3m)
+  301 passed (9.9m)
