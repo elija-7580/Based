@@ -37,7 +37,7 @@ export function RunReplies({ client, accountID, mail }: { client: StoreClient; a
     return <BasedButton label="Open Mail" onClick={mail} />;
   }
   return <>
-    <BasedButton label="Review replies" onClick={() => setOpen(true)} />
+    <BasedButton label="Review account replies" onClick={() => setOpen(true)} />
     {open && <Suspense fallback={<span role="status">Opening replies…</span>}>
       <Dialog store={store} client={client} initialAccount={accountID} onClose={() => setOpen(false)} />
     </Suspense>}

@@ -261,7 +261,10 @@ a.plan-tile:hover { background: var(--surface-raised); }
   .based-row[data-last] .based-row-end { margin-inline-start: auto; }
 }
 .agent-last .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-testid="team-agents"] .based-row-below { padding-block-end: 0; }
+[data-testid="team-agents"] .based-row-desc:has(.agent-last) { overflow: visible; }
+[data-testid="team-agents"] .based-row-desc:has(.agent-last) [data-testid="team-agent-now"] {
+  display: block; overflow: hidden; text-overflow: ellipsis;
+}
 .agent-overview + .team-rows { margin-top: calc(-1 * var(--space-4)); }
 a.agent-live-run:hover { background: var(--selected); }
 .agent-live-run > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

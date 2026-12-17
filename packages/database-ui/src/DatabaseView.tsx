@@ -417,14 +417,19 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const [selected, setSelected] = useState(viewID ?? back?.view);
   useEffect(() => { if (viewID) setSelected(viewID); }, [viewID]);
   const selectedView = views.find((v) => v.id === selected) ?? views[0];
-  // Only the built-in tracker starts with this layout. The original view and its database
-  // are stamped in one transaction. A later manual move back to the schema order must stick.
-  const taskTable = noun?.[0] === "task" && db.id === WORKSPACE_TASKS_DATABASE_ID && selectedView?.type === "table"
-    && selectedView.updatedAt === db.updatedAt && selectedView.name === "All tasks";
+  // Remember the desktop layout across renames and filters without rewriting the shared view
+  // on load. The first explicit column change saves the real order and retires the preference.
+  const taskKey = noun?.[0] === "task" && db.id === WORKSPACE_TASKS_DATABASE_ID && selectedView?.type === "table"
+    && !globalThis.matchMedia?.("(hover: none)")?.matches ? `based.taskLayout.${selectedView.id}.${selectedView.createdAt}` : undefined;
+  const taskTable = useMemo(() => {
+    if (!taskKey || !selectedView) return false;
+    if (selectedView.updatedAt === db.updatedAt && selectedView.name === "All tasks") return true;
+    try { return localStorage.getItem(taskKey) === "assignee"; } catch { return false; }
+  }, [taskKey, selectedView, db.updatedAt]);
   // Only adapt the original six columns. Both the view settings and the grid must see the same order.
   const active = useMemo(() => {
     const columns = selectedView?.properties;
-    if (!taskTable || !columns || globalThis.matchMedia?.("(hover: none)")?.matches) return selectedView;
+    if (!taskTable || !columns) return selectedView;
     const defaults = ["title", "status", "select", "date", "select", "person"];
     if (columns.filter(c => c.visible).length !== defaults.length ||
       !defaults.every((type, i) => columns[i]?.visible && columns[i]?.id === db.properties[i]?.id && db.properties[i]?.type === type)) return selectedView;
@@ -432,6 +437,13 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
     properties.splice(2, 0, ...properties.splice(5, 1));
     return { ...selectedView, properties };
   }, [selectedView, taskTable, db]);
+  useLayoutEffect(() => {
+    if (!taskKey || !taskTable) return;
+    try {
+      if (active !== selectedView) localStorage.setItem(taskKey, "assignee");
+      else localStorage.removeItem(taskKey);
+    } catch { /* Without storage, keep the saved workspace order on the next view change. */ }
+  }, [active, selectedView, taskKey, taskTable]);
   const returning = back && active?.id === back.view ? back : undefined;
   const [search, setSearch] = useState(returning?.search ?? "");
   const save = useRef<TableHistory["save"]["current"]>(null);

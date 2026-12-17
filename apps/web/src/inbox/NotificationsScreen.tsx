@@ -72,7 +72,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   }, [state.ready, snap === undefined, client]);
 
   const notifications = snap?.notifications ?? [];
-  const captures = useMemo(() => new Map(notifications.filter(n => n.data.kind === "capture").map(n => [n.id, n.data])), [notifications]);
+  const captures = useMemo(() => new Map(notifications.filter(n => n.data.kind === "capture").map(n => [n.id, n])), [notifications]);
   const all = useMemo(() => inboxRows(notifications, type === ALL ? {} : { categories: [type as InboxCategory] }), [notifications, type]);
   const rows = useMemo(() => (status === "unread" ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, status, held]);
   const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
@@ -93,7 +93,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   }, [selected]);
 
   const open = useCallback((row: InboxRow) => {
-    const capture = captures.get(row.head.id);
+    const capture = captures.get(row.head.id)?.data;
     const page = capture && ideaProgress(capture).pageID;
     if (page) return onNavigate({ name: "page", id: page });
     const target = row.head.target;
@@ -265,13 +265,13 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               {lines.map((line) => line.kind === "divider" ? (
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
-                <Row capture={captures.get(line.row.head.id)} key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} picked={picked.has(line.row.key)} expanded={expanded.has(line.row.key)}
+                <Row capture={captures.get(line.row.head.id)?.data} key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} picked={picked.has(line.row.key)} expanded={expanded.has(line.row.key)}
                   onSelect={() => setSelected(line.row.key)} onOpen={() => open(line.row)} onDone={() => done(line.row)}
                   onToggle={() => setExpanded((x) => { const n = new Set(x); if (n.has(line.row.key)) n.delete(line.row.key); else n.add(line.row.key); return n; })} />
               ))}
             </ul>
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} capture={captures.get(current.head.id)} writable={writable} onOriginal={() => {
+              {current ? <Preview row={current} client={client} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} capture={captures.get(current.head.id)?.data} revision={captures.get(current.head.id)?.updatedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
               }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
@@ -320,7 +320,7 @@ function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, 
   );
 }
 
-function Preview({ row, client, capture, writable, onOriginal, onSetup, onBack, onOpen, onDone }: { onSetup: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
+function Preview({ row, client, capture, revision, writable, onOriginal, onSetup, onBack, onOpen, onDone }: { onSetup: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
   const h = row.head;
   const data = writable ? capture : undefined;
   const filed = capture && ideaProgress(capture).pageID;
@@ -334,7 +334,7 @@ function Preview({ row, client, capture, writable, onOriginal, onSetup, onBack, 
         {h.subject ? <p className="inbox-detail-who">{h.title}</p> : null}
       </header>
       {h.body ? <p className="inbox-detail-body">{h.body}</p> : null}
-      {capture ? <IdeaStatus key={h.id + capture.captureIdea?.runID} id={h.id} data={capture} writable={writable} /> : null}
+      {capture ? <IdeaStatus key={h.id + ":" + revision} revision={revision} id={h.id} data={capture} writable={writable} /> : null}
       <VoiceStatus withProgress data={capture} />
       <div className="inbox-detail-actions">
         {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} variant="primary" onClick={onOpen} /> : null}

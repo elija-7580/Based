@@ -159,15 +159,17 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             {agents.map((a) => {
               const last = a.last ? <span className="agent-last">
                   <BasedButton label="Last run" variant="ghost" ariaLabel={`Last run of ${a.name}`} onClick={() => onNavigate({ name: "agent", id: a.last!.runID })} />
-                  <span className="t-desc" title={a.last.summary}>{a.last.summary}</span>
+                  <span className="t-desc" title={[a.detail, a.model, a.last.summary].filter(Boolean).join(" · ")}>{a.last.summary}</span>
                 </span> : null;
               const showLast = a.presence === "idle" && !!last;
               return (
               <BasedListRow key={a.id} as="li" ariaLabel={a.name} title={a.name} {...(target === a.id ? { tabIndex: -1 } : {})}
-                data={{ last: showLast ? "" : undefined, presence: a.presence, item: a.id, object: `agent:${a.id}`, target: target === a.id ? "" : undefined }}
+                data={{ last: a.last ? "" : undefined, presence: a.presence, item: a.id, object: `agent:${a.id}`, target: target === a.id ? "" : undefined }}
                 icon={<span className="team-avatar"><Icon name="agent" size={16} /><PresenceDot presence={a.presence} /></span>}
-                description={showLast ? last : <span data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${PRESENCE_LABEL[a.presence]} · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>}
-                below={showLast ? null : last}
+                description={<>
+                  {!showLast && <span data-testid="team-agent-now">{a.now ? `${PRESENCE_LABEL[a.presence]}${a.presence === "working" ? ` · ${elapsed(now - a.now.startedAt)}` : ""} · ${a.now.title}` : `${PRESENCE_LABEL[a.presence]} · ${a.detail}${a.model ? ` · ${a.model}` : ""}`}</span>}
+                  {last}
+                </>}
                 extra={<><Spark a={a} />{open(a.open)}</>} actionsShown="always" actions={<>
                   {a.now ? <BasedButton label="Watch" variant="ghost" ariaLabel={`Open what ${a.name} is working on`} onClick={() => onNavigate({ name: "agent", id: a.now!.runID })} /> : null}
                   {/* als Symbol: die Zeile hat in 900 × 600 keinen Platz für einen weiteren Textknopf (polish.spec) */}

@@ -57,6 +57,10 @@ test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) =
   await page.keyboard.press("Escape");
   await tracker.getByRole("button", { name: "View settings" }).click();
   const menu = page.getByRole("dialog", { name: "View settings" });
+  const name = menu.getByRole("textbox", { name: "View name" });
+  await name.fill("Plan");
+  await name.press("Tab");
+  await expect(tracker.getByRole("columnheader").nth(3)).toContainText("Assignee");
   await menu.getByRole("menuitem", { name: "Properties" }).click();
   await menu.getByRole("button", { name: "Move Assignee down" }).click();
   await page.keyboard.press("Escape");
@@ -106,11 +110,11 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
   await page.keyboard.press("w");
   await expect(page).toHaveURL(new RegExp("#agent-" + ids.run));
   const detail = page.getByTestId("agent-detail");
-  await expect(detail.getByRole("button", { name: "Review replies" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Review account replies" })).toBeVisible();
   await detail.getByRole("button", { name: "Open task", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(ids.task));
   await page.goBack();
-  await detail.getByRole("button", { name: "Review replies" }).click();
+  await detail.getByRole("button", { name: "Review account replies" }).click();
   const review = page.getByTestId("mail-reply-review");
   await expect(review.getByLabel("Reply to leon@example.org")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __mailFake: { calls: { method: string }[] } })
@@ -222,6 +226,9 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   await expect(detail).toContainText("Retry requested.");
   await expect(retry).toBeDisabled();
   await expect(row).toContainText("Failed");
+  await detail.getByRole("button", { name: "Back", exact: true }).click();
+  await row.click();
+  await expect(retry).toBeDisabled();
   expect(requests).toEqual([{ retry: ids.receipt }]);
   await progress("filed", ids.destination);
   await expect(row).toContainText("Filed");
@@ -232,4 +239,23 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   await progress("filed", ids.destination);
   await detail.getByRole("button", { name: "Open filed idea" }).click();
   await expect(page).toHaveURL(new RegExp(ids.destination));
+});
+
+test("Aktualisierung der Agentenzeile erhält den Fokus auf dem letzten Ergebnis", async ({ page }) => {
+  await open(page, "team");
+  const row = page.getByTestId("team-agents").getByRole("listitem", { name: "Main agent" });
+  await expect(row).toBeVisible();
+  const add = (active: boolean) => page.evaluate(async active => {
+    const c = (window as unknown as { __based: { client: { agents(cmd: object): Promise<unknown> } } }).__based.client;
+    await c.agents({ op: "createRun", data: {
+      kind: "subagent", status: active ? "running" : "done", title: active ? "Checking" : "Budget",
+      agentID: "00000000-0000-4000-8000-0000000a6e17", model: "chatgpt/auto", external: true,
+    } });
+  }, active);
+  await add(false);
+  const last = row.getByRole("button", { name: "Last run of Main agent" });
+  await last.focus();
+  await add(true);
+  await expect(row).toHaveAttribute("data-presence", "working");
+  await expect(last).toBeFocused();
 });

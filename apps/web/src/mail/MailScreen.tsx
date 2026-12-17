@@ -587,7 +587,7 @@ function ThreadList({ client, s, store, act, compact, tabs }: { client?: StoreCl
           {s.offline ? <p className="t-meta mail-head-note" role="status" data-testid="mail-offline">Offline – showing the mail loaded last</p> : null}
         </div>
         <div className="mail-search">
-          <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="Search or from:…" autoComplete="off" />
+          <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="/  Search or from:…" autoComplete="off" />
         </div>
         <ScheduledMail store={store} />
         <ReplyReviewButton store={store} client={client} />

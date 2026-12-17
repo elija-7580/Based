@@ -70,25 +70,30 @@ export function ideaLabel(data: NotificationData) {
   return state === "filed" || state === "transcribed" || state === "synced" ? stages[state] : stages.saved;
 }
 
-export function IdeaStatus({ id, data, writable }: { id: string; data: NotificationData; writable: boolean }) {
+// Keep a confirmed retry for the lifetime of this connection and receipt, including
+// when the preview is closed. A newer receipt can offer a fresh decision.
+const accepted = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, Map<string, number>>();
+
+export function IdeaStatus({ id, data, writable, revision }: { id: string; data: NotificationData; writable: boolean; revision: number }) {
   const target = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [checking, setChecking] = useState<typeof target>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const progress = ideaProgress(data);
   const failed = data.captureIdea?.status === "failed";
-  const [requested, setRequested] = useState(false);
+  const requested = target && accepted.get(target)?.get(id) === revision;
   useEffect(() => {
-    setRequested(false);
+    setChecking(undefined);
     setMessage("");
-  }, [failed, progress.reason, target]);
+  }, [failed, revision, target]);
   const retry = async () => {
-    if (!checking || busy || requested) return;
+    if (!checking || checking !== syncConfig.get() || busy || requested) return;
     setBusy(true);
     try {
       await workspaceAPI(checking, ideaRoute, { retry: id });
-      setRequested(true);
-      setMessage("Retry requested.");
+      const receipts = accepted.get(checking) ?? new Map<string, number>();
+      receipts.set(id, revision);
+      accepted.set(checking, receipts);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Check the server connection.");
     } finally {
@@ -97,10 +102,10 @@ export function IdeaStatus({ id, data, writable }: { id: string; data: Notificat
     }
   };
   return <div className="inbox-idea">
-    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && message ? " · " + message : ""}</span>
+    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && requested ? " · Retry requested." : failed && message ? " · " + message : ""}</span>
     {writable && failed ? target ? <BasedButton label="Retry filing" busy={busy} disabled={requested} onClick={() => setChecking(target)} />
       : <span className="t-desc">Connect to the server to retry filing.</span> : null}
-    {writable && failed && checking ? <BasedConfirm open title="Retry filing this idea?" actionLabel="Retry filing"
+    {writable && failed && checking && checking === target ? <BasedConfirm open title="Retry filing this idea?" actionLabel="Retry filing"
       description="The server will process the original again using your filing rule and subscription." danger={false}
       busy={busy} onConfirm={retry} onClose={() => setChecking(undefined)} /> : null}
   </div>;
