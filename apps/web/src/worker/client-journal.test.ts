@@ -117,3 +117,20 @@ it("creates a tracker row and both directions of a relation in one undoable step
   expect(await client.connected(from)).toEqual([]);
   await expect(client.command({ op: "linkedTask", from: "missing", title: "Orphan" })).rejects.toThrow();
 });
+
+it("keeps both user posts on a single Connected entry across the worker boundary", async () => {
+  const { client } = setup();
+  await client.init({ device: "a" });
+  const page = await client.command<string>({ op: "createPage", title: "Project" });
+  const chat = await client.chatCreate("Discussion");
+  const text = "See [Project](based://page/" + page + ")";
+  await client.chatSave(chat.id, 0, [{ type: "userMessage", text, at: 1 }, { type: "userMessage", text, at: 2 }]);
+  const hits = await client.connected(page);
+  expect(hits).toHaveLength(1);
+  const edge = { from: { type: "chat", id: chat.id }, to: { type: "page", id: page } };
+  expect(hits[0]).toMatchObject({ type: "chat", id: chat.id, posts: [{ ...edge, ordinal: 1 }, { ...edge, ordinal: 2 }] });
+  expect(hits[0]!.posts![0]!.postID).not.toBe(hits[0]!.posts![1]!.postID);
+  expect((await client.connected(chat.id))[0]!.posts).toEqual(hits[0]!.posts);
+  await client.chatSave(chat.id, 0, [{ type: "userMessage", text: "Clean" }]);
+  expect(await client.connected(page)).toEqual([]);
+});

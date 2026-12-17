@@ -76,6 +76,8 @@ export function delegateTask(store: WorkspaceStore, agents: AgentStore, input: D
   const extra = input.rowID && note ? note : "";
   const r = assignTask(store, agents, {
     type: "assignTask", rowID, assignee: value, source: { kind: "field" },
+    ...(!input.rowID ? { orderSource: { blocks: [rowID, ...store.children("b:" + rowID)] } }
+      : extra ? { orderSource: { suffix: extra.length } } : {}),
     brief: (t) => [taskRowBrief(store, t.row, t.db), extra ? `Also:\n${extra}` : ""].filter(Boolean).join("\n\n"),
     ...(project ? { projectID: project.id } : {}),
   }, new AssignLookup(agents));

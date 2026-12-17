@@ -48,6 +48,7 @@ export interface AssignTaskCommand {
   source: TaskAssignmentSource;
   /** Der Auftrag an den Agenten; wird nur gebaut, wenn wirklich ein Lauf entsteht. */
   brief: (task: { row: Block; db: Database }) => string;
+  orderSource?: { blocks: string[] } | { suffix: number };
   /** Agenten-Projekt, zu dem der Lauf zählt (Codex-Review F23: Kennung statt Name im Text). */
   projectID?: string;
 }
@@ -149,7 +150,10 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   if (dup) return { status: "duplicate", run: dup };
   // Field assignments have one identity on every replica. Comments and repeated workflow steps remain independent.
   const id = cmd.source.kind === "field" ? derivedID("task-assignment", cmd.rowID, value) : undefined;
-  const run = agents.assign(who.to, cmd.brief({ row, db }), {
+  const brief = cmd.brief({ row, db }).trim();
+  const orderSource = cmd.orderSource && "suffix" in cmd.orderSource ? { start: brief.length - cmd.orderSource.suffix } : cmd.orderSource;
+  const run = agents.assign(who.to, brief, {
+    ...(orderSource ? { orderSource } : {}),
     ...(id ? { id } : {}), taskRowID: cmd.rowID, assignee: value, ...(cmd.projectID ? { projectID: cmd.projectID } : {}),
     ...(id && rowAgents(row, db).includes(value) ? { fromPersonField: true } : {}),
   });

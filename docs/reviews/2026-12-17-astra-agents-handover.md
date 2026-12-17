@@ -72,3 +72,11 @@ Für Connected und den Objektwähler die `objectLink`-Quelle `{type:"mail",id:so
 Übergabe an den nächsten Lauf prüft eine gespeicherte Herkunft. Ein alter „Saved by“-Text allein genügt
 für die Anzeige. Bei Server-Abo-Sitzungen erlaubt die genaue Regel `allow based.remember` die Ablage
 eines einzelnen Fakts am Ende der Antwort.
+
+## J7 · Rückverweise aus Beiträgen
+
+In `astra/agents-references` liefert `client.connected(id)` pro Gegenstelle weiterhin eine Zeile, jetzt zusätzlich `posts?: Array<{from:{type,id},to:{type,id},postID:string,ordinal?:number}>`. Jeder Treffer kommt aus einem gespeicherten Beitrag. Die Richtung steht am Beitrag selbst. Für `from.type === "chat"` mit `{type:"chat",id:from.id,block:postID}` zum Chat springen. Die Kennung kommt aus `foldTranscript`, `ordinal` ist die Nummer der Nutzereingabe ab 1. Bei `task` führt `from.id` zur Aufgabenzeile und `postID` zum Kommentar oder dem zugewiesenen Lauf. Bei `request` öffnet die Auftragskarte über die Auftrags-ID. Bitte die Zuordnung in der Oberfläche für `request` ergänzen. Beim Schreiben keine zusätzliche Verknüpfung speichern.
+
+Mail bleibt ohne freigegebene Kontozuordnung ausgenommen. Ältere delegierte Aufträge ohne nachweisbaren Nutzereingang werden nicht aus automatisch ergänztem Kontext rekonstruiert.
+
+Bei Änderungen die Verbindungen erneut laden. Ein Sprungziel wie `u3` ist die Sprungkennung im aktuellen Transkript, keine dauerhafte Nachrichten-ID. Importierte Unterhaltungen bleiben ausgenommen. Bei schon vor dem Update verwaisten alten Agentenprotokollen kann die Herkunft fehlen.
