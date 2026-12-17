@@ -30,5 +30,7 @@ test("only recognized internal link syntax with escaped titles and opaque IDs", 
 test("a copied label cannot trigger an agent but an explicit request still can", () => {
   const text = "@Main agent [@Review & &#64;](based://page/1) and [@Main agent](based://file/2)";
   expect(commentBody(text)).toBe("@Main agent [&#64;Review &amp; &amp;#64;](based://page/1) and [&#64;Main agent](based://file/2)");
+  expect(commentBody("[Late @Main agent](based://page/1")).toBe("[Late &#64;Main agent](based://page/1");
+  expect(commentBody("[A](based://page/a&b)")).toBe("[A](based://page/a&b)");
   expect([...readMentions(text)][0]?.label).toBe("@Review & &#64;");
 });

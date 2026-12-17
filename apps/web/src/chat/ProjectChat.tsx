@@ -4,6 +4,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { taskCard } from "@based/brain/home";
 import { BasedButton, BasedEmpty, BasedLinkRow, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
+import { MentionText } from "../components/MentionText.js";
 import { Composer } from "../components/Composer.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { Icon } from "../icons.js";
@@ -85,7 +86,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
                   <span>{card?.head ?? (needsYou ? "Needs your input" : "Agent update")}</span>
                   <span>{relative(new Date((updatedAt + 978_307_200) * 1000))}</span>
                 </div>
-                {card && <p className="thread-input">{card.input}</p>}
+                {card && <p className="thread-input"><MentionText text={card.input} /></p>}
                 {card && deciding && <>
                   {card.plan.map((step) => <div key={step.id} className="t-desc">{step.label}{step.blocked && " · Blocked"}
                     {step.graph && <PlanGraphSteps waves={step.graph} />}</div>)}

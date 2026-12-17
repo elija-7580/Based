@@ -43,7 +43,9 @@ export interface ObjectPickerProps {
 export function mergeHits(pages: readonly PickedObject[], objects: readonly PickedObject[], exclude: ReadonlySet<string>, limit = 12): PickedObject[] {
   const out: PickedObject[] = [];
   const seen = new Set(exclude);
-  for (const o of [...pages, ...objects]) {
+  // Wie im Blockeditor: Kontakte und Firmen sind auch Zeilen. Die Fachansicht kennt den Rückverweis.
+  const typed = new Set(objects.filter(o => o.type === "person" || o.type === "company").map(o => o.id));
+  for (const o of [...pages.filter(p => !typed.has(p.id)), ...objects]) {
     if (seen.has(o.id)) continue;
     seen.add(o.id);
     out.push(o);

@@ -142,3 +142,18 @@ test("a request can reference all seven kinds through one picker", async ({ page
   await card.getByRole("link", { name: "Book flights" }).press("Enter");
   await expect(page).toHaveURL(new RegExp("#page-" + task + "$"));
 });
+
+test("reply mentions only include visible reference text in the fake outgoing message", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 as const });
+  await start(page, "mail");
+  await page.getByTestId("mail-row").filter({ hasText: "Quarterly numbers are in" }).first().click();
+  await page.getByTestId("mail-reader").getByRole("button", { name: "Reply", exact: true }).click();
+  const body = page.getByTestId("mail-composer").getByLabel("Message");
+  await insert(page, body);
+  const text = await body.inputValue();
+  const sent = () => page.evaluate(() => (globalThis as unknown as { __mailFake: MailFakeControl }).__mailFake.sent);
+  expect(await sent()).toHaveLength(0);
+  await body.press("ControlOrMeta+Enter");
+  await expect.poll(sent).toHaveLength(1);
+  expect((await sent())[0]).toMatchObject({ text });
+});

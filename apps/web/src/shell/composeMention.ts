@@ -26,11 +26,9 @@ export function* readMentions(text: string) {
 /** Der Worker erkennt auch @Name im Link als Auftrag. Vor dem Speichern nur Links schützen,
  * auch nach Einfügen aus einer anderen Anwendung oder nach einer Änderung im Textfeld. */
 export function commentBody(text: string) {
-  const parts: string[] = [];
-  let last = 0;
-  for (const { start, end } of readMentions(text)) {
-    parts.push(text.slice(last, start), text.slice(start, end).replaceAll("&", "&amp;").replaceAll("@", "&#64;"));
-    last = end;
-  }
-  return parts.join("") + text.slice(last);
+  // Auch bei abgebrochener Zieladresse bleibt der Titel eine Referenz.
+  return text.replace(/\[((?:\\[\\[\]]|[^\\[\]\r\n])+)\]\(based:\/\/[^()\s]*/g, (match, label: string) => {
+    const title = label.replaceAll("&", "&amp;").replaceAll("@", "&#64;");
+    return "[" + title + match.slice(label.length + 1).replaceAll("@", "%40");
+  });
 }

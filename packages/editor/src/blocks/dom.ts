@@ -158,7 +158,8 @@ export function fillMention(el: HTMLElement, atoms: AtomRenderer, text = el.data
   if (info?.trashed) el.dataset.trashed = "true";
   else delete el.dataset.trashed;
   el.tabIndex = info?.missing ? -1 : 0;
-  el.setAttribute("role", "link");
+  if (info?.missing) el.removeAttribute("role");
+  else el.setAttribute("role", "link");
   if (info?.missing) el.dataset.missing = "true";
   else delete el.dataset.missing;
   el.title = info?.missing ? "This page no longer exists" : info?.trashed ? "This page is in the Trash" : "";
