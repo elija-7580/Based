@@ -74,3 +74,31 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
     });
   });
 }
+
+for (const width of [390, 430]) {
+  test.describe("Touch " + width, () => {
+    const height = width === 390 ? 844 : 932;
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    for (const theme of ["light", "dark"]) test("keeps Send and a draft reachable when the viewport shrinks · " + theme, async ({ page }) => {
+      await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t, font: t === "dark" ? "system" : "based" })), theme);
+      await page.goto("/");
+      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      const field = page.locator("#home-ask");
+      await field.tap();
+      await page.setViewportSize({ width, height: height - 300 });
+      await page.keyboard.type("Review the draft");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("Check with the team");
+      const send = page.getByTestId("home").getByRole("button", { name: "Send", exact: true });
+      await expect.poll(() => send.evaluate(button => {
+        const r = button.getBoundingClientRect(), v = visualViewport!;
+        return r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height && button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      })).toBe(true);
+      await page.setViewportSize({ width, height });
+      await page.goto("/#library");
+      await expect(field).toHaveCount(0);
+      await page.goBack();
+      await expect(field).toHaveValue("Review the draft\nCheck with the team");
+    });
+  });
+}

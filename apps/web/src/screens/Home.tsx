@@ -75,7 +75,7 @@ function keysBlocked(e: KeyboardEvent): boolean {
 export const Home = guarded("Home", HomeContent);
 function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
   const replies = useHomeMail(client, state.ready);
-  const [visit] = useState(() => ({ since: isGuest() ? undefined : homeVisit.previous(Date.now()), at: Date.now() }));
+  const [since, setSince] = useState<number>();
   const [recentList, setRecentList] = useState(recentPages.get);
   useEffect(() => recentPages.subscribe(setRecentList), []);
   const recent = useMemo(() => {
@@ -257,7 +257,11 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const eventBusy = useRef(false);
   const open = (it: HomeItem) => {
     if (it.event) {
-      if (state.status.state === "readonly") return onNavigate({ name: "calendar" });
+      if (state.status.state === "readonly") {
+        flushSync(() => setSelectedKey(it.key));
+        homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
+        return;
+      }
       if (eventBusy.current) return;
       const event = it.event;
       eventBusy.current = true;
@@ -330,8 +334,10 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   useEffect(() => {
     if (!state.ready || !snap || !paneActive || recorded.current || isGuest()) return;
     recorded.current = true;
-    homeVisit.record(visit.at);
-  }, [state.ready, snap, paneActive, visit]);
+    const now = Date.now();
+    setSince(homeVisit.previous(now));
+    homeVisit.record(now);
+  }, [state.ready, snap, paneActive]);
   const closePreview = () => {
     flushSync(() => setSelectedKey(undefined));
     homeRef.current?.querySelector<HTMLElement>(".home-list")?.focus();
@@ -427,7 +433,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           </section>
         ) : (
           <>
-            <HomeList list={list} since={visit.since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
+            <HomeList list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
             <span className="home-keys"><AreaKeys testID="home-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }]} /></span>
           </>
         )}

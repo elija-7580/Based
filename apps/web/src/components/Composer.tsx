@@ -137,6 +137,33 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
     submit();
   }, [submitRequest]);
 
+  // Beim Tippen am Telefon ändern sowohl die Tastatur als auch Zeilenumbrüche den verfügbaren Platz.
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const reveal = () => {
+      if (!document.documentElement.hasAttribute("data-phone") || document.activeElement !== el) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (document.activeElement === el && (!viewport || viewport.scale === 1)) {
+          ref.current?.scrollIntoView({ block: "nearest" });
+        }
+      });
+    };
+    el.addEventListener("focus", reveal);
+    viewport?.addEventListener("resize", reveal);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(reveal) : undefined;
+    observer?.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("focus", reveal);
+      viewport?.removeEventListener("resize", reveal);
+      observer?.disconnect();
+    };
+  }, [live]);
+
   // Feld wächst mit dem Text (bis zu einer Höhe, dann scrollt es).
   useEffect(() => {
     const el = field.current;
