@@ -137,6 +137,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(review).toHaveCount(0);
     await page.getByTestId("home-toast").getByRole("button", { name: "Undo" }).click();
     await expect(review).toBeVisible();
+    await review.click();
+    await page.getByTestId("home-list").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("call-title")).toContainText("Design review");
+    await expect(page.getByTestId("call-not-recorded")).toBeVisible();
+    await page.goBack();
+    await expect(review).toBeVisible();
 
     // Neuladen: die Kalender sind noch verbunden (verschlüsselt in diesem Browser); entfernen nimmt die Termine weg
     await openSettings(page);

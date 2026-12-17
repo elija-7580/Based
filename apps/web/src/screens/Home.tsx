@@ -331,20 +331,27 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   const recorded = useRef(false);
+  const canVisit = state.ready && !!snap && paneActive && !isGuest();
   useEffect(() => {
-    if (!state.ready || !snap || !paneActive || recorded.current || isGuest()) return;
+    if (!canVisit) {
+      recorded.current = false;
+      return;
+    }
     const visit = () => {
-      if (document.hidden || recorded.current) return;
+      if (document.hidden) {
+        recorded.current = false;
+        return;
+      }
+      if (recorded.current) return;
       recorded.current = true;
       const now = Date.now();
       setSince(homeVisit.previous(now));
       homeVisit.record(now);
     };
     visit();
-    if (recorded.current) return;
     document.addEventListener("visibilitychange", visit);
     return () => document.removeEventListener("visibilitychange", visit);
-  }, [state.ready, snap, paneActive]);
+  }, [canVisit]);
   const closePreview = () => {
     flushSync(() => setSelectedKey(undefined));
     homeRef.current?.querySelector<HTMLElement>(".home-list")?.focus();

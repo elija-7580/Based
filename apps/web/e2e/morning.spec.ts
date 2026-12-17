@@ -83,12 +83,15 @@ for (const width of [390, 430]) {
       await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t, font: t === "dark" ? "system" : "based" })), theme);
       await page.goto("/");
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<unknown> } } }).__based.client.command({ op: "seedDueTasks" }));
+      await expect(page.getByTestId("home-list").getByText("Pay rent", { exact: true })).toBeVisible();
       const field = page.locator("#home-ask");
       await field.tap();
       await page.setViewportSize({ width, height: height - 300 });
       await page.keyboard.type("Review the draft");
       await page.keyboard.press("Shift+Enter");
-      await page.keyboard.type("Check with the team");
+      const next = "Check with the team. ".repeat(14);
+      await page.keyboard.insertText(next);
       const send = page.getByTestId("home").getByRole("button", { name: "Send", exact: true });
       await expect.poll(() => send.evaluate(button => {
         const r = button.getBoundingClientRect(), v = visualViewport!;
@@ -98,17 +101,23 @@ for (const width of [390, 430]) {
       await page.goto("/#library");
       await expect(field).toHaveCount(0);
       await page.goBack();
-      await expect(field).toHaveValue("Review the draft\nCheck with the team");
+      await expect(field).toHaveValue("Review the draft\n" + next);
     });
   });
 }
 
-test("Home shows work completed while away and Enter opens the result", async ({ page }) => {
+for (const away of ["library", "hidden tab"]) test("Home shows work completed while away and Enter opens the result · " + away, async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("home-empty")).toBeVisible();
   await page.waitForFunction(() => !!localStorage.getItem("based.homeVisit"));
-  await page.goto("/#library");
-  await expect(page.getByTestId("home")).toHaveCount(0);
+  const visibility = (hidden: boolean) => page.evaluate(hidden => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  if (away === "library") {
+    await page.goto("/#library");
+    await expect(page.getByTestId("home")).toHaveCount(0);
+  } else await visibility(true);
   await page.evaluate(async () => {
     type Client = { agents(a: unknown): Promise<{ id: string }> };
     const c = (globalThis as unknown as { __based: { client: Client } }).__based.client;
@@ -116,7 +125,8 @@ test("Home shows work completed while away and Enter opens the result", async ({
     await c.agents({ op: "updateRun", id: r.id, patch: { status: "done", result: "Launch confirmed for Monday." } });
     await c.agents({ op: "inboxSync" });
   });
-  await page.goBack();
+  if (away === "library") await page.goBack();
+  else await visibility(false);
   const list = page.getByTestId("home-list");
   const run = list.getByTestId("home-row").filter({ hasText: "Summarize launch notes" });
   await expect(run).toContainText("Since last visit");

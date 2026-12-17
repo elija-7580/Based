@@ -148,7 +148,10 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (document.activeElement === el && (!viewport || viewport.scale === 1)) {
-          ref.current?.scrollIntoView({ block: "nearest" });
+          const form = ref.current;
+          if (!form) return;
+          const target = viewport && form.offsetHeight > viewport.height ? form.querySelector(".send") : form;
+          target?.scrollIntoView({ block: "nearest" });
         }
       });
     };
