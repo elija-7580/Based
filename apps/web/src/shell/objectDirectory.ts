@@ -49,6 +49,7 @@ const GROUP: Record<string, string> = {
 
 const FRESH_MS = 15_000;
 const cache = new Map<string, { at: number; entries: ObjectEntry[]; loading?: Promise<ObjectEntry[]> }>();
+const contactsByID = new WeakMap<ObjectEntry[], Map<string, ObjectEntry>>();
 /** Titel, die schon einmal gesehen wurden (auch aus der Suche großer Quellen), je Adresse. */
 const titles = new Map<string, ObjectMentionRef>();
 
@@ -100,7 +101,15 @@ export async function contactRows(ids: Set<string>, since: number): Promise<Map<
     const source = sources.get(type);
     if (!source) return;
     const all = await listOf(source, since);
-    for (const entry of all) if (ids.has(entry.id)) rows.set(entry.id, remember(type, entry));
+    let index = contactsByID.get(all);
+    if (!index) {
+      index = new Map(all.map(entry => [entry.id, entry]));
+      contactsByID.set(all, index);
+    }
+    for (const id of ids) {
+      const entry = index.get(id);
+      if (entry) rows.set(id, remember(type, entry));
+    }
   }));
   return rows;
 }

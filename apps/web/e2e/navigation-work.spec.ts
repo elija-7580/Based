@@ -85,6 +85,7 @@ test("Neue Person trotz vorheriger Suche sofort als Kontakt öffnen", async ({ p
   await page.keyboard.press("ControlOrMeta+k");
   await field.pressSequentially("Quentin");
   await field.press("Enter");
+  await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(/#customer-/);
   await expect(page.getByRole("heading", { name: "Quentin Quickfind" }).first()).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
@@ -151,10 +152,12 @@ test("Auch der Wert einer Textspalte führt zur Zeilenseite", async ({ page }) =
 
 test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }) => {
   const writes: unknown[] = [];
+  let finish!: () => void;
+  const download = new Promise<void>(resolve => { finish = resolve; });
   await page.addInitScript(() => localStorage.setItem("based.sync", JSON.stringify({ url: "https://studio.example", token: "test-only" })));
   await page.context().route("https://studio.example/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/transcribe/model") && route.request().method() === "POST") writes.push(route.request().postDataJSON());
+    if (path.endsWith("/transcribe/model") && route.request().method() === "POST") { writes.push(route.request().postDataJSON()); await download; }
     const json = path.endsWith("/capture-ideas") ? { enabled: false }
       : path.endsWith("/transcribe") ? { engineInstalled: true, ready: writes.length > 0, models: [{ id: "whisper-base" }] }
       : path.endsWith("/accounts") ? { accounts: [] } : path.endsWith("/providers") ? { providers: [] }
@@ -164,14 +167,20 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   });
   await page.reload();
   await page.goto("/#prefs-ai-apps");
-  await page.getByRole("button", { name: "Ablage" }).click();
+  await page.route("**/local/transcribe", r => r.abort(), { times: 1 });
+  await page.getByRole("button", { name: "Set up filing" }).click();
   const dialog = page.getByTestId("idea-filing");
   await expect(dialog.getByRole("button", { name: "Regel aktivieren" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Erneut prüfen" }).click();
   await dialog.getByRole("button", { name: "whisper-base laden…" }).click();
   await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
   expect(writes).toEqual([]);
   await dialog.getByRole("button", { name: "Download bestätigen" }).click();
+  const search = dialog.getByPlaceholder("Zielseiten filtern");
+  await search.fill("Test");
+  finish();
   await expect(dialog).toContainText("Bereit für WAV");
+  await expect(search).toBeFocused();
   expect(writes).toEqual([{ action: "download", id: "whisper-base" }]);
 });
 
@@ -199,4 +208,7 @@ test("Lange Seitennamen behalten ihre Endung", async ({ page }) => {
   const end = page.locator(".qf-long").first().locator("span").last();
   await expect(end).toHaveText(/\d+$/);
   await expect(end).toBeInViewport({ ratio: 1 });
+  const suffix = (await end.innerText()).match(/\d+$/)![0];
+  await page.getByLabel("Search pages").fill("Long " + suffix);
+  await expect(end.locator("mark").last()).toHaveText(suffix);
 });

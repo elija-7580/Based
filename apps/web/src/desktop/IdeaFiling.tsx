@@ -52,9 +52,14 @@ function VoiceModel() {
       await transcribeModel(server, base.installed ? "select" : "download", undefined, base.id);
       setState(undefined);
       setAttempt(n => n + 1);
-    } catch { setError(true); } finally { restore.current = true; setBusy(false); setConfirm(false); }
+    } catch { setError(true); } finally {
+      restore.current = !!controls.current?.contains(document.activeElement) || document.activeElement === document.body;
+      setBusy(false);
+      setConfirm(false);
+    }
   };
   return <div ref={controls} tabIndex={-1} role="group" aria-label="Sprachmodell"><Row label="Sprache auf dem verbundenen Server" hint={<span role="status">{hint}</span>}>
+    {state?.server === server && !status && <BasedButton label="Erneut prüfen" onClick={() => { setState(undefined); setAttempt(n => n + 1); }} />}
     {base && status?.engineInstalled && !status.ready && !status.model.downloading &&
       (confirm ? <>
         <BasedButton label="Abbrechen" disabled={busy} onClick={() => { restore.current = true; setConfirm(false); }} />
@@ -67,8 +72,8 @@ export function IdeaFiling({ client }: { client: StoreClient }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return <>
-    <Row label="Ideen im Eingang" hint="Zielseiten und Sprachmodell für die Ablage mit deinem Abo.">
-      <BasedButton label="Ablage" onClick={() => setOpen(true)} />
+    <Row label="Ideas in Inbox" hint="Choose destination pages and a voice model for your subscription.">
+      <BasedButton label="Set up filing" onClick={() => setOpen(true)} />
     </Row>
     {open && <BasedDialog open onClose={close} title="Ablage für Ideen" testID="idea-filing">
       <div className="idea-settings"><Filing client={client} back={close} /><VoiceModel /></div>

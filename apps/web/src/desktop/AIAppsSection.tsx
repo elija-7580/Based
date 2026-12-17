@@ -8,7 +8,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { IdeaFiling } from "./IdeaFiling.js";
 import { BasedCheck, BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { Group, Lines, Note, Row, Snippet, Value } from "../screens/settings/parts.js";
+import { Group, Lines, Note, Row, Snippet } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { settingsPageVisible } from "../shell/beta.js";
 import { relative } from "../shell/format.js";
@@ -46,7 +46,7 @@ export function mcpEndpoint(url: string): string {
  * BSD-630 (Elija 20.11.: „die Server-Adresse gehört kopierbar gemacht, dass lokale MCPs easy zu verbinden sind“):
  * eine Adresse in Mono, markierbar, daneben „Copy“; nach dem Kopieren steht kurz „Copied“ im Knopf.
  */
-function CopyAddress({ label, hint, address, testID }: { label: string; hint?: string; address: string; testID: string }) {
+function CopyAddress({ label, hint, address, testID, serverURL }: { serverURL?: string; label: string; hint?: string; address: string; testID: string }) {
   const [copied, setCopied] = useState<boolean>();
   useEffect(() => {
     if (copied === undefined) return;
@@ -59,7 +59,7 @@ function CopyAddress({ label, hint, address, testID }: { label: string; hint?: s
         <BasedButton label={copied ? "Copied" : "Copy"} variant="secondary" ariaLabel={copied ? "Copied" : `Copy ${label.toLowerCase()}`}
           onClick={() => void copy(address).then(setCopied)} />
       </Row>
-      <Snippet testID={`${testID}-value`}>{address}</Snippet>
+      <Snippet testID={`${testID}-value`}>{serverURL ? <><span data-testid="ai-apps-server-url">{serverURL}</span>{address.slice(serverURL.length)}</> : address}</Snippet>
       {copied === false ? <Note>Select the address above and copy it.</Note> : null}
     </Lines>
   );
@@ -156,7 +156,7 @@ function accessSummary(catalog: Catalog, names: string[]) {
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 function Access({ target, app, initial, close }: {
-  target: Target; app?: ServerToken | undefined; initial: string[]; close: (names?: string[]) => void;
+  target: Target; app?: ServerToken | undefined; initial: string[]; close: (names?: string[], catalog?: Catalog) => void;
 }) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [names, setNames] = useState(initial);
@@ -175,7 +175,7 @@ function Access({ target, app, initial, close }: {
   }, [url, token, path, app]);
   const save = async () => {
     if (!catalog || saving) return;
-    if (!app) { close(names); return; }
+    if (!app) { close(names, catalog); return; }
     setSaving(true);
     try {
       await serverCall(target, "POST", path, { commands: names });
@@ -240,6 +240,7 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   const [names, setNames] = useState<string[]>();
   const [catalog, setCatalog] = useState<Catalog>();
   const [edit, setEdit] = useState<ServerToken | "new">();
+  const [attempt, setAttempt] = useState(0);
   const [saved, setSaved] = useState("");
   const { url, token } = target;
   const load = useCallback(() => {
@@ -252,7 +253,7 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
       if (live) { setCatalog(data); setNames(readable(data.commands)); }
     }).catch(e => { if (live) setError(message(e)); });
     return () => { live = false; };
-  }, [url, token]);
+  }, [url, token, attempt]);
   const make = async (c: AIAppClient) => {
     if (!names) throw new Error("Load command access before creating a token.");
     const r = await serverCall<{ token: string }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
@@ -263,20 +264,24 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   };
   return (
     <Lines gap={3}>
-      {edit && <Access target={target} app={edit === "new" ? undefined : edit} initial={names ?? []} close={selection => {
-        if (selection && edit === "new") setNames(selection);
+      {edit && <Access target={target} app={edit === "new" ? undefined : edit} initial={names ?? []} close={(selection, latest) => {
+        if (selection && edit === "new" && latest) { setNames(selection); setCatalog(latest); }
         setSaved(selection && edit !== "new" ? "Saved access for " + edit.name : "");
         setEdit(undefined);
       }} />}
-      <Row label="Server"><Value testID="ai-apps-server-url">{target.url}</Value></Row>
+      <CopyAddress label="MCP address" serverURL={url.replace(/\/+$/, "")} hint="For apps that connect over HTTP. Replace old tokens marked “Owner access”." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
       {error && <span role="alert">{error}</span>}
+      {error && <BasedButton label="Retry" onClick={() => {
+        setError(undefined);
+        if (!names) setAttempt(n => n + 1);
+        load();
+      }} />}
       {saved && <span role="status">{saved}</span>}
       <Row label="Access for the next app" hint={names && catalog ? accessSummary(catalog, names) : error ? "Permissions unavailable" : "Loading permissions…"}>
         <BasedButton label="Edit access" disabled={!names} onClick={() => setEdit("new")} />
       </Row>
       <Note>Copy setup creates a separate token per app. They cannot sync the workspace or administer the server.</Note>
       <ClientRows disabled={!names} make={make} />
-      <CopyAddress label="MCP address" hint="For apps that connect over HTTP. Replace old tokens marked “Owner access”." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>
@@ -315,7 +320,7 @@ function AIAppsSection({ navigate, client }: SettingsSectionProps) {
   return (
     <Group>
       <Row label="Claude Code, Claude Desktop, Cursor"
-        hint={`Connected apps search, read and write your pages and databases through MCP, as you can in Based.${rules ? " Writing follows the permission rules under Agents & AI." : ""}`}>
+        hint={`Choose which MCP commands server apps may use.${rules ? " Writing follows the permission rules under Agents & AI." : ""}`}>
         <BasedButton label="Connect…" variant="primary" onClick={() => setOpen(true)} />
       </Row>
       {local.status === "running" && local.url ? <LocalMcpAddress url={local.url} /> : null}

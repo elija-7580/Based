@@ -200,8 +200,13 @@ test("BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Serv
   await page.getByRole("button", { name: "Connect…" }).click();
   const dialog = page.getByTestId("ai-apps-dialog");
   await expect(dialog.getByTestId("ai-apps-local-mcp-value")).toHaveText("http://127.0.0.1:47822/mcp");
+  await page.route("**/devices/mcp/commands", r => r.abort(), { times: 1 });
   await dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" }).click();
   const remote = dialog.getByTestId("ai-apps-server-mcp");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect(remote.getByRole("button", { name: "Copy mcp address" })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Edit access", exact: true })).toBeEnabled();
   await expect(remote.getByTestId("ai-apps-server-mcp-value")).toHaveText(`${serverURL}/mcp`);
   await remote.getByRole("button", { name: "Copy mcp address" }).click();
   await expect(remote.getByRole("button", { name: "Copied" })).toBeVisible();

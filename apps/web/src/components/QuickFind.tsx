@@ -116,7 +116,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
       if (!alive) return;
       if (!r) throw new Error("Missing search response");
       const ids = new Set(r.hits.filter(h => h.kind === "row").map(h => h.pageID));
-      const resolve = desktop && ids.size > 0 && !filters.inPage;
+      const resolve = desktop && ids.size > 0;
       if (resolve) setResult({ key: searchKey, hits: r.hits, resolving: true });
       const contacts = resolve ? await contactRows(ids, since).catch(() => {
         if (alive) setSourceError(true);
@@ -194,7 +194,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   const resolving = (it?: Item) => !!(hits && result?.resolving && it && "kind" in it && it.kind === "row");
   const cur = selected ? Math.max(0, items.findIndex(it => identity(it) === selected)) : 0;
   const select = (i: number) => {
-    pendingEnter.current = undefined;
+    if (pendingEnter.current?.i !== i) pendingEnter.current = undefined;
     if (items[i]) setSelected(identity(items[i]));
   };
   // Die Auswahl bleibt sichtbar, wenn man mit den Pfeiltasten über den Rand der Liste hinausgeht.
@@ -229,11 +229,11 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   /** → : Aktionen des Treffers (wie im Rechtsklick), Enter führt aus, ← oder Esc zurück zur Liste. */
   const showActions = (i: number) => {
     // Audit A03: Aktionen nie für einen Treffer der vorigen Eingabe
-    pendingEnter.current = undefined;
     const it = items[i];
     const ref = it && refOfItem(it);
     const el = list.current?.querySelector<HTMLElement>(`#${CSS.escape(`${listID}-${i}`)}`);
     if (!objects || !it || !ref || !el || resolving(it)) return false;
+    pendingEnter.current = undefined;
     const entries = objectMenu(ref, el, objects);
     setActions({ title: "command" in it ? "" : "object" in it ? it.object.title : it.title, entries, at: entries.findIndex((e) => !("separator" in e)) });
     return true;
@@ -384,7 +384,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
         <ul ref={list} id={listID} role="listbox" aria-label="Results" className="qf-list" hidden={!!actions} data-took={took === undefined ? undefined : took.toFixed(1)}>
           {items.map((h, i) => "command" in h ? (
             <li key={"cmd:" + h.command.id} id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-command"
-              onPointerMove={e => { if (e.movementX || e.movementY) select(i); }} onClick={() => open(i)}>
+              onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }} onClick={() => open(i)}>
               <span className="tile"><Icon name={COMMAND_ICON[h.command.id] ?? "right"} size={18} /></span>
               <span className="grow" title={h.command.label}><strong>{h.command.label}</strong><span className="t-desc qf-path"> — {isDestination(h.command.id) ? "Go to" : "Command"}</span></span>
               {desktop && jump(h.command.id) && <span className="qf-jump" title="Shortcut outside text fields"><BasedKeys keys={"G " + jump(h.command.id)!.toUpperCase()} /></span>}
@@ -392,7 +392,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
             </li>
           ) : "object" in h ? (
             <li key={h.object.link} id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-object" data-object={h.object.link}
-              onPointerMove={e => { if (e.movementX || e.movementY) select(i); }} onClick={() => open(i)}>
+              onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }} onClick={() => open(i)}>
               <span className="tile"><Icon name={OBJECT_ICON[parseObjectLink(h.object.link)?.type ?? ""] ?? "right"} size={18} /></span>
               <span className="grow" title={h.object.title}>
                 <ResultTitle text={h.object.title} query={query} desktop={desktop} />
@@ -409,7 +409,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
               role="option"
               aria-selected={i === cur}
               className="qf-item"
-              onPointerMove={e => { if (e.movementX || e.movementY) select(i); }}
+              onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }}
               onClick={() => open(i)}
             >
               <span className="tile"><Icon name={h.task ? "check" : h.kind === "page" ? "page" : "database"} size={18} /></span>
@@ -452,7 +452,9 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
 function ResultTitle({ text, query, desktop }: { text: string; query: string; desktop?: boolean }) {
   if (!desktop || text.length <= 48) return <strong><Highlight text={text} query={query} /></strong>;
   const end = Array.from(text).slice(-12).join("");
-  return <strong className="qf-long"><span><Highlight text={text.slice(0, -end.length)} query={query} /></span><span>{end}</span></strong>;
+  const split = text.length - end.length;
+  const ranges = highlightRanges(text, query);
+  return <strong className="qf-long"><span>{highlightSlice(text, ranges, 0, split)}</span><span>{highlightSlice(text, ranges, split, text.length)}</span></strong>;
 }
 
 const jump = (id: string) => id === "meetings" ? "e" : NAV.find(n => n.id === id)?.jump;
@@ -499,15 +501,19 @@ export function highlightRanges(text: string, query: string): [number, number][]
 }
 
 export function Highlight({ text, query }: { text: string; query: string }) {
-  const ranges = highlightRanges(text, query);
-  if (ranges.length === 0) return <>{text}</>;
+  return highlightSlice(text, highlightRanges(text, query), 0, text.length);
+}
+
+function highlightSlice(text: string, ranges: [number, number][], start: number, end: number) {
   const out: ReactNode[] = [];
-  let at = 0;
-  for (const [a, z] of ranges) {
+  let at = start;
+  for (const [from, to] of ranges) {
+    const a = Math.max(start, from), z = Math.min(end, to);
+    if (z <= a) continue;
     if (a > at) out.push(text.slice(at, a));
     out.push(<mark key={a}>{text.slice(a, z)}</mark>);
     at = z;
   }
-  if (at < text.length) out.push(text.slice(at));
+  if (at < end) out.push(text.slice(at, end));
   return <>{out}</>;
 }
