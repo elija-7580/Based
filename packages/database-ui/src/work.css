@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 .dbui-rules { display: contents; }
-.dbui-rule-value { display: none; }
 .dbui-group-tool { display: inline-flex; align-items: center; }
 @media (pointer: coarse) {
   .dbui-root .dbui-group-tool { display: none; }
@@ -31,7 +30,6 @@
     .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules,
     .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules .dbui-chip { max-width: 16cqi; }
     .dbui-actions .dbui-search { width: 12cqi; }
-    .dbui-actions .dbui-rule-value { display: inline; }
     .dbui-actions .dbui-rule-label { display: none; }
     .dbui-root .dbui-toolbar { overflow-x: auto; scrollbar-width: none; }
     .dbui-root:not(.inline) .dbui-tabs { margin-left: 0; min-width: calc(var(--space-8) * 3); }

@@ -271,7 +271,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
           const value = describeValue(store, db.properties.find(p => p.id === condition.propertyID), condition.value);
           return (
             <button key={condition.id} type="button" className="dbui-chip" data-testid="filter-chip" data-tip={label} onClick={(e) => setFilter(e.currentTarget)} aria-label={`Filter: ${label}`}>
-              {value ? <><span className="dbui-rule-label">{label}</span><span className="dbui-rule-value">{value}</span></> : label}
+              {value && label.endsWith(value) ? <><span className="dbui-rule-label">{label.slice(0, -value.length)}</span>{value}</> : label}
             </button>
           );
         })}

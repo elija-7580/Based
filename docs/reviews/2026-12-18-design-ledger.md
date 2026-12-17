@@ -44,3 +44,33 @@ Alle drei Größen in der Reihenfolge 1280 × 820 / 900 × 600 / 1728 × 1000. H
 - D2 · Werkzeugleiste aus D1, gemeinsame Gruppierung aus den Ansichtseinstellungen, Pfeiltasten in der Tabreihe, Kürzel am Werkzeug und im Register. Suche, Auswahl, Gruppen und Position pro Tabelle nur im Arbeitsspeicher für die Rückkehr. Prüfung der Typen in database-ui grün. Nächster Schritt Produktionslauf einschließlich Endposition, geschützter Zellen und 10.000 Zeilen.
 - D2 · Alle acht neuen Browserfälle grün im Erstlauf. 10.000 Zeilen öffnen, scrollen und ändern in ms bei 900, Chromium 330/108/383, WebKit 438/188/482. Beim ersten Start der Bildreihe war der vorherige Build noch aktiv. Neuer Lauf vollständig. 900 gefiltert 3 → 6 ganze Zeilen, WebKit 4 → 6. Bildkontrolle zeigte abgeschnittenen Chip und verdeckten Gruppentitel, daher Chipbreite und klebenden Gruppentitel angepasst. Gruppierung per BasedIconButton, Tasten am Werkzeug über den vorhandenen Tooltip. Suche auf ⌥L für deutsche Tastatur. Nächster Schritt erweiterter Testlauf.
 - D2 · Neue Messung nach Abruf d59e92f6, A1 unverändert. Erster Versuch mit klebender Gruppenüberschrift reichte nicht. Globale Klasse .group aus apps/web/src/styles.css wechselt die Richtung der Tabellenzeile, x=1.129 bei 900. Tabellenregel begrenzt, Tastentest für die Gruppe am rechten Rand ergänzt. Kurzer Chip zeigt bei Platzmangel den Wert, Tooltip und zugänglicher Name den ganzen Ausdruck. Zeilenname aus einer Quelle für Tabelle, Karten, Liste, Kalender und Zeitachse. Die layoutspezifischen Hüllen für Ziehen, Raster und Dauer bleiben. Neuer Bildvergleich läuft.
+
+### D2 · Messreihe · d59e92f6 → design/databases
+
+Ab der aktiven Eingabezeile einer leeren Tabelle mit Name und Tags. Ziel „Projekte“ existiert. 20 Titel „Plan 01“ bis „Plan 20“, dazu Select, Date und Relation, Ziel wählen, filtern mit „Name starts with Plan 1“ und nach Select gruppieren. Zehn Treffer. Jede Kombination zählt als eine Taste, Auswahlfeld öffnen und Wert wählen als zwei Klicks. Keine Zeitersparnis aus Tastenzahlen hochgerechnet.
+
+| Teilziel | Vorher | Nachher |
+|---|---|---|
+| 20 Titel | 140 Zeichen + 20 Enter + Esc | gleich |
+| Drei Spalten mit Ziel | 3 × (Plus, Typ), Ziel und Esc = 8 Klicks + 1 Taste | 3 × (⌥C, Typ), Ziel und Esc = 5 Klicks + 4 Tasten |
+| Filter | Filter, Regel, Operator ändern, Feld, Wert, Esc = 5 Klicks + 6 Zeichen + 1 Taste | 4 Klicks + 6 Zeichen + 2 Tasten mit ⌥F |
+| Gruppieren | Einstellungen, Gruppe, Auswahl und Esc = 4 Klicks + 1 Taste | ⌥G, Auswahl und Esc = 2 Klicks + 2 Tasten |
+| Gesamt | 146 Zeichen, 24 weitere Tasten, 17 Klicks | 146 Zeichen, 29 weitere Tasten, 11 Klicks. Für die Maus allein 16 Klicks und 24 Tasten. |
+
+187 → 186 Eingaben. Vorteil vor allem beim Wechsel zwischen Maus und Tastatur. Für drei Titel ab erster Zelle mit dem obersten Wert befüllen, vorher Kopieren, zweimal ⇧↓, Einfügen = 4, jetzt zweimal ⇧↓ und ⌘D = 3. Nur direkt einfügbare Werte, keine Relation oder Berechnung. ⇧Leertaste wählt die markierten Zeilen. Vorschau → Vollseite → Zurück weiterhin zwei Klicks, jetzt in derselben Zelle und an derselben Stelle, einschließlich horizontaler Position. D1-Felder bleiben unter dem Titel. Zurück gilt für den laufenden Tab im Arbeitsspeicher, kein Wiederherstellen nach App-Neustart.
+
+Vergleich mit Notion nach [Tabelle](https://www.notion.com/help/tables), [Eigenschaften](https://www.notion.com/help/database-properties), [Relation](https://www.notion.com/help/relations-and-rollups), [Ansichten](https://www.notion.com/help/views-filters-and-sorts) und [Kürzeln](https://www.notion.com/help/keyboard-shortcuts). Drei Mal Plus, Name und Typ, zusätzlich bei Relation Ziel und „Add relation“. Filter über Einstellungen, Filter und Eigenschaft, Gruppe über Einstellungen, Group und Eigenschaft. Damit 17 dokumentierte Teilschritte für den Aufbau vor Operator und Wert (9 + 2 + 3 + 3). Namen und Suche sind dort eigene Schritte. Die Hilfeseiten spezifizieren keine durchgehende Tastensequenz für 20 Titel. Kein Live-Vergleich, keine erfundene Klickzahl.
+
+Chromium, 1280 / 900 / 1728, ganze Einträge ohne Scrollen, jeweils beide Farben. Beginn des Inhalts nach der Leiste vorher bei 213 / 257 / 213 px, nachher 213 / 213 / 213 px. Ausnahme vorher bei Zeitleiste 257 / 257 / 213, Tabelle ohne Filter 213 durchgehend und gruppiert 213 / 293 / 213. WebKit jeweils 2 px höher im Fenster. Werkzeugleiste entsprechend 40 / 84 / 40 → 40 / 40 / 40, bei Gruppierung von 120 auf 40 bei 900. Einheitlicher Weg zu jeder neuen Ansicht zwei Klicks, Plus und Typ. Gespeicherte Nachbaransicht ein Klick oder neu ⌥V und Pfeil. In Kalender und Zeitachse haben die 20 frisch getippten Titel noch kein Datum.
+
+| Ansicht | Erster Blick vorher → nachher |
+|---|---|
+| Tabelle | 15/7/20 → 15/7/20. Rechts außen vorher keine Titel bei 900, jetzt Namen neben den Werten. Bei sehr breitem erstem Feld bleibt die Ansicht scrollbar. |
+| Gefiltert und gruppiert | 10/3/10 → 10/6/10, WebKit 10/4/10 → 10/6/10. |
+| Board | 8/3/11 → 8/4/11 Karten |
+| Liste | 17/8/20 → 17/9/20 Zeilen |
+| Kalender | 4/1/5 → 4/1/5 volle Wochen, mehr Platz für die angebrochene Woche |
+| Galerie | 20/4/20 → 20/5/20 Karten |
+| Zeitachse | 10/2/16 → 11/4/16 undatierte Zeilen |
+
+- D2 · Abgleich mit vorhandenem Datumsfiltertest. Kurzfassung und Langfassung teilen nun den Wert im DOM, damit „Past week“ nur einmal vorgelesen wird. Vorher/Nachher der Erfassungsstrecke bezieht sich auf denselben Start. Sichtbarkeit der Spalten- und Gruppenwerkzeuge mit echten Tasten geprüft. Keine Geschwindigkeitsgrenzen angehoben.
