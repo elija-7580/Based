@@ -152,8 +152,10 @@ it("lists a working tool with the registered input and effect for every command,
   const link = { projectID, databaseID: tracker.databaseID, optionID };
   await invoke("project.link", link, true);
   setValue(store, taskID, store.databases.get(tracker.databaseID)!.properties.find(p => p.name === "Project")!.id, pv("select", optionID));
-  agents.updateProject(projectID, { permissions: "deny based.task_complete" });
+  agents.updateProject(projectID, { permissions: "deny based.task_complete\ndeny based.update_row" });
   await call("task_complete", { taskID }, true);
+  await call("update_row", { id: taskID, title: "Blocked" }, true);
+  await call("update_rows", { rows: [{ id: taskID, title: "Blocked" }] }, true);
   await invoke("project.unlink", link, true);
   agents.updateProject(projectID, { permissions: "deny based.project_link" });
   await call("project_link", link, true);

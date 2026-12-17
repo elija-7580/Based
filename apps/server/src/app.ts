@@ -230,7 +230,7 @@ export function createApp(opts: AppOptions): App {
   const effectInput = (name: string, input: unknown) => name === "empty_trash"
     ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() } : input;
   const effectGate = {
-    claim: (id: string, name: string, args: unknown) => !mcpRuleRefusal(sync.store, name, args) && ledger.claim(id, name, effectInput(name, args)),
+    claim: (id: string, name: string, args: unknown) => !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
     finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
   };
   const requests = new AgentStore(sync.store);
@@ -251,7 +251,10 @@ export function createApp(opts: AppOptions): App {
     for (const id of ids) {
       try {
         if (pages.tools({ assets }).runApprovedRequests(effectGate, [id])) continue;
-        if (mcpExtra) void runApprovedHostRequests(sync.store, mcpExtra, effectGate, [id]).catch(() => failed(id));
+        const pending = requests.run(id)?.data;
+        if (pending?.status !== "queued" || !pending.resume?.ok) continue;
+        if (!mcpExtra?.specs.some(s => s.name === pending.resume!.name)) { failed(id); continue; }
+        void runApprovedHostRequests(sync.store, mcpExtra, effectGate, [id]).catch(() => failed(id));
       } catch { failed(id); }
     }
   };

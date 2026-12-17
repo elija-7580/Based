@@ -57,7 +57,7 @@ function protectedWrite(tool: string, input: Record<string, unknown>) {
   return false;
 }
 
-export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknown): string | undefined {
+export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknown, canAsk = false): string | undefined {
   const main = getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent();
   const rules = main.permissions?.rules ?? "";
   const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
@@ -66,7 +66,13 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   const projects = new Set<string>();
   const explicit = input.projectID ?? input.project_id ?? (tool === "update_project" ? input.project : undefined);
   if (typeof explicit === "string") projects.add(explicit);
-  const task = input.taskID ?? input.issue_task_id;
+  if (tool === "update_rows" && Array.isArray(input.rows)) {
+    for (const row of input.rows) {
+      const refused = mcpRuleRefusal(store, "update_row", row);
+      if (refused) return refused;
+    }
+  }
+  const task = input.taskID ?? input.issue_task_id ?? (tool === "update_row" ? input.id ?? input.row_id : undefined);
   if (typeof task === "string") {
     const current = getRecord<TaskData>(store, TASK_TYPE, task)?.data.projectID ?? getRecord<RunData>(store, RUN_TYPE, task)?.data.projectID;
     if (current) projects.add(current);
@@ -88,7 +94,7 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   if (!rules.trim()) return undefined;
   const v = Permissions.from(rules, main.permissions.mode).ruleVerdict(context);
   if (v?.effect === "deny") return `Not allowed by the permission rules in Based (${v.reason}).`;
-  if (v?.effect === "ask" && !protectedWrite(tool, input) && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
+  if (v?.effect === "ask" && !canAsk && !protectedWrite(tool, input) && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
   return undefined;
 }
 
@@ -133,6 +139,7 @@ export function externalRequestTitle(name: string, args: unknown): string {
     if (to || subject) return `Send email${to ? ` to ${to}` : ""}${subject ? `: “${subject}”` : ""}`;
     return str(a.reply_to) ? "Send reply" : "Send email";
   }
+  if (name === "mail_draft") return `Save email draft${str(a.subject) ? ` “${str(a.subject)}”` : ""}`;
   if (name === "calendar_invite") return `Send calendar invitations${str(a.title) ? `: “${str(a.title)}”` : ""}`;
   if (name === "calendar_delete_event") return `Delete calendar event${str(a.title) ? ` “${str(a.title)}”` : str(a.id) ? ` ${str(a.id)}` : ""}`;
   return `Run ${name}`;
@@ -171,11 +178,11 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
     // Mail und Kalender des Servers: Regeln wie oben; Senden, Einladen, Löschen nur nach Zustimmung im Eingang.
     if (extra && isExtra(name)) {
       {
-        const refused = mcpRuleRefusal(pages.store, name, args);
+        const refused = mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
         if (refused) return fail(refused);
       }
       if (extra.isWrite(name) || mustAsk(name) !== undefined) {
-        return text(createToolRequest(pages.store, { name, input: args, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, args), title: externalRequestTitle(name, args), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
+        return text(createToolRequest(pages.store, { name, input: args, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, args), title: externalRequestTitle(name, args), preview: JSON.stringify(args, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
       try {
         const r = await extra.call(name, args);

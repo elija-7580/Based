@@ -120,13 +120,14 @@ export function runApprovedRequests(store: WorkspaceStore, run: Run, has: (name:
  * `WorkspaceTools`). Jede Rückfrage wird vor dem Aufruf auf „running“ gesetzt, damit sie nur einmal läuft – auch wenn
  * der Store während des Aufrufs wieder meldet. Gibt zurück, wie viele liefen.
  */
-export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolHost, gate?: EffectGate, ids?: readonly string[]): Promise<number> {
+export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolHost, gate: EffectGate, ids?: readonly string[]): Promise<number> {
   const agents = new AgentStore(store);
   const names = new Set(host.specs.map((s) => s.name));
   let n = 0;
   for (const r of selectedRuns(store, ids)) {
     const res = r.data.resume;
     if (!isToolRequest(r.data) || r.data.status !== "queued" || !res?.ok || !names.has(res.name)) continue;
+    if (!gate) continue;
     const fresh = getRecord<RunData>(store, RUN_TYPE, r.id)?.data;
     if (!fresh || fresh.status !== "queued" || !isToolRequest(fresh) || JSON.stringify(fresh.resume) !== JSON.stringify(res)) continue;
     if (gate && (res.server !== r.id || res.callID !== "request" || !gate.claim(r.id, res.name, res.arguments))) {
