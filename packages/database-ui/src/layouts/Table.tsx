@@ -1,17 +1,18 @@
 // BSD-155: Tabelle – virtualisierte Zeilen (@tanstack/react-virtual), klebender Kopf mit Property-Menüs,
 // Spaltenbreite ziehen, Gruppen, „+ New“, Berechnungen in der Fußzeile, Tastatur (Pfeile, Enter, Tippen,
 // Entf), Agent-Strich für von Agenten geänderte Zeilen.
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
+import { memo, useImperativeHandle, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { dbops, deleteRows, isTaskTracker, personLabel, plainText,
   CALCULATION_LABELS, calculationOptions, calculationText, propertyOf, pv, setCalculation, setColumnWidth, setColumnWidths, setValue, valueCase,
   setValues, visiblePropertyIDs, type Block, type DatabaseView, type PropertySchema, type QueryResult,
 } from "@based/core";
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
+import { TableHistoryContext } from "../tableVisit.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
-import { BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
+import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
@@ -74,9 +75,10 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
         )}
         <button type="button" className="dbui-row-handle" aria-label="Row actions" tabIndex={-1} onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
       </div>
-      {lead > 0 && <div className="dbui-col-spacer" style={{ width: lead }} aria-hidden />}
-      {props.slice(from, to).map((p, i) => { const col = from + i; return (
-        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "")} style={{ width: widths[col] }}
+      {(from ? [props[0]!, ...props.slice(from, to)] : props.slice(0, to)).map((p, i) => {
+        const col = from && i ? from + i - 1 : i;
+        return (
+        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "")} style={{ width: widths[col], marginInlineStart: i === 1 && from ? lead : undefined }}
           data-cell={`${row.id}:${col}`} id={col === activeCol ? activeCellID(row.id, col) : undefined} selected={col === activeCol || (col >= c0 && col <= c1)}
           // Touch (kein schwebender Zeiger, also auch kein „Open“ beim Überfahren): ein Tipp auf den Titel öffnet die Zeile.
           onClick={(e) => { if (p.type === "title" && onOpen && touchOnly()) onOpen(row.id); else onCell(row, col, e.currentTarget); }}>
@@ -226,17 +228,19 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const { store, db, engine, scope, locked, onOpenPage, isAgentEdit } = useDB();
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const [active, setActive] = useState<Active | null>(null);
+  const history = useContext(TableHistoryContext);
+  const [visit] = useState(() => history?.restore);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => visit?.collapsed ?? new Set());
+  const [active, setActive] = useState<Active | null>(visit?.cell ?? null);
   const [editing, setEditing] = useState<Editing | null>(null);
   // Zellbereich (⇧-Pfeile, Ziehen, ⇧-Klick): Kopieren, Einfügen, Leeren wie in Notion.
-  const [range, setRange] = useState<CellRange | null>(null);
+  const [range, setRange] = useState<CellRange | null>(visit?.range ?? null);
   const [menu, setMenu] = useState<{ row: Block; anchor: Anchor } | null>(null);
   const [addProp, setAddProp] = useState<Anchor | null>(null);
   const [liveWidths, setLiveWidths] = useState<Record<string, number>>({});
   const [pendingEdit, setPendingEdit] = useState<string | null>(null);
   // BSD-213: Zeilen-Mehrfachauswahl (Kästchen, ⇧-Klick = Bereich, alle wählen) mit Sammelaktionen.
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => visit?.selected ?? new Set());
   const [deleted, setDeleted] = useState(0);
   useEffect(() => { if (selected.size) setDeleted(0); }, [selected]);
   const selectAnchor = useRef<string | null>(null);
@@ -293,7 +297,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   while (from < widths.length - 1 && offsets[from + 1]! < view_.left - overscanPx) from++;
   let to = from;
   while (to < widths.length && offsets[to]! < view_.left + view_.width + overscanPx) to++;
-  const lead = offsets[from]! - GUTTER;
+  const lead = from ? offsets[from]! - offsets[1]! : 0;
+  const freeze = !touchOnly() && widths.length > 1 && room - widths[0]! >= MIN_COLUMN_WIDTH * 2;
   // BSD-255: inline in einer Seite nur die ersten Zeilen, „Load more“ holt die nächsten (kein eigener Scroller).
   const inline = useContext(InlineView);
   const noun = useContext(RowNoun);
@@ -332,12 +337,29 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_HEIGHT : rowHeight),
     getItemKey: (i) => items[i]?.key ?? i,
     overscan: 8,
+    initialOffset: visit?.top ?? 0,
     paddingStart: rowHeight,
     scrollPaddingStart: rowHeight,
     scrollPaddingEnd: rowHeight,
   });
 
   useLayoutEffect(() => { virtualizer.measure(); }, [virtualizer, rowHeight]);
+  useImperativeHandle(history?.save, () => (rowID: string) => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const cell = active?.rowID === rowID ? active : { rowID, col: 0 };
+    return { top: el.scrollTop, left: el.scrollLeft, cell, selected, range: cell === active ? range : null, collapsed };
+  });
+  useLayoutEffect(() => {
+    if (!visit || !scrollRef.current) return;
+    if (rowIndex(visit.cell.rowID) < 0 || !props[visit.cell.col]) {
+      setActive(null);
+      setRange(null);
+      return;
+    }
+    scrollRef.current.scrollLeft = visit.left;
+    gridRef.current?.focus({ preventScroll: true });
+  }, [visit]);
   useLayoutEffect(() => {
     if (!appending) { lastAdded.current = undefined; if (entering) setEntering(false); return; }
     entry.current?.focus({ preventScroll: true });
@@ -352,9 +374,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const el = scrollRef.current;
     const a = offsets[col], b = offsets[col + 1];
     if (!el || a === undefined || b === undefined) return;
-    if (a - GUTTER < el.scrollLeft) el.scrollLeft = a - GUTTER;
+    if (freeze && col === 0) return;
+    const start = freeze ? offsets[1]! : GUTTER;
+    if (a - start < el.scrollLeft) el.scrollLeft = a - start;
     else if (b > el.scrollLeft + el.clientWidth) el.scrollLeft = b - el.clientWidth + GUTTER;
-  }, [offsets]);
+  }, [offsets, freeze]);
   useEffect(() => { if (active) revealCol(active.col); }, [active, revealCol]);
 
   // BSD-536: Zwischen dem ersten getippten Zeichen und dem Fokus des Zelleneditors kommen weitere Tasten noch bei der
@@ -525,6 +549,12 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       return;
     }
     if (editing) return;
+    if (!locked && e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === "KeyC") {
+      e.preventDefault();
+      const anchor = cellEl(active?.rowID ?? "", active?.col ?? 0);
+      setAddProp(anchor ?? e.currentTarget.querySelector<HTMLElement>(".dbui-th") ?? e.currentTarget);
+      return;
+    }
     if (!active) {
       if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
@@ -564,7 +594,21 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
         break;
       }
       // Leertaste öffnet die Zeile (Peek bzw. Seite), wie in Notion.
-      case " ": if (onOpenPage && !mod) { e.preventDefault(); onOpenPage(active.rowID); } break;
+      case " ":
+        if (mod || e.altKey) break;
+        e.preventDefault();
+        if (e.shiftKey && !locked) {
+          const ids = rect ? visibleOrder.slice(rect.r0, rect.r1 + 1) : [active.rowID];
+          setSelected(prev => {
+            const next = new Set(prev);
+            const remove = ids.every(id => prev.has(id));
+            for (const id of ids) { if (remove) next.delete(id); else next.add(id); }
+            return next;
+          });
+          selectAnchor.current = active.rowID;
+          setRange(null);
+        } else if (!e.shiftKey) onOpenPage?.(active.rowID);
+        break;
       case "Escape": if (isMulti(range)) setRange(null); else setActive(null); break;
       // BSD-238: ⇧F10 / Menütaste öffnet das Zeilenmenü der aktiven Zeile.
       case "F10": case "ContextMenu": {
@@ -584,8 +628,25 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       }
       default: {
         if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d" && !locked) {
-          // ⌘D: Zeile duplizieren (wie Blöcke im Editor)
           e.preventDefault();
+          // Ein Rechteck füllt spaltenweise aus der ersten sichtbaren Zeile.
+          // Rohe Werte erhalten Format, Optionen und Uhrzeit. Kein TSV-Rundweg.
+          if (rect) {
+            const source = store.blocks.get(visibleOrder[rect.r0]!);
+            if (!source || rect.r0 === rect.r1) break;
+            const edits = [];
+            for (let c = rect.c0; c <= rect.c1; c++) {
+              const p = props[c];
+              if (!p || !pasteable(p)) continue;
+              const value = p.type === "title" ? pv("text", source.text ?? "") : source.values?.[p.id] ?? null;
+              for (let i = rect.r0 + 1; i <= rect.r1; i++) {
+                edits.push({ rowID: visibleOrder[i]!, propertyID: p.id, value });
+              }
+            }
+            setValues(store, edits, "Fill down");
+            break;
+          }
+          // Ohne Zellbereich bleibt ⌘D wie bisher „Zeile duplizieren“.
           rowAction.current(active.rowID, "duplicate");
           break;
         }
@@ -774,7 +835,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   };
 
   return (
-    <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
+    <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-freeze={freeze ? "" : undefined} onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
       {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
       <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
@@ -801,7 +862,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             )}
           </div>
           {props.map((p, i) => <HeaderCell key={p.id} p={p} width={widths[i]!} view={view} onResize={resize(p.id)} />)}
-          {!locked && <div className="dbui-contents" role="columnheader"><button type="button" className="dbui-th-add" aria-label="Add property" onClick={(e) => setAddProp(e.currentTarget)}><Icon name="plus" size={14} /></button></div>}
+          {!locked && <div className="dbui-contents" role="columnheader"><button type="button" className="dbui-th-add" aria-label="Add property" title={`Add property (${visibleKeys("Alt+C")})`} aria-keyshortcuts="Alt+C" onClick={(e) => setAddProp(e.currentTarget)}><Icon name="plus" size={14} /></button></div>}
         </div>
         {vItems.map((vi) => {
           const it = items[vi.index] as FlatItem;
@@ -866,7 +927,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           }} />
       )}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
-      {addProp && <AddPropertyMenu view={view} anchor={addProp} onClose={() => setAddProp(null)} />}
+      {addProp && <AddPropertyMenu view={view} anchor={addProp} onClose={() => { setAddProp(null); gridRef.current?.focus({ preventScroll: true }); }} />}
     </div>
   );
 }
