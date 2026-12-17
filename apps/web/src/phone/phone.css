@@ -326,7 +326,7 @@ html[data-phone] .row-peek-body .title-input { min-height: var(--phone-hit); }
 html[data-phone] .dbui-rowprop { position: relative; grid-template-columns: min(42%, calc(var(--space-8) * 3)) minmax(0, 1fr); }
 html[data-phone] :is(.dbui-rowprop-name, .dbui-rowprop-value) { min-height: var(--phone-hit); }
 
-html[data-phone] .dbui-rowprop-value :is(.dbui-data, .dbui-link, .dbui-relation) {
+html[data-phone] .dbui-rowprops :is(.dbui-clip, .dbui-pill-text, .dbui-data, .dbui-link, .dbui-relation) {
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;

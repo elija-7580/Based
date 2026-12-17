@@ -32,7 +32,8 @@ async function books(page: Page, theme: string, center: boolean) {
       { id: "link", name: "Fortsetzung", type: "relation", relation: { databaseID: db.id } },
       { id: "date", name: "Termin", type: "date" },
       { id: "done", name: "Gelesen", type: "checkbox" },
-      ...Array.from({ length: 5 }, (_, i) => ({ id: "t" + i, name: "Notiz " + i, type: "text" })),
+      { id: "edition", name: "Angaben zur Ausgabe", type: "select", options: [{ id: "ed", name: "Vollständige Ausgabe mit Anmerkungen", color: "blue" }] },
+      ...Array.from({ length: 4 }, (_, i) => ({ id: "t" + i, name: "Notiz " + i, type: "text" })),
     ];
     store.transact("Bücher", tx => {
       tx.put({ kind: "database", data: { ...db, properties } });
@@ -41,7 +42,7 @@ async function books(page: Page, theme: string, center: boolean) {
       }
       const date = { date: { _0: { start: 819625872, end: 829709872, includeTime: true } } };
       rows.forEach((r, i) => tx.put({ kind: "block", data: {
-        ...store.blocks.get(r), text: ["Die Verwandlung", "M", "Das Schloss"][i] ?? "Buch " + i, values: { date },
+        ...store.blocks.get(r), text: ["Die Verwandlung", "M", "Das Schloss"][i] ?? "Buch " + i, values: { date, edition: { select: { _0: "ed" } } },
       } }));
     });
     history.navigate({ name: "page", id });
@@ -66,10 +67,12 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: theme });
       const center = (theme === "dark") !== (width === 320 || width === 932);
-      const inset = info.project.name === "chromium" && width === 430 ? 34 : 0;
+      const side = info.project.name === "chromium" && width === 844 ? 47 : 0;
+      const top = info.project.name === "chromium" && width === 430 ? 59 : 0;
+      const inset = top ? 34 : side ? 21 : 0;
       if (inset) {
         const cdp = await page.context().newCDPSession(page);
-        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: inset, left: 0, right: 0 } });
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom: inset, left: side, right: side } });
       }
       await books(page, theme, center);
       const shot = async (name: string) => {
@@ -92,6 +95,15 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       const pane = detail.locator(".astryx-layout-content").first();
       await expect.poll(() => pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       await expect(page.getByTestId("row-peek")).toHaveAttribute("data-mode", center ? "centerPeek" : "sidePeek");
+      for (const text of ["Angaben zur Ausgabe", "Vollständige Ausgabe mit Anmerkungen"]) {
+        await expect.poll(() => props.getByText(text, { exact: true }).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      const controls = detail.locator(".astryx-layout-header button");
+      await expect(controls.first()).toBeVisible();
+      expect(await controls.evaluateAll((buttons, safe) => buttons.every(button => {
+        const box = button.getBoundingClientRect();
+        return box.top >= safe.top && box.left >= safe.side && box.right <= innerWidth - safe.side;
+      }), { side, top })).toBe(true);
       await shot("detail");
       for (const [field, option] of [[genre, "Roman"], [relation, "M"]] as const) {
         await field.tap();
@@ -110,12 +122,18 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
             const box = el.getBoundingClientRect(), vp = visualViewport!;
             return Math.abs(box.top - vp.offsetTop) < 1 && Math.abs(box.height - vp.height) < 1;
           })).toBe(true);
-          await expect(choice).toBeInViewport();
+          await expect(choice).toBeInViewport({ ratio: 0.99 });
+          expect(await choice.evaluate(el => {
+            const box = el.getBoundingClientRect(), vp = visualViewport!;
+            return box.top >= vp.offsetTop && box.bottom <= vp.offsetTop + vp.height;
+          })).toBe(true);
           expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
         if (field === genre) await shot("options");
         if (theme === "dark") await keyboard(page, true);
-        await choice.tap();
+        // A locator tap would scroll first and could hide a clipped option.
+        const point = (await choice.boundingBox())!;
+        await page.touchscreen.tap(point.x + point.width / 2, point.y + point.height / 2);
         await keyboard(page, false);
         await expect(field).toContainText(option);
       }
