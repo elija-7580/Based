@@ -33,3 +33,13 @@ Auch auf 1ed87318 mit den Einstellungen aus G3 ist das lokale Budget nicht repro
 Auf main 1ed87318 fehlt der Mailfaden in `packages/brain/src/domain/relations.ts` (ObjectType, refFor) und `packages/brain/src/domain/links.ts` (LINKABLE). Mail bleibt auf dem Server. Das vorhandene `linkedTask` in `apps/web/src/worker/host.ts` prüft Quellen im Workspace. Für MailScreen, Connected und den Objektwähler bitte einen autorisierten, kontogebundenen Verweis auf den Faden anbieten, der weder Betreff noch Inhalt in den Workspace übernehmen muss. Eine nackte ID darf keine lokale Aufgabe oder ein fremdes Konto treffen. Benötigt werden die Abfragen vom Faden zu Aufgabe und Lauf und zurück, auch nach Neustart. Die Oberfläche hat heute nur `based://mail/…` als Ziel.
 
 Für Seite, Person und Mail bitte in `apps/web/src/worker/agents.ts` und `packages/brain/src/agents/delegate.ts` die explizite Quelle am Aufruf `delegate` unterstützen. Ziel ist ein gemeinsamer Schreibvorgang für Verbindung und Zuweisung mit `rowID` und `run.id` als Antwort. Heute benötigen Seite und Person erst `linkedTask` und dann `delegate` auf der neuen Zeile. Im Fehlerfall bleibt die angelegte Aufgabe bestehen. Für bestehende Aufgaben ist `rowID` verfügbar. Kein impliziter Versand von Objektdaten.
+
+## J7 · Rückverweise aus geschriebenen Beiträgen
+
+Für Connected in der Detailansicht bitte in `packages/brain/src/domain/relations.ts` (relationsOf) und
+`apps/web/src/worker/host.ts` bei einem gespeicherten Aufgabenkommentar, Auftrag und eigenen Chatbeitrag
+die internen Objektadressen des Beitrags indexieren. Benötigt werden Quelltyp, Quell-ID (Aufgabenzeile bzw.
+Unterhaltung), Beitrags-ID und Zieltyp samt Ziel-ID. Nach Bearbeiten oder Löschen veraltete Treffer entfernen.
+Bei Mail nur für das autorisierte Konto und nach explizitem Speichern, kein Export von Betreff oder Nachricht.
+Die UI soll keine zweite Verknüpfung im Entwurf anlegen. In `packages/brain/src/agents/taskComments.ts`
+bitte Links bei der Suche nach @Agent ausnehmen. Gegenwärtig löst auch ein Titel mit „ @Main agent“ aus.

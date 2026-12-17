@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedObjectLink, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 
@@ -111,6 +111,7 @@ export function AstryxKit() {
           <VStack gap={3}>
             <BasedTabs label="Meeting" value={tab} onChange={setTab} tabs={[{ id: "summary", label: "Summary" }, { id: "notes", label: "Notes" }, { id: "transcript", label: "Transcript" }]} />
             <HStack gap={2} wrap="wrap" vAlign="center">
+              <BasedObjectLink href="#home" label="Home" />
               <BasedToken label="Agenda: release" onRemove={() => setPicked("Removed token")} />
               <BasedToken label="Ada" color="blue" onClick={() => setPicked("Ada")} />
               <BasedToken label="1:05" mono onClick={() => setPicked("1:05")} description="Play from here" />

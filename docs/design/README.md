@@ -197,3 +197,12 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### Verweise beim Schreiben · J7
+
+Im Kommentar und im Mailtext fehlte die Auswahl, im eigenen Chatbeitrag blieb die Adresse als Text stehen.
+Wie bei Notion fügt @ am Wortanfang ein Objekt an der Schreibstelle ein. Wie in Linear öffnet der Name im
+fertigen Beitrag das Ziel. Nur der Name ist unterstrichen. Das hält den Satz lesbar und benutzt die jeweils
+gewählte Schrift, die vorhandene Textfarbe und den Fokusrahmen in beiden Themes. Kein zusätzlicher Kasten.
+Im Klartextentwurf bleibt der tatsächlich übermittelte Text sichtbar. Bei Mail steht der Sprung unter dem Text,
+damit der Nutzer vor dem Versand prüfen kann, was er teilt. Auswahl, Versand und Zuweisung bleiben getrennt.

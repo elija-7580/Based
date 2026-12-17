@@ -229,3 +229,16 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Objekt im Text · J7
+
+- Im Blockeditor bleibt der Eintrag Teil des Texts. In Klartextfeldern (Home, Chats, Auftrag, Kommentar,
+  Mailtext und Antwort) öffnet ein direkt getipptes @ am Wortanfang denselben ObjectPicker wie der Knopf in Home.
+  Die Auswahl nutzt das Objektverzeichnis aus dem Editor. Enter setzt am Cursor ein, Esc lässt das @ stehen.
+  Adressen, eingefügter Text und laufende Zeicheneingabe per IME lösen keine Auswahl aus.
+- Ein Titel in einem gesendeten Kommentar oder Chatbeitrag ist ein BasedObjectLink mit internem Sprungziel,
+  im Mailentwurf folgt er dem Textfeld. Linear zeigt das Ziel im Satz, Notion lässt es an Ort und Stelle wählen.
+  Klick und Enter führen über dieselbe Route. Das erspart Kopieren und Suchen. Unterstreichung und Umbruch ohne
+  neue Farbwerte, Schriftgrößen oder Flächen. Ein Link erteilt weder Leserechte noch einen Auftrag.
+- Bei Mail nur sichtbaren Titel und Adresse einfügen. Aus dem Öffnen einer Auswahl oder einem Entwurf folgt
+  keine gespeicherte Beziehung. Connected zeigt ausschließlich vom Speicher gelieferte Gegenrichtungen.
