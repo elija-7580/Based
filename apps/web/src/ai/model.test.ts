@@ -23,6 +23,26 @@ function device(request?: typeof fetch) {
 }
 
 describe("G1", () => {
+  it("schützt eine feste Wahl nach Neustart vor einem Wechsel auf eine bezahlte Route", () => {
+    const { config, rt } = device();
+    rt.note(plan);
+    config.setChatGPT(true);
+    const settings = JSON.stringify(config.getState().settings);
+    const restored = new AiConfig({ storage: { getItem: () => settings, setItem: vi.fn() }, runtime: () => rt });
+    expect(restored.activeModel()?.ref).toBe("chatgpt/auto");
+    rt.note({ providers: [], model: { ready: true, source: "server", ref: "openai/billed" } });
+    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("codex login") });
+    rt.disconnect();
+    expect(resolveModel(restored)).toMatchObject({ ready: false, fix: expect.stringContaining("nicht erreichbar") });
+    rt.note(plan);
+    expect(restored.activeModel()?.ref).toBe("chatgpt/auto");
+  });
+
+  it("übergeht einen gesperrten Standard eines älteren Servers nicht", () => {
+    const { rt, config } = device();
+    rt.note({ providers: [{ id: "chatgpt", isDefault: true, ready: false }, { id: "claude", ready: true }] });
+    expect(config.activeModel()).toBeUndefined();
+  });
   it("folgt dem Workspace-Server automatisch und lässt ein bereites Abo ausdrücklich wählen", () => {
     const { rt, storage } = device();
     const cfg = new AiConfig({ runtime: () => rt, automaticServer: () => true, storage });
@@ -43,7 +63,7 @@ describe("G1", () => {
   it("bevorzugt die Serverwahl vor alten automatisch gespeicherten Abos", () => {
     const { rt, config } = device();
     config.setClaudePlan(true);
-    const settings = JSON.stringify(config.getState().settings);
+    const settings = JSON.stringify({ ...config.getState().settings, pinnedPlan: undefined });
     const restored = new AiConfig({ storage: { getItem: () => settings, setItem: vi.fn() }, runtime: () => rt });
     rt.note({ providers: [
       { id: "claude", summary: "ok", ready: true },

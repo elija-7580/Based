@@ -56,6 +56,8 @@ export interface AiSettings {
   providers: Record<ProviderKind, ProviderSettings>;
   /** Gewähltes Modell als „<anbieter>/<modell>“. */
   model?: string;
+  /** Old installations also saved automatic adoptions as model. Only new explicit choices pin a plan. */
+  pinnedPlan?: true;
   permission: PermissionMode;
   /** BSD-245: Modus vor dem Plan-Modus. */
   planReturn?: PermissionMode;
@@ -115,6 +117,7 @@ function sanitize(raw: unknown): AiSettings {
   if (r.permission === "ask" || r.permission === "askEdits" || r.permission === "free" || r.permission === "plan") out.permission = r.permission;
   if (r.planReturn === "ask" || r.planReturn === "askEdits" || r.planReturn === "free") out.planReturn = r.planReturn;
   if (isComputeLevel(r.compute)) out.compute = r.compute;
+  else if (r.pinnedPlan && out.model && /^(claude\/auto|chatgpt\/(auto|low|high))$/.test(out.model)) out.pinnedPlan = true;
   return out;
 }
 
@@ -160,7 +163,9 @@ export class AiConfig {
 
   private readonly automaticServer: AiConfigOptions["automaticServer"];
   private snapshot: AiState | undefined;
-  private explicitPlan: string | undefined;
+  private get explicitPlan() {
+    return this.state.settings.pinnedPlan ? this.state.settings.model : undefined;
+  }
   private readonly runtime: AiConfigOptions["runtime"];
 
   constructor(opts: AiConfigOptions = {}) {
@@ -238,6 +243,7 @@ export class AiConfig {
     const hasKey = key ? { ...this.state.hasKey, [kind]: true } : this.state.hasKey;
     const settings = { ...current, providers: { ...current.providers, [kind]: { baseURL, models } } };
     const selected = this.localChoice();
+    if (this.explicitPlan) return this.save(settings, hasKey);
     if (!selected || selected.kind === kind && !models.includes(selected.model)) {
       settings.model = kind + "/" + models[0];
       delete settings.compute;
@@ -252,7 +258,7 @@ export class AiConfig {
     const chosen = next.model ? splitModelRef(next.model) : undefined;
     if (chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) {
       delete next.model;
-      this.explicitPlan = undefined;
+      delete next.pinnedPlan;
     }
     this.save(next);
   }
@@ -282,8 +288,9 @@ export class AiConfig {
 
   /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
   setModel(ref: string | undefined) {
-    this.explicitPlan = ref && /^(chatgpt|claude)\//.test(ref) ? ref : undefined;
     const next = { ...this.state.settings };
+    if (ref && /^(chatgpt|claude)\//.test(ref)) next.pinnedPlan = true;
+    else delete next.pinnedPlan;
     if (ref) next.model = ref;
     else delete next.model;
     delete next.compute;
@@ -292,8 +299,8 @@ export class AiConfig {
 
   /** BSD-242: Low/Auto/High einschalten (`undefined` = wieder das gewählte Modell). */
   setCompute(level: ComputeLevel | undefined) {
-    if (level) this.explicitPlan = undefined;
     const next = { ...this.state.settings };
+    if (level) delete next.pinnedPlan;
     if (level) next.compute = level;
     else delete next.compute;
     this.save(next);
@@ -362,7 +369,20 @@ export class AiConfig {
 
   serverReachable() { return this.runtime?.().getState().reachable === true; }
 
-  serverModel() { return this.runtime?.().serverModel(); }
+  serverModel() {
+    const runtime = this.runtime?.();
+    const status = runtime?.serverModel();
+    const pin = this.explicitPlan;
+    if (!pin || !runtime || !status || status.checking || !runtime.getState().reachable) return status;
+    const id = pin.split("/")[0]!;
+    if (status.ref?.startsWith(id + "/") || runtime.providerList().some(p => p.id === id && p.ready)) {
+      return { ...status, ref: pin, source: "plan" as const };
+    }
+    const fix = id === "chatgpt"
+      ? "Auf dem Server anmelden mit docker compose exec based codex login --device-auth."
+      : "Auf dem Server docker compose exec based claude starten und /login eingeben.";
+    return { ...status, ref: undefined, source: undefined, fix };
+  }
 
   private serverChoice(): ModelChoice | undefined {
     const { source, ref } = this.serverModel() ?? {};
@@ -373,11 +393,12 @@ export class AiConfig {
 
   activeModel(): ModelChoice | undefined {
     const server = this.serverModel();
+    if (this.runtime && this.explicitPlan) return this.serverChoice();
     if (!server) return this.localChoice();
     if (this.state.settings.model) {
       // Eine lokale Wahl bleibt auch nach einem Neustart lokal.
       const selected = this.models().find(m => m.usable && m.ref === this.state.settings.model &&
-        (this.isLocal(m) || m.ref === this.explicitPlan));
+        this.isLocal(m));
       if (selected) return selected;
     }
     if (server.checking) return undefined;
@@ -423,7 +444,6 @@ export class AiConfig {
   modelChanged() { this.set({}); }
 
   serverChanged() {
-    this.explicitPlan = undefined;
     this.codexSessions.clear();
     this.set({});
   }

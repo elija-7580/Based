@@ -63,6 +63,13 @@ function schedule(app: Awaited<ReturnType<typeof server>>["app"], now: number, i
 const runsOf = (app: { sync: { store: WorkspaceStore } }) => listRecords<RunData>(app.sync.store, RUN_TYPE);
 
 describe("Agenten auf dem Server mit Abo", () => {
+  it("G1: abgemeldete CLI fällt ohne ausdrückliche Wahl nicht auf einen Serverschlüssel zurück", async () => {
+    const { app } = await server({ codex: "none", env: { BASED_ANTHROPIC_API_KEY: "fixture" } });
+    expect((await get(app.url + "/agents/v1/providers")).body?.model).toMatchObject({
+      ready: false, fix: expect.stringContaining("docker compose exec based claude"),
+    });
+  });
+
   it("G1: frisches Gerät und Scheduler wählen das angemeldete Abo vor einem Serverschlüssel", async () => {
     const { app, now } = await server({ codex: "chatgpt", env: { BASED_ANTHROPIC_API_KEY: "fixture" } });
     const parentID = createPage(app.sync.store, { title: "Ideas" });

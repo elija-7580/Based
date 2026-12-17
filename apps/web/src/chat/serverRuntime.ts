@@ -41,7 +41,8 @@ function resolveResponse(body?: Providers): ServerModel {
   }
   // Ältere Server liefern nur die Liste. Ohne explizite Modellroute niemals einen Schlüssel voraussetzen.
   const plans = body.providers?.filter(p => p?.ready === true && (p.id === "claude" || p.id === "chatgpt"));
-  const plan = plans?.find(p => p.isDefault) ?? plans?.[0];
+  const pinned = body.providers?.find(p => p?.isDefault);
+  const plan = pinned ? plans?.find(p => p.id === pinned.id) : plans?.[0];
   return plan ? { ref: plan.id + "/auto", source: "plan" } : { fix: loginHint(body) };
 }
 

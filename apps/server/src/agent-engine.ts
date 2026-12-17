@@ -161,7 +161,7 @@ export class ServerAgents {
     return first && bare ? { kind: first, model: bare } : undefined;
   }
 
-  /** Explicit server choice, then signed-in subscription, then server key. */
+  /** Explicit server choice, otherwise use a subscription when CLI sessions are enabled. */
   private async defaultChoice(status?: { claude: boolean; chatgpt: boolean }): Promise<{ kind: string; model: string } | undefined> {
     const d = this.defaultRef();
     const plan = this.plan;
@@ -169,7 +169,9 @@ export class ServerAgents {
     if (status?.claude ?? (await claudeStatusOf(plan.coding, plan.host)).ready) return { kind: "claude", model: "auto" };
     if (status?.chatgpt ?? (await chatgptStatusOf(plan.coding, plan.host)).ready) return { kind: "chatgpt", model: "auto" };
     const hasClaude = plan.coding.agents().some((a) => a.id === "claude");
-    return d ?? { kind: hasClaude ? "claude" : "chatgpt", model: "auto" };
+    if (!hasClaude && !plan.coding.agents().some(a => a.id === "codex")) return d;
+    // Do not start spending API credits merely because the last signed-in CLI logged out.
+    return { kind: hasClaude ? "claude" : "chatgpt", model: "auto" };
   }
 
   async chatProvider(ref: string) {
