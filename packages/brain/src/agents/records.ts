@@ -103,6 +103,7 @@ export interface RunData {
    * Stand, Ergebnis und Kosten meldet der Agent mit `update_run`.
    */
   external?: boolean;
+  captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   [key: string]: unknown;
 }
 

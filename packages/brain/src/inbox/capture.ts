@@ -7,7 +7,7 @@ import { NOTIFICATION_TYPE, type NotificationData } from "./notifications.js";
 
 export interface QuickCapture {
   id: string;
-  source: "watch" | "share" | "inbox";
+  source: "watch" | "share" | "inbox" | "mcp";
   at: number;
   text?: string;
   duration?: number;
@@ -33,15 +33,19 @@ export function saveQuickCapture(store: WorkspaceStore, item: QuickCapture) {
   const page = derivedID("capture-page-v1", item.source, item.id);
   const notification = derivedID("capture-inbox-v1", item.source, item.id);
   if (store.blocks.has(page)) return page;
+  if (store.persistence?.tombstone(`block:${page}`) || store.persistence?.tombstone(`block:${notification}`)) {
+    throw new Error("This capture was deleted.");
+  }
   const text = item.text?.trim();
   const asset = item.asset;
   if (!asset && !text) throw new Error("Add a note or file.");
   const kind = captureKind(item);
-  const source = item.source === "watch" ? "Apple Watch" : item.source === "share" ? "Share" : "Inbox";
+  const source = item.source === "watch" ? "Apple Watch" : item.source === "share" ? "Share" : item.source === "mcp" ? "MCP" : "Inbox";
   const title = (text ? captureTextParts(text).title : asset?.name || kind).slice(0, 180);
   const at = fromMs(item.at);
   const data: NotificationData = {
     v: 1, kind: "capture", captureID: item.id, state: "unseen", at, key: "page:" + page, title, actor: { kind: "system", name: source },
+    ...(text || !asset || asset.mime?.startsWith("audio/") ? { captureIdea: { status: "waiting" as const, reason: "Original saved. Awaiting idea filing or owner confirmation." } } : {}),
     body: kind + " · " + source, target: { type: "page", id: page },
     ...(asset ? { captureFile: { id: asset.id, name: asset.name, size: asset.size, ...(asset.mime ? { mime: asset.mime } : {}) } } : {}),
   };
