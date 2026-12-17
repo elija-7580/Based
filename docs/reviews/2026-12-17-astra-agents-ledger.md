@@ -9,9 +9,9 @@ Start in der Cloud im Worktree Based-astra-agents auf origin/main 69bfd231. PR 2
 | G3 Routinen | Server und Worker lokal geprüft, #236 auf main, Anzeige Task 2 |
 | G4 Mail | offen, automatische Freigabe dreimal rot |
 | G5 GitHub | Server und Client lokal geprüft, #240 auf main, Schaltfläche bei Aufgabe 2 |
-| G6 Ideen | in Arbeit |
-| G7 MCP | offen |
-| G8 Gedächtnis | offen |
+| G6 Ideen | Server lokal geprüft, #242 auf main, Gerät und Ton ohne Transkript offen |
+| G7 MCP | offen, #245 geschlossen, Beta-Vorbereitung mit Freigabe unvereinbar |
+| G8 Gedächtnis | in Arbeit |
 | G9 Last und Neustart | offen |
 
 Nächster Schritt ist die Prüfung von AGENTS.md, Graph, Übergabe und Automatisierung.
@@ -169,3 +169,67 @@ Aktiv auf astra/agents-capture ab c40a906a. Kein PR. Nächster Schritt ist die Z
 - [PR #242](https://github.com/elija-7580/Based/pull/242) auf astra/agents-capture bei fb923ac9 offen. Erster vollständiger lokaler Schnellcheck und CI laufen.
 
 - Erster vollständiger lokaler --fast auf fb923ac9 gescheitert. Der Server prüft die Gesamtliste in mcp.test.ts getrennt vom Brain-Inventar. Genau die beiden neuen Werkzeuge fehlten in der Erwartung. Beide ergänzt, vollständigen Mengenvergleich und Grenzen der kurzen Liste beibehalten. 77 Server- und 103 Brain-Tests plus Lint danach grün. Zweiter lokaler Durchlauf und neue CI als Nächstes.
+
+- Zweiter vollständiger --fast lokal mit 36 Smoke- und 10 Beta-Tests grün. CI Merge-Check 153964043226 auf 32763d41 grün, #242 als 5e146682 auf main. Nach Fetch und Merge neue Owner-Übergabe zu verknüpften Aufträgen in G7 übernommen.
+
+## G7 Prüfliste
+
+Aktiv auf astra/agents-mcp ab 5e146682. Kein PR. Nächster Schritt ist der Abgleich zwischen Befehlsregister und MCP einschließlich Freigaben.
+
+- Dokumentation und vorhandene Werkzeuge, alle fachlichen Befehle einschließlich Tests vergleichen. Echter HTTP-MCP-Zugriff mit denselben Berechtigungen. Inventartest muss bei fehlender Abdeckung scheitern.
+- Außenwirkung und Löschung nur nach Freigabe über das Serverjournal, Aufruf mit konkreter Nutzlast binden. Keine doppelte Ausführung oder Abkürzung über allgemeine Werkzeuge. Keine neuen Befugnisse aus Nutzlasten ableiten.
+- Anfrage aus Aufgabe 2 prüfen. Gemeinsames Anlegen und Zuweisen aus Seite und Person, kontogebundene Mailquelle ohne Übernahme von Betreff oder Inhalt. Sichere Zuordnung in beide Richtungen auch nach Neustart. Kein Versand.
+- Ohne App oder Board, keine Vollabfrage pro Ereignis oder unnötige Modellarbeit. Server- und Regressionstests, unabhängige Prüfung und beide Merge-Checks.
+
+- Die vier MCP- und Architektur-Dokumente mit dem Register abgeglichen. Sieben Aufgaben- und vier Projektbefehle. Die bisherige Liste prüft nur einzelne Werkzeuge und keine Registerparität. Die Lösch- und Freigabewerkzeuge im Workspace verwenden teils nur den lokalen Aufruf, der Freigabeweg für IMAP/CalDAV kennt das Serverjournal. Ziel ist derselbe einmalige Nachweis für beide Pfade, auch über run_tool und bei gelockerten Agentenrechten. Die direkte Bedienbarkeit von Rollen und die Grenze zu den Serverdaten bleiben bestehen.
+
+
+- Sieben Aufgaben- und vier Projektwerkzeuge durchlaufen dasselbe Befehlsregister wie die App. Der erste Test meldete fehlendes task_get und eine Löschung ohne Freigabe. Die neuen MCP-Fälle einschließlich drei bisher unbelegter Kontaktwerkzeuge laufen inzwischen über HTTP. Das Serverjournal bindet Bestätigungen an den konkreten Werkzeugaufruf. Eine parallele Typprüfung ließ den dynamischen Import des Journaltests ins Zeitlimit laufen. In Folge 66 Server- und 92 Brain-Prüfungen grün.
+- Die neue Gegenprobe zu J6/J7 fand nach abgelehnter Zuweisung zwei zusätzliche Datensätze. Anlegen, Zuweisen und Verknüpfen von Seite oder Person liegen jetzt in einer Transaktion. Mail braucht einen autorisierten Serveraufruf. Der Test erhält bisher 404 statt 401. Nächster Schritt sind der Mailverweis und die gesamte Prüfliste.
+
+
+
+- Erste vollständige Teilprüfung mit Mail und Verknüpfungen grün, 168 Tests, drei Typprüfungen und Lint. Das unabhängige Review fand doppelte Fadenkennungen, fehlende Kontrolle der Quelle nach Sync, wiederholte Anfragen in anderer Schlüsselreihenfolge, wechselnden Papierkorb, asymmetrische Rechte und ungeprüfte Freigabekennungen. Die Gegenproben waren bei gleicher Faden-ID, fehlender Serverkennung und einem gesperrten Zuweisungsnamen rot. Danach 169 Teilprüfungen, Typen und Lint grün. Die Server-Tabelle server_mail_sources bindet Konto, Faden, Quelle, Aufgabe und Lauf. Nur die Besitzerroute kann die Zuordnung anlegen. Der Zugriff benötigt beide unveränderten Verknüpfungen. Zusätzliche Indizes für Faden, Aufgabe und Lauf. Leeren des Papierkorbs bindet die Liste der Ziele. Entscheidungen nach dem Start lesen nur die betroffenen Aufträge. Alle Änderungen am externen Mail- und Kalenderkonto brauchen über MCP eine Freigabe.
+- Die Besitzergeräte dürfen wie bisher Entscheidungen über den Sync übermitteln. Unabhängige kryptografische Bestätigung je Geräteentscheidung liegt außerhalb des vorhandenen Vertrauensmodells. Ein MCP-Zugang hat keinen Zugriff auf diesen Sync. Das Prüfen der Berechtigung zum Lesen einzelner Aufgaben sperrt keinen davon unabhängigen Listenbefehl. Projektrechte werden für Zielkennungen und beim Freigeben geprüft. Für Seite und Person nutzt die Prüfung den Worker-Befehl im Brain, alle Verbindungen verwenden dasselbe Speicherformat. Mailprüfung mit echtem Neustart und fremdem MCP-Zugang. Doku und Übergabe ergänzt. Nächster Schritt zweite Prüfung und PR.
+
+
+- 169 gezielte Prüfungen inklusive direkter Sperre im Projekt und synchroner Wiederholung während der Warteschlange, Lint und Server-Typprüfung grün. Zweites unabhängiges Review läuft. Weiter mit den Merge-Prüfungen auf astra/agents-mcp.
+
+- [PR #245](https://github.com/elija-7580/Based/pull/245) auf astra/agents-mcp offen. Die zweite Prüfung hat den fehlenden Abgleich indirekter Projektrechte, den Fehlerfall bei mehreren Bestätigungen und eine Lücke in zwei Negativtests gefunden. Ein neues Beispiel hat den Projektfehler bestätigt. Nachbesserung für die Aufgabenzeile, den GitHub-Auftrag und den Projektpfad, getrennte Fehlerbehandlung je freigegebenem Auftrag. Die Tests für Vertauschen und Wiederholung enthalten jetzt die korrekte Serverkennung, sodass das Journal entscheiden muss. Aufgaben- und Laufverknüpfung aus Kontakt und Seite in beiden Richtungen nach Serverneustart grün. GET und POST der Mailverbindung weisen MCP-Geräte ab. Der getrennte SQL-Verweis kann bei einem Speicherausfall als unbenutzbarer Eintrag bleiben. Ohne beide passenden Links und den Lauf ist keine Zuordnung auflösbar. Kein Wechsel des Sync- oder Speichermodells. delegate_task ist die Übergabe einer Leitung an ein Mitglied im laufenden Squad. Ein Verbot dieser speziellen Übergabe verbietet nicht die separate direkte Zuweisung. resolve_inbox und update_run dürfen diese Fragen nicht beantworten.
+
+- 170 gezielte Prüfungen einschließlich der Projektregel und beider Negativtests, Lint, Server- und Brain-Typprüfung grün. Dritte unabhängige Prüfung und Gesamtprüfung folgen. Die Kopie einer vollständigen Entscheidung aus einem schreibberechtigten Besitzer-Sync gilt im vorhandenen Protokoll als Bestätigung. Nur die Besitzergeräte und der Server haben diesen Schreibzugang. Agenten mit MCP-Zugang erhalten dort 403.
+
+- Drittes Review nachgetragen. Eine ausdrückliche ask-Regel lehnte die Anfrage vor dem Anlegen der Frage ab. HTTP-Probe für Entwurf und Versand rot, nach Korrektur grün, auch bei späterem deny. Der zusätzliche Host braucht das Journal nun bereits laut Typ. Fehlt das Werkzeug zur Ausführungszeit, wird der Auftrag als fehlgeschlagen gemeldet. Projektbezogene Sperren für update_row gelten auch bei Sammeländerungen. Für die umfassende Liste bleiben die Befehlsrechte des Besitzers maßgeblich. Eine Projektregel ist keine allgemeine Lesesperre für Teile des Workspace. Die Kennung eines Mailfadens ist in der Verknüpfung für Workspace-Leser als gemeinsamer Bezug erkennbar. Konto, echte Faden-ID und Inhalt sind nur beim Besitzer auflösbar. Schaltflächen bleiben bei Aufgabe 2. Die Suche nach offenen Fragen und Projekten greift auf Record-Arten zu, nicht auf alle Blöcke.
+
+- 171 gezielte Prüfungen, Pakettypen und Lint grün. Abschließende unabhängige Prüfung auf dem aktuellen Diff. Die bestehende Grenze ist das authentifizierte Besitzergerät. Ein gültiger Owner kann über Sync wie über die App bestätigen, der MCP-Zugang hat diese Berechtigung nicht. #245 offen, nächster Schritt sind lokales --fast und CI.
+
+- Vierte Prüfung brachte zwei weitere reproduzierbare Fehler. Eine ausdrückliche Sperre von update_rows allein ließ die Sammeländerung durch. Ein unterbrochener Host-Auftrag blieb nach Neustart in running. Den gestarteten lokalen --fast auf 1bc31d11 deshalb während der Typprüfung beendet. Beide Gegenproben waren rot, jetzt grün. Sammeländerungen prüfen beide Regeln und verwenden den Optionsindex je Store-Version. Die drei neuen Listen blenden Projekte mit einer eigenen Sperre jetzt auch bei ungefilterter Abfrage aus. Eine Sperre gilt weiterhin für das benannte Werkzeug. Äquivalente fachliche Zustände in anderen Werkzeugen brauchen jeweils eine passende Regel. Der Neustart meldet den ungeklärten Ausgang und sendet nichts erneut. Die Wiederverwendung ausstehender Fragen unterscheidet lokale und serverseitige Herkunft. Zugriff über Gerätekennung oder als Besitzer wie bisher.
+
+- Nach den letzten Korrekturen 71 Server- und 100 Brain-Tests, Typprüfung und Lint grün. Vier unabhängige Diff-Prüfungen für G7. #245 bleibt bis zum vollständigen lokalen Durchlauf und grüner CI offen.
+
+- Erster vollständig angestoßener lokaler --fast auf 76140d16 gescheitert. Die Gesamtliste im Zugriffstest mail-routes.test.ts erwartete die neuen GET- und POST-Routen nicht. Beide ergänzt, den vollständigen Vergleich und die 401- und 403-Prüfungen für jede Route beibehalten. 179 gezielte Tests und Lint grün. Jetzt zweite Gesamtprüfung für #245 und unabhängiger Blick auf die Auslieferungsfassung.
+
+- Der zweite Durchlauf auf aa1c662f bestand den ersten Serverdurchgang mit 429 Tests einschließlich aller Mailrouten. Der letzte Diff-Prüfer fand bei delete_forever mit mehreren Kennungen einen tatsächlichen Fehler. Den laufenden --fast vor dem zweiten Format beendet. Neue Gegenprobe rot, eine ausdrücklich gesperrte Seite wurde trotz nachträglicher Sperre zusammen mit einer erlaubten gelöscht. Der Server prüft jetzt die Pfade aller Ziele, auch beim Leeren. task_list wertet Pfade pro Treffer aus. Die Projektprüfung im Stapel erhält die Zeilendaten. Einschränkungen aus dem Review bleiben für neue Mailaufträge ohne Zeilen-ID nach Verlust der HTTP-Antwort und für eine alte unbeantwortete Freigabe. Vor dem Wiederholen den Faden abfragen und ggf. rowID übergeben, alte Anfragen ablehnen. Keine automatische Wiederholung von unklaren Außenwirkungen.
+
+- Fünfte unabhängige Prüfung abgeschlossen, alle 180 gezielten Prüfungen sowie Typen und Lint grün. Auf dem korrigierten Stand folgen der gesamte lokale --fast und CI vor dem Merge von #245.
+
+- G7 **offen**. 400d3a89 bestand beide Datenformate, Lazy Store, 430 Serverprüfungen und 36 Smoke-Tests. Von zehn Beta-Fällen blieben neun grün. Dritter roter Check nach dem Routenvergleich, dem lokalen Beta-Durchgang und CI 153990519418. Der Test apps/web/e2e/beta-requests.spec.ts nimmt ohne Prüfung an, dass trash_page sofort eine Seite in den Papierkorb verschiebt. Das anschließende delete_forever trifft auf eine aktive Seite. Die Verschiebung ohne Bestätigung zu erlauben, wäre eine Ausnahme von G7. Die E2E-Datei gehört zu Aufgabe 2, dort nötigen Schritt in die Übergabe geschrieben. #245 geschlossen, keine Übernahme der Engine- und Formatänderungen auf main. Keine Server-Tabelle aus G7 zu installieren. Rückkehr auf 5e146682 für G8. Nach Fetch neue Aufträge J7 (Verweise, keine Erwähnung im Link) und J8 (Home seit Zeitpunkt) als eigenständige Nacharbeit nach G9 vermerkt.
+
+## G8 Prüfliste
+
+Aktiv auf astra/agents-memory von 5e146682. Kein PR. Nächster Schritt ist die Prüfung des Wegs vom Lernen zum Abruf im zweiten Lauf.
+
+- Eine vom Agenten gelernte Angabe bleibt nach Serverneustart erhalten. Sie steht im nächsten Lauf desselben Agenten zur Verfügung, nicht beim anderen.
+- Der Besitzer kann je Agent die Erinnerungen einsehen und löschen. Gelöschtes wird nicht mehr abgerufen. Bestehende Freigaben, Rechte und gemeinsames Gedächtnis erhalten.
+- Kein Board, keine Ansicht, keine offene App. Zugriff über MCP, kein Modell für Verwaltung, keine Vollabfrage pro Ereignis, bestehendes Budget.
+- Echte lokale Zwei-Lauf-Probe mit SQLite, kontrollierter Uhr und Skriptmodell, Regressionen, unabhängiges Review, lokaler --fast und CI.
+
+- Die erste SQLite-Probe speichert den Fakt mit dem richtigen Agenten und der Laufkennung, der zweite Lauf antwortet trotzdem mit „Unknown“. Beide Laufzeiten verwenden AgentStore.contextPack, das bisher nur die gewählten Projektseiten enthält. Der Memory-Reiter hat bereits Filter und Forget. Direkte MCP-Eingaben können saved_by behaupten. Ziel sind die gespeicherte Zuordnung, derselbe begrenzte Kontext für App und Server und ein Agentenfilter im vorhandenen about_me.
+
+- Skriptmodell mit zwei Agenten und Neustart jetzt grün. Ähnlichkeit galt zuvor über alle Eigentümer, nun zählt die Zuordnung für die Dublettenprüfung und das Ersetzen. Eine bestehende Prüfung erwartete die eigene Fehlermeldung für unbekannte IDs. Diese vor der Prüfung der Eigentümerschaft wieder eingesetzt. Authentifizierter MCP-Abruf über about_me mit agent_id. Neue optionale Eigenschaft memoryAgentID an der Zeile. Kein Vertrauen in ein von einem MCP-Client angegebenes saved_by.
+
+- Das CLI-Abo bekommt keine internen Workspace-Werkzeuge. Die lokale ACP-Probe speicherte zuerst nichts. Ein eng begrenzter Aufruf von remember nach erfolgreicher Antwort und ausdrücklicher Freigabe genau des Werkzeugs speichert jetzt eine Angabe. Der erste Lesetest verglich die gekürzte Anzeige mit einem hinter der Kürzungsgrenze stehenden Satz. Die Fixture beantwortet jetzt die Frage aus dem empfangenen Kontext und antwortet bei fehlendem Fakt mit Unknown. 31 Server-, 118 Brain- und vier Web-Prüfungen, Typen und Lint grün. Erste unabhängige Prüfung fand sichtbare Steuersätze, geänderte Leases, Reste der Kontextgrenze, fehlende Negativproben und die Verwechslung bearbeitbarer Markdown-Zeilen mit einem Eigentumsnachweis. Nachbesserung einschließlich Besitzer-DELETE und geteiltem ACP-Text in Prüfung.
+
+- 169 gezielte Tests inklusive geteilter ACP-Antwort und Besitzer-DELETE grün, Server- und Brain-Typen und Lint ebenfalls. Zweite unabhängige Prüfung meldete nicht maßgebliche Zwischentexte, das erneute Lernen eines alten Fakts, sichtbare Markierungen und Grenzen der automatischen Übergabe. Speichern nur bei Erfolg aus der vollständigen Schlussantwort mit einer pro Aufruf zufälligen Kennung, exakt erlaubtem Werkzeug, aktueller Serverzuständigkeit und unveränderter Wiederholung. Die vorherige Budgetreservierung bleibt bestehen. Reguläre Deltas bleiben sichtbar. Ein erfolgreicher Eintrag läuft über remember und dessen Datenschutzprüfung. Die Steuerzeile steht weder in der sichtbaren Antwort noch im Aufgabenergebnis. Automatischer Abruf prüft nur Zeilen aus der Erinnerungsdatenbank, bevorzugt angeheftete Fakten und zählt den gesamten Kontext samt Überschriften. Alter Markdown-Hinweis genügt für die Anzeige, beim erneuten Lernen entsteht die zugeordnete Zeile. Typen und alle 169 Prüfungen erneut grün. Zusätzliche Altformatprobe läuft.
+
+- Abschließende 170 Prüfungen, Paket-Typen und Lint grün. Weiter mit PR und vollständigen Checks für G8 auf astra/agents-memory. Keine neue Umgebungsvariable oder manuelle Migration. Abo-Lernen optional über die Regel allow based.remember. Ein echter Anbieter könnte den vorgeschlagenen Eintrag auslassen.

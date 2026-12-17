@@ -435,3 +435,23 @@ Ein angemeldetes Besitzergerät sendet `POST /agents/v1/capture-ideas` mit `{"en
 `GET /agents/v1/capture-ideas` zeigt die Einstellung und ob eine Engine konfiguriert ist. Ob das Abo noch angemeldet ist, steht bei `GET /agents/v1/providers`. Abschalten mit `{"enabled":false}`. Für eine zuvor erfasste Idee oder einen fehlgeschlagenen Versuch nach Prüfung des Originals einmal `{"retry":"Hinweis-ID"}` an denselben Endpunkt senden. Die ID liefert `get_capture` als `receiptID`. Ein Neustart setzt Wartende fort. Eine unterbrochene Modellantwort verlangt eine neue Bestätigung. Der Server speichert Regel und Wiederholungsfreigabe in `server_capture_ideas` und `server_capture_retry`. Er legt beide und den Zeitindex im vorhandenen Wirkungsjournal automatisch an.
 
 Diese Regel erzeugt keine Transkripte. Ohne fertiges Meeting-Transkript wartet die Sprachnotiz. Bilder und andere Dokumente bleiben bei der separat freigegebenen Zusammenfassung und Dateiablage.
+
+## Erinnerungen je Agent
+
+Läufe auf dem Server und im Worker erhalten maximal zwölf aktive Fakten aus den neuen eigenen Erinnerungen
+mit höchstens 2.400 Zeichen innerhalb des bisherigen Kontextlimits. Angeheftete Einträge kommen zuerst,
+dann die zuletzt geänderten. Gelöschte, überholte und noch zu prüfende Einträge fehlen im nächsten Lauf.
+Explizite Suchanfragen im gemeinsamen Workspace bleiben möglich. Der Agentenfilter ist keine Zugriffssperre
+für den Workspace.
+
+Bei Abo-Sitzungen am Server schaltet eine ausdrückliche Regel `allow based.remember` die freiwillige Ablage
+eines einzelnen Fakts am Ende einer erfolgreichen Antwort ein. Die Regel in den Agenteneinstellungen des
+Hauptagenten eintragen, wenn dieses Verhalten erwünscht ist. Eine pauschale Erlaubnis reicht dafür nicht.
+Der Server verarbeitet eine einzelne, für den laufenden Auftrag markierte Schlusszeile mit höchstens
+320 Zeichen über das vorhandene Werkzeug. Es läuft keine zweite Modellanfrage. Ein Modell kann den Vorschlag
+weglassen. Sensible Angaben brauchen wie bisher die Prüfung in Memories. API-Modelle verwenden ihr normales
+Werkzeug `remember`. Die Herkunft kommt aus dem laufenden Auftrag.
+
+Im Reiter Memory nach Agent filtern und bei Bedarf „Forget“ wählen. Der Besitzer kann auch
+`DELETE /agents/v1/:agentID/memories/:id` aufrufen. Der Eintrag wandert bei passender Zuordnung in den
+Papierkorb. Frühere Laufprotokolle bleiben erhalten.

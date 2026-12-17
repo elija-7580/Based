@@ -58,7 +58,7 @@ export const AGENT_LINK = "based://agent/";
 export function savedByID(body: string): string | undefined {
   for (const line of body.split("\n")) {
     const m = /^Saved by:.*\(based:\/\/agent\/([^)\s]+)\)/.exec(line.trim());
-    if (m) return decodeURIComponent(m[1]!);
+    if (m) try { return decodeURIComponent(m[1]!); } catch { /* ignore a malformed legacy link */ }
   }
   return undefined;
 }
@@ -525,7 +525,8 @@ export class AgentBrain {
       if (name && (MEMORY_KINDS as readonly string[]).includes(name)) kind = name as MemoryKind;
       const body = this.linkedBody(row.id);
       const about = aboutIDs(body);
-      const by = savedByID(body);
+      const author = row.props?.memoryAgentID;
+      const by = typeof author === "string" ? author : savedByID(body);
       return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), ...(by ? { by } : {}), updatedAt: row.updatedAt };
     }).sort((a, b) => b.updatedAt - a.updatedAt).map(({ updatedAt: _u, ...m }) => m);
   }
@@ -551,6 +552,17 @@ export class AgentBrain {
     if (!pid) return {};
     const opt = this.store.databases.get(db)?.properties.find((p) => p.id === pid)?.options?.find((o) => o.name === option)?.id ?? addOption(this.store, db, pid, option);
     return opt ? { [pid]: { select: { _0: opt } } as PropertyValue } : {};
+  }
+
+  /** Only structured attribution is eligible for automatic recall. Markdown-only attributions remain visible. */
+  factsFor(agentID: string): { id: string; title: string }[] {
+    const db = this.find()?.memoriesDB;
+    const page = db && this.store.databases.get(db)?.blockID;
+    if (!agentID || !db || !page || isTrashed(this.store, page)) return [];
+    const pinned = new Set(this.store.workspace.favorites);
+    return this.rows(db).filter(row => row.props?.memoryAgentID === agentID && this.statusOf(row, db) === "Active")
+      .sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
+      .map(row => ({ id: row.id, title: titleOf(this.store, row.id) }));
   }
 
   /** Memories, die zählen (ohne überholte und ohne „To review“). */
@@ -586,11 +598,15 @@ export class AgentBrain {
     const bad = [...about, ...(input.source ? [input.source] : [])].filter((id) => !isPage(id));
     if (bad.length) throw new RememberError(`No page with id ${bad.join(", ")} (use ids from search or recall).`);
     if (input.replaces !== undefined && !this.isMemory(input.replaces)) throw new RememberError(`No memory with id ${input.replaces} to replace.`);
+    if (input.replaces !== undefined && !this.activeMemories().some(m => m.id === input.replaces && m.by === input.by?.id)) {
+      throw new RememberError("Only an active memory from the same author can be replaced.");
+    }
     const ids = this.ensure();
     const db = ids.memoriesDB;
     const link = (id: string) => `[${(titleOf(this.store, id) || "Untitled").replace(/[[\]]/g, "")}](${PAGE_LINK}${id})`;
 
-    const existing = this.memories().find((m) => m.id !== input.replaces && m.status !== "Superseded"
+    const existing = this.memories().find((m) => m.id !== input.replaces && m.by === input.by?.id
+      && (!input.by || this.store.blocks.get(m.id)?.props?.memoryAgentID === input.by.id) && m.status !== "Superseded"
       && (sameFact(m.title, fact) || m.body.split("\n").some((line) => sameFact(line.replace(/^[-*]\s+/, ""), fact))));
     if (existing) {
       const missing = about.filter((id) => !(existing.about ?? []).includes(id));
@@ -616,7 +632,11 @@ export class AgentBrain {
       input.by ? `Saved by: [${input.by.name.replace(/[[\]]/g, "") || "Agent"}](${AGENT_LINK}${encodeURIComponent(input.by.id)})` : "",
     ].filter(Boolean);
     const id = addRow(this.store, db, { title, values })!;
-    if (lines.length) this.store.transact("New memory", (tx) => this.putMarkdown(tx, id, lines.join("\n\n"), "end", true));
+    this.store.transact("New memory", (tx) => {
+      // The attribution is data, independent of the editable Markdown. Empty string marks a shared memory.
+      tx.update(id, row => { row.props = { ...row.props, memoryAgentID: input.by?.id ?? "" } as BlockProps; });
+      if (lines.length) this.putMarkdown(tx, id, lines.join("\n\n"), "end", true);
+    });
     if (input.replaces) this.setMemoryStatus(input.replaces, "Superseded");
     return { id, outcome: "saved", status, title };
   }

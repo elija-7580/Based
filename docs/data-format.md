@@ -165,3 +165,10 @@ Die ebenfalls automatisch angelegte Tabelle `server_routine_calendar` hält pro 
 ### 17.12.2026 · Ideenablage
 
 Ein Hinweis der Art `capture` kann `captureIdea` mit `status` (waiting, running, failed oder filed), `reason?`, `runID?` und `pageID?` tragen. Die vorhandene Ziel-ID des Hinweises bezeichnet weiterhin das Original. `captureIdea.pageID` bezeichnet nur die Seite mit der Ausarbeitung. Am Lauf sind optional `captureIdea.receiptID`, `sourceID` und nach Erfolg `pageID` gespeichert. Die IDs für Original und Eingang bleiben unverändert, als weitere Quelle ist `mcp` möglich. Eine serverseitige Freigabe wird nie aus diesen Feldern abgeleitet. Keine Dateimigration.
+
+### 17.12.2026 · Herkunft einer Erinnerung
+
+Neue über `remember` gespeicherte Zeilen in Memories tragen optional `props.memoryAgentID` als Zeichenkette.
+Die leere Zeichenkette bezeichnet einen gemeinsamen Eintrag. Fehlt die Eigenschaft, bleibt die bisherige
+Zuordnung aus der Zeile „Saved by“ für die Anzeige erhalten. Der automatische Laufkontext übernimmt nur
+Einträge mit gespeicherter Agentenkennung. Bestehende Zeilen werden nicht umgeschrieben.
