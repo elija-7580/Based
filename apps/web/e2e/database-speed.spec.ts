@@ -58,6 +58,7 @@ test("Werkzeuge, Direktzugriff und Auswahl bei 900", async ({ page }) => {
   await page.getByLabel("Add sort", { exact: true }).selectOption({ index: 1 });
   await key("Escape");
   await expect(tools.locator(".dbui-sorted")).toHaveAttribute("data-tip", /Sort .+ ↑/);
+  await expect.poll(() => tools.locator(".dbui-sorted").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await key("Alt+f");
   await page.getByText("Add filter rule", { exact: true }).click();
   await key("Escape");

@@ -17,7 +17,7 @@
   .dbui-rules .dbui-chip, .dbui-actions .dbui-sorted {
     flex: none; display: block; max-width: 25cqi; text-overflow: ellipsis; overflow: hidden;
   }
-  .dbui-actions .dbui-sorted svg { vertical-align: middle; margin-right: var(--space-1); }
+  .dbui-actions .dbui-sorted svg { display: inline-block; vertical-align: middle; margin-right: var(--space-1); }
   @container db-tools (max-width: 52rem) {
     .dbui-actions .dbui-chip-label, .dbui-actions .dbui-rowcount { display: none; }
     .dbui-actions .dbui-chip.ghost { padding-inline: var(--space-2); }
@@ -30,7 +30,8 @@
     }
     .dbui-toolbar:has(.dbui-rules) .dbui-tabs .dbui-tab { padding-right: var(--space-1); }
     .dbui-root .dbui-actions .dbui-rules { max-width: 36cqi; }
-    .dbui-actions .dbui-sorted { max-width: 10cqi; }
+    .dbui-root .dbui-actions .dbui-sorted { max-width: 16cqi; padding-inline: var(--space-1); }
+    .dbui-root .dbui-actions .dbui-sorted svg { display: none; }
     .dbui-root .dbui-actions .dbui-rules .dbui-chip { max-width: 36cqi; padding-inline: var(--space-1); }
     .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules,
     .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules .dbui-chip { max-width: 16cqi; }
