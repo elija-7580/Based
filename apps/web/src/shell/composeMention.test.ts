@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, test } from "vitest";
-import { startsMention, insertMention, readMentions, commentBody } from "./composeMention.js";
+import { startsMention, insertMention, readMentions, commentBody, commentText } from "./composeMention.js";
 
 test("mention at a word boundary only for direct typing", () => {
   const event = { inputType: "insertText", data: "@", isComposing: false };
@@ -33,4 +33,10 @@ test("a copied label cannot trigger an agent but an explicit request still can",
   expect(commentBody("[Late @Main agent](based://page/1")).toBe("[Late &#64;Main agent](based://page/1");
   expect(commentBody("[A](based://page/a&b)")).toBe("[A](based://page/a&b)");
   expect([...readMentions(text)][0]?.label).toBe("@Review & &#64;");
+});
+
+test("a damaged scheme does not turn a label into an assignment", () => {
+  const damaged = "A &#64; [Late @Main agent & &#64;](based:/page/1";
+  expect(commentBody(damaged)).not.toContain("@Main");
+  expect(commentText(commentBody(damaged))).toBe(damaged);
 });

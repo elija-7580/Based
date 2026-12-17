@@ -6,7 +6,7 @@
 // dem Agenten einen Lauf, seine Antwort erscheint als Kommentar. Gerechnet wird im Worker (brain agents/taskComments.ts).
 import type { ActivityItem } from "@based/brain";
 import "./tasks.css";
-import { commentBody } from "../shell/composeMention.js";
+import { commentBody, commentText } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
@@ -64,7 +64,7 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
               <span className="task-activity-avatar" aria-hidden="true">{it.who.slice(0, 1).toUpperCase()}</span>
               <span className="task-activity-main">
                 <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}</span></span>
-                <span className="task-activity-body"><MentionText comment text={it.body} /></span>
+                <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>
               </span>
             </li>
           ) : (

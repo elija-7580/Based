@@ -44,8 +44,8 @@ export function mergeHits(pages: readonly PickedObject[], objects: readonly Pick
   const out: PickedObject[] = [];
   const seen = new Set(exclude);
   // Wie im Blockeditor: Kontakte und Firmen sind auch Zeilen. Die Fachansicht kennt den Rückverweis.
-  const typed = new Set(objects.filter(o => o.type === "person" || o.type === "company").map(o => o.id));
-  for (const o of [...pages.filter(p => !typed.has(p.id)), ...objects]) {
+  const typed = new Map(objects.filter(o => o.type === "person" || o.type === "company").map(o => [o.id, o]));
+  for (const o of [...pages.map(p => typed.get(p.id) ?? p), ...objects]) {
     if (seen.has(o.id)) continue;
     seen.add(o.id);
     out.push(o);
