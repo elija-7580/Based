@@ -56,3 +56,4 @@
 - [ ] Fenster entfernen oder explizit machen. Kein stiller Versand. Ohne Message-ID bisherige sichere Identität behalten.
 - [ ] Ohne offene App mit simuliertem Abo zusammenfassen, Aufgabe anlegen und Antwort entwerfen. Bisher Mail öffnen → lesen → Aufgabe anlegen → Entwurf schreiben, Ziel nur Entwurf prüfen.
 - [ ] Testtransport, Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast.
+- Zustellung aus dem eigenen Vorversuch 1852d351 (Based, AGPL-3.0-or-later) angepasst. Keine Versandregel übernommen. Der Cache speichert ausstehende Routinen im selben SQLite-Schreibvorgang wie die Mail. Ein Hash aus Konto und Message-ID bestimmt den Lauf, während die UID den Inhalt adressiert. Ohne Message-ID bleibt die lokale Kennung. Alle neuen Eingänge nach dem ersten Abgleich durchlaufen die Filter. Nur Benachrichtigungen bleiben auf 50 begrenzt. Regelmäßiger voller Abgleich auch bei IDLE. Erste 36 Tests grün.

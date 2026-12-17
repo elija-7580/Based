@@ -7,7 +7,7 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { BackgroundProjects } from "./background.js";
 import type { EffectLedger } from "./effect-ledger.js";
@@ -224,11 +224,26 @@ export class Scheduler {
     return fired;
   }
 
+  mailRules(event: RoutineMailEvent) {
+    return mailFires(this.agents.schedules(), event);
+  }
+
+  deliverMail(fire: RoutineFire, attempts = 0) {
+    if (this.store.isReadOnly) throw new Error("Workspace is read-only");
+    try {
+      return this.agents.fireRoutine(fire.routineID, fire.cause, this.now(), { recordSkipped: true });
+    } catch (error) {
+      if (attempts < 2) throw error;
+      this.agents.failRoutineDelivery(fire.routineID, fire.cause);
+      return undefined;
+    }
+  }
+
   /** Neue Mail (vom Mail-Dienst des Servers): passende Routinen als Läufe anlegen. Gibt die Zahl der angelegten Läufe zurück. */
   mailReceived(e: RoutineMailEvent): number {
     if (this.store.isReadOnly) return 0;
     let fired = 0;
-    for (const f of mailFires(this.agents.schedules(), e)) if (this.agents.fireRoutine(f.routineID, f.cause, this.now(), { recordSkipped: true })) fired += 1;
+    for (const f of this.mailRules(e)) if (this.deliverMail(f)) fired += 1;
     return fired;
   }
 
