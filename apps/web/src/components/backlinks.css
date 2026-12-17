@@ -31,3 +31,12 @@
 @media (hover: none) { .backlink-action { opacity: 1; } }
 .object-picker-list .backlink[aria-selected="true"] { background: var(--selected); }
 .row-connected { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+
+.backlink-key { display: none; }
+@media (pointer: fine) {
+  .backlinks { margin-top: var(--space-4); padding-top: var(--space-2); }
+  .backlinks .backlink, .backlinks .unlinked-snippet, .backlinks .backlinks-toggle { font-size: var(--type-ui-size); }
+  .backlinks .backlink, .backlinks .backlinks-toggle { min-height: var(--control-md); }
+  .backlink-key { display: inline-flex; visibility: hidden; margin-inline-start: auto; }
+  .backlink:is(:hover, :focus-visible) .backlink-key { visibility: visible; }
+}

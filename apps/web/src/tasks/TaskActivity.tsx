@@ -10,7 +10,7 @@ import "./tasks.css";
 import { commentBody, commentText } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
-import { BasedButton, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
@@ -47,6 +47,15 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
   useEffect(load, [load, agents]);
   const mention = useComposeMention(c, setDraft);
   const target = useRef<HTMLLIElement>(null);
+  const composer = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const keepVisible = () => {
+      const el = composer.current;
+      if (el && el.contains(document.activeElement)) el.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener("resize", keepVisible);
+    return () => window.removeEventListener("resize", keepVisible);
+  }, []);
   const found = !!focusPost && items?.some(item => item.id === focusPost);
   useEffect(() => {
     if (!found) return;
@@ -59,7 +68,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
     if (!body.trim() || busy) return;
     setBusy(true);
     setError(undefined);
-    c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear) setDraft(""); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear) setDraft(current => current === draft ? "" : current); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
   const send = () => post(commentBody(draft), true);
   return (
@@ -89,11 +98,11 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
       ) : <p className="t-meta">No comments yet. Mention an agent with @ to hand it this task.</p>}
       {!readOnly && mention.dialog}
       {readOnly ? null : (
-        <form className="task-activity-compose" onInput={mention.onInput} onSubmit={(e) => { e.preventDefault(); send(); }}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); send(); } }}>
-          <span className="task-activity-quick" role="group" aria-label="Ask the main agent" data-testid="task-quick">
+        <form ref={composer} className="task-activity-compose" onInput={mention.onInput} onSubmit={(e) => { e.preventDefault(); send(); }}
+          onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); send(); } }}>
+          <BasedToolbar className="task-activity-quick" label="Ask the main agent" testID="task-quick">
             {QUICK.map((q) => <BasedButton key={q.label} label={q.label} variant="ghost" disabled={busy} onClick={() => post(`@Main agent ${q.prompt}`, false)} />)}
-          </span>
+          </BasedToolbar>
           <BasedTextArea label="Comment" value={draft} onChange={setDraft} rows={2} placeholder="Write a comment… @Main agent to ask an agent" {...(error ? { error } : {})} />
           <BasedButton label="Comment" variant="primary" keys="Mod+Enter" busy={busy} disabled={!draft.trim()} onClick={send} />
         </form>

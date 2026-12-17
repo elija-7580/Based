@@ -20,7 +20,7 @@ import { ImageViewer, imageAt, type ImageView } from "../ui/ImageViewer.js";
 import { PageOutline } from "../ui/Outline.js";
 import { DatabasePicker, MovePicker, PageTargetPicker, type DatabaseRef, type DatabaseSource } from "../ui/MovePicker.js";
 import { fetchBookmarkPreview } from "../ui/linkPreview.js";
-import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuOption } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { EditorController, scrollParent, type Caret } from "./controller.js";
@@ -3121,35 +3121,42 @@ interface SlashState { id: string; at: number; query: string; index: number; x: 
  * BSD-498: Mit `above` (Oberkante der Zeile) klappt es über die Zeile, wenn unten zu wenig und oben mehr Platz ist –
  * statt sich über die Zeile zu legen, in der man tippt. Die gewählte Seite bleibt beim Filtern gleich.
  */
-function useFitInWindow(ref: { current: HTMLElement | null }, x: number, y: number, count: number, above?: number) {
+function useFitInWindow(ref: { current: HTMLElement | null }, x: number, y: number, count: number, index: number, above?: number) {
   const side = useRef<{ y: number; up: boolean } | undefined>(undefined);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const pad = 8;
-    el.style.maxHeight = "";
-    const r = el.getBoundingClientRect();
-    el.style.left = `${Math.max(pad, Math.min(x, window.innerWidth - r.width - pad))}px`;
-    if (above === undefined) {
-      el.style.top = `${Math.max(pad, Math.min(y, window.innerHeight - r.height - pad))}px`;
-      return;
-    }
-    const roomBelow = window.innerHeight - pad - y;
-    const roomAbove = above - pad;
-    if (side.current?.y !== y) side.current = { y, up: r.height > roomBelow && roomAbove > roomBelow };
-    const room = side.current.up ? roomAbove : roomBelow;
-    const height = Math.min(r.height, room);
-    if (height < r.height) el.style.maxHeight = `${Math.max(0, room)}px`;
-    el.style.top = `${side.current.up ? above - height : y}px`;
-  }, [ref, x, y, count, above]);
+    const fit = () => {
+      const pad = 8;
+      el.style.maxHeight = "";
+      const r = el.getBoundingClientRect();
+      el.style.left = `${Math.max(pad, Math.min(x, window.innerWidth - r.width - pad))}px`;
+      const bottom = window.innerHeight - pad;
+      const anchor = Math.min(y, bottom);
+      const top = Math.max(pad, Math.min(above ?? anchor, bottom));
+      const below = bottom - anchor;
+      if (side.current?.y !== y) side.current = { y, up: above !== undefined && r.height > below && top - pad > below };
+      const up = side.current.up;
+      const height = Math.min(r.height, above === undefined ? bottom - pad : up ? top - pad : below);
+      if (height < r.height) el.style.maxHeight = `${Math.max(0, height)}px`;
+      el.style.top = `${up ? top - height : Math.max(pad, Math.min(anchor, bottom - height))}px`;
+      // Nur den Ausschnitt des Menüs bewegen. scrollIntoView scrollt auch die Schreibfläche.
+      const option = el.querySelector<HTMLElement>("[aria-selected=true]");
+      if (option) {
+        const box = option.getBoundingClientRect(), list = el.getBoundingClientRect();
+        el.scrollTop += Math.floor(Math.min(0, box.top - list.top)) || Math.ceil(Math.max(0, box.bottom - list.bottom));
+      }
+    };
+    const resize = () => { side.current = undefined; fit(); };
+    fit();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [ref, x, y, count, above, index]);
 }
 
 function SlashMenu({ items, state, onChoose, onHover }: { items: SlashItem[]; state: SlashState; onChoose: (i: SlashItem) => void; onHover: (i: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    ref.current?.querySelector(`[data-index="${state.index}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [state.index]);
-  useFitInWindow(ref, state.x, state.y, items.length, state.above);
+  useFitInWindow(ref, state.x, state.y, items.length, state.index, state.above);
   let group = "";
   return (
     <div ref={ref} className="bx2-menu bx2-slash" role="listbox" aria-label="Blocks" data-testid="slash-menu" style={{ left: state.x, top: state.y }} onPointerDown={(e) => e.preventDefault()}>
@@ -3160,11 +3167,11 @@ function SlashMenu({ items, state, onChoose, onHover }: { items: SlashItem[]; st
         return (
           <div key={it.type + it.label}>
             {head ? <div className="bx2-menu-label">{head}</div> : null}
-            <div role="option" aria-selected={i === state.index} data-index={i} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption selected={i === state.index} index={i} className="bx2-menu-item" title={it.label} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><BlockIcon name={it.icon} /></span>
               <span className="bx2-menu-text">{it.label}</span>
               {it.hint ? <span className="bx2-menu-hint">{it.hint}</span> : null}
-            </div>
+            </BasedMenuOption>
           </div>
         );
       })}
@@ -3544,7 +3551,7 @@ interface MentionState { id: string; at: number; trigger: "@" | "[["; query: str
 function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) {
   const firstDate = state.items.findIndex((x) => x.kind === "date");
   const ref = useRef<HTMLDivElement>(null);
-  useFitInWindow(ref, state.x, state.y, state.items.length, state.above);
+  useFitInWindow(ref, state.x, state.y, state.items.length, state.index, state.above);
   return (
     <div ref={ref} className="bx2-menu bx2-slash" role="listbox" aria-label="Mention a page" data-testid="mention-menu" style={{ left: state.x, top: state.y }} onPointerDown={(e) => e.preventDefault()}>
       {state.items.length && state.items[0]!.kind === "page" ? <div className="bx2-menu-label">Link to page</div> : null}
@@ -3554,27 +3561,27 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
           {i === firstDate ? <div className="bx2-menu-label">Date</div> : null}
           {it.kind === "new" ? <div className="bx2-menu-label">New</div> : null}
           {it.kind === "new" ? (
-            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption selected={i === state.index} index={i} className="bx2-menu-item" title={it.title} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><PlusIcon /></span>
               <span className="bx2-menu-text">New page “{it.title}”</span>
               <span className="bx2-menu-hint">Subpage</span>
-            </div>
+            </BasedMenuOption>
           ) : it.kind === "object" ? (
-            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" data-link={it.ref.link} {...(it.ref.detail ? { title: it.ref.detail } : {})} onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption selected={i === state.index} index={i} className="bx2-menu-item" title={it.ref.detail || it.ref.title} link={it.ref.link} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><MenuIcon name={objectMenuIcon(it.ref.link)} /></span>
               <span className="bx2-menu-text">{it.ref.title || "Untitled"}</span>
-            </div>
+            </BasedMenuOption>
           ) : it.kind === "page" ? (
-            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption selected={i === state.index} index={i} className="bx2-menu-item" title={it.ref.title} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><IconView icon={it.ref.icon} fallback={<BlockIcon name="page" />} /></span>
               <span className="bx2-menu-text">{it.ref.title || "Untitled"}</span>
               {it.ref.path ? <span className="bx2-menu-hint bx2-menu-path">{it.ref.path}</span> : null}
-            </div>
+            </BasedMenuOption>
           ) : (
-            <div role="option" aria-selected={i === state.index} className="bx2-menu-item" onMouseEnter={() => onHover(i)} onClick={() => onChoose(it)}>
+            <BasedMenuOption selected={i === state.index} index={i} className="bx2-menu-item" title={it.label} onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><MenuIcon name={it.remind === true ? "bell" : "calendar"} /></span>
               <span className="bx2-menu-text">{it.label}</span>
-            </div>
+            </BasedMenuOption>
           )}
         </Fragment>
       ))}

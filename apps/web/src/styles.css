@@ -1108,3 +1108,16 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 .qf[data-desktop] .qf-long { display: inline-flex; max-width: 100%; padding-inline-end: var(--space-half); line-height: var(--space-5); vertical-align: bottom; }
 .qf-long > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .qf-long > :last-child { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+
+.page-links-jump, .page-comment-jump, .page-crumb-key { display: none; }
+@media (pointer: fine) {
+  .page:not(.page-database):not(:has(.page-cover)) { padding-top: var(--space-2); }
+  .page:not(.page-database) > .page-grid { row-gap: var(--space-2); }
+  .page:not(.page-database) .page-head { margin-bottom: 0; }
+  .page:not(.page-database) .meta-line { min-height: var(--control-md); align-items: center; margin-top: 0; gap: var(--space-2); }
+  .page:has(.backlinks button) .page-links-jump,
+  .page:has(.task-activity-compose textarea) .page-comment-jump { display: inline-flex; }
+  .crumb-menu-item .page-crumb-key { display: inline-flex; visibility: hidden; margin-inline-start: auto; }
+  .crumb-menu-item:is(:hover, :focus) .page-crumb-key { visibility: visible; }
+  .crumb-menu-item { font-size: var(--type-ui-size); }
+}

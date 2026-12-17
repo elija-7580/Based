@@ -779,3 +779,12 @@ pre.bx2-file-preview { font-family: var(--font-mono); font-size: var(--type-data
 .bx2-html-preview:hover > .bx2-html-handle { opacity: 0.6; }
 @media (hover: none) { .bx2-html-handle { opacity: 0.6; } }
 @media (prefers-reduced-motion: reduce) { .bx2-html-handle { transition: none; } }
+
+.bx2-slash .based-option-key { display: none; }
+@media (pointer: fine) {
+  .bx2-slash .based-option-key { display: inline-flex; flex: none; visibility: hidden; }
+  .bx2-slash [aria-selected=true] .based-option-key { visibility: visible; }
+  .bx2-slash .bx2-menu-item:not([aria-selected=true]):hover { background: transparent; }
+  .bx2-slash .bx2-menu-hint { padding-left: var(--space-1); }
+  .bx2-slash .bx2-menu-path { max-width: 33%; }
+}

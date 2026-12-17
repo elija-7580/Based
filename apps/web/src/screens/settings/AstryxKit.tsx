@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedDetailPanel, BasedListRow, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
@@ -19,6 +19,7 @@ export function AstryxKit() {
   const save = () => { if (draft.trim()) { setName(draft.trim()); setDialog(false); } };
   const [url, setURL] = useState("based.example");
   const [picked, setPicked] = useState("nothing yet");
+  const [option, setOption] = useState(0);
   const [tab, setTab] = useState("notes");
   const [chip, setChip] = useState(true);
   const [view, setView] = useState("pages");
@@ -166,6 +167,17 @@ export function AstryxKit() {
         </VStack>
 
         {/* BSD-447: Wiedergabe für Video- und Audio-Blöcke (statt der Browser-Steuerleiste) */}
+        <Heading level={2}>Editor menu</Heading>
+        <div role="listbox" aria-label="Editor menu" tabIndex={0} className="bx2-slash" aria-activedescendant={"kit-option-" + option}
+          onKeyDown={e => {
+            if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); setOption(1 - option); }
+            if (e.key === "Enter") { e.preventDefault(); if (option) setSheet(true); else rename(); }
+          }}>
+          {["Rename", "History"].map((label, i) => <BasedMenuOption key={label} id={"kit-option-" + i} className="bx2-menu-item"
+            title={label} index={i} selected={option === i} onHover={setOption} onClick={i ? () => setSheet(true) : rename}>
+            <span className="bx2-menu-text">{label}</span>
+          </BasedMenuOption>)}
+        </div>
         <Heading level={2}>Media</Heading>
         <Card>
           <BasedMediaPlayer src={SILENCE} kind="audio" label="Two seconds of silence.wav" testID="kit-media" />

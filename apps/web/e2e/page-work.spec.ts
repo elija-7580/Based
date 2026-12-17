@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#home");
+  await page.locator("[data-testid=based-root][data-ready]").waitFor();
+});
+
+test("Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text an", async ({ page }) => {
+  await page.evaluate(`{
+    document.addEventListener("focusin", e => {
+      if (e.target.matches(".title-input")) {
+        const el = e.target;
+        queueMicrotask(() => { el.dataset.firstSelection = el.value.substring(el.selectionStart, el.selectionEnd); });
+      }
+    });
+  }`);
+  await page.keyboard.press("ControlOrMeta+n");
+  await page.getByTestId("new-palette").waitFor();
+  await page.keyboard.type("datab");
+  await page.keyboard.press("Enter");
+  const title = page.getByLabel("Page title", { exact: true });
+  await expect(title).toHaveAttribute("data-first-selection", "Untitled database");
+  await page.keyboard.type("Projekte");
+  await expect(title).toHaveValue("Projekte");
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await expect(title).toHaveValue("");
+  await expect(title).toBeFocused();
+  await page.keyboard.type("Brief");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Abc");
+  await expect(title).toHaveValue("Brief");
+  await expect(page.getByTestId("block-editor")).toContainText("Abc");
+  await expect.poll(() => page.getByTestId("page-content").evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(215);
+});
+
+test("Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mit Taste", async ({ page }) => {
+  await page.evaluate("globalThis.__based.client.command({op:'seed',count:20,prefix:'Zebra'})");
+  const key = (k: string) => page.keyboard.press(k);
+  await key("ControlOrMeta+Alt+n");
+  const title = page.getByLabel("Page title", { exact: true });
+  await expect(title).toBeFocused();
+  await page.keyboard.type("Notizen");
+  await key("Enter");
+  for (const [trigger, id] of [["/", "slash-menu"], ["@Zebra", "mention-menu"]] as const) {
+    await page.keyboard.type(trigger);
+    const menu = page.getByTestId(id);
+    await expect(menu.getByRole("option").nth(8)).toBeAttached();
+    await page.setViewportSize({ width: 900, height: 600 });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    for (let i = 0; i < 8; i++) await key("ArrowDown");
+    const selected = menu.getByRole("option", { selected: true });
+    await expect(selected).toHaveAttribute("data-index", "8");
+    await expect(selected).toBeInViewport({ ratio: 1 });
+    await expect(selected.locator(".keycap")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement).isContentEditable)).toBe(true);
+    if (id === "slash-menu") {
+      await key("Escape");
+      await key("Enter");
+      await page.setViewportSize({ width: 1280, height: 820 });
+    } else {
+      await key("ArrowUp");
+      await key("Enter");
+    }
+  }
+  await page.locator(".bx2-mention[data-page]").first().click();
+  const backlinks = page.getByTestId("backlinks");
+  await expect(backlinks).toContainText("Notizen");
+  await key("ControlOrMeta+Alt+b");
+  await expect(backlinks.getByRole("button", { name: "Notizen" })).toBeFocused();
+  await key("Enter");
+  await expect(title).toHaveValue("Notizen");
+});
+
+test("Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vorfahren direkt", async ({ page }) => {
+  await page.evaluate(`(async () => {
+    const c = globalThis.__based.client, parent = await c.command({op:"createPage", title:"Atelier"});
+    for (let i = 0; i < 8; i++) await c.command({op:"createPage", title:"Kid "+i, parent});
+    location.hash = "#page-" + await c.command({op:"createPage",title:"Skizze",parent});
+  })()`);
+  const parent = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Atelier" });
+  await parent.click();
+  const menu = page.getByTestId("crumb-menu");
+  await menu.getByRole("menuitem", { name: /more/ }).click();
+  await expect(menu.getByRole("menuitem").nth(6)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(parent).toBeFocused();
+  await parent.press("Shift+Enter");
+  await expect(page.getByLabel("Page title")).toHaveValue("Atelier");
+});
+
+test("Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.evaluate(`(async () => {
+    const c = globalThis.__based.client, from = await c.command({op:"createPage",title:"Atelier"});
+    location.hash = "#page-" + await c.command({op:"linkedTask",from,title:"Packen"});
+    const send = c.agents.bind(c);
+    c.agents = async input => {
+      if (input.op === "taskComment") await new Promise(done => { globalThis.finishComment = done; });
+      return send(input);
+    };
+  })()`);
+  const field = page.getByTestId("task-activity").getByRole("textbox", { name: /^Comment/ });
+  await expect(page.locator(".page-comment-jump button")).toBeInViewport();
+  await page.keyboard.press("ControlOrMeta+Alt+m");
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await field.fill("Erster Beitrag");
+  await field.press("ControlOrMeta+Enter");
+  await field.fill("Nächster Beitrag");
+  await page.evaluate("globalThis.finishComment()");
+  await expect(page.getByTestId("task-comment")).toContainText("Erster Beitrag");
+  await expect(field).toHaveValue("Nächster Beitrag");
+  await expect(field).toBeFocused();
+});
+
+test("Menü im Kit hat dieselbe Eingabetaste wie der Editor", async ({ page }) => {
+  await page.goto("/#prefs-kit");
+  const list = page.getByRole("listbox", { name: "Editor menu", exact: true });
+  await list.focus();
+  await list.press("ArrowDown");
+  await expect(list.getByRole("option", { selected: true })).toHaveAccessibleName("History");
+  await list.press("Enter");
+  await expect(page.getByRole("dialog").last()).toBeVisible();
+});

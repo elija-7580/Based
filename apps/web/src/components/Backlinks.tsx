@@ -3,7 +3,7 @@
 // Erwähnungen nur, wenn sich der eigene Titel ändert (sie durchsuchen den ganzen Text).
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconView } from "@based/editor";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import type { PageInfo, UnlinkedMentionInfo } from "../worker/protocol.js";
@@ -35,6 +35,8 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
   // BSD-90: unverlinkte Erwähnungen (eingeklappt wie in Obsidian; „Link“ macht die Stelle zur Erwähnung)
   const [unlinked, setUnlinked] = useState<UnlinkedMentionInfo[]>([]);
   const [showUnlinked, setShowUnlinked] = useState(false);
+  const [linking, setLinking] = useState<string>();
+  const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
   // Feedback 20. 11.: Jede Sync-Änderung (Titel, Outline) und jedes Zurückkommen ins Fenster fragte Backlinks und
   // unverlinkte Erwähnungen sofort neu ab. Die Abfragen stellen sich im Store-Worker vor alles andere – Seiten aus
@@ -68,7 +70,10 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
   }, [client, pageID, tick, unlinkedSettled]);
   if (links.length === 0 && unlinked.length === 0) return null;
   const link = (m: UnlinkedMentionInfo) => {
-    void client.command({ op: "linkMention", blockID: m.blockID, start: m.start, length: m.length, pageID }).then(() => setTick((n) => n + 1), () => undefined);
+    if (linking) return;
+    setLinking(m.blockID + ":" + m.start);
+    setFailed(false);
+    void client.command<boolean>({ op: "linkMention", blockID: m.blockID, start: m.start, length: m.length, pageID }).then(ok => { setFailed(!ok); setTick(n => n + 1); }, () => setFailed(true)).finally(() => setLinking(undefined));
   };
   return (
     <section className="backlinks" aria-label="Backlinks" data-testid="backlinks">
@@ -76,10 +81,8 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
       <ul className="backlinks-list">
         {links.map((p) => (
           <li key={p.id}>
-            <button type="button" className="backlink" onClick={() => onOpenPage(p.id)}>
-              <span className="backlink-icon" aria-hidden="true"><IconView icon={p.icon} fallback={<Icon name={p.kind === "database" ? "database" : "page"} size={18} />} /></span>
-              <span className="backlink-title">{p.title}</span>
-            </button>
+            <BasedLinkRow label={p.title || "Untitled"} onClick={() => onOpenPage(p.id)} showKey
+              icon={<IconView icon={p.icon} fallback={<Icon name={p.kind === "database" ? "database" : "page"} size={18} />} />} />
           </li>
         ))}
       </ul>
@@ -88,16 +91,14 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
           <button type="button" className="t-meta backlinks-head backlinks-toggle" aria-expanded={showUnlinked} onClick={() => setShowUnlinked((v) => !v)} data-testid="unlinked-toggle">
             <Icon name="chevron" size={14} />{unlinked.length} unlinked {unlinked.length === 1 ? "mention" : "mentions"}
           </button>
+          {failed && <span role="alert">Could not link this mention. Try again.</span>}
           {showUnlinked ? (
             <ul className="backlinks-list" data-testid="unlinked-list">
               {unlinked.map((m) => (
                 <li key={`${m.blockID}:${m.start}`} className="unlinked">
-                  <button type="button" className="backlink" onClick={() => onOpenPage(m.pageID)}>
-                    <span className="backlink-icon" aria-hidden="true"><Icon name="page" size={18} /></span>
-                    <span className="backlink-title">{m.pageTitle}</span>
-                    <span className="t-desc unlinked-snippet">{m.snippet}</span>
-                  </button>
-                  <BasedButton label="Link" variant="ghost" ariaLabel={`Link the mention in ${m.pageTitle}`} onClick={() => link(m)} />
+                  <BasedLinkRow label={m.pageTitle || "Untitled"} onClick={() => onOpenPage(m.pageID)} showKey
+                    icon={<Icon name="page" size={18} />} snippet={m.snippet} />
+                  <BasedButton label="Link" variant="ghost" disabled={!!linking} busy={linking === m.blockID + ":" + m.start} ariaLabel={`Link the mention in ${m.pageTitle}`} onClick={() => link(m)} />
                 </li>
               ))}
             </ul>

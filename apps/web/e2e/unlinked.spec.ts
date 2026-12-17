@@ -27,7 +27,18 @@ test("unverlinkte Erwähnung finden und verlinken", async ({ page }) => {
   const list = page.getByTestId("unlinked-list");
   await expect(list).toContainText("Weekly notes");
   await expect(list).toContainText("reviewed the launch plan today");
-  await list.getByRole("button", { name: /^Link the mention/ }).click();
+  await page.evaluate(`{
+    const c = globalThis.__based.client, send = c.command.bind(c);
+    let first = true;
+    c.command = op => {
+      if (op.op === "linkMention" && first) { first = false; return Promise.resolve(false); }
+      return send(op);
+    };
+  }`);
+  const link = list.getByRole("button", { name: /^Link the mention/ });
+  await link.click();
+  await expect(page.getByTestId("backlinks").getByRole("alert")).toContainText("Could not link");
+  await link.click();
   await expect(page.getByTestId("backlinks").locator(".backlinks-head").first()).toContainText("1 backlink");
   await expect(toggle).toHaveCount(0);
 
