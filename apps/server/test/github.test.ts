@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createHmac } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
-import { AgentStore, localBackend, RulesPlannerEngine, TaskRunner } from "@based/brain";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AgentStore, domain, ScriptedEngine, localBackend, RulesPlannerEngine, TaskRunner } from "@based/brain";
 import { githubFromEnv } from "../src/github.js";
-import { auth, get, post, startApp } from "./helpers.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { reviewGitHubTask } from "../../web/src/brain/github.js";
+import { auth, get, post, startApp, TOKEN } from "./helpers.js";
 
 const secret = "fixture-webhook-secret";
 const token = "private-token";
@@ -19,10 +25,10 @@ const issue = {
   number: 7, title: "Update the gallery", body: "private issue body",
   state: "open", updated_at: "2026-12-01T10:05:07Z",
 };
-function deliver(base: string, patch = {}, name = repo, key = secret, event = "issues") {
-  const body = JSON.stringify({ repository: { full_name: name }, issue: { ...issue, ...patch } });
+function deliver(base: string, patch = {}, name = repo, key = secret, event = "issues", action = "edited", deliveryID?: string) {
+  const body = JSON.stringify({ action, repository: { full_name: name }, issue: { ...issue, ...patch } });
   const signature = "sha256=" + createHmac("sha256", key).update(body).digest("hex");
-  return post(base + "/github/v1/webhook", body, { "x-github-event": event, "x-hub-signature-256": signature });
+  return post(base + "/github/v1/webhook", body, { "x-github-event": event, "x-hub-signature-256": signature, ...(deliveryID ? { "x-github-delivery": deliveryID } : {}) });
 }
 
 async function setup(extra = {}) {
@@ -103,4 +109,228 @@ describe("GitHub issue intake", () => {
     expect(a.tasks()).toHaveLength(1);
     expect(JSON.stringify((await get(app.url + "/agents/v1/background")).body)).not.toContain(token);
   });
+});
+
+it("recovers missed webhooks, assigns through MCP and closes on explicit completion only once", async () => {
+  let now = Date.parse("2026-12-02T10:00:00Z");
+  let remote = issue;
+  let showChanges = false;
+  const patches: unknown[] = [];
+  const model = new ScriptedEngine({ script: [{ text: "Review ready" }] });
+  const config = githubFromEnv({
+    BASED_GITHUB_PROJECTS: JSON.stringify({ [repo]: { projectID, closeOnDone: true } }),
+    BASED_GITHUB_WEBHOOK_SECRET: secret, BASED_GITHUB_TOKEN: token,
+  });
+  expect(config?.projects).toEqual(github.projects);
+  const app = await startApp({
+    github: { ...config!, reconcileMs: 50, fetch: async (url, init) => {
+      expect(init?.redirect).toBe("error");
+      expect(String(url)).toMatch(/^https:\/\/api.github.com\/repos\/studio\/site\/issues/);
+      if (String(url).includes("?")) return Response.json(showChanges ? [remote] : []);
+      expect(String(url)).toBe("https://api.github.com/repos/studio/site/issues/7");
+      if (init?.method === "PATCH") {
+        patches.push(JSON.parse(String(init.body)));
+        remote = { ...remote, state: "closed", updated_at: "2026-12-03T12:00:00Z" };
+      }
+      return Response.json(remote);
+    } },
+    nowMillis: () => now, agentEngine: () => () => model, scheduleEvery: 3_600_000,
+  });
+  close.push(() => app.close());
+  const agents = new AgentStore(app.sync.store, () => now);
+  agents.createProject("Site", { id: projectID });
+  const agent = agents.createAgent({ name: "Reviewer" });
+  expect((await get(app.url + "/github/v1/status", {})).status).toBe(401);
+  expect((await deliver(app.url)).body).toEqual({ accepted: true });
+  expect((await deliver(app.url)).body).toEqual({ accepted: false });
+  const id = agents.tasks()[0]!.id;
+  now += 60_000;
+  remote = { ...issue, title: "Missed edit", updated_at: "2026-12-02T10:01:00Z" };
+  showChanges = true;
+  await vi.waitFor(() => expect(agents.task(id).data.githubIssue?.title).toBe("Missed edit"));
+  expect(model.requests).toHaveLength(0);
+  const client = new Client({ name: "reviewer", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(app.url + "/mcp?tools=all"), { requestInit: { headers: auth } }));
+  try {
+    const call = async (name: string, args: Record<string, unknown>) => JSON.stringify((await client.callTool({ name, arguments: args })).content);
+    expect(await call("get_project", { project_id: projectID })).toContain(id);
+    const args = { agent: agent.id, task: "Review", issue_task_id: id };
+    expect(await call("assign_task", args)).toContain("Assigned");
+    await vi.waitFor(() => expect(agents.runs()[0]?.data.status).toBe("done"));
+    const run = agents.runs()[0]!;
+    expect(await call("assign_task", args)).toContain(run.id);
+    expect(await call("get_run", { run_id: run.id })).toContain("Review ready");
+    expect(run.data).toMatchObject({ taskID: id, projectID, instructions: expect.stringContaining("Missed edit") });
+    expect(model.requests).toHaveLength(1);
+    expect(patches).toHaveLength(0);
+  } finally { await client.close(); }
+  const complete = () => domain.execute(domain.taskComplete, { store: agents.store, agents, actor: { kind: "user" }, permissions: new Set(["tasks.write"]) }, { taskID: id });
+  expect(complete()).toMatchObject({ ok: true, changed: true });
+  expect(complete()).toMatchObject({ ok: true, changed: false });
+  expect(agents.task(id).data.githubIssue?.closeRequestedFor).toBeUndefined();
+  const finish = { taskID: id, revision: (await get(app.url + "/github/v1/issues/" + id)).body!.revision };
+  expect((await post(app.url + "/github/v1/complete", finish, {})).status).toBe(401);
+  expect((await post(app.url + "/github/v1/complete", { ...finish, revision: "old" })).status).toBe(409);
+  expect(patches).toHaveLength(0);
+  const review = await reviewGitHubTask({ url: app.url, token: TOKEN }, id);
+  expect(review.issue.title).toBe("Missed edit");
+  await Promise.all([review.confirmCompletion(), review.confirmCompletion()]);
+  await vi.waitFor(() => expect(agents.task(id).data.githubIssue?.state).toBe("closed"));
+  expect(patches).toEqual([{ state: "closed" }]);
+  expect((await deliver(app.url, remote)).body).toEqual({ accepted: false });
+  remote = { ...issue, updated_at: "2026-12-04T12:00:00Z" };
+  await deliver(app.url, remote);
+  expect(agents.task(id).data.state).toBe("question");
+  const status = await get(app.url + "/github/v1/status");
+  expect(status.body).toMatchObject({ webhookEnabled: true, pullEnabled: true, repositories: [{ count: 1, closeOnDone: true, lastPullAt: expect.any(Number) }] });
+  expect(JSON.stringify(status)).not.toContain(token);
+  expect(agents.tasks()).toHaveLength(1);
+  expect(patches).toHaveLength(1);
+});
+
+it("offers setup and errors without exposing credentials or making legacy mappings writable", async () => {
+  const off = await startApp();
+  close.push(() => off.close());
+  expect((await get(off.url + "/github/v1/status")).body).toMatchObject({ enabled: false, fix: expect.stringContaining("BASED_GITHUB_PROJECTS") });
+  const { app } = await setup({ token, fetch: async () => { throw new Error(token); } });
+  expect((await post(app.url + "/github/v1/sync", { repo })).status).toBe(502);
+  const result = await get(app.url + "/github/v1/status");
+  expect(result.body).toMatchObject({ repositories: [{ closeOnDone: false, error: expect.any(String) }] });
+  expect(JSON.stringify(result)).not.toContain(token);
+});
+
+it("continues a large backlog in bounded batches and reconciles changes within one second", async () => {
+  const pages: number[] = [];
+  let next = issue;
+  const db = join(mkdtempSync(join(tmpdir(), "issues-")), "workspace.sqlite");
+  const start = () => startApp({ db, scheduleEvery: false, github: { ...github, token, fetch: async (url) => {
+    const params = new URL(String(url)).searchParams;
+    if (pages.length === 6) expect(params.get("since")).toBe("2026-12-01T10:05:06.000Z");
+    const page = Number(params.get("page"));
+    pages.push(page);
+    if (pages.length <= 5) return Response.json(Array.from({ length: 100 }, (_, n) => ({
+      ...issue, number: 100 * page + n, state: "closed",
+    })));
+    return Response.json([next]);
+  } } });
+  const before = await start();
+  new AgentStore(before.sync.store).createProject("Site", { id: projectID });
+  expect((await post(before.url + "/github/v1/sync", { repo })).body).toMatchObject({ truncated: true });
+  await before.close();
+  const app = await start();
+  close.push(() => app.close());
+  const a = new AgentStore(app.sync.store);
+  const sync = () => post(app.url + "/github/v1/sync", { repo });
+  expect((await sync()).body).toMatchObject({ imported: 1, truncated: false });
+  expect(pages).toEqual([1, 2, 3, 4, 5, 6]);
+  next = { ...issue, title: "Corrected" };
+  await sync();
+  expect(a.tasks()[0]?.data.githubIssue?.title).toBe("Corrected");
+  expect(a.tasks()).toHaveLength(1);
+});
+
+it("requires fresh confirmation after a concurrent edit and declines a pull request", async () => {
+  let remote: Record<string, unknown> = { ...issue, title: "New title", updated_at: "2026-12-10T10:00:00Z" };
+  let patches = 0;
+  const { app, a } = await setup({ token, closeOnDone: [repo], fetch: async (_url: string, init: RequestInit) => {
+    if (init.method === "PATCH") patches++;
+    return Response.json(remote);
+  } });
+  await deliver(app.url);
+  const taskID = a.tasks()[0]!.id;
+  const finish = async () => post(app.url + "/github/v1/complete", {
+    taskID, revision: (await get(app.url + "/github/v1/issues/" + taskID)).body!.revision,
+  });
+  expect((await finish()).status).toBe(200);
+  await vi.waitFor(() => expect(a.task(taskID).data.githubIssue?.title).toBe("New title"));
+  expect(a.task(taskID).data.state).toBe("question");
+  remote = { ...remote, pull_request: {} };
+  await finish();
+  await vi.waitFor(async () => expect((await get(app.url + "/github/v1/status")).body).toMatchObject({
+    repositories: [{ closeError: expect.stringContaining("not confirmed") }],
+  }));
+  expect(patches).toBe(0);
+});
+
+it("binds completion to the reviewed content, follows close and reopen, and retries only confirmed rejections", async () => {
+  let remote = issue;
+  let patches = 0;
+  const { app, a } = await setup({ token, closeOnDone: [repo], fetch: async (_url: string, init: RequestInit) => {
+    if (init.method === "PATCH") {
+      if (++patches === 1) return new Response(null, { status: 403 });
+      remote = { ...remote, state: "closed" };
+    }
+    return Response.json(remote);
+  } });
+  await deliver(app.url, {}, repo, secret, "issues", "opened");
+  const taskID = a.tasks()[0]!.id;
+  const agentID = a.createAgent({ name: "Author" }).id;
+  const review = () => a.assignIssue(taskID, { agentID }, "Review").run.id;
+  const first = review();
+  const read = async () => (await get(app.url + "/github/v1/issues/" + taskID)).body!;
+  const initial = await read();
+  expect(initial).toMatchObject({ revision: expect.any(String), title: issue.title, closeOnDone: true });
+  remote = { ...issue, title: "Same-second update" };
+  await deliver(app.url, remote);
+  const updated = review();
+  expect(updated).not.toBe(first);
+  expect((await deliver(app.url, {}, repo, secret, "issues", "opened")).body).toEqual({ accepted: false });
+  expect(review()).toBe(updated);
+  const finish = (revision: unknown) => post(app.url + "/github/v1/complete", { taskID, revision });
+  expect((await finish(initial.revision)).status).toBe(409);
+  expect(patches).toBe(0);
+  await deliver(app.url, { ...remote, state: "closed" }, repo, secret, "issues", "closed");
+  expect(a.task(taskID).data.state).toBe("done");
+  await deliver(app.url, remote, repo, secret, "issues", "reopened");
+  expect(a.task(taskID).data.state).toBe("question");
+  expect((await deliver(app.url, { ...remote, state: "closed" }, repo, secret, "issues", "closed")).body).toEqual({ accepted: false });
+  expect(a.task(taskID).data.state).toBe("question");
+  const current = await read();
+  expect((await finish(current.revision)).status).toBe(200);
+  await vi.waitFor(async () => expect((await get(app.url + "/github/v1/status")).body).toMatchObject({
+    repositories: [{ closeError: expect.stringContaining("rejected"), pending: [], needsReview: [taskID] }],
+  }));
+  expect((await finish(current.revision)).status).toBe(200);
+  await vi.waitFor(() => expect(a.task(taskID).data.githubIssue?.state).toBe("closed"));
+  expect(patches).toBe(2);
+});
+
+it("does not drop an approved revision while an obsolete preflight is still in flight", async () => {
+  let remote = issue;
+  let release!: () => void;
+  let reads = 0, writes = 0;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  const { app, a } = await setup({ token, closeOnDone: [repo], fetch: async (_url: string, init: RequestInit) => {
+    if (init.method === "PATCH") {
+      writes++;
+      remote = { ...remote, state: "closed" };
+    } else if (++reads === 1) await wait;
+    return Response.json(remote);
+  } });
+  await deliver(app.url);
+  const id = a.tasks()[0]!.id;
+  const review = () => reviewGitHubTask({ url: app.url, token: TOKEN }, id);
+  await (await review()).confirmCompletion();
+  remote = { ...issue, title: "New approval", updated_at: "2026-12-09T10:00:00Z" };
+  await deliver(app.url, remote);
+  await (await review()).confirmCompletion();
+  release();
+  await vi.waitFor(() => expect(a.task(id).data.githubIssue?.state).toBe("closed"));
+  expect(writes).toBe(1);
+});
+
+it("distinguishes an interleaved replay from a real second closure by GitHub delivery ID", async () => {
+  const { app, a } = await setup();
+  const event = (name: string, delivery: string, patch = {}) => deliver(app.url, patch, repo, secret, "issues", name, delivery);
+  await event("opened", "a");
+  await event("edited", "b");
+  await event("edited", "c", { title: "Revised" });
+  await event("edited", "b");
+  expect(a.tasks()[0]!.data.githubIssue?.title).toBe("Revised");
+  await event("closed", "d", { state: "closed" });
+  await event("reopened", "e");
+  await event("closed", "d", { state: "closed" });
+  expect(a.tasks()[0]!.data.state).toBe("question");
+  await event("closed", "f", { state: "closed" });
+  expect(a.tasks()[0]!.data.state).toBe("done");
 });
