@@ -1076,6 +1076,20 @@ export class AgentStore {
     }, runID);
   }
 
+  /** Surface repeated delivery errors under the same event ID without invoking an engine. */
+  failRoutineDelivery(id: string, cause: RunCause) {
+    const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
+    if (!s || !cause.key) return;
+    const runID = routineRunID(id, cause.key);
+    if (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`)) return;
+    this.createRun({
+      kind: "schedule", scheduleID: id, agentID: s.data.agentID, title: s.name, trigger: cause,
+      budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, ...(s.data.projectID ? { projectID: s.data.projectID } : {}),
+      instructions: routineInstructions(s.data.prompt, s.data.condition, cause),
+      status: "failed", result: "The server could not queue this event after three attempts. Check the routine and retry.",
+    }, runID);
+  }
+
   private agentExists(id: string): boolean {
     return id === MAIN_AGENT_ID || this.agents().some((a) => a.id === id);
   }
@@ -1093,7 +1107,9 @@ export class AgentStore {
     let runID = scheduleRunID(id, slot);
     // A device may have delivered a run before its updated schedule. Do not swallow later slots.
     for (let i = 0; this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`); i++) {
-      const step = this.advanceSchedule({ ...s.data, nextAt: slot }, toMs(slot));
+      const prior = this.run(runID);
+      const through = prior && causeOf(prior.data)?.coveredThrough;
+      const step = this.advanceSchedule({ ...s.data, nextAt: slot }, typeof through === "number" ? Math.max(toMs(slot), Math.min(nowMs, toMs(through))) : toMs(slot));
       if (step.next === undefined || step.next > nowMs || i >= 365) {
         this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, step.apply), { undoable: false });
         return undefined;
@@ -1106,7 +1122,7 @@ export class AgentStore {
       : { kind: "schedule", status: "cancelled", agentID: s.data.agentID, title: s.name, scheduleID: id,
         trigger: { kind: "schedule" }, result: "Skipped: the agent of this routine no longer exists." };
     const advance = this.advanceSchedule({ ...s.data, nextAt: slot }, nowMs);
-    data.trigger = { kind: "schedule", dueAt: slot, ...(advance.missed ? { missed: advance.missed } : {}) };
+    data.trigger = { kind: "schedule", dueAt: slot, ...(advance.missed ? { missed: advance.missed, coveredThrough: fromMs(nowMs) } : {}) };
     const run = this.prepareRun(data);
     this.store.transact("Schedule", (tx) => {
       putRecord(this.store, tx, RUN_TYPE, runID, data.title, run);

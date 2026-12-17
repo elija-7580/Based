@@ -13,7 +13,7 @@
 import { isTrashed, meetingTranscript, authorKindOf, containingPage, databaseOfRow, parseKey, plainText, type Block, type Database, type PropertySchema, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
 import type { NotificationData } from "../inbox/notifications.js";
-import { dataOf, toMs, type Rec, type RunData, type ScheduleData } from "./records.js";
+import { dataOf, SCHEDULE_TYPE, toMs, type Rec, type RunData, type ScheduleData } from "./records.js";
 
 /** Ereignisse, auf die eine Routine hören kann. Offen: unbekannte Werte einer neueren App bleiben stehen und feuern hier nicht. */
 export const ROUTINE_EVENTS = ["page.created", "row.created", "row.changed", "calendar.event", "call.transcribed"] as const;
@@ -194,7 +194,7 @@ const byAgent = (b: Block) => authorKindOf(b.author) === "agent";
 
 // MARK: Beobachter
 
-export interface RoutineFire { routineID: string; cause: RunCause; journalKey?: string }
+export interface RoutineFire { routineID: string; cause: RunCause; journalKey?: string; failures?: number }
 
 export interface RoutineWatcherOptions {
   /** ms seit 1970. */
@@ -216,7 +216,7 @@ export interface RoutineJournal {
   markCalendar(id: string, through: number): void;
 }
 
-export interface PendingRoutineEvent { routineID: string; event: RoutineEvent | typeof CAPTURE_EVENT; subjectID: string; dueAt: number; since: number; before?: string }
+export interface PendingRoutineEvent { routineID: string; event: RoutineEvent | typeof CAPTURE_EVENT; subjectID: string; dueAt: number; since: number; before?: string; failures?: number }
 
 /**
  * Hört auf Änderungen des Stores und sagt, welche Routinen feuern. Hält nur flüchtigen Zustand (Wartendes und den
@@ -229,6 +229,7 @@ export class RoutineWatcher {
   private readonly maxWait: number;
   private pending = new Map<string, PendingRoutineEvent>();
   private removed = new Map<string, PendingRoutineEvent>();
+  private earliest: number | undefined;
   /** Je Routine mit `row.changed`: Zeile → letzter Stand. */
   private baseline = new Map<string, { sig: string; rows: Map<string, string> }>();
   // Arm only on local processing. Renames, imports of completed records and sync must not replay old calls.
@@ -243,12 +244,15 @@ export class RoutineWatcher {
   }
 
   private save(key: string, event: PendingRoutineEvent) {
+    if (this.pending.get(key)?.dueAt === this.earliest) this.earliest = undefined;
+    else if (this.earliest !== undefined) this.earliest = Math.min(this.earliest, event.dueAt);
     this.pending.set(key, event);
     this.o.journal?.put(key, event);
   }
 
   private take(key: string) {
     const event = this.pending.get(key);
+    if (event?.dueAt === this.earliest) this.earliest = undefined;
     if (event && this.o.journal) this.removed.set(key, event);
     this.pending.delete(key);
   }
@@ -258,14 +262,16 @@ export class RoutineWatcher {
     for (const [key, event] of this.removed) {
       if (this.pending.has(key)) continue;
       if (success && !failed.has(key)) this.o.journal?.remove(key);
-      else this.save(key, { ...event, dueAt: this.now() + 5000 });
+      else this.save(key, { ...event, failures: (event.failures ?? 0) + 1, dueAt: this.now() + (event.failures ? 30_000 : 5000) });
     }
     this.removed.clear();
   }
 
   get nextDue(): number | undefined {
+    if (this.earliest !== undefined) return this.earliest;
     let next: number | undefined;
     for (const p of this.pending.values()) if (next === undefined || p.dueAt < next) next = p.dueAt;
+    this.earliest = next;
     return next;
   }
 
@@ -273,11 +279,11 @@ export class RoutineWatcher {
     return this.pending.size;
   }
 
-  private active(): { id: string; trigger: RoutineTrigger }[] {
-    const out: { id: string; trigger: RoutineTrigger }[] = [];
+  private active(): { id: string; createdAt: number; trigger: RoutineTrigger }[] {
+    const out: { id: string; createdAt: number; trigger: RoutineTrigger }[] = [];
     for (const s of this.routines()) {
       const t = triggerOf(s.data);
-      if (t && s.data.enabled && (isKnownEvent(t.event) || t.event === CAPTURE_EVENT) && t.event !== "calendar.event") out.push({ id: s.id, trigger: t });
+      if (t && s.data.enabled && (isKnownEvent(t.event) || t.event === CAPTURE_EVENT) && t.event !== "calendar.event") out.push({ id: s.id, createdAt: s.createdAt, trigger: t });
     }
     return out;
   }
@@ -321,12 +327,14 @@ export class RoutineWatcher {
       this.processing.clear();
       for (const k of this.pending.keys()) this.o.journal?.remove(k);
       this.pending.clear();
+      this.earliest = undefined;
       return;
     }
-    for (const [key, event] of this.pending) {
+    if (change.keys.some((key) => key.startsWith("block:") && this.store.blocks.get(key.slice(6))?.type === SCHEDULE_TYPE)) for (const [key, event] of this.pending) {
       if (routines.some((r) => r.id === event.routineID && r.trigger.event === event.event)) continue;
       this.o.journal?.remove(key);
       this.pending.delete(key);
+      this.earliest = undefined;
     }
     const local = change.origin === "local" || (this.o.receiveRemote && change.origin === "remote");
     const now = this.now();
@@ -338,8 +346,8 @@ export class RoutineWatcher {
       if (b.type === "notification" && local && change.created?.has(key)) {
         const note = dataOf<NotificationData>(b, "notification");
         if (note?.kind === "capture" && note.target?.type === "page" && note.captureID) {
-          for (const r of routines) if (r.trigger.event === CAPTURE_EVENT) {
-            const k = `${r.id}/${b.id}/capture`;
+          for (const r of routines) if (r.trigger.event === CAPTURE_EVENT && (change.origin !== "remote" || b.createdAt >= r.createdAt)) {
+            const k = `${r.id}/${note.target.id}/capture`;
             if (!this.pending.has(k)) this.save(k, { routineID: r.id, event: CAPTURE_EVENT, subjectID: note.target.id, dueAt: now, since: now });
           }
         }
@@ -359,10 +367,10 @@ export class RoutineWatcher {
       }
       // Inhalt einer wartenden Seite ändert sich: weiter warten
       const page = b.type === "page" ? b.id : containingPage(this.store, b.id);
-      if (page && local) for (const [key, p] of this.pending) {
-        if (p.subjectID === page && p.event !== "row.changed" && p.event !== "call.transcribed") {
-          this.save(key, { ...p, dueAt: p.event === CAPTURE_EVENT ? now : now + this.settleCreated });
-        }
+      if (page && local && this.pending.size) for (const r of routines) {
+        const key = `${r.id}/${page}/${r.trigger.event === CAPTURE_EVENT ? "capture" : "created"}`;
+        const p = this.pending.get(key);
+        if (p) this.save(key, { ...p, dueAt: p.event === CAPTURE_EVENT ? now : now + this.settleCreated });
       }
       if (b.type !== "page" || isTemplate(b)) continue;
       const fresh = change.created?.has(key) && b.trashedAt === undefined;
@@ -384,6 +392,7 @@ export class RoutineWatcher {
           continue;
         }
         if (t.event === CAPTURE_EVENT || t.event === "call.transcribed" || !fresh || !mine) continue;
+        if (change.origin === "remote" && b.createdAt < r.createdAt) continue;
         if (t.event === "page.created" && isRow(b)) continue;
         if (t.event === "row.created" && (!isRow(b) || (t.databaseID && b.parent !== "d:" + t.databaseID))) continue;
         this.save(`${r.id}/${b.id}/created`, { routineID: r.id, event: t.event as RoutineEvent, subjectID: b.id, dueAt: now + this.settleCreated, since: now });
@@ -439,7 +448,7 @@ export class RoutineWatcher {
         }
         cause.key = `${p.event}:${b.id}:${b.updatedAt}`;
       }
-      out.push({ routineID: p.routineID, cause, ...(this.o.journal ? { journalKey: k } : {}) });
+      out.push({ routineID: p.routineID, cause, ...(this.o.journal ? { journalKey: k, failures: p.failures ?? 0 } : {}) });
     }
     return out;
   }

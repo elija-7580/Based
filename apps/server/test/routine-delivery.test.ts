@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { AgentStore, WorkspaceTools, causeOf, saveQuickCapture, ScriptedEngine, toMs } from "@based/brain";
+import { AgentStore, WorkspaceTools, causeOf, fromMs, saveQuickCapture, ScriptedEngine, toMs } from "@based/brain";
 import { homeModel } from "@based/brain/home";
 import { runNotifications } from "@based/brain/inbox";
 import { changeWorkspaceEvent } from "@based/brain/calendar";
@@ -98,7 +98,7 @@ it("requires explicit MCP rights, validates time zones and reports the budget an
   } finally { await client.close(); }
 });
 
-it("reports missed meetings and orphaned leases in Home and Inbox without starting work late", async () => {
+it.each([true, false])("reports missed meetings and orphaned leases in Home and Inbox (checked before shutdown %s)", async (checked) => {
   let now = Date.UTC(2026, 11, 17, 6);
   vi.spyOn(Date, "now").mockImplementation(() => now);
   const db = join(mkdtempSync(join(tmpdir(), "calendar-")), "calendar.sqlite");
@@ -108,7 +108,7 @@ it("reports missed meetings and orphaned leases in Home and Inbox without starti
   const agents = new AgentStore(before.sync.store, () => now);
   const schedule = agents.createSchedule("Calendar", "", "Prepare", { trigger: { kind: "event", event: "calendar.event", leadMinutes: 0, serverCalendar: true } });
   changeWorkspaceEvent(agents.store, { kind: "create", fields: { title: "Meeting", startMs: now + 300_000, endMs: now + 600_000, allDay: false } });
-  before.scheduler.tick();
+  if (checked) before.scheduler.tick();
   const run = agents.fireRoutine(schedule.id, { kind: "manual" })!;
   expect(agents.claimRun(run.id, "server:old", 300)).toBe(true);
   await before.close();
@@ -147,6 +147,10 @@ it("only runs new capture receipts from sync and isolates a failed delivery from
     (b.props as { notification: { state: string } }).notification.state = "read";
   }));
   expect(app.scheduler.routines.waiting).toBe(0);
+  const archive = new WorkspaceStore({ node: "offline", persistence: new MemoryPersistence(), now: () => fromMs(now - 86_400_000) });
+  saveQuickCapture(archive, { ...old, id: "historical", at: now - 86_400_000 });
+  store.applyRemote(archive.allRecords());
+  expect(app.scheduler.routines.waiting).toBe(0);
   saveQuickCapture(phone, { ...old, id: "new", text: "From the phone" });
   store.applyRemote(phone.allRecords());
   expect(app.scheduler.routines.waiting).toBe(2);
@@ -178,4 +182,28 @@ it("an agent cannot silently create a recurring main-agent job even with a broad
   await vi.waitFor(() => expect(agents.run(run.id)?.data.status).toBe("needsYou"));
   expect(agents.run(run.id)?.data.approval?.server).toBeTruthy();
   expect(agents.schedules()).toHaveLength(0);
+});
+
+it("keeps processing calendar rules and reports persistent event errors", async () => {
+  let now = Date.now();
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: 3_600_000, agentEngine: () => () => undefined });
+  apps.push(app);
+  const agents = new AgentStore(app.sync.store);
+  const trigger = { kind: "event" as const, event: "calendar.event", serverCalendar: true, leadMinutes: 10 };
+  agents.createSchedule("Calendar", "", "Check", { trigger });
+  agents.createSchedule("Next", "", "Prepare", { trigger });
+  changeWorkspaceEvent(agents.store, { kind: "create", fields: { title: "Meeting", startMs: now + 300_000, endMs: now + 600_000, allDay: false } });
+  const fail = () => { throw new Error("Fixture"); };
+  const mock = vi.spyOn(AgentStore.prototype, "fireRoutine").mockImplementationOnce(fail);
+  expect(app.scheduler.tick()).toBe(1);
+  expect(app.scheduler.tick()).toBe(1);
+  agents.createSchedule("Ideas", "", "File", { trigger: { kind: "event", event: "capture.received" } });
+  saveQuickCapture(agents.store, { id: "idea", at: now, source: "watch", text: "Inbox" });
+  mock.mockImplementation(fail);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    app.scheduler.tick();
+    now += 60_000;
+  }
+  expect(app.scheduler.routines.waiting).toBe(0);
+  expect(agents.runs().find((r) => r.name === "Ideas")?.data).toMatchObject({ status: "failed", result: expect.stringContaining("retry") });
 });

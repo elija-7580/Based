@@ -101,7 +101,14 @@ export class Scheduler {
     this.routines.prime();
     const tasks = this.tasks;
     this.unobserve = this.store.observe((c) => {
-      if (c.keys.some((key) => key.startsWith("block:") && this.store.blocks.get(key.slice(6))?.type === SCHEDULE_TYPE)) this.routines.prime();
+      if (c.keys.some((key) => key.startsWith("block:") && this.store.blocks.get(key.slice(6))?.type === SCHEDULE_TYPE)) {
+        this.routines.prime();
+        if (this.opts.journal) for (const s of this.agents.schedules()) {
+          if (c.created?.has(`block:${s.id}`) && triggerOf(s.data)?.serverCalendar) {
+            this.opts.journal.markCalendar(s.id, this.now());
+          }
+        }
+      }
       this.routines.note(c);
       this.armEvents();
       if (!tasks || this.store.isReadOnly) return;
@@ -160,6 +167,12 @@ export class Scheduler {
           if (this.agents.fireRoutine(f.routineID, f.cause, now)) fired++;
         } catch (e) {
           if (f.journalKey) failed.add(f.journalKey);
+          if (f.journalKey && (f.failures ?? 0) >= 2) {
+            try {
+              this.agents.failRoutineDelivery(f.routineID, f.cause);
+              failed.delete(f.journalKey);
+            } catch { this.opts.log?.warning("scheduler: failed to save delivery error"); }
+          }
           this.opts.log?.warning("scheduler: routine failed", { error: e instanceof Error ? e.name : "unknown" });
         }
       }
@@ -167,7 +180,8 @@ export class Scheduler {
     } catch (e) {
       this.opts.log?.warning("scheduler: routine failed", { error: e instanceof Error ? e.name : "unknown" });
     } finally {
-      this.routines.acknowledge(success, failed);
+      try { this.routines.acknowledge(success, failed); }
+      catch { this.opts.log?.warning("scheduler: could not acknowledge routine journal"); }
       this.armEvents();
     }
     return fired;
@@ -221,10 +235,16 @@ export class Scheduler {
     const events = workspaceEvents(this.store, { fromMs, toMs: now + MAX_LEAD_MINUTES * 60_000 + 1 });
     let created = 0;
     for (const { s, last } of checks) {
+      let success = true;
       for (const { routineID, cause } of calendarFires([s], events, now, last)) {
-        if (this.agents.fireRoutine(routineID, { ...cause, serverCalendar: true }, now)) created++;
+        try {
+          if (this.agents.fireRoutine(routineID, { ...cause, serverCalendar: true }, now)) created++;
+        } catch {
+          success = false;
+          this.opts.log?.warning("scheduler: calendar delivery failed");
+        }
       }
-      journal?.markCalendar(s.id, now);
+      if (success) journal?.markCalendar(s.id, now);
     }
     return created;
   }

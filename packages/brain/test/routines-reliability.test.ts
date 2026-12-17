@@ -186,3 +186,15 @@ it("does not let a consumed overdue slot hide the next missed run", () => {
   expect(run?.data.trigger).toMatchObject({ dueAt: slot + 600, missed: 1 });
   expect(s.agents.fireDueSchedule(clock.id)).toBeUndefined();
 });
+
+it("recognises coalesced slots even when the device delivers its run before nextAt", () => {
+  const a = open(), b = open();
+  const clock = a.agents.createSchedule("Clock", "every 10m", "Check");
+  b.store.applyRemote(a.store.allRecords());
+  a.set(a.now() + 31 * 60_000);
+  b.set(a.now() + 1_000);
+  const run = a.agents.fireDueSchedule(clock.id)!;
+  b.store.applyRemote([{ kind: "block", data: structuredClone(a.store.blocks.get(run.id)!) }]);
+  expect(b.agents.fireDueSchedule(clock.id)).toBeUndefined();
+  expect(b.agents.schedules()[0]?.data.nextAt).toEqual(a.agents.schedules()[0]?.data.nextAt);
+});
