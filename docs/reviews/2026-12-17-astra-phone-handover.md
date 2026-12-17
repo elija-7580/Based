@@ -1,5 +1,7 @@
 # Übergabe Telefon
 
+Stand zum Abschluss am 17. Dezember. Alle hier beschriebenen Telefonänderungen und neuen Telefon-Specs sind Entwürfe auf den jeweiligen Arbeitsbranches. Keine davon ist auf `main`. Die Serverergänzung captureIdea aus #242 ist dort verfügbar.
+
 ## Task 1
 - P3 · Eingang. Die Transfer-ID aus saveCapture und captureFiling reichen für eine bestätigte Dateikopie. Für „inhaltlich abgelegt“ fehlt eine explizite Zielseiten-ID mit Abschlusszustand. Bitte im Scheduler und Worker bereitstellen. Ohne Beleg bleibt der Eintrag offen.
 - P4 · Home. Bitte angeben, bis zu welchem Zeitpunkt eine Freigabe zurückgenommen werden kann. Eine schon ausgeführte Aktion lässt sich über die Ansicht allein nicht zurückholen.
@@ -10,7 +12,7 @@
 - P5 · packages/editor/src/blocks. Bitte eine Schnittstelle für Blockaktionen mit erhaltener Auswahl bereitstellen.
 - P7 · apps/web/src/mail/MailScreen.tsx und die Detailansicht in apps/web/src/customers. Archivieren und Undo als Paar an die Telefonzeile geben, Rufnummer als Telefon- bzw. Nachrichtenlink anbieten.
 - P2 · packages/database-ui/src/RowProperties.tsx. AccessLint meldet bei „Edit Genre“ eine Abweichung vom sichtbaren Wert. Bitte Feldname und Wert gemeinsam vorlesen lassen. In layouts/Table.tsx zudem aria-Attribute an den Größenreglern der Spalten prüfen. Der Auslöser der Telefonbreite bleibt html[data-phone].
-- P2 · RowProperties.tsx und cells/CellView.tsx. Der Link in einer Relation ist ein Knopf innerhalb des Knopfs zum Bearbeiten. AccessLint meldet verschachtelte Ziele. Für getrennte VoiceOver-Aktionen das Bearbeiten auf den Namen links legen und verknüpfte Seiten rechts daneben anbieten. Der Telefonstil erweitert schon jetzt den Tippbereich zum Bearbeiten auf den Eigenschaftsnamen.
+- P2 · RowProperties.tsx und cells/CellView.tsx. Der Link in einer Relation ist ein Knopf innerhalb des Knopfs zum Bearbeiten. AccessLint meldet verschachtelte Ziele. Für getrennte VoiceOver-Aktionen das Bearbeiten auf den Namen links legen und verknüpfte Seiten rechts daneben anbieten. Der Entwurf auf astra/phone-databases erweitert den Tippbereich zum Bearbeiten auf den Eigenschaftsnamen.
 
 ## P3 · Eingang und Aufnahme
 - Task 1 · packages/brain/src/inbox/store.ts liefert höchstens 300 Benachrichtigungen. Für eine vollständige Warteschlange braucht es die offenen capture-Einträge unabhängig von der allgemeinen Obergrenze. „Done“ bricht laut apps/server/src/capture-filing.ts die Kopie ab. Ein inhaltliches Ablageziel fehlt weiterhin.
@@ -24,8 +26,8 @@
 - Stand 04:18 · #242 ist auf main. Die oben beschriebenen Änderungen am Telefoneingang und an den Eigenschaften sind nur Entwürfe auf astra/phone-capture und astra/phone-databases.
 
 ## P5 · Blockeditor
-- Die oben angefragte Schnittstelle für das Telefon ist vorerst entbehrlich. BlockEditor.tsx nimmt Einfügen und Undo über beforeinput sowie Einrücken, Ausrücken und Aufgabe über seine bestehenden Tastaturbefehle an. Die Namen der Feld- und Menüklassen sind in phone-writing.spec.ts abgesichert. Wenn sich der Editor ändert, diese Tests mitlaufen lassen.
-- Feinschliff · Seitenkopf (UX/Polish, S). AccessLint meldet beim Öffner der Seitenleiste in der Shell aria-description. Die Aktionen „Add icon“ und „Add cover“ am Seitenanfang haben eine Höhe von 32 px. Die Checkbox im Aufgabenblock misst 16 px. Auf der Telefonleiste steht eine größere Alternative mit 44 px zur Verfügung, solange die Tastatur offen ist.
+- Die oben angefragte Schnittstelle für das Telefon ist vorerst entbehrlich. BlockEditor.tsx nimmt Einfügen und Undo über beforeinput sowie Einrücken, Ausrücken und Aufgabe über seine bestehenden Tastaturbefehle an. Die Namen der Feld- und Menüklassen sind im Entwurf astra/phone-writing in phone-writing.spec.ts abgesichert. Wenn sich der Editor ändert, diese Tests mitlaufen lassen.
+- Feinschliff · Seitenkopf (UX/Polish, S). AccessLint meldet beim Öffner der Seitenleiste in der Shell aria-description. Die Aktionen „Add icon“ und „Add cover“ am Seitenanfang haben eine Höhe von 32 px. Die Checkbox im Aufgabenblock misst 16 px. Die Telefonleiste im geschlossenen PR #252 bietet eine größere Alternative mit 44 px, solange die Tastatur offen ist.
 
 ## P6 · Navigation
 - Task 2 · apps/web/src/components/Sidebar.tsx liest die Höhe in rowHeight einmal aus space-6, gibt sie an VirtualList und setzt die Positionen einzeln. Die Baumzeile misst 32 px. Für eine gemeinsame mobile Zeilenhöhe muss die Berechnung bei Wechsel von TINY_WINDOW erneut laufen. Auch die Schaltflächen zum Aufklappen und für Seitenaktionen benötigen getrennte 44-px-Flächen. Der Desktopknopf zum Ausblenden setzt eine dauerhafte Präferenz, im Telefonbaum muss er nur die angeheftete Ebene schließen. In apps/web/src/App.tsx ist Sidebar auf dem Telefon nur bei der Route page eingebunden. Für Bereichslisten außerhalb des Editors den vorhandenen areaSlot erreichbar machen.
@@ -39,4 +41,4 @@
 - Task 1 · Das Paaren mit dem Einmalticket genügt für den QR-Weg. Die Freigabe nach Eingabe der Ziffern am Hauptgerät bleibt bestehen. Beim Wiederverbinden ist keine ergänzende Aktion im Telefon nötig. In der Worker-Statusmeldung und in „Sync & server“ kann der Server auch bei funktionierender Netzverbindung unerreichbar sein.
 - Task 2 · Der Einstieg aus einer simulierten WK-Nachricht führt in WorkspaceStart.tsx direkt auf die vorausgefüllte Bestätigung. Der QR-Einstieg auf dem Telefon setzt eine gültige Einladung vom Hauptgerät voraus. Die in der Desktopübergabe beschriebene Bedienung am Hauptgerät ist kein Teil des Telefonbelegs.
 - Task 2 und Task 1 · In apps/web/src/main.tsx wartet initParams über propertyRecordsMode bei unbeantworteter /health-Anfrage bis zu sechs Sekunden. apps/web/src/worker/leader.ts startet die lokale Sitzung erst nach der Prüfung. Für bereits initialisierte Dateien braucht es einen verlässlichen lokalen Nachweis des Datenformats und eine vom ersten Rendern unabhängige Serveranfrage. Bei einem neuen Gerät muss die Prüfung des kompatiblen Protokolls erhalten bleiben.
-- Feinschliff · Bei 320 px und doppelter Schrift kürzt der bestehende Seitenkopf „Actions“ ab. In apps/web/src/screens/PageView.tsx die Beschriftung der Zusatzaktionen bei großem Text zugunsten des aktiven Menüs umbrechen oder aus dem Zeilenfluss nehmen. Die Mindesthöhe für eine vergrößerte Titelzeile wird im Telefon-CSS berücksichtigt.
+- Feinschliff · Bei 320 px und doppelter Schrift kürzt der bestehende Seitenkopf „Actions“ ab. In apps/web/src/screens/PageView.tsx die Beschriftung der Zusatzaktionen bei großem Text zugunsten des aktiven Menüs umbrechen oder aus dem Zeilenfluss nehmen. Der geschlossene PR #255 berücksichtigt die Mindesthöhe für eine vergrößerte Titelzeile im Telefon-CSS.
