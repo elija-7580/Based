@@ -229,3 +229,7 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Telefon · Blockaktionen an der Tastatur
+
+Beim Schreiben in einem Block ersetzt eine Reihe aus BasedIconButton die untere Navigation. Die Aktionen sind Blockmenü, Einrücken, Ausrücken, Aufgabe, Erwähnung und Rückgängig. Jedes Ziel hat mindestens 44 × 44 pt. Ein Tipp erhält die Schreibposition. Die bestehenden Menüs für Blöcke und Erwähnungen liegen unmittelbar über der Reihe und haben einen eigenen Rollbereich. Der übrige Platz bleibt dem Dokument. Beim Schließen der Tastatur kehrt die Navigation zurück.

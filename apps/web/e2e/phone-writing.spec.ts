@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { blockEditor, editorFields, pasteText } from "./editor-helpers.js";
+
+async function keyboard(page: Page, open: boolean) {
+  await page.evaluate(on => {
+    Object.defineProperties(visualViewport, {
+      height: { configurable: true, value: on ? Math.round(innerHeight * .52) : innerHeight },
+      offsetTop: { configurable: true, value: on ? 32 : 0 },
+    });
+    visualViewport!.dispatchEvent(new Event("resize"));
+  }, open);
+}
+
+// Check the actual touch point before Playwright can scroll a covered control into view.
+async function touch(target: Locator) {
+  await expect.poll(() => target.evaluate(el => {
+    const r = el.getBoundingClientRect(), v = visualViewport!;
+    return r.height >= 44 && r.width >= 44 && r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height &&
+      r.left >= 0 && r.right <= innerWidth && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  })).toBe(true);
+  await target.tap();
+}
+
+async function visibleCaret(page: Page) {
+  await expect.poll(() => page.evaluate(() => {
+    const s = getSelection();
+    if (!s?.rangeCount || !s.isCollapsed || !document.activeElement?.contains(s.focusNode)) return false;
+    const r = s.getRangeAt(0).getBoundingClientRect();
+    const edge = document.querySelector(".bx2-slash") ?? document.querySelector("[data-testid=phone-writing]")!;
+    const head = document.querySelector(".page-topbar")!.getBoundingClientRect();
+    return r.height > 0 && r.top >= Math.max(visualViewport!.offsetTop, head.bottom) && r.bottom <= edge.getBoundingClientRect().top;
+  })).toBe(true);
+}
+
+for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [932, 430]] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test.describe(`Writing ${width} × ${height} ${theme}`, () => {
+      test.use({ viewport: { width, height }, isMobile: true, hasTouch: true, colorScheme: theme });
+      test("touch editing keeps the selection above the keyboard on a long page", async ({ page }) => {
+        await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+        await page.goto("/");
+        await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+        const id = await page.evaluate(() => {
+          const { client } = (window as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based;
+          return client.command({ op: "createPage", title: "Reiseplanung" });
+        });
+        await page.goto("/#page-" + id);
+        const tools = page.getByTestId("phone-writing");
+        const button = (name: string) => tools.getByRole("button", { name, exact: true });
+        const fields = editorFields(page);
+        await blockEditor(page).getByTestId("block-editor-tail").tap({ position: { x: 32, y: 12 } });
+        await expect(fields.first()).toBeFocused();
+        await expect(tools).toBeHidden();
+        await pasteText(page, Array.from({ length: 60 }, (_, i) => "Etappe " + i).join("\n\n"));
+        await expect(fields.last()).toHaveText("Etappe 59");
+        await fields.last().tap();
+        await keyboard(page, true);
+        await expect(tools).toBeVisible();
+        await page.keyboard.press("End");
+        await page.keyboard.insertText(" zum Hafen");
+        await visibleCaret(page);
+        await touch(button("Indent"));
+        await expect(blockEditor(page).locator(".bx2-block").last()).toHaveAttribute("data-depth", "1");
+        await touch(button("Outdent"));
+        const last = blockEditor(page).locator(".bx2-block").last();
+        await expect(last).toHaveAttribute("data-depth", "0");
+        await touch(button("To-do"));
+        await expect(last).toHaveAttribute("data-type", "todo");
+        await touch(button("To-do"));
+        await expect(fields.last()).toHaveClass(/bx2-done/);
+        await touch(button("Undo"));
+        await expect(fields.last()).not.toHaveClass(/bx2-done/);
+        await expect(fields.last()).toHaveText("Etappe 59 zum Hafen");
+        await page.keyboard.press("Enter");
+        await touch(button("Blocks"));
+        const menu = page.getByTestId("slash-menu");
+        await expect(menu).toBeVisible();
+        await visibleCaret(page);
+        await touch(menu.getByRole("option").first());
+        await expect(menu).toBeHidden();
+        await page.keyboard.insertText("Ankunft ");
+        await touch(button("Mention"));
+        const mentions = page.getByTestId("mention-menu");
+        await expect(mentions).toBeVisible();
+        await visibleCaret(page);
+        await touch(mentions.getByRole("option").first());
+        await expect(fields.last().locator(".bx2-mention")).toHaveCount(1);
+        await page.keyboard.insertText(" am Kai".repeat(36));
+        await visibleCaret(page);
+        await keyboard(page, false);
+        await expect(tools).toBeHidden();
+        await expect(page.getByTestId("phone-tabs")).toBeVisible();
+        await expect(fields.last()).toContainText("Ankunft");
+      });
+    });
+  }
+}
