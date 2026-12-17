@@ -8,7 +8,8 @@ html:not([data-phone]) .home {
   .home-main { gap: var(--space-2); }
   .home-title { justify-content: flex-start; flex-wrap: wrap; gap: var(--space-1); }
   .home-title h1 { margin-right: auto; font-size: var(--type-heading-size); line-height: var(--type-heading-leading); }
-  .home-list { gap: var(--space-1); border-radius: 0; }
+  .home-list { gap: var(--space-1); border-radius: 0; padding-bottom: var(--space-1); }
+  .home-row { scroll-margin-block: var(--space-half); }
   .home-list:focus-visible:not(:has([aria-selected="true"])) { outline: none; }
   .home-list:focus-visible:not(:has([aria-selected="true"])) .home-group:first-child .home-row:nth-child(2) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
   .home-group-label { padding-block: var(--space-half); }
