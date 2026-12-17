@@ -68,6 +68,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       const detail = page.locator("dialog:has(.row-peek-body)");
       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
+      await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
       await expect(detail.locator("h2").first()).toHaveText("Leseliste");
       await expect(detail.getByLabel("Row title")).not.toBeFocused();
       const props = detail.getByRole("list", { name: "Properties" });
@@ -80,19 +81,22 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
         const sheet = page.locator(".dbui-popover").filter({ has: page.getByRole("listbox") });
         const choice = sheet.getByRole("option", { name: option, exact: true });
         await expect(choice).toBeVisible();
+        await expect(sheet.locator("input").first()).toBeFocused();
         for (const open of [false, true, false]) {
-          if (open) await sheet.locator("input").first().tap();
           await keyboard(page, open);
           await expect.poll(() => sheet.evaluate(el => {
             const box = el.getBoundingClientRect(), vp = visualViewport!;
             const gap = vp.height + vp.offsetTop - box.bottom;
-            return box.top >= vp.offsetTop && gap >= -1 && gap <= 24 && box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
+            return box.top >= vp.offsetTop + 44 && gap >= -1 && gap <= 24 && box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
           })).toBe(true);
+          await choice.scrollIntoViewIfNeeded();
           await expect(choice).toBeInViewport();
           expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
         if (field === genre) await shot("options");
+        if (theme === "dark") await keyboard(page, true);
         await choice.tap();
+        await keyboard(page, false);
         await expect(field).toContainText(option);
       }
       await detail.getByRole("heading", { name: "Leseliste" }).tap();

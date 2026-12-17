@@ -296,3 +296,46 @@ html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* A database row uses the same reading surface in side and centre mode. Keep the original
+   editor, navigation and return focus. Only the desktop resize handle goes away. */
+html[data-phone] body dialog:has(.row-peek-body) {
+  inset: var(--phone-pan, 0rem) 0 auto;
+  margin: 0;
+  inline-size: 100dvw;
+  max-inline-size: none;
+  block-size: var(--phone-viewport, 100dvh);
+  max-block-size: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+}
+html[data-phone] .row-peek-resize { display: none; }
+html[data-phone] dialog:has(.row-peek-body) .astryx-layout-header h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-phone] dialog:has(.row-peek-body) .astryx-layout-content { padding-inline: 0; }
+html[data-phone] .row-peek-body { padding-inline: var(--phone-gutter); gap: var(--space-2); }
+html[data-phone] .row-peek-content .shell-editor { margin-inline: 0; }
+html[data-phone] .row-peek-body .title-input { min-height: var(--phone-hit); }
+html[data-phone] .dbui-rowprop { grid-template-columns: min(42%, calc(var(--space-8) * 3)) minmax(0, 1fr); }
+html[data-phone] :is(.dbui-rowprop-name, .dbui-rowprop-value) { min-height: var(--phone-hit); }
+
+/* Selection sheets stay in their native top layer. Replace the inline coordinates and
+   minimum width supplied by the desktop anchor, including after a viewport pan. */
+html[data-phone] body .dbui-popover:is(.dbui-options-editor, .dbui-relation-editor) {
+  inset: auto var(--touch-side) calc(100dvh - var(--phone-height, 100dvh) + var(--touch-bottom)) !important;
+  min-width: 0 !important;
+  width: auto;
+  max-width: none;
+  /* Leave a full tap above the sheet to dismiss multi-value pickers, even in landscape. */
+  max-height: calc(var(--phone-viewport, 100dvh) - var(--touch-top) - var(--phone-hit) - var(--touch-bottom)) !important;
+  background: var(--surface-card);
+  overscroll-behavior: contain;
+}
+html[data-phone] :is(.dbui-options-editor, .dbui-relation-editor) :is(.dbui-menu-item, .dbui-input, .dbui-icon-btn, .dbui-menu-scroll) {
+  min-height: var(--phone-hit);
+  min-width: var(--phone-hit);
+}

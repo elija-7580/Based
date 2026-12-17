@@ -9,3 +9,4 @@
 - P2/P4 · packages/database-ui/src/layouts/Table.tsx und apps/web/src/database/RowPeek.tsx. Bei variabler Touch-Zeilenhöhe müssen Virtualisierung und Trefferberechnung übereinstimmen. Gewünscht sind ein gemeinsamer Einstieg für Ansicht, Filter und Sortierung sowie ein Weg zum Öffnen ohne Titelfokus.
 - P5 · packages/editor/src/blocks. Bitte eine Schnittstelle für Blockaktionen mit erhaltener Auswahl bereitstellen.
 - P7 · apps/web/src/mail/MailScreen.tsx und die Detailansicht in apps/web/src/customers. Archivieren und Undo als Paar an die Telefonzeile geben, Rufnummer als Telefon- bzw. Nachrichtenlink anbieten.
+- P2 · packages/database-ui/src/RowProperties.tsx. AccessLint meldet bei „Edit Genre“ eine Abweichung vom sichtbaren Wert. Bitte Feldname und Wert gemeinsam vorlesen lassen. In layouts/Table.tsx zudem aria-Attribute an den Größenreglern der Spalten prüfen. Der Auslöser der Telefonbreite bleibt html[data-phone].
