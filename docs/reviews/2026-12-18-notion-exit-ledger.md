@@ -70,3 +70,4 @@
 - [ ] Papierkorb und endgültiges Löschen verlangen persönliche Zustimmung. Freigabe für eine Aktion, kein Wiederholen oder Umleiten.
 - [ ] Bestehende Beta-Erwartungen ohne Abstriche, falls nötig nur Ausgangszustand herstellen. Vorher direkter MCP-Aufruf → nachher Aufruf → einmal bestätigen.
 - [ ] Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast.
+- #245 (400d3a89, Based, AGPL-3.0-or-later) auf 846db5b1 angepasst. Kontogebundene Mailverweise und ihre Tests sind bereits identisch vorhanden. Elf Domänenbefehle, Inventar und Freigaben übernommen. Die Vorbereitung von beta-requests fordert den Papierkorb an, bestätigt über die App und wartet auf die Serverantwort. Keine der Prüfungen zum endgültigen Löschen oder Ablehnen geändert. 55 Serverfälle grün.

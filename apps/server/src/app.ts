@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { parseKey, trashPages, type WorkspaceStore } from "@based/core";
+import { parseKey, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
@@ -20,14 +20,13 @@ import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
-import { AgentBrain, AgentStore, isToolRequest, combineToolHosts, runApprovedHostRequests } from "@based/brain";
+import { AgentBrain, AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
-import { registerMailTasks } from "./mail/tasks.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { registerModelStream } from "./model-stream.js";
@@ -47,6 +46,7 @@ import { ShareService } from "./share.js";
 import { registerGithub, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
 import { routineJournal } from "./routine-journal.js";
+import { registerMailTasks } from "./mail/tasks.js";
 import { registerCaptureIdeas } from "./capture-ideas.js";
 import { registerCaptureTriage } from "./capture-triage.js";
 import { shareTools } from "./share-tools.js";
@@ -186,6 +186,7 @@ export function createApp(opts: AppOptions): App {
   const db = typeof opts.db === "string" || opts.db === undefined ? openNodeDatabase(opts.db ?? ":memory:") : opts.db;
   const sync = new SyncService(db, { ...opts, executesTasks: !!opts.agentEngine });
   const pages = new Pages(sync.store);
+  pages.canAssign = args => !mcpRuleRefusal(sync.store, "assign_task", args) && !mcpRuleRefusal(sync.store, "task_assign", args);
   if (opts.requestPlace) pages.requestPlace = opts.requestPlace;
   const share = new ShareService(sync.store, sync.persistence, opts.nowMillis);
   share.onScopeChange = () => sync.wake();
@@ -232,32 +233,60 @@ export function createApp(opts: AppOptions): App {
     if (calendarTools && caldav.accounts().length) on.push(calendarTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
-  // A host may have completed an approved action just before the server
-  // stopped. Never resend it automatically or leave its request running.
+  // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
+  const effectInput = (name: string, input: unknown) => name === "empty_trash"
+    ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() } : input;
+  const effectGate = {
+    claim: (id: string, name: string, args: unknown) => !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
+    finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
+  };
   const requests = new AgentStore(sync.store);
-  for (const { id, data } of requests.runs()) {
-    if (isToolRequest(data) && data.status === "running" && data.resume?.server === id) {
-      ledger.finish(id, "uncertain");
-      requests.updateRun(id, { status: "failed", result: "Could not confirm execution. Check the outcome before requesting again.", resume: null });
-    }
-  }
-  let hostRequests = false;
+  const queued = new Set<string>();
+  const failed = (id: string) => {
+    log.warning("approved request failed", { id });
+    try {
+      const run = requests.run(id)?.data;
+      if (run?.status === "queued" || run?.status === "running") {
+        requests.updateRun(id, { status: "failed", result: "Could not confirm execution. Check the outcome before requesting again.", resume: null });
+      }
+    } catch { log.warning("could not save request failure", { id }); }
+  };
   const runRequests = () => {
     requestTimer = undefined;
-    try { pages.tools({ assets }).runApprovedRequests(); } catch (e) { log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }); }
-    if (mcpExtra && !hostRequests) {
-      hostRequests = true;
-      void runApprovedHostRequests(sync.store, mcpExtra, {
-        claim: (id, name, args) => !mcpRuleRefusal(sync.store, name, args) && ledger.claim(id, name, args),
-        finish: (id, result) => ledger.finish(id, result),
-      })
-        .catch((e: unknown) => log.warning("approved request failed", { error: e instanceof Error ? e.message : String(e) }))
-        .finally(() => { hostRequests = false; });
+    const ids = [...queued];
+    queued.clear();
+    for (const id of ids) {
+      try {
+        if (pages.tools({ assets }).runApprovedRequests(effectGate, [id])) continue;
+        const pending = requests.run(id)?.data;
+        if (pending?.status !== "queued" || !pending.resume?.ok) continue;
+        if (!mcpExtra?.specs.some(s => s.name === pending.resume!.name)) { failed(id); continue; }
+        void runApprovedHostRequests(sync.store, mcpExtra, effectGate, [id]).catch(() => failed(id));
+      } catch { failed(id); }
     }
   };
-  const unobserveRequests = sync.store.observe(() => {
-    requestTimer ??= setTimeout(runRequests, 50);
+  for (const { id, data } of requests.runs()) {
+    if (!isToolRequest(data)) continue;
+    if (data.status === "queued" && data.resume?.ok) queued.add(id);
+    if (data.status === "running" && data.resume?.server === id) {
+      // Never replay an external operation whose response did not reach the journal before shutdown.
+      ledger.finish(id, "uncertain");
+      failed(id);
+    }
+  }
+  const unobserveRequests = sync.store.observe(change => {
+    for (const key of change.keys) {
+      if (!key.startsWith("block:")) continue;
+      const id = key.slice(6);
+      const run = getRecord<RunData>(sync.store, RUN_TYPE, id)?.data;
+      if (!run || !isToolRequest(run)) continue;
+      if (run.status === "cancelled" || run.status === "failed") ledger.cancel(id);
+      if (run.status !== "queued" || !run.resume?.ok) continue;
+      queued.add(id);
+      requestTimer ??= setTimeout(runRequests, 50);
+    }
   });
+  if (queued.size) requestTimer = setTimeout(runRequests, 50);
   const collectAssets = (nowMillis?: number) => assets.collect(referencedAssets(sync.store), TOMBSTONE_RETENTION_DAYS, nowMillis);
 
   // 400 statt 500 für kaputte Anfragen; Meldungen ohne Inhalte.
@@ -578,7 +607,7 @@ export function createApp(opts: AppOptions): App {
       const server = createMcpServer(pages, {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra: await mcpTools(),
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
-        registerEffect: (id, name, input) => ledger.record(id, device, name, input),
+        registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
       });
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // ohne sessionIdGenerator: zustandslos;
       res.on("close", () => {

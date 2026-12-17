@@ -87,6 +87,12 @@ freigabepflichtig.
 
 ## Was noch fehlt
 
-- Adapter: Worker-Ops in `apps/web`, MCP-Werkzeuge in `tools/`, CLI. Diese Etappe baut nur die Mitte; das Umstellen
-  macht je Adapter einen eigenen Schritt (target-structure.md, Punkt 4).
-- Befehle für Projekte, Inbox und Routinen. Die Leseschnittstellen dafür stehen in den anderen Dokumenten dieses Ordners.
+- Weitere Befehle für Inbox und Routinen sowie die Umstellung weiterer Adapter.
+
+## HTTP-MCP
+
+`packages/brain/src/tools/domain-tools.ts` ordnet jedem der sieben Aufgaben- und vier Projektbefehle ausdrücklich
+ein Werkzeug zu. Die Namen stehen in `docs/mcp.md`. Der Server bestimmt Akteur und Rechte. Das Eingabeschema kommt
+aus dem Befehl. Der HTTP-Test `apps/server/test/mcp-inventory.test.ts` vergleicht die gemeldeten Schemas und die
+erfolgreich aufgerufenen Befehle mit dem gesamten Register. Ein neuer Eintrag braucht Werkzeug und Test.
+Die Entscheidung über Verknüpfungen fällt in der Inbox, das einmalige Ausführen nach der Bestätigung beim Server.

@@ -57,10 +57,16 @@ async function mcp(name: string, args: Record<string, unknown> = {}): Promise<st
   return j.result.content.map((c) => c.text).join("\n");
 }
 
-async function trashedPage(title: string): Promise<string> {
+async function trashedPage(page: Page, title: string): Promise<string> {
   const id = /id: ([0-9A-Fa-f-]{36})/.exec(await mcp("create_page", { title }))?.[1];
   expect(id).toBeTruthy();
-  await mcp("trash_page", { id });
+  expect(await mcp("trash_page", { id })).toContain("Asked the user in Based");
+  expect(await mcp("list_trash")).not.toContain(title);
+  const request = page.getByTestId("settings-section-ai-requests").getByTestId("ai-request");
+  await expect(request).toHaveCount(1, { timeout: 20_000 });
+  await request.getByRole("button", { name: /^Allow:/ }).click();
+  await expect(request).toHaveCount(0);
+  await expect.poll(() => mcp("list_trash"), { timeout: 20_000 }).toContain(title);
   return id!;
 }
 
@@ -105,7 +111,7 @@ test("BSD-609: Rückfrage einer KI-App erscheint in der Beta, Allow löscht, Dec
   await expect(section.getByTestId("ai-requests-empty")).toContainText("the request waits here");
 
   // Allow: die KI-App erfährt, wo die Anfrage wartet; nach Allow ist die Seite auf dem Server weg.
-  const doomed = await trashedPage("Old meeting notes");
+  const doomed = await trashedPage(page, "Old meeting notes");
   expect(await mcp("delete_forever", { ids: [doomed] })).toContain("Asked the user in Based (Settings → Connect AI apps)");
   const row = section.getByTestId("ai-request");
   await expect(row).toHaveCount(1, { timeout: 20_000 });
@@ -118,7 +124,7 @@ test("BSD-609: Rückfrage einer KI-App erscheint in der Beta, Allow löscht, Dec
   await expect.poll(() => mcp("list_trash"), { timeout: 20_000 }).not.toContain("Old meeting notes");
 
   // Decline: Seite bleibt im Papierkorb, die Anfrage ist zu.
-  const kept = await trashedPage("Keep this draft");
+  const kept = await trashedPage(page, "Keep this draft");
   await mcp("delete_forever", { ids: [kept] });
   await expect(row).toHaveCount(1, { timeout: 20_000 });
   await row.getByRole("button", { name: "Decline: Delete forever: “Keep this draft”" }).click();
@@ -136,7 +142,7 @@ test("BSD-609: Rückfrage einer KI-App erscheint in der Beta, Allow löscht, Dec
   expect(offenders).toEqual([]);
 
   // Checkliste: zwei Anfragen, eine mit sehr langem Titel; hell/dunkel 1280 × 820 (Fotos), dazu 900 × 600 und 1728 × 1000 ohne Überlauf.
-  const long = await trashedPage("Quarterly planning notes with a very long title that keeps going to check that the request list wraps instead of overflowing the row");
+  const long = await trashedPage(page, "Quarterly planning notes with a very long title that keeps going to check that the request list wraps instead of overflowing the row");
   await mcp("delete_forever", { ids: [long] });
   expect(await mcp("empty_trash")).toContain("Asked the user in Based");
   await expect(row).toHaveCount(2, { timeout: 20_000 });

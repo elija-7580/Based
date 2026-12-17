@@ -4,7 +4,7 @@
 // löschen, Papierkorb leeren –, läuft nicht, sondern wird als Lauf „Needs you“ abgelegt. Der Aufruf (Name,
 // Argumente, Urheber) steht im Record; ausgeführt wird er erst, wenn ein Mensch in Based „Allow“ klickt.
 // Von außen (resolve_inbox) lässt sich so eine Rückfrage nicht beantworten, auch nicht mit einer allow-Regel.
-import type { Author, JSONValue, WorkspaceStore } from "@based/core";
+import { makeRecordID, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, RUN_TYPE, toMs } from "../agents/records.js";
 import type { AgentData, Rec, RunData } from "../agents/records.js";
@@ -15,23 +15,33 @@ export const REQUEST_KIND = "request" as const;
 
 /**
  * Hat der Mensch Agenten „Work freely“ gegeben? Nur dann laufen Dinge ohne Rückfrage, die sonst eine Frage in der
- * Inbox sind (teilen, Skills ändern). Endgültiges Löschen fragt immer.
+ * Inbox sind (etwa beim Ändern von Skills). Endgültiges Löschen fragt immer.
  */
 export function agentsWorkFreely(store: WorkspaceStore): boolean {
   return (getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent()).permissions?.mode === "free";
 }
 
+function canonical(input: unknown) {
+  return JSON.stringify(input, (_, v) => v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
+}
+
 /** Rückfrage anlegen. Gibt die Antwort an den Agenten zurück. */
 export function createToolRequest(store: WorkspaceStore, o: { name: string; input: JSONValue; actor: Author; title: string; place?: string; preview?: string | undefined; onCreated?: ((id: string) => void) | undefined }): string {
   const agents = new AgentStore(store);
-  const same = agents.runs().find((r) => r.data.kind === REQUEST_KIND && r.data.status === "needsYou" && r.data.agentID === o.actor.name && r.data.approval?.name === o.name && JSON.stringify(r.data.approval.arguments) === JSON.stringify(o.input));
-  if (same) return `Already asked (request ${same.id}); the user hasn't answered yet. Nothing was changed.`;
+  const same = agents.runs().find(({ data }) => {
+    if (data.kind !== REQUEST_KIND || data.agentID !== o.actor.name) return false;
+    const pending = data.status === "needsYou" ? data.approval : data.status === "queued" || data.status === "running" ? data.resume : undefined;
+    return pending?.name === o.name && !!pending.server === !!o.onCreated && canonical(pending.arguments) === canonical(o.input);
+  });
+  if (same) return `Already asked (request ${same.id}); the request is still pending. Check with get_run.`;
+  const requestID = makeRecordID();
   const run = agents.createRun({
     kind: REQUEST_KIND, status: "needsYou", agentID: o.actor.name, title: o.title,
-    approval: { callID: "request", name: o.name, arguments: o.input },
+    approval: { callID: "request", name: o.name, arguments: o.input, ...(o.onCreated ? { server: requestID } : {}) },
     ...(o.preview ? { preview: o.preview } : {}),
     requestedBy: { kind: o.actor.kind, name: o.actor.name, ...(o.actor.model ? { model: o.actor.model } : {}) },
-  } as unknown as Parameters<AgentStore["createRun"]>[0]);
+  } as unknown as Parameters<AgentStore["createRun"]>[0], requestID);
   try { o.onCreated?.(run.id); }
   catch {
     agents.updateRun(run.id, { status: "failed", result: "Could not register this request.", approval: null });
@@ -59,7 +69,7 @@ export function resolveToolRequest(store: WorkspaceStore, runID: string, ok: boo
     agents.updateRun(runID, { status: "cancelled", result: `Declined: ${rec.data.title}`, approval: null, lease: null });
     return "Declined.";
   }
-  if (!has(a.name)) {
+  if (a.server || !has(a.name)) {
     // Zustimmung vermerken; der Host mit diesem Werkzeug (der Server) führt aus.
     agents.updateRun(runID, { status: "queued", approval: null, lease: null, resume: { ...a, ok: true } });
     return "Allowed. Your Based server carries it out.";
@@ -75,12 +85,31 @@ function finish(store: WorkspaceStore, runID: string, d: RunData, a: { name: str
 }
 
 /** Rückfragen, denen der Mensch auf einem anderen Gerät zugestimmt hat und die nur dieser Host ausführen kann. */
-export function runApprovedRequests(store: WorkspaceStore, run: Run, has: (name: string) => boolean): number {
+interface EffectGate {
+  claim(id: string, name: string, args: unknown): boolean;
+  finish(id: string, result: "done" | "uncertain"): void;
+}
+
+function selectedRuns(store: WorkspaceStore, ids?: readonly string[]) {
+  if (!ids) return new AgentStore(store).runs();
+  return ids.map(id => getRecord<RunData>(store, RUN_TYPE, id)).filter((r): r is Rec<RunData> => !!r);
+}
+
+export function runApprovedRequests(store: WorkspaceStore, run: Run, has: (name: string) => boolean, gate?: EffectGate, ids?: readonly string[]): number {
   let n = 0;
-  for (const r of new AgentStore(store).runs()) {
+  for (const r of selectedRuns(store, ids)) {
     const res = r.data.resume;
     if (!isToolRequest(r.data) || r.data.status !== "queued" || !res?.ok || !has(res.name)) continue;
-    finish(store, r.id, r.data, res, run);
+    if (!gate && res.server) continue;
+    if (gate && (res.server !== r.id || res.callID !== "request" || !gate.claim(r.id, res.name, res.arguments))) {
+      new AgentStore(store).updateRun(r.id, { status: "failed", result: "Approval invalid, expired or already used. Check the outcome before requesting again.", resume: null });
+      continue;
+    }
+    let outcome: "done" | "uncertain" = "uncertain";
+    try {
+      finish(store, r.id, r.data, res, run);
+      if (getRecord<RunData>(store, RUN_TYPE, r.id)?.data.status === "done") outcome = "done";
+    } finally { gate?.finish(r.id, outcome); }
     n++;
   }
   return n;
@@ -91,19 +120,17 @@ export function runApprovedRequests(store: WorkspaceStore, run: Run, has: (name:
  * `WorkspaceTools`). Jede Rückfrage wird vor dem Aufruf auf „running“ gesetzt, damit sie nur einmal läuft – auch wenn
  * der Store während des Aufrufs wieder meldet. Gibt zurück, wie viele liefen.
  */
-export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolHost, gate?: {
-  claim(id: string, name: string, args: unknown): boolean;
-  finish(id: string, result: "done" | "uncertain"): void;
-}): Promise<number> {
+export async function runApprovedHostRequests(store: WorkspaceStore, host: ToolHost, gate: EffectGate, ids?: readonly string[]): Promise<number> {
   const agents = new AgentStore(store);
   const names = new Set(host.specs.map((s) => s.name));
   let n = 0;
-  for (const r of agents.runs()) {
+  for (const r of selectedRuns(store, ids)) {
     const res = r.data.resume;
     if (!isToolRequest(r.data) || r.data.status !== "queued" || !res?.ok || !names.has(res.name)) continue;
+    if (!gate) continue;
     const fresh = getRecord<RunData>(store, RUN_TYPE, r.id)?.data;
     if (!fresh || fresh.status !== "queued" || !isToolRequest(fresh) || JSON.stringify(fresh.resume) !== JSON.stringify(res)) continue;
-    if (gate && !gate.claim(r.id, res.name, res.arguments)) {
+    if (gate && (res.server !== r.id || res.callID !== "request" || !gate.claim(r.id, res.name, res.arguments))) {
       agents.updateRun(r.id, { status: "failed", result: "Approval invalid, expired or already used. Check the outcome before requesting again.", resume: null });
       continue;
     }

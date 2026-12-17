@@ -42,6 +42,7 @@ import { guideTools } from "./tools/guide.js";
 import { workspaceTools } from "./tools/workspace.js";
 import { driveTools } from "./tools/drive-tools.js";
 
+export { domainTools, MCP_COMMANDS } from "./tools/domain-tools.js";
 export { PAGE_URI, ToolError, putMarkdownBlocks, checkArgs, type Args, type ToolDef, type ToolGroup, type ToolRunContext } from "./tools/base.js";
 export type { ToolCtx } from "./tools/context.js";
 export type { HistoryHost } from "./tools/history.js";
@@ -263,8 +264,8 @@ export class WorkspaceTools implements ToolHost {
   }
 
   /** Zugestimmte Rückfragen ausführen, deren Werkzeug dieser Host hat. Gibt zurück, wie viele liefen. */
-  runApprovedRequests(): number {
-    return runApprovedRequests(this.store, (n, i, a) => this.callApproved(n, i, a), (n) => this.defs.has(n));
+  runApprovedRequests(gate?: Parameters<typeof runApprovedRequests>[3], ids?: readonly string[]): number {
+    return runApprovedRequests(this.store, (n, i, a) => this.callApproved(n, i, a), (n) => this.defs.has(n), gate, ids);
   }
 
   private failed(name: string, e: unknown): ToolResult {

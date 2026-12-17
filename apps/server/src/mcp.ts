@@ -9,8 +9,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, type AgentData, type ToolHost, unwrap } from "@based/brain";
-import type { Author, JSONValue, WorkspaceStore } from "@based/core";
+import { MCP_COMMANDS, AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
+import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
 
@@ -46,15 +46,74 @@ const fail = (s: string): CallToolResult => ({ content: [{ type: "text", text: s
  * `deny` lehnt ab; `ask` ebenfalls, außer bei Projektänderungen und Terminlöschungen mit eigener Freigabe im Eingang.
  * Gibt die Ablehnung als Text zurück oder `undefined`.
  */
-export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknown): string | undefined {
+// Deletion can be a whole operation, an option inside a larger update, or a line in an editor script.
+function protectedWrite(tool: string, input: Record<string, unknown>) {
+  if (["share_page", "revoke_share", "project_link", "project_unlink", "crm_merge", "trash_page", "drive_trash", "empty_trash", "replace_page_content"].includes(tool)
+    || tool.startsWith("delete_") || tool.endsWith("_delete_forever") || tool.endsWith("_delete_event")) return true;
+  if (tool === "crm_link") return !!input.remove;
+  if (tool === "update_database") return !!(input.delete_properties || input.delete_templates || input.change_types
+      || (input.update_options && /"delete":(?:true|"true")/.test(JSON.stringify(input.update_options))));
+  if (tool === "edit_blocks" || tool === "draw_board") return /(?:^|\s)del(?:ete)?\s/i.test(String(input.script ?? ""));
+  return false;
+}
+
+const byTracker = new WeakMap<WorkspaceStore, { revision: number; ids: Map<string, string[]> }>();
+function projectsForOption(store: WorkspaceStore, databaseID: string, optionID: string) {
+  let index = byTracker.get(store);
+  if (index?.revision !== store.revision) {
+    index = { revision: store.revision, ids: new Map() };
+    for (const p of new AgentStore(store).projects()) for (const link of domain.trackerLinks(p.data)) {
+      const key = JSON.stringify([link.databaseID, link.optionID]);
+      index.ids.set(key, [...(index.ids.get(key) ?? []), p.id]);
+    }
+    byTracker.set(store, index);
+  }
+  return index.ids.get(JSON.stringify([databaseID, optionID])) ?? [];
+}
+
+export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknown, canAsk = false): string | undefined {
   const main = getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent();
   const rules = main.permissions?.rules ?? "";
-  if (!rules.trim()) return undefined;
   const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
   const target = targetPage(input);
-  const v = Permissions.from(rules, main.permissions.mode).ruleVerdict({ tool: "based." + tool, argument: mainArgument(input), ...(target ? { paths: pagePathCandidates(store, target) } : {}) });
+  const ids = tool === "empty_trash" && /path:/i.test(rules) ? trashedPages(store).map(b => b.id)
+    : Array.isArray(input.ids) ? input.ids.filter((id): id is string => typeof id === "string") : [];
+  if (target) ids.push(target);
+  const context = { tool: "based." + tool, argument: mainArgument(input),
+    ...(ids.length ? { paths: ids.flatMap(id => pagePathCandidates(store, id)) } : {}) };
+  const projects = new Set<string>();
+  const explicit = input.projectID ?? input.project_id ?? (tool === "update_project" ? input.project : undefined);
+  if (typeof explicit === "string") projects.add(explicit);
+  if (tool === "update_rows" && Array.isArray(input.rows)) {
+    for (const row of input.rows) {
+      const id = (row as { id?: unknown } | null)?.id;
+      const refused = mcpRuleRefusal(store, "update_row", row) ?? mcpRuleRefusal(store, "update_rows", { ...(row as object), rows: undefined, id });
+      if (refused) return refused;
+    }
+  }
+  const task = input.taskID ?? input.issue_task_id ?? (tool === "update_row" || tool === "update_rows" ? input.id ?? input.row_id : undefined);
+  if (typeof task === "string") {
+    const current = getRecord<TaskData>(store, TASK_TYPE, task)?.data.projectID ?? getRecord<RunData>(store, RUN_TYPE, task)?.data.projectID;
+    if (current) projects.add(current);
+    const row = store.blocks.get(task);
+    const db = taskRowDatabase(store, row);
+    const field = db?.properties.find(p => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
+    const option = field && valueCase(row?.values?.[field.id]);
+    if (db && option?.[0] === "select" && typeof option[1] === "string") {
+      for (const id of projectsForOption(store, db.id, option[1])) projects.add(id);
+    }
+  }
+  for (const projectID of projects) {
+    const project = getRecord<ProjectData>(store, PROJECT_TYPE, projectID);
+    const local = Permissions.from(project?.data.permissions ?? "").ruleVerdict(context);
+    if (local?.effect === "deny" || (local?.effect === "ask" && !protectedWrite(tool, input) && tool !== "update_project")) {
+      return "Not allowed by the project rules in Based.";
+    }
+  }
+  if (!rules.trim()) return undefined;
+  const v = Permissions.from(rules, main.permissions.mode).ruleVerdict(context);
   if (v?.effect === "deny") return `Not allowed by the permission rules in Based (${v.reason}).`;
-  if (v?.effect === "ask" && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
+  if (v?.effect === "ask" && !canAsk && !protectedWrite(tool, input) && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
   return undefined;
 }
 
@@ -99,6 +158,7 @@ export function externalRequestTitle(name: string, args: unknown): string {
     if (to || subject) return `Send email${to ? ` to ${to}` : ""}${subject ? `: “${subject}”` : ""}`;
     return str(a.reply_to) ? "Send reply" : "Send email";
   }
+  if (name === "mail_draft") return `Save email draft${str(a.subject) ? ` “${str(a.subject)}”` : ""}`;
   if (name === "calendar_invite") return `Send calendar invitations${str(a.title) ? `: “${str(a.title)}”` : ""}`;
   if (name === "calendar_delete_event") return `Delete calendar event${str(a.title) ? ` “${str(a.title)}”` : str(a.id) ? ` ${str(a.id)}` : ""}`;
   return `Run ${name}`;
@@ -139,12 +199,12 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
     }
     // Mail und Kalender des Servers: Regeln wie oben; Senden, Einladen, Löschen nur nach Zustimmung im Eingang.
     if (extra && isExtra(name)) {
-      if (extra.isWrite(name) || name.startsWith("calendar_")) {
-        const refused = mcpRuleRefusal(pages.store, name, args);
+      {
+        const refused = mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
         if (refused) return fail(refused);
       }
-      if (mustAsk(name) !== undefined) {
-        return text(createToolRequest(pages.store, { name, input: args, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, args), title: externalRequestTitle(name, args), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
+      if (extra.isWrite(name) || mustAsk(name) !== undefined) {
+        return text(createToolRequest(pages.store, { name, input: args, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, args), title: externalRequestTitle(name, args), preview: JSON.stringify(args, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
       try {
         const r = await extra.call(name, args);
@@ -155,9 +215,32 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
     }
     // Jedes schreibende Werkzeug prüft vorher die Regeln (BSD-221 Teil 3e) – neue Werkzeuge automatisch.
     const def = tools.def(name);
-    if (def && (tools.isWrite(name) || name.startsWith("workspace_calendar_"))) {
+    if (def && (tools.isWrite(name) || name.startsWith("workspace_calendar_") || name === "delegate_task" || MCP_COMMANDS.has(name))) {
       const refused = mcpRuleRefusal(pages.store, name, args);
       if (refused) return fail(refused);
+      if (["task_assign", "assign_task", "delegate_task"].includes(name) && !pages.canAssign(args)) return fail("Assignment is not allowed by the permission rules in Based.");
+      if (!args || typeof args !== "object" || Array.isArray(args)) return fail("Expected an object.");
+      const raw = args as Record<string, JSONValue>;
+      const register = (input: unknown) => opts.registerEffect ? (id: string) => opts.registerEffect!(id, name, input) : undefined;
+      if (def.write && (def.ask || protectedWrite(name, raw)) && raw.dry_run !== true && raw.dry_run !== "true") {
+        try {
+          const { dry_run: _dry, ...rest } = raw;
+          const input = checkArgs(def, rest);
+          const question = def.ask?.(input);
+          if (question || protectedWrite(name, input)) {
+            if (name === "update_database") {
+              const validation = tools.callSync(name, { ...input, dry_run: true });
+              if (validation.isError) return fail(validation.text);
+            }
+            const title = question ?? `Confirm ${name.replaceAll("_", " ")}`;
+            return text(createToolRequest(pages.store, {
+              name, input, title, actor: opts.appActor ?? mcpActor(server), onCreated: register(input),
+              preview: tools.preview(name, input) ?? JSON.stringify(input, null, 2).slice(0, 4000),
+              ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
+            }));
+          }
+        } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
+      }
       // A client bypasses executeTool. Queue project policy changes for human review,
       // and bind the request to the original project even if its name changes later.
       // A client-provided name is not an authenticated Based agent. Never silently delegate main-agent rights.
@@ -183,7 +266,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
           }
           if (projectApproval || rule?.effect !== "allow" || input.delete === true || (schedule && schedule.data.agentID !== MAIN_AGENT_ID)) {
             return text(createToolRequest(pages.store, {
-              name, input, actor: opts.appActor ?? mcpActor(server), title: name === "create_schedule" ? "Create a background routine" : "Change a background routine",
+              name, input, onCreated: register(input), actor: opts.appActor ?? mcpActor(server), title: name === "create_schedule" ? "Create a background routine" : "Change a background routine",
               preview: JSON.stringify(input, null, 2), ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
             }));
           }
@@ -201,7 +284,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
           input.project = project.id;
           const budget = input.clear_budget === true ? " · remove monthly limit" : typeof input.budget_eur === "number" ? ` · €${input.budget_eur}/month` : "";
           return text(createToolRequest(pages.store, {
-            name, input, actor: opts.appActor ?? mcpActor(server),
+            name, input, onCreated: register(input), actor: opts.appActor ?? mcpActor(server),
             title: `Change project “${project.name}”${budget}`, preview: JSON.stringify(input, null, 2),
             ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
           }));

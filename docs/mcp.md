@@ -72,17 +72,34 @@ server's own hosts (`mailToolHost`, `caldav.tools`; `extra` in `createMcpServer`
 `more_tools` does not show them; they are always in the list, compact or not. Writing calls follow the permission
 rules like every other tool.
 
-`mail_send`, `calendar_invite` and `calendar_delete_event` (`mustAsk` in `agents/permissions.ts`) never run when
-called: they become a request in Based's inbox (“Send email to …: “Subject””) and the client gets the request id.
+Every HTTP MCP write to the mail or CalDAV account, including creating drafts, setting flags and moving mail,
+requires approval in Based's inbox. The client gets the request ID.
 When the user clicks Allow – in any Based app, which has no mail tools itself – the request is queued and the server
 runs it (`runApprovedHostRequests`, packages/brain/src/tools/requests.ts). Test: `apps/server/test/mcp-mail.test.ts`.
 Not over stdio (`based-server --stdio` has no mail service).
 
 ### Never without the user
 
-`delete_forever`, `empty_trash` and (unless agents may “Work freely”) `share_page` don't run when called. They put a
+Trash, deletion, sharing, revocation and merging contacts require approval even in “Work freely”. They put a
 question into Based's inbox (a run with status “Needs you”) and return its id; the call runs when the user clicks
 Allow in Based. `resolve_inbox` refuses these, with or without an allow rule: an agent can't approve its own request.
+
+For HTTP clients, the journal records a digest of the requested operation, the client device when available
+and a 24-hour deadline. Approval on a paired device queues the operation for the server. If the permission,
+arguments or set of trash entries change, check the failed request before making a fresh one.
+
+### Domain commands
+
+Call these directly or through `run_tool`. Use `more_tools` for their exact schemas. Success returns a JSON
+command result with `ok` and `value`. Link changes return a request ID first. See `get_run` for the outcome.
+
+| Tools | Purpose |
+|---|---|
+| `task_get`, `task_list` | Read a tracker task by `taskID` or list tasks |
+| `task_complete`, `task_reopen`, `task_change_status` | Change local status. Closing a GitHub issue requires separate owner confirmation. |
+| `task_add_comment`, `task_assign` | Comment or queue a deduplicated run for an existing task. The assignment command leaves the assignee field intact. |
+| `project_list`, `project_propose_links` | Read projects and possible links to tracker options |
+| `project_link`, `project_unlink` | Change a link by `projectID`, `databaseID` and `optionID` after approval |
 
 ### Pages and content
 
@@ -106,7 +123,7 @@ Allow in Based. `resolve_inbox` refuses these, with or without an allow rule: an
 | `export_page` / `export_workspace` | Files: Markdown, HTML, Word, JSON, OPML; whole workspace as Markdown or HTML ZIP or lossless archive. Returns a file ref, over stdio also saves to `path` |
 | `import_files` | Import with the app's importers: Notion export (ZIP, HTML, CSV), Markdown, HTML, Word, Obsidian, Evernote, OPML, CSV / JSON Lines (databases), Based archive. Sources: `refs` from `upload_file`, `text` + `name`, over stdio a `path` (file or folder); `parent` |
 | `notion_import` | Notion API import in the background: `start` (`links`, `parent`), `status`, `cancel`. The token stays on the server (`BASED_NOTION_TOKEN`); no tool shows it |
-| `list_shares` / `share_page` / `revoke_share` | Who has access; link, invite or publish (asks first unless agents work freely); take access away. HTTP server only |
+| `list_shares` / `share_page` / `revoke_share` | Who has access; link, invite or publish (always asks first); take access away. HTTP server only |
 | `backlinks` | Pages that link to or mention a page |
 | `set_favorite` | Add to / remove from Favorites |
 | `undo_last` | Take back your last writing call (exactly that step; what was edited since stays) |

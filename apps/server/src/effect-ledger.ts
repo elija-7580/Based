@@ -47,6 +47,10 @@ export class EffectLedger {
       RETURNING id`, [at, id, tool, fingerprint(tool, args), at - 86400000, at]).length === 1;
   }
 
+  cancel(id: string) {
+    this.db.run("UPDATE server_effects SET state='cancelled', changed=? WHERE id=? AND state='pending'", [this.now(), id]);
+  }
+
   finish(id: string, result: "done" | "uncertain") {
     this.db.run("UPDATE server_effects SET state=?, changed=? WHERE id=? AND state='running'", [result, this.now(), id]);
   }

@@ -178,3 +178,14 @@ Einträge mit gespeicherter Agentenkennung. Bestehende Zeilen werden nicht umges
 Ein durch `delegateTask` angelegter Lauf kann in `props.run.orderSource` die Kennungen unter `blocks` für Titel und Notizblöcke der neuen Aufgabenzeile enthalten. Bei einer bereits bestehenden Zeile bezeichnet `start` stattdessen den Anfang des vom Nutzer ergänzten Auftrags in `instructions` in UTF-16-Codeeinheiten ab null. Die Angaben sind optional. Ohne eindeutige Herkunft erzeugt der Index keine Verweise aus dem zusammengesetzten Agentenauftrag. Die Änderung schreibt keine Altbestände um. Verweise aus Kommentaren, Hauptagentenaufträgen und eigenen Chatbeiträgen bleiben abgeleitet.
 
 Neue automatisch erzeugte Eingaben des `AgentRunner` enthalten im offenen Ereignis `userMessage` optional `agentPrompt: true`. So bleiben sie auch nach Entfernen des Laufs als automatisch erzeugt erkennbar. Ohne Markierung schließt der Index die über einen gespeicherten Agentenlauf identifizierbaren Protokolle aus.
+
+### 17.12.2026 · Mailfaden als Quelle und Freigaben aus HTTP-MCP
+
+`objectLink` erlaubt zusätzlich den Endpunkt `{type:"mail",id:"mail:…"}`. Nur der Server legt den Verweis
+nach Prüfung von Konto und Faden an. Zwei Verbindungen zeigen auf Aufgabe und Lauf. Die Zuordnung zu den
+Kennungen von Konto und Faden bleibt in der serverlokalen Tabelle `server_mail_sources`. Beim Nachschlagen
+prüft der Server beide Verbindungen und den vorhandenen Faden. Der Verweis enthält keinen Nachrichtentext.
+
+Bei `agentRun` der Art `request` aus HTTP-MCP kann das vorhandene optionale `approval.server` beziehungsweise
+`resume.server` die Kennung des Laufs im Serverjournal tragen. Freigabe reiht die Entscheidung zur einmaligen
+Ausführung am Server ein. Alte Datensätze bleiben unverändert.
