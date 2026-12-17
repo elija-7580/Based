@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { RecordingBlock, RecordingControls } from "@based/editor";
 import { timecode } from "@based/core";
-import { submitIdea } from "./outbox.js";
+import { draftKey, submitIdea } from "./outbox.js";
 import type { AudioCapture } from "@based/brain";
 import { isTauri } from "../desktop.js";
 import { startBrowserCapture } from "../meeting/capture.js";
@@ -13,9 +13,8 @@ import type { StoreClient } from "../worker/client.js";
 import { Filing } from "./filing.js";
 import "./window.css";
 
-const key = "based.idea.draft.v1";
-type Draft = { id: string; at: number; text: string };
-function draft(): Draft {
+type Draft = { id: string; at: number; text: string; submitted?: boolean };
+function draft(key: string): Draft {
   try {
     const d: Draft = JSON.parse(localStorage.getItem(key) ?? "null");
     if (d && typeof d.text === "string" && typeof d.id === "string" && Number.isFinite(d.at)) return d;
@@ -32,7 +31,8 @@ async function closePanel() {
 
 function CaptureWindow({ client, node }: { client: StoreClient; node: string }) {
   const { status, error } = useSyncExternalStore(client.subscribe, client.getState);
-  const [item, setItem] = useState(draft);
+  const key = draftKey(node);
+  const [item, setItem] = useState(() => draft(key));
   const [filing, setFiling] = useState(false);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState("");
@@ -87,8 +87,15 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
       }
       if (!available) throw new Error("No persistent workspace");
       const entry = recording ? { bytes: await recording.arrayBuffer() } : { text: item.text.trim() };
-      await submitIdea(client, { node, id: item.id, at: recording ? item.at : Date.now(), ...entry });
-      try { localStorage.removeItem(key); } catch { /* The stable ID also protects a replay. */ }
+      const at = recording || item.submitted ? item.at : Date.now();
+      if (!recording && !item.submitted) {
+        const submitted = { ...item, at, submitted: true };
+        setItem(submitted);
+        try {
+          if (JSON.parse(localStorage.getItem(key) ?? "null")?.id === item.id) localStorage.setItem(key, JSON.stringify(submitted));
+        } catch { /* IndexedDB still persists the submission before delivery. */ }
+      }
+      await submitIdea(client, { node, id: item.id, at, ...entry });
       setSaved(true);
       setAudio(undefined);
       setTimeout(() => { void closePanel().catch(() => undefined); }, 400);
@@ -129,7 +136,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
 
   return <section className="idea-window" aria-label="Idee festhalten" onKeyDown={e => e.stopPropagation()}>
     {filing ? <Filing client={client} back={() => setFiling(false)} /> : saved ? <p role="status">Auf diesem Gerät gespeichert. Du findest die Idee im Eingang.</p> : <>
-      <p className="idea-hint" role={problem ? "alert" : "status"}>{problem || busy || message}</p>
+      <p className="idea-hint" role={problem ? "alert" : "status"}>{problem || busy || (item.submitted ? "Speichern nicht bestätigt. Versuche es erneut." : message)}</p>
       {mic ? <RecordingBlock recording compact status="recording">
         <span className="t-desc">{paused ? "Pausiert" : "Mikrofon läuft"}</span>
         <span className="t-meta">{timecode(seconds)} / 5:00</span>
@@ -140,7 +147,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
       </RecordingBlock> : audio ? <BasedButton label="Erneut speichern" disabled={blocked} variant="primary" onClick={() => void save()} />
         : <>
           <BasedField label="Idee" labelHidden placeholder="Idee eingeben oder aufnehmen"
-            value={item.text} onChange={edit} autoFocus disabled={!!busy}
+            value={item.text} onChange={edit} autoFocus disabled={!!busy || item.submitted}
             onKeyDown={e => {
               if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) { e.preventDefault(); void save(); }
             }} />
@@ -148,7 +155,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
             <BasedButton label="Aufnehmen" onClick={() => void start()} disabled={blocked || !!item.text.trim()} />
             <BasedButton label="Ablage" variant="ghost" disabled={!!busy} onClick={() => setFiling(true)} />
             <BasedButton label="Schließen" keys="Esc" variant="ghost" disabled={!!busy} onClick={() => void closePanel().catch(() => undefined)} />
-            <BasedButton label="Speichern" keys="Enter" variant="primary" disabled={blocked || !item.text.trim()} onClick={() => void save()} />
+            <BasedButton label={item.submitted ? "Erneut speichern" : "Speichern"} keys={item.submitted ? undefined : "Enter"} variant="primary" disabled={blocked || !item.text.trim()} onClick={() => void save()} />
           </footer>
         </>}
     </>}

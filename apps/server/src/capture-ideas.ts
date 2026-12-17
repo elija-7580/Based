@@ -88,7 +88,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
   let midnight: ReturnType<typeof setTimeout> | undefined;
   let active: AbortController | undefined;
   let busy = false, stopped = false;
-  let textGeneration = 0;
+  const generation = { text: 0, voice: 0 };
 
   function validParent(id: string) {
     return store.blocks.get(id)?.type === "page" && !isTrashed(store, id);
@@ -129,12 +129,13 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
   }
 
   async function processIdea(id: string, setting: Rule) {
-    const generation = textGeneration;
     const item = receipt(id, setting);
     const manual = retry.get(id);
     if (!item || store.isReadOnly) return;
     const { data, page } = item;
     const audio = data.captureFile?.mime?.startsWith("audio/") ? data.captureFile : undefined;
+    const kind = audio ? "voice" : "text";
+    const authorizedAt = generation[kind];
     const destination = audio ? setting.voiceParentID ?? setting.parentID : setting.parentID;
     let stage: NonNullable<Receipt["stage"]> = "synced";
     pendingAudio.delete(id);
@@ -151,8 +152,8 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     let model = setting.model;
     const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
     const sameRule = () => {
-      if (stopped || !rule || (rule !== setting && (audio || generation !== textGeneration || rule.since !== setting.since
-        || rule.model !== setting.model || rule.parentID !== setting.parentID)) || store.isReadOnly || receipt(id, setting, !!manual)?.page !== page) return false;
+      if (stopped || !rule || generation[kind] !== authorizedAt || store.isReadOnly
+        || receipt(id, rule, !!manual)?.page !== page) return false;
       const current = getRecord<RunData>(store, RUN_TYPE, runID)?.data;
       if (store.persistence?.tombstone(`block:${runID}`) || (current && (current.status === "cancelled" || current.status === "done"))) return false;
       return current ? current.captureIdea?.receiptID === id && current.external === true : !store.blocks.has(runID);
@@ -343,7 +344,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     const reason = "The capture was dismissed.";
     store.transact("Cancel idea", tx => {
       updateRecord<RunData>(tx, RUN_TYPE, runID, d => { d.status = "cancelled"; d.result = reason; d.endedAt = fromMs(now()); });
-      if (data) updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, d => { d.captureIdea = { status: "failed", runID, reason }; });
+      if (data) updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, d => { d.captureIdea = { status: "failed", runID, reason, ...(d.captureIdea?.stage ? { stage: d.captureIdea.stage } : {}) }; });
     }, { undoable: false });
   }
   const detach = store.observe(change => {
@@ -371,10 +372,11 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     }
   });
   recover();
-  function revoke(voiceOnly = false) {
-    if (!voiceOnly) textGeneration++;
-    const affected = (id: string) => !voiceOnly ||
-      getRecord<NotificationData>(store, NOTIFICATION_TYPE, id)?.data.captureFile?.mime?.startsWith("audio/");
+  function revoke(text = true, voice = true) {
+    if (text) generation.text++;
+    if (voice) generation.voice++;
+    const affected = (id: string) =>
+      getRecord<NotificationData>(store, NOTIFICATION_TYPE, id)?.data.captureFile?.mime?.startsWith("audio/") ? voice : text;
     if (activeID && affected(activeID)) active?.abort();
     for (const [page, id] of waiting) {
       if (!affected(id)) continue;
@@ -386,11 +388,13 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       const reason = "Idea filing was changed. Review this capture before retrying.";
       store.transact("Pause idea filing", tx => {
         updateRecord<RunData>(tx, RUN_TYPE, runID, d => { d.status = "failed"; d.result = reason; d.endedAt = fromMs(now()); });
-        updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, d => { d.captureIdea = { status: "failed", runID, reason }; });
+        updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, d => { d.captureIdea = { status: "failed", runID, reason, ...(d.captureIdea?.stage ? { stage: d.captureIdea.stage } : {}) }; });
       }, { undoable: false });
     }
-    pendingAudio.clear();
-    pendingModel.clear();
+    if (voice) {
+      pendingAudio.clear();
+      pendingModel.clear();
+    }
     for (const id of queue) if (affected(id)) queue.delete(id);
     for (const id of retry.keys()) if (affected(id)) {
       db.run("DELETE FROM server_capture_retry WHERE receipt=?", [id]);
@@ -434,10 +438,12 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         for (const id of waiting.values()) if (id !== activeID) enqueue(id);
         return json(status());
       }
-      const voiceOnly = rule?.parentID === parentID && rule.model === model;
-      const voiceSince = now();
-      const since = voiceOnly ? rule!.since : voiceSince;
-      revoke(voiceOnly);
+      const keepText = rule?.parentID === parentID && rule.model === model;
+      const keepVoice = rule && rule.model === model && voiceParentID && rule.voiceParentID === voiceParentID;
+      const changedAt = now();
+      const since = keepText ? rule!.since : changedAt;
+      const voiceSince = keepVoice ? rule!.voiceSince ?? rule!.since : changedAt;
+      revoke(!keepText, !keepVoice);
       db.exec("BEGIN IMMEDIATE");
       try {
         db.run("INSERT OR REPLACE INTO server_capture_ideas VALUES (1, ?, ?, ?, ?)", [parentID, model, dailyLimit, since]);

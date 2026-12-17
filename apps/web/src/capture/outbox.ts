@@ -6,6 +6,7 @@ import type { StoreClient } from "../worker/client.js";
 
 type Entry = { id: string; at: number; node: string } & ({ text: string } | { bytes: ArrayBuffer });
 const store = "pending";
+export const draftKey = (node: string) => "based.idea.draft.v1." + node;
 
 // Retain the submitted source before decoding. Safari can persist an ArrayBuffer even when Blob support is missing.
 function transaction<T>(action: (table: IDBObjectStore) => IDBRequest<T>): Promise<T> {
@@ -42,6 +43,10 @@ async function deliver(client: StoreClient, entry: Entry) {
   const receipt = await saveCapture(client, { id, source: "inbox", at, ...input });
   if (!receipt) throw new Error("Missing receipt");
   await transaction(table => table.delete(id));
+  try {
+    const key = draftKey(entry.node);
+    if (JSON.parse(localStorage.getItem(key) ?? "null")?.id === id) localStorage.removeItem(key);
+  } catch { /* The stable ID still protects a replay if storage is unavailable. */ }
 }
 
 export async function submitIdea(client: StoreClient, entry: Entry) {
@@ -55,8 +60,6 @@ export async function recoverIdeas(client: StoreClient, node: string) {
     if (entry.node !== node) continue;
     try {
       await deliver(client, entry);
-      const key = "based.idea.draft.v1";
-      if (JSON.parse(localStorage.getItem(key) ?? "null")?.id === entry.id) localStorage.removeItem(key);
     } catch { /* Retain for next launch. One unreadable recording must not block another. */ }
   }
 }

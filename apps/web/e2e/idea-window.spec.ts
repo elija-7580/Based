@@ -33,9 +33,9 @@ async function mcp(name: string, args: Record<string, unknown> = {}, token = TOK
   return j.result.content.map((c) => c.text).join("\n");
 }
 
-test("Offline-Ideen überstehen den Neustart mit einer Ablage pro Original", async ({ playwright, browserName, baseURL }) => {
+for (const interrupted of [false, true]) test("Offline-Ideen überstehen den Neustart mit einer Ablage pro Original · " + (interrupted ? "Abbruch" : "Bestätigung"), async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(100_000);
-  const port = webPort + 26_000 + (browserName === "webkit" ? 100 : 0);
+  const port = webPort + (interrupted ? 26_300 : 26_000) + (browserName === "webkit" ? 100 : 0);
   serverURL = "http://127.0.0.1:" + port;
   const dir = mkdtempSync(join(tmpdir(), "based-ideas-"));
   const profile = join(dir, "profile");
@@ -91,7 +91,7 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
     await stop();
 
     const ids: string[] = [];
-    for (const voice of [false, true]) {
+    for (const voice of [true, false]) {
       const panel = await context.newPage();
       await panel.setViewportSize({ width: 660, height: 180 });
       await panel.goto("/?window=page&capture=idea");
@@ -102,7 +102,7 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
         await panel.reload();
         await expect(field).toHaveValue("Prototyp im Laden testen");
       }
-      await panel.evaluate(({ voice, base64 }) => {
+      await panel.evaluate(({ voice, base64, interrupted }) => {
         Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => ({ getTracks: () => [] }) } });
         Object.defineProperty(window, "MediaRecorder", { value: class extends EventTarget {
           static isTypeSupported() { return false; }
@@ -122,26 +122,32 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
         const call = api.agents.bind(api);
         let drop = voice;
         api.agents = async a => {
-          const result = await call(a);
           if (a.op === "saveCapture") {
             localStorage.setItem("test-last-id", a.item.id);
+            if (interrupted && !voice) throw new Error("Writer unavailable");
+          }
+          const result = await call(a);
+          if (a.op === "saveCapture") {
             if (drop) { drop = false; throw new Error("Lost acknowledgement"); }
           }
           return result;
         };
         // Keep the window open to inspect the local receipt.
         window.close = () => undefined;
-      }, { voice, base64: tone() });
+      }, { voice, base64: tone(), interrupted });
       if (voice) {
         await panel.getByRole("button", { name: "Aufnehmen" }).click();
         await panel.getByRole("button", { name: "Pause", exact: true }).click();
         await panel.getByRole("button", { name: "Resume" }).click();
         await panel.getByRole("button", { name: "Stop", exact: true }).click();
         await expect(panel.getByRole("alert")).toContainText("nicht bestätigt");
-        await panel.getByRole("button", { name: "Erneut speichern" }).click();
+        if (!interrupted) await panel.getByRole("button", { name: "Erneut speichern" }).click();
       } else await field.press("Enter");
-      await expect(panel.getByRole("status").filter({ hasText: "Auf diesem Gerät gespeichert" })).toBeVisible();
-      ids.push(await panel.evaluate(() => localStorage.getItem("test-last-id")!));
+      if (interrupted) {
+        await expect(panel.getByRole("alert")).toContainText("nicht bestätigt");
+        if (!voice) await expect(field).toBeDisabled();
+      } else await expect(panel.getByRole("status").filter({ hasText: "Auf diesem Gerät gespeichert" })).toBeVisible();
+      ids.unshift(await panel.evaluate(() => localStorage.getItem("test-last-id")!));
       await panel.close();
     }
     await context.close();
