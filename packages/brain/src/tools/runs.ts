@@ -1,7 +1,7 @@
 // BSD-221 Teil 3a: Läufe (BSD-160-Records) und die Inbox für MCP – damit `based runs`, `based run <id>` und
 // `based inbox` gegen den TS-Server funktionieren. Nur lesen; das Format folgt dem, was die CLI erwartet
 // (`runSnapshot`: erste Zeile „- [Status] …“, Abschnitte „Result:“, „Sub-runs:“; „Sandbox: …“ falls vorhanden).
-import { TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
+import { runActivity, retryBlock, TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
 import { isToolRequest } from "./requests.js";
@@ -43,6 +43,8 @@ export function getRunText(store: WorkspaceStore, id: string): string {
   const r = getRecord<RunData>(store, RUN_TYPE, id);
   if (!r) throw new ToolError(`No run with id ${id}`);
   const d = r.data;
+  const task = d.taskID ? getRecord<TaskData>(store, TASK_TYPE, d.taskID)?.data : undefined;
+  const info = runActivity(r, task);
   const out = [line(r)];
   out.push(`Kind: ${d.kind}`, `Agent: ${d.agentID}`, `Started: ${iso(d.startedAt) ?? "?"}`);
   if (d.endedAt !== undefined) out.push(`Ended: ${iso(d.endedAt)}`);
@@ -65,7 +67,11 @@ export function getRunText(store: WorkspaceStore, id: string): string {
     if (via === "comment" && store.blocks.has(block)) out.push(`Result comment: ${block}`);
     else if (store.blocks.get(block)?.parent === "b:" + d.taskRowID) out.push(`Result block: ${block}`);
   }
-  if (d.model) out.push(`Model: ${d.model}`);
+  if (!d.scheduleID && !d.captureIdea && !d.taskRowID) out.push("Trigger: " + info.trigger);
+  out.push("Model: " + (d.model || d.modelRef || "not recorded"));
+  if (d.endedAt === undefined) out.push("Duration: " + info.durationMs + " ms");
+  out.push("Result link: " + (info.target.type === "page" ? PAGE_URI + info.target.id : "get_run " + r.id));
+  if (info.reason && info.blocked) out.push("Retry blocked: " + info.blocked);
   if (d.modelRef) out.push(`Model reference: ${d.modelRef}`);
   out.push(`Usage: ${d.usage.inputTokens} in / ${d.usage.outputTokens} out tokens · ${eur(d.costEUR)}${d.budgetEUR !== undefined ? ` of ${eur(d.budgetEUR)}` : ""}`);
   if (d.parentID) out.push(`Parent run: ${d.parentID}`);
@@ -81,9 +87,11 @@ export function getRunText(store: WorkspaceStore, id: string): string {
 
 /** Was auf den Nutzer wartet: Läufe mit „Needs you“. */
 export function inboxText(store: WorkspaceStore): string {
-  const waiting = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.status === "needsYou" || (r.data.kind === "schedule" && (r.data.status === "failed" || (r.data.status === "cancelled" && r.data.result?.startsWith("Skipped:"))))).sort((a, b) => a.data.startedAt - b.data.startedAt);
+  const waiting = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.status === "needsYou" ||
+    (r.data.status === "failed" && ["main", "subagent", "schedule"].includes(r.data.kind)) ||
+    (r.data.kind === "schedule" && r.data.status === "cancelled" && r.data.result?.startsWith("Skipped:"))).sort((a, b) => a.data.startedAt - b.data.startedAt);
   if (waiting.length === 0) return "Nothing needs you right now.";
-  return [`${waiting.length} ${waiting.length === 1 ? "run needs" : "runs need"} you:`, ...waiting.map((r) => `${line(r)}${r.data.result ? `\n  ${r.data.result.split("\n")[0]}` : ""}`)].join("\n");
+  return [`${waiting.length} ${waiting.length === 1 ? "run needs" : "runs need"} you:`, ...waiting.map((r) => `${line(r)}${r.data.status === "failed" && retryBlock(r.data) ? " · " + retryBlock(r.data) : ""}${r.data.result ? `\n  ${r.data.result.split("\n")[0]}` : ""}`)].join("\n");
 }
 
 /**

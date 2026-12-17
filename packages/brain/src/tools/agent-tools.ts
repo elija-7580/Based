@@ -5,6 +5,8 @@ import { derivedID } from "@based/core";
 import { saveQuickCapture } from "../inbox/capture.js";
 import { NOTIFICATION_TYPE, type NotificationData } from "../inbox/notifications.js";
 import { triggerOf, type RoutineTrigger } from "../agents/routines.js";
+import { scheduleActivity } from "../agents/activity.js";
+import { workspaceEvents } from "../calendar/workspace.js";
 import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, toMs, type AgentData, type ProjectStatus } from "../agents/records.js";
 import { dueItems } from "../home/due.js";
@@ -167,7 +169,15 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
         const all = agents.schedules();
         const defaultBudget = agents.main().perTaskEUR ?? 0.5;
         if (all.length === 0) return "No schedules.";
-        return all.map((s) => `- ${triggerOf(s.data)?.event ?? s.data.when} — ${s.data.prompt.split("\n")[0]!.slice(0, 120)} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${s.data.nextAt !== undefined ? ` · next ${new Date(toMs(s.data.nextAt)).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}${s.data.when ? " · " + (s.data.timeZone ?? "no saved time zone (host local)") : ""} · €${s.data.budgetEUR ?? defaultBudget}/run`).join("\n");
+        const runs = agents.runs(), now = Date.now();
+        const events = all.some(s => triggerOf(s.data)?.serverCalendar) ? workspaceEvents(store) : [];
+        return all.map((s) => {
+          const { trigger, nextMs, last, missed } = scheduleActivity(s, runs, triggerOf(s.data)?.serverCalendar ? events : [], now);
+          const next = !s.data.enabled ? "" : nextMs !== undefined ? " · next " + new Date(nextMs).toISOString().slice(0, 16).replace("T", " ") + " UTC"
+            : trigger ? " · next matching " + trigger.event + (trigger.databaseID ? " in " + trigger.databaseID : "") : "";
+          const result = last ? " · last " + last.status + " (get_run " + last.id + ") " + (last.result ?? "").slice(0, 140) : " · no result yet";
+          return `- ${trigger?.event ?? s.data.when} — ${s.data.prompt.split("\n")[0]!.slice(0, 120)} (id: ${s.id}) · ${s.data.enabled ? "on" : "off"}${next}${s.data.when ? " · " + (s.data.timeZone ?? "no saved time zone (host local)") : ""} · €${s.data.budgetEUR ?? defaultBudget}/run${result} · missed ${missed}`;
+        }).join("\n");
       },
     },
     // BSD-591: Zeitplan direkt anlegen (vorher nur über ask_main_agent). Läuft als Hauptagent mit dessen Regeln und Budget.

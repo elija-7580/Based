@@ -85,6 +85,8 @@ export interface ToolPolicy {
    * Pfad-Regeln brauchen den Seitenpfad aus dem Store).
    */
   rules?: ((call: ToolCall) => RuleEffect | undefined | Promise<RuleEffect | undefined>) | undefined;
+  /** Persist the write intent before dispatch, including on approved resumptions. */
+  beforeWrite?: (call: ToolCall) => Promise<void>;
   /** BSD-245, Plan-Modus: ein schreibender Aufruf, der nicht ausgeführt, sondern als Planschritt gesammelt wurde. */
   onPlanned?: ((call: ToolCall) => void) | undefined;
 }
@@ -137,6 +139,9 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
     if (!ok) return { text: "The user declined this action.", isError: true };
   }
   try {
+    if (signal.aborted) throw new AbortError();
+    if (host.isWrite(call.name) && policy.beforeWrite) await policy.beforeWrite(call);
+    if (signal.aborted) throw new AbortError();
     return await raceAbort(host.call(call.name, call.arguments, signal), signal);
   } catch (e) {
     if (signal.aborted || isAbort(e)) throw new AbortError();

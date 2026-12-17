@@ -54,6 +54,9 @@ export interface RunData {
   modelRef?: string;
   /** Distinguishes an explicit retry from an offline replay of the initial queue entry. */
   retryCount?: number;
+  /** Persisted before dispatch. An interrupted write is as unsafe to repeat as a confirmed one. */
+  writeAttempt?: string;
+  writeTracking?: boolean;
   declinedApprovalID?: string;
   durationMs?: number;
   usage: Usage3;

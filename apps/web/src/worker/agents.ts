@@ -8,7 +8,7 @@ import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type
 import { pendingReviews } from "../inbox/approval.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  retryBlock, scheduleActivity, runActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -68,7 +68,9 @@ export type AgentAction =
   /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
   | { op: "createPlan"; input: PlanInput; id?: string }
   | { op: "startPlan" | "cancelPlan"; id: string }
-  | { op: "retryRun"; id: string }
+  | { op: "runActivity"; id: string }
+  | { op: "scheduleActivity"; id: string }
+  | { op: "retryRun"; id: string; attempt?: number }
   | { op: "followUp"; id: string; text: string }
   /** Plans im Bereich Agents (11.12.2026): aus einer Vorlage anlegen, Name/Ziel/Budget ändern, löschen. */
   | { op: "createPlanFromTemplate"; templateID: string; input: { name: string; goal: string; projectID?: string; budgetEUR?: number } }
@@ -296,7 +298,30 @@ export class AgentHost {
       case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
       case "startPlan": return this.checked(() => s.startPlan(a.id));
       case "cancelPlan": return this.checked(() => s.cancelPlan(a.id));
-      case "retryRun": return this.checked(() => s.retryRun(a.id));
+      case "runActivity": {
+        const run = s.run(a.id);
+        return run && runActivity(run, run.data.taskID ? s.taskView(run.data.taskID)?.data : undefined);
+      }
+      case "scheduleActivity": {
+        const schedule = s.schedules().find(item => item.id === a.id);
+        return schedule && scheduleActivity(schedule, s.runs(), workspaceEvents(this.store));
+      }
+      case "retryRun": return this.checked(() => {
+        const run = s.run(a.id);
+        if (!run || (a.attempt !== undefined && (a.attempt !== (run.data.retryCount ?? 0) || run.data.status !== "failed")))
+          throw new Error("Stand geändert. Bitte den Lauf erneut öffnen.");
+        const blocked = retryBlock(run.data);
+        if (blocked) throw new Error(blocked);
+        if (run.data.kind === "main" && run.data.taskID) {
+          const task = s.task(run.data.taskID);
+          if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("Auftrag hat sich geändert.");
+          s.apply(task.id, { type: "retry" });
+          return s.run(run.id);
+        }
+        const result = s.retryRun(a.id);
+        if (result?.data.status === "failed") throw new Error("Dieser Lauf kann nicht neu gestartet werden. Bitte den Plan prüfen.");
+        return result;
+      });
       case "followUp": return this.checked(() => s.followUp(a.id, a.text));
       case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));

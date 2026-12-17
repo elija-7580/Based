@@ -3,6 +3,7 @@
 //
 // Rückgabe an den Hauptagenten: Nur die Teilaufträge der aktuellen Ausführung zählen.
 // Ein späterer Termin oder eine Nachfrage kann dieselbe taskID haben, gehört aber nicht dazu.
+import { retryBlock } from "./activity.js";
 import type { Rec, RunData } from "./records.js";
 import { NOTE_OPTION } from "./runner.js";
 import { ACCEPT_RESULT, type TaskData, type TaskEvent } from "./task.js";
@@ -44,6 +45,8 @@ export function delegationReturn(
   const stopped = failed[0] ?? steps.find((r) => r.data.status === "cancelled");
   if (stopped) {
     const result = clip(`${stopped.name} ${failed.length ? "failed" : "cancelled"}${stopped.data.result ? " · " + stopped.data.result : ""}`, 240);
+    const block = failed.map(r => retryBlock(r.data)).find(Boolean);
+    if (block) return question(result, result + ". " + block, []);
     const next = failed.length ? `Retry ${failed.length} failed ${failed.length === 1 ? "step" : "steps"}? Check for partial changes first.` : "Review the stopped work in Agents.";
     return question(result, `${result}. ${next}`, failed.length ? [RETRY_STEPS] : []);
   }
