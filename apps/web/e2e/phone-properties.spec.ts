@@ -10,10 +10,11 @@ async function books(page: Page, theme: string) {
   await page.addInitScript(theme => localStorage.setItem("based.appearance", JSON.stringify({ theme })), theme);
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.evaluate(async () => {
+  await page.evaluate(async center => {
     interface Store {
       databases: Map<string, { id: string }>;
       blocks: Map<string, { props: { databaseID: string } }>;
+      views: Map<string, { blockID: string }>;
       children(parent: string): string[];
       transact(name: string, f: (tx: { put(data: unknown): void }) => void): void;
     }
@@ -30,14 +31,21 @@ async function books(page: Page, theme: string) {
       { id: "kind", name: "Genre", type: "select", options: [{ id: "a", name: "Roman", color: "blue" }, { id: "b", name: "Sachbuch", color: "yellow" }] },
       { id: "link", name: "Fortsetzung", type: "relation", relation: { databaseID: db.id } },
       { id: "date", name: "Termin", type: "date" },
-      ...Array.from({ length: 6 }, (_, i) => ({ id: "t" + i, name: "Notiz " + i, type: "text" })),
+      { id: "done", name: "Gelesen", type: "checkbox" },
+      ...Array.from({ length: 5 }, (_, i) => ({ id: "t" + i, name: "Notiz " + i, type: "text" })),
     ];
     store.transact("Bücher", tx => {
       tx.put({ kind: "database", data: { ...db, properties } });
-      rows.forEach((r, i) => tx.put({ kind: "block", data: { ...store.blocks.get(r), text: ["Die Verwandlung", "Der Prozess", "Das Schloss"][i] ?? "Buch " + i } }));
+      if (center) for (const v of store.views.values()) {
+        if (v.blockID === id) tx.put({ kind: "view", data: { ...v, openIn: "centerPeek" } });
+      }
+      const date = { date: { _0: { start: 819625872, end: 829709872, includeTime: true } } };
+      rows.forEach((r, i) => tx.put({ kind: "block", data: {
+        ...store.blocks.get(r), text: ["Die Verwandlung", "Der Prozess", "Das Schloss"][i] ?? "Buch " + i, values: { date },
+      } }));
     });
     history.navigate({ name: "page", id });
-  });
+  }, theme === "dark");
 }
 
 async function keyboard(page: Page, open: boolean) {
@@ -75,6 +83,9 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       const genre = props.getByRole("button", { name: "Edit Genre" });
       const relation = props.getByRole("button", { name: "Edit Fortsetzung" });
       await expect.poll(() => genre.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+      const pane = detail.locator(".astryx-layout-content").first();
+      await expect.poll(() => pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(page.getByTestId("row-peek")).toHaveAttribute("data-mode", theme === "dark" ? "centerPeek" : "sidePeek");
       await shot("detail");
       for (const [field, option] of [[genre, "Roman"], [relation, "Der Prozess"]] as const) {
         await field.tap();
@@ -89,7 +100,10 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
             const gap = vp.height + vp.offsetTop - box.bottom;
             return box.top >= vp.offsetTop + 44 && gap >= -1 && gap <= 24 && box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
           })).toBe(true);
-          await choice.scrollIntoViewIfNeeded();
+          await expect.poll(() => detail.evaluate(el => {
+            const box = el.getBoundingClientRect(), vp = visualViewport!;
+            return Math.abs(box.top - vp.offsetTop) < 1 && Math.abs(box.height - vp.height) < 1;
+          })).toBe(true);
           await expect(choice).toBeInViewport();
           expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
@@ -106,6 +120,24 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       await row.tap();
       await expect(genre).toContainText("Roman");
       await expect(relation).toContainText("Der Prozess");
+      await genre.tap();
+      const remove = page.getByRole("button", { name: "Remove Roman" });
+      await expect(remove).toBeVisible();
+      const hit = await remove.boundingBox();
+      expect(Math.min(hit!.height, hit!.width)).toBeGreaterThanOrEqual(44);
+      await page.keyboard.press("Escape");
+      await expect(genre).toBeFocused();
+      // The value opens the linked page. The name beside it must stay available for editing.
+      const name = await props.getByText("Fortsetzung", { exact: true }).boundingBox();
+      await page.touchscreen.tap(name!.x + name!.width / 2, name!.y + name!.height / 2);
+      const linked = page.locator(".dbui-relation-editor");
+      await expect(linked.getByRole("button", { name: "Unlink Der Prozess" })).toBeVisible();
+      await keyboard(page, true);
+      await expect(linked.getByRole("option").first()).toBeInViewport({ ratio: 0.95 });
+      await keyboard(page, false);
+      await detail.getByRole("heading", { name: "Leseliste" }).tap();
+      await props.getByRole("checkbox").tap();
+      await expect(props.getByRole("checkbox")).toBeChecked();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     });
   }

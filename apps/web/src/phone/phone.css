@@ -299,7 +299,7 @@ html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
 
 /* A database row uses the same reading surface in side and centre mode. Keep the original
    editor, navigation and return focus. Only the desktop resize handle goes away. */
-html[data-phone] body dialog:has(.row-peek-body) {
+html[data-phone] body dialog:is([open], [popover]):has(.row-peek-body) {
   inset: var(--phone-pan, 0rem) 0 auto;
   margin: 0;
   inline-size: 100dvw;
@@ -309,6 +309,9 @@ html[data-phone] body dialog:has(.row-peek-body) {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   border: 0;
   border-radius: 0;
+}
+html[data-phone] .astryx-dialog:has(.row-peek-body) :is(.astryx-layout, .astryx-layout > :has(> .astryx-layout-header)) {
+  max-block-size: none;
 }
 html[data-phone] .row-peek-resize { display: none; }
 html[data-phone] dialog:has(.row-peek-body) .astryx-layout-header h2 {
@@ -320,8 +323,29 @@ html[data-phone] dialog:has(.row-peek-body) .astryx-layout-content { padding-inl
 html[data-phone] .row-peek-body { padding-inline: var(--phone-gutter); gap: var(--space-2); }
 html[data-phone] .row-peek-content .shell-editor { margin-inline: 0; }
 html[data-phone] .row-peek-body .title-input { min-height: var(--phone-hit); }
-html[data-phone] .dbui-rowprop { grid-template-columns: min(42%, calc(var(--space-8) * 3)) minmax(0, 1fr); }
+html[data-phone] .dbui-rowprop { position: relative; grid-template-columns: min(42%, calc(var(--space-8) * 3)) minmax(0, 1fr); }
 html[data-phone] :is(.dbui-rowprop-name, .dbui-rowprop-value) { min-height: var(--phone-hit); }
+
+html[data-phone] .dbui-rowprop-value :is(.dbui-data, .dbui-link, .dbui-relation) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[data-phone] .dbui-rowprop-value :is(.dbui-relation, .dbui-link) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--phone-hit);
+}
+/* Keep the linked page actionable. Tapping the property name edits the field, even
+   when links fill the value column. Stretch the checkbox hit area without growing its glyph. */
+html[data-phone] .dbui-rowprop-value.editable::before,
+html[data-phone] .dbui-rowprop-value .dbui-check::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(42%, calc(var(--space-8) * 3));
+}
+html[data-phone] .dbui-rowprop-value .dbui-check::before { width: 100%; }
 
 /* Selection sheets stay in their native top layer. Replace the inline coordinates and
    minimum width supplied by the desktop anchor, including after a viewport pan. */
@@ -335,7 +359,25 @@ html[data-phone] body .dbui-popover:is(.dbui-options-editor, .dbui-relation-edit
   background: var(--surface-card);
   overscroll-behavior: contain;
 }
-html[data-phone] :is(.dbui-options-editor, .dbui-relation-editor) :is(.dbui-menu-item, .dbui-input, .dbui-icon-btn, .dbui-menu-scroll) {
+html[data-phone] :is(.dbui-options-editor, .dbui-relation-editor) :is(.dbui-menu-item, .dbui-input, .dbui-icon-btn, .dbui-menu-scroll, .dbui-pill-x) {
   min-height: var(--phone-hit);
   min-width: var(--phone-hit);
+}
+
+html[data-phone] .dbui-option-field .dbui-pill-x { align-items: center; justify-content: center; flex: none; }
+
+/* In a short viewport the linked pages and the results share the remaining height. */
+@media (orientation: landscape) {
+  html[data-phone-typing] .dbui-popover.dbui-relation-editor {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: max-content;
+  }
+  html[data-phone-typing] .dbui-relation-editor > :not(.dbui-menu-scroll) { grid-column: 1; }
+  html[data-phone-typing] .dbui-relation-editor > .dbui-menu-heading { display: none; }
+  html[data-phone-typing] .dbui-relation-editor > .dbui-menu-scroll {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    max-height: calc(var(--phone-viewport) - var(--touch-top) - var(--phone-hit) - var(--touch-bottom) - 2 * var(--space-2));
+  }
 }
