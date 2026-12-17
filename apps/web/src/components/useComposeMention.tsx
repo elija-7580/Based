@@ -12,15 +12,16 @@ const types = [...capabilities].filter(([, cap]) => cap.mention).map(([type]) =>
 interface Selection {
   field: HTMLTextAreaElement;
   text: string;
+  start: number;
   range: [number, number];
 }
 
 /** Der Dialog ist Geschwister des Formulars. So kann sein Mod+Enter weder senden noch kommentieren. */
-export function useComposeMention(client: StoreClient | undefined, write: (value: string) => void, context?: "comment" | "mail") {
+export function useComposeMention(client: StoreClient | undefined, write: (value: string) => void, context?: "mail") {
   const [selection, setSelection] = useState<Selection>();
   const open = (field: HTMLTextAreaElement, typed = false) => {
     if (!client || field.disabled || field.readOnly) return;
-    setSelection({ field, text: field.value, range: [field.selectionStart - Number(typed), field.selectionEnd] });
+    setSelection({ field, text: field.value, start: field.selectionStart, range: [field.selectionStart - Number(typed), field.selectionEnd] });
   };
   const onInput = (e: SyntheticEvent) => {
     const field = e.target;
@@ -30,11 +31,10 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     setSelection(undefined);
     if (!selection) return;
     const { field } = selection;
-    const position = cursor ?? selection.range[1];
     requestAnimationFrame(() => {
       if (!field.isConnected || field.disabled) return;
       field.focus();
-      field.setSelectionRange(position, position);
+      field.setSelectionRange(cursor ?? selection.start, cursor ?? selection.range[1]);
     });
   };
   const dialog = client && selection && <ObjectPicker client={client} title="Mention" action="Insert" types={types}
@@ -43,9 +43,7 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     onPick={ref => {
       const { field, text, range } = selection;
       if (!field.isConnected || field.disabled || field.readOnly || field.value !== text) return close();
-      // taskComments erkennt @Name auch mitten im Linktext als Auftrag. Nur ausdrücklich getippte Namen ausführen.
-      const title = context === "comment" ? ref.title.replaceAll("@", "&#64;") : ref.title;
-      const next = insertMention(text, range, { ...ref, title });
+      const next = insertMention(text, range, ref);
       write(next.text);
       close(next.cursor);
     }} />;

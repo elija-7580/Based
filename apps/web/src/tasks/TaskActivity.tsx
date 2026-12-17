@@ -6,6 +6,7 @@
 // dem Agenten einen Lauf, seine Antwort erscheint als Kommentar. Gerechnet wird im Worker (brain agents/taskComments.ts).
 import type { ActivityItem } from "@based/brain";
 import "./tasks.css";
+import { commentBody } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
@@ -43,7 +44,7 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
     void c.agents<ActivityItem[] | undefined>({ op: "taskActivity", rowID }).then(setItems, () => setItems(undefined));
   }, [c, rowID]);
   useEffect(load, [load, agents]);
-  const mention = useComposeMention(c, setDraft, "comment");
+  const mention = useComposeMention(c, setDraft);
 
   if (!c || items === null || items === undefined) return null;
   const post = (body: string, clear: boolean) => {
@@ -52,7 +53,7 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
     setError(undefined);
     c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear) setDraft(""); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
-  const send = () => post(draft, true);
+  const send = () => post(commentBody(draft), true);
   return (
     <section className="task-activity" aria-label="Activity" data-testid="task-activity">
       <h3 className="t-label">Activity</h3>
@@ -63,7 +64,7 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
               <span className="task-activity-avatar" aria-hidden="true">{it.who.slice(0, 1).toUpperCase()}</span>
               <span className="task-activity-main">
                 <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}</span></span>
-                <span className="task-activity-body"><MentionText text={it.body} /></span>
+                <span className="task-activity-body"><MentionText comment text={it.body} /></span>
               </span>
             </li>
           ) : (

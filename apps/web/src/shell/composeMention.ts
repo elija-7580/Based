@@ -18,7 +18,19 @@ export function* readMentions(text: string) {
   for (const match of text.matchAll(/\[((?:\\[\\[\]]|[^\\[\]\r\n])+)\]\((based:\/\/[^()\s]+)\)/g)) {
     const ref = parseObjectLink(match[2]!);
     if (!ref) continue;
-    const label = match[1]!.replace(/\\([\\[\]])/g, "$1").replaceAll("&#64;", "@");
+    const label = match[1]!.replace(/\\([\\[\]])/g, "$1");
     yield { ref, label, start: match.index, end: match.index + match[0].length };
   }
+}
+
+/** Der Worker erkennt auch @Name im Link als Auftrag. Vor dem Speichern nur Links schützen,
+ * auch nach Einfügen aus einer anderen Anwendung oder nach einer Änderung im Textfeld. */
+export function commentBody(text: string) {
+  const parts: string[] = [];
+  let last = 0;
+  for (const { start, end } of readMentions(text)) {
+    parts.push(text.slice(last, start), text.slice(start, end).replaceAll("&", "&amp;").replaceAll("@", "&#64;"));
+    last = end;
+  }
+  return parts.join("") + text.slice(last);
 }

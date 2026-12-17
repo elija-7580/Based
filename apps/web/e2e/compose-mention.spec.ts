@@ -39,7 +39,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
     test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
     for (const theme of ["light", "dark"]) test("preserves the draft and never sends · " + theme, async ({ page }) => {
       await page.addInitScript(t => { try { localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); } catch { /* mail frame */ } }, theme);
-      await page.addInitScript(installMailFake, { accounts: 1 });
+      await page.addInitScript(installMailFake, { accounts: 1 as const });
       const id = await start(page, "mail");
       await expect(page.getByTestId("mail-row").first()).toBeVisible();
       await page.keyboard.press("c");
@@ -98,4 +98,47 @@ test("a submitted chat reference opens its target", async ({ page }) => {
   await expect(link).toHaveAttribute("href", "#page-" + id);
   await link.click();
   await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+});
+
+test("a request can reference all seven kinds through one picker", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 as const });
+  const from = await start(page, "drive");
+  await page.getByTestId("drive-file-input").setInputFiles({ name: "Luggage.txt", mimeType: "text/plain", buffer: Buffer.from("Private list") });
+  await expect(page.locator('[data-drive-row][data-name="Luggage.txt"]')).toBeVisible();
+  const task = await page.evaluate(async from => {
+    type Query = (q: unknown) => Promise<string>;
+    const c = (globalThis as unknown as { __based: { client: { command: Query; calls: Query; customers: Query } } }).__based.client;
+    await c.calls({ op: "seed", count: 1 });
+    await c.customers({ op: "createContact", name: "Lou Winters", email: "lou@example.org" });
+    await c.command({ op: "createDatabase", rows: 3, title: "Trips" });
+    return c.command({ op: "linkedTask", from, title: "Book flights" });
+  }, from);
+  await page.goto("/#tasks");
+  await page.getByTestId("tasks-nav-requests").click();
+  const field = page.getByLabel("Tell the main agent");
+  await field.focus();
+  const targets = [["Weekend plan", "page"], ["Book flights", "page"], ["Lou Winters", "person"], ["Weekly sync with Northwind", "call"],
+    ["Luggage.txt", "file"], ["Row 2", "page"], ["Quarterly numbers are in", "mail"]] as const;
+  for (const [name, type] of targets) {
+    await page.keyboard.type(" @");
+    const dialog = page.getByRole("dialog", { name: "Mention", exact: true });
+    const search = dialog.getByRole("searchbox");
+    await expect(search).toBeFocused();
+    await search.fill(name);
+    const hit = dialog.locator('[data-object^="' + type + ':"]').filter({ hasText: name }).first();
+    await expect(hit).toBeVisible();
+    const position = await hit.evaluate(el => Array.from(el.parentElement!.children).indexOf(el));
+    for (let i = 0; i < position; i++) await search.press("ArrowDown");
+    await search.press("Enter");
+    await expect(field).toBeFocused();
+    expect(await field.inputValue()).toContain("[" + name + "](based://" + type + "/");
+  }
+  const value = await field.inputValue();
+  expect(value).toContain("based://page/" + task);
+  expect(value).not.toMatch(/Private list|lou@example/);
+  await field.press("ControlOrMeta+Enter");
+  const card = page.getByTestId("task-card").filter({ hasText: "Weekend plan" });
+  await expect(card.getByRole("link")).toHaveCount(7);
+  await card.getByRole("link", { name: "Book flights" }).press("Enter");
+  await expect(page).toHaveURL(new RegExp("#page-" + task + "$"));
 });

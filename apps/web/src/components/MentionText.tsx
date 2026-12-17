@@ -8,7 +8,7 @@ import { routeOfObject } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
 
 /** Eigene Klartexte bleiben Text. Nur die von Based verstandenen Objektadressen werden zu Sprüngen. */
-export function MentionText({ text, preview }: { text: string; preview?: () => void }) {
+export function MentionText({ text, preview, comment }: { text: string; comment?: boolean; preview?: () => void }) {
   const parts: ReactNode[] = [];
   let last = 0;
   for (const { ref, label, start, end } of readMentions(text)) {
@@ -16,7 +16,7 @@ export function MentionText({ text, preview }: { text: string; preview?: () => v
     if (!route) continue;
     if (!preview) parts.push(text.slice(last, start));
     else if (parts.length) parts.push(" · ");
-    parts.push(<BasedObjectLink key={start} href={`#${routeToHash(route)}`} label={label} onOpen={preview} />);
+    parts.push(<BasedObjectLink key={start} href={`#${routeToHash(route)}`} label={comment ? label.replaceAll("&#64;", "@").replaceAll("&amp;", "&") : label} onOpen={preview} />);
     last = end;
   }
   if (!preview) parts.push(text.slice(last));
