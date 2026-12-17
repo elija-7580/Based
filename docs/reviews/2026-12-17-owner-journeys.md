@@ -29,3 +29,22 @@ O10 · [Spalten, Gruppierung, Ansichten und Zeilenseite](../design/screens/owner
 O11 · [Gruppierte Tabelle und Zeilenseite am Telefon](../design/screens/owner-2026-12-17/j1-wide-phones.jpg). Bei 390 und 430 stehen Name und ein Teil von Tags im Bild. Die Gruppe „No Tags“ liegt rechts außerhalb des sichtbaren Ausschnitts. Ein leer wirkender Streifen ist die Folge. **2 Navigation**. Wie in Notions kompakten Datenbankansichten sollte der Gruppenname beim horizontalen Scrollen sichtbar bleiben. Kein Eingriff in die Gruppierung im PR zur Erfassung.
 
 O12 · J2. Im direkten Treffer „Row 17“ fehlt am Seitenkopf der Bearbeitungszugang für Tags, den „Row 18“ über die Tabelle anbietet. Home verliert die Scrollposition beim Zurückgehen. Jeweils bei 390 und 430 in Hell und Dunkel von 62 auf 0. **2 Navigation** und **1 Fokus und Eingabe**. Vorbilder sind die vollständige Zeilenseite von Notion und das Weiterarbeiten in der Liste bei Linear.
+
+## Strukturabgleich J4
+
+Geprüfter Quellstand `ce94d40b` vor der Änderung. Die Zuordnung stammt aus `shell/sidebarNav.ts`, `shell/router.ts`, `shell/AreaTopbar.tsx`, `components/Sidebar.tsx`, `components/LibraryTabs.tsx` und `App.tsx`. A01–A21 sowie F01, F03, F04–F06 und F14 siehe Abgleich oben. Die Zeilen hier beschreiben die Struktur. Sie belegen für sich keine vollständige Bedienprüfung.
+
+| Ziel | Am Hauptstand erreichbar | Abweichung oder Grenze | Im Entwurf zu O04 |
+|---|---|---|---|
+| Inbox | G I und weiterhin G N. For you über G F. | Der Wechsel zwischen Benachrichtigungen und Vorschlägen existiert. Freigaben und Vorschläge haben unterschiedliche Details. | Bei ausgeschalteter KI keinen leeren Wechsel zu For you anbieten. |
+| Home | G H, bei gewählter Startseite über diese. Chat G C. | Der Befehl Dashboard öffnet absichtlich die Übersicht auch bei eigener Startseite. | Bei ausgeschalteter KI keinen Sprung zum Chat auslösen. |
+| Library | G L. Seiten und Datenbankzeilen über die Seite, Dateien über Drive und G V, Graph über den Reiter. | People lag direkt in der Schiene. Kontakte und Firmen haben eigene URLs. Seitenvorschau und ganze Zeilenseite zeigen unterschiedliche Felder, O12. | Zugang zu People über die Library, bestehende Wahl und G U erhalten, neuer Pfad. G G zum Graph. |
+| Tasks | G T und ⌘K → All tasks. | Trackerzeile und Request verwenden unterschiedliche Kennungen. Die Rastertasten blockierten die Navigation selbst nach Abwahl. | Nach Esc und ohne aktive Zelle die Bereichstasten zulassen. Eingaben behalten Vorrang. G T auch bei ausgeschalteter KI anzeigen. |
+| Agents | G A, dazu Projekt, Agent, Plan, Lauf und Details. | Projekt- und Laufdetail sind eigenständige Routen. Coding hat einen eigenen Kopf. | G K zum Coding-Bereich wie über ⌘K. Direkte und untergeordnete Markierung schließen einander aus. |
+| Mail | G M und Thread. | Der Nachrichteneingang im Mailkonto bleibt eine eigene Liste. Keine reale Post in der Cloud. | Keine Änderung an Threads. |
+| Calendar | G D und G P für Calls. | Der Bildschirm für Besprechungen zeigt im normalen Build Calls mit dem Filter Meetings. Die Beta hat hier den älteren Reiter in der Library. | G E zum gleichen Ziel. Markierung und Pfad beachten den verfügbaren Einstieg. |
+| Werkzeuge | Suche über ⌘K bzw. /, Papierkorb G X, Einstellungen G Komma, Verbindungen G O. | Mehrere Einträge lassen sich in Settings oder mit dem Kontextmenü einblenden. Eine bewusst ausgeblendete Position ist bei einem Sprung weiterhin ausgeblendet. | Änderungen am Standard lassen die Werkzeuge an ihrem Platz. |
+
+[Schiene mit Namen](../design/screens/owner-2026-12-17/j4-nav-900-light.jpg) · [Folgetasten](../design/screens/owner-2026-12-17/j4-where-900-dark.jpg) · [Pfad im Kopf](../design/screens/owner-2026-12-17/j4-people-1280-light.jpg).
+
+O13 · Vom Fokus im leeren Aufgabenraster zu Calendar. Am Hauptstand zuerst den Fokus aus dem Raster bewegen. Im Entwurf G D. Mit aktiver Zelle zuerst Esc. Eine G-Taste im Textfeld bleibt Text. Vorbild Linear. Ursache 1 und 2 wie O04.
