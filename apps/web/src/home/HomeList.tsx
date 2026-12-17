@@ -5,9 +5,10 @@
 // Tab-Stopp, die Auswahl wandert mit j/k bzw. ↑/↓ (Home.tsx hört auf die Tasten, auch ohne Fokus in der Liste).
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
+import { MAIL_REVIEW } from "./today.js";
 import { objectAttr } from "../shell/objects.js";
 
 const KIND_ICON: Record<HomeItemKind, IconName> = {
@@ -33,19 +34,46 @@ interface Props {
   nowMs: number;
   since?: number | undefined;
   selected: string | undefined;
+  desktop: boolean;
   onSelect: (key: string) => void;
   onOpen: (item: HomeItem) => void;
 }
 
-export function HomeList({ list, nowMs, since, selected, onSelect, onOpen }: Props) {
+export function HomeList({ list, nowMs, since, selected, desktop, onSelect, onOpen }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const [cursor, setCursor] = useState<string>();
+  const track = () => {
+    const host = ref.current;
+    if (!desktop || !host || selected || document.activeElement !== host) return;
+    const { top, bottom } = host.getBoundingClientRect();
+    const rows = host.getElementsByClassName("home-row");
+    let low = 0, high = rows.length;
+    while (low < high) {
+      const i = (low + high) >>> 1;
+      const el = rows[i]!;
+      const label = el.parentElement?.firstElementChild?.getBoundingClientRect();
+      if (el.getBoundingClientRect().top < Math.max(top, label?.bottom ?? top)) low = i + 1;
+      else high = i;
+    }
+    const hit = rows[low] as HTMLElement | undefined;
+    const row = hit && hit.getBoundingClientRect().bottom <= bottom ? hit : undefined;
+    if (row?.dataset.key !== cursor) setCursor(row?.dataset.key);
+  };
+  useLayoutEffect(track);
+  const active = selected ?? (desktop ? cursor : undefined);
   // Auswahl per Tastatur bleibt im Blick, ohne dass die Liste bei jedem Klick springt
   useEffect(() => {
-    if (selected) ref.current?.querySelector(`#${CSS.escape(rowID(selected))}`)?.scrollIntoView({ block: "nearest" });
+    const host = ref.current;
+    if (!selected || !host) return;
+    const reveal = () => host.querySelector(`#${CSS.escape(rowID(selected))}`)?.scrollIntoView({ block: "nearest" });
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(host);
+    return () => observer.disconnect();
   }, [selected]);
   return (
     <div ref={ref} className="home-list" role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-label="Needs your attention" data-testid="home-list"
-      aria-activedescendant={selected ? rowID(selected) : undefined}>
+      onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
       {list.groups.map((g) => (
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
@@ -53,19 +81,25 @@ export function HomeList({ list, nowMs, since, selected, onSelect, onOpen }: Pro
             <span className="home-group-count">{g.items.length}</span>
           </div>
           {g.items.map((it) => {
-            const time = homeItemTime(it, nowMs);
+            const mail = it.key === MAIL_REVIEW;
+            const time = mail ? "Review" : homeItemTime(it, nowMs);
             // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
             const failed = it.card?.state === "failed";
             const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
             const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
             return (
-              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID="home-row" title={it.title}
-                icon={<Icon name={failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
-                description={fresh ? ["Since last visit", detail].filter(Boolean).join(" · ") : detail}
+              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID={mail ? "home-review-replies" : "home-row"} title={it.title}
+                {...(mail ? { tabIndex: -1 as const } : {})}
+                icon={<Icon name={mail ? "mail" : failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
+                description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "danger" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
-                data={{ object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
-                onClick={() => onSelect(it.key)} onDoubleClick={() => onOpen(it)} />
+                data={{ cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
+                onClick={() => {
+                  if (desktop) ref.current?.focus({ preventScroll: true });
+                  onSelect(it.key);
+                  if (mail) onOpen(it);
+                }} onDoubleClick={() => { if (!mail) onOpen(it); }} />
             );
           })}
         </div>

@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+/* Arbeitsliste zuerst, Wochenwahl und Notizen darunter. */
+html:not([data-phone]) .home {
+  padding-block: var(--space-3);
+  .home-inner { gap: var(--space-4); }
+  .home-main { gap: var(--space-2); }
+  .home-title { justify-content: flex-start; flex-wrap: wrap; gap: var(--space-1); }
+  .home-title h1 { margin-right: auto; font-size: var(--type-heading-size); line-height: var(--type-heading-leading); }
+  .home-list { gap: var(--space-1); border-radius: 0; padding-bottom: var(--space-1); }
+  .home-row { scroll-margin-block: calc(var(--type-meta-size) * var(--type-meta-leading) + var(--space-1)) var(--space-half); }
+  .home-list:focus-visible:not(:has([aria-selected="true"])) { outline: none; }
+  .home-list:focus-visible:not(:has([aria-selected="true"])) .home-row[data-cursor] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+  .home-group-label { padding-block: var(--space-half); }
+  .home-row[data-agent] .based-row-title { max-width: 56%; }
+  .home-agenda { padding: 0 var(--space-2); background: transparent; gap: var(--space-1); }
+  .home-notes { gap: var(--space-1); }
+  .home-notes-row { gap: var(--space-1); }
+  .home-side { border-radius: 0; background: transparent; border: 0; padding: 0; }
+  .home-empty { padding: var(--space-2); overflow: auto; align-items: stretch; }
+  .home-preview-page { padding-inline: 0; }
+  .home-preview-tools { gap: var(--space-1); }
+  .home-preview-head[data-retry] { align-items: flex-start; flex: none; }
+  .home-preview-head[data-retry] .home-preview-tools { display: contents; }
+  .home-preview-head[data-retry] .home-preview-kind { flex-basis: calc(100% - var(--control-md) - var(--space-2)); align-self: center; }
+  .home-preview-head[data-retry] [data-testid="home-preview-close"] { order: -1; }
+  .home-preview-head[data-retry] .home-preview-kind { order: -2; }
+  .based-toast { bottom: calc(var(--control-md) * 2 + var(--space-2)); }
+  .home-preview[data-kind="approval"] { gap: var(--space-2); }
+  .home-preview .approval-details { padding: var(--space-1) 0; gap: var(--space-2); }
+  .home-preview .approval-details > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); gap: var(--space-2); }
+  .home-keys { display: contents; }
+}
+@container home (max-width: 46rem) {
+  html:not([data-phone]) .home {
+    .home-inner { gap: var(--space-2); }
+    .home-main { gap: var(--space-1); }
+    .home-empty { padding-block: 0; min-height: calc(3 * var(--control-md) + var(--space-4)); }
+    .home-empty .based-empty { padding-block: 0; }
+    .home-side:not(:has(.home-preview, .home-cardslot:not(:empty))) { flex: 0 1 calc(var(--control-md) * 4); }
+    &[data-selected] .home-side { flex-basis: 45%; }
+    &:not([data-selected]) .home-main:has(.home-list) .home-list { min-height: calc(var(--control-md) * 5 + var(--space-4)); }
+    .home-side:has(.home-planner:not(:empty)):not(:has(.home-cardslot:not(:empty))) { flex-basis: 44%; }
+    .home-main:has(.home-list) .home-notes { flex: none; }
+  }
+}
+
+@container home (min-width: 46.01rem) {
+  html:not([data-phone]) .home .based-toast { left: auto; right: var(--space-6); translate: 0; }
+}

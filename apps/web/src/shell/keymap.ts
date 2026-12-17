@@ -451,3 +451,10 @@ for (const [id, label, keys] of [
   (KEYMAP as KeyEntry[]).push({ id: "db." + id, label, keys, scope: "database", group: "Database table" });
 }
 (KEYMAP as KeyEntry[]).push({ id: "captureIdea", label: "Capture an idea on Mac", keys: "Mod+Alt+Shift+I", scope: "global", group: G });
+(KEYMAP as KeyEntry[]).push(
+  { id: "home.idea", label: "Save an idea to Inbox", keys: "Q", scope: "area", area: "Home", group: "Home" },
+  { id: "home.snooze", label: "Snooze for one hour", keys: "H", scope: "area", area: "Home", group: "Home" },
+);
+(KEYMAP as KeyEntry[]).push(
+  { id: "home.retry", label: "Retry failed run", keys: "R", scope: "area", area: "Home", group: "Home" },
+);
