@@ -84,8 +84,8 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
     : item.kind === "question" ? undefined : item.context;
   return (
     <section className="home-preview" data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
-      <header className="home-preview-head">
-        <span className="home-preview-kind t-meta">{mail ? "Mail" : KIND_LABEL[item.kind]}</span>
+      <header className="home-preview-head" data-retry={h.onRetry ? "" : undefined}>
+        <span className="home-preview-kind t-meta">{mail ? "Mail" : item.card?.state === "failed" && h.onSnooze ? "Failed" : KIND_LABEL[item.kind]}</span>
         <span className="home-preview-tools">
           {h.onRetry && <BasedButton label={h.retrying ? "Retrying…" : "Retry"} keys="R" disabled={!!h.retrying} onClick={h.onRetry} />}
           {item.canDone ? (

@@ -5,7 +5,7 @@
 // Tab-Stopp, die Auswahl wandert mit j/k bzw. ↑/↓ (Home.tsx hört auf die Tasten, auch ohne Fokus in der Liste).
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { MAIL_REVIEW } from "./today.js";
@@ -34,12 +34,27 @@ interface Props {
   nowMs: number;
   since?: number | undefined;
   selected: string | undefined;
+  desktop: boolean;
   onSelect: (key: string) => void;
   onOpen: (item: HomeItem) => void;
 }
 
-export function HomeList({ list, nowMs, since, selected, onSelect, onOpen }: Props) {
+export function HomeList({ list, nowMs, since, selected, desktop, onSelect, onOpen }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const [cursor, setCursor] = useState<string>();
+  const track = () => {
+    const host = ref.current;
+    if (!desktop || !host || selected || document.activeElement !== host) return;
+    const { top, bottom } = host.getBoundingClientRect();
+    const row = Array.from(host.querySelectorAll<HTMLElement>("[data-key]")).find(el => {
+      const box = el.getBoundingClientRect();
+      const label = el.parentElement?.querySelector(".home-group-label")?.getBoundingClientRect();
+      return box.top >= Math.max(top, label?.bottom ?? top) && box.bottom <= bottom;
+    });
+    if (row?.dataset.key !== cursor) setCursor(row?.dataset.key);
+  };
+  useLayoutEffect(track);
+  const active = selected ?? (desktop ? cursor : undefined);
   // Auswahl per Tastatur bleibt im Blick, ohne dass die Liste bei jedem Klick springt
   useEffect(() => {
     const host = ref.current;
@@ -52,7 +67,7 @@ export function HomeList({ list, nowMs, since, selected, onSelect, onOpen }: Pro
   }, [selected]);
   return (
     <div ref={ref} className="home-list" role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-label="Needs your attention" data-testid="home-list"
-      aria-activedescendant={selected ? rowID(selected) : undefined}>
+      onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
       {list.groups.map((g) => (
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
@@ -73,8 +88,12 @@ export function HomeList({ list, nowMs, since, selected, onSelect, onOpen }: Pro
                 description={fresh ? ["Since last visit", detail].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "danger" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
-                data={{ object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
-                onClick={() => mail ? onOpen(it) : onSelect(it.key)} onDoubleClick={() => { if (!mail) onOpen(it); }} />
+                data={{ cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
+                onClick={() => {
+                  if (desktop) ref.current?.focus({ preventScroll: true });
+                  onSelect(it.key);
+                  if (mail) onOpen(it);
+                }} onDoubleClick={() => { if (!mail) onOpen(it); }} />
             );
           })}
         </div>

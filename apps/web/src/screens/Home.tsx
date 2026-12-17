@@ -434,21 +434,25 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       } else if (e.key === "h" && !k.phone && k.selected?.canDone && !e.repeat) {
         e.preventDefault();
         k.snooze(k.selected);
-      } else if (e.key === "Enter" && t?.closest('[data-testid="home-review-replies"][role="option"]')) {
+      } else if (e.key === "Enter" && !k.selected && t?.closest('[data-testid="home-review-replies"][role="option"]')) {
         e.preventDefault();
         const mail = k.list.items.find(it => it.key === MAIL_REVIEW);
-        if (mail) k.open(mail);
+        if (mail) {
+          t.closest<HTMLElement>(".home-list")?.focus({ preventScroll: true });
+          k.open(mail);
+        }
       } else if (move) {
         const next = moveSelection(k.list.items, k.selectedKey, move);
         if (next === undefined) return;
         e.preventDefault();
         setSelectedKey(next);
-      } else if (e.key === "e" && k.selected?.canDone) {
+      } else if (e.key === "e" && k.selected?.canDone && !e.repeat) {
         e.preventDefault();
         k.done(k.selected);
       } else if (e.key === "Enter" && free && (k.selected || (!k.phone && t?.matches(".home-list") && k.list.items.length))) {
         e.preventDefault();
-        k.open(k.selected ?? k.list.items[0]!);
+        const item = k.selected ?? k.list.items.find(it => it.key === t?.querySelector<HTMLElement>("[data-cursor]")?.dataset.key);
+        if (item) k.open(item);
       } else if (free && (e.key === "Home" || e.key === "End") && k.list.items.length) {
         e.preventDefault();
         setSelectedKey(k.list.items[e.key === "Home" ? 0 : k.list.items.length - 1]!.key);
@@ -476,7 +480,14 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     return () => window.removeEventListener("keydown", onKey);
   }, [paneActive]);
 
-  const segments = model ? greetingSentence(model, now, titleOf) : [];
+  const needs = today.groups.find(group => group.id === "needs")?.items.length ?? 0;
+  const overdue = today.groups.find(group => group.id === "overdue")?.items.length ?? 0;
+  const summary = phone || !needs || !overdue ? homeListSummary(today)
+    : `${needs} ${needs === 1 ? "needs" : "need"} you · ${overdue} overdue · ${today.items.length} in your list`;
+  // Only the list knows about mail and unfiled ideas. Do not repeat a narrower count in the agent update.
+  const agentOnly = model && !phone && needs !== model.needsYou.length;
+  const segments = model && (!agentOnly || model.done.length || model.running.length || model.queued?.length || model.planned.length)
+    ? greetingSentence(agentOnly ? { ...model, needsYou: [] } : model, now, titleOf) : [];
   const empty = list.items.length === 0;
   const limited = (since !== undefined && now - since >= HOME_FINISHED_MS)
     || allItems.items.filter(it => it.kind === "finished").length >= HOME_FINISHED_MAX;
@@ -502,7 +513,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             {canCapture && <BasedButton label="New idea" keys="Q" onClick={() => setCapture(true)} />}
             <HomeBriefExport waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />
           </div>
-          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : homeListSummary(today)}</span></>}</span>
+          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></>}</span>
           {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
           {limited && <BasedButton variant="ghost" label="View completed work" onClick={() => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS))} />}
@@ -518,6 +529,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           <section className="home-empty" data-testid="home-empty">
             <BasedEmpty title={day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : "No open decisions"}
               description={day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your tasks, ideas and requests will appear here."}
+              secondary={day === undefined && !composerView ? { label: "Connect apps", onClick: () => onNavigate({ name: "connections", setup: "guided" }) } : undefined}
               action={day !== undefined ? { label: "Show all", onClick: () => setFocusDay(undefined) }
                 : { label: "Open inbox", onClick: () => onNavigate({ name: "notifications" }) }} />
           </section>
@@ -532,7 +544,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           </section>
         ) : (
           <>
-            <HomeList list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
+            <HomeList desktop={!phone} list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
             <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
           </>
         )}

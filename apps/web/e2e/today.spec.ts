@@ -38,6 +38,7 @@ test("Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900"
   await page.addInitScript(installMailFake, { accounts: 1 as const, replyReview: true });
   const list = await start(page);
   const review = list.getByTestId("home-review-replies");
+  await expect(page.getByTestId("home-summary")).toHaveText("1 needs you · 1 overdue · 5 in your list");
   await expect(review).toBeInViewport({ ratio: 1 });
   await expect(list.locator('[data-kind="due"]').first()).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -53,6 +54,17 @@ test("Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900"
   await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
   await page.keyboard.press("Escape");
   await expect(review).toBeVisible();
+  await review.click();
+  await expect(page.getByTestId("mail-reply-review")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);
+  await page.keyboard.press("End");
+  await expect(selected).toContainText("Plan the offsite");
+  await page.keyboard.press("Escape");
+  await expect(list.locator("[data-cursor]")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Page title")).toHaveValue("Plan the offsite");
 });
 
 test("Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert", async ({ page }) => {
@@ -64,6 +76,8 @@ test("Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverände
   await key("h");
   await expect(due).toHaveCount(0);
   await expect(page.getByTestId("home-toast")).toContainText("Snoozed");
+  expect(await page.getByTestId("home-toast").evaluate(el => el.getBoundingClientRect().bottom <=
+    document.querySelector('[data-testid="home-keys"]')!.getBoundingClientRect().top)).toBe(true);
   await key("z");
   await expect(due).toBeInViewport();
   await page.getByTestId("home-preview").getByRole("button", { name: /Snooze/ }).click();
@@ -95,6 +109,7 @@ test("Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung", 
   await page.goto("/#home");
   const planner = page.getByRole("region", { name: "Main agent settings" });
   await expect(planner).toContainText("codex login");
+  await expect(page.getByTestId("home-empty").getByRole("button", { name: "Connect apps" })).toBeVisible();
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(page.getByTestId("home-empty").getByRole("button", { name: "Open inbox" })).toBeInViewport({ ratio: 1 });
   await expect(planner.getByText("Set up a model")).toHaveCount(0);
@@ -125,6 +140,22 @@ test("Grund in der Zeile, erneuter Versuch aus der Auswahl mit R", async ({ page
   await page.keyboard.press("End");
   await expect(failed).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("home-keys")).toContainText("retry");
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const label = page.locator(".home-preview-kind");
+  await expect(label).toHaveText("Failed");
+  await expect.poll(async () => (await page.getByTestId("home-preview-close").boundingBox())!.y <=
+    (await label.boundingBox())!.y).toBe(true);
   await page.keyboard.press("r");
   await expect(list.locator('[data-kind="running"]').filter({ hasText: "competitors" })).toBeVisible();
+});
+
+test("Gedrücktes E erledigt nur die bewusst gewählte Zeile", async ({ page }) => {
+  const list = await start(page);
+  await page.keyboard.press("Home");
+  await page.keyboard.down("e");
+  await expect(list.locator('[aria-selected="true"]')).toContainText("Pay rent");
+  await page.keyboard.down("e");
+  await page.keyboard.up("e");
+  await expect(list.getByTestId("home-row")).toHaveCount(3);
+  await expect(list.locator('[aria-selected="true"]')).toContainText("Pay rent");
 });
