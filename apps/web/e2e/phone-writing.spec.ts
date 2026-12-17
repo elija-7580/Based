@@ -34,7 +34,7 @@ async function visibleCaret(page: Page) {
   })).toBe(true);
 }
 
-for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [932, 430]] as const) {
+for (const [width, height] of [[320, 640], [640, 320], [390, 844], [430, 932], [844, 390], [932, 430]] as const) {
   for (const theme of ["light", "dark"] as const) {
     test.describe(`Writing ${width} × ${height} ${theme}`, () => {
       test.use({ viewport: { width, height }, isMobile: true, hasTouch: true, colorScheme: theme });
@@ -58,6 +58,16 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
         await fields.last().tap();
         await keyboard(page, true);
         await expect(tools).toBeVisible();
+        await visibleCaret(page);
+        if (height > width) {
+          await expect.poll(() => page.locator(".page-topbar").evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(32);
+        }
+        await page.evaluate(() => {
+          Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 0 });
+          visualViewport!.dispatchEvent(new Event("scroll"));
+        });
+        await expect.poll(() => tools.evaluate(el => Math.round(el.getBoundingClientRect().bottom) - visualViewport!.height)).toBe(0);
+        await visibleCaret(page);
         await page.keyboard.press("End");
         await page.keyboard.insertText(" zum Hafen");
         await visibleCaret(page);
@@ -78,7 +88,10 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
         const menu = page.getByTestId("slash-menu");
         await expect(menu).toBeVisible();
         await visibleCaret(page);
-        await touch(menu.getByRole("option").first());
+        const quote = menu.getByRole("option", { name: "Quote", exact: true });
+        await quote.evaluate(el => el.scrollIntoView({ block: "center" }));
+        await touch(quote);
+        await expect(last).toHaveAttribute("data-type", "quote");
         await expect(menu).toBeHidden();
         await page.keyboard.insertText("Ankunft ");
         await touch(button("Mention"));
@@ -87,12 +100,27 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
         await visibleCaret(page);
         await touch(mentions.getByRole("option").first());
         await expect(fields.last().locator(".bx2-mention")).toHaveCount(1);
-        await page.keyboard.insertText(" am Kai".repeat(36));
-        await visibleCaret(page);
+        for (let i = 0; i < 6; i++) {
+          await page.keyboard.insertText(" am Kai".repeat(6));
+          await visibleCaret(page);
+        }
+        const mark = await fields.last().evaluate(el => {
+          const tail = el.lastChild!;
+          getSelection()!.setBaseAndExtent(tail, 1, tail, 7);
+          const panel = el.closest(".panel")!;
+          panel.scrollTop = 25;
+          return getSelection()!.toString();
+        });
+        expect(mark).toHaveLength(6);
         await keyboard(page, false);
         await expect(tools).toBeHidden();
         await expect(page.getByTestId("phone-tabs")).toBeVisible();
         await expect(fields.last()).toContainText("Ankunft");
+        await keyboard(page, true);
+        await expect(tools).toBeVisible();
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        expect(await page.evaluate(() => getSelection()!.toString())).toBe(mark);
+        expect(await page.locator(".panel").first().evaluate(el => el.scrollTop)).toBe(25);
       });
     });
   }

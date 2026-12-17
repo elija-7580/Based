@@ -28,13 +28,26 @@ function todo() {
   else key("4", { code: "Digit4", metaKey: true, altKey: true });
 }
 
+// A collapsed range can be empty next to a line break. Measure the adjacent
+// character or child on a clone without moving the user's selection.
+function caretRect(selection: Selection, field: HTMLElement) {
+  const range = selection.getRangeAt(0).cloneRange();
+  const rect = range.getBoundingClientRect();
+  if (rect.height) return rect;
+  const { startContainer: node, startOffset: at } = range;
+  const end = node instanceof Text ? node.length : node.childNodes.length;
+  if (at < end) range.setEnd(node, at + 1);
+  else if (at) range.setStart(node, at - 1);
+  const parts = Array.from(range.getClientRects()).filter(r => r.height);
+  return (at < end ? parts[0] : parts.at(-1)) ?? field.getBoundingClientRect();
+}
+
 function revealCaret() {
   const field = activeField();
   const panel = field?.closest<HTMLElement>(".panel");
   const selection = document.getSelection();
   if (!field || !panel || !selection?.rangeCount || !selection.isCollapsed || !field.contains(selection.focusNode)) return;
-  const rect = selection.getRangeAt(0).getBoundingClientRect();
-  const line = rect.height ? rect : field.getBoundingClientRect();
+  const line = caretRect(selection, field);
   const bounds = panel.getBoundingClientRect();
   const top = Math.max(bounds.top, window.visualViewport?.offsetTop ?? 0, panel.querySelector(".page-topbar")?.getBoundingClientRect().bottom ?? 0);
   if (line.bottom > bounds.bottom) panel.scrollTop += Math.ceil(line.bottom - bounds.bottom);
@@ -48,7 +61,7 @@ function followEditing() {
   const schedule = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      if (document.documentElement.hasAttribute("data-phone-typing")) revealCaret();
+      if (window.visualViewport?.scale === 1 && document.documentElement.hasAttribute("data-phone-typing")) revealCaret();
     });
   };
   const resize = new ResizeObserver(schedule);
@@ -63,6 +76,7 @@ function followEditing() {
   document.addEventListener("keydown", schedule);
   document.addEventListener("compositionend", schedule);
   window.visualViewport?.addEventListener("resize", schedule);
+  window.visualViewport?.addEventListener("scroll", schedule);
   return () => {
     cancelAnimationFrame(frame);
     resize.disconnect();
@@ -71,6 +85,7 @@ function followEditing() {
     document.removeEventListener("keydown", schedule);
     document.removeEventListener("compositionend", schedule);
     window.visualViewport?.removeEventListener("resize", schedule);
+    window.visualViewport?.removeEventListener("scroll", schedule);
   };
 }
 

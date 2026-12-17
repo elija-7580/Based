@@ -3,8 +3,13 @@
 
 .phone-writing { display: none; }
 html[data-phone-typing]:has(.bx2-field[data-editable-id][contenteditable=true]:focus) {
+  --writing-top: max(env(safe-area-inset-top), var(--phone-pan));
   --writing-height: calc(var(--phone-hit) + var(--space-1));
   --writing-menu: clamp(calc(var(--phone-hit) + var(--space-2)), calc(var(--phone-viewport) * .38), 18rem);
+}
+html[data-phone-typing] .shell[data-phone]:has(.bx2-field:focus) { padding-top: var(--writing-top); }
+html[data-phone-typing] .shell[data-phone]:has(.bx2-field:focus) .sidebar-show {
+  top: calc(var(--writing-top) + var(--space-1));
 }
 html[data-phone-typing]:has(.bx2-field[data-editable-id][contenteditable=true]:focus) .phone-writing {
   display: flex;
