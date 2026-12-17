@@ -2452,7 +2452,7 @@ function BlockAIBox({ ai, req, onClose }: { ai: EditorAI; req: AIState; onClose:
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => () => abort.current?.abort(), []);
   // Fokus nach dem Wechsel der Phase auf das, was man jetzt braucht (Feld oder erster Knopf)
-  useEffect(() => { box.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true }); }, [state.phase]);
+  useLayoutEffect(() => { box.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true }); }, [state.phase]);
   const sel = req.selection;
   const run = (r: AIRun) => {
     if (!r.prompt.trim()) return;

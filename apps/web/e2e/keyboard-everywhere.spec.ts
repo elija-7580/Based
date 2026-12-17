@@ -158,8 +158,11 @@ test("Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; a
   });
   expect(fit).toEqual({ scrolls: true, inside: true });
   await page.keyboard.type("duplicate");
-  // Block im Editor, gewählte Blöcke und (seit 14.12.2026) die Zeile einer Datenbank-Tabelle
-  await expect(sheet.locator(".keys-row")).toHaveCount(3);
+  const duplicates = sheet.locator(".keys-row");
+  await expect(duplicates).toHaveCount(4);
+  for (const label of ["Duplicate the block", "Duplicate", "Duplicate the row (or the selected rows)", "Duplicate selection"]) {
+    await expect(duplicates.getByText(label, { exact: true })).toHaveCount(1);
+  }
   await expect(sheet.getByRole("group", { name: "Graph" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
