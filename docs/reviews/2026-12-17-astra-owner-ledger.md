@@ -12,7 +12,7 @@ Branch `astra/owner-pairing` ab `5e146682` (origin/main, #229 bereits enthalten)
 | J6 Agenten | offen, [#243](https://github.com/elija-7580/Based/pull/243) ohne Merge geschlossen | Vier Quellen, Status, Ergebnis, Freigabe, Lauf, Einrichtung und Eingabe |
 | J7 Links | offen, [#246](https://github.com/elija-7580/Based/pull/246) ohne Merge | Fünf Eingaben, sieben Typen, Öffnen und Rückverweise |
 | J8 Morgen | offen, [#247](https://github.com/elija-7580/Based/pull/247) ohne Merge | Heute, Ergebnisse, Entscheidungen, zuletzt benutzt, Erfassen, Enter |
-| J9 Einstellungen | offen | Suche, Rückkehr, QR und Kurzcode, Beitritt |
+| J9 Einstellungen | offen, [#248](https://github.com/elija-7580/Based/pull/248) ohne Merge | Suche, Rückkehr, QR und Kurzcode, Beitritt |
 
 ## Verlauf
 
@@ -135,3 +135,4 @@ Branch `astra/owner-pairing` ab `5e146682` (origin/main, #229 bereits enthalten)
 - Dritte rote Prüfung J9, Stopp. Auf 390 und 430 in beiden Farben hat die Folge Suche öffnen, „Add a device“ tippen, einmal Enter schon eine laufende Einladung erzeugt. Erwartet war der fokussierte Knopf vor der Freigabe eines Tickets. Das Foto zeigt den Countdown nach elf Sekunden. Verdacht auf die Standardaktion desselben Enter nach dem Fokuswechsel, noch kein isolierter Ursachenbeleg. Bei 900, 1280 und 1728 erreicht die Taste nach Menü, Home und Enter das Ziel in der Mitte des Fensters. Beim schnellen Esc nach Cancel pairing stand bei fünf von sechs Proben nach 240 ms noch #prefs-pair, einmal Library mit Fokus am Menü. Kein Beleg für den genauen Rückweg. Im Ausgangsstand nach Abbruch zehnmal Library mit H1. Keine weitere Produktänderung.
 - Der unabhängige Prüfer pairing_break meldet vorzeitigen Verbrauch des Sprungziels vor dem Laden der Gruppe, abweichende Suchbegriffe wie „QR code“, Fokusdiebstahl bei Ankunft eines Geräts auch von Cancel sowie fehlenden Rückfokus nach Ablauf, Abbruch oder Erfolg. Beim nächsten Anlauf Eingabe abfangen, Ziel erst nach dem Einhängen verbrauchen, Fokus nur vom Container auf die Ziffern bewegen, danach zum Auslöser zurück. Rücksprung aus verschachteltem Ziel, Kaltstart, beide Datenrichtungen, Ablehnung, falschen Code, Ablauf und erneuten Zugriff prüfen. Keine Freigabe. Beweismittel dokumentieren und allein mit den Unterlagen zum Bericht wechseln.
 - 32 Vergleichspaare für J9 angesehen. Auf Telefonbreiten zeigt das rechte Bild von scan den Fehlerzustand nach Enter. Dort keine zusätzlichen Bilder zu Suchtreffer und fokussiertem Pair aus diesem Lauf. Kurzcode auf dem Empfänger gesondert dokumentiert. QR, Ziffern und Eingaben abgedeckt. Keine Kameraprüfung.
+- [#248](https://github.com/elija-7580/Based/pull/248) ohne Merge geschlossen. Keine offenen Produkt-PRs. Nur Belege zum Hauptstand für den Abschlussbericht mitnehmen.
