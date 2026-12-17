@@ -20,7 +20,7 @@ const sources = ["inbox", "share", "watch", "mcp"];
 type Rule = { parentID: string; model: string; dailyLimit: number; since: number };
 type Receipt = NonNullable<NotificationData["captureIdea"]>;
 type Options = {
-  defaultPlan?: () => Promise<string | undefined>;
+  defaultPlan?: () => Promise<{ ref?: string; fix?: string }>;
   db: SqlDatabase; store: WorkspaceStore; ledger: EffectLedger; now: () => number;
   engine: AgentRunnerOptions["engine"] | undefined; background: boolean; onError: () => void;
 };
@@ -158,10 +158,11 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (!validParent(setting.parentID)) return record("waiting", "Restore the destination page.");
     if (!engine) return record("waiting", "Connect the selected subscription on the server.");
     if (model === "subscription") {
-      const plan = await opts.defaultPlan?.();
+      const choice = await opts.defaultPlan?.();
+      const plan = choice?.ref;
       if (!sameRule()) return;
       if (!plan || !/^(?:claude\/auto|chatgpt\/(auto|low|high))$/.test(plan)) {
-        return record("waiting", "Auf dem Server ein Abo anmelden.");
+        return record("waiting", choice?.fix ?? "Auf dem Server anmelden mit docker compose exec based codex login --device-auth.");
       }
       model = plan;
     }

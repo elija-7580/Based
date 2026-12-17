@@ -95,7 +95,7 @@ export class ServerRuntime {
     this.providers = (body?.providers ?? []).filter((p): p is ServerProvider =>
       typeof p?.id === "string" && typeof p.ready === "boolean" && "summary" in p && typeof p.summary === "string");
     this.model = model;
-    const next: ServerRuntimeState = { calendarTriggers: body?.calendarTriggers === true, executes: body?.executes === true, ready: body?.model?.ready ?? (body?.providers ?? []).some((p) => p?.ready === true), reachable: body !== undefined, checkedAt: (this.o.now ?? Date.now)() };
+    const next: ServerRuntimeState = { calendarTriggers: body?.calendarTriggers === true, executes: body?.executes === true, ready: (body?.providers ?? []).some((p) => p?.ready === true), reachable: body !== undefined, checkedAt: (this.o.now ?? Date.now)() };
     const same = JSON.stringify(old) === JSON.stringify(this.providers) && previous?.ref === model.ref && previous?.fix === model.fix && previous?.source === model.source && !previous?.checking && next.calendarTriggers === this.state.calendarTriggers && next.executes === this.state.executes && next.ready === this.state.ready && next.reachable === this.state.reachable && this.state.checkedAt !== undefined;
     this.state = next;
     if (same) return;

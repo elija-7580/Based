@@ -58,6 +58,7 @@ export interface AiSettings {
   model?: string;
   /** Old installations also saved automatic adoptions as model. Only new explicit choices pin a plan. */
   pinnedPlan?: true;
+  pinnedDevice?: true;
   permission: PermissionMode;
   /** BSD-245: Modus vor dem Plan-Modus. */
   planReturn?: PermissionMode;
@@ -117,7 +118,9 @@ function sanitize(raw: unknown): AiSettings {
   if (r.permission === "ask" || r.permission === "askEdits" || r.permission === "free" || r.permission === "plan") out.permission = r.permission;
   if (r.planReturn === "ask" || r.planReturn === "askEdits" || r.planReturn === "free") out.planReturn = r.planReturn;
   if (isComputeLevel(r.compute)) out.compute = r.compute;
-  else if (r.pinnedPlan && out.model && /^(claude\/auto|chatgpt\/(auto|low|high))$/.test(out.model)) out.pinnedPlan = true;
+  else if (out.model && (/^chatgpt\/(low|high)$/.test(out.model) ||
+    (r.pinnedPlan && /^(claude|chatgpt)\/auto$/.test(out.model)))) out.pinnedPlan = true;
+  else if (r.pinnedDevice && out.model && splitModelRef(out.model)) out.pinnedDevice = true;
   return out;
 }
 
@@ -259,6 +262,7 @@ export class AiConfig {
     if (chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) {
       delete next.model;
       delete next.pinnedPlan;
+      delete next.pinnedDevice;
     }
     this.save(next);
   }
@@ -291,6 +295,9 @@ export class AiConfig {
     const next = { ...this.state.settings };
     if (ref && /^(chatgpt|claude)\//.test(ref)) next.pinnedPlan = true;
     else delete next.pinnedPlan;
+    const device = ref && !next.pinnedPlan && this.deviceModels().find(m => m.ref === ref);
+    if (device && (this.isLocal(device) || this.serverChoice()?.ref !== ref)) next.pinnedDevice = true;
+    else delete next.pinnedDevice;
     if (ref) next.model = ref;
     else delete next.model;
     delete next.compute;
@@ -300,7 +307,7 @@ export class AiConfig {
   /** BSD-242: Low/Auto/High einschalten (`undefined` = wieder das gewählte Modell). */
   setCompute(level: ComputeLevel | undefined) {
     const next = { ...this.state.settings };
-    if (level) delete next.pinnedPlan;
+    if (level) { delete next.pinnedPlan; delete next.pinnedDevice; }
     if (level) next.compute = level;
     else delete next.compute;
     this.save(next);
@@ -394,13 +401,14 @@ export class AiConfig {
   activeModel(): ModelChoice | undefined {
     const server = this.serverModel();
     if (this.runtime && this.explicitPlan) return this.serverChoice();
-    if (!server) return this.localChoice();
-    if (this.state.settings.model) {
-      // Eine lokale Wahl bleibt auch nach einem Neustart lokal.
-      const selected = this.models().find(m => m.usable && m.ref === this.state.settings.model &&
-        this.isLocal(m));
-      if (selected) return selected;
+    if (this.state.settings.model && this.runtime) {
+      const selected = this.deviceModels().find(m => m.ref === this.state.settings.model);
+      // Never route a local prompt elsewhere while its vault is locked or loading.
+      if (this.state.settings.pinnedDevice || (selected && this.isLocal(selected))) {
+        return selected?.usable ? selected : undefined;
+      }
     }
+    if (!server) return this.localChoice();
     if (server.checking) return undefined;
     return this.serverChoice() ?? this.localChoice(true);
   }

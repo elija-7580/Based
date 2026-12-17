@@ -23,6 +23,15 @@ function device(request?: typeof fetch) {
 }
 
 describe("G1", () => {
+  it("hält lokale Texte beim Laden des Tresors zurück und respektiert bisherige feste Stufen", () => {
+    const { rt, config } = device();
+    rt.note(plan);
+    config.setProvider("openai", { baseURL: "http://localhost:9444", models: ["private"] });
+    config.setModel("openai/private");
+    expect(config.activeModel()).toBeUndefined();
+    const storage = { getItem: () => JSON.stringify({ model: "chatgpt/high" }), setItem: vi.fn() };
+    expect(new AiConfig({ storage, runtime: () => rt }).activeModel()?.ref).toBe("chatgpt/high");
+  });
   it("schützt eine feste Wahl nach Neustart vor einem Wechsel auf eine bezahlte Route", () => {
     const { config, rt } = device();
     rt.note(plan);
@@ -154,6 +163,8 @@ describe("G1", () => {
     config.setProvider("compatible", { baseURL: "https://external.example.org", models: ["remote"] });
     config.setModel("compatible/remote");
     rt.note(plan);
+    expect(resolveModel(config)).toMatchObject({ source: "device", ref: "compatible/remote" });
+    config.setModel(undefined);
     expect(resolveModel(config)).toMatchObject({ source: "plan" });
     rt.note(undefined);
     const storage = { getItem: () => JSON.stringify({ v: 1, model: "ollama/selected", providers: config.getState().settings.providers }), setItem: vi.fn() };
