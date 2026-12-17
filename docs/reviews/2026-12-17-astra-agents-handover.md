@@ -1,6 +1,6 @@
 # Übergabe an Task 2
 
-**Stand nach PR #231** Der G1-Client liegt nur auf `astra/agents-ready`. Der dritte lokale Schnellcheck ist in einem Core-Zeitbudget gescheitert. Bitte auf `main` bis zur Integration weiter mit der vorhandenen Schnittstelle arbeiten und keinen unaufgelösten Import anlegen. Aktueller Arbeitsbranch für G2 ist `astra/agents-tasks`.
+**Stand nach PR #231** Der G1-Client liegt nur auf `astra/agents-ready`. Der dritte lokale Schnellcheck ist in einem Core-Zeitbudget gescheitert. Bitte auf `main` bis zur Integration weiter mit der vorhandenen Schnittstelle arbeiten und keinen unaufgelösten Import anlegen. G2 ist mit #233 auf `main`.
 
 ## G1, Vertrag auf astra/agents-ready
 
@@ -48,11 +48,11 @@ In `apps/web/src/connections/serverAgents.ts` kommt der Status unter `GET /agent
 
 ## G6 auf astra/agents-capture
 
-In `apps/web/src/inbox/FileCapture.tsx` und am Hinweis für die Sprachnotiz bitte `NotificationData.captureIdea` auswerten. `status` ist `waiting | running | failed | filed`, dazu optional `reason`, `runID`, `pageID`. Nur `filed` mit vorhandener `pageID` belegt die ausgearbeitete Zielseite. Quelle bleibt `target.id`. Den Hinweis wie bisher über `derivedID("capture-inbox-v1", source, captureID)` finden, für die Sprachnotiz ist source gleich inbox. Ohne Transkript bleibt die Aufnahme erhalten und wartet. `captureFiling` ist nur die Dateikopie.
+In `apps/web/src/inbox/FileCapture.tsx` und am Hinweis für die Sprachnotiz bitte `NotificationData.captureIdea` auswerten. `status` ist `waiting | running | failed | filed`, dazu optional `reason`, `runID`, `pageID`. Nur `filed` mit einer vorhandenen Zielseite und `captureIdea.pageID !== target.id` belegt die Ausarbeitung. Quelle bleibt `target.id`. Den Hinweis wie bisher über `derivedID("capture-inbox-v1", source, captureID)` finden, für die Sprachnotiz ist source gleich inbox. Ohne Transkript bleibt die Aufnahme erhalten und wartet. `captureFiling` ist nur die Dateikopie.
 
-Owner-GET und -POST `/agents/v1/capture-ideas`. Einschalten für neue Ideen mit `{enabled:true,parentID,model:"chatgpt/auto",dailyLimit:10}` (oder `claude/auto`). Die ausgewählte Seite ist der Ablageort. Abschalten mit `{enabled:false}`, Einzelwiederholung mit `{retry:notificationID}`. Bitte in den Verbindungseinstellungen anbieten. MCP `capture_idea` mit `capture_id` und `text`, `get_capture` mit `source` und `capture_id`, `get_run` mit `run_id`.
+Owner-GET und -POST `/agents/v1/capture-ideas`. Einschalten für neue Ideen mit `{enabled:true,parentID,model:"chatgpt/auto",dailyLimit:10}` (oder `claude/auto`). Die ausgewählte Seite ist der Ablageort. Abschalten mit `{enabled:false}`, Einzelwiederholung mit `{retry:notificationID}`. Bitte in den Verbindungseinstellungen anbieten. MCP `capture_idea` mit `capture_id` und `text`, `get_capture` mit `source` und `capture_id`, `get_run` mit `run_id`. In der MCP-Antwort von `get_capture` stehen Original und Beleg unter `pageID` und `receiptID`. Ausarbeitung unter `idea.status`, `idea.runID` und `idea.pageID` lesen. Auch hier muss bei `filed` die Zielseite existieren und `idea.pageID !== pageID` gelten.
 
-Der native iOS-Eingang geht bereits über `saveCapture`. Für den älteren Tauri-Pfad bitte in `apps/web/src/mobile/watchInbox.ts` die stabile `item.id` an das Ziel weitergeben und in `apps/web/src/main.tsx` für Text ebenfalls `saveCapture(client, {id, at, source:"watch", text})` aufrufen. Für Ton sind die Originaldatei mit Audio-MIME, Dauer und ein fertiges Transkript in der zugehörigen Meeting-Aufnahme nötig. Ein Aufruf von `createCapture(at)` allein erzeugt dort keinen Beleg. Bei deaktivierter Regel vorhandene Belege nur nach Einzelbestätigung mit `{retry:receiptID}` im Owner-POST verarbeiten.
+Der native iOS-Eingang geht bereits über `saveCapture`. Für den älteren Tauri-Pfad bitte in `apps/web/src/mobile/watchInbox.ts` die stabile `item.id` an das Ziel weitergeben und in `apps/web/src/main.tsx` für Text ebenfalls `saveCapture(client, {id, at, source:"watch", text})` aufrufen. Für Ton sind die Originaldatei mit Audio-MIME, Dauer und ein fertiges Transkript in der zugehörigen Meeting-Aufnahme nötig. Ein Aufruf von `createCapture(at)` allein erzeugt dort keinen Beleg. Belege aus der Zeit vor dem Einschalten nach Aktivierung der Regel nur mit Einzelbestätigung mit `{retry:receiptID}` im Owner-POST verarbeiten.
 
 ## G7 auf astra/agents-mcp
 
@@ -86,3 +86,11 @@ Bei Änderungen die Verbindungen erneut laden. Ein Sprungziel wie `u3` ist die S
 Worker auf `astra/agents-history`. Typ `FinishedPage` aus `@based/brain/home`. Erste Seite mit `client.agents<FinishedPage>({op:"finishedSince",sinceMs,limit:50})` laden, Folgeseite mit demselben `sinceMs` und `cursor: page.nextCursor`. Ohne `nextCursor` sind die im lokalen Store vorhandenen Ergebnisse für diese Abfrage ausgeschöpft. `sinceMs` und `throughMs` sind inklusive, Unixzeit in Millisekunden. Standard 50 Einträge, zulässig 1 bis 100. Neueste zuerst, bei Gleichstand nach Kennung. Die Elemente entsprechen Home mit `kind:"finished"`.
 
 `source:"local"` bedeutet, dass noch nicht synchronisierte oder bereits entfernte Einträge fehlen können. Nach neuem Sync den Zeitraum erneut laden. Die erste Seite setzt die obere Zeitgrenze für die Folgeabfragen. Später eingetroffene Ergebnisse nicht als garantiert enthalten behandeln. Keine Aussage „Es ist nichts passiert“ aus einer leeren Seite ableiten. Die bisherige Kurzansicht behält zehn Einträge aus 24 Stunden.
+
+## Abschluss auf 75b4ef94
+
+G2, G3, G5, G6, G8, G9 und die beiden Worker-Schnittstellen aus [#253](https://github.com/elija-7580/Based/pull/253) und [#254](https://github.com/elija-7580/Based/pull/254) liegen auf `main`. G1, G4 und G7 bleiben offen. Die Abschnitte zu G1 und G7 oben beschreiben ausschließlich die Entwürfe. Keine Importe oder Aufrufe daraus übernehmen. Die Lastprobe von G9 prüft getrennte Mail-Eingänge, keine doppelten RFC-Message-IDs. [Stand, Einrichtung und Prüfungen](2026-12-17-agents-ready.md).
+
+### Claude-Abo im Browser
+
+Die drei Fälle in `apps/web/e2e/claude-plan.spec.ts` simulieren in `beforeAll` die Anmeldung mit einem für die CLI freigegebenen `ANTHROPIC_API_KEY`. Seit #233 muss `GET /coding/claude` bei so einer Sitzung `ready:false` liefern. Die Browserprüfung in [#254](https://github.com/elija-7580/Based/actions/runs/49975924549) sieht deshalb in beiden Browsern `needs-setup`. Bitte im isolierten Fake-Prozess nur die Anmeldesimulation durch `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` und einen rein synthetischen Wert für `CLAUDE_CODE_OAUTH_TOKEN` ersetzen. Sämtliche Status-, Layout-, Chat- und Übernahmeprüfungen beibehalten. Ein API-Schlüssel darf eine Abo-Sitzung auch künftig nicht freischalten.
