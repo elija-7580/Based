@@ -3,11 +3,12 @@
 import { BasedDialog, BasedField, BasedKeys } from "@based/ui/astryx";
 import { useMemo, useState } from "react";
 import { isApple } from "../shell/keyHints.js";
-import { groupKeymap, searchKeymap, visibleEntries } from "../shell/keymap.js";
+import { groupKeymap, searchKeymap } from "../shell/keymap.js";
+import { workspaceKeys } from "../shell/jumpKeys.js";
 
 export function ShortcutSheet({ ai, onClose }: { ai: boolean; onClose: () => void }) {
   const [query, setQuery] = useState("");
-  const groups = useMemo(() => groupKeymap(searchKeymap(visibleEntries({ ai }), query)), [ai, query]);
+  const groups = useMemo(() => groupKeymap(searchKeymap(workspaceKeys(ai), query)), [ai, query]);
   return (
     <BasedDialog open onClose={onClose} title="Keyboard shortcuts" width={760} testID="shortcut-sheet"
       subtitle={`Hold ${isApple() ? "⌘" : "Ctrl"} anywhere to see the keys for where you are.`}>

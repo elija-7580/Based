@@ -28,6 +28,33 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+/// Send a single press to the main workspace. Ignore key repeat until release.
+/// A conflict with another app must not prevent Based from starting.
+#[tauri::command(async)]
+fn register_voice_note(app: tauri::AppHandle) -> Result<(), String> {
+    static REGISTERED: Mutex<bool> = Mutex::new(false);
+    let mut registered = REGISTERED.lock().map_err(|e| e.to_string())?;
+    if *registered { return Ok(()); }
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    let held = AtomicBool::new(false);
+    let result = app.global_shortcut().on_shortcut("CmdOrCtrl+Alt+Shift+M", move |app, _, event| {
+        if event.state != ShortcutState::Pressed {
+            held.store(false, Ordering::Relaxed);
+            return;
+        }
+        if held.swap(true, Ordering::Relaxed) { return; }
+        show_main(app);
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.emit("desktop://voice-note", ());
+        }
+    });
+    result.map_err(|e| e.to_string())?;
+    *registered = true;
+    Ok(())
+}
+
 /// BSD-390: WKWebViewConfiguration mit ausgeschalteten Writing Tools (runder Knopf neben markiertem Text,
 /// „Ask Siri“-Vorschläge). Das Verhalten lässt sich nur beim Anlegen der WKWebView setzen; macOS < 15 kennt den
 /// Selektor nicht und bekommt eine unveränderte Konfiguration. Wry legt Datenspeicher und URL-Schemata auf dieser
@@ -491,7 +518,7 @@ pub fn run() {
         // BSD-449: „Change folder…“ für Backups (Ordnerdialog, nur im Hauptfenster erlaubt)
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
-            open_external, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
+            register_voice_note, open_external, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
             anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable,
             system_audio_status, system_audio_start, system_audio_take, system_audio_stop
         ])

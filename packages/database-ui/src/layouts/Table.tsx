@@ -2,7 +2,7 @@
 // Spaltenbreite ziehen, Gruppen, „+ New“, Berechnungen in der Fußzeile, Tastatur (Pfeile, Enter, Tippen,
 // Entf), Agent-Strich für von Agenten geänderte Zeilen.
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { dbops, deleteRows, isTaskTracker, personLabel, plainText,
   CALCULATION_LABELS, calculationOptions, calculationText, propertyOf, pv, setCalculation, setColumnWidth, setColumnWidths, setValue, valueCase,
   setValues, visiblePropertyIDs, type Block, type DatabaseView, type PropertySchema, type QueryResult,
@@ -11,7 +11,7 @@ import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeR
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
-import { BasedButton, BasedIconButton, BasedKeys, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
@@ -222,8 +222,8 @@ function CalcCell({ p, width, view, rows }: { p: PropertySchema; width: number; 
   );
 }
 
-export function TableLayout({ view, result, requestEdit }: { view: DatabaseView; result: QueryResult; requestEdit?: { rowID: string } | undefined }) {
-  const { store, db, engine, locked, onOpenPage, isAgentEdit } = useDB();
+export function TableLayout({ view, result, search, requestEdit }: { view: DatabaseView; search: string; result: QueryResult; requestEdit?: { rowID: string } | undefined }) {
+  const { store, db, engine, scope, locked, onOpenPage, isAgentEdit } = useDB();
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -298,7 +298,30 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
   const gp = groupProperty(db, view);
 
+  // Nur fortsetzen, wenn die nächste Zeile tatsächlich am sichtbaren Ende landet.
+  const canAppend = !locked && typeToEdit && !isTaskTracker(store.blocks.get(db.blockID)) && !scope
+    && !search && !view.sorts?.length && !view.filter?.items.length && !view.groupBy && !result.groups
+    && props[0]?.type === "title" && !inline;
+  const [entering, setEntering] = useState(false);
+  const entry = useRef<HTMLInputElement>(null);
+  const appending = entering && canAppend;
+  const startEntry = canAppend && !result.rows.length;
+  const lastAdded = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || !startEntry) return;
+    const start = (e: Event) => { e.preventDefault(); setEntering(true); };
+    grid.addEventListener("dbui:enter", start);
+    return () => grid.removeEventListener("dbui:enter", start);
+  }, [startEntry]);
+  // Ein offener Entwurf darf auch beim Wegscrollen nicht aus dem DOM fallen.
+  const rangeExtractor = useCallback((range: Parameters<typeof defaultRangeExtractor>[0]) => {
+    const indices = defaultRangeExtractor(range);
+    if (appending && indices.at(-1) !== range.count - 1) indices.push(range.count - 1);
+    return indices;
+  }, [appending]);
   const virtualizer = useVirtualizer({
+    rangeExtractor,
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_HEIGHT : ROW_HEIGHT),
@@ -306,6 +329,12 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
     overscan: 8,
     paddingStart: ROW_HEIGHT,
   });
+
+  useLayoutEffect(() => {
+    if (!appending) { lastAdded.current = undefined; if (entering) setEntering(false); return; }
+    entry.current?.focus({ preventScroll: true });
+    entry.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [appending, entering, result.rows.length]);
 
   const rowIndex = useCallback((rowID: string) => items.findIndex((it) => it.kind === "row" && it.row.id === rowID), [items]);
 
@@ -463,16 +492,33 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
     setValues(store, edits, "Clear cells");
   };
 
+  const finishEntry = (returnFocus: boolean) => {
+    setEntering(false);
+    const id = lastAdded.current;
+    lastAdded.current = undefined;
+    if (!returnFocus) return;
+    const last = (id && result.rows.find((row) => row.id === id)) || result.rows.at(-1);
+    gridRef.current?.focus({ preventScroll: true });
+    if (last) goTo({ rowID: last.id, col: 0 }, false);
+    else gridRef.current?.querySelector<HTMLButtonElement>(".dbui-th-btn")?.focus();
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (startEntry && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      setEntering(true);
+      return;
+    }
     // BSD-536: Der Editor öffnet gerade – Zeichen, die noch an der Tabelle selbst ankommen, gehören ins Feld.
-    if (typeAhead.current !== null && e.target === e.currentTarget && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (typeAhead.current !== null && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       typeAhead.current += e.key;
       return;
     }
     if (editing) return;
     if (!active) {
-      if (e.target === e.currentTarget && ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+      if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
         setActive(firstCell());
       }
@@ -724,8 +770,12 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
       {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
       <div className="dbui-table" role="grid" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
-        data-editing={editing ? "" : undefined}
-        tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} data-range={rect ? "" : undefined} onFocus={(e) => { if (e.target === e.currentTarget && !focusByPointer.current && !editing) setActive((a) => a ?? firstCell()); }}
+        data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
+        tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} data-range={rect ? "" : undefined} onFocus={(e) => {
+          if (e.target !== e.currentTarget || focusByPointer.current || editing || appending) return;
+          setActive((a) => a ?? firstCell());
+        }}
+        data-jump-ready={!active && !editing && !appending && !selected.size ? "" : undefined}
         onMouseDown={(e) => {
           // BSD-372: Nativer Fokus beim Drücken würde die (sehr hohe) Tabelle „in Sicht“ rollen – WebKit verschiebt
           // dabei den Inhalt zwischen mousedown und click, der Klick traf die Zeile darüber. Fokus ohne Rollen.
@@ -758,9 +808,13 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
           if (it.kind === "new") {
             return (
               <div key={vi.key} className="dbui-vrow new" role="row" style={style} data-index={vi.index}>
-                <div className="dbui-contents" role="gridcell">
+                {appending ? (
+                  <div className="dbui-entry" role="gridcell" style={{ width: Math.min(total, room || total) }}>
+                    <BasedRowEntry inputRef={entry} onAdd={(title) => { lastAdded.current = addRow(null, { title }); }} onFinish={finishEntry} />
+                  </div>
+                ) : <div className="dbui-contents" role="gridcell">
                   <button type="button" className="dbui-new-row" onClick={() => newRow(it.groupID)}><Icon name="plus" size={14} />New</button>
-                </div>
+                </div>}
               </div>
             );
           }
@@ -800,6 +854,7 @@ export function TableLayout({ view, result, requestEdit }: { view: DatabaseView;
             const n = nextRowIndex(items, rowIndex(editing.rowID), 1);
             const it = n >= 0 ? items[n] : undefined;
             if (it?.kind === "row") { setActive({ rowID: it.row.id, col: editing.col }); virtualizer.scrollToIndex(n, { align: "auto" }); }
+            else if (canAppend && editingProp.type === "title") { setActive(null); setEntering(true); }
           }} />
       )}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}

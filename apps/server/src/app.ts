@@ -20,11 +20,12 @@ import { registerBookingRoutes } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
-import { AgentBrain, combineToolHosts, runApprovedHostRequests } from "@based/brain";
+import { AgentBrain, AgentStore, isToolRequest, combineToolHosts, runApprovedHostRequests } from "@based/brain";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
+import { registerMailTasks } from "./mail/tasks.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import type { ServerProviderStatus } from "./agent-engine.js";
@@ -224,6 +225,15 @@ export function createApp(opts: AppOptions): App {
     if (calendarTools && caldav.accounts().length) on.push(calendarTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
+  // A host may have completed an approved action just before the server
+  // stopped. Never resend it automatically or leave its request running.
+  const requests = new AgentStore(sync.store);
+  for (const { id, data } of requests.runs()) {
+    if (isToolRequest(data) && data.status === "running" && data.resume?.server === id) {
+      ledger.finish(id, "uncertain");
+      requests.updateRun(id, { status: "failed", result: "Could not confirm execution. Check the outcome before requesting again.", resume: null });
+    }
+  }
   let hostRequests = false;
   const runRequests = () => {
     requestTimer = undefined;
@@ -412,6 +422,7 @@ export function createApp(opts: AppOptions): App {
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
     registerMailRoutes(router, mail);
+    registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.onEvent((e) => {
       try { scheduler.mailReceived({ messageId: e.messageId, subject: e.subject, from: { address: e.from.address, ...(e.from.name ? { name: e.from.name } : {}) }, account: e.account, snippet: e.snippet }); } catch (err) { log.warning("mail: routine trigger failed", { error: err instanceof Error ? err.name : "unknown" }); }

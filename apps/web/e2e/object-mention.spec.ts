@@ -78,5 +78,9 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "connected", theme, browserName);
     await mentioned.getByRole("button", { name: "Meeting prep" }).click();
     await expect(fields(page).first()).toContainText("Lena Haddad");
+    await expect(chip).toHaveRole("link");
+    await expect(chip).toHaveAttribute("tabindex", "0");
+    await chip.press("Enter");
+    await expect(page.getByTestId("customer-name")).toHaveText("Lena Haddad");
   });
 }

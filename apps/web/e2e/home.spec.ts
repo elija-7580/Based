@@ -141,6 +141,14 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await expect(detail.getByRole("region", { name: "Needs you" })).toBeVisible();
   await detail.getByRole("button", { name: "Home" }).click(); // Breadcrumb
 
+  await page.getByTestId("home-list").focus();
+  await page.keyboard.press("Home");
+  await expect(asking).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(detail.getByRole("region", { name: "Needs you" })).toBeVisible();
+  await page.goBack();
+  await expect(asking).toBeVisible();
+
   // Allow in der Vorschau → Lauf endet, der Eintrag wandert nach „Finished“, der Composer ist zurück
   await asking.click();
   await page.getByTestId("home-approval").getByRole("button", { name: /^Allow( A)?$/ }).click();

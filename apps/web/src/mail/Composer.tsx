@@ -7,6 +7,8 @@
 // HTML-Signatur geht die Nachricht als Text und HTML hinaus. Der Entwurf lebt im Speicher (mail/store.ts) und übersteht ein
 // versehentliches Schließen; ⌘↵ sendet. Schlägt das Senden fehl, bleibt alles stehen und der Grund steht am Formular.
 import { hasSignature, SIGNATURE_CONTEXTS, signatureSlot, type SignatureSlot, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailSendInput, type MailSignature } from "@based/brain/mail";
+import { useComposeMention } from "../components/useComposeMention.js";
+import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
@@ -79,6 +81,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
     area?.setSelectionRange(0, 0);
     if (area) area.scrollTop = 0;
   }, [mode]);
+  const mention = useComposeMention(client, text => set({ text }), "mail");
   if (!d) return null;
   const account = s.accounts.find((a) => a.id === d.accountId);
   const options = SIGNATURE_CONTEXTS.filter(({ id }) => hasSignature(account?.[id]));
@@ -120,6 +123,8 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   const lines = d.text.split("\n").length;
   const inline = d.mode !== "new";
   return (
+    <>
+    {mention.dialog}
     <div className="mail-composer" ref={root} data-testid="mail-composer" data-mode={d.mode} role={inline ? "group" : undefined} aria-label={inline ? TITLE[d.mode] : undefined} onKeyDown={onKey}>
       <div className="mail-form-fields">
         {/* Ein Blatt statt eines Formulars: Empfänger und Betreff als Zeilen mit leiser Beschriftung, darunter der Text. */}
@@ -141,8 +146,9 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
             </>
           ) : null}
           <div className="mail-line"><BasedField label="Subject" value={d.subject} onChange={(subject) => set({ subject })} autoComplete="off" disabled={s.sending} /></div>
-          <div className="mail-body">
+          <div onInput={mention.onInput} className="mail-body">
             <BasedTextArea label="Message" placeholder="Write your message" value={d.text} onChange={(text) => set({ text })} rows={Math.min(18, Math.max(inline ? 6 : 10, lines + 1))} disabled={s.sending} autoFocus={d.mode === "reply" || d.mode === "replyAll"} />
+            {!s.sending && <MentionText text={d.text} preview={() => store.closeComposer()} />}
           </div>
           {d.original && <div className="mail-compose-files">
             <span className="t-meta">Choose original attachments to forward</span>
@@ -188,6 +194,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
         </span>
       </div>
     </div>
+    </>
   );
 }
 

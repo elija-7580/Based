@@ -229,3 +229,103 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Ergänzung zu Abschnitt 4 · Eingabe am Tabellenende (J1, 17.12.2026)
+
+Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mit dem zugänglichen Namen „New row name“ und `BasedHints` für Enter und Esc. Sie ersetzt während der Eingabe die Aktion „New“ in derselben Zeile. Der Fokus liegt allein im Feld. Enter bestätigt einen Namen, ein leeres Feld erzeugt keine Seite. Esc verwirft nur den offenen Entwurf und kehrt in die Tabelle zurück. Beim Wechsel per Tab oder Klick wird der getippte Name übernommen. Wie in Notions Tabelle bleibt die nächste Eingabe beim Inhalt. Farben, Schrift und Dichte kommen aus den vorhandenen Tokens.
+
+### Telefon · Suche und Bereiche (J2, 17.12.2026)
+
+Die gemeinsame Telefonleiste verteilt die vorhandenen `BasedNavRow` gleichmäßig auf die verfügbare Breite. Search öffnet dieselbe Suche wie ⌘K in einem Schritt und belegt keinen zweiten Platz unter More. Home, Inbox oder Library, Tasks sofern verfügbar, Search und More erhalten jeweils mindestens die Berührungsfläche `--phone-hit`. Auf kleinen Telefonen nutzt auch der separate `BasedIconButton` zum Erfassen diese Mindestgröße. Bestehende Farben, Schriftwahl und Sicherheitsabstände gelten weiter.
+
+Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
+
+### 17.12. · Aufnahme und Ablage (J3, O03)
+
+Der gemeinsame Aufnahmeblock zeigt Mikrofon, laufende Zeit, Pause und Stop. Im kurzen Sprachmodus steht er im BasedDialog, das Original danach im normalen Editor. Der primäre Knopf stoppt und speichert. Beim Fehler bleiben die Daten erreichbar. Ein BasedIconButton mit dem vorhandenen Mikrofon ergänzt die mobile Leiste, nie auf einer Karte über dem Text. Die Telefonziele nutzen das vorhandene Berührungsmaß. Desktop und Telefon folgen den bisherigen Farben und Schriften.
+
+Der Status im Kopf und im Eingang ist eine einzelne Textzeile in der Nebenfarbe, mit Umbruch für lange Ablageziele. „Waiting for filing“ ist unabhängig von der Verfügbarkeit eines Transkripts. Eine bestätigte Dateikopie zeigt Ordner und Dateinamen. Bei einem Fehler steht der Grund dort. Vorbild sind die Direktaufnahme von Sprachmemos und der getrennte Verarbeitungsstand bei [Notion AI Meeting Notes](https://www.notion.com/help/ai-meeting-notes).
+
+In Library und Meetings öffnet das Mikrofon die Sprachnotiz mit eigener Seite, sonst die Schnellaufnahme für den Eingang. Unter 368 Pixeln Breite verteilen sich Navigation und Aktionen auf zwei Zeilen.
+
+Der Vorgabename einer Sprachnotiz verwendet die lokale Uhrzeit bis zur Sekunde. Das Datum steht bereits in den Zeitangaben von Seite und Aufnahme.
+
+Im Eingang steht die Statuszeile unter dem Text der Vorschau und vor der Aktionsleiste. Sie zählt nicht zur Reihenfolge der Tasten.
+
+### 17.12. · Hauptbereiche und Direktzugriffe (J4, O04)
+
+Die sieben Hauptbereiche nutzen die vorhandenen Knöpfe der Schiene. Search, Trash und Settings bleiben Werkzeuge. Ein untergeordnetes Ziel nutzt in der Bereichsleiste eine BasedNavRow und markiert seinen Hauptbereich in der Schiene. Bei einem persönlichen Direktzugriff markiert die Schiene den Direktzugriff allein. Für People in der Library gilt dieselbe Regel wie für Drive. Der Eintrag im Telefonmenü führt in dieselbe Personenliste. Beim Wechsel der Schrifteinstellung bleiben die Textstile der vorhandenen Zeilen erhalten. Die Tastenvorschau und die Tastatursuche lesen dieselben Ziele wie die Navigation.
+
+Bei langen Folgen im Tastenhinweis stehen die Ziele in zwei Spalten, sobald der Platz reicht. So bleiben auf kleinen Rechnern alle Ziele der laufenden Tastenfolge sichtbar. Auf dem Telefon nutzt die Vorschau die Breite innerhalb der Ränder.
+
+Der Pfad im AreaTopbar bleibt auch bei ausgeblendeten Knöpfen sichtbar. Für Meetings folgt der Hauptbereich dem verfügbaren Einstieg. Mit Calls ist es Calendar, ohne Calls der Meetings-Reiter der Library. Eine ausgeblendete Hauptnavigation wird für einen Sprung nicht automatisch wieder eingeblendet.
+
+### J5 · Tasten im Bereich
+
+Eine Vollseitendatenbank verwendet wie die Library und People genau ein `AreaKeys` je Arbeitsfläche. Der Fuß belegt die Höhe der sichtbaren `BasedHints`, auch bei Umbruch. Der Inhalt kann bis zur letzten Zeile rollen. Auf Touch bleibt die Leiste ausgeblendet. Eine eingebettete Tabelle, eine Zeilenvorschau und eine leere Ansicht ohne verfügbare Tastaturaktionen belegen keinen zusätzlichen Fuß. Die Library zeigt in der leeren Ansicht die vorhandene globale Suche. Das Design-Kit zeigt die Tastenkappen in derselben Reihenfolge wie die Liste.
+
+Der Tastaturfokus liegt auf dem echten Zeilentitel. X ändert den Zustand der Checkbox, die Auswahl bleibt vom Fokus getrennt. Die Kurzanzeige eines Whiteboards hat Vorrang vor den normalen Blocktasten, solange die Zeichenfläche selbst Tastendrücke empfängt. Farben, Maße und Schriftwahl folgen den vorhandenen Elementen. O05 und die Vorbilder stehen in der Designübersicht.
+
+### J6 · Modellstatus am Arbeitsgegenstand
+
+`ModelState` kombiniert den vorhandenen sekundären Textstil mit einer einzelnen Aktion `BasedButton` in der Größe der übrigen Aktionen. Ohne eigenen Hintergrund. Das Element darf im vorhandenen Steuerelement für die Planung nur die Aktion enthalten, wenn der Zustand bereits genannt ist. In Chat, Anruf, Agenten, Zuweisung, Auftrag, Planung und Vorschlägen zeigt es den gemeinsamen Zustand. Während die Konfiguration geladen wird, erscheint keine Aufforderung zur Einrichtung. Das Design-Kit enthält ein Beispiel für eine ausstehende Zuweisung. Farben und Schriftwahl kommen aus den vorhandenen Text- und Knopftokens. O06 und die Vorbilder stehen in der Designübersicht.
+
+Die Umbruchzeile dafür heißt `BasedInlineStatus`. Sie ordnet optionale Überschrift, Status und Aktion mit dem vorhandenen zweiten Abstand aus dem Theme an. Der Text ist die Live-Region. Eine spätere Änderung der Verfügbarkeit darf nicht den Knopf vorlesen lassen.
+
+Im Zuweisungsdialog verwendet die Einrichtung denselben `BasedDialog` und den vorhandenen Inhalt `AiSettingsSection`. Währenddessen ruht das Tastenkürzel zum Zuweisen. Die normale Chat-Eingabe behält beim Wechsel die Bearbeitungsanzeige.
+
+In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass neue Aufträge warten. Im Projektchat steht dieser Hinweis bereits neben dem Knopf. In Requests verschwindet der Weg zur Einrichtung für die Dauer des Speicherns, damit eine Rückkehr nicht den gerade verschickten Text erneut anbietet.
+
+### Objekt im Text · J7
+
+- Im Blockeditor bleibt der Eintrag Teil des Texts. In Klartextfeldern (Home, Chats, Auftrag, Kommentar,
+  Mailtext und Antwort) öffnet ein direkt getipptes @ am Wortanfang denselben ObjectPicker wie der Knopf in Home.
+  Die Auswahl nutzt das Objektverzeichnis aus dem Editor. Enter setzt am Cursor ein, Esc lässt das @ stehen.
+  Adressen, eingefügter Text und laufende Zeicheneingabe per IME lösen keine Auswahl aus.
+- Ein Titel in einem gesendeten Kommentar oder Chatbeitrag ist ein BasedObjectLink mit internem Sprungziel,
+  im Mailentwurf folgt er dem Textfeld. Linear zeigt das Ziel im Satz, Notion lässt es an Ort und Stelle wählen.
+  Klick und Enter führen über dieselbe Route. Das erspart Kopieren und Suchen. Unterstreichung und Umbruch ohne
+  neue Farbwerte, Schriftgrößen oder Flächen. Ein Link erteilt weder Leserechte noch einen Auftrag.
+- Bei Mail nur sichtbaren Titel und Adresse einfügen. Aus dem Öffnen einer Auswahl oder einem Entwurf folgt
+  keine gespeicherte Beziehung. Connected zeigt ausschließlich vom Speicher gelieferte Gegenrichtungen.
+
+### Ergebnis und zuletzt geöffnete Ziele · J8
+
+- Linear zeigt Details und nächste Handlung nebeneinander. TaskAnswer verwendet den Text und die Aktionen
+  zum Speichern oder Weiterarbeiten aus der bestehenden Antwort. In einer Vorschau keine zweite Fassung,
+  kein zusätzlicher Kopf. Aktive Zeile, Enter, Fokus im Ergebnis, Esc zurück. Neue Ergebnisse tragen in der
+  Beschreibung von BasedListRow den Zusatz „Since last visit“, unabhängig von der Ungelesen-Markierung im Eingang.
+- BasedActionStrip ist eine einzeilige Gruppe von BasedButton für gleichrangige Ziele. Wie bei Notions
+  zuletzt besuchten Seiten bleiben alle Namen auch auf engem Raum mit Tab und horizontaler Bewegung erreichbar.
+  Gemeinsame Abstände und Fokusrahmen, dieselben Seitensymbole in der Seitenleiste und auf Home.
+- Wechsel ins Eingabefeld ohne Zwischenbild. I adressiert die aktive Arbeitsfläche. Beim Schreiben muss
+  auch das untere Ende des zugehörigen Composers erreichbar sein.
+- Bei einer begrenzten Ergebnismenge auf Home nennt BasedLinkRow den Ausschnitt und das nächste Ziel.
+  Wie beim Mailhinweis führt Enter direkt weiter. Eine fehlende Verknüpfung erklärt der Vorschautext.
+
+### Menü am Namen · J9
+
+- BasedMenu kann wie der Workspace-Wechsler in Notion den sichtbaren Namen und einen kleinen Pfeil
+  als Auslöser verwenden. Der volle Name bleibt zugänglich, lange Titel weichen der Nachbaraktion.
+  Name und Pfeil bilden ein Fokusziel. Das bestehende Menü übernimmt Escape und die Pfeiltasten.
+- Eine Aktion aus dem Menü und ein Treffer derselben Einstellung zeigen wie bei Linear denselben
+  Abschnitt. Der Sprung geht zur erlaubten Aktion oder zur fehlenden Voraussetzung. Die Einladung
+  erfordert eine bewusste Bestätigung. Keine zweite Kopplungsoberfläche.
+
+### Telefon · Zeilenseite und Auswahlblatt
+
+Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Blättern, Position, Öffnen und Schließen erreichbar. Eigenschaften stehen untereinander. Das Auswahlblatt zeigt die vorhandene Suche und Liste am unteren sichtbaren Rand. Es folgt der Bildschirmtastatur und hält den Sicherheitsabstand zum Home-Indikator ein. Anker, Auswahl, Schließen und Rückkehr zum Feld bleiben Aufgabe des vorhandenen Steuerelements.
+
+### Notiz auf dem Telefon
+
+Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt. Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
+
+### Telefon · Blockaktionen an der Tastatur
+
+Beim Schreiben in einem Block ersetzt eine Reihe aus BasedIconButton die untere Navigation. Die Aktionen sind Blockmenü, Einrücken, Ausrücken, Aufgabe, Erwähnung und Rückgängig. Jedes Ziel hat mindestens 44 × 44 pt. Ein Tipp erhält die Schreibposition. Die bestehenden Menüs für Blöcke und Erwähnungen liegen unmittelbar über der Reihe und haben einen eigenen Rollbereich. Der übrige Platz bleibt dem Dokument. Beim Schließen der Tastatur kehrt die Navigation zurück.
+
+Bei weniger als 150 CSS-Pixeln sichtbarer Höhe nimmt die offene Auswahlliste kurz den Platz der Tasten ein. Damit bleiben ein vollständiger Treffer und eine Zeile des Dokuments sichtbar. Nach der Auswahl erscheinen die Tasten wieder.
+
+### Netzstatus am Telefon
+
+Wenn das Gerät kein Netz meldet, steht „Offline“ als ruhiger Status in der Textgröße der Oberfläche über der unteren Navigation. Während der Eingabe bleibt der Hinweis oberhalb der Tastatur im Seitenfluss. Er nimmt keinen Fokus und verschwindet bei Netzrückkehr. Der Zustand des Abgleichs mit dem Server steht weiter in „Sync & server“.

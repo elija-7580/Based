@@ -97,10 +97,114 @@ test("BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes To
         await pairing.scrollIntoViewIfNeeded();
         const box = (await pairing.boundingBox())!;
         expect(box.x + box.width).toBeLessThanOrEqual(w);
-        await page.screenshot({ path: join(screens, `web-settings-tailnet-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
+        await page.screenshot({ mask: [pairing.getByRole("img"), pairing.getByLabel("Code from new device")], path: join(screens, `web-settings-tailnet-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
       }
       await page.setViewportSize({ width: 1280, height: 820 });
     }
     await page.evaluate(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "light" })));
   }
 });
+
+test("Workspace menu opens device pairing and returns to the same place", async ({ page }) => {
+  await page.goto("/#prefs-sync");
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "sync");
+  await page.evaluate(({ url, token }) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({
+    status: "running", enabled: true, url, token, tailnet: true, tailnetUrls: [url],
+  }), { url: serverURL, token: TOKEN });
+  await page.goto("/#library");
+  const menu = page.getByRole("button", { name: /^Workspace menu/ });
+  await expect(menu).toBeVisible();
+  await menu.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Add a device" })).toBeVisible();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  const pair = page.getByRole("button", { name: "Pair…" });
+  await expect(pair).toBeFocused();
+  await expect(pair).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("tailnet-pairing")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/#library$/);
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Add a device" }).click();
+  await expect(pair).toBeFocused();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/#library$/);
+  await expect(menu).toBeFocused();
+});
+
+for (const width of [390, 430]) {
+  test(`Pair from workspace with no typing on the phone · ${width}`, async ({ playwright, browserName, baseURL }) => {
+    test.setTimeout(90_000);
+    const launch = (phone: boolean) => playwright[browserName].launchPersistentContext("", {
+      baseURL: baseURL!, viewport: phone ? { width, height: width === 390 ? 844 : 932 } : { width: 1280, height: 820 },
+      isMobile: phone, hasTouch: phone, colorScheme: width === 390 ? "light" : "dark",
+    });
+    const owner = await launch(false);
+    const mobile = await launch(true);
+    try {
+      const page = await owner.newPage();
+      const phone = await mobile.newPage();
+      await page.goto("/#prefs-sync");
+      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      await page.getByLabel("Server URL").fill(serverURL);
+      await page.getByLabel("Token", { exact: true }).fill(TOKEN);
+      await page.getByRole("button", { name: "Connect", exact: true }).click();
+      await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+      await page.evaluate(({ url, token }) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({
+        status: "running", enabled: true, url, token, tailnet: true, tailnetUrls: [url],
+      }), { url: serverURL, token: TOKEN });
+      await page.goto("/#library");
+      await page.getByRole("button", { name: /^Workspace menu/ }).click();
+      await page.getByRole("menuitem", { name: "Add a device" }).click();
+      const start = page.getByRole("button", { name: "Pair…" });
+      await expect(start).toBeFocused();
+      await page.keyboard.press("Enter");
+      const invite = page.getByTestId("tailnet-pairing");
+      await expect(invite.getByRole("img")).toBeInViewport({ ratio: 1 });
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        writeText: async (value: string) => { (window as unknown as { invitation: string }).invitation = value; },
+      } }));
+      await invite.getByRole("button", { name: "Copy pairing link" }).click();
+      const fragment = await page.evaluate(() => {
+        const native = new URL((window as unknown as { invitation: string }).invitation);
+        if (native.protocol !== "based:" || native.host !== "pair" || !native.searchParams.get("token")?.startsWith("bdp_")) throw new Error("Unexpected invitation");
+        return "#pair" + native.search;
+      });
+      // Hand the exact native payload to the same in-memory receiver, without a platform camera.
+      await phone.goto("/" + fragment);
+      await expect(phone.getByTestId("workspace-start")).toBeVisible();
+      expect(phone.url().includes("bdp_")).toBe(false);
+      await phone.getByRole("button", { name: "Connect", exact: true }).tap();
+      const digits = phone.getByTestId("pairing-code").locator("strong");
+      await expect(digits).toBeVisible();
+      const code = await digits.innerText();
+      expect(/^\d{6}$/.test(code)).toBe(true);
+      await expect(invite.getByText("Waiting for your approval")).toBeVisible();
+      await invite.getByLabel("Code from new device").focus();
+      await page.keyboard.type(code);
+      await page.keyboard.press("Tab");
+      const approve = invite.getByRole("button", { name: "Approve device" });
+      await expect(approve).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(phone.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
+      await expect(page.getByText("Device connected. Sync is available.")).toBeVisible({ timeout: 12_000 });
+      type Client = { command(c: unknown): Promise<string>; syncNow(): Promise<boolean>; getState(): { titles: Map<string, string> } };
+      const title = "Pairing proof " + width;
+      const id = await phone.evaluate(async title => {
+        const client = (globalThis as unknown as { __based: { client: Client } }).__based.client;
+        const id = await client.command({ op: "createPage", title });
+        await client.syncNow();
+        return id;
+      }, title);
+      await expect.poll(() => page.evaluate(async id => {
+        const client = (globalThis as unknown as { __based: { client: Client } }).__based.client;
+        await client.syncNow();
+        return client.getState().titles.get(id);
+      }, id), { timeout: 20_000 }).toBe(title);
+    } finally {
+      await mobile.close();
+      await owner.close();
+    }
+  });
+}

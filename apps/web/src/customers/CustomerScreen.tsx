@@ -5,6 +5,7 @@
 // Overview (Pipelines, Beziehungen zu anderen Personen, Angaben), People (nur Firma), Timeline (was zuletzt war –
 // beim Lesen aus Aufnahmen, Deals, Beziehungen und Kontakt zusammengesetzt), Calls (Aufnahmen mit diesen Personen)
 // und Notes – die Notizen sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
+import { AssignSource } from "../components/AssignSource.js";
 import { personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
 import { JobMenu } from "../components/WorkspaceAction.js";
@@ -306,6 +307,7 @@ function CustomerScreenContent({ client, state, recordID, onNavigate, onOpenPage
                 ) : <p className="t-desc">No relationships yet. Note who {title} knows, reports to or was introduced by, so you and Based see the connection later.</p>}
               </section>
             ) : null}
+            {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} />}
             <Connected client={client} id={recordID} title={title} />
             {detail.kind === "person" ? <PrivateNote client={client} personID={recordID} name={title} /> : null}
             {fromDB ? null : <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines">

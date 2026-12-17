@@ -7,8 +7,9 @@
 // Bereiche belegen sie nicht. Listen in den Bereichen nutzen shell/listKeys.ts. Rein bis auf installGoKeys.
 import { NAV, type NavID } from "./sidebarNav.js";
 
+export type JumpTarget = NavID | "meetings";
 export type GoAction =
-  | { kind: "jump"; id: NavID }
+  | { kind: "jump"; id: JumpTarget }
   | { kind: "create" }
   | { kind: "search" }
   | { kind: "shortcuts" }
@@ -24,10 +25,11 @@ export const CHORD_MS = 1500;
 export interface GoState { prefix?: "g" | "s" }
 
 /** Eine Taste (ohne Modifikator, klein geschrieben) verarbeiten. `taken`: die Taste gehört der Hülle (preventDefault). */
-export function goKeyStep(state: GoState, key: string, visible: (id: NavID) => boolean = () => true): { state: GoState; action?: GoAction; taken: boolean } {
+export function goKeyStep(state: GoState, key: string, visible: (id: JumpTarget) => boolean = () => true): { state: GoState; action?: GoAction; taken: boolean } {
   if (state.prefix === "g") {
     // Keep the former Notifications shortcut for existing users.
     const jump = key === "n" ? "i" : key;
+    if (jump === "e" && visible("meetings")) return { state: {}, action: { kind: "jump", id: "meetings" }, taken: true };
     const def = NAV.find((n) => n.jump === jump && visible(n.id));
     return def ? { state: {}, action: { kind: "jump", id: def.id }, taken: true } : { state: {}, taken: false };
   }
@@ -64,7 +66,7 @@ export const chordHint = {
   subscribe(f: () => void) { hintListeners.add(f); return () => { hintListeners.delete(f); }; },
 };
 
-export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: (id: NavID) => boolean = () => true): () => void {
+export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: (id: JumpTarget) => boolean = () => true): () => void {
   let state: GoState = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
@@ -76,8 +78,13 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
     else setHint(undefined);
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || ownsPlainKeys(e.target)) { state = {}; show(undefined); return; }
-    if (e.key === "Shift") return;
+    // Escape clears the cell, but keyboard focus remains in the grid. Allow only G
+    // and its follow-up here. Active cells, text inputs and embedded editors own all text.
+    const idleGridJump = (state.prefix === "g" || e.key.toLowerCase() === "g")
+      && e.target instanceof HTMLElement && e.target.matches("[data-jump-ready]")
+      && !ownsPlainKeys(e.target.parentElement);
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (!idleGridJump && ownsPlainKeys(e.target))) { state = {}; show(undefined); return; }
+    if (e.key === "Shift" || (e.repeat && e.key.toLowerCase() === "g")) return;
     const r = goKeyStep(state, e.key.toLowerCase(), visible);
     state = r.state;
     clearTimeout(timer);

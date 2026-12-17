@@ -1,7 +1,9 @@
 // Seite: Vor/Zurück, Breadcrumb, Titel, Metazeile; Inhalt im Steckplatz für @based/editor (bis dahin Lese-Darstellung),
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
+import { AssignSource } from "../components/AssignSource.js";
 import { BasedButton } from "@based/ui/astryx";
+import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { JobMenu } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
@@ -245,7 +247,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {Editor
           ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock} />
           : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />}
-        {Activity ? <Activity key={pageID} rowID={pageID} readOnly={readOnly} /> : null}
+        {!readOnly && page?.type === "page" && !page.parent.startsWith("d:") &&
+          <AssignSource client={client} source={{ type: "page", id: pageID }} />}
+        {Activity ? <Activity focusPost={focusBlock} key={pageID} rowID={pageID} readOnly={readOnly} /> : null}
       </>
     );
   }
@@ -418,6 +422,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
+            <VoiceStatus data={voiceReceipt(state.agents, pageID)} />
           </div>
           <div className="page-body" data-testid="page-content">{body}</div>
         </div>
@@ -748,9 +753,11 @@ function TitleField({ id, title, readOnly, onRename }: { id: string; title: stri
           if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
           const el = e.currentTarget;
           // Wie Notion: Enter legt unter dem Titel eine neue erste Zeile an (mit dem Text hinter der Schreibmarke),
-          // ↓ in der letzten Zeile des Titels geht in den Text. Ohne Editor (Datenbankseite): Enter verlässt das Feld.
+          // ↓ in der letzten Zeile des Titels geht in den Text. Eine Datenbank übernimmt den Fokus selbst.
           if (e.key === "Enter") {
             e.preventDefault();
+            const table = el.closest(".page-database")?.querySelector<HTMLElement>('.shell-database.full [data-row-entry-start]');
+            if (table && !table.dispatchEvent(new Event("dbui:enter", { cancelable: true }))) return;
             const before = value.slice(0, el.selectionStart), after = readOnly ? "" : value.slice(el.selectionEnd);
             if (!intoBody(el, { at: "start", insert: true, text: after })) el.blur();
             else if (!readOnly && before !== value) {

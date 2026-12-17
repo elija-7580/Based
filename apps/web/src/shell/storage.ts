@@ -392,3 +392,12 @@ export const calendarExtraZone = devicePref<string>("based.calendar.extraZone", 
   if (typeof v !== "string") return false;
   try { if (v) new Intl.DateTimeFormat("en", { timeZone: v }); return true; } catch { return false; }
 });
+
+/** Auf diesem Gerät, wie die Liste der zuletzt geöffneten Seiten. Keine Inhalte oder IDs speichern. */
+export const homeVisit = {
+  previous(now: number) {
+    const at = read<number>("based.homeVisit", 0);
+    return Number.isFinite(at) && at > 0 && at <= now ? at : undefined;
+  },
+  record(now: number) { write("based.homeVisit", now); },
+};

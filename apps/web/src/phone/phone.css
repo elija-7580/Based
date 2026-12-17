@@ -17,13 +17,27 @@ html[data-phone] {
 }
 .shell[data-phone] > .main { padding: 0; gap: 0; }
 .shell[data-phone] .panel { --area-start: var(--phone-gutter); border-radius: 0; box-shadow: none; }
-.shell[data-phone] .panel > .area-keys, html[data-phone-typing] .phone-bar { display: none; }
+.shell[data-phone] .panel > .area-keys, html[data-phone-typing] .phone-dock > :is(.phone-bar, .phone-capture, .phone-pending) { display: none; }
 html[data-phone] :is(button, a, [role="button"]) { touch-action: manipulation; }
 html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus {
   font-size: max(1rem, var(--type-body-size));
 }
 
-.phone-bar {
+.shell[data-phone] .phone-network {
+  flex: none;
+  margin: 0;
+  text-align: center;
+  color: var(--ink);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+}
+.shell[data-phone] .phone-network:not(:empty) {
+  padding-block: var(--space-1);
+  background: var(--surface-raised);
+}
+/* Keep at least the current line height when Dynamic Type changes after the title was fitted. */
+.shell[data-phone] .title-wrap { min-block-size: 1lh; }
+.phone-dock {
   flex: none;
   align-self: center;
   width: min(100%, 30rem);
@@ -36,7 +50,8 @@ html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, texta
 .phone-tabs {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   min-width: 0;
   padding: var(--space-1);
   background: var(--chrome-bg);
@@ -101,7 +116,7 @@ html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, texta
   color: var(--muted);
 }
 .phone-group > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
-.phone-group .nav-row, .phone-search .nav-row {
+.phone-group .nav-row {
   display: flex;
   align-items: center;
   min-height: var(--phone-hit);
@@ -110,18 +125,20 @@ html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, texta
   font-size: var(--type-ui-size);
   font-weight: var(--type-ui-weight);
 }
-.phone-search .nav-row, .phone-group .nav-row[aria-current], .phone-group .nav-row:active {
+.phone-group .nav-row[aria-current], .phone-group .nav-row:active {
   background: var(--surface-raised);
   box-shadow: none;
   border-radius: var(--radius-lg);
 }
 @media (max-width: 23rem) {
   .phone-group .nav-row { gap: var(--space-2); padding-inline: var(--space-1); }
-  .phone-bar { gap: var(--space-2); }
+  .phone-dock { gap: var(--space-1); }
 }
 @media (max-height: 32rem) and (orientation: landscape) {
-  .phone-bar { padding-block: var(--space-1) max(env(safe-area-inset-bottom), var(--space-1)); }
+  .phone-dock { padding-block: var(--space-1) max(env(safe-area-inset-bottom), var(--space-1)); }
   .phone-tabs .nav-row { flex-direction: row; min-height: var(--phone-hit); }
+}
+@media (max-width: 23rem), (max-height: 32rem) and (orientation: landscape) {
   .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
 }
 
@@ -134,10 +151,46 @@ html[data-phone] .qf-backdrop {
     max(env(safe-area-inset-bottom), var(--space-2)) max(env(safe-area-inset-left), var(--space-2));
 }
 html[data-phone-typing] .qf-backdrop { padding-bottom: var(--space-1); }
-html[data-phone] .qf { width: 100%; max-height: 100%; }
-html[data-phone] .qf-field input { min-width: 0; }
+.qf-touch-close { display: none; }
+html[data-phone] .qf-touch-close { display: flex; flex: none; }
+/* Keep the sidebar toggle behind the palette. Only the visible part of the
+   viewport is available when WebKit pans an input above the keyboard. */
+html[data-phone] .qf-backdrop:has(.qf) { z-index: 32; }
+html[data-phone-typing] .qf-backdrop:has(.qf) {
+  top: var(--phone-pan);
+  height: var(--phone-viewport);
+  padding-block: var(--touch-top) var(--space-1);
+}
+/* Over page text the glass fill alone is illegible if WebKit drops the blur. */
+html[data-phone] .qf { width: 100%; max-height: 100%; background: var(--bg); }
+html[data-phone] .qf-field { flex: none; padding-block: var(--space-1); }
+html[data-phone] .qf-field input { min-width: 0; min-height: var(--phone-hit); }
+html[data-phone] .qf-foot { display: none; }
+html[data-phone] .qf-list { overscroll-behavior: contain; }
+html[data-phone] .qf :is(.grow, .qf-none) { overflow-wrap: anywhere; }
 html[data-phone] .qf-item { min-height: var(--phone-hit); }
-html[data-phone] .qf-filters { flex-wrap: nowrap; overflow-x: auto; }
+html[data-phone] .qf-filters {
+  flex: none;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: var(--space-1) var(--space-2);
+  overscroll-behavior-inline: contain;
+}
+html[data-phone] .qf-select select { min-height: var(--phone-hit); }
+@media (orientation: landscape) {
+  html[data-phone-typing] .qf-head { display: none; }
+  html[data-phone-typing] .qf-filters { padding-block: 0; }
+}
+@media (orientation: landscape) and (min-width: 40rem) {
+  /* One row above the results even with the larger predictive keyboard. */
+  html[data-phone-typing] .qf:has(.qf-filters) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  html[data-phone-typing] .qf-filters { align-items: center; }
+  html[data-phone-typing] .qf-list { grid-column: 1 / -1; }
+}
 html[data-phone] .qf-filters > * { flex: none; }
 html[data-phone] .qf :is(kbd, .keycap) { display: none; }
 html[data-phone] :is(dialog, [role="dialog"]) {
@@ -187,6 +240,8 @@ html[data-phone] .based-toast {
 .shell[data-phone] .panel > .page,
 .shell[data-phone] .panel .area-topbar ~ :is(.inbox, .lib, .content),
 .shell[data-phone] .panel .area-topbar ~ .tasks-screen .page { padding-inline: var(--phone-gutter); }
+/* Changing the text size can leave the auto-sized title at its previous height. */
+.shell[data-phone] .title-wrap { min-block-size: max(var(--phone-hit), 1lh); }
 .shell[data-phone] .calls-search { flex: 1 1 100%; }
 .shell[data-phone] .mail { --mail-gutter: var(--space-2); padding-inline: var(--phone-gutter); }
 .shell[data-phone] :is(.mail-head, .mail-bar, .lib-head) { flex-wrap: wrap; }
@@ -295,4 +350,176 @@ html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
   max-inline-size: 35vw;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A database row uses the same reading surface in side and centre mode. Keep the original
+   editor, navigation and return focus. Only the desktop resize handle goes away. */
+html[data-phone] body dialog:is([open], [popover]):has(.row-peek-body) {
+  inset: var(--phone-pan, 0rem) 0 auto;
+  margin: 0;
+  inline-size: 100dvw;
+  max-inline-size: none;
+  block-size: var(--phone-viewport, 100dvh);
+  max-block-size: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+}
+html[data-phone] .astryx-dialog:has(.row-peek-body) :is(.astryx-layout, .astryx-layout > :has(> .astryx-layout-header)) {
+  max-block-size: none;
+}
+html[data-phone] .row-peek-resize { display: none; }
+html[data-phone] dialog:has(.row-peek-body) .astryx-layout-header h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-phone] dialog:has(.row-peek-body) .astryx-layout-content { padding-inline: 0; }
+html[data-phone] .row-peek-body { padding-inline: var(--phone-gutter); gap: var(--space-2); }
+html[data-phone] .row-peek-content .shell-editor { margin-inline: 0; }
+html[data-phone] .row-peek-body .title-input { min-height: var(--phone-hit); }
+html[data-phone] .dbui-rowprop { position: relative; grid-template-columns: min(42%, calc(var(--space-8) * 3)) minmax(0, 1fr); }
+html[data-phone] :is(.dbui-rowprop-name, .dbui-rowprop-value) { min-height: var(--phone-hit); }
+
+html[data-phone] .dbui-rowprops :is(.dbui-clip, .dbui-pill-text, .dbui-data, .dbui-link, .dbui-relation) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[data-phone] .dbui-rowprop-value :is(.dbui-relation, .dbui-link) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--phone-hit);
+  min-width: var(--phone-hit);
+}
+/* Keep the linked page actionable. Tapping the property name edits the field, even
+   when links fill the value column. Stretch the checkbox hit area without growing its glyph. */
+html[data-phone] .dbui-rowprop-value.editable::before,
+html[data-phone] .dbui-rowprop-value .dbui-check::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(42%, calc(var(--space-8) * 3));
+}
+html[data-phone] .dbui-rowprop-value .dbui-check::before { width: 100%; }
+
+/* Selection sheets stay in their native top layer. Replace the inline coordinates and
+   minimum width supplied by the desktop anchor, including after a viewport pan. */
+html[data-phone] body .dbui-popover:is(.dbui-options-editor, .dbui-relation-editor) {
+  inset: auto var(--touch-side) calc(100dvh - var(--phone-height, 100dvh) + var(--touch-bottom)) !important;
+  min-width: 0 !important;
+  width: auto;
+  max-width: none;
+  /* Leave a full tap above the sheet to dismiss multi-value pickers, even in landscape. */
+  max-height: calc(var(--phone-viewport, 100dvh) - var(--touch-top) - var(--phone-hit) - var(--touch-bottom)) !important;
+  background: var(--surface-card);
+  overscroll-behavior: contain;
+}
+html[data-phone] :is(.dbui-options-editor, .dbui-relation-editor) :is(.dbui-menu-item, .dbui-input, .dbui-icon-btn, .dbui-menu-scroll, .dbui-pill-x) {
+  min-height: var(--phone-hit);
+  min-width: var(--phone-hit);
+}
+
+html[data-phone] .dbui-option-field .dbui-pill-x { align-items: center; justify-content: center; flex: none; }
+
+/* In landscape the current selection and the results share the remaining height. */
+@media (orientation: landscape) {
+  html[data-phone-typing] .dbui-popover:is(.dbui-relation-editor, .dbui-options-editor) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: max-content;
+  }
+  html[data-phone-typing] :is(.dbui-relation-editor, .dbui-options-editor) > :not(.dbui-menu-scroll) { grid-column: 1; }
+  html[data-phone-typing] .dbui-relation-editor > .dbui-menu-heading { display: none; }
+  html[data-phone-typing] :is(.dbui-relation-editor, .dbui-options-editor) > .dbui-menu-scroll {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    max-height: calc(var(--phone-viewport) - var(--touch-top) - var(--phone-hit) - var(--touch-bottom) - 2 * var(--space-2));
+  }
+}
+
+/* Five destinations and three actions need at least eight full touch targets. */
+.phone-dock {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-inline: clamp(var(--space-half), 50% - 10rem, var(--phone-gutter));
+}
+.phone-bar, .phone-capture {
+  display: flex;
+  align-items: center;
+}
+.phone-bar { flex: 1; min-width: 0; gap: var(--space-2); }
+.phone-capture {
+  background: var(--chrome-bg);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-float);
+  outline: var(--line-width, thin) solid var(--line);
+}
+.phone-capture button {
+  width: var(--phone-hit);
+  height: var(--phone-hit);
+  border-radius: var(--radius-pill);
+}
+.phone-pending { order: -1; flex-basis: 100%; }
+.phone-pending .nav-row, .phone-note-row .nav-row {
+  min-height: var(--phone-hit);
+  height: auto;
+  padding-inline: var(--space-2);
+}
+.phone-note-row { display: flex; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
+.phone-note-row .nav-row { flex: 1; min-width: 0; }
+.phone-note-row .nav-row-label { white-space: normal; }
+.phone-note-row small { width: 100%; color: var(--muted); }
+html[data-phone] dialog[data-testid="phone-note"] {
+  margin-block-start: auto;
+  margin-block-end: var(--touch-bottom);
+  background: var(--bg);
+}
+html[data-phone-typing] dialog[data-testid="phone-note"] {
+  margin-block-start: calc(var(--phone-pan, 0rem) + var(--touch-top));
+  margin-block-end: auto;
+}
+@media (max-width: 26rem) {
+  .phone-dock { padding-inline: var(--space-half); }
+  .phone-dock, .phone-bar { gap: var(--space-half); }
+  .phone-dock .phone-tabs { padding-inline: 0; }
+  .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
+}
+@media (max-width: 23rem) {
+  .phone-dock { justify-content: center; }
+  .phone-bar { flex-basis: 100%; }
+}
+html[data-phone-typing] .phone-dock { padding: 0; }
+html[data-phone-typing] dialog[data-testid="phone-note"]:has(textarea) > :first-child { padding-block: 0; }
+html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, textarea) {
+  block-size: clamp(var(--phone-hit), var(--phone-viewport) - var(--touch-top) - 10.5rem, 7rem);
+  resize: none;
+}
+@media (orientation: landscape) {
+  html[data-phone-typing] dialog[data-testid="phone-note"]:has(textarea) > :first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  html[data-phone-typing] dialog[data-testid="phone-note"] .astryx-layout-header { grid-column: 1 / -1; }
+  html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, textarea) {
+    block-size: clamp(var(--phone-hit), var(--phone-viewport) - var(--touch-top) - 5rem, var(--space-8));
+  }
+  html[data-phone-typing] dialog[data-testid="phone-note"] .astryx-field-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  html[data-phone-typing] dialog[data-testid="phone-note"] .astryx-stack:last-child { align-self: center; }
+}
+@media (orientation: landscape) and (min-width: 35rem) {
+  .phone-dock:has(.phone-pending) { width: min(100%, 45rem); }
+  .phone-pending { flex-basis: min(36%, 14rem); }
+}
+
+@media (orientation: landscape) and (min-width: 35rem) and (max-width: 45rem) {
+  .shell[data-phone] .inbox { padding-block: 0; gap: var(--space-1); }
+  .phone-dock:has(.phone-pending) { padding-inline: var(--space-half); gap: var(--space-1); }
+  .phone-pending { flex-basis: min(31%, 12rem); }
+  .phone-pending .nav-row-label { white-space: normal; }
+  .phone-dock:has(.phone-pending) .phone-tabs .nav-row { flex-direction: column; gap: var(--space-half); }
 }

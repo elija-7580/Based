@@ -5,11 +5,9 @@
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { useDictation } from "./useDictation.js";
-import { ObjectPicker } from "./ObjectPicker.js";
-import { capabilities } from "../shell/capabilities.js";
-import { insertMention, startsMention } from "../shell/composeMention.js";
-import { composerDraft } from "../shell/composerDraft.js";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useComposeMention } from "./useComposeMention.js";
+import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
 
 export interface ComposerOption { name: string; desc: string; icon: IconName; meta?: string }
@@ -59,6 +57,8 @@ export interface ComposerProps {
   busy?: boolean;
   onStop?: () => void;
   disabled?: boolean;
+  /** The draft stays editable when only delivery is unavailable. */
+  sendDisabled?: boolean;
   placeholder?: string;
   /** Eigene Optionen je Pille (z. B. die eingetragenen Modelle unter Compute). */
   options?: Partial<Record<ComposerMenuKey, ComposerOption[]>>;
@@ -84,7 +84,7 @@ export interface ComposerProps {
   onAttach?: () => void;
 }
 
-export function Composer({ client, showDetails, onSubmit, busy = false, onStop, disabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
+export function Composer({ client, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
@@ -103,31 +103,45 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
     setOpen(null);
     trigger.current?.focus({ preventScroll: true });
   };
-  const [mention, setMention] = useState<[number, number] | null>(null);
+  const mention = useComposeMention(client, setText);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
   // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
   // änderten sonst nur das Label und gingen nie mit.
   const menus = MENUS.filter((m) => !hide.includes(m.key) && (!live || (options?.[m.key]?.length ?? 0) > 0)).map((m) => ({ ...m, ...(live && m.key === "compute" ? { title: "Model", hint: "Choose how Based answers" } : {}), options: options?.[m.key] ?? m.options, foot: foot?.[m.key] ?? m.foot }));
 
-  const [sending, setSending] = useState(false);
+  const delivery = useMemo(() => draftDelivery(client ?? {}, draftKey || inputID), [client, draftKey, inputID]);
+  const [sending, setSending] = useState(delivery.busy);
+  useEffect(() => {
+    setSending(delivery.busy());
+    return delivery.subscribe(accepted => {
+      setSending(delivery.busy());
+      if (accepted !== undefined) setTextState(now => now === accepted ? "" : now);
+    });
+  }, [delivery]);
   const dictation = useDictation(field, setText, !live || disabled || sending, draftKey);
   const [failed, setFailed] = useState<string>();
   const submit = () => {
-    if (!onSubmit || disabled || sending || dictation.active || !text.trim()) return;
+    if (!onSubmit || disabled || sendDisabled || sending || dictation.active || !text.trim()) return;
     setFailed(undefined);
     const sent = text;
     const done = (ok: boolean | void) => {
-      if (ok === false) return;
+      if (ok === false) { delivery.finish(); return; }
       draft.acknowledge(sent);
       // Nur leeren, wenn inzwischen nichts Neues getippt wurde
       setTextState((now) => { if (now === sent) { onDraftChange?.(""); return ""; } return now; });
+      delivery.finish(sent);
       field.current?.focus();
     };
-    const result = onSubmit(sent);
+    if (!delivery.begin()) return;
+    const fail = (e: unknown) => {
+      delivery.finish();
+      setFailed(`Not sent. ${e instanceof Error ? e.message : String(e)}`);
+    };
+    let result;
+    try { result = onSubmit(sent); } catch (e) { fail(e); return; }
     if (!(result instanceof Promise)) { done(result); return; }
-    setSending(true);
-    result.then(done, (e: unknown) => setFailed(`Not sent. ${e instanceof Error ? e.message : String(e)}`)).finally(() => setSending(false));
+    result.then(done, fail);
   };
 
   const lastRequest = useRef(submitRequest);
@@ -136,6 +150,36 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
     lastRequest.current = submitRequest;
     submit();
   }, [submitRequest]);
+
+  // Beim Tippen am Telefon ändern sowohl die Tastatur als auch Zeilenumbrüche den verfügbaren Platz.
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const reveal = () => {
+      if (!document.documentElement.hasAttribute("data-phone") || document.activeElement !== el) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (document.activeElement === el && (!viewport || viewport.scale === 1)) {
+          const form = ref.current;
+          if (!form) return;
+          const target = viewport && form.offsetHeight > viewport.height ? form.querySelector(".send") : form;
+          target?.scrollIntoView({ block: "nearest" });
+        }
+      });
+    };
+    el.addEventListener("focus", reveal);
+    viewport?.addEventListener("resize", reveal);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(reveal) : undefined;
+    observer?.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("focus", reveal);
+      viewport?.removeEventListener("resize", reveal);
+      observer?.disconnect();
+    };
+  }, [live]);
 
   // Feld wächst mit dem Text (bis zu einer Höhe, dann scrollt es).
   useEffect(() => {
@@ -166,15 +210,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
   const menu = menus.find((m) => m.key === open);
   return (
     <div className="composer" ref={ref}>
-      {client && mention && <ObjectPicker client={client} title="Mention" action="Insert"
-        types={[...capabilities].filter(([, cap]) => cap.mention).map(([type]) => type)}
-        onClose={() => { setMention(null); field.current?.focus(); }}
-        onPick={ref => {
-          const next = insertMention(text, mention, ref);
-          setText(next.text);
-          setMention(null);
-          requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(next.cursor, next.cursor); });
-        }} />}
+      {mention.dialog}
       {dictation.status}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
@@ -190,9 +226,8 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
             autoFocus={autoFocus}
             onChange={(e) => {
               dictation.cancel();
-              const { value, selectionStart } = e.target;
-              setText(value);
-              if (client && startsMention(value, selectionStart, e.nativeEvent as InputEvent)) setMention([selectionStart - 1, selectionStart]);
+              setText(e.target.value);
+              mention.onInput(e);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -207,7 +242,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
         <div className="composer-bar">
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
-            onClick={() => { if (field.current) setMention([field.current.selectionStart, field.current.selectionEnd]); }} />}
+            onClick={() => { if (field.current) mention.open(field.current); }} />}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach ? (
             <button type="button" className="icon-btn" aria-label="Attach" onClick={onAttach}>
@@ -239,7 +274,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
               <Icon name="stop" size={16} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sending || dictation.active || !text.trim())}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || dictation.active || !text.trim())}>
             <Icon name="send" size={18} />
           </button>
         </div>

@@ -49,6 +49,11 @@ test("project requests and drafts remain separate from general chat", async ({ p
   await choose("Portfolio");
   const input = page.getByLabel("Ask the main agent", { exact: true });
   await input.fill("Select a cover image");
+  await page.getByRole("button", { name: "Set up a model", exact: true }).press("Enter");
+  await expect(page.getByTestId("ai-settings")).toBeVisible();
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await expect(input).toHaveValue("Select a cover image");
+  await page.getByRole("button", { name: "Back to project" }).press("Enter");
   await choose("General chat");
   await expect(page.getByTestId("project-thread")).toHaveCount(0);
   await choose("Portfolio");
@@ -64,4 +69,26 @@ test("project requests and drafts remain separate from general chat", async ({ p
   await expect(page.getByTestId("project-thread")).not.toContainText("Select a cover image");
   await choose("General chat");
   await expect(page.getByTestId("chat-messages")).toBeVisible();
+});
+
+test("an assignment from a page links its task and run back to that page", async ({ page }) => {
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => {
+    const api = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } };
+    return api.__based.client.command({ op: "createPage", title: "Review source" });
+  });
+  await page.goto("/#page-" + id);
+  await page.getByRole("button", { name: "Assign to agent…", exact: true }).click();
+  const dialog = page.getByTestId("source-assignment");
+  await dialog.getByRole("textbox", { name: "Instructions" }).fill("Review the draft");
+  await dialog.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Open run" })).toBeVisible();
+  const links = await page.evaluate(id => {
+    const api = globalThis as unknown as { __based: { client: { connected(id: string): Promise<{ type: string }[]> } } };
+    return api.__based.client.connected(id);
+  }, id);
+  expect(links.map(link => link.type)).toEqual(expect.arrayContaining(["task", "run"]));
+  await dialog.getByRole("button", { name: "Open run" }).click();
+  await expect(page).toHaveURL(/#agent-/);
 });

@@ -3,6 +3,9 @@
 // Vorlage: Swift legacy/App/Shared/Views/Library/LibraryView.swift. Die Einträge kommen aus dem Store-Worker
 // (`client.library()`), gefiltert und sortiert wird hier mit `filterLibrary` aus @based/core; die Liste ist
 // virtualisiert (nur sichtbare Zeilen im DOM).
+import { AreaKeys } from "../shell/AreaFootKeys.js";
+import { emptyHints, libraryHints } from "../shell/listHints.js";
+import { useVirtualRowKeys } from "../shell/virtualRowKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { IconView } from "@based/editor";
@@ -178,6 +181,12 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
   const locationLabel = activeSection === undefined ? "Anywhere" : (sections.find((s) => s.id === activeSection)?.name ?? "Anywhere");
   const sortLabel = SORTS.find((s) => s.id === sort)?.label ?? "Last edited";
 
+  const keys = useVirtualRowKeys({
+    rows,
+    open: i => onOpenPage(rows[i]!.id),
+    select: (i, range) => toggle(rows[i]!.id, range),
+    clear: () => { anchor.current = undefined; setSelected(new Set()); },
+  });
   const now = new Date();
   const renderRow = (i: number, style: CSSProperties) => {
     const item = rows[i]!;
@@ -193,7 +202,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
           <CheckboxInput label={`Select ${item.title}`} isLabelHidden value={isSelected} onChange={() => toggle(item.id, false)} />
         </span>
         <span className="lib-icon" aria-hidden="true"><IconView icon={item.icon} fallback={<Icon name={KIND_ICON[item.kind]} size={16} />} /></span>
-        <button type="button" className="lib-title link-button" title={item.title} onClick={() => onOpenPage(item.id)}>
+        <button {...keys.titleProps(i)} type="button" className="lib-title link-button" title={item.title} onClick={() => onOpenPage(item.id)}>
           <span className="lib-title-text">{item.title}</span>
           {item.favorite ? <span className="lib-fav" role="img" aria-label="Favorite"><Icon name="star" size={14} filled /></span> : null}
         </button>
@@ -207,7 +216,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
 
   const total = items?.length ?? 0;
   return (
-    <div className="lib" data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
+    <div className="lib" onKeyDown={keys.onKeyDown} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
       <header className="lib-head">
         <h1 className="t-heading" data-route-focus="" tabIndex={-1}>Library</h1>
         <p className="t-meta" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
@@ -284,10 +293,11 @@ function LibraryContent({ client, state, onOpenPage, onSwitch }: Props) {
             />
           </div>
         ) : (
-          <VirtualList className="lib-list" role="list" aria-label="Library items" count={rows.length} rowHeight={height} rowKey={(i) => rows[i]!.id} renderRow={renderRow} overscan={12} />
+          <VirtualList revealIndex={keys.revealIndex} className="lib-list" role="list" aria-label="Library items" count={rows.length} rowHeight={height} rowKey={(i) => rows[i]!.id} renderRow={renderRow} overscan={12} />
         )}
       </div>
 
+      <AreaKeys testID="library-keys" hints={rows.length ? libraryHints : emptyHints} />
       {moving && state.outline ? (
         <MoveDialog client={client} state={state} ids={ids} onClose={() => setMoving(false)} onMoved={(t) => {
           setNotice(`Moved ${things(n)} to ${t.label}.`);

@@ -3,7 +3,7 @@
 // BSD-206: Filter wie in Notion – nur Titel, in der aktuellen Seite, Zeitraum, Sortierung (shell/quickFindFilters.ts).
 import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BasedButton, BasedChip, BasedKeys } from "@based/ui/astryx";
+import { BasedButton, BasedChip, BasedIconButton, BasedKeys } from "@based/ui/astryx";
 import { fold, parseObjectLink, typoBudget, typoDistance } from "@based/core";
 import type { ObjectMentionRef } from "@based/editor";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
@@ -286,6 +286,9 @@ function QuickFindContent({ client, titles, recent, currentPage, onOpen, onClose
               }
             }}
           />
+          <span className="qf-touch-close">
+            <BasedIconButton label="Close search" icon={<Icon name="close" size={20} />} onClick={onClose} />
+          </span>
         </div>
         {/* Elija 22.11.2026: Filter gelten nur für die Suche – sie erscheinen mit dem ersten Zeichen (oder solange einer
             gesetzt ist). Das leere Feld zeigt nur „Recent“ und die Befehle. */}

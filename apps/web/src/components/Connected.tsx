@@ -32,7 +32,7 @@ import "./backlinks.css";
 
 const GROUP: Record<string, string> = {
   page: "Pages", task: "Tasks", project: "Projects", person: "People", company: "Companies", call: "Calls", file: "Files", folder: "Folders",
-  agent: "Agents", squad: "Squads", run: "Runs", routine: "Routines", plan: "Plans",
+  mail: "Mail", chat: "Chats", request: "Requests", agent: "Agents", squad: "Squads", run: "Runs", routine: "Routines", plan: "Plans",
 };
 const ORDER = Object.keys(GROUP);
 /** Tastenkürzel für „Link…“ (Register: keymap.ts, `linkObject`). */
@@ -56,6 +56,7 @@ export function groupConnected(items: readonly ConnectedItem[]): Array<{ type: s
 }
 
 export interface ConnectedProps {
+  postsOnly?: boolean;
   client: StoreClient;
   id: string;
   empty?: string;
@@ -66,7 +67,7 @@ export interface ConnectedProps {
 }
 
 export const Connected = guarded("Connected", ConnectedContent);
-function ConnectedContent({ client, id, empty, title, readOnly = false }: ConnectedProps) {
+function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
   const [items, setItems] = useState<ConnectedItem[]>();
@@ -79,9 +80,9 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
   // Neu, wenn sich Titel oder Struktur ändern (wie Backlinks), gebündelt statt bei jedem Tastendruck anderswo
   useEffect(() => {
     let alive = true;
-    const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
+    const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(postsOnly ? r.filter(item => item.posts?.length) : r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
-  }, [client, id, state.titles, state.outline, version, attempt]);
+  }, [client, id, state.titles, state.outline, state.agents, postsOnly, version, attempt]);
   const refresh = useCallback(() => { window.dispatchEvent(new Event("based:relations-changed")); }, []);
   useEffect(() => {
     const reload = () => { loaded.current = false; setVersion((v) => v + 1); };
@@ -90,7 +91,7 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
   }, []);
   // ⌥⌘L öffnet „Link…“ – nur im aktiven Bereich (Split), nicht aus einem Eingabefeld heraus
   useEffect(() => {
-    if (!active || readOnly) return;
+    if (!active || readOnly || postsOnly) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !matchCombo(e, LINK_COMBO, apple())) return;
       e.preventDefault();
@@ -98,7 +99,7 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, readOnly]);
+  }, [active, readOnly, postsOnly]);
   const closeToast = useCallback(() => setToast(undefined), []);
   const changeFailed = () => { setToast({ text: "Couldn’t change the link. Check the connection and try again." }); refresh(); };
   const unlink = async (c: ConnectedItem) => {
@@ -109,14 +110,14 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
   };
   if (failed) return <LoadProblem what="connections" retry={retry} />;
   if (!items) return null;
-  if (items.length === 0 && !empty && readOnly) return null;
+  if (items.length === 0 && (postsOnly || (!empty && readOnly))) return null;
   return (
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
       <div className="connected-head">
         <h2 className="t-section">Connected</h2>
-        {!readOnly && <BasedButton label="Create linked task…" variant="ghost" onClick={() => setAddingTask(true)} />}
+        {!postsOnly && !readOnly && <BasedButton label="Create linked task…" variant="ghost" onClick={() => setAddingTask(true)} />}
         {addingTask && <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} />}
-        {readOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
+        {readOnly || postsOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
       </div>
       {items.length === 0 ? <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p> : groupConnected(items).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>
@@ -124,12 +125,22 @@ function ConnectedContent({ client, id, empty, title, readOnly = false }: Connec
           <ul className="backlinks-list">
             {g.items.map((c) => (
               <li key={c.id}>
-                <BasedLinkRow label={c.title} meta={connectionLabel(c)} icon={<Icon name={OBJECT_ICON[c.type] ?? "link"} size={18} />} object={objectAttr(c.type, c.id)}
+                <BasedLinkRow label={c.title} meta={connectionLabel(c)} icon={<Icon name={OBJECT_ICON[c.type] ?? "link"} size={18} />} {...(c.type === "mail" ? {} : { object: objectAttr(c.type, c.id) })}
                   onClick={() => {
+                    if (c.type === "mail") {
+                      void import("../mail/store.js").then(({ mailStore }) => mailStore().resolveSource(c.id))
+                        .then(thread => pushOpenLinks([objectLink({ type: "mail", id: thread })]),
+                          () => setToast({ text: "Couldn’t open this conversation in its original mail account." }));
+                      return;
+                    }
                     if (c.type === "call" && c.linked) setJump(c.id, { taskID: id });
                     pushOpenLinks([objectLink({ type: c.type, id: c.id })]);
                   }}
-                  {...(c.linked && !readOnly ? { action: <BasedIconButton label={`Unlink ${c.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(c)} testID="connected-unlink" /> } : {})} />
+                  {...(c.linked && !readOnly && !postsOnly ? { action: <BasedIconButton label={`Unlink ${c.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(c)} testID="connected-unlink" /> } : {})} />
+                {c.posts?.filter(post => post.from.id === c.id && (c.type === "task" || c.type === "chat")).map((post, index) =>
+                  <BasedLinkRow key={post.postID} label={c.type === "chat" ? "Message " + (post.ordinal ?? index + 1) : "Activity " + (index + 1)}
+                    meta="Open reference" onClick={() => pushOpenLinks([objectLink({ type: c.type, id: c.id, block: post.postID })])} />
+                )}
               </li>
             ))}
           </ul>

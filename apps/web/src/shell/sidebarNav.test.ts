@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
-// 13.12.2026: People (ID customers) steht hinter Library
-const TOP = ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"];
+// Defaults without a custom order or personal shortcuts.
+const TOP = ["notifications", "home", "library", "tasks", "team", "mail", "calendar"];
 const FOOT = ["search", "trash", "settings"];
 
 describe("Seitenleiste: Einträge", () => {
@@ -76,7 +76,7 @@ describe("Seitenleiste: Einträge ziehen", () => {
     p = moveNav(p, "chat", "top", undefined, basic);
     expect(navLayout(p, basic).top).toEqual([...TOP, "chat"]);
     p = moveNav(p, "calendar", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["notifications", "calendar", "home", "library", "customers", "tasks", "team", "mail", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["notifications", "calendar", "home", "library", "tasks", "team", "mail", "chat"]);
   });
 
   it("moves between groups and restores hidden or pinned shortcuts", () => {
@@ -106,7 +106,7 @@ describe("Seitenleiste: Einträge ziehen", () => {
   });
 
   it("keeps all secondary destinations searchable and pinnable", () => {
-    for (const id of ["drive", "connections", "calls", "chat", "foryou"] as const) {
+    for (const id of ["customers", "drive", "connections", "calls", "chat", "foryou"] as const) {
       expect(navLayout(showNav(EMPTY_NAV_PREFS, id), basic).top).toEqual([...TOP, id]);
       expect(matchCommands(NAV.find(n => n.id === id)!.name).some(c => c.id === id)).toBe(true);
     }
@@ -125,7 +125,7 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
   const off = { advanced: true, ai: false };
   it("ohne AI keine Einträge Chat, Agents, Coding – auch nicht angepinnt; Library, Tasks und Calendar bleiben", () => {
     const p = pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding");
-    expect(navLayout(p, off)).toEqual({ top: ["notifications", "home", "library", "customers", "tasks", "mail", "calendar", "graph"], footer: FOOT });
+    expect(navLayout(p, off)).toEqual({ top: ["notifications", "home", "library", "tasks", "mail", "calendar", "graph"], footer: FOOT });
     expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP, "graph", "coding"]);
     expect(navAvailable("calendar", off)).toBe(true);
     for (const id of ["chat", "team", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);
@@ -170,4 +170,15 @@ describe("foldRail: was oben nicht passt, steht hinter „More“", () => {
   it("auch im kleinsten Fenster bleibt ein Bereich neben More", () => {
     expect(foldRail(top, 0).shown).toEqual(["search"]);
   });
+});
+
+it("preserves the former People shortcut only for an explicit order or a personal choice", () => {
+  const order = ["home", "customers", "library", "notifications", "calendar"];
+  const legacy = cleanNavPrefs({ order });
+  expect(navLayout(legacy, basic).top.slice(0, order.length)).toEqual(order);
+  const removed = cleanNavPrefs(unpinNav(legacy, "customers"));
+  expect(navPlace("customers", removed, basic)).toBe("none");
+  expect(navPlace("customers", cleanNavPrefs({ order, lowered: ["customers"] }), basic)).toBe("footer");
+  expect(navPlace("customers", cleanNavPrefs({ order, hidden: ["customers"] }), basic)).toBe("none");
+  expect(navPlace("customers", cleanNavPrefs(showNav(removed, "customers")), basic)).toBe("top");
 });

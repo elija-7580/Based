@@ -4,9 +4,11 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedMediaPlayer, BasedMenu, BasedPicker, BasedPopover, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
+import { libraryHints } from "../../shell/listHints.js";
+import { ModelNotice } from "../../components/ModelState.js";
 
 export function AstryxKit() {
   const [dialog, setDialog] = useState(false);
@@ -51,6 +53,7 @@ export function AstryxKit() {
         <Card>
           <VStack gap={4}>
             <BasedField label="Page name" value={name} onChange={setName} hint="Shown in the sidebar" />
+            <BasedRowEntry onAdd={setPicked} />
             <BasedField label="Server URL" type="url" value={url} onChange={setURL} error={/^https?:\/\//.test(url) ? "" : "The address must start with https://"} />
             <BasedField label="Token" type="password" value="secret" onChange={() => undefined} disabled />
             <BasedTextArea label="Instructions" value={notes} onChange={setNotes} rows={3} hint="How this agent should work" />
@@ -65,6 +68,8 @@ export function AstryxKit() {
         <Card>
           <VStack gap={3}>
             <HStack gap={2} wrap="wrap" vAlign="center">
+              <BasedMenu label="Workspace menu, Studio" title="Studio" variant="ghost"
+                items={[{ label: "Add a device", onSelect: () => setPicked("Add a device") }, { label: "Settings", onSelect: () => setPicked("Settings") }]} />
               <BasedMenu
                 label="Page menu"
                 items={[
@@ -111,6 +116,7 @@ export function AstryxKit() {
           <VStack gap={3}>
             <BasedTabs label="Meeting" value={tab} onChange={setTab} tabs={[{ id: "summary", label: "Summary" }, { id: "notes", label: "Notes" }, { id: "transcript", label: "Transcript" }]} />
             <HStack gap={2} wrap="wrap" vAlign="center">
+              <BasedObjectLink href="#home" label="Home" />
               <BasedToken label="Agenda: release" onRemove={() => setPicked("Removed token")} />
               <BasedToken label="Ada" color="blue" onClick={() => setPicked("Ada")} />
               <BasedToken label="1:05" mono onClick={() => setPicked("1:05")} description="Play from here" />
@@ -122,6 +128,8 @@ export function AstryxKit() {
               <BasedChip label="Shared only" pressed={false} onChange={() => undefined} disabled />
             </HStack>
             {/* Tastenkürzel in der Schreibweise des Tastatur-Registers (shell/keymap.ts) */}
+            <BasedLinkRow label="Up to 10 results · 24h" meta="Inbox" icon={<Icon name="inbox" size={16} />} onClick={() => setPicked("Inbox")} />
+            <BasedActionStrip label="Recent"><BasedButton label="Packing list" variant="ghost" onClick={() => setPicked("Packing list")} /><BasedButton label="Reading list" variant="ghost" onClick={() => setPicked("Reading list")} /></BasedActionStrip>
             <HStack gap={4} wrap="wrap" vAlign="center" data-testid="kit-keys">
               <BasedKeys keys="Mod+K" />
               <BasedKeys keys="Mod+Shift+/" />
@@ -131,6 +139,8 @@ export function AstryxKit() {
               <BasedButton label="Mark done" keys="E" />
             </HStack>
             <BasedHints testID="kit-hints" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }]} />
+            <BasedHints testID="kit-library-hints" hints={libraryHints} />
+            <ModelNotice context="assignment" onSetup={() => setPicked("Set up a model")} />
             {/* Leerzustand: Icon-Kachel, Titel, ein Satz, nächster Schritt mit Tastenkappe */}
             <BasedEmpty testID="kit-empty" icon={<Icon name="library" />} title="Nothing here yet" description="Pages, databases and rows you create show up here."
               action={{ label: "New page", keys: "Mod+N", onClick: () => setPicked("New page") }} secondary={{ label: "Import", onClick: () => setPicked("Import") }} />

@@ -56,11 +56,18 @@ async function lisbonFlow(page: Page) {
   await expect(panel(page)).toBeVisible();
   // ohne Modell: Hinweis statt Fehler
   await expect(panel(page).getByRole("heading", { name: "No model set up" })).toBeVisible();
-  await expect(input(page)).toBeDisabled();
+  const send = panel(page).getByRole("button", { name: "Send", exact: true });
+  await expect(input(page)).toBeEditable();
+  await input(page).fill("Make a page for my Lisbon trip");
+  await input(page).press("Enter");
+  await expect(send).toBeDisabled();
+  await expect(input(page)).toHaveValue("Make a page for my Lisbon trip");
+  await expect(panel(page).getByTestId("user-message")).toHaveCount(0);
 
   await useScript(page, LISBON, 15);
   await expect(panel(page).getByRole("heading", { name: "Ask Based" })).toBeVisible();
-  await input(page).fill("Make a page for my Lisbon trip");
+  await expect(input(page)).toHaveValue("Make a page for my Lisbon trip");
+  await expect(send).toBeEnabled();
   await input(page).press("Enter");
   await expect(panel(page).getByTestId("user-message")).toHaveText("Make a page for my Lisbon trip");
 
@@ -356,3 +363,107 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dock).toBeVisible();
   });
 }
+
+for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844], [430, 932]] as const) {
+  for (const theme of ["light", "dark"]) {
+    test(`Draft through setup · ${width} · ${theme}`, async ({ playwright, browserName, baseURL }) => {
+      const touch = width < 600;
+      const dir = mkdtempSync(join(tmpdir(), "based-setup-"));
+      const context = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, viewport: { width, height }, hasTouch: touch, isMobile: touch });
+      try {
+        const page = context.pages()[0] ?? (await context.newPage());
+        await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+        await page.goto("/#chat");
+        await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+        const chat = page.getByTestId("chat-page");
+        const field = chat.getByLabel("Ask Based", { exact: true });
+        const setup = chat.getByRole("button", { name: "Set up a model", exact: true });
+        const send = chat.getByRole("button", { name: "Send", exact: true });
+        await expect(setup).toBeVisible();
+        await expect(field).toBeEditable();
+        if (touch) await field.tap();
+        else await field.focus();
+        await page.keyboard.type("Collect ideas");
+        await page.keyboard.press("Enter");
+        await expect(send).toBeDisabled();
+        await expect(field).toHaveValue("Collect ideas");
+        await expect(chat.getByTestId("user-message")).toHaveCount(0);
+        if (touch) await setup.tap();
+        else {
+          await page.keyboard.press("Shift+Tab");
+          await expect(setup).toBeFocused();
+          await page.keyboard.press("Enter");
+        }
+        await expect(chat.getByTestId("ai-settings")).toBeVisible();
+        await expect(field).toBeInViewport({ ratio: 1 });
+        await expect(field).toHaveValue("Collect ideas");
+        if (touch) await field.tap();
+        else await field.focus();
+        await page.keyboard.press("End");
+        await page.keyboard.type(" for tomorrow");
+        const back = chat.getByRole("button", { name: "Back to chat" });
+        if (touch) await back.tap();
+        else {
+          await back.press("Enter");
+          await expect(field).toBeFocused();
+        }
+        await expect(setup).toBeVisible();
+        await useScript(page, [{ text: "Ideas recorded." }]);
+        await expect(setup).toHaveCount(0);
+        await expect(field).toHaveValue("Collect ideas for tomorrow");
+        await expect(send).toBeEnabled();
+        await expect(chat.getByTestId("user-message")).toHaveCount(0);
+        if (touch) await send.tap();
+        else await field.press("Enter");
+        await expect(chat.getByTestId("user-message")).toHaveText("Collect ideas for tomorrow");
+        await expect(chat.getByTestId("assistant-message")).toContainText("Ideas recorded.");
+      } finally {
+        await context.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+test("model setup paths preserve a request and show one action on Home", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  await page.getByTestId("tasks-nav-requests").press("Enter");
+  const request = page.getByLabel("Tell the main agent");
+  await request.fill("Check the dates");
+  const setup = page.getByRole("button", { name: "Set up a model", exact: true });
+  await setup.press("Enter");
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "agents");
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back", exact: true }).press("Enter");
+  await expect(request).toHaveValue("Check the dates");
+  await page.goto("/#home");
+  await expect(setup).toHaveCount(1);
+  const field = page.getByLabel("Tell Based", { exact: true });
+  await field.fill("Plan tomorrow");
+  await field.press("Enter");
+  const card = page.getByTestId("home-task-card");
+  await expect(card.getByTestId("home-task-head")).toContainText("waiting: no model set up");
+  await expect(card.getByRole("button", { name: "Set up a model" })).toBeVisible();
+  await expect(setup).toHaveCount(1);
+});
+
+test("model setup paths return to the unsent assignment", async ({ page }) => {
+  await page.goto("/#team");
+  await expect(page.getByTestId("team-no-model")).toBeVisible();
+  await page.keyboard.press("a");
+  const dialog = page.getByTestId("team-assign-dialog");
+  const text = dialog.getByRole("textbox", { name: "Task" });
+  await text.fill("Plan tomorrow");
+  for (const escape of [true, false]) {
+    await dialog.getByRole("button", { name: "Set up a model" }).press("Enter");
+    const settings = page.getByTestId("assignment-settings");
+    await expect(settings.getByTestId("ai-settings")).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(settings).toBeVisible();
+    if (escape) await page.keyboard.press("Escape");
+    else await settings.getByRole("button", { name: "Back to assignment" }).press("Enter");
+    await expect(text).toHaveValue("Plan tomorrow");
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});

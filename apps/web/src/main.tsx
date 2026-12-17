@@ -1,3 +1,4 @@
+import { serverUsesPropertyRecords } from "./worker/workspaceMode.js";
 import { ObjectActions } from "./components/ObjectActions.js";
 import { authorID } from "@based/core";
 import { askUser } from "./shell/prompts.js";
@@ -219,30 +220,6 @@ function showGuestRevoked() {
   );
 }
 
-/** BSD-30: Spricht der Server Protokoll 3 (Properties als eigene Records)? Ohne Antwort: unbekannt. */
-async function serverUsesPropertyRecords(url: string): Promise<boolean | undefined> {
-  try {
-    const r = await fetch(`${url.replace(/\/+$/, "")}/health`, { signal: AbortSignal.timeout(6000), cache: "no-store", redirect: "error", credentials: "omit" });
-    if (!r.ok) return undefined;
-    return ((await r.json()) as { protocol?: unknown }).protocol === 3;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * BSD-569: Format für diesen Start. Eine neue, leere Datei beginnt im neuen Format (entscheidet der Worker, wenn hier
- * nichts steht). Antwortet der eingestellte Server noch im alten, bleibt auch ein neues Gerät dabei – sonst könnte es
- * nicht mit ihm syncen. Eine schon umgestellte Datei bleibt in jedem Fall umgestellt.
- */
-async function propertyRecordsMode(syncURL: string | undefined, wanted: boolean): Promise<{ propertyRecords?: boolean }> {
-  if (wanted) return { propertyRecords: true };
-  if (propertyRecordsSetting.pinnedOld()) return { propertyRecords: false };
-  if (syncURL === undefined) return {};
-  const server = await serverUsesPropertyRecords(syncURL);
-  return server === false ? { propertyRecords: false } : {};
-}
-
 function start(guest: GuestBoot | undefined) {
   if (guest) setGuestAccess(guest.me);
   const devices = guest ? guestDeviceNode(guest.id) : deviceNode;
@@ -263,7 +240,7 @@ function start(guest: GuestBoot | undefined) {
       // BSD-30: ein Gast richtet sich nach dem Server (sein Store lebt nur im Speicher und muss dessen Protokoll sprechen)
       // BSD-579: ein Gast schreibt nie als „me“ (das ist der Besitzer), sondern als Gast mit seinem Namen bzw. Link
       if (guest) return { userID: authorID({ kind: "guest", name: guest.me?.name || guest.id }), ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(sync ? { propertyRecords: (await serverUsesPropertyRecords(sync.url)) === true } : {}) };
-      return { opfs: "based.sqlite", ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(await propertyRecordsMode(sync?.url, propertyRecordsSetting.get())), ...(lazyStoreSetting.get() ? { lazy: true } : {}) };
+      return { opfs: "based.sqlite", ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(propertyRecordsSetting.get() ? { propertyRecords: true } : propertyRecordsSetting.pinnedOld() ? { propertyRecords: false } : {}), ...(lazyStoreSetting.get() ? { lazy: true } : {}) };
     },
   });
   const client = new StoreClient(link);

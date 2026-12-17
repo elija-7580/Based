@@ -43,7 +43,7 @@
   --dbui-strong-gray: var(--muted); --dbui-strong-blue: color-mix(in srgb, var(--status-ready), var(--ink) 40%); --dbui-strong-pink: color-mix(in srgb, var(--status-review), var(--ink) 35%);
   --dbui-strong-orange: color-mix(in srgb, var(--status-blocked), var(--ink) 35%); --dbui-strong-green: var(--synced); --dbui-strong-red: var(--danger); }
 .dbui-root *, .dbui-popover *, .dbui-rowprops * { box-sizing: border-box; }
-.dbui-root button, .dbui-popover button, .dbui-rowprops button { font: inherit; color: inherit; cursor: pointer; }
+:where(.dbui-root, .dbui-popover, .dbui-rowprops) button:not(:where(.astryx-button)) { font: inherit; color: inherit; cursor: pointer; }
 .dbui-root button:disabled, .dbui-popover button:disabled, .dbui-rowprops button:disabled { cursor: default; opacity: 0.5; }
 :where(.dbui-root, .dbui-popover, .dbui-rowprops) :where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .dbui-icon { flex: none; }
@@ -190,6 +190,8 @@
 .dbui-vrow.wrap { height: auto; min-height: var(--dbui-row); }
 .dbui-vrow.group { height: var(--dbui-group); border-bottom: 0; align-items: flex-end; }
 .dbui-vrow.new { border-bottom: 0; }
+.dbui-entry { position: sticky; left: 0; box-sizing: border-box; padding-inline: var(--dbui-gutter) var(--space-2); align-self: center; }
+.dbui-scroll:has(.dbui-entry) { scroll-padding-block: calc(var(--dbui-row) + var(--space-4)); }
 .dbui-vrow:not(.group):not(.new):hover { background: var(--surface-soft); }
 /* Linien und Flächen der Zeilen beginnen an der ersten Spalte – die Kästchen-Spalte, die links in den Rand hängt, bleibt
    frei (wie Notion). Sonst liefen die Linien über den Seitenrand bzw. in einer Spalte über den Abstand in die Nachbarspalte. */

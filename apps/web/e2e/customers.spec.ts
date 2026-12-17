@@ -57,10 +57,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
 
-    // leer: ein Satz und der nächste Schritt, in allen drei Listen. Seit 13.12.2026 hat People einen eigenen Eintrag in
-    // der Icon-Leiste und öffnet mit den Personen.
+    // Default navigation leads to the same People list as the direct rail shortcut.
     await page.goto("/#home");
-    await page.getByTestId("rail").getByRole("button", { name: "People" }).click();
+    const rail = page.getByTestId("rail");
+    await rail.getByRole("button", { name: "Library" }).click();
+    await page.getByTestId("sidebar-people").click();
+    await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
     await expect(screen(page)).toBeVisible();
     await expect(page.getByTestId("customers-empty")).toContainText("No people yet");
     await page.getByTestId("customers-nav-companies").click();

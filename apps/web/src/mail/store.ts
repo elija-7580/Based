@@ -183,6 +183,33 @@ export class MailStore {
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   serverURL = () => this.server?.url;
+
+  private async taskLink<T>(path: string, body?: object): Promise<T> {
+    await this.init();
+    const server = this.server;
+    if (!server) throw new Error("Connect to the mail server to open or assign a task.");
+    const response = await fetch(server.url.replace(/\/+$/, "") + "/mail/v1/" + path, {
+      redirect: "error", cache: "no-store", credentials: "omit",
+      headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) throw new Error("The mail server couldn’t verify this conversation or assignment.");
+    const value = await response.json() as T;
+    if (server !== this.server) throw new Error("The mail server changed.");
+    return value;
+  }
+
+  assignThread(accountID: string, threadID: string, input: { to: { agentID: string }; text: string }) {
+    return this.taskLink<{ runID: string }>("delegate", { accountID, threadID, ...input });
+  }
+
+  async resolveSource(sourceID: string) {
+    const data = await this.taskLink<{ links: { sourceID: string; accountID: string; threadID: string }[] }>(
+      "task-links?sourceID=" + encodeURIComponent(sourceID));
+    const match = data.links.find(l => l.sourceID === sourceID && this.state.accounts.some(a => a.id === l.accountID));
+    if (!match) throw new Error("This mail conversation is no longer available.");
+    return match.threadID;
+  }
   getState = (): MailState => this.state;
 
   private set(patch: Partial<MailState>) {

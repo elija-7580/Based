@@ -1,6 +1,7 @@
 // BSD-197 (Mockup v10, TaskCardsV10): die Auftragskarte direkt über dem Composer. Zeigt live den Zustand aus dem
 // Record (Received → Understanding → Rückfrage · Vorschlag → läuft → erledigt / beantwortet / Fallback). Skill-Chips
 // und Redact-Platzhalter liefert der Kern noch nicht – sie erscheinen hier deshalb (noch) nicht.
+import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { BasedButton, BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
@@ -19,9 +20,21 @@ export interface TaskCardHandlers {
   onSaveAsPage: () => void;
   onContinueInChat: () => void;
   onRaiseBudget: () => void;
-  onSetUpModel: () => void;
+  modelReady: boolean;
+  onSetUpModel: ModelSetup;
   onOpenRun: (runID: string) => void;
   onOpenProject: (id: string) => void;
+}
+
+/** Die Antwort bleibt auch nach dem Schließen des Auftrags direkt auf Home benutzbar. */
+export function TaskAnswer({ answer, onSaveAsPage, onContinueInChat, writable = true }: { answer: string; writable?: boolean } & Pick<TaskCardHandlers, "onSaveAsPage" | "onContinueInChat">) {
+  return <>
+    <span tabIndex={-1} className="task-answer-x" data-testid="home-task-answer">{answer}</span>
+    {writable && <span className="task-actions">
+      <Button variant="secondary" label="Save as page" onClick={onSaveAsPage} />
+      <Button variant="ghost" label="Continue in chat" onClick={onContinueInChat} />
+    </span>}
+  </>;
 }
 
 const WORKING = new Set(["understanding", "executing", "handedOff"]);
@@ -39,7 +52,7 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
       <span className="input">{card.input}</span>
       <section className="phase" key={p} aria-label={p}>
         {p === "received" && card.waiting === "no model set up" ? (
-          <span className="task-actions"><Button variant="secondary" label="Set up a model" onClick={h.onSetUpModel} /></span>
+          <ModelState context="task" ready={h.modelReady} onSetup={h.onSetUpModel} />
         ) : null}
 
         {p === "understanding" || p === "executing" ? (
@@ -92,15 +105,8 @@ export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; proj
           </>
         ) : null}
 
-        {p === "answered" && card.answer !== undefined ? (
-          <>
-            <span className="task-answer-x" data-testid="home-task-answer">{card.answer}</span>
-            <span className="task-actions">
-              <Button variant="secondary" label="Save as page" onClick={h.onSaveAsPage} />
-              <Button variant="ghost" label="Continue in chat" onClick={h.onContinueInChat} />
-            </span>
-          </>
-        ) : null}
+        {p === "answered" && card.answer !== undefined ?
+          <TaskAnswer answer={card.answer} onSaveAsPage={h.onSaveAsPage} onContinueInChat={h.onContinueInChat} /> : null}
 
         {p === "done" || p === "undone" || p === "handedOff" ? (
           <>
