@@ -53,3 +53,22 @@ In `apps/web/src/inbox/FileCapture.tsx` und am Hinweis für die Sprachnotiz bitt
 Owner-GET und -POST `/agents/v1/capture-ideas`. Einschalten für neue Ideen mit `{enabled:true,parentID,model:"chatgpt/auto",dailyLimit:10}` (oder `claude/auto`). Die ausgewählte Seite ist der Ablageort. Abschalten mit `{enabled:false}`, Einzelwiederholung mit `{retry:notificationID}`. Bitte in den Verbindungseinstellungen anbieten. MCP `capture_idea` mit `capture_id` und `text`, `get_capture` mit `source` und `capture_id`, `get_run` mit `run_id`.
 
 Der native iOS-Eingang geht bereits über `saveCapture`. Für den älteren Tauri-Pfad bitte in `apps/web/src/mobile/watchInbox.ts` die stabile `item.id` an das Ziel weitergeben und in `apps/web/src/main.tsx` für Text ebenfalls `saveCapture(client, {id, at, source:"watch", text})` aufrufen. Für Ton sind die Originaldatei mit Audio-MIME, Dauer und ein fertiges Transkript in der zugehörigen Meeting-Aufnahme nötig. Ein Aufruf von `createCapture(at)` allein erzeugt dort keinen Beleg. Bei deaktivierter Regel vorhandene Belege nur nach Einzelbestätigung mit `{retry:receiptID}` im Owner-POST verarbeiten.
+
+## G7 auf astra/agents-mcp
+
+Für J6/J7 in `apps/web/src/worker/agents.ts` gilt bei `{op:"delegate",to,text,rowID?,projectID?}` zusätzlich `source:{type:"person"|"page",id}`. Der Aufruf liefert bei Erfolg `{status:"assigned"|"duplicate",rowID,run}` mit `run.id`, sonst `{status:"rejected",reason,message}`. Die Quelle wird mit beiden Zielen verknüpft. Kein vorangestelltes `linkedTask`. Bitte in den Aufrufen aus Seite und Person den zusätzlichen Schlüssel senden.
+
+Für MailScreen ist die Quelle nur serverseitig prüfbar. Mit dem Owner-Zugang einmal `POST /mail/v1/delegate` und `{accountID:thread.accountId,threadID:thread.id,to,text,rowID?,projectID?}` senden. `to` ist wie im Worker `{agentID}` oder `{squadID}`. Die Antwort hat `{sourceID,rowID,runID}`. Nur den selbst eingegebenen Auftrag als Text verwenden. Fehler 400 für Form, 404 für falsches Konto oder fehlenden Faden, 409 bei abgelehnter Aufgabe. Keine nackte Faden-ID im Worker.
+
+Für Connected und den Objektwähler die `objectLink`-Quelle `{type:"mail",id:sourceID}` über Owner-GET `/mail/v1/task-links` auflösen. Entweder `?accountID=…&threadID=…` oder genau einen der Parameter `sourceID`, `rowID`, `runID`. Antwort `{links:[{accountID,threadID,sourceID,rowID,runID}]}`. Erst nach Auflösung in das richtige Konto navigieren. Kein Versand. Die Mail-IDs sind weder Seiten noch lokale Aufgaben.
+
+**G7 offen, #245 geschlossen.** Die Verträge aus diesem Abschnitt existieren nur auf `astra/agents-mcp`. In `apps/web/e2e/beta-requests.spec.ts` braucht die Vorbereitung `trashedPage` nach `trash_page` eine Bestätigung der Verschiebung in der Liste der Anfragen, danach auf `list_trash` warten. Erst dann die bisherige Prüfung mit `delete_forever` ausführen. Ohne diese zusätzliche Bestätigung ist die Seite zu Recht außerhalb des Papierkorbs. Der Test liegt im Bereich von Aufgabe 2. Auf main gilt der bisherige Stand.
+
+## G8 auf astra/agents-memory
+
+`apps/web/src/team/MemoryView.tsx` kann die bisherige Gruppierung und Forget weiterverwenden.
+`about_me` mit `view:"memories",agent_id` liefert die aktiven Einträge. Für den Besitzer bewegt
+`DELETE /agents/v1/:agentID/memories/:id` genau diese Erinnerung in den Papierkorb. Die automatische
+Übergabe an den nächsten Lauf prüft eine gespeicherte Herkunft. Ein alter „Saved by“-Text allein genügt
+für die Anzeige. Bei Server-Abo-Sitzungen erlaubt die genaue Regel `allow based.remember` die Ablage
+eines einzelnen Fakts am Ende der Antwort.

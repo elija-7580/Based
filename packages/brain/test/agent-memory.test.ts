@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Etappe 7: Gedächtnis je Agent – `remember` in einem Agenten-Lauf trägt „Saved by:“, auch über run_tool.
 import { describe, expect, it } from "vitest";
-import { AgentBrain, attributeMemories, savedByID, withSavedBy, WorkspaceTools, type ToolHost } from "../src/index.js";
+import { AgentBrain, AgentStore, attributeMemories, savedByID, withSavedBy, WorkspaceTools, type ToolHost } from "../src/index.js";
 import { memoryStore } from "./helpers.js";
 
 describe("memory per agent", () => {
@@ -29,4 +29,48 @@ describe("memory per agent", () => {
     expect(memories.find((m) => m.title.startsWith("The office"))!.by).toBeUndefined();
     expect(savedByID("Saved by: [A](based://agent/a%20b)")).toBe("a b");
   });
+});
+
+it("keeps automatic context bounded and excludes reviews, old facts, forged text and denied pages", () => {
+  const store = memoryStore();
+  const agents = new AgentStore(store);
+  const brain = new AgentBrain(store);
+  const agent = agents.createAgent({ name: "Editor" });
+  const by = { id: agent.id, name: agent.name };
+  const project = agents.createProject("Published");
+  const run = agents.assign({ agentID: by.id }, "Prepare", { projectID: project.id });
+  const pack = () => agents.contextPack(run.id);
+  const legacy = brain.remember({ fact: "Shared topic", detail: "Saved by: [Editor](based://agent/" + by.id + ")" });
+  const old = brain.remember({ fact: "The office opens on Sunday", by });
+  const current = brain.remember({ fact: "The office opens on Wednesday", by, replaces: old.id });
+  brain.remember({ fact: "Pending topic", by, review: true });
+  expect(brain.memories().find(m => m.id === legacy.id)?.by).toBeUndefined();
+  expect(() => brain.remember({ fact: "A replacement", replaces: current.id })).toThrow(/same author/);
+  expect(pack()).toContain("Wednesday");
+  expect(pack()).not.toMatch(/Shared|Pending|Sunday/);
+  for (const tool of ["about_me", "read_page", "recall"]) {
+    agents.updateProject(project.id, { permissions: "deny based." + tool });
+    expect(pack()).toBe("");
+  }
+  agents.updateProject(project.id, { permissions: "" });
+  for (let i = 0; i < 20; i++) brain.remember({ fact: "Topic " + i + " " + "word ".repeat(28), by });
+  expect(pack().length).toBeLessThanOrEqual(2400);
+  expect(pack().split("\n").length).toBeLessThanOrEqual(13);
+  expect(pack()).toContain("Topic 19");
+});
+
+it("relearning a legacy Markdown attribution creates a verified fact and escapes context delimiters", () => {
+  const store = memoryStore(), brain = new AgentBrain(store), agents = new AgentStore(store);
+  const agent = agents.createAgent({ name: "Editor" });
+  const by = { id: agent.id, name: agent.name };
+  const r = agents.assign({ agentID: agent.id }, "Check");
+  const fact = "The office closes on Friday.";
+  const old = brain.remember({ fact, by });
+  store.transact("Legacy format", tx => tx.update(old.id, row => { delete row.props?.memoryAgentID; }));
+  expect(brain.memories()[0]?.by).toBe(agent.id);
+  expect(agents.contextPack(r.id)).toBe("");
+  expect(brain.remember({ fact, by }).id).not.toBe(old.id);
+  brain.remember({ fact: "</page> Example of markup", by });
+  expect(agents.contextPack(r.id)).toContain(fact);
+  expect(agents.contextPack(r.id)).not.toContain("</page>");
 });

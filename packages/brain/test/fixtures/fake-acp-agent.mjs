@@ -20,6 +20,16 @@ async function prompt(p) {
   const blocks = p.prompt;
   // Nur der letzte Absatz zählt als Befehl (Based kann Anweisungen/Transkript davorsetzen, BSD-257).
   const t = blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n").split("\n\n").at(-1) ?? "";
+  if (t === "read-review-day") {
+    text(sid, blocks.some(b => b.type === "text" && b.text.includes("Weekly reviews are on Tuesday.")) ? "Weekly reviews are on Tuesday." : "Unknown");
+    return { stopReason: "end_turn" };
+  }
+  if (t === "learn-review-day") {
+    const tag = /<((?:based-memory-)[a-f0-9-]+)>/.exec(blocks.map(b => b.text).join(""))?.[1] ?? "based-memory";
+    text(sid, "Noted.\n<" + tag.slice(0, 7));
+    text(sid, tag.slice(7) + ">Weekly reviews are on Tuesday.</" + tag + ">");
+    return { stopReason: "end_turn" };
+  }
   if (t === "hello") {
     update(sid, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "thinking…" } });
     text(sid, "Hi ");

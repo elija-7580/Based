@@ -5,6 +5,7 @@ import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isCom
 import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
+import { planMemory } from "./plan-memory.js";
 import { which } from "@based/brain/acp-node";
 import { chatgptStatusOf, claudeStatusOf, localPlanBackend, type CodingHost } from "./plan-backend.js";
 
@@ -203,13 +204,13 @@ export class ServerAgents {
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
         const backend = localPlanBackend(plan.coding, plan.host);
         // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
-        if (choice.kind === "claude") return Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: claudePlanAgent(backend) }), { modelRef: choice.kind + "/" + choice.model });
-        return Object.assign(new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: new Map(), policy: req.policy }), { modelRef: choice.kind + "/" + choice.model });
+        if (choice.kind === "claude") return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: claudePlanAgent(backend) }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        return planMemory(Object.assign(new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: new Map(), policy: req.policy }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {
         const backend = localPlanBackend(plan.coding, plan.host);
-        return Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } }), { modelRef: choice.kind + "/" + choice.model });
+        return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const provider = this.provider(choice.kind);
       if (!provider) return undefined;
