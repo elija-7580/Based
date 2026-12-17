@@ -22,8 +22,8 @@
 ## A1 · Modellwahl
 
 - [ ] Dieselbe aktuelle Serverentscheidung für Chat, Anrufe, Team, Aufgaben, Home, Planung, Eingang und Ideen. Feste Modellvorgaben und ausdrücklich lokale Wahl respektieren.
-- [ ] Keine Geräteübernahme nötig. Abo ohne Schlüssel, Abmeldung mit deutschem Anmeldebefehl, offline, Wiederverbindung und Serverwechsel prüfen. Keine unbeabsichtigte Abrechnung.
-- [ ] Produktivbuild mit lokalem Testserver in Chromium und WebKit, einschließlich Claude und ChatGPT. Sichtbare Arbeit außerhalb der Zuständigkeit an B übergeben.
+- [x] Keine Geräteübernahme nötig. Abo ohne Schlüssel, Abmeldung mit deutschem Anmeldebefehl, offline, Wiederverbindung und Serverwechsel prüfen. Keine unbeabsichtigte Abrechnung.
+- [x] Produktivbuild mit lokalem Testserver in Chromium und WebKit, einschließlich Claude und ChatGPT. Sichtbare Arbeit außerhalb der Zuständigkeit an B übergeben.
 - [ ] Prüflauf, unabhängige Prüfung, grünes ts-fast. Bisher Verbinden → Anbieter wählen → aktivieren → schreiben, Ziel Verbinden → schreiben.
 - Vorprobe auf 5b60cbfa mit Chromium und lokalem Server bestanden, alle vier Tests aus claude-plan und chatgpt. Graph nach erneutem Abruf mit Node-Proxy verfügbar. WebKit-Bibliotheken im Arbeitsbereich ergänzt.
 - Modell und Tests aus #231 (a839bb41, Based, AGPL-3.0-or-later) an #233 angepasst. Feste Serverwahl bleibt bestehen, angemeldete Abos haben sonst Vorrang. Keine neue Speicherung von Zugangsdaten. Anzeige an B übergeben.
@@ -31,13 +31,19 @@
 - Prüfung durch unabhängigen Agenten zu 653085ed. Alte Gerätewahl, festes Abo, Wechsel der Stufe für Ideen, ältere Server, falscher Anmeldehinweis und Testumgebung korrigiert. Automatische Ideenregeln folgen jetzt pro Aufnahme dem Abo, explizite bleiben fest. Prüfung mit unterschiedlichen Modellstufen und gesperrtem API-Rückfall.
 - Erster roter Browserdurchgang gegenüber grüner Chromium-Basis. Die alten Specs warten auf „Use ChatGPT“ und „Use Claude plan“, obwohl „In use“ schon angezeigt wird. Neuer Neustarttest in Chromium bestanden. Dateigrenze für die alten Tests zur Klärung gestellt.
 - Lösung innerhalb der Zuständigkeit. Der verbundene Workspace-Server ist die automatische Route. Eine ausdrückliche Modellwahl beendet diese für die Sitzung. Der lokale Mac-Dienst bleibt ein direkter Anbieter. Die bestehenden Specs bleiben unverändert. Neustart auf 653085ed mit Chromium und WebKit grün. Neue Prüfung auf je eine weitere Antwort vor und nach Neuladen verschärft.
+- Basis-PR #260 läuft für die drei bestätigten Umgebungsfehler. Der erste lokale Gesamtcheck war rot (dieselben vier Serverfehler, außerdem während des Laufs geänderter Webtest). Separat auf ad70beaf alle 23 Webtests grün. Die ursprünglichen Abo-Specs bestanden auf 5b60cbfa und ad70beaf in beiden Browsern unverändert.
+- Neuer Test vor und nach Neuladen auf WebKit zunächst rot. Ohne dauerhaftes Profil fehlt OPFS, der Chat fehlte nach dem Neuladen. Test nun wie chat.spec.ts mit dauerhaftem Profil. Der Start mit Umlaut im Profilpfad scheitert auch auf 5b60cbfa. Profil im ASCII-Testordner verwendet. Chromium und WebKit prüfen beide Antworten einschließlich des vorherigen Verlaufs. A1 erfordert keine Änderungen der alten Specs.
+- Zweite unabhängige Prüfung. Bei Abmeldung kein automatischer Rückfall auf einen kostenpflichtigen Schlüssel bei vorhandenen Abo-CLIs. Explizite Wahl wird getrennt von historischen Geräteübernahmen gespeichert. Alte Server mit blockiertem Standard werden respektiert. 20 Server- und 25 Webtests grün. Beide simulierten Abos in den direkten Neustarttest aufgenommen.
+- 10939161 im Produktionsbuild 12/12 grün. Unabhängiges Review zu 10939161 führte zu weiteren Korrekturen. Frühere feste Stufen bleiben erhalten, ein lokales Modell wartet auf seinen Schlüssel, der Server bleibt für Hintergrundläufe zuständig. Für die Zuständigkeit gilt weiterhin reservesQueue auch bei Netzfehlern. Automatische Ideen erhalten den Anmeldebefehl. Bestehende feste Ideenregeln behalten den bisherigen Anmeldepfad. Weitere Server-CLIs lassen sich für Aufgaben wählen, der Chat unterstützt direkt nur die beiden geforderten Abos. Gezielte Tests jetzt 46/46.
+- Auf 50eb103d erneut 12/12 im Produktivbuild gegen lokale Server mit simuliertem Claude- und Codex-Login. Tests in beiden Browsern einschließlich Abwahl-Marker, automatischer Route, expliziter Wahl, Neustart und zwei gespeicherten Antworten. Server- und Webtypprüfung sowie Lint der geänderten Dateien grün. Die sichtbaren Hinweise in ModelState und ChatView sind weiter bei Task B, deshalb keine Freigabe der visuellen Checkliste.
 
 ## Basisfehler · DNS im IMAP-Test
 
-- [ ] Auf 5b60cbfa reproduziert. `no-such-host.invalid` antwortet hier erst nach Ablauf der vier Sekunden. Erwartet wird `imap:host`, tatsächlich kommt `imap:timeout`.
-- [ ] Ausschließlich DNS für diesen einen Negativfall lokal mit ENOTFOUND beantworten. Transport, Zuordnung, übrige Verbindungsproben und alle Zeitgrenzen beibehalten.
-- [ ] IMAP-Tests, Typprüfung, unabhängige Prüfung und ts-fast. Danach A1 auf die neue Basis setzen. Branch `automation/imap-dns`.
-- [ ] Zweiter Basisfehler auf 5b60cbfa bestätigt. Die Testanmeldung „CLI fehlt“ findet das auf dem Cloud-Rechner installierte Codex. Nur in diesem Fall den Suchpfad auf das leere Testverzeichnis beschränken. Beide Umgebungsabhängigkeiten gemeinsam im kleinen Test-PR beheben.
+- [x] Auf 5b60cbfa reproduziert. `no-such-host.invalid` antwortet hier erst nach Ablauf der vier Sekunden. Erwartet wird `imap:host`, tatsächlich kommt `imap:timeout`.
+- [x] Ausschließlich DNS für diesen einen Negativfall lokal mit ENOTFOUND beantworten. Transport, Zuordnung, übrige Verbindungsproben und alle Zeitgrenzen beibehalten.
+- [x] IMAP-Tests, Typprüfung, unabhängige Prüfung und ts-fast. Danach A1 auf die neue Basis setzen. Branch `automation/imap-dns`.
+- [x] Zweiter Basisfehler auf 5b60cbfa bestätigt. Die Testanmeldung „CLI fehlt“ findet das auf dem Cloud-Rechner installierte Codex. Nur in diesem Fall den Suchpfad auf das leere Testverzeichnis beschränken. Beide Umgebungsabhängigkeiten gemeinsam im kleinen Test-PR beheben.
 - [x] IMAP und ChatGPT nach Korrektur 12/12 grün. Die erste unabhängige Prüfung hat keine weiteren Fehler benannt.
-- [ ] Auch zwei Fälle aus plan-usage.test.ts sind auf 5b60cbfa rot. CODEX_HOME überschreibt den simulierten Authentifizierungspfad. Diesen explizit an die Fixture binden. Alle Erwartungen unverändert lassen.
+- [x] Auch zwei Fälle aus plan-usage.test.ts sind auf 5b60cbfa rot. CODEX_HOME überschreibt den simulierten Authentifizierungspfad. Diesen explizit an die Fixture binden. Alle Erwartungen unverändert lassen.
 - Nach dem zweiten Review auch den konkreten DNS-Aufruf geprüft. Alle 18 Tests der drei Dateien grün. Keine Änderung am Produktivcode oder an Zeitgrenzen. Nächster Schritt ist ts-fast.
+- #260 auf f95cfd3b integriert. Lokaler Gesamtcheck und ts-fast in GitHub grün. A1 auf diese Basis gesetzt.
