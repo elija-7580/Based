@@ -330,3 +330,15 @@ describe("Call follow-up", () => {
     expect(flush()).toBe(0);
   });
 });
+
+it("does not let an agent complete a people-only row filter during settling", () => {
+  const { store, event, clock, flush } = setup();
+  const db = createDatabase(store, { parent: "w", sampleRows: 0 });
+  const row = addRow(store, db.databaseID, { title: "Draft" })!;
+  event({ kind: "event", event: "row.changed", databaseID: db.databaseID, titleContains: "Ready" });
+  store.setText(row, "Checking");
+  store.setText(row, "Ready");
+  store.transact("agent", (tx) => tx.update(row, (b) => { b.author = "a-abc123"; }));
+  clock.ms += 16_000;
+  expect(flush()).toBe(0);
+});

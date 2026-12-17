@@ -210,8 +210,8 @@ Not ported from the Swift server: the resources `brain://about` and
 | `create_project` | New project with overview page; refuses a duplicate name |
 | `update_project_status` | Dated entry on the project page, optional status change |
 | `update_project` | Requests user approval for changes to name, goal, status, monthly budget or context pages. A `budget_eur` of 0 stops paid runs. Set `clear_budget` to true to remove the limit. |
-| `list_schedules` / `update_schedule` | Scheduled runs; turn on or off, change, delete |
-| `create_schedule` | New scheduled run of the main agent (`when` like `daily 07:30`, `weekdays 18:00`, `weekly mon,thu 09:00`, `monthly 1 08:00`, `every 2h`, once `2026-12-01 09:00`; local time), optional project; runs with the main agent's rules and budget |
+| `list_schedules` / `update_schedule` | Show trigger, budget and zone (legacy clocks without a saved zone use host time). Update with `enabled`, `prompt`, `budget_eur`, or `when` and `timeZone` on clock schedules. Deletion and changes to another agent’s routine require approval. |
+| `create_schedule` | Main-agent routine with `when` (e.g. `daily 07:30`, `weekdays 18:00`, `weekly mon,thu 09:00`, `monthly 1 08:00`, `every 2h`, once `2026-12-01 09:00`) and IANA `timeZone`, or `trigger` with `event` (`row.changed`, `row.created`, `page.created`, `mail.received`, `capture.received`, `calendar.event` in the Based calendar or `call.transcribed`). Optional `project` and `budget_eur` per run (zero pauses execution). Create and update require an explicit allow rule or human approval. A deny rule always wins. |
 | `due` | Rows that are due across all databases, between two dates |
 | `list_connections` | MCP connections set up in Based (no secrets) |
 | `list_runs` / `get_run` | Runs newest first (filter `status`); one run with usage, result and sub-runs |

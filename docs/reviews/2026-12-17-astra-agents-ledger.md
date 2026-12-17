@@ -5,8 +5,8 @@ Start in der Cloud im Worktree Based-astra-agents auf origin/main 69bfd231. PR 2
 | Fluss | Stand |
 | --- | --- |
 | G1 Modell | offen, #231 geschlossen, lokaler Schnellcheck rot |
-| G2 Aufgaben | offen |
-| G3 Routinen | offen |
+| G2 Aufgaben | lokal geprüft, #233 auf main |
+| G3 Routinen | in Arbeit |
 | G4 Mail | offen |
 | G5 GitHub | offen |
 | G6 Ideen | offen |
@@ -75,3 +75,32 @@ Aktiv auf astra/agents-tasks, Basis origin/main cd130a18. Kein PR. Nächster Sch
 
 - Dritte unabhängige Prüfung fand die Reihenfolge bei vorhandener, aber noch nicht zugewiesener Zeile, abweichende Laufkennungen älterer Geräte und die vom Budget abweichende Uhr. Zuweisungen über das Feld warten jetzt auf Zeile, Feld und Profil bzw. Leitung. Der explizite Befehl task.assign setzt laut Vertrag das Feld nicht und bleibt unabhängig davon. Überzählige alte Aufträge werden beim Sync ausgesondert. Budget und Lease nutzen dieselbe Uhr, geprüft mit zwei Aufträgen für ein gemeinsames Limit und vorgezogener Zeit. Bei fest gewähltem Abo kein Ausweichen auf Bezahlschlüssel. Ohne ausdrückliche Auswahl bleibt die im Auftrag vorgegebene Reihenfolge angemeldetes Abo, Serverschlüssel. Keine Übernahme der weitergehenden Forderung aus dem Review, im zweiten Fall auch beim fehlenden Abo jeden vorhandenen Schlüssel zu sperren. Das bestehende Journal ist durch die Scheduler-Tests mit echten Werkzeugaufrufen und die neue Sync-Prüfung abgedeckt. Fristen nutzen einen echten Timer.
 - Alle 106 gezielten Prüfungen aus Server, Brain, Core und Web sowie Server-Typcheck und Lint grün. Zwei frühere Durchläufe mit je 25 Serverprüfungen auch mit nachgeladenem Store und Property-Records grün. PR #233 bleibt offen. Zweiter vollständiger --fast und CI auf dem korrigierten Stand als Nächstes.
+
+- PR #233 auf d6129b09 lokal mit unverändertem ci/typecheck/run-ts.sh --fast und CI-Job 153905726901 grün. Beide Formate, Lazy Store, 36 Smoke- und 10 Betatests bestanden. Nur vom Test erzeugte Bildänderungen zurückgesetzt. Squash auf main ce94d40b, danach origin/main eingemischt. Kein neuer Dienst, keine Umgebungsvariable oder Migration. Echte Abo-Anmeldung und Geräte noch nicht geprüft. Owner-Übergabe erneut gelesen.
+
+## G3 Prüfliste
+
+Jetzt astra/agents-routines von ce94d40b, kein offener PR. Nächster Schritt ist der Soll-Ist-Abgleich zur Architektur.
+
+- Zeit, Mail, Kalender, Datenbankänderung und Capture lösen genau einmal ohne App, Ansicht oder Board aus. Ausgefallene Termine nachholen oder sichtbar melden.
+- Gemeinsame atomare Ausführung in Worker und Server, Zeitzonen in Dialog, MCP und Datenformat prüfen. Alte Routinen, Rechte, verlorene Ereignisse in der Ruhezeit und gelöschte feste IDs prüfen.
+- Ereignisse steuern Arbeit, Regeln vor Modell, kein Vollscan je Ereignis, Budget je Routine und bestehende Freigaben schützen.
+- Fehler und überfällige Läufe mit Grund und Wiederholung in MCP, Inbox und Home, Änderungen außerhalb des Bereichs an Task 2 übergeben.
+- Reale lokale Serverprobe mit kontrollierter Uhr und Fixtures inklusive Neustart, Regression, unabhängige Prüfung und beide Merge-Checks.
+
+- Server und Worker rufen bereits fireDueSchedule auf. Termin und Lauf sind zwei Commits, eine reine Textänderung verschiebt nextAt. timeZone existiert im Record, fehlt in MCP, Datenformat und Anzeige. In der Web-App gibt es bereits eine Detailkarte mit retryRun, in der Inbox routineFailed. Fehlende Hilfe für Task 2 in die Übergabe. Der MCP-Clientname ist keine verifizierte Agentenkennung. Anlegen und Ändern brauchen deshalb die explizite Werkzeugregel oder eine Freigabe des Besitzers. Keine vom Client frei gesetzte agentID. Das Budget pro Lauf übernimmt ohne Angabe das vorhandene perTaskEUR. Der Server speichert während der Ruhezeit nur die anstehenden Auslöser, die Arbeit selbst bleibt am Run.
+
+- Neue Erstproben scheiterten an unbekanntem capture.received und unbekanntem timeZone in MCP. 132226d8 angepasst, Uhrzeit und Run in einem Commit, vorhandene Aufgabe nicht umgeschrieben. Geklärte Termine zählen überfällige Intervalle. Nichtzeitliche Änderungen erhalten den bestehenden Termin. Neue serverinterne Tabelle server_routine_pending schützt Auslöser bei Neustart während der Ruhezeit. Nach dem ersten Einbau 12 Server- und 105 Brain-Tests sowie drei Paket-Typchecks grün. Danach Ereignisschema in create_schedule und Nullbudget ergänzt. Nächster Schritt ist die unabhängige Prüfung.
+
+- Erste unabhängige Prüfung fand wiederholte alte Capture-Belege, fehlenden Abstand bei leeren Seiten, zusammenhängende Wiederholungen, Reste beim Abschalten, fehlenden Schutz fremder Routinen, ignorierte Uhrzeiten und übersprungene Folgetermine bei veralteter Replik. Neue Gegenproben erst rot. Der Store kennzeichnet neu hinzugefügte Blöcke, der Server bestätigt jedes ausgelöste Ereignis getrennt und verwirft pausierte Kandidaten. Auch die Schleifenwarnung erhält die feste ID. Bei fremder Routine immer Freigabe, Ablehnung geht schon vor dem Aufruf durch mcpRuleRefusal und zusätzlich durch die Prüfung nach Schema. Kalenderstand in der automatisch angelegten Tabelle server_routine_calendar. Ein abgelaufener Termin erhält einen Hinweis ohne verspätete Modellarbeit.
+- Home hatte im ersten Test keine Karten, weil die kontrollierte Uhr außerhalb des sechsstündigen Zeitfensters der Store-Uhr lag. Beide Uhren in der Fixture gleichgestellt. 14 Server- und 106 Brain-Tests grün, einschließlich Empfang aus dem Sync, Neustart, getrennter Fehler, Ablehnung, abgelaufener Lease, Home, Inbox und Worker-Wiederholung über die gemeinsame AgentStore-Methode. Der AgentRunner-Test für den Worker und die feste ID auf zwei Geräten existieren schon. Echter IMAP-Eingang folgt in G4. Nächster Schritt sind Abschlussprüfung und PR.
+
+- Zusätzlicher Rechtefall am laufenden Server mit echtem Werkzeug. Ein delegierter Agent bittet selbst bei allow based.* um eine einmalige Freigabe für eine Routine des Hauptagenten. Änderungen durch laufende Agenten ebenfalls nur nach Freigabe. 121 gezielte Prüfungen grün, zweites unabhängiges Review läuft.
+
+- PR [#236](https://github.com/elija-7580/Based/pull/236) offen auf astra/agents-routines. Übergabe nach Fetch gelesen. Für G6 merken, dass die Aufnahme aus Task 2 als inbox mit Audio und Dauer kommt und eine Dateikopie keine Ablagebestätigung ist.
+
+- Zweite unabhängige Prüfung hat die Reihenfolge Lauf vor Fortschreibung, den Ausfall vor dem ersten Kalenderdurchgang, den ersten Sync mit historischen Daten, die Kosten der Suche in Wartenden sowie Dauerfehler im Journal und Kalender beanstandet. Die drei neuen Gegenproben schlugen vor der Änderung fehl. Den gerade gestarteten --fast auf 13e4ce71 während der Typprüfung beendet, da dieser Stand mit den neuen Befunden nicht mehr zum Merge vorgesehen war. Kein Prüfschritt des neuen Stands wird ausgelassen.
+- Der Zeitlauf meldet jetzt auch coveredThrough, die Kalenderprüfung startet ab Anlage der Routine und ein Fehler sperrt keine andere Regel. Alte Belege und Zeilen aus dem ersten Sync bleiben außen vor, die Suche verwendet den Schlüssel aus Routine und Ziel. Nach drei gescheiterten Zustellungen eines gespeicherten Ereignisses entsteht eine Fehlerkarte, solange das Speichermedium schreibbar bleibt. Journalfehler beim Quittieren verlassen die Timer-Funktion nicht mehr. 17 Server- und 107 Brain-Prüfungen grün, danach noch einmal grün mit alternativer Serverkonfiguration (Lazy und Property-Records) samt Altbeleg. Typprüfung und Lint grün. Drittes Review und vollständiger Schnellcheck als Nächstes.
+
+- Die dritte Prüfung zeigte eine verspätete Capture-Seite, eine nachgehende Geräteuhr, eine Änderung des Auftragstexts nach dem Termin, dauernde Fehler bei einer Kalenderroutine und eine mögliche Umbenennung während einer Freigabe. Der Beleg wartet jetzt ereignisgesteuert auf die Seite. Kalender führen eine eigene Prüfzeit ab Aktivierung und speichern wiederholte Fehler als Lauf. Der abgedeckte Zeitraum gilt auch bei langsamer Uhr. Projektauflösung für Freigaben bindet die ID. Der letzte Autor einer Zeile zählt bei der Filterung. Der Produktivpfad ist in tasks/runtime.ts:71 an fireDueSchedule und im Worker an AgentStore.fireDueSchedule gebunden. claimSchedule bleibt nur der alte Ersatzweg. 126 Tests einschließlich Nichtnull-Budget, getrennter Lieferung nach 31 Minuten und abweichender Uhren grün.
+- Grenze aus der Prüfung bleibt für den Sonderfall, dass ein Gerät ausschließlich einen Löschvermerk und einen veralteten Zeitplan besitzt. Der Löschvermerk enthält keine Daten über weitere zusammengefasste Intervalle. Die gelöschte ID wird nicht wiederhergestellt. Der Server schützt seit G3 seine Ausführungsdaten bei eingehenden Geräteänderungen. Das Format eines Löschvermerks bleibt unverändert.
