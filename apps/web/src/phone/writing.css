@@ -53,4 +53,4 @@ html[data-phone-writing] .bx2-slash :is(.bx2-menu-hint, .bx2-menu-label) { displ
 html[data-phone-short]:has(.bx2-slash) {
   --writing-rail: 0rem;
 }
-html[data-phone-short]:has(.bx2-slash) .phone-writing { visibility: hidden; }
+html[data-phone-short]:has(.bx2-slash) .phone-writing > * { display: none; }

@@ -58,14 +58,23 @@ function revealCaret() {
 // must be free to move away from the caret without snapping back.
 function followEditing() {
   let frame = 0;
+  let reading = false;
   const schedule = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      if (window.visualViewport?.scale === 1 && document.documentElement.hasAttribute("data-phone-typing")) revealCaret();
+      if (!reading && window.visualViewport?.scale === 1 && document.documentElement.hasAttribute("data-phone-typing")) revealCaret();
     });
   };
+  function manual(e: Event) {
+    if (e.target instanceof Element && e.target.closest(".panel") && !e.target.closest(".bx2-menu")) reading = true;
+  }
+  function write() {
+    reading = false;
+    schedule();
+  }
   const resize = new ResizeObserver(schedule);
   function focus() {
+    reading = false;
     resize.disconnect();
     const field = activeField();
     if (field) resize.observe(field);
@@ -93,23 +102,27 @@ function followEditing() {
     s?.addRange(range);
   }
   focus();
+  document.addEventListener("touchmove", manual, { passive: true });
+  document.addEventListener("wheel", manual, { passive: true });
   document.addEventListener("focusout", remember);
   document.addEventListener("click", restore, true);
   document.addEventListener("focusin", focus);
-  document.addEventListener("beforeinput", schedule);
-  document.addEventListener("keydown", schedule);
-  document.addEventListener("compositionend", schedule);
+  document.addEventListener("beforeinput", write);
+  document.addEventListener("keydown", write);
+  document.addEventListener("compositionend", write);
   window.visualViewport?.addEventListener("resize", schedule);
   window.visualViewport?.addEventListener("scroll", schedule);
   return () => {
     cancelAnimationFrame(frame);
     resize.disconnect();
+    document.removeEventListener("touchmove", manual);
+    document.removeEventListener("wheel", manual);
     document.removeEventListener("focusout", remember);
     document.removeEventListener("click", restore, true);
     document.removeEventListener("focusin", focus);
-    document.removeEventListener("beforeinput", schedule);
-    document.removeEventListener("keydown", schedule);
-    document.removeEventListener("compositionend", schedule);
+    document.removeEventListener("beforeinput", write);
+    document.removeEventListener("keydown", write);
+    document.removeEventListener("compositionend", write);
     window.visualViewport?.removeEventListener("resize", schedule);
     window.visualViewport?.removeEventListener("scroll", schedule);
   };

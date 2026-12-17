@@ -93,11 +93,13 @@ for (const [width, height] of [[320, 640], [640, 320], [390, 844], [430, 932], [
         const menu = page.getByTestId("slash-menu");
         await expect(menu).toBeVisible();
         await visibleCaret(page);
+        if (height === 320) await expect(tools).toBeHidden();
         const quote = menu.getByRole("option", { name: "Quote", exact: true });
         await quote.evaluate(el => el.scrollIntoView({ block: "center" }));
         await touch(quote);
         await expect(last).toHaveAttribute("data-type", "quote");
         await expect(menu).toBeHidden();
+        await expect(tools).toBeVisible();
         await page.keyboard.insertText("Ankunft ");
         await touch(button("Mention"));
         const mentions = page.getByTestId("mention-menu");
@@ -112,6 +114,18 @@ for (const [width, height] of [[320, 640], [640, 320], [390, 844], [430, 932], [
         await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
         await visibleCaret(page);
         await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+        await visibleCaret(page);
+        const scrolled = await fields.last().evaluate(async el => {
+          const panel = el.closest(".panel")!;
+          panel.dispatchEvent(new Event("touchmove", { bubbles: true }));
+          panel.scrollTop = 25;
+          Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 32 });
+          visualViewport!.dispatchEvent(new Event("scroll"));
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+          return panel.scrollTop;
+        });
+        expect(scrolled).toBe(25);
+        await page.keyboard.insertText("!");
         await visibleCaret(page);
         const mark = await fields.last().evaluate(el => {
           const tail = el.lastChild!;
