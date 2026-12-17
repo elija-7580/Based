@@ -177,7 +177,7 @@ export class Scheduler {
     try {
       for (const f of this.routines.due(now)) {
         try {
-          if (this.agents.fireRoutine(f.routineID, f.cause, now)) fired++;
+          if (this.agents.fireRoutine(f.routineID, f.cause, now, { recordSkipped: true })) fired++;
         } catch (e) {
           if (f.journalKey) failed.add(f.journalKey);
           if (f.journalKey && (f.failures ?? 0) >= 2) {
@@ -228,7 +228,7 @@ export class Scheduler {
   mailReceived(e: RoutineMailEvent): number {
     if (this.store.isReadOnly) return 0;
     let fired = 0;
-    for (const f of mailFires(this.agents.schedules(), e)) if (this.agents.fireRoutine(f.routineID, f.cause, this.now())) fired += 1;
+    for (const f of mailFires(this.agents.schedules(), e)) if (this.agents.fireRoutine(f.routineID, f.cause, this.now(), { recordSkipped: true })) fired += 1;
     return fired;
   }
 
@@ -253,7 +253,7 @@ export class Scheduler {
         const key = routineID + "/" + cause.key;
         const event = { ...cause, serverCalendar: true };
         try {
-          if (this.agents.fireRoutine(routineID, event, now)) created++;
+          if (this.agents.fireRoutine(routineID, event, now, { recordSkipped: true })) created++;
           this.calendarFailures.delete(key);
         } catch {
           const attempts = (this.calendarFailures.get(key) ?? 0) + 1;
@@ -292,7 +292,7 @@ export class Scheduler {
     if (this.routines.nextDue !== undefined && this.routines.nextDue <= now) fired += this.fireEvents(now);
     try { fired += this.calendar(now); }
     catch (e) { this.opts.log?.warning("scheduler: calendar trigger failed", { error: e instanceof Error ? e.name : "unknown" }); }
-    if (fired > 0) this.opts.log?.info("scheduler: queued scheduled runs", { count: fired });
+    if (fired > 0) this.opts.log?.info("scheduler: recorded scheduled runs", { count: fired });
     return fired;
   }
 }

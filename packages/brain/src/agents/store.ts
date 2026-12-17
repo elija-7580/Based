@@ -1103,29 +1103,33 @@ export class AgentStore {
    * Routine jetzt starten: „Run now“ (`manual`, immer) oder ein Ereignis. Für ein Ereignis entsteht je `key` höchstens
    * ein Lauf, eine pausierte Routine feuert nicht, und der Schleifenschutz lässt höchstens
    * `ROUTINE_MAX_RUNS_PER_HOUR` Läufe je Stunde zu (danach ein Vermerk je Stunde statt weiterer Läufe).
+   * Der Server quittiert auch jedes gebremste Ereignis einzeln, bevor er sein Journal aufräumt.
    * `undefined`: nichts angelegt.
    */
-  fireRoutine(id: string, cause: RunCause, nowMs = this.nowMs()): Rec<RunData> | undefined {
+  fireRoutine(id: string, cause: RunCause, nowMs = this.nowMs(), options: { recordSkipped?: boolean } = {}): Rec<RunData> | undefined {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     if (!s) {
       if (cause.kind === "manual") throw new Error("This routine no longer exists.");
       return undefined;
     }
+    // Check the stable event ID before reading run history on a replay.
+    const key = cause.kind !== "manual" && cause.key;
+    const runID = key ? routineRunID(id, key) : makeRecordID();
+    if (cause.kind !== "manual" && !s.data.enabled) return undefined;
+    if (key && (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`))) return undefined;
     const runs = this.runs();
     const base = { kind: "schedule" as const, budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}) };
-    // 12.12.2026: je Ereignis eine feste Lauf-ID – zwei Geräte, die dasselbe Ereignis sehen, legen denselben Record an.
-    const runID = cause.kind !== "manual" && cause.key ? routineRunID(id, cause.key) : makeRecordID();
     if (cause.kind !== "manual") {
-      if (!s.data.enabled) return undefined;
-      if (cause.key && (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`) || runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === cause.key))) return undefined;
+      // Older devices could assign a random run ID.
+      if (key && runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === key)) return undefined;
       if (runsLastHour(runs, id, nowMs) >= ROUTINE_MAX_RUNS_PER_HOUR) {
-        if (loopGuardNoted(runs, id, nowMs)) return undefined;
-        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: this routine already ran ${ROUTINE_MAX_RUNS_PER_HOUR} times in the last hour. It starts again when that drops.` }, runID);
+        if (!(options.recordSkipped && cause.key) && loopGuardNoted(runs, id, nowMs)) return undefined;
+        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, instructions: routineInstructions(s.data.prompt, s.data.condition, cause), result: `Skipped: this routine already ran ${ROUTINE_MAX_RUNS_PER_HOUR} times in the last hour. It starts again when that drops.` }, runID);
       }
       // Routinen, die einander anstoßen: alle Ereignis-Läufe zusammen höchstens ROUTINE_MAX_EVENT_RUNS_PER_HOUR je Stunde
       if (cause.kind === "event" && eventRunsLastHour(runs, nowMs) >= ROUTINE_MAX_EVENT_RUNS_PER_HOUR) {
-        if (loopGuardNoted(runs, id, nowMs)) return undefined;
-        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: routines started ${ROUTINE_MAX_EVENT_RUNS_PER_HOUR} runs from events in the last hour. They may be triggering each other.` }, runID);
+        if (!(options.recordSkipped && cause.key) && loopGuardNoted(runs, id, nowMs)) return undefined;
+        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, instructions: routineInstructions(s.data.prompt, s.data.condition, cause), result: `Skipped: routines started ${ROUTINE_MAX_EVENT_RUNS_PER_HOUR} runs from events in the last hour. They may be triggering each other.` }, runID);
       }
     }
     // Agent gelöscht (z. B. auf einem anderen Gerät, noch nicht abgeglichen): nicht still als Hauptagent laufen
