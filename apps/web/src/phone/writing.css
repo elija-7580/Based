@@ -55,3 +55,7 @@ html[data-phone-short]:has(.bx2-slash) {
   --writing-rail: 0rem;
 }
 html[data-phone-short]:has(.bx2-slash) .phone-writing > * { display: none; }
+
+/* When the header returns, Chromium otherwise adds its height to scrollTop,
+   even with an active text selection and the keyboard already closed. */
+html[data-phone] .panel:has(.bx2-field:focus) { overflow-anchor: none; }
