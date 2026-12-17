@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+.dbui-rules { display: contents; }
+.dbui-group-tool { display: inline-flex; align-items: center; }
+@media (pointer: coarse) {
+  .dbui-root .dbui-group-tool { display: none; }
+}
+@media (pointer: fine) {
+  .dbui-root:not(.inline) > .dbui-head { container: db-tools / inline-size; }
+  .dbui-root:not(.inline) .dbui-toolbar,
+  .dbui-root:not(.inline) .dbui-actions { flex-wrap: nowrap; min-width: 0; }
+  .dbui-root:not(.inline) .dbui-tabs { flex: 1 1 auto; }
+  .dbui-root:not(.inline) .dbui-actions { flex: 0 0 auto; }
+  .dbui-root:not(.inline) .dbui-rules {
+    display: flex; gap: var(--space-1); max-width: 25cqi; overflow-x: auto; scrollbar-width: none;
+  }
+  .dbui-rules .dbui-chip, .dbui-actions .dbui-sorted {
+    flex: none; display: block; max-width: 25cqi; text-overflow: ellipsis; overflow: hidden;
+  }
+  .dbui-actions .dbui-sorted svg { display: inline-block; vertical-align: middle; margin-right: var(--space-1); }
+  @container db-tools (max-width: 52rem) {
+    .dbui-actions .dbui-chip-label, .dbui-actions .dbui-rowcount { display: none; }
+    .dbui-actions .dbui-chip.ghost { padding-inline: var(--space-2); }
+    .dbui-actions .dbui-search { width: 16cqi; }
+  }
+  @container db-tools (max-width: 38rem) {
+    /* Bei einer aktiven Regel behalten Tab und Wert ihren Platz. */
+    .dbui-root .dbui-actions:has(.dbui-rules) :is(.dbui-icon-btn, .dbui-chip.ghost) {
+      justify-content: center; padding-inline: 0; width: var(--control-sm); min-width: var(--control-sm);
+    }
+    .dbui-toolbar:has(.dbui-rules) .dbui-tabs .dbui-tab { padding-right: var(--space-1); }
+    .dbui-root .dbui-actions .dbui-rules { max-width: 36cqi; }
+    .dbui-root .dbui-actions .dbui-sorted { max-width: 16cqi; padding-inline: var(--space-1); }
+    .dbui-root .dbui-actions .dbui-sorted svg { display: none; }
+    .dbui-root .dbui-actions .dbui-rules .dbui-chip { max-width: 36cqi; padding-inline: var(--space-1); }
+    .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules,
+    .dbui-root .dbui-actions:has(.dbui-search, .dbui-sorted) .dbui-rules .dbui-chip { max-width: 16cqi; }
+    .dbui-actions .dbui-search { width: 12cqi; }
+    .dbui-root .dbui-actions { gap: var(--space-half); }
+    .dbui-root .dbui-toolbar { overflow-x: auto; scrollbar-width: none; }
+    /* Der erste Reiter hängt im Seitenrand. Der Rollbereich muss ihn einschließen. */
+    .page.page-database .dbui-root:not(.inline) .dbui-toolbar {
+      margin-left: calc(-1 * var(--space-2)); padding-left: var(--space-2);
+    }
+    .dbui-root:not(.inline) .dbui-toolbar .dbui-tabs { min-width: calc(var(--control-md) * 3); }
+  }
+}
+
+.dbui-scroll[data-freeze] :is(.dbui-th, .dbui-cell, .dbui-calc):nth-child(2) {
+  position: sticky; left: 0; z-index: 1; background-color: var(--bg);
+}
+.dbui-scroll[data-freeze] :is(.dbui-th, .dbui-cell):nth-child(2)::after {
+  content: ""; pointer-events: none; position: absolute; inset: auto 0 0; border-bottom: thin solid var(--line);
+}
+.dbui-scroll[data-freeze] .dbui-vrow:hover .dbui-cell:nth-child(2) { background-color: var(--surface-soft); }
+.dbui-scroll[data-freeze] .dbui-vrow.selected .dbui-cell:nth-child(2),
+.dbui-scroll[data-freeze] .dbui-vrow .dbui-cell.in-range:nth-child(2) { background-color: var(--selected); }
+/* Die Shell setzt .group auf Spaltenfluss. Ein Tabellenkopf gehört an den Zeilenanfang. */
+@media (pointer: fine) {
+  .dbui-scroll .dbui-vrow.group {
+    flex-direction: row; padding: 0; background: transparent; border-radius: 0;
+  }
+  .dbui-scroll .dbui-vrow > .dbui-group-head { position: sticky; left: 0; }
+  .dbui-scroll .dbui-vrow > .dbui-group-head .dbui-group-title {
+    max-width: var(--page-measure); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+}
+
+.dbui-table .dbui-cell.in-range:not(.active)::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border: thin dashed var(--muted);
+}

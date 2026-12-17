@@ -2,7 +2,7 @@
 // (memoisiert auf das Abfrageergebnis), Bereichsindex, Vorschau beim Ziehen, Titel.
 import { useEffect, useMemo, useState } from "react";
 import {
-  SpanIndex, calendarDateProperty, calendarEndProperty, canWriteSpan, plainText, resizeSpan, rowSpans, shiftSpan, today,
+  SpanIndex, calendarDateProperty, calendarEndProperty, canWriteSpan, resizeSpan, rowSpans, shiftSpan, today,
   type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowSpan, type SpanProperties,
 } from "@based/core";
 import { useDB } from "../context.js";
@@ -58,7 +58,7 @@ export function spansIn(v: ViewSpans, from: number, to: number, drag: DateDrag |
   return out;
 }
 
-export const rowTitle = (row: Block): string => plainText(row.text) || "Untitled";
+export { rowTitle } from "../logic/rowTitle.js";
 
 /** Heute als Tagesindex; wechselt um Mitternacht. */
 export function useToday(): number {

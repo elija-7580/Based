@@ -1,11 +1,12 @@
 // BSD-155: Anzeige einer Zelle für alle Property-Typen (Swift Views/Database/Cells.swift).
 import { memo, useContext, type ReactNode } from "react";
 import {
-  cellText, formatDateShort, formatNumber, formatValue, plainText, titleOf, valueCase,
+  cellText, formatDateShort, formatNumber, formatValue, titleOf, valueCase,
   type Block, type FormulaRun, type PropertySchema, type Value,
 } from "@based/core";
 import { ShellSlots, useDB, type FileHost } from "../context.js";
 import { hrefOf, storedFiles, storedIDs } from "../logic/values.js";
+import { rowTitle } from "../logic/rowTitle.js";
 import { Icon, OptionPill } from "../ui.js";
 
 /** Höchstens so viele verknüpfte Seiten je Zelle rendern (Rest als Zahl). */
@@ -71,8 +72,8 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
   const cls = wrap ? "dbui-wrap" : "dbui-clip";
   switch (prop.type) {
     case "title": {
-      const t = plainText(row.text);
-      return t ? <span className={cls}>{t}</span> : blankEmptyTitle ? null : <span className="dbui-muted">Untitled</span>;
+      const t = rowTitle(row, "");
+      return t ? <span className={cls}>{t}</span> : blankEmptyTitle ? null : <span className="dbui-muted">{rowTitle(row)}</span>;
     }
     case "select": case "status": {
       const id = valueCase(row.values?.[prop.id]);

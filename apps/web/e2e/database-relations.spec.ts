@@ -130,6 +130,19 @@ test("Relation zu einer anderen Datenbank: Ziel wählen, verknüpfen, sichtbar a
     await page.emulateMedia({ colorScheme: "light" });
   }
 
+  // Beide Detailgrößen müssen auch die aufgelösten Werte der anderen Datenbank zeigen.
+  await page.keyboard.press("Space");
+  const peek = page.getByTestId("row-peek");
+  const linked = page.getByTestId("row-properties").locator(".dbui-rowprop-value").filter({ hasText: "Moving house" });
+  await expect(peek).toBeVisible();
+  await expect(linked).toHaveCount(2);
+  await page.getByRole("button", { name: "Open as full page" }).click();
+  await expect(peek).toHaveCount(0);
+  await expect(page.getByLabel("Page title").last()).toHaveValue("Book the van");
+  await expect(linked).toHaveCount(2);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(db.getByRole("grid")).toBeFocused();
+
   // nach dem Neuladen steht sie noch da (nur Chromium: WebKit-Testprofile haben kein OPFS, ein Neuladen verlöre dort alles)
   if (testInfo.project.name === "chromium") {
     await page.reload();
@@ -148,7 +161,14 @@ test("Relation zu einer anderen Datenbank: Ziel wählen, verknüpfen, sichtbar a
   await expect(db.getByRole("row").filter({ hasText: "Moving house" }).locator(".dbui-relation")).toHaveText("Book the van");
   await page.goto(`/#page-${ids.tasks}`);
 
+  // Die Rückkehr von einer anderen Datenbank behält auch die Suchanfrage.
+  await db.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByLabel("Search this view").fill("Book the van");
+  await expect(page.getByLabel("Pages in view")).toHaveText("1");
   // Klick auf die Verknüpfung öffnet die Zielzeile
   await db.getByRole("row").filter({ hasText: "Book the van" }).locator(".dbui-relation").click();
   await expect(page.getByLabel("Page title").last()).toHaveValue("Moving house");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByLabel("Search this view")).toHaveValue("Book the van");
+  await expect(db.getByRole("grid")).toBeFocused();
 });

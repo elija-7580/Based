@@ -50,7 +50,9 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
   );
 }
 
-function GroupSection({ view, groups }: { view: DatabaseView; groups: { id: string; title: string }[] }) {
+export const supportsGrouping = (type: string) => ["table", "board", "list", "gallery", "timeline"].includes(type);
+
+export function GroupSection({ view, groups }: { view: DatabaseView; groups: { id: string; title: string }[] }) {
   const { store, db } = useDB();
   const g = view.groupBy;
   const p = g ? db.properties.find((x) => x.id === g.propertyID) : undefined;
@@ -306,7 +308,7 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted }: {
   if (t === "calendar" || t === "timeline") rows.push({ id: "dates", icon: "calendar", label: "Dates", value: calendarDateProperty(db, view)?.name ?? "None" });
   if (t === "map") rows.push({ id: "map", icon: "pin", label: "Map", value: mapProperty(db, view)?.name ?? "None" });
   if (!["dashboard", "chart", "calendar"].includes(t)) rows.push({ id: "properties", icon: "eye", label: "Properties", value: `${visiblePropertyIDs(view, db).length} shown` });
-  if (["table", "board", "list", "gallery", "timeline"].includes(t)) rows.push({ id: "group", icon: "group", label: "Group", value: db.properties.find((p) => p.id === view.groupBy?.propertyID)?.name ?? "None" });
+  if (supportsGrouping(t)) rows.push({ id: "group", icon: "group", label: "Group", value: db.properties.find((p) => p.id === view.groupBy?.propertyID)?.name ?? "None" });
   if (t === "board" || t === "gallery") rows.push({ id: "cards", icon: "gallery", label: "Cards", value: CARD_SIZE_LABELS[view.cardSize ?? "medium"] ?? "Medium" });
   // Wechselt das Layout, gibt es die offene Unterseite vielleicht nicht mehr (z. B. „Cards“ in der Tabelle).
   const page = nav.page === "main" || rows.some((r) => r.id === nav.page) ? nav.page : "main";
