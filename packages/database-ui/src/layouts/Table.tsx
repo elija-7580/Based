@@ -272,7 +272,12 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     return () => ro.disconnect();
   }, []);
   const stored = hasStoredWidths(view);
-  const baseKey = props.map((p) => columnWidth(view, db, p.id)).join(",");
+  const noun = useContext(RowNoun);
+  const defaults = props.map((p) => columnWidth(view, db, p.id));
+  if (noun?.[0] === "task" && !touchOnly() && room && props[2]?.type === "person" && defaults.join(",") === "260,120,160,110,120,130") {
+    defaults[0] = Math.min(260, Math.max(160, room - GUTTER - 280));
+  }
+  const baseKey = defaults.join(",");
   const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - 40, stored), [baseKey, room, stored]);
   const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");
   const widths = useMemo(() => widthKey.split(",").map(Number), [widthKey]);
@@ -302,7 +307,6 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const freeze = !touchOnly() && widths.length > 1 && room - widths[0]! >= MIN_COLUMN_WIDTH * 2;
   // BSD-255: inline in einer Seite nur die ersten Zeilen, „Load more“ holt die nächsten (kein eigener Scroller).
   const inline = useContext(InlineView);
-  const noun = useContext(RowNoun);
   const typeToEdit = useContext(TypeToEdit);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   const all = useMemo(() => flatten(result, { collapsed, newRow: !locked }), [result, collapsed, locked]);

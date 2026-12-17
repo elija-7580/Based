@@ -416,7 +416,19 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const [back] = useState(() => !inline && historyEntry ? visits.get(historyEntry) : undefined);
   const [selected, setSelected] = useState(viewID ?? back?.view);
   useEffect(() => { if (viewID) setSelected(viewID); }, [viewID]);
-  const active = views.find((v) => v.id === selected) ?? views[0];
+  const selectedView = views.find((v) => v.id === selected) ?? views[0];
+  const taskTable = noun?.[0] === "task" && selectedView?.type === "table";
+  // Only adapt the original six columns. Both the view settings and the grid must see the same order.
+  const active = useMemo(() => {
+    const columns = selectedView?.properties;
+    if (!taskTable || !columns || globalThis.matchMedia?.("(hover: none)")?.matches) return selectedView;
+    const defaults = ["title", "status", "select", "date", "select", "person"];
+    if (columns.filter(c => c.visible).length !== defaults.length ||
+      !defaults.every((type, i) => columns[i]?.visible && columns[i]?.id === db.properties[i]?.id && db.properties[i]?.type === type)) return selectedView;
+    const properties = columns.slice();
+    properties.splice(2, 0, ...properties.splice(5, 1));
+    return { ...selectedView, properties };
+  }, [selectedView, taskTable, db]);
   const returning = back && active?.id === back.view ? back : undefined;
   const [search, setSearch] = useState(returning?.search ?? "");
   const save = useRef<TableHistory["save"]["current"]>(null);

@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+import { installMailFake } from "./mail-fake.js";
+
+async function open(page: Page, hash: string) {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto("/#" + hash);
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+}
+
+test("Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die nächste Nachricht", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 2 as const });
+  await open(page, "mail");
+  const list = page.getByTestId("mail-hints");
+  const reader = page.getByTestId("mail-keys");
+  await expect(list).toBeVisible();
+  await expect(reader).toBeHidden();
+  await page.getByTestId("mail-row").first().click();
+  await expect(reader).toContainText("back");
+  await expect(reader).not.toContainText("open");
+  await expect(list).toBeHidden();
+  await expect(page).toHaveURL(/#mail\//);
+  const before = page.url();
+  await page.keyboard.press("e");
+  await expect(page).not.toHaveURL(before);
+  await expect(page.getByTestId("mail-reader")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeVisible();
+  await expect(reader).toBeHidden();
+});
+
+test("Zuständigkeit unmittelbar nach Status, ohne Schieben", async ({ page }) => {
+  await open(page, "tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  await tracker.getByRole("button", { name: "New", exact: true }).last().click();
+  await page.waitForFunction(() => document.activeElement?.matches("input, textarea, [contenteditable=true]"));
+  await page.keyboard.type("Budget");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  const cells = tracker.getByRole("row").filter({ hasText: "Budget" }).getByRole("gridcell");
+  await expect(cells.nth(2)).toHaveText("Not started");
+  const owner = tracker.getByRole("columnheader").filter({ hasText: "Assignee" });
+  await expect(owner).toBeInViewport({ ratio: 1 });
+  await cells.nth(1).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("person-agent").filter({ hasText: "Main agent" })).toBeVisible();
+});
+
+test("Eingang erfasst sofort, zeigt den lokalen Beleg und behält das Original", async ({ page }) => {
+  await open(page, "notifications");
+  await expect(page.getByTestId("notifications-empty")).toBeVisible();
+  await page.keyboard.press("q");
+  await expect(page.getByLabel("Note or link")).toBeFocused();
+  await page.keyboard.type("Wochenplan");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.locator(".inbox-row[data-kind=capture]")).toContainText("Saved locally");
+  await expect(page.getByTestId("notifications-detail")).toContainText("Saved locally");
+  await page.getByRole("button", { name: "Open page" }).click();
+  await expect(page.getByTestId("notifications-screen")).toBeHidden();
+});
+
+test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprüfung über den Lauf", async ({ page }) => {
+  await open(page, "team");
+  await expect(page.getByTestId("team-agents")).toBeVisible();
+  const ids = await page.evaluate(async () => {
+    const c = (window as unknown as { __based: { client: {
+      command(input: object): Promise<string>; agents(input: object): Promise<{ id: string }>;
+    } } }).__based.client;
+    const from = await c.command({ op: "createPage", title: "Post" });
+    const task = await c.command({ op: "linkedTask", from, title: "Angebot beantworten" });
+    const run = await c.agents({ op: "createRun", data: {
+      kind: "schedule", status: "done", title: "Angebot", model: "claude/auto", result: "Antwort vorbereitet.",
+      trigger: { kind: "event", event: "mail.received", mailTriage: true }, mailTaskID: task,
+    } });
+    return { task, run: run.id };
+  });
+  const row = page.getByTestId("team-agents").getByRole("listitem", { name: "Main agent" });
+  await expect(row).toContainText("claude/auto · Antwort vorbereitet.");
+  await expect(row).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("j");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("w");
+  await expect(page).toHaveURL(new RegExp("#agent-" + ids.run));
+  const detail = page.getByTestId("agent-detail");
+  await expect(detail.getByRole("button", { name: "Mail → Review replies" })).toBeVisible();
+  await detail.getByRole("button", { name: "Open task", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(ids.task));
+  await page.goBack();
+  await detail.getByRole("button", { name: "Mail → Review replies" }).click();
+  await expect(page.getByTestId("mail-screen")).toBeVisible();
+});
+
+test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ page }) => {
+  await open(page, "team");
+  await page.getByTestId("team-tab-routines").click();
+  await page.getByRole("button", { name: "New routine" }).click();
+  const dialog = page.getByTestId("team-routine-dialog");
+  await dialog.getByRole("button", { name: "Prepare mail triage" }).click();
+  await expect(dialog.getByLabel("From contains")).toBeVisible();
+  await expect(dialog.getByLabel("Subject contains")).toBeVisible();
+  await expect(dialog.getByLabel("What to do")).toHaveValue(/^\[mail:triage\] Fasse die Mail/);
+  await expect(dialog).toContainText("mail_read, mail_draft and add_row");
+  await expect(dialog.getByRole("button", { name: "Prepare mail triage" })).toHaveCount(0);
+});
+
+test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurück", async ({ page }) => {
+  let ready = false;
+  await page.context().route("https://home.example/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = path.endsWith("/providers") ? {
+      providers: [{ id: "chatgpt", ready, summary: "Test" }],
+      model: ready ? { ready, ref: "chatgpt/auto", source: "plan" } : { ready },
+    } : path.endsWith("/pull") ? { records: [], deletions: [], next: 0, more: false }
+      : path.endsWith("/push") ? { newer: [], deleted: [], seq: 0 } : path.endsWith("/accounts") ? { accounts: [] } : { seq: 0, oldestSeq: 0 };
+    await route.fulfill({ json, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } });
+  });
+  await page.goto("/#prefs-sync");
+  await page.getByLabel("Server URL").fill("https://home.example");
+  await page.getByLabel("Token", { exact: true }).fill("token-for-test");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
+  await page.goto("/#home");
+  await expect(page.getByTestId("home-empty")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+j");
+  const chat = page.getByTestId("chat-panel");
+  const button = chat.locator("button").filter({ hasText: /Model: / });
+  await expect(button).toContainText("No model");
+  await button.click();
+  await expect(page.getByText("Sync & server…", { exact: true })).toBeVisible();
+  await expect(page.getByText("Set up a model…")).toBeHidden();
+  await page.keyboard.press("Escape");
+  ready = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(button).toContainText("chatgpt/auto");
+  await button.click();
+  await expect(page.getByText("chatgpt/auto · plan")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await expect(button).toContainText("No model");
+  await button.click();
+  await page.getByText("Sync & server…", { exact: true }).click();
+  await expect(page.getByLabel("Server URL")).toBeVisible();
+});

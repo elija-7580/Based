@@ -16,7 +16,7 @@ export const ROW_KEYS: Readonly<Record<string, readonly string[]>> = {
   r: ["Run now"],
   p: ["Pause", "Resume"],
   a: ["Assign task"],
-  w: ["Watch"],
+  w: ["Watch", "Last run"],
 };
 
 /** Welche Beschriftung drückt `key` in einer Zeile mit diesen Knöpfen? */

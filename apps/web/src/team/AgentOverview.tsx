@@ -27,10 +27,10 @@ export function AgentOverview({ snap, now, onNavigate, runner, readOnly }: Props
   return (
     <section className="agent-overview" aria-label="Agent overview" data-testid="agent-overview">
       <div className="agent-overview-head">
-        <h2 className="t-section">Overview</h2>
+        <h2 className="t-section">{groups.some(group => group.items.length) ? "Overview" : "All agents"}</h2>
         <BasedButton label="All runs" keys="7" variant="ghost" onClick={() => onNavigate({ name: "team", tab: "runs" })} />
       </div>
-      <div className="agent-live">
+      {groups.some(group => group.items.length) ? <div className="agent-live">
         {groups.map(({ label, id, items }) => (
           <section key={id} className="agent-lane" aria-label={label} data-status={id}>
             <h3 className="t-label"><span className={"dot" + (!items.length ? "" : id === "needsYou" ? " error-dot" : id === "running" ? " agent" : " team-dot-queued")} />{label}<span className="t-meta">{items.length}</span></h3>
@@ -58,10 +58,10 @@ export function AgentOverview({ snap, now, onNavigate, runner, readOnly }: Props
             </BasedShowMore>
           </section>
         ))}
-      </div>
+      </div> : null}
       {task ? <Review key={task.id} snap={snap} task={task} runner={runner} readOnly={readOnly} onClose={() => setReview(undefined)}
         onSettings={() => { setReview(undefined); onNavigate({ name: "settings", page: "agents" }); }} /> : null}
-      <h2 className="t-section">All agents</h2>
+
     </section>
   );
 }

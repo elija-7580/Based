@@ -55,3 +55,9 @@ Auf einem Bereichsknopf öffnet Umschalt+F10 das Menü zum Anpinnen. ↑ und ↓
 - Im Pfad öffnet Enter die Auswahl, Umschalt+Enter den fokussierten Vorfahren direkt. ⌘⇧U geht eine Ebene höher.
 - Bei / und @ navigieren ↑ und ↓, Enter oder Tab übernehmen, Esc schließt. Die Schreibmarke bleibt im Text.
 - ⌘⌥B springt zum ersten Rückverweis, Enter öffnet ihn. Gibt es nur lose Erwähnungen, springt ⌘⌥B zum Schalter und Enter klappt die Liste auf oder zu. Auf der Vollseite einer Aufgabe führt ⌘⇧M zum Kommentar, ⌘Enter schreibt ihn. Auf Windows und Linux steht Strg für ⌘.
+
+### Eingang, Mail und Agenten
+
+- Im Eingang und auf Home erfasst Q eine Idee. ⌘Enter speichert sie. Im Eingang öffnet Enter die abgelegte Idee oder das Original.
+- In Mail blättern J und K. E archiviert und öffnet beim Lesen die nächste Unterhaltung. R antwortet, L markiert und Esc kehrt zur Liste zurück.
+- Unter Agents wählt J die erste Zeile. A weist ihr eine Aufgabe zu. W öffnet die laufende Arbeit, sonst das letzte abgeschlossene Ergebnis.
