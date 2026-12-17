@@ -23,6 +23,18 @@ html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, texta
   font-size: max(1rem, var(--type-body-size));
 }
 
+.shell[data-phone] .phone-network {
+  flex: none;
+  margin: 0;
+  text-align: center;
+  color: var(--ink);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-leading);
+}
+.shell[data-phone] .phone-network:not(:empty) {
+  padding-block: var(--space-1);
+  background: var(--surface-raised);
+}
 .phone-bar {
   flex: none;
   align-self: center;

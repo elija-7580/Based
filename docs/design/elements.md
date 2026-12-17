@@ -229,3 +229,7 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Netzstatus am Telefon
+
+Wenn das Gerät kein Netz meldet, steht „Offline“ als ruhiger Status in der Textgröße der Oberfläche über der unteren Navigation. Während der Eingabe bleibt der Hinweis oberhalb der Tastatur im Seitenfluss. Er nimmt keinen Fokus und verschwindet bei Netzrückkehr. Der Zustand des Abgleichs mit dem Server steht weiter in „Sync & server“.

@@ -37,8 +37,20 @@ function destination(id: Exclude<Area, "search">): Route {
   return { name: id };
 }
 
+// Check again on return from suspension. Connectivity alone cannot confirm a successful sync.
+const connectionEvents = ["offline", "online", "pageshow"] as const;
+function subscribeNetwork(update: () => void) {
+  for (const event of connectionEvents) window.addEventListener(event, update);
+  document.addEventListener("visibilitychange", update);
+  return () => {
+    for (const event of connectionEvents) window.removeEventListener(event, update);
+    document.removeEventListener("visibilitychange", update);
+  };
+}
+
 export function PhoneBar({ history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, onCreate }: PhoneBarProps) {
   const [open, setOpen] = useState(false);
+  const offline = useSyncExternalStore(subscribeNetwork, () => navigator.onLine === false, () => false);
   const { tabs, more } = phoneNavigation({ ai, advanced });
   const active = currentArea(route, homePage);
   const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
@@ -63,6 +75,7 @@ export function PhoneBar({ history, route, titles, homePage, ai, advanced, notif
 
   return (
     <>
+      <p role="status" className="phone-network" data-testid="phone-network">{offline ? "Offline" : null}</p>
       <div className="phone-bar">
         <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
           {tabs.map(row)}
