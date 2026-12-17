@@ -38,3 +38,5 @@
 - [ ] Ausschließlich DNS für diesen einen Negativfall lokal mit ENOTFOUND beantworten. Transport, Zuordnung, übrige Verbindungsproben und alle Zeitgrenzen beibehalten.
 - [ ] IMAP-Tests, Typprüfung, unabhängige Prüfung und ts-fast. Danach A1 auf die neue Basis setzen. Branch `automation/imap-dns`.
 - [ ] Zweiter Basisfehler auf 5b60cbfa bestätigt. Die Testanmeldung „CLI fehlt“ findet das auf dem Cloud-Rechner installierte Codex. Nur in diesem Fall den Suchpfad auf das leere Testverzeichnis beschränken. Beide Umgebungsabhängigkeiten gemeinsam im kleinen Test-PR beheben.
+- [x] IMAP und ChatGPT nach Korrektur 12/12 grün. Die erste unabhängige Prüfung hat keine weiteren Fehler benannt.
+- [ ] Auch zwei Fälle aus plan-usage.test.ts sind auf 5b60cbfa rot. CODEX_HOME überschreibt den simulierten Authentifizierungspfad. Diesen explizit an die Fixture binden. Alle Erwartungen unverändert lassen.

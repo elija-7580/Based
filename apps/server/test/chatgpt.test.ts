@@ -44,7 +44,7 @@ async function setup(login: "chatgpt" | "apiKey" | "none" | "missing", agents: A
     chmodSync(join(bin, "claude"), 0o755);
     if (claudeLogin) writeFileSync(join(home, ".claude.json"), JSON.stringify({ oauthAccount: { organizationName: "x" } }));
   }
-  const app = await startApp({ coding, codingLongPollMs: 2_000, codingHost: { home, env: { PATH: `${bin}:${process.env.PATH}` }, approvedEnv: {} } });
+  const app = await startApp({ coding, codingLongPollMs: 2_000, codingHost: { home, env: { PATH: login === "missing" ? bin : `${bin}:${process.env.PATH}` }, approvedEnv: {} } });
   apps.push(app);
   return { root, url: app.url, client: new CodingClient({ url: app.url, token: TOKEN }) };
 }
