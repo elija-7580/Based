@@ -8,7 +8,7 @@ import type { ChatAction } from "./chat.js";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { BrainAction } from "./brain.js";
-import type { AgentSnapshot, ChatInfo } from "@based/brain";
+import type { AgentSnapshot, ChatInfo, domain } from "@based/brain";
 
 export interface SyncConfig {
   url: string;
@@ -180,6 +180,8 @@ export interface PageRecords {
 /** Eine Seite für Erwähnungen, das @-Menü und Backlinks (Titel, Icon, Papierkorb). */
 /** Ein verbundenes Ding (Etappe 4, „Connected“ an jedem Objekt). */
 export interface ConnectedItem {
+  /** All saved posts joining these objects, including when the displayed edge is a manual link. */
+  posts?: Array<{ from: domain.ObjectRef; to: domain.ObjectRef; postID: string; ordinal?: number }>;
   /** `out`: dieses Ding nennt/löste aus; `in`: zeigt auf dieses Ding. */
   direction: "in" | "out";
   kind: "reference" | "trigger" | "result";

@@ -392,7 +392,7 @@ export class AgentRunner {
       const prompt = resume
         ? `The user approved ${resume.name} once. Run the pending call with the same input and finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
-      events.push({ type: "userMessage", text: prompt, at: this.now() });
+      events.push({ type: "userMessage", text: prompt, at: this.now(), agentPrompt: true });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
       const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage) => {
         const updated = await update({ addUsage });

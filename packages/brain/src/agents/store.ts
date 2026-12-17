@@ -78,6 +78,7 @@ export interface AssignOptions {
   squadID?: string;
   /** Aufgabe (Zeile eines Trackers), für die der Lauf arbeitet, und der Personen-Wert, über den er vergeben wurde. */
   taskRowID?: string;
+  orderSource?: RunData["orderSource"];
   fromPersonField?: boolean;
   assignee?: string;
   /** Agenten-Graph (graph.ts): feste Lauf-ID, Titel, Abhängigkeiten (Lauf-IDs), Welle, Rolle, Plan und Knoten. */
@@ -602,7 +603,7 @@ export class AgentStore {
     if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
     const agents = this.agents();
     const graph = graphFields(opts);
-    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...graph };
+    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...graph };
     const profile = (id: string) => {
       if (id === MAIN_AGENT_ID) return { name: "Main agent", data: undefined as AgentData | undefined };
       const a = agents.find((x) => x.id === id);
