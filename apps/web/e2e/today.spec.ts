@@ -46,6 +46,7 @@ test("Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900"
   await expect(selected).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(selected).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: /New idea/ })).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Home");
   await expect(review).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
@@ -94,6 +95,8 @@ test("Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung", 
   await page.goto("/#home");
   const planner = page.getByRole("region", { name: "Main agent settings" });
   await expect(planner).toContainText("codex login");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect(page.getByTestId("home-empty").getByRole("button", { name: "Open inbox" })).toBeInViewport({ ratio: 1 });
   await expect(planner.getByText("Set up a model")).toHaveCount(0);
   ready = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));

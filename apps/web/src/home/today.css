@@ -27,9 +27,11 @@ html:not([data-phone]) .home {
   html:not([data-phone]) .home {
     .home-inner { gap: var(--space-2); }
     .home-main { gap: var(--space-1); }
+    .home-empty { padding-block: 0; min-height: calc(3 * var(--control-md) + var(--space-4)); }
+    .home-empty .based-empty { padding-block: 0; }
     .home-side:not(:has(.home-preview, .home-cardslot:not(:empty))) { flex: 0 1 calc(var(--control-md) * 4); }
-    &[data-selected] .home-side { flex-basis: 50%; }
-    .home-main:has(.home-list) .home-list { min-height: calc(var(--control-md) * 5 + var(--space-4)); }
+    &[data-selected] .home-side { flex-basis: 45%; }
+    &:not([data-selected]) .home-main:has(.home-list) .home-list { min-height: calc(var(--control-md) * 5 + var(--space-4)); }
     .home-side:has(.home-planner:not(:empty)):not(:has(.home-cardslot:not(:empty))) { flex-basis: 44%; }
     .home-main:has(.home-list) .home-notes { flex: none; }
   }
