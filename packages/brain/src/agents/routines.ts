@@ -241,6 +241,7 @@ export class RoutineWatcher {
     this.settleCreated = o.settleCreatedMs ?? 60_000;
     this.settleChanged = o.settleChangedMs ?? 15_000;
     this.maxWait = o.maxWaitMs ?? 30 * 60_000;
+    for (const p of this.pending.values()) if (p.dueAt === Number.MAX_SAFE_INTEGER && this.store.blocks.has(p.subjectID)) p.dueAt = this.now();
   }
 
   private save(key: string, event: PendingRoutineEvent) {
@@ -270,7 +271,7 @@ export class RoutineWatcher {
   get nextDue(): number | undefined {
     if (this.earliest !== undefined) return this.earliest;
     let next: number | undefined;
-    for (const p of this.pending.values()) if (next === undefined || p.dueAt < next) next = p.dueAt;
+    for (const p of this.pending.values()) if (p.dueAt !== Number.MAX_SAFE_INTEGER && (next === undefined || p.dueAt < next)) next = p.dueAt;
     this.earliest = next;
     return next;
   }
@@ -408,8 +409,9 @@ export class RoutineWatcher {
       const t = routines.get(p.routineID);
       const b = this.store.blocks.get(p.subjectID);
       if (p.event === "call.transcribed" && p.dueAt > nowMs) continue;
-      if (t && !b && p.event === CAPTURE_EVENT && nowMs < p.since + this.maxWait) {
-        this.save(k, { ...p, dueAt: p.since + this.maxWait });
+      // Sync may deliver the page much later than its receipt. Resume only on a page write.
+      if (t?.event === CAPTURE_EVENT && !b && p.event === CAPTURE_EVENT && !this.store.persistence?.tombstone(`block:${p.subjectID}`)) {
+        if (p.dueAt !== Number.MAX_SAFE_INTEGER) this.save(k, { ...p, dueAt: Number.MAX_SAFE_INTEGER });
         continue;
       }
       if (!t || t.event !== p.event || !b || b.trashedAt !== undefined) {
@@ -432,7 +434,7 @@ export class RoutineWatcher {
       }
       this.take(k);
       // erst jetzt steht fest, wer die Seite geschrieben hat (ein Agent legt an und füllt dann)
-      if (p.event !== "row.changed" && t.by !== "anyone" && (byAgent(b) || b.origin === "ai")) continue;
+      if (t.by !== "anyone" && (byAgent(b) || (p.event !== "row.changed" && b.origin === "ai"))) continue;
       if ((p.event === "row.changed" || p.event === "row.created") && (!isRow(b) || (t.databaseID && b.parent !== "d:" + t.databaseID))) continue;
       if (t.titleContains && !title.toLocaleLowerCase().includes(t.titleContains.toLocaleLowerCase())) continue;
       const db = databaseOfRow(this.store, b.id);

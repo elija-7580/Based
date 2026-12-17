@@ -192,7 +192,7 @@ it("recognises coalesced slots even when the device delivers its run before next
   const clock = a.agents.createSchedule("Clock", "every 10m", "Check");
   b.store.applyRemote(a.store.allRecords());
   a.set(a.now() + 31 * 60_000);
-  b.set(a.now() + 1_000);
+  b.set(a.now() - 12 * 60_000);
   const run = a.agents.fireDueSchedule(clock.id)!;
   b.store.applyRemote([{ kind: "block", data: structuredClone(a.store.blocks.get(run.id)!) }]);
   expect(b.agents.fireDueSchedule(clock.id)).toBeUndefined();

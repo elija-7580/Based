@@ -1108,8 +1108,10 @@ export class AgentStore {
     // A device may have delivered a run before its updated schedule. Do not swallow later slots.
     for (let i = 0; this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`); i++) {
       const prior = this.run(runID);
-      const through = prior && causeOf(prior.data)?.coveredThrough;
-      const step = this.advanceSchedule({ ...s.data, nextAt: slot }, typeof through === "number" ? Math.max(toMs(slot), Math.min(nowMs, toMs(through))) : toMs(slot));
+      const cause = prior && causeOf(prior.data);
+      const through = cause?.dueAt === slot && typeof cause.coveredThrough === "number" ? cause.coveredThrough : slot;
+      const covered = through >= slot && Number.isFinite(new Date(toMs(through)).getTime()) ? through : slot;
+      const step = this.advanceSchedule({ ...s.data, nextAt: slot }, toMs(covered));
       if (step.next === undefined || step.next > nowMs || i >= 365) {
         this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, step.apply), { undoable: false });
         return undefined;

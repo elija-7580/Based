@@ -167,7 +167,18 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
           const main = agents.main();
           const rule = Permissions.from(main.permissions.rules, main.permissions.mode).ruleVerdict({ tool: "based." + name, argument: mainArgument(input) });
           if (rule?.effect === "deny") return fail("Not allowed by the permission rules in Based.");
-          if (rule?.effect !== "allow" || input.delete === true || (schedule && schedule.data.agentID !== MAIN_AGENT_ID)) {
+          let projectApproval = false;
+          const ref = schedule?.data.projectID ?? (typeof input.project === "string" ? input.project : "");
+          if (ref) {
+            const projects = agents.projects();
+            const project = projects.find((p) => p.id === ref) ?? projects.find((p) => p.name.toLowerCase() === ref.toLowerCase());
+            if (!project) return fail("No such project.");
+            const local = Permissions.from(project.data.permissions ?? "").ruleVerdict({ tool: "based." + name, argument: mainArgument(input) });
+            if (local?.effect === "deny") return fail("Not allowed by the project rules in Based.");
+            if (!schedule) input.project = project.id;
+            projectApproval = local?.effect === "ask";
+          }
+          if (projectApproval || rule?.effect !== "allow" || input.delete === true || (schedule && schedule.data.agentID !== MAIN_AGENT_ID)) {
             return text(createToolRequest(pages.store, {
               name, input, actor: opts.appActor ?? mcpActor(server), title: name === "create_schedule" ? "Create a background routine" : "Change a background routine",
               preview: JSON.stringify(input, null, 2), ...(pages.requestPlace ? { place: pages.requestPlace } : {}),

@@ -68,6 +68,9 @@ it("requires explicit MCP rights, validates time zones and reports the budget an
   try {
     expect(JSON.stringify((await call("create_schedule", args)).content)).toContain("Asked");
     expect(agents.schedules()).toHaveLength(0);
+    const project = agents.createProject("Finance");
+    expect(JSON.stringify((await call("create_schedule", { ...args, project: project.name })).content)).toContain("Asked");
+    expect(agents.runs().some((r) => JSON.stringify(r.data.approval?.arguments).includes(project.id))).toBe(true);
     agents.saveMain((d) => { d.permissions.rules = "allow based.create_schedule\nallow based.update_schedule"; });
     expect((await call("create_schedule", { ...args, timeZone: "Bad/Zone" })).isError).toBe(true);
     expect((await call("create_schedule", args)).isError).not.toBe(true);
@@ -116,6 +119,7 @@ it.each([true, false])("reports missed meetings and orphaned leases in Home and 
   const after = await start();
   apps.push(after);
   const current = new AgentStore(after.sync.store, () => now);
+  current.updateSchedule(schedule.id, { prompt: "Updated" });
   await after.scheduler.cycle();
   await after.scheduler.cycle();
   const snapshot = current.snapshot();
@@ -152,7 +156,13 @@ it("only runs new capture receipts from sync and isolates a failed delivery from
   store.applyRemote(archive.allRecords());
   expect(app.scheduler.routines.waiting).toBe(0);
   saveQuickCapture(phone, { ...old, id: "new", text: "From the phone" });
-  store.applyRemote(phone.allRecords());
+  const records = phone.allRecords();
+  store.applyRemote(records.filter((r) => r.kind === "block" && r.data.type === "notification"));
+  app.scheduler.tick();
+  now += 31 * 60_000;
+  expect(app.scheduler.tick()).toBe(0);
+  expect(app.scheduler.routines.waiting).toBe(2);
+  store.applyRemote(records);
   expect(app.scheduler.routines.waiting).toBe(2);
   vi.spyOn(AgentStore.prototype, "fireRoutine").mockImplementationOnce(() => { throw new Error("Fixture"); });
   expect(app.scheduler.tick()).toBe(1);
@@ -199,11 +209,27 @@ it("keeps processing calendar rules and reports persistent event errors", async 
   expect(app.scheduler.tick()).toBe(1);
   agents.createSchedule("Ideas", "", "File", { trigger: { kind: "event", event: "capture.received" } });
   saveQuickCapture(agents.store, { id: "idea", at: now, source: "watch", text: "Inbox" });
+  agents.createSchedule("Broken calendar", "", "Prepare", { trigger });
   mock.mockImplementation(fail);
   for (let attempt = 0; attempt < 3; attempt++) {
     app.scheduler.tick();
     now += 60_000;
   }
   expect(app.scheduler.routines.waiting).toBe(0);
+  expect(agents.runs().find((r) => r.name === "Broken calendar")?.data.status).toBe("failed");
   expect(agents.runs().find((r) => r.name === "Ideas")?.data).toMatchObject({ status: "failed", result: expect.stringContaining("retry") });
+});
+
+it("stops a priced routine at its own limit before continuing", async () => {
+  const model = new ScriptedEngine({ script: [
+    { event: { type: "usage", inputTokens: 1, outputTokens: 1, costUSD: 0.1 } },
+    { wait: 5 }, { text: "Never continue" },
+  ] });
+  const app = await startApp({ scheduleEvery: 3_600_000, agentEngine: () => () => model });
+  apps.push(app);
+  const agents = new AgentStore(app.sync.store);
+  agents.saveMain((d) => { d.eurPerUSD = 1; });
+  const s = agents.createSchedule("Limited", "", "File", { trigger: { kind: "event", event: "capture.received" }, budgetEUR: 0.1 });
+  const run = agents.fireRoutine(s.id, { kind: "event", event: "capture.received", key: "price" })!;
+  await vi.waitFor(() => expect(agents.run(run.id)?.data).toMatchObject({ status: "failed", result: "Stopped: run budget of 0.10 € reached" }));
 });

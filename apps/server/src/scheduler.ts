@@ -7,7 +7,7 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { TaskRowAgents, toMs, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { BackgroundProjects } from "./background.js";
 import type { EffectLedger } from "./effect-ledger.js";
@@ -57,6 +57,8 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore): AgentRunB
 }
 
 export class Scheduler {
+  private readonly calendarFailures = new Map<string, number>();
+  private activeCalendars = new Set<string>();
   private settled: ReturnType<typeof setTimeout> | undefined;
   private deadline: number | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -95,19 +97,30 @@ export class Scheduler {
     return this.runner !== undefined;
   }
 
+  private watchCalendars(initial = false) {
+    const journal = this.opts.journal;
+    if (!journal || this.store.isReadOnly || !this.executes) return;
+    const active = new Set<string>();
+    for (const s of this.agents.schedules()) {
+      if (!s.data.enabled || !triggerOf(s.data)?.serverCalendar) continue;
+      active.add(s.id);
+      if (initial ? journal.calendarThrough(s.id) === undefined : !this.activeCalendars.has(s.id)) {
+        journal.markCalendar(s.id, this.now());
+      }
+    }
+    this.activeCalendars = active;
+  }
+
   start() {
     if (this.timer) return;
     if (!this.store.isReadOnly) this.agents.reconcileDelegations();
     this.routines.prime();
+    this.watchCalendars(true);
     const tasks = this.tasks;
     this.unobserve = this.store.observe((c) => {
       if (c.keys.some((key) => key.startsWith("block:") && this.store.blocks.get(key.slice(6))?.type === SCHEDULE_TYPE)) {
         this.routines.prime();
-        if (this.opts.journal) for (const s of this.agents.schedules()) {
-          if (c.created?.has(`block:${s.id}`) && triggerOf(s.data)?.serverCalendar) {
-            this.opts.journal.markCalendar(s.id, this.now());
-          }
-        }
+        this.watchCalendars();
       }
       this.routines.note(c);
       this.armEvents();
@@ -230,16 +243,28 @@ export class Scheduler {
     const active = new Set(this.agents.projects().filter((p) => p.data.status === "active").map((p) => p.id));
     const routines = enabled.filter(({ data }) => !data.projectID || active.has(data.projectID));
     const journal = this.opts.journal;
-    const checks = routines.map((s) => ({ s, last: journal ? Math.max(toMs(s.updatedAt), journal.calendarThrough(s.id) ?? now) : now }));
+    const checks = routines.map((s) => ({ s, last: journal?.calendarThrough(s.id) ?? now }));
     const fromMs = Math.min(now - CALENDAR_START_WINDOW_MS, ...checks.map(({ last }) => last));
     const events = workspaceEvents(this.store, { fromMs, toMs: now + MAX_LEAD_MINUTES * 60_000 + 1 });
     let created = 0;
     for (const { s, last } of checks) {
       let success = true;
       for (const { routineID, cause } of calendarFires([s], events, now, last)) {
+        const key = routineID + "/" + cause.key;
+        const event = { ...cause, serverCalendar: true };
         try {
-          if (this.agents.fireRoutine(routineID, { ...cause, serverCalendar: true }, now)) created++;
+          if (this.agents.fireRoutine(routineID, event, now)) created++;
+          this.calendarFailures.delete(key);
         } catch {
+          const attempts = (this.calendarFailures.get(key) ?? 0) + 1;
+          this.calendarFailures.set(key, attempts);
+          if (attempts >= 3) {
+            try {
+              this.agents.failRoutineDelivery(routineID, event);
+              this.calendarFailures.delete(key);
+              continue;
+            } catch { this.opts.log?.warning("scheduler: failed to save calendar error"); }
+          }
           success = false;
           this.opts.log?.warning("scheduler: calendar delivery failed");
         }
