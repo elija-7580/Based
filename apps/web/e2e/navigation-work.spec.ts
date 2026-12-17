@@ -89,7 +89,7 @@ test("Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffe
 });
 
 test("Dateiname und Betreff öffnen Datei und Unterhaltung direkt", async ({ page }) => {
-  await page.addInitScript(installMailFake, {});
+  await page.addInitScript(installMailFake, { accounts: 2 });
   await page.goto("/#drive");
   await page.reload();
   await page.getByTestId("drive-file-input").setInputFiles([{ name: "Juniper.txt", mimeType: "text/plain", buffer: Buffer.from("Juniper notes") }]);
