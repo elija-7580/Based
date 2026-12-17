@@ -119,6 +119,8 @@ function sanitize(raw: unknown): AiSettings {
 }
 
 export interface AiConfigOptions {
+  /** A workspace server selects the default at run time. The Mac sidecar is a direct device provider. */
+  automaticServer?: () => boolean;
   runtime?: () => ServerRuntime;
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
   secrets?: () => SecretStore;
@@ -156,11 +158,14 @@ export class AiConfig {
   /** Chat → Codex-Sitzung auf dem Server (nur für diese Seite; nach Neuladen beginnt eine neue mit Transkript). */
   private readonly codexSessions = new Map<string, string>();
 
+  private readonly automaticServer: AiConfigOptions["automaticServer"];
+  private snapshot: AiState | undefined;
   private explicitPlan: string | undefined;
   private readonly runtime: AiConfigOptions["runtime"];
 
   constructor(opts: AiConfigOptions = {}) {
     this.runtime = opts.runtime;
+    this.automaticServer = opts.automaticServer;
     this.storage = "storage" in opts ? opts.storage : browserStorage();
     this.secretStore = opts.secrets ?? secretVault;
     this.server = opts.server ?? syncServer;
@@ -173,7 +178,15 @@ export class AiConfig {
     this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, compatible: false }, loaded: false };
   }
 
-  getState = (): AiState => this.state;
+  /** Expose automatic routing until a model is pinned. Do not persist a server decision as a device setting. */
+  getState = (): AiState => {
+    if (this.snapshot) return this.snapshot;
+    const followsServer = this.automaticServer?.() && !this.explicitPlan && this.activeModel()?.source;
+    this.snapshot = followsServer
+      ? { ...this.state, settings: { ...this.state.settings, compute: "auto" } }
+      : this.state;
+    return this.snapshot;
+  };
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -182,6 +195,7 @@ export class AiConfig {
 
   private set(patch: Partial<AiState>) {
     this.state = { ...this.state, ...patch };
+    this.snapshot = undefined;
     for (const fn of this.listeners) fn();
   }
 
@@ -236,7 +250,10 @@ export class AiConfig {
     const next: AiSettings = { ...s, providers: { ...s.providers, [kind]: { ...s.providers[kind], ...patch } } };
     // Ein gewähltes Modell, das es nicht mehr gibt, abwählen.
     const chosen = next.model ? splitModelRef(next.model) : undefined;
-    if (chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) delete next.model;
+    if (chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) {
+      delete next.model;
+      this.explicitPlan = undefined;
+    }
     this.save(next);
   }
 
@@ -275,6 +292,7 @@ export class AiConfig {
 
   /** BSD-242: Low/Auto/High einschalten (`undefined` = wieder das gewählte Modell). */
   setCompute(level: ComputeLevel | undefined) {
+    if (level) this.explicitPlan = undefined;
     const next = { ...this.state.settings };
     if (level) next.compute = level;
     else delete next.compute;
@@ -358,7 +376,7 @@ export class AiConfig {
     if (!server) return this.localChoice();
     if (this.state.settings.model) {
       // Eine lokale Wahl bleibt auch nach einem Neustart lokal.
-      const selected = this.deviceModels().find(m => m.usable && m.ref === this.state.settings.model &&
+      const selected = this.models().find(m => m.usable && m.ref === this.state.settings.model &&
         (this.isLocal(m) || m.ref === this.explicitPlan));
       if (selected) return selected;
     }
@@ -476,7 +494,7 @@ function appConfig(): AiConfig {
     const remote = sync.serverModel();
     return remote ? sync : sidecar;
   };
-  const config = new AiConfig({ server: () => runtime() === sync ? syncServer() : local, runtime });
+  const config = new AiConfig({ server: () => runtime() === sync ? syncServer() : local, runtime, automaticServer: () => runtime() === sync });
   let previous = runtime();
   for (const rt of [sync, sidecar]) rt.subscribe(() => {
     const selected = runtime();

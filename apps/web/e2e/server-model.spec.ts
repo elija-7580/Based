@@ -72,8 +72,9 @@ test("Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel",
     await expect(panel).toBeVisible();
     await expect(panel.getByText("chatgpt/auto", { exact: true }).first()).toBeVisible();
     await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
+    const count = await panel.getByTestId("assistant-message").count();
     await panel.getByLabel("Ask Based").fill("hello");
     await panel.getByLabel("Ask Based").press("Enter");
-    await expect(panel.getByTestId("assistant-message").last()).toContainText("Hi there", { timeout: 30_000 });
+    await expect(panel.getByTestId("assistant-message").nth(count)).toContainText("Hi there", { timeout: 30_000 });
   }
 });

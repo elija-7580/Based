@@ -23,6 +23,23 @@ function device(request?: typeof fetch) {
 }
 
 describe("G1", () => {
+  it("folgt dem Workspace-Server automatisch und lässt ein bereites Abo ausdrücklich wählen", () => {
+    const { rt, storage } = device();
+    const cfg = new AiConfig({ runtime: () => rt, automaticServer: () => true, storage });
+    rt.subscribe(() => cfg.modelChanged());
+    rt.note(plan);
+    expect(cfg.getState().settings.compute).toBe("auto");
+    expect(cfg.getState()).toBe(cfg.getState());
+    expect(cfg.activeModel()?.ref).toBe("chatgpt/auto");
+    expect(storage.setItem).not.toHaveBeenCalled();
+    cfg.setChatGPT(true);
+    expect(cfg.getState().settings.compute).toBeUndefined();
+    rt.note({ providers: [{ id: "chatgpt", ready: true, summary: "OK" }, { id: "claude", ready: true, isDefault: true }] });
+    expect(cfg.activeModel()?.ref).toBe("chatgpt/auto");
+    cfg.setChatGPT(false);
+    expect(cfg.activeModel()?.ref).toBe("claude/auto");
+    expect(cfg.getState().settings.compute).toBe("auto");
+  });
   it("bevorzugt die Serverwahl vor alten automatisch gespeicherten Abos", () => {
     const { rt, config } = device();
     config.setClaudePlan(true);
