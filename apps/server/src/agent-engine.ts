@@ -78,6 +78,7 @@ export interface ServerProviderStatus {
   fix: string | undefined;
   /** Führt Läufe aus, die keinen Anbieter nennen. */
   isDefault: boolean;
+  model?: string;
 }
 
 export interface ServerAgentConfig {
@@ -103,6 +104,26 @@ const splitRef = (ref: string | undefined): { kind: string; model: string } | un
   const slash = ref?.indexOf("/") ?? -1;
   return ref && slash > 0 && ref.length > slash + 1 ? { kind: ref.slice(0, slash), model: ref.slice(slash + 1) } : undefined;
 };
+
+/** Only the server knows the configured model and which CLI sessions are signed in. */
+export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
+  const selected = providers.find(p => p.isDefault);
+  if (selected?.ready && selected.model && (selected.kind === "key" || ["chatgpt", "claude"].includes(selected.id))) {
+    return { ready: true, ref: selected.id + "/" + selected.model, source: selected.kind === "plan" ? "plan" : "server" } as const;
+  }
+  if (selected?.kind === "key") {
+    return { ready: false, fix: selected.fix ? "Auf dem Server " + selected.fix + " prüfen." : "Servermodell prüfen." } as const;
+  }
+  const missing = providers.find(p => p.fix?.startsWith("BASED_AGENT_MODEL="));
+  const blocked = providers.find(p => p.summary.includes("BASED_CODING_ENV"));
+  const login = selected?.kind === "plan" ? selected : providers.find(p => p.fix === "claude" || p.fix === "codex login");
+  const fix = login?.fix === "codex login" ? "Auf dem Server anmelden mit docker compose exec based codex login --device-auth." :
+    login?.fix === "claude" ? "Auf dem Server docker compose exec based claude starten und /login eingeben." :
+    blocked ? "API-Zugang aus BASED_CODING_ENV entfernen und den Server neu starten." :
+    missing ? "Auf dem Server " + missing.fix + " setzen." :
+    "Modell auf dem Server prüfen und den Server mit --coding-root starten.";
+  return { ready: false, fix } as const;
+}
 
 /** Anbieter und Engines des Servers: wer eingerichtet ist, wer Standard ist, welche Engine ein Lauf bekommt. */
 export class ServerAgents {
@@ -140,15 +161,25 @@ export class ServerAgents {
     return first && bare ? { kind: first, model: bare } : undefined;
   }
 
-  /** Explicit server choice, then signed-in subscription, then server key. */
-  private async defaultChoice(): Promise<{ kind: string; model: string } | undefined> {
+  /** Explicit server choice, otherwise use a subscription when CLI sessions are enabled. */
+  private async defaultChoice(status?: { claude: boolean; chatgpt: boolean }): Promise<{ kind: string; model: string } | undefined> {
     const d = this.defaultRef();
     const plan = this.plan;
     if (!plan || this.c.env.BASED_AGENT_PROVIDER?.trim() || this.c.env.BASED_AGENT_MODEL?.trim()) return d;
-    if ((await claudeStatusOf(plan.coding, plan.host)).ready) return { kind: "claude", model: "auto" };
-    if ((await chatgptStatusOf(plan.coding, plan.host)).ready) return { kind: "chatgpt", model: "auto" };
+    if (status?.claude ?? (await claudeStatusOf(plan.coding, plan.host)).ready) return { kind: "claude", model: "auto" };
+    if (status?.chatgpt ?? (await chatgptStatusOf(plan.coding, plan.host)).ready) return { kind: "chatgpt", model: "auto" };
     const hasClaude = plan.coding.agents().some((a) => a.id === "claude");
-    return d ?? { kind: hasClaude ? "claude" : "chatgpt", model: "auto" };
+    if (!hasClaude && !plan.coding.agents().some(a => a.id === "codex")) return d;
+    // Do not start spending API credits merely because the last signed-in CLI logged out.
+    return { kind: hasClaude ? "claude" : "chatgpt", model: "auto" };
+  }
+
+  async chatProvider(ref: string) {
+    const model = resolveServerModel(await this.status());
+    if (!model.ready || model.source !== "server" || model.ref !== ref) return undefined;
+    const choice = splitRef(ref)!;
+    const provider = this.provider(choice.kind);
+    return provider && { provider, model: choice.model };
   }
 
   /** Weitere Agenten-CLIs dieses Servers (Gemini, OpenCode, Copilot …): alles außer Claude Code und Codex. */
@@ -228,7 +259,6 @@ export class ServerAgents {
   /** Zustand aller Anbieter für die Oberfläche (Verbindungen). Nennt nie einen Schlüssel. */
   async status(): Promise<ServerProviderStatus[]> {
     const plan = this.plan;
-    const def = await this.defaultChoice();
     const out: ServerProviderStatus[] = [];
     const noRoot = "Start based-server with --coding-root <folder> (the Docker setup does this).";
     if (plan) {
@@ -243,17 +273,25 @@ export class ServerAgents {
       const st = await this.cliStatus(a.id);
       out.push({ id: a.id, name: a.name, kind: "plan", ready: st.ready, summary: st.summary, fix: st.fix, isDefault: false });
     }
+    const def = await this.defaultChoice({
+      claude: out.some(p => p.id === "claude" && p.ready),
+      chatgpt: out.some(p => p.id === "chatgpt" && p.ready),
+    });
     const keyed = new Set(this.keyed());
     const key = (id: string, name: string, variable: string) => {
       const ready = keyed.has(id);
-      const needsModel = ready && id !== "anthropic" && def?.kind === id && !def.model;
-      out.push({ id, name, kind: "key", ready, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
+      const needsModel = ready && id !== "anthropic" && (!def || (def.kind === id && !def.model));
+      out.push({ id, name, kind: "key", ready: ready && !needsModel, summary: ready ? (needsModel ? "Key is set, but no model is chosen." : "Set up on the server.") : "Not set up.", fix: ready ? (needsModel ? `BASED_AGENT_MODEL=${id}/<model>` : undefined) : variable, isDefault: false });
     };
     key("anthropic", "Anthropic API", "BASED_ANTHROPIC_API_KEY");
     for (const p of KEY_PROVIDERS) key(p.id, p.name, `BASED_${p.id.toUpperCase()}_API_KEY`);
     key("ollama", "Ollama", "BASED_OLLAMA_URL");
     key("compatible", "OpenAI-compatible server", "BASED_COMPATIBLE_URL");
-    for (const p of out) p.isDefault = def?.kind === p.id;
+    const selected = out.find(p => p.id === def?.kind);
+    if (selected && def) {
+      selected.isDefault = true;
+      if (selected.ready && def.model) selected.model = def.model;
+    }
     return out;
   }
 }

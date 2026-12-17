@@ -28,7 +28,8 @@ import { registerAccountRoutes } from "./accounts-routes.js";
 import { registerMailTasks } from "./mail/tasks.js";
 import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
-import type { ServerProviderStatus } from "./agent-engine.js";
+import { registerModelStream } from "./model-stream.js";
+import { resolveServerModel, type ServerAgents, type ServerProviderStatus } from "./agent-engine.js";
 import { TerminalSockets } from "./terminal-ws.js";
 import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
@@ -105,6 +106,7 @@ export interface AppOptions extends SyncServiceOptions {
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
   agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
+  agentModels?: (store: WorkspaceStore) => ServerAgents;
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
   /** Abo-Verbrauch (Claude, ChatGPT) für `GET /agents/v1/usage` (plan-usage.ts); ohne: leere Liste. */
   planUsage?: (() => Promise<PlanUsage[]>) | undefined;
@@ -194,7 +196,9 @@ export function createApp(opts: AppOptions): App {
   const scheduler = new Scheduler(sync.store, { log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(engine ? { engine } : {}) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
+  const models = opts.agentModels?.(sync.store);
   const agentProviders = opts.agentProviders?.(sync.store);
+  const providerStatus = async () => models ? models.status() : await agentProviders?.() ?? [];
   if (opts.scheduleEvery !== false) scheduler.start();
   // BSD-315: eigene Geräte des Besitzers (Handy im Tailnet) mit eigenem, widerrufbarem Token.
   const devices = new OwnerDevices(db);
@@ -433,7 +437,20 @@ export function createApp(opts: AppOptions): App {
   void images.start();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
-  const ideas = registerCaptureIdeas(router, { db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: opts.scheduleEvery !== false,
+  const ideas = registerCaptureIdeas(router, {
+    defaultPlan: async () => {
+      const providers = await providerStatus();
+      const model = resolveServerModel(providers);
+      if (model.ready && model.source === "plan") return { ref: model.ref };
+      if (providers.some(p => p.isDefault && p.kind === "key")) {
+        const plan = providers.find(p => p.kind === "plan" && p.ready && (p.id === "claude" || p.id === "chatgpt"));
+        if (plan) return { ref: plan.id + "/auto" };
+        const hint = resolveServerModel(providers.filter(p => p.kind === "plan"));
+        if (!hint.ready) return { fix: hint.fix };
+      }
+      return model.ready ? {} : { fix: model.fix };
+    },
+    db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: opts.scheduleEvery !== false,
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });
   const captureTriage = registerCaptureTriage(router, {
     ...(opts.cloudRoots ? { filing: { assets, source: opts.cloudRoots } } : {}),
@@ -452,7 +469,11 @@ export function createApp(opts: AppOptions): App {
     enabled: !!scheduler.projects && opts.scheduleEvery !== false && !sync.store.isReadOnly,
     ...(scheduler.projects ? { model: scheduler.projects.model.label } : {}), github: github.status(),
   }));
-  router.add("GET", "/agents/v1/providers", async () => json({ executes: scheduler.executes, calendarTriggers: scheduler.executes, providers: agentProviders ? await agentProviders() : [] }));
+  router.add("GET", "/agents/v1/providers", async () => {
+    const providers = await providerStatus();
+    return json({ executes: scheduler.executes, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
+  });
+  if (models) registerModelStream(router, models);
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 
   // MARK: Backups (BSD-274)

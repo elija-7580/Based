@@ -10,6 +10,8 @@ import {
   AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, routeModel,
   type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
 } from "@based/brain";
+import { serverProvider } from "../ai/serverProvider.js";
+import { ServerRuntime, serverRuntime } from "./serverRuntime.js";
 import type { SecretStore } from "../shell/secrets.js";
 import { modelServer, needsFreshKey } from "./modelCatalog.js";
 import { localServer } from "../desktop/localServer.js";
@@ -54,6 +56,10 @@ export interface AiSettings {
   providers: Record<ProviderKind, ProviderSettings>;
   /** Gewähltes Modell als „<anbieter>/<modell>“. */
   model?: string;
+  /** Old installations also saved automatic adoptions as model. Only new explicit choices pin a plan. */
+  pinnedPlan?: true;
+  pinnedDevice?: true;
+  pinnedServer?: true;
   permission: PermissionMode;
   /** BSD-245: Modus vor dem Plan-Modus. */
   planReturn?: PermissionMode;
@@ -62,6 +68,7 @@ export interface AiSettings {
 }
 
 export interface ModelChoice {
+  source?: "plan" | "server";
   ref: string;
   kind: ProviderKind;
   model: string;
@@ -112,10 +119,17 @@ function sanitize(raw: unknown): AiSettings {
   if (r.permission === "ask" || r.permission === "askEdits" || r.permission === "free" || r.permission === "plan") out.permission = r.permission;
   if (r.planReturn === "ask" || r.planReturn === "askEdits" || r.planReturn === "free") out.planReturn = r.planReturn;
   if (isComputeLevel(r.compute)) out.compute = r.compute;
+  else if (out.model && (/^chatgpt\/(low|high)$/.test(out.model) ||
+    (r.pinnedPlan && /^(claude|chatgpt)\/auto$/.test(out.model)))) out.pinnedPlan = true;
+  else if (r.pinnedServer && out.model) out.pinnedServer = true;
+  else if (r.pinnedDevice && out.model && splitModelRef(out.model)) out.pinnedDevice = true;
   return out;
 }
 
 export interface AiConfigOptions {
+  /** A workspace server selects the default at run time. The Mac sidecar is a direct device provider. */
+  automaticServer?: () => boolean;
+  runtime?: () => ServerRuntime;
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
   secrets?: () => SecretStore;
   /** Verbundener based-server (für ChatGPT über Codex); Standard: Einstellungen → Sync & server. */
@@ -152,7 +166,16 @@ export class AiConfig {
   /** Chat → Codex-Sitzung auf dem Server (nur für diese Seite; nach Neuladen beginnt eine neue mit Transkript). */
   private readonly codexSessions = new Map<string, string>();
 
+  private readonly automaticServer: AiConfigOptions["automaticServer"];
+  private snapshot: AiState | undefined;
+  private get explicitPlan() {
+    return this.state.settings.pinnedPlan ? this.state.settings.model : undefined;
+  }
+  private readonly runtime: AiConfigOptions["runtime"];
+
   constructor(opts: AiConfigOptions = {}) {
+    this.runtime = opts.runtime;
+    this.automaticServer = opts.automaticServer;
     this.storage = "storage" in opts ? opts.storage : browserStorage();
     this.secretStore = opts.secrets ?? secretVault;
     this.server = opts.server ?? syncServer;
@@ -165,7 +188,15 @@ export class AiConfig {
     this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, compatible: false }, loaded: false };
   }
 
-  getState = (): AiState => this.state;
+  /** Expose automatic routing until a model is pinned. Do not persist a server decision as a device setting. */
+  getState = (): AiState => {
+    if (this.snapshot) return this.snapshot;
+    const followsServer = this.automaticServer?.() && !this.explicitPlan && !this.state.settings.pinnedServer && this.activeModel()?.source;
+    this.snapshot = followsServer
+      ? { ...this.state, settings: { ...this.state.settings, compute: "auto" } }
+      : this.state;
+    return this.snapshot;
+  };
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -174,6 +205,7 @@ export class AiConfig {
 
   private set(patch: Partial<AiState>) {
     this.state = { ...this.state, ...patch };
+    this.snapshot = undefined;
     for (const fn of this.listeners) fn();
   }
 
@@ -215,7 +247,8 @@ export class AiConfig {
     const current = this.state.settings;
     const hasKey = key ? { ...this.state.hasKey, [kind]: true } : this.state.hasKey;
     const settings = { ...current, providers: { ...current.providers, [kind]: { baseURL, models } } };
-    const selected = this.activeModel();
+    const selected = this.localChoice();
+    if (this.explicitPlan || current.pinnedServer) return this.save(settings, hasKey);
     if (!selected || selected.kind === kind && !models.includes(selected.model)) {
       settings.model = kind + "/" + models[0];
       delete settings.compute;
@@ -228,7 +261,11 @@ export class AiConfig {
     const next: AiSettings = { ...s, providers: { ...s.providers, [kind]: { ...s.providers[kind], ...patch } } };
     // Ein gewähltes Modell, das es nicht mehr gibt, abwählen.
     const chosen = next.model ? splitModelRef(next.model) : undefined;
-    if (chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) delete next.model;
+    if (!next.pinnedServer && chosen && chosen.kind === kind && !next.providers[kind].models.includes(chosen.model)) {
+      delete next.model;
+      delete next.pinnedPlan;
+      delete next.pinnedDevice;
+    }
     this.save(next);
   }
 
@@ -258,6 +295,13 @@ export class AiConfig {
   /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
   setModel(ref: string | undefined) {
     const next = { ...this.state.settings };
+    if (ref && /^(chatgpt|claude)\//.test(ref)) next.pinnedPlan = true;
+    else delete next.pinnedPlan;
+    const device = ref && !next.pinnedPlan && this.deviceModels().find(m => m.ref === ref);
+    if (device && (this.isLocal(device) || this.runtime?.().serverModel()?.ref !== ref)) next.pinnedDevice = true;
+    else delete next.pinnedDevice;
+    if (ref && !next.pinnedDevice && !next.pinnedPlan && this.runtime?.().serverModel()?.ref === ref) next.pinnedServer = true;
+    else delete next.pinnedServer;
     if (ref) next.model = ref;
     else delete next.model;
     delete next.compute;
@@ -267,6 +311,7 @@ export class AiConfig {
   /** BSD-242: Low/Auto/High einschalten (`undefined` = wieder das gewählte Modell). */
   setCompute(level: ComputeLevel | undefined) {
     const next = { ...this.state.settings };
+    if (level) { delete next.pinnedServer; delete next.pinnedPlan; delete next.pinnedDevice; }
     if (level) next.compute = level;
     else delete next.compute;
     this.save(next);
@@ -280,7 +325,7 @@ export class AiConfig {
     // BSD-392: Budget des Agenten ab 80 % → Low, auch ohne eingestellte Stufe.
     const level = this.state.settings.compute ?? (opts.forceLow ? "auto" : undefined);
     const active = this.activeModel();
-    if (!level) return { choice: active };
+    if (!level || !active || this.serverModel()) return { choice: active };
     const usable = this.models().filter((m) => m.usable && !providerInfo(m.kind).viaServer);
     if (usable.length === 0) return { choice: active };
     const route = routeModel(task, level, usable.map((m) => ({ ref: m.ref, ...(this.isLocal(m) ? { onDevice: true } : {}) })), { defaultModel: active && providerInfo(active.kind).viaServer ? undefined : active?.ref, ...(opts.forceLow ? { forceLow: true } : {}) });
@@ -302,25 +347,88 @@ export class AiConfig {
 
   /** Alle eingetragenen Modelle. */
   models(): ModelChoice[] {
+    const selected = this.serverChoice(this.runtime?.().serverModel());
+    const local = this.deviceModels();
+    if (!selected || (this.state.settings.model === selected.ref && !this.state.settings.pinnedServer &&
+      local.some(m => m.ref === selected.ref && (this.state.settings.pinnedDevice || this.isLocal(m))))) return local;
+    return [selected, ...local.filter(m => m.ref !== selected.ref)];
+  }
+
+  private planReady(kind: ProviderKind) {
+    if (!this.runtime) return this.server() !== undefined;
+    return this.serverModel()?.ref?.startsWith(kind + "/") === true ||
+      this.providers().some(p => p.id === kind && p.ready);
+  }
+
+  private deviceModels(): ModelChoice[] {
     const { settings, hasKey } = this.state;
     return KINDS.flatMap((kind) => {
       const p = settings.providers[kind];
-      const usable = providerInfo(kind).viaServer ? this.server() !== undefined : p.baseURL.trim() !== "" && (!providerInfo(kind).needsKey || hasKey[kind]);
+      const usable = providerInfo(kind).viaServer
+        ? this.planReady(kind)
+        : p.baseURL.trim() !== "" && (!providerInfo(kind).needsKey || hasKey[kind]);
       return p.models.map((model) => ({ ref: `${kind}/${model}`, kind, model, usable }));
     });
   }
 
   isLocal(choice: ModelChoice): boolean {
-    if (providerInfo(choice.kind).viaServer) return false;
+    if (choice.source || providerInfo(choice.kind).viaServer) return false;
     try {
       const url = new URL(this.state.settings.providers[choice.kind].baseURL);
       return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     } catch { return false; }
   }
 
-  /** Das Modell, das der Chat benutzt: das gewählte, sonst das erste nutzbare. */
+  serverReachable() { return this.runtime?.().getState().reachable === true; }
+
+  serverModel() {
+    const runtime = this.runtime?.();
+    const status = runtime?.serverModel();
+    if (this.state.settings.pinnedServer && status && !status.checking && runtime?.getState().reachable &&
+      (status.source !== "server" || status.ref !== this.state.settings.model)) {
+      return { ...status, ref: undefined, source: undefined, fix: "Das gewählte Servermodell ist nicht mehr verfügbar. Modell neu wählen." };
+    }
+    const pin = this.explicitPlan;
+    if (!pin || !runtime || !status || status.checking || !runtime.getState().reachable) return status;
+    const id = pin.split("/")[0]!;
+    if (status.ref?.startsWith(id + "/") || runtime.providerList().some(p => p.id === id && p.ready)) {
+      return { ...status, ref: pin, source: "plan" as const };
+    }
+    const fix = id === "chatgpt"
+      ? "Auf dem Server anmelden mit docker compose exec based codex login --device-auth."
+      : "Auf dem Server docker compose exec based claude starten und /login eingeben.";
+    return { ...status, ref: undefined, source: undefined, fix };
+  }
+
+  private serverChoice(status = this.serverModel()): ModelChoice | undefined {
+    const { source, ref } = status ?? {};
+    if (!source || !ref) return undefined;
+    const choice = splitModelRef(ref);
+    return { ref, source, kind: choice?.kind ?? "compatible", model: ref.slice(ref.indexOf("/") + 1), usable: true };
+  }
+
+  needsDeviceModel() {
+    const { pinnedDevice, model, pinnedServer } = this.state.settings;
+    return !!pinnedDevice || !!(model && !pinnedServer && this.deviceModels().some(m => m.ref === model && this.isLocal(m)));
+  }
+
   activeModel(): ModelChoice | undefined {
-    const all = this.models().filter((m) => m.usable);
+    const server = this.serverModel();
+    if (this.runtime && (this.explicitPlan || this.state.settings.pinnedServer)) return this.serverChoice();
+    if (this.state.settings.model && this.runtime) {
+      const selected = this.deviceModels().find(m => m.ref === this.state.settings.model);
+      // Never route a local prompt elsewhere while its vault is locked or loading.
+      if (this.state.settings.pinnedDevice || (selected && this.isLocal(selected))) {
+        return selected?.usable ? selected : undefined;
+      }
+    }
+    if (!server) return this.localChoice();
+    if (server.checking) return undefined;
+    return this.serverChoice() ?? this.localChoice(true);
+  }
+
+  private localChoice(loopbackOnly = false): ModelChoice | undefined {
+    const all = this.deviceModels().filter((m) => m.usable && (!loopbackOnly || this.isLocal(m)));
     return all.find((m) => m.ref === this.state.settings.model) ?? all[0];
   }
 
@@ -336,12 +444,7 @@ export class AiConfig {
     if (on) this.setModel("claude/auto");
   }
 
-  /**
-   * Mac-Test 12.12.2026: Unter Connections stand „Claude plan … connected“, Chat, Agenten und Routinen meldeten aber
-   * „No model is set up“ – der Server meldet die angemeldete CLI, die App nutzt sie erst nach „Use Claude plan“.
-   * Ist noch gar kein Modell eingerichtet, wird ein auf dem Server bereites Abo deshalb einmal von selbst das Modell
-   * der App (Claude vor ChatGPT). Wer es danach abschaltet, bekommt es nicht wieder untergeschoben.
-   */
+  /** @deprecated Nur für ältere Aufrufer. Die laufende App liest den Serverstatus ohne Übernahme. */
   adoptServerPlan(providers: readonly { id: string; ready: boolean }[], store: Pick<Storage, "getItem" | "setItem"> | undefined = globalThis.localStorage): "claude" | "chatgpt" | undefined {
     if (this.activeModel()) return undefined;
     const plan = providers.find((p) => p.ready && p.id === "claude") ?? providers.find((p) => p.ready && p.id === "chatgpt");
@@ -352,7 +455,16 @@ export class AiConfig {
     return plan.id as "claude" | "chatgpt";
   }
 
-  /** Die Server-Verbindung hat sich geändert (lokaler Server gestartet oder beendet): Oberflächen neu zeichnen. */
+  async refreshProviders() {
+    const runtime = this.runtime?.();
+    await runtime?.refresh();
+    return this.runtime?.().providerList() ?? [];
+  }
+
+  providers() { return this.runtime?.().providerList() ?? []; }
+
+  modelChanged() { this.set({}); }
+
   serverChanged() {
     this.codexSessions.clear();
     this.set({});
@@ -390,6 +502,11 @@ export class AiConfig {
   async provider(choice: ModelChoice, fetch?: typeof globalThis.fetch): Promise<AIProvider> {
     if (choice.kind === "chatgpt") throw new Error("ChatGPT runs as a Codex session, not as an API provider.");
     if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");
+    if (choice.source === "server") {
+      const server = this.server();
+      if (!server || this.serverModel()?.ref !== choice.ref) throw new Error("Server connection changed. Try again.");
+      return serverProvider(server, choice.ref, fetch);
+    }
     const p = this.state.settings.providers[choice.kind];
     const key = (await this.key(choice.kind)) ?? "";
     const f = fetch ? { fetch: (url: string, init: RequestInit) => fetch(url, init) } : {};
@@ -407,40 +524,45 @@ let shared: AiConfig | undefined;
 /** Die Einstellungen dieser App (ein Objekt für Chat und Einstellungen). */
 export const aiConfig = (): AiConfig => (shared ??= appConfig());
 
-/**
- * Server für ChatGPT und das Claude-Abo: der lokale Server der Desktop-App geht vor (auf diesem Rechner sind die
- * CLIs angemeldet), sonst der verbundene based-server – dieselbe Regel wie im Coding-Bereich (`pickConnection`).
- */
+const PLAN_ADOPTED = "based.ai.serverPlanAdopted";
+
+/** Der Workspace-Server entscheidet. Ohne ihn kann die Desktop-App den lokalen CLI-Server verwenden. */
 function appConfig(): AiConfig {
   const ls = localServer();
   let local: { url: string; token: string } | undefined;
-  const config = new AiConfig({ server: () => local ?? syncServer() });
-  const refresh = () => void ls.syncConfig().then((c) => {
+  const sync = serverRuntime();
+  const sidecar = new ServerRuntime({ server: () => local });
+  const runtime = () => {
+    const remote = sync.serverModel();
+    return remote ? sync : sidecar;
+  };
+  const config = new AiConfig({ server: () => runtime() === sync ? syncServer() : local, runtime, automaticServer: () => runtime() === sync });
+  let previous = runtime();
+  for (const rt of [sync, sidecar]) rt.subscribe(() => {
+    const selected = runtime();
+    if (previous !== selected) {
+      previous = selected;
+      config.serverChanged();
+    } else if (selected === rt) config.modelChanged();
+  });
+  let generation = 0;
+  const refresh = async () => {
+    const requested = ++generation;
+    const c = await ls.syncConfig().catch(() => undefined);
+    if (requested !== generation) return;
     if (c?.url === local?.url && c?.token === local?.token) return;
     local = c;
     config.serverChanged();
-    adoptFromServer(config);
-  }, () => undefined);
+    void sidecar.refresh();
+  };
   ls.subscribe(refresh);
-  syncConfig.subscribe(() => { if (!local) config.serverChanged(); });
+  // Die Anmeldung einer lokalen CLI kann außerhalb von Based erfolgen.
+  globalThis.addEventListener?.("focus", () => { if (local) void sidecar.refresh(); });
+  syncConfig.subscribe(() => {
+    config.serverChanged();
+    if (!syncServer()) void sidecar.refresh();
+  });
   refresh();
-  adoptFromServer(config);
+  if (syncServer() && sync.serverModel()?.checking) void sync.refresh();
   return config;
-}
-
-const PLAN_ADOPTED = "based.ai.serverPlanAdopted";
-
-/** Fragt den Server, welche Abos dort angemeldet sind, und übernimmt eins, solange die App noch kein Modell hat. */
-function adoptFromServer(config: AiConfig): void {
-  if (config.activeModel()) return;
-  const s = config.codingClient()?.opts;
-  if (!s || typeof fetch !== "function") return;
-  void fetch(`${s.url.replace(/\/+$/, "")}/agents/v1/providers`, { headers: { Authorization: `Bearer ${s.token}` } })
-    .then(async (r) => (r.ok ? ((await r.json()) as { providers?: { id: string; ready: boolean }[] }).providers ?? [] : []))
-    .then(async (list) => {
-      if (!Array.isArray(list) || !list.length) return;
-      if (!config.getState().loaded) await config.load();
-      const current = config.codingClient()?.opts;
-      if (s.url === current?.url && s.token === current.token) config.adoptServerPlan(list);
-    }, () => undefined);
 }

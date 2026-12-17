@@ -10,6 +10,7 @@ import {
 import type { JSONValue } from "@based/core";
 import { runResearch, type WebApi } from "@based/brain/research";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
+import { resolveModel } from "../ai/model.js";
 import type { AiConfig, ProviderKind } from "./aiConfig.js";
 
 /** Anbieter, die als Sitzung einer CLI auf dem Server laufen (ChatGPT über Codex, Claude-Abo über Claude Code). */
@@ -215,7 +216,13 @@ export class ChatController {
   }
 
   private isReady(): boolean {
-    return this.override !== undefined || this.o.config?.activeModel() !== undefined;
+    return this.override !== undefined || (!!this.o.config && resolveModel(this.o.config).ready);
+  }
+
+  private modelHint(): string {
+    if (!this.o.config) return "Based-Server unter „Sync & server“ verbinden.";
+    const model = resolveModel(this.o.config);
+    return model.ready ? "Erneut versuchen." : model.checking ? "Verbindung wird geprüft…" : model.fix;
   }
 
   /** Engine für Tests/E2E/Vorführungen (ScriptedEngine); `undefined` = wieder das eingestellte Modell. */
@@ -543,7 +550,7 @@ export class ChatController {
    */
   /** Gibt es etwas, das antworten kann (Test-Engine oder eingestelltes Modell)? */
   canWrite(): boolean {
-    return !!this.override || !!this.o.config?.activeModel();
+    return this.isReady();
   }
 
   /**
@@ -556,10 +563,10 @@ export class ChatController {
     const policy: ToolPolicy = { mode: "ask" };
     const engine = this.override ? await this.override({ tools, policy }) : undefined;
     if (!engine) {
-      if (this.override) throw new Error("No model is set up.");
+      if (this.override) throw new Error(this.modelHint());
       const cfg = this.o.config;
       const choice = cfg?.activeModel();
-      if (!cfg || !choice) throw new Error("No model is set up. Add a provider and a model in Settings → Agents & AI.");
+      if (!cfg || !choice) throw new Error(this.modelHint());
       if (viaSession(choice.kind)) return this.oneShot(await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch }), system, prompt, signal, onText);
       const provider = await cfg.provider(choice, this.o.fetch);
       let soFar = "";
@@ -584,7 +591,7 @@ export class ChatController {
   private async complete(system: string, prompt: string, wrap?: (p: AIProvider) => AIProvider): Promise<string> {
     const cfg = this.o.config;
     const choice = cfg?.activeModel();
-    if (!cfg || !choice) throw new Error("No model is set up.");
+    if (!cfg || !choice) throw new Error(this.modelHint());
     // BSD-257: keine Codex-Sitzung je Nebenaufruf (Memory-Vorschläge) – der Hook überspringt das still.
     if (viaSession(choice.kind)) throw new Error("Memory suggestions need an API model.");
     let provider = await cfg.provider(choice, this.o.fetch);
@@ -696,7 +703,7 @@ export class ChatController {
     if (question !== undefined) {
       const web = this.o.web ? await this.o.web().catch((e: unknown) => message(e)) : "Web search isn't available here.";
       if (typeof web === "string") turn.push({ type: "failed", message: web });
-      else if (!this.canWrite()) turn.push({ type: "failed", message: "No model is set up. Add a provider and a model in the chat settings." });
+      else if (!this.canWrite()) turn.push({ type: "failed", message: this.modelHint() });
       else {
         for await (const e of runResearch({ question, web, signal, write: (sys, p, sig) => this.write(sys, p, sig, { maxTokens: 8192 }) })) {
           turn.push(e);
@@ -753,7 +760,7 @@ export class ChatController {
     } catch (e) {
       turn.push({ type: "failed", message: message(e) });
     }
-    if (!engine && !turn.some((e) => e.type === "failed")) turn.push({ type: "failed", message: "No model is set up. Add a provider and a model in the chat settings." });
+    if (!engine && !turn.some((e) => e.type === "failed")) turn.push({ type: "failed", message: this.modelHint() });
     if (engine) {
       const history = [...historyFromEvents(prior), ...(req.extraHistory ?? [])];
       const prompt = req.modelPrompt ?? text;

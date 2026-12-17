@@ -20,6 +20,7 @@ const sources = ["inbox", "share", "watch", "mcp"];
 type Rule = { parentID: string; model: string; dailyLimit: number; since: number };
 type Receipt = NonNullable<NotificationData["captureIdea"]>;
 type Options = {
+  defaultPlan?: () => Promise<{ ref?: string; fix?: string }>;
   db: SqlDatabase; store: WorkspaceStore; ledger: EffectLedger; now: () => number;
   engine: AgentRunnerOptions["engine"] | undefined; background: boolean; onError: () => void;
 };
@@ -109,6 +110,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (prior?.status === "failed" && !manual) return;
     waiting.set(page, id);
     const started = now();
+    let model = setting.model;
     const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
     const sameRule = () => {
       if (stopped || rule !== setting || store.isReadOnly || receipt(id, setting, !!manual)?.page !== page) return false;
@@ -125,7 +127,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         v: 1, kind: "subagent", external: true, title: "Develop idea · " + data.title.slice(0, 120), agentID: MAIN_AGENT_ID,
         status: status === "filed" ? "done" : status === "waiting" ? "needsYou" : status,
         captureIdea: { receiptID: id, sourceID: page, ...(answer ? { pageID } : {}) },
-        modelRef: setting.model, model: setting.model, startedAt: fromMs(started), budgetEUR: 0, costEUR: 0,
+        modelRef: model, model, startedAt: fromMs(started), budgetEUR: 0, costEUR: 0,
         usage: { ...usage }, result: answer ?? reason ?? "",
         ...(finished ? { endedAt: fromMs(now()), durationMs: Math.max(0, now() - started) } : {}),
       };
@@ -155,11 +157,20 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (!text) return record("waiting", data.captureFile ? "Waiting for the recording transcript." : "Waiting for the original note.");
     if (!validParent(setting.parentID)) return record("waiting", "Restore the destination page.");
     if (!engine) return record("waiting", "Connect the selected subscription on the server.");
+    if (model === "subscription") {
+      const choice = await opts.defaultPlan?.();
+      const plan = choice?.ref;
+      if (!sameRule()) return;
+      if (!plan || !/^(?:claude\/auto|chatgpt\/(auto|low|high))$/.test(plan)) {
+        return record("waiting", choice?.fix ?? "Auf dem Server anmelden mit docker compose exec based codex login --device-auth.");
+      }
+      model = plan;
+    }
     let selected: ChatEngine | undefined;
     let selectTimeout: ReturnType<typeof setTimeout> | undefined;
     try {
       selected = await Promise.race([
-        engine({ model: setting.model, runID, policy: { mode: "plan", rules: () => "deny", approve: async () => false } }),
+        engine({ model, runID, policy: { mode: "plan", rules: () => "deny", approve: async () => false } }),
         new Promise<undefined>(resolve => { selectTimeout = setTimeout(() => resolve(undefined), 15_000); }),
       ]);
     } catch { /* The selected plan is unavailable. Never fall back to a paid API. */ }
@@ -169,7 +180,9 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     if (!fresh || !validParent(setting.parentID) || content(page, fresh.data) !== text) {
       return record("waiting", "Source or destination changed. Check the capture and retry.");
     }
-    if (!selected || selected.modelRef !== setting.model) return record("waiting", "Reconnect the selected subscription on the server.");
+    if (!selected || selected.modelRef !== model) return record("waiting", model.startsWith("claude/")
+      ? "Auf dem Server docker compose exec based claude starten und /login eingeben."
+      : "Auf dem Server anmelden mit docker compose exec based codex login --device-auth.");
     const day = Math.floor(now() / 86400000) * 86400000;
     if (Number(db.all("SELECT count(*) AS n FROM server_effects WHERE tool='capture-idea' AND requested>=?", [day])[0]?.n) >= setting.dailyLimit) {
       limited.add(id);
@@ -315,9 +328,11 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     }
     if (typeof input.enabled !== "boolean") return error("Choose enabled", 400);
     const dailyLimit = input.dailyLimit ?? 10;
-    const { parentID, model } = input;
+    const { parentID } = input;
     if (input.enabled) {
-      if (typeof parentID !== "string" || !validParent(parentID) || (model !== "chatgpt/auto" && model !== "claude/auto")
+      // An omitted choice follows the signed-in subscription, never a paid key. Keep any existing explicit pin.
+      const model = input.model === undefined ? rule?.model ?? "subscription" : input.model;
+      if (typeof parentID !== "string" || !validParent(parentID) || (model !== "subscription" && model !== "chatgpt/auto" && model !== "claude/auto")
         || !Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 100) return error("Choose a destination, a subscription and a daily limit from 1 to 100.", 400);
       if (rule?.parentID === parentID && rule.model === model) {
         db.run("UPDATE server_capture_ideas SET daily_limit=? WHERE id=1", [dailyLimit]);

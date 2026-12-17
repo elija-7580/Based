@@ -342,7 +342,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
     ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined }) => serverAgents(store, ctx.mail, ctx.calendar, ctx.web).engine() } : {}),
     projectModel: serverAgents(dummy).projectModel(), github: githubFromEnv(process.env),
-    agentProviders: (store: WorkspaceStore) => { const a = serverAgents(store); return () => a.status(); },
+    agentModels: serverAgents,
     // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token
     planUsage: planUsage({ home: process.env.HOME ?? homedir(), codexHome: process.env.CODEX_HOME }),
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),

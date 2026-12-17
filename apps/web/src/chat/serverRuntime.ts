@@ -7,6 +7,7 @@
 // Führt der verbundene Server Läufe aus (`executes`) und ist dort ein Anbieter bereit, gehören Hintergrund-Läufe
 // (Unteragenten, Zeitpläne, Routinen) dem Server. Die App legt sie nur an und zeigt sie; sie beansprucht keine.
 // Ohne Server bleibt alles wie bisher in der App.
+import type { ServerProvider } from "../connections/serverAgents.js";
 import { syncConfig } from "../shell/storage.js";
 
 export interface ServerRuntimeState {
@@ -22,7 +23,28 @@ export interface ServerRuntimeState {
 }
 
 type Server = { url: string; token: string };
-type Providers = { calendarTriggers?: boolean; executes?: boolean; providers?: { ready?: boolean }[] };
+type ServerModel = { checking?: boolean; ref?: string; source?: "plan" | "server"; fix?: string };
+type Providers = { calendarTriggers?: boolean; executes?: boolean; model?: ServerModel & { ready?: boolean }; providers?: Partial<ServerProvider>[] };
+
+function loginHint(body: Providers) {
+  return body.providers?.some(p => p?.id === "chatgpt") ?
+    "Auf dem Server anmelden mit docker compose exec based codex login --device-auth." :
+    "Auf dem Server docker compose exec based claude starten und /login eingeben.";
+}
+
+function resolveResponse(body?: Providers): ServerModel {
+  if (!body) return { fix: "Server nicht erreichbar. Verbindung unter „Sync & server“ prüfen." };
+  const m = body.model;
+  if (m?.ready === false) return { fix: typeof m.fix === "string" && m.fix || loginHint(body) };
+  if (m?.ready === true && typeof m.ref === "string" && /^[-\w]+\/.+/.test(m.ref)) {
+    if (m.source === "server" || (m.source === "plan" && /^(claude|chatgpt)\//.test(m.ref))) return { ref: m.ref, source: m.source };
+  }
+  // Ältere Server liefern nur die Liste. Ohne explizite Modellroute niemals einen Schlüssel voraussetzen.
+  const plans = body.providers?.filter(p => p?.ready === true && (p.id === "claude" || p.id === "chatgpt"));
+  const pinned = body.providers?.find(p => p?.isDefault);
+  const plan = pinned ? plans?.find(p => p.id === pinned.id) : plans?.[0];
+  return plan ? { ref: plan.id + "/auto", source: "plan" } : { fix: loginHint(body) };
+}
 
 /** Hintergrund-Läufe gehören dem Server, wenn er sie ausführt und dort ein Anbieter bereit ist. */
 export const runsOnServer = (s: ServerRuntimeState): boolean => s.executes && s.ready;
@@ -31,6 +53,20 @@ export class ServerRuntime {
   private state: ServerRuntimeState = { executes: false, ready: false, reachable: false };
   private readonly listeners = new Set<() => void>();
   private asked = 0;
+  private checked: Server | undefined;
+  private providers: ServerProvider[] = [];
+
+  providerList() {
+    const model = this.serverModel();
+    return !model || model.checking ? [] : this.providers;
+  }
+  private model: ServerModel | undefined;
+
+  serverModel(): ServerModel | undefined {
+    const current = this.o.server();
+    if (!current) return undefined;
+    return this.checked?.url === current.url && this.checked.token === current.token ? this.model : { checking: true };
+  }
   private pending: Promise<void> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -52,14 +88,26 @@ export class ServerRuntime {
       if (!target || source.url !== target.url || source.token !== target.token) return;
     }
     if (body && !Array.isArray(body.providers)) body = undefined;
+    const model = resolveResponse(body);
+    const previous = this.serverModel();
+    this.checked = this.o.server();
+    const old = this.providers;
+    this.providers = (body?.providers ?? []).filter((p): p is ServerProvider =>
+      typeof p?.id === "string" && typeof p.ready === "boolean" && "summary" in p && typeof p.summary === "string");
+    this.model = model;
     const next: ServerRuntimeState = { calendarTriggers: body?.calendarTriggers === true, executes: body?.executes === true, ready: (body?.providers ?? []).some((p) => p?.ready === true), reachable: body !== undefined, checkedAt: (this.o.now ?? Date.now)() };
-    const same = next.calendarTriggers === this.state.calendarTriggers && next.executes === this.state.executes && next.ready === this.state.ready && next.reachable === this.state.reachable && this.state.checkedAt !== undefined;
+    const same = JSON.stringify(old) === JSON.stringify(this.providers) && previous?.ref === model.ref && previous?.fix === model.fix && previous?.source === model.source && !previous?.checking && next.calendarTriggers === this.state.calendarTriggers && next.executes === this.state.executes && next.ready === this.state.ready && next.reachable === this.state.reachable && this.state.checkedAt !== undefined;
     this.state = next;
     if (same) return;
     for (const fn of this.listeners) fn();
   }
 
-  /** Den verbundenen Server fragen. Ohne Server, bei altem Server oder Netzfehler: die App führt aus. */
+  disconnect() {
+    this.asked++;
+    this.note(undefined);
+  }
+
+  /** Den verbundenen Server fragen. Bei Netzfehlern bleibt die Warteschlange reserviert. */
   refresh(): Promise<void> {
     const check = this.check();
     this.pending = check;
@@ -93,7 +141,7 @@ export class ServerRuntime {
   /** Alle fünf Minuten nachfragen (eine Anmeldung auf dem Server kann sich ändern). */
   start(everyMs = 5 * 60_000) {
     if (this.timer) return;
-    void this.refresh();
+    if (!this.pending || !this.serverModel()?.checking) void this.refresh();
     this.timer = setInterval(() => void this.refresh(), everyMs);
   }
 }
@@ -104,6 +152,9 @@ export function serverRuntime(): ServerRuntime {
   if (shared) return shared;
   const rt = new ServerRuntime({ server: syncConfig.get });
   syncConfig.subscribe(() => { void rt.refresh(); });
+  globalThis.addEventListener?.("online", () => void rt.refresh());
+  globalThis.addEventListener?.("offline", () => { rt.disconnect(); });
+  globalThis.addEventListener?.("focus", () => { if (syncConfig.get()) void rt.refresh(); });
   shared = rt;
   return rt;
 }
