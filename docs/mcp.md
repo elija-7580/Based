@@ -217,6 +217,8 @@ Not ported from the Swift server: the resources `brain://about` and
 | `list_runs` / `get_run` | Runs newest first (filter `status`); one run with usage, result and sub-runs |
 | `inbox` | Runs that wait for the user |
 | `resolve_inbox` | Answer a local approval with the rule `allow based.resolve_inbox`. Project, server and protected requests always require the user in Based. |
+| `capture_idea` | Save `text` in Inbox with a stable `capture_id` for replay. Server filing needs the owner's destination and subscription consent. |
+| `get_capture` | Read a capture by `source` (inbox, share, watch, mcp) and `capture_id`. Returns the original page, receiptID, idea status, reason, run and result page when available. |
 | `ask_main_agent` | Hand a task to the main agent; it appears on Home and its run shows up in `list_runs` |
 | `list_team` | Agents (name, role) and squads (lead, members) |
 | `assign_task` | Give a task to an agent or squad. For a GitHub review use `issue_task_id` from `get_project`. Same issue revision and assignee return the same run. `get_run` links to the request. Review does not authorize closing the issue. |

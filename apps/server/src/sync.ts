@@ -1,7 +1,7 @@
 // Sync v2 (docs/sync-protocol.md) auf dem TS-Server. Gleicher Aufbau wie BasedBrain `SyncServer`: ein
 // WorkspaceStore auf einer SqlitePersistence mit Change-Log (dasselbe Dateiformat wie Swift `based-server`),
 // eingehende Änderungen werden als „remote“ geloggt, `pull` liest das Change-Log nach `seq`.
-import { AgentStore, dataOf, RUN_TYPE, type RunData } from "@based/brain";
+import { AgentStore, dataOf, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
 import {
   keyOf,
   parseKey,
@@ -224,6 +224,16 @@ export class SyncService {
   pushDecoded(p: DecodedPush): PushReply {
     for (const k of p.deletions) if (!p.stamps.has(k)) p.stamps.set(k, this.store.clock.now());
     const restamped = this.restampFuture(p);
+    // Preserve the server filing receipt while still accepting a device's read/dismiss action.
+    for (const record of p.records) {
+      if (record.kind !== "block" || record.data.type !== NOTIFICATION_TYPE) continue;
+      const next = dataOf<NotificationData>(record.data, NOTIFICATION_TYPE);
+      const prior = dataOf<NotificationData>(this.store.blocks.get(record.data.id), NOTIFICATION_TYPE);
+      if (next?.kind === "capture" && prior?.captureIdea?.runID && next.captureID === prior.captureID) {
+        next.captureIdea = prior.captureIdea;
+        restamped.push(keyOf("block", record.data.id));
+      }
+    }
     const decisions = this.executesTasks ? this.taskDecisions(p, restamped) : undefined;
     this.adoptDeviceWorkspace(p.records);
     const merge = this.store.applyRemote(p.records, p.deletions, p.stamps);
@@ -257,7 +267,7 @@ export class SyncService {
     const protect = (id: string) => {
       if (!runIDs.has(id)) return false;
       const prev = agents.run(id)?.data;
-      if (!prev || (!prev.taskRowID && !prev.scheduleID) || prev.external) return false;
+      if (!prev || (!prev.captureIdea && ((!prev.taskRowID && !prev.scheduleID) || prev.external))) return false;
       protectedIDs.add(id);
       return true;
     };
@@ -287,7 +297,7 @@ export class SyncService {
     return () => {
       for (const [id, next] of actions) {
         const prev = agents.run(id)?.data;
-        if (!prev || prev.taskRowID !== next.taskRowID) continue;
+        if (!prev || prev.captureIdea || prev.taskRowID !== next.taskRowID) continue;
         if ((prev.status === "failed" || prev.status === "cancelled") && next.status === "queued" && next.retryCount === (prev.retryCount ?? 0) + 1) {
           agents.retryRun(id);
           continue;

@@ -271,7 +271,7 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
       run: (a) => toolGuard(() => {
         const s = new AgentStore(store);
         const r = runOrFail(needStr(a, "id"));
-        if (r.data.external !== true) throw new ToolError(`${r.data.title || r.name || "This run"} is run by Based, not by you; only runs registered with create_run (external: true) can be updated.`);
+        if (r.data.external !== true || r.data.captureIdea) throw new ToolError(`${r.data.title || r.name || "This run"} is run by Based, not by you; only runs registered with create_run (external: true) can be updated.`);
         if (r.data.status === "cancelled") throw new ToolError(`${r.data.title || r.name || "This run"} was cancelled in Based. Stop working on it.`);
         const status = optStr(a, "status") as RunStatus | undefined;
         const result = optStr(a, "result");
