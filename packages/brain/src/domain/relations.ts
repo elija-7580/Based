@@ -14,7 +14,11 @@
 // Änderung an diesen Records neu gebaut (`RelationIndex.attach`), nicht bei jedem Render. Relationen beliebiger
 // Datenbankzeilen werden nur am gefragten Objekt selbst gelesen (`relationsOf`), Seiten-Erwähnungen über den
 // LinkIndex der App, wenn er übergeben wird.
-import { databaseOfRow, isTaskTracker, plainText, titleOf, parseKey, personRef, rowsOf, valueCase, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, type Block, type LinkIndex, type StoreChange, type WorkspaceStore } from "@based/core";
+import { CHAT_TYPE, CHUNK_TYPE } from "../transcript.js";
+import { parseChatEvents } from "../events.js";
+import { foldTranscript } from "../turn.js";
+import { postLinks } from "./postLinks.js";
+import { type ObjectLinkRef, isTrashed, databaseOfRow, isTaskTracker, plainText, titleOf, parseKey, personRef, rowsOf, valueCase, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, type Block, type LinkIndex, type StoreChange, type WorkspaceStore } from "@based/core";
 import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, PROJECT_TYPE, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, type ProjectData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
 import { TASK_TYPE, type TaskData } from "../agents/task.js";
 import { PLAN_TYPE, type AgentPlanData } from "../agents/graph.js";
@@ -22,7 +26,7 @@ import { COMMENT_TYPE, replyCommentID, type CommentData } from "../agents/taskCo
 import { taskResultBlockID } from "../agents/taskRows.js";
 import { COMPANIES_DB_ID, PEOPLE_DB_ID } from "../crm/customers.js";
 
-export type ObjectType = "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder" | "call";
+export type ObjectType = "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder" | "call" | "chat";
 
 export interface ObjectRef { type: ObjectType; id: string }
 
@@ -34,10 +38,13 @@ export interface Relation {
   label: string;
   from: ObjectRef;
   to: ObjectRef;
+  /** ID within the source, e.g. a chat message ID, comment ID or assignment run ID. */
+  postID?: string;
+  ordinal?: number;
 }
 
 const RECORD_TYPES: Record<string, ObjectType> = {
-  [RUN_TYPE]: "run", [TASK_TYPE]: "request", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SQUAD_TYPE]: "squad",
+  [CHAT_TYPE]: "chat", [RUN_TYPE]: "run", [TASK_TYPE]: "request", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SQUAD_TYPE]: "squad",
   [SCHEDULE_TYPE]: "routine", [PLAN_TYPE]: "plan", [COMMENT_TYPE]: "comment", [DRIVE_FILE_TYPE]: "file", [DRIVE_FOLDER_TYPE]: "folder",
 };
 // „objectLink“: Verbindungen von Hand (links.ts). Als Zeichenkette, weil links.ts diese Datei importiert.
@@ -73,6 +80,10 @@ export class RelationIndex {
   private out = new Map<string, Relation[]>();
   private in = new Map<string, Relation[]>();
   private dirty = true;
+  private watched = new Set<string>();
+  private chatPosts = new Map<string, { ids: string[]; posts: Array<{ postID: string; ordinal: number; links: ObjectLinkRef[] }> }>();
+  private chunkParent = new Map<string, string>();
+  private runChats = new Set<string>();
   private detach: (() => void) | undefined;
   /** Wie oft gebaut wurde (für Tests und Messungen). */
   builds = 0;
@@ -91,6 +102,15 @@ export class RelationIndex {
   }
 
   noteChange(change: StoreChange) {
+    // Changes may arrive in several commits before the next query, including chunk-only sync.
+    for (const k of change.keys) {
+      if (!k.startsWith("block:")) continue;
+      const id = k.slice(6), b = this.store.blocks.get(id);
+      const prior = this.chunkParent.get(id);
+      if (prior) this.chatPosts.delete(prior);
+      if (b?.type === CHUNK_TYPE) this.chatPosts.delete(b.parent.slice(2));
+      if (this.watched.has(id) || prior || b?.type === CHUNK_TYPE || b?.type === CHAT_TYPE) this.dirty = true;
+    }
     if (this.dirty) return;
     for (const k of change.keys) {
       const { kind, id } = parseKey(k);
@@ -111,14 +131,67 @@ export class RelationIndex {
     return !!db && isTaskTracker(this.store.blocks.get(db.blockID));
   }
 
-  private add(kind: RelationKind, label: string, from: ObjectRef, to: ObjectRef) {
-    const r: Relation = { kind, label, from, to };
+  private add(kind: RelationKind, label: string, from: ObjectRef, to: ObjectRef, post?: { postID: string; ordinal?: number }) {
+    const r: Relation = { kind, label, from, to, ...post };
     const a = this.out.get(key(from)); if (a) a.push(r); else this.out.set(key(from), [r]);
     const b = this.in.get(key(to)); if (b) b.push(r); else this.in.set(key(to), [r]);
     this.known.add(from.id).add(to.id);
   }
 
+  private post(from: ObjectRef, postID: string, links: ObjectLinkRef[], ordinal?: number) {
+    if (!links.length) return;
+    this.watched.add(from.id);
+    if (objectRefOf(this.store, from.id)?.type !== from.type) return;
+    const seen = new Set<string>();
+    for (const { id, type } of links) {
+      // An opaque mail ID is not a local object, even if it collides with an existing block ID.
+      if (type === "mail" || seen.has(id) || id === from.id) continue;
+      this.watched.add(id);
+      const to = type === "agent" && id === MAIN_AGENT_ID ? { type, id } as const : objectRefOf(this.store, id);
+      if (!to || (to.type !== type && !(type === "page" && ["row", "task", "person", "company"].includes(to.type)))) continue;
+      if (to.type === "page" && this.store.blocks.get(id)?.type !== "page") continue;
+      this.add("reference", "post", from, to, { postID, ...(ordinal ? { ordinal } : {}) });
+      seen.add(id);
+    }
+  }
+
+  private conversations() {
+    const store = this.store;
+    const chats = store.rootIDs(CHAT_TYPE);
+    for (const id of this.chatPosts.keys()) if (!chats.has(id)) this.chatPosts.delete(id);
+    for (const id of this.runChats) if (!chats.has(id)) this.runChats.delete(id);
+    this.chunkParent.clear();
+    for (const id of chats) {
+      const chat = store.blocks.get(id);
+      if (!chat || chat.trashedAt !== undefined || this.runChats.has(id) || (chat.props as { chat?: { importedFrom?: string } })?.chat?.importedFrom) {
+        this.chatPosts.delete(id);
+        continue;
+      }
+      let cached = this.chatPosts.get(id);
+      if (!cached) {
+        const ids = store.children("b:" + id).filter(child => store.blocks.get(child)?.type === CHUNK_TYPE);
+        const events = ids.flatMap(child => {
+          const b = store.blocks.get(child)!;
+          return b.trashedAt === undefined ? parseChatEvents((b.props as { events?: unknown })?.events) : [];
+        });
+        let ordinal = 0;
+        cached = { ids, posts: [] };
+        for (const item of foldTranscript(events).items) {
+          if (item.kind !== "user") continue;
+          ordinal++;
+          if (item.agentPrompt) continue;
+          const { links } = postLinks(item.text);
+          if (links.length) cached.posts.push({ links, ordinal, postID: item.id });
+        }
+        this.chatPosts.set(id, cached);
+      }
+      for (const child of cached.ids) this.chunkParent.set(child, id);
+      for (const p of cached.posts) this.post({ type: "chat", id }, p.postID, p.links, p.ordinal);
+    }
+  }
+
   private build() {
+    this.watched.clear();
     this.out.clear(); this.in.clear(); this.known.clear();
     this.builds += 1;
     const store = this.store;
@@ -136,7 +209,21 @@ export class RelationIndex {
     const run = (id: string): ObjectRef => ({ type: "run", id });
     for (const x of r[RUN_TYPE] as Rec<RunData>[]) {
       const d = x.data, me = run(x.id);
+      if (d.kind !== "chat" && d.chatID) this.runChats.add(d.chatID);
       if (typeof d.taskRowID === "string") {
+        if (d.orderSource) {
+          const text: string[] = [];
+          const { blocks, start } = d.orderSource;
+          if (Array.isArray(blocks)) for (const id of blocks) {
+            if (typeof id !== "string") continue;
+            this.watched.add(id);
+            const b = store.blocks.get(id);
+            if (b && b.trashedAt === undefined && (id === d.taskRowID || (b.type === "text" && b.parent === "b:" + d.taskRowID))) text.push(plainText(b.text));
+          }
+          if (start && Number.isSafeInteger(start) && start > 0 && typeof d.instructions === "string" &&
+            d.instructions.slice(0, start).endsWith("\n\nAlso:\n")) text.push(d.instructions.slice(start));
+          this.post({ type: "task", id: d.taskRowID }, x.id, postLinks(text.join("\n")).links);
+        }
         this.add("trigger", "task", { type: "task", id: d.taskRowID }, me);
         if (store.blocks.has(taskResultBlockID(x.id))) this.add("result", "result in task", me, { type: "task", id: d.taskRowID });
       }
@@ -154,8 +241,10 @@ export class RelationIndex {
         if (subj) this.add("trigger", "event", subj, me);
       }
     }
+    this.conversations();
     for (const x of r[TASK_TYPE] as Rec<TaskData>[]) {
       const me: ObjectRef = { type: "request", id: x.id };
+      if (!x.data.githubIssue && x.data.source !== "mcp" && typeof x.data.input === "string") this.post(me, x.id, postLinks(x.data.input).links);
       if (x.data.projectID) this.add("reference", "project", me, { type: "project", id: x.data.projectID });
       if (x.data.noteID) this.add("result", "note", me, { type: "page", id: x.data.noteID });
       for (const id of Object.values(x.data.targets ?? {})) {
@@ -181,6 +270,7 @@ export class RelationIndex {
     }
     for (const x of r[COMMENT_TYPE] as Rec<CommentData>[]) {
       const me: ObjectRef = { type: "comment", id: x.id };
+      if (x.data.author === "me" && typeof x.data.body === "string") this.post({ type: "task", id: x.data.rowID }, x.id, postLinks(x.data.body).links);
       this.add("reference", "comment on", me, { type: "task", id: x.data.rowID });
       for (const id of x.data.runIDs ?? []) this.add("trigger", "mention", me, run(id));
       if (x.data.runID && replyCommentID(x.data.runID) === x.id) this.add("result", "reply", run(x.data.runID), me);
@@ -261,7 +351,8 @@ export function relationsOf(ix: RelationIndex, ref: ObjectRef, opts: { links?: L
       if (f) incoming.push({ kind: "reference", label: "mention", from: f, to: ref });
     }
   }
-  return { object: ref, outgoing: outgoing.filter((r) => alive(r.to)), incoming: incoming.filter((r) => alive(r.from)) };
+  const visible = (r: Relation) => !r.postID || (!isTrashed(store, r.from.id) && (r.to.id === MAIN_AGENT_ID || !isTrashed(store, r.to.id)));
+  return { object: ref, outgoing: outgoing.filter((r) => alive(r.to) && visible(r)), incoming: incoming.filter((r) => alive(r.from) && visible(r)) };
 }
 
 /** Titel eines Objekts, wie Listen ihn zeigen (Seiten und Zeilen: Titel; Records, Calls, Dateien: ihr Text). */

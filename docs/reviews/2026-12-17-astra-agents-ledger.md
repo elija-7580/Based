@@ -12,7 +12,7 @@ Start in der Cloud im Worktree Based-astra-agents auf origin/main 69bfd231. PR 2
 | G6 Ideen | Server lokal geprüft, #242 auf main, Gerät und Ton ohne Transkript offen |
 | G7 MCP | offen, #245 geschlossen, Beta-Vorbereitung mit Freigabe unvereinbar |
 | G8 Gedächtnis | lokal geprüft, #249 auf main |
-| G9 Last und Neustart | in Arbeit |
+| G9 Last und Neustart | lokal geprüft, #251 auf main |
 
 Nächster Schritt ist die Prüfung von AGENTS.md, Graph, Übergabe und Automatisierung.
 
@@ -255,3 +255,24 @@ Aktiv auf astra/agents-soak ab 43cef896. Kein PR. Nächster Schritt sind die vor
 - Nach den Änderungen 75 Tests grün, Typprüfung und Lint grün. Alle drei Lastfälle mit nachgeladenem Store und Property-Records ebenfalls grün. Dritte Diff-Prüfung bemängelt die zusammengefasste Modellzahl in der zusätzlichen Warteschlange. Auf einzelne Modellkennung und passendes Ergebnis je Lauf umgestellt. Die beiden Hauptproben prüfen jeden Endzustand über MCP. Für den zusätzlichen Rückstand prüfen wir direkt Zustand vor dem Schließen, Antwort und Ausbleiben doppelter Starts nach dem Neustart. Kein Prozessabbruch zwischen zwei einzelnen Schreiboperationen simuliert. Die Kontrollen der Blockiteratoren beziehen sich auf die synchrone Zustellung, keine generelle Aussage über das Laufzeitverhalten bei unbegrenzt wachsender Historie. Gegen die mehrfach getestete Senderregel und ein Nullbudget entscheidet kein Modell. Die Bedingung aus freiem Text ist kein deterministischer Filter. Alte zufällige Laufkennungen und vorhandene Aufträge erfordern weiterhin die Suche in Laufdaten. Weitere Änderung am Ablauf hierfür wäre ein eigenes Indexprojekt. Keine Änderung an bestehenden Lastgrenzen oder Tests.
 
 - Nach der letzten Ergänzung 75 gezielte Prüfungen, beide Typchecks, Lint und drei zusätzliche Lastfälle im kombinierten Format grün. Weiter mit PR, lokalem --fast und CI.
+
+- [PR #251](https://github.com/elija-7580/Based/pull/251) offen auf astra/agents-soak bei afb6131c. Lokaler --fast und CI laufen.
+
+- #251 auf afb6131c im ersten --fast grün mit 36 Smoke- und 10 Beta-Prüfungen. CI 154020092381 grün. external-mixed.test.ts gehört zum separaten Swift-Kompatibilitätslauf. Erzeugte Bilder gesichert und zurückgesetzt, als a49eb793 auf main, danach Fetch, Merge und Übergabe gelesen. Keine neuen Variablen oder Migrationen.
+
+## Anfrage J7 aus Aufgabe 2 · Prüfliste
+
+Aktiv auf astra/agents-references ab a49eb793. Kein PR. Nächster Schritt ist die Prüfung des vorhandenen Objektformats und der Schreibwege.
+
+- Gespeicherter Aufgabenkommentar, Auftrag und eigener Chatbeitrag zeigen Rückverweise mit Quellart, Quellkennung, Beitrag und Zielart samt Kennung. Bearbeitung und Löschung entfernen alte Treffer. Keine Entwürfe oder fremden Ausgaben.
+- Kein Start durch @Agent innerhalb eines Links. Normale Erwähnung bleibt möglich.
+- Mail nur bei ausdrücklichem Speichern und geprüftem Konto, kein Betreff oder Inhalt. Die fehlende Kontobindung aus G7 nicht durch eine nackte ID ersetzen.
+- Übergabe an die Oberfläche über relationsOf und Worker. Keine neue Vollabfrage im Hintergrund, keine Modellarbeit, keine zweite Speicherung beim Tippen. Gezielte Tests, unabhängiges Review, lokaler --fast und CI.
+
+- Die neue Probe löste einen Lauf über den Linktitel aus und fand keinen Rückverweis. Die erste Korrektur behob den Kommentar. Der zweite Teil testete das Delegieren an einer unbenannten Zeile. Dies lehnt assignTask planmäßig ab. Zeile in der Fixture benannt. Chatbeiträge nutzen die Sprungkennung aus foldTranscript. Ein Cache je Unterhaltung vermeidet das erneute Lesen unveränderter Transkripte. Agentenprotokolle und fremde Mail-IDs zählen nicht. Der zusammengesetzte Auftrag enthält automatisch ergänzten Kontext. Deshalb speichert der Lauf bei neuer Delegation die optionalen Kennungen der geschriebenen Blöcke bzw. die Länge des zusätzlich eingetippten Auftrags. Kein zweiter Link-Record. Nächster Schritt sind die gesamte Prüfliste und der Worker-Test.
+
+- 62 gezielte Tests plus beide Pakettypen und Lint grün. Der erste unabhängige Prüfer fand eine Auslösung bei Klammer im Linktitel, unterdrückte Adressen nach offener Klammer, nicht vollständig geprüfte Herkunft, rohe Mailkennungen im Cache und den verwaisten Agentenchat. Gegenprobe für Klammer im Linktitel zuerst rot. Links einschließlich Referenzschreibweise getrennt, Mail vor dem Cache entfernt, Quelltyp und Papierkorb kontrolliert, spätes Ziel und gelöschte Zeile getestet. Neue automatische Nutzereingaben tragen agentPrompt. Die Anzeige nutzt das bestehende Fold-Schema. Zweite unabhängige Diff-Prüfung angefordert. Die UI für den Typ request und das Öffnen des genauen Beitrags gehören zu Aufgabe 2.
+
+- 76 Brain- und acht Worker-Tests mit Typprüfung und Lint grün. Die zweite unabhängige Prüfung fand verschachtelte Zielklammern, Referenzdefinitionen ohne Abstand, irrtümlich geschluckte normale Erwähnungen und veraltete Auftragslängen. Zwei neue Gegenproben zunächst rot. Klammern werden jetzt paarweise zugeordnet, bei Definitionen zählt die erste eindeutige Adresse. Der zusätzliche Auftrag ist über seinen Beginn abgetrennt. Der Index behält die Zuordnung eines bereits erkannten Agentenchats, solange der Chat vorhanden ist. Bei unbekannter Herkunft vor dem Update kann ein bereits verwaistes altes Protokoll weiterhin wie ein eigener Chat aussehen. Importierte Chats bleiben vorsichtshalber ausgenommen, auch bei Fortsetzung. Die Sprungkennung gilt für die geladene Unterhaltung im bestehenden Navigationsschema und ist kein dauerhafter Beleg nach einer Bearbeitung. Keine nachträgliche Umschreibung alter Chatbeiträge. Übergabe entsprechend ergänzt.
+
+- Nach Korrektur der zweiten Befunde alle 84 Tests, Brain- und Web-Typprüfung und Lint grün. Nächster Schritt PR und beide Merge-Prüfungen.

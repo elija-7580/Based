@@ -77,6 +77,8 @@ export interface RunData {
   fromPersonField?: boolean;
   /** Personen-Wert, über den die Aufgabe vergeben wurde (`agent:<id>` oder `squad:<id>`). */
   assignee?: string;
+  /** Authored blocks of a new delegation or the start of an explicit suffix on an existing task. */
+  orderSource?: { blocks?: string[]; start?: number };
   /** Routinen (11.12.2026): warum der Lauf entstand – Uhr, „Run now“ oder Ereignis (`RunCause`, routines.ts). */
   trigger?: unknown;
   /** Vermerk des Schleifenschutzes (kein echter Lauf): die Routine lief in einer Stunde zu oft. */

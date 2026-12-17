@@ -248,7 +248,7 @@ export class ChatTurnBuilder {
 // MARK: Transkript → Turns
 
 export type TranscriptItem =
-  | { kind: "user"; id: string; text: string; at?: number }
+  | { kind: "user"; id: string; text: string; at?: number; agentPrompt?: true }
   | { kind: "assistant"; id: string; turn: ChatTurnBuilder };
 
 /**
@@ -272,7 +272,8 @@ export class TranscriptBuilder {
     if (e.type === "userMessage") {
       this.current = undefined;
       this.n += 1;
-      this.items.push(e.at === undefined ? { kind: "user", id: "u" + this.n, text: e.text } : { kind: "user", id: "u" + this.n, text: e.text, at: e.at });
+      this.items.push({ kind: "user", id: "u" + this.n, text: e.text, ...(e.at !== undefined ? { at: e.at } : {}),
+        ...(e.agentPrompt === true ? { agentPrompt: true } : {}) });
       return;
     }
     if (e.type === "compacted") {

@@ -172,3 +172,9 @@ Neue über `remember` gespeicherte Zeilen in Memories tragen optional `props.mem
 Die leere Zeichenkette bezeichnet einen gemeinsamen Eintrag. Fehlt die Eigenschaft, bleibt die bisherige
 Zuordnung aus der Zeile „Saved by“ für die Anzeige erhalten. Der automatische Laufkontext übernimmt nur
 Einträge mit gespeicherter Agentenkennung. Bestehende Zeilen werden nicht umgeschrieben.
+
+### 17.12.2026 · Herkunft gespeicherter Aufgabenaufträge
+
+Ein durch `delegateTask` angelegter Lauf kann in `props.run.orderSource` die Kennungen unter `blocks` für Titel und Notizblöcke der neuen Aufgabenzeile enthalten. Bei einer bereits bestehenden Zeile bezeichnet `start` stattdessen den Anfang des vom Nutzer ergänzten Auftrags in `instructions` in UTF-16-Codeeinheiten ab null. Die Angaben sind optional. Ohne eindeutige Herkunft erzeugt der Index keine Verweise aus dem zusammengesetzten Agentenauftrag. Die Änderung schreibt keine Altbestände um. Verweise aus Kommentaren, Hauptagentenaufträgen und eigenen Chatbeiträgen bleiben abgeleitet.
+
+Neue automatisch erzeugte Eingaben des `AgentRunner` enthalten im offenen Ereignis `userMessage` optional `agentPrompt: true`. So bleiben sie auch nach Entfernen des Laufs als automatisch erzeugt erkennbar. Ohne Markierung schließt der Index die über einen gespeicherten Agentenlauf identifizierbaren Protokolle aus.

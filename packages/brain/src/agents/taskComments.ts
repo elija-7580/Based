@@ -10,6 +10,7 @@ import { makeRecordID, type WorkspaceStore } from "@based/core";
 import { getRecord, isRunFinished, listRecords, MAIN_AGENT_ID, putRecord, toMs, updateRecord, type Rec, type RunData, type RunStatus } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { taskOutputID, taskRowBrief, taskRowDatabase } from "./taskRows.js";
+import { postLinks } from "../domain/postLinks.js";
 import { assignTask } from "./taskAssignment.js";
 
 export const COMMENT_TYPE = "taskComment";
@@ -48,7 +49,7 @@ export function mentions(body: string, agents: AgentStore): Mention[] {
     { value: `agent:${MAIN_AGENT_ID}`, to: { agentID: MAIN_AGENT_ID }, name: "Main agent" },
   ].filter((c) => c.name.trim()).sort((a, b) => b.name.length - a.name.length);
   const out: Mention[] = [];
-  let rest = body;
+  let rest = postLinks(body).unlinked;
   for (const c of cands) {
     const names = c.value === `agent:${MAIN_AGENT_ID}` ? [c.name, "main"] : [c.name];
     for (const n of names) {

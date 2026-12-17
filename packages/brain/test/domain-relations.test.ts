@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Beziehungen zwischen Objekten (docs/architecture/object-relations.md): Verweis, Auslöser, Ergebnis; nur lesen;
 // kein Neuaufbau beim Tippen.
-import { addRow, agentPerson, createPage, createTaskTracker, keyOf, LinkIndex, MemoryPersistence, pv, setValue, WorkspaceStore, makeBlock, sortKeys } from "@based/core";
+import { addRow, agentPerson, createPage, createTaskTracker, trashPages, keyOf, LinkIndex, MemoryPersistence, pv, setValue, WorkspaceStore, makeBlock, sortKeys } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { addTaskComment, AgentStore, domain, fromMs, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
+import { addTaskComment, AgentStore, ChatStore, delegateTask, domain, mentions, fromMs, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
 import { createCompany, createContact, ensureSpace } from "../src/crm/customers.js";
 
 const { objectRefOf, RelationIndex, relationsOf } = domain;
@@ -132,4 +132,91 @@ describe("Etappe 4: Connected für jede Art", () => {
     expect(c.incoming.map((r) => [r.label, r.from.id])).toEqual([["mention", prep]]);
     expect(domain.objectTitle(store, ref!)).toBe("Weekly");
   });
+});
+
+it("reads saved user posts only and invalidates edits, deletions and late targets", () => {
+  const { agents, store } = open();
+  const ix = new RelationIndex(store);
+  ix.attach();
+  const page = createPage(store, { title: "Project" });
+  const target = { type: "page" as const, id: page };
+  const from = () => relationsOf(ix, target).incoming.filter(r => r.postID);
+  const address = "based://page/" + page;
+  const link = "[Review @Main agent](" + address + ")";
+  const db = createTaskTracker(store, { parent: "w" });
+  const row = addRow(store, db.databaseID)!;
+  const { comment, runs } = addTaskComment(agents, row, link + " " + address);
+  expect(runs).toEqual([]);
+  expect(mentions("[a [b] @Main agent](https://example.org/x) based://page/@main", agents)).toEqual([]);
+  expect(mentions(link + " @main", agents)).toHaveLength(1);
+  expect(mentions("[Ask @main now][p]\n\n[p]:" + address, agents)).toEqual([]);
+  expect(mentions("[Ask @main now](https://example.org/a(b(c)))", agents)).toEqual([]);
+  expect(mentions("[todo]: please ask @main now", agents)).toHaveLength(1);
+  expect(mentions('[Ask @main](' + address + ' "review (later")', agents)).toEqual([]);
+  expect(mentions("[Ask @main][p]\n\n[p]: " + address, agents)).toEqual([]);
+  expect(from()).toEqual([{ kind: "reference", label: "post", from: { type: "task", id: row }, to: target, postID: comment.id }]);
+  const chats = new ChatStore(store);
+  const chat = chats.create();
+  const automatic = chats.create();
+  const auto = agents.createRun({ kind: "schedule", agentID: MAIN_AGENT_ID, title: "Auto", status: "done", chatID: automatic.id });
+  chats.append(automatic.id, [{ type: "userMessage", text: address }]);
+  chats.append(chat.id, [{ type: "text", text: address }, { type: "userMessage", text: "based://mail/" + page }]);
+  addTaskComment(agents, row, address, undefined, { author: "agent:other" });
+  expect(from()).toHaveLength(1);
+  store.transact("Delete run", tx => tx.remove(keyOf("block", auto.id)));
+  expect(from()).toHaveLength(1);
+  const ask = agents.createTask("Review " + address);
+  expect(from().map(r => r.postID)).toContain(ask.id);
+  store.transact("Edit", tx => tx.update(comment.id, b => { (b.props as { comment: { body: string } }).comment.body = "Changed"; }));
+  expect(from().map(r => r.postID)).toEqual([ask.id]);
+  store.transact("Remove", tx => tx.remove(keyOf("block", ask.id)));
+  expect(from()).toHaveLength(0);
+  chats.append(chat.id, [{ type: "userMessage", text: link, at: 10 }]);
+  expect(from()).toMatchObject([{ from: { type: "chat", id: chat.id }, ordinal: 2 }]);
+  chats.save(chat.id, 2, [{ type: "userMessage", text: "Clean", at: 10 }]);
+  expect(from()).toHaveLength(0);
+  chats.save(chat.id, 0, [{ type: "userMessage", text: address }]);
+  expect(from()).toHaveLength(1);
+  chats.delete(chat.id);
+  expect(from()).toHaveLength(0);
+  const late = { type: "page" as const, id: "late" };
+  addTaskComment(agents, row, "TODO [ see based://page/late");
+  expect(relationsOf(ix, late).incoming).toHaveLength(0);
+  createPage(store, { id: late.id, title: "Late" });
+  expect(relationsOf(ix, late).incoming).toHaveLength(1);
+  trashPages(store, [row]);
+  expect(relationsOf(ix, late).incoming).toHaveLength(0);
+  expect(relationsOf(ix, { type: "task", id: row }).outgoing.filter(r => r.postID)).toHaveLength(0);
+  const orphan = chats.create();
+  chats.append(orphan.id, [{ type: "userMessage", text: address, agentPrompt: true }]);
+  expect(from()).toHaveLength(0);
+});
+
+it("keeps references in explicit delegation separate from generated task context", () => {
+  const { agents, store } = open();
+  const id = createPage(store, { title: "Referenced" });
+  const address = "based://page/" + id;
+  const ix = new RelationIndex(store);
+  ix.attach();
+  const hits = () => relationsOf(ix, { type: "page", id }).incoming.filter(r => r.postID);
+  const to = { agentID: MAIN_AGENT_ID };
+  const first = delegateTask(store, agents, { to, text: "Order\nRead " + address });
+  if (first.status !== "assigned") throw new Error("expected order");
+  expect(hits()).toMatchObject([{ from: { type: "task", id: first.rowID }, postID: first.run.id }]);
+  const block = store.children("b:" + first.rowID)[0]!;
+  store.setText(block, "Edited");
+  expect(hits()).toHaveLength(0);
+  const rowID = addRow(store, createTaskTracker(store, { parent: "w" }).databaseID)!;
+  store.setText(rowID, "Follow up");
+  const extra = delegateTask(store, agents, { to, text: address, rowID });
+  if (extra.status !== "assigned") throw new Error("expected follow-up");
+  expect(hits()).toMatchObject([{ from: { type: "task", id: rowID }, postID: extra.run.id }]);
+  const edit = (text: string) => store.transact("Edit note", tx => tx.update(extra.run.id, b => {
+    const run = (b.props as { run: { instructions: string } }).run;
+    run.instructions = run.instructions.split("\n\nAlso:\n")[0] + "\n\nAlso:\n" + text;
+  }));
+  edit(address + " after rewriting a much longer order");
+  expect(hits()).toHaveLength(1);
+  edit("OK");
+  expect(hits()).toHaveLength(0);
 });

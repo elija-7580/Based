@@ -1332,17 +1332,21 @@ export class StoreHost {
     if (!this.relations) { this.relations = new domain.RelationIndex(store); this.relations.attach(); }
     const c = domain.relationsOf(this.relations, ref, { links: this.linkIndex() });
     const out: ConnectedItem[] = [];
-    const seen = new Set<string>([id]);
+    const byID = new Map<string, ConnectedItem>();
     const kind = (t: domain.ObjectType) => (t === "row" ? "page" : t === "request" || t === "comment" ? "" : t);
     for (const [direction, list] of [["out", c.outgoing], ["in", c.incoming]] as const) {
       for (const r of list) {
         const other = direction === "out" ? r.to : r.from;
-        const type = kind(other.type);
-        if (!type) continue;
-        // Schon da (über eine andere Kante): eine Verbindung von Hand bleibt trotzdem lösbar
-        if (seen.has(other.id)) { if (r.label === "linked") { const hit = out.find((o) => o.id === other.id); if (hit) hit.linked = true; } continue; }
-        seen.add(other.id);
-        out.push({ direction, kind: r.kind, label: r.label, type, id: other.id, title: domain.objectTitle(store, other) || "Untitled", ...(r.label === "linked" ? { linked: true } : {}) });
+        const type = r.postID && other.type === "request" ? "request" : kind(other.type);
+        if (!type || other.id === id) continue;
+        let item = byID.get(other.id);
+        if (!item) {
+          item = { direction, kind: r.kind, label: r.label, type, id: other.id, title: domain.objectTitle(store, other) || "Untitled" };
+          byID.set(other.id, item);
+          out.push(item);
+        }
+        if (r.label === "linked") item.linked = true;
+        if (r.postID) (item.posts ??= []).push({ from: r.from, to: r.to, postID: r.postID, ...(r.ordinal ? { ordinal: r.ordinal } : {}) });
       }
     }
     return out;
