@@ -6,6 +6,8 @@
 // dem Agenten einen Lauf, seine Antwort erscheint als Kommentar. Gerechnet wird im Worker (brain agents/taskComments.ts).
 import type { ActivityItem } from "@based/brain";
 import "./tasks.css";
+import { useComposeMention } from "../components/useComposeMention.js";
+import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { RowActivityProps } from "../slots.js";
@@ -41,6 +43,7 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
     void c.agents<ActivityItem[] | undefined>({ op: "taskActivity", rowID }).then(setItems, () => setItems(undefined));
   }, [c, rowID]);
   useEffect(load, [load, agents]);
+  const mention = useComposeMention(c, setDraft, "comment");
 
   if (!c || items === null || items === undefined) return null;
   const post = (body: string, clear: boolean) => {
@@ -60,7 +63,7 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
               <span className="task-activity-avatar" aria-hidden="true">{it.who.slice(0, 1).toUpperCase()}</span>
               <span className="task-activity-main">
                 <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}</span></span>
-                <span className="task-activity-body">{it.body}</span>
+                <span className="task-activity-body"><MentionText text={it.body} /></span>
               </span>
             </li>
           ) : (
@@ -74,8 +77,9 @@ export function TaskActivity({ rowID, readOnly }: RowActivityProps) {
           ))}
         </ol>
       ) : <p className="t-meta">No comments yet. Mention an agent with @ to hand it this task.</p>}
+      {!readOnly && mention.dialog}
       {readOnly ? null : (
-        <form className="task-activity-compose" onSubmit={(e) => { e.preventDefault(); send(); }}
+        <form className="task-activity-compose" onInput={mention.onInput} onSubmit={(e) => { e.preventDefault(); send(); }}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); send(); } }}>
           <span className="task-activity-quick" role="group" aria-label="Ask the main agent" data-testid="task-quick">
             {QUICK.map((q) => <BasedButton key={q.label} label={q.label} variant="ghost" disabled={busy} onClick={() => post(`@Main agent ${q.prompt}`, false)} />)}

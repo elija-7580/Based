@@ -268,3 +268,11 @@ export function BasedField({ label, value, onChange, type = "text", hint, placeh
     />
   );
 }
+
+/** Interne Ziele im Fließtext behalten die Schrift der umgebenden Zeile und die native Tastaturbedienung. */
+export function BasedObjectLink({ href, label, onOpen }: { href: `#${string}`; label: string; onOpen?: (() => void) | undefined }) {
+  return <a href={href} className="based-object-link" onClick={e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    onOpen?.();
+  }}>{label}</a>;
+}

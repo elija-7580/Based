@@ -78,3 +78,5 @@
   .based-row[data-actions="hover"] .based-row-meta { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .based-row-actions { transition: none !important; } }
+
+.based-object-link { color: var(--ink); text-decoration: underline; overflow-wrap: anywhere; }

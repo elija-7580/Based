@@ -13,12 +13,13 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
+import { useComposeMention } from "../components/useComposeMention.js";
+import { MentionText } from "../components/MentionText.js";
 import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
+import { BasedButton, BasedTextArea, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
 import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
@@ -135,6 +136,7 @@ function Requests({ client, state, onReview }: { onReview: (id: string) => void;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const [text, setText] = useState("");
+  const mention = useComposeMention(client, setText);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const snap = state.agents;
@@ -186,10 +188,12 @@ function Requests({ client, state, onReview }: { onReview: (id: string) => void;
           </VStack>
 
           <Card>
-            <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            {mention.dialog}
+            <form onInput={mention.onInput} onKeyDown={e => {
+              if (e.target instanceof HTMLTextAreaElement && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); }
+            }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <VStack gap={3}>
-                <TextArea label="Tell the main agent" value={text} onChange={setText} rows={2} width="100%" placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …"
-                  onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+                <BasedTextArea label="Tell the main agent" value={text} onChange={setText} rows={2} placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …" />
                 <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
                   <Text type="supporting" color="secondary">
                     {ui.ready ? "Saved first, then planned — also offline." : "No model set up: tasks are saved and wait. Add one in Settings → Agents & AI."}
@@ -267,7 +271,7 @@ function TaskCard({ task, runs, projectName, onAnswer, onConfirm, onDismiss, onU
             </HStack>
             <Text type="code" color="secondary">{clock(d.createdAt)}</Text>
           </HStack>
-          <Text type="body" display="block" className="task-input">{d.input}</Text>
+          <Text type="body" display="block" className="task-input"><MentionText text={d.input} /></Text>
 
           {d.state === "understanding" ? (
             <VStack gap={1} aria-label="Understanding"><Skeleton height={10} width="70%" /><Skeleton height={10} width="45%" index={1} /></VStack>

@@ -115,6 +115,8 @@ export const objectMenuIcon = (link: string): MenuIconName => OBJECT_ICON[/^base
 export function fillObjectMention(el: HTMLElement, atoms: AtomRenderer, text = el.dataset.text ?? ""): void {
   const link = el.dataset.object;
   if (!link) return;
+  el.tabIndex = 0;
+  el.setAttribute("role", "link");
   el.dataset.text = text;
   const type = /^based:\/\/([a-z][a-z0-9-]*)\//.exec(link)?.[1] ?? "";
   el.dataset.objectType = type;
@@ -155,6 +157,8 @@ export function fillMention(el: HTMLElement, atoms: AtomRenderer, text = el.data
   }
   if (info?.trashed) el.dataset.trashed = "true";
   else delete el.dataset.trashed;
+  el.tabIndex = info?.missing ? -1 : 0;
+  el.setAttribute("role", "link");
   if (info?.missing) el.dataset.missing = "true";
   else delete el.dataset.missing;
   el.title = info?.missing ? "This page no longer exists" : info?.trashed ? "This page is in the Trash" : "";

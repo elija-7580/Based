@@ -1,6 +1,7 @@
 // BSD-159: Verlauf eines Chats aus Astryx-Bausteinen – Nachrichten des Nutzers als Blase, Antworten als Teile:
 // Thinking einklappbar, Text als Markdown (lokal gerendert, kein HTML, keine fremden Bilder), Tool-Karten mit Status
 // und Freigabe, Hinweise, Fehler mit Retry, Tokens/Kosten je Antwort (BSD-74).
+import { MentionText } from "../components/MentionText.js";
 import { GithubReview } from "./GithubReview.js";
 import { ChangePreview } from "../components/ChangePreview.js";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -313,7 +314,7 @@ export function ChatMessages({ items, running, approvals, onAnswer, onRetry, emp
             <div className="chat-user">
               <ChatMessageBubble variant="ghost">
                 {researchQuestion(item.text) !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
-                <span className="chat-user-text" data-testid="user-message">{researchQuestion(item.text) ?? item.text}</span>
+                <span className="chat-user-text" data-testid="user-message"><MentionText text={researchQuestion(item.text) ?? item.text} /></span>
               </ChatMessageBubble>
               <GithubReview text={item.text} />
               {actions ? <UserActions text={item.text} ordinal={ordinals[i]!} actions={actions} /> : null}

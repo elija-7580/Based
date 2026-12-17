@@ -5,9 +5,7 @@
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { useDictation } from "./useDictation.js";
-import { ObjectPicker } from "./ObjectPicker.js";
-import { capabilities } from "../shell/capabilities.js";
-import { insertMention, startsMention } from "../shell/composeMention.js";
+import { useComposeMention } from "./useComposeMention.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
@@ -103,7 +101,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
     setOpen(null);
     trigger.current?.focus({ preventScroll: true });
   };
-  const [mention, setMention] = useState<[number, number] | null>(null);
+  const mention = useComposeMention(client, setText);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
   // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
@@ -166,15 +164,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
   const menu = menus.find((m) => m.key === open);
   return (
     <div className="composer" ref={ref}>
-      {client && mention && <ObjectPicker client={client} title="Mention" action="Insert"
-        types={[...capabilities].filter(([, cap]) => cap.mention).map(([type]) => type)}
-        onClose={() => { setMention(null); field.current?.focus(); }}
-        onPick={ref => {
-          const next = insertMention(text, mention, ref);
-          setText(next.text);
-          setMention(null);
-          requestAnimationFrame(() => { field.current?.focus(); field.current?.setSelectionRange(next.cursor, next.cursor); });
-        }} />}
+      {mention.dialog}
       {dictation.status}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
@@ -190,9 +180,8 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
             autoFocus={autoFocus}
             onChange={(e) => {
               dictation.cancel();
-              const { value, selectionStart } = e.target;
-              setText(value);
-              if (client && startsMention(value, selectionStart, e.nativeEvent as InputEvent)) setMention([selectionStart - 1, selectionStart]);
+              setText(e.target.value);
+              mention.onInput(e);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -207,7 +196,7 @@ export function Composer({ client, showDetails, onSubmit, busy = false, onStop, 
         <div className="composer-bar">
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
-            onClick={() => { if (field.current) setMention([field.current.selectionStart, field.current.selectionEnd]); }} />}
+            onClick={() => { if (field.current) mention.open(field.current); }} />}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach ? (
             <button type="button" className="icon-btn" aria-label="Attach" onClick={onAttach}>
