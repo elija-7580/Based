@@ -66,8 +66,10 @@
 
 ## A3 · MCP
 
-- [ ] PR #245 mit main vergleichen. Befehlsinventar und Rechte je Client. Kontogebundene Mailverweise.
-- [ ] Papierkorb und endgültiges Löschen verlangen persönliche Zustimmung. Freigabe für eine Aktion, kein Wiederholen oder Umleiten.
-- [ ] Bestehende Beta-Erwartungen ohne Abstriche, falls nötig nur Ausgangszustand herstellen. Vorher direkter MCP-Aufruf → nachher Aufruf → einmal bestätigen.
+- [x] PR #245 mit main vergleichen. Befehlsinventar und Rechte je Client. Kontogebundene Mailverweise.
+- [x] Papierkorb und endgültiges Löschen verlangen persönliche Zustimmung. Freigabe für eine Aktion, kein Wiederholen oder Umleiten.
+- [x] Bestehende Beta-Erwartungen ohne Abstriche, falls nötig nur Ausgangszustand herstellen. Vorher direkter MCP-Aufruf → nachher Aufruf → einmal bestätigen.
 - [ ] Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast.
 - #245 (400d3a89, Based, AGPL-3.0-or-later) auf 846db5b1 angepasst. Kontogebundene Mailverweise und ihre Tests sind bereits identisch vorhanden. Elf Domänenbefehle, Inventar und Freigaben übernommen. Die Vorbereitung von beta-requests fordert den Papierkorb an, bestätigt über die App und wartet auf die Serverantwort. Keine der Prüfungen zum endgültigen Löschen oder Ablehnen geändert. 55 Serverfälle grün.
+- Beta-Produktivbuild mit echter Bestätigung von Papierkorb und endgültiger Löschung in beiden Browsern grün. Zusätzlicher Produktivtest ohne Beta mit zwei individuell gewährten Rechten, Bestätigung und Ablehnung in Inbox → AI requests ebenfalls 2/2. Keine Änderung an Views, beide Beta-Themen und alle drei Größen mit bestehenden Layoutprüfungen. Keine Bildschirmfotos von B eingecheckt.
+- Unabhängige Prüfung. Die effektive Liste folgt der authentifizierten Geräte-ID und den verfügbaren Konten. Beim Entzug eines Befehls schließen seine offenen Anfragen, alle anderen bleiben. Keine Freigabe durch MCP selbst. Regeln auch bei Lesen und Löschung verknüpfter Aufgaben und Zuweisungen über stdio prüfen. Die bestehende Vertrauensgrenze bleibt das gekoppelte Besitzergerät. Wer Besitzer-Sync schreiben kann, darf Entscheidungen übertragen. Das lokale Journal bindet Inhalt und Gerät, es ist kein zusätzlicher persönlicher Identitätsnachweis. 58 Tests, Typprüfung und Lint grün. Konfiguration an B übergeben. Ohne explizite Liste bleiben ältere Zugriffe kompatibel.

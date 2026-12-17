@@ -9,7 +9,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
-import { MCP_COMMANDS, AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -76,7 +76,7 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   const rules = main.permissions?.rules ?? "";
   const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
   const target = targetPage(input);
-  const ids = tool === "empty_trash" && /path:/i.test(rules) ? trashedPages(store).map(b => b.id)
+  const ids = tool === "empty_trash" ? trashedPages(store).map(b => b.id)
     : Array.isArray(input.ids) ? input.ids.filter((id): id is string => typeof id === "string") : [];
   if (target) ids.push(target);
   const context = { tool: "based." + tool, argument: mainArgument(input),
@@ -92,7 +92,9 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
     }
   }
   const task = input.taskID ?? input.issue_task_id ?? (tool === "update_row" || tool === "update_rows" ? input.id ?? input.row_id : undefined);
-  if (typeof task === "string") {
+  const affected = new Set(typeof task === "string" ? [task] : []);
+  if (["trash_page", "delete_forever", "empty_trash", "read_page"].includes(tool)) for (const id of ids) affected.add(id);
+  for (const task of affected) {
     const current = getRecord<TaskData>(store, TASK_TYPE, task)?.data.projectID ?? getRecord<RunData>(store, RUN_TYPE, task)?.data.projectID;
     if (current) projects.add(current);
     const row = store.blocks.get(task);
@@ -127,6 +129,7 @@ export function mcpActor(server: McpServer): Author {
 export const mcpToolList = (v: string | null | undefined): "compact" | "all" => (v?.trim().toLowerCase() === "all" ? "all" : "compact");
 
 export interface McpServerOptions {
+  commands?: ReadonlySet<string> | undefined;
   appActor?: Author | undefined;
   registerEffect?: ((id: string, name: string, input: unknown) => void) | undefined;
   /** Dateispeicher: Agenten wählen Dateien aus (Maße, PDF-Seiten aus den Bytes) und laden welche hoch. */
@@ -164,14 +167,31 @@ export function externalRequestTitle(name: string, args: unknown): string {
   return `Run ${name}`;
 }
 
+/** Catalog for the owner, before the per-request project and target rules narrow access. */
+export function mcpInventory(pages: Pages, assets: AssetStore, extra?: ToolHost) {
+  const tools = pages.tools({ assets });
+  const workspace = tools.all.map(d => ({
+    name: d.spec.name, write: d.write, group: d.group,
+    approval: protectedWrite(d.spec.name, {}) ? "required"
+      : d.ask || ["create_schedule", "update_schedule", "update_project", "edit_blocks", "draw_board", "crm_link", "update_database"].includes(d.spec.name) ? "conditional" : "none",
+  }));
+  return [...workspace, ...(extra?.specs ?? []).filter(s => !tools.def(s.name)).map(s => ({
+    name: s.name, write: extra!.isWrite(s.name), group: "external",
+    approval: extra!.isWrite(s.name) || mustAsk(s.name) ? "required" : "none",
+  }))];
+}
+
 /** Ein MCP-Server über den Seiten des Workspaces. Pro HTTP-Anfrage neu (zustandslos), für stdio einmal. */
 export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpServer {
+  pages.canAssign = args => !mcpRuleRefusal(pages.store, "assign_task", args) && !mcpRuleRefusal(pages.store, "task_assign", args);
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
   const tools = pages.tools({ assets: opts.assets, localFiles: opts.localFiles });
 
   // MARK: Werkzeuge – aus der einen Schicht, mit ihrem JSON-Schema (keine zweite Beschreibung hier).
   server.server.registerCapabilities({ tools: {} });
-  const listed = () => (opts.toolList === "all" ? tools.all : tools.compact);
+  const allowed = (name: string) => !opts.commands || opts.commands.has(name);
+  const listed = () => opts.commands ? tools.all.filter(d => allowed(d.spec.name))
+    : opts.toolList === "all" ? tools.all : tools.compact;
   const extra = opts.extra;
   const extraNames = new Set(extra?.specs.map((s) => s.name) ?? []);
   const isExtra = (name: string) => extraNames.has(name) && !tools.def(name);
@@ -183,7 +203,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
         inputSchema: d.spec.inputSchema as { type: "object"; [k: string]: unknown },
         annotations: d.write ? { readOnlyHint: false, destructiveHint: d.destructive === true } : { readOnlyHint: true },
       })),
-      ...(extra?.specs ?? []).filter((s) => isExtra(s.name)).map((s) => ({
+      ...(extra?.specs ?? []).filter((s) => isExtra(s.name) && allowed(s.name)).map((s) => ({
         name: s.name,
         description: s.description,
         inputSchema: s.inputSchema as { type: "object"; [k: string]: unknown },
@@ -194,15 +214,14 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
   server.server.setRequestHandler(CallToolRequestSchema, async (req): Promise<CallToolResult> => {
     // run_tool {name, args} meint das Werkzeug darin: Regeln, Rückfragen und Herkunft gelten für dieses.
     const { name, input: args } = unwrap(req.params.name, (req.params.arguments ?? {}) as JSONValue);
+    if (!allowed(name)) return fail("This command is not enabled for this MCP client.");
     if (name === "remember" && args && typeof args === "object" && "saved_by" in args) {
       return fail("The active Based run supplies the memory author. Omit saved_by.");
     }
     // Mail und Kalender des Servers: Regeln wie oben; Senden, Einladen, Löschen nur nach Zustimmung im Eingang.
     if (extra && isExtra(name)) {
-      {
-        const refused = mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
-        if (refused) return fail(refused);
-      }
+      const refused = mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
+      if (refused) return fail(refused);
       if (extra.isWrite(name) || mustAsk(name) !== undefined) {
         return text(createToolRequest(pages.store, { name, input: args, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, args), title: externalRequestTitle(name, args), preview: JSON.stringify(args, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
@@ -215,7 +234,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
     }
     // Jedes schreibende Werkzeug prüft vorher die Regeln (BSD-221 Teil 3e) – neue Werkzeuge automatisch.
     const def = tools.def(name);
-    if (def && (tools.isWrite(name) || name.startsWith("workspace_calendar_") || name === "delegate_task" || MCP_COMMANDS.has(name))) {
+    if (def) {
       const refused = mcpRuleRefusal(pages.store, name, args);
       if (refused) return fail(refused);
       if (["task_assign", "assign_task", "delegate_task"].includes(name) && !pages.canAssign(args)) return fail("Assignment is not allowed by the permission rules in Based.");
@@ -232,7 +251,8 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
               const validation = tools.callSync(name, { ...input, dry_run: true });
               if (validation.isError) return fail(validation.text);
             }
-            const title = question ?? `Confirm ${name.replaceAll("_", " ")}`;
+            const title = question ?? (name === "trash_page" && typeof input.id === "string"
+              ? `Move to Trash: “${pages.title(input.id)}”` : `Confirm ${name.replaceAll("_", " ")}`);
             return text(createToolRequest(pages.store, {
               name, input, title, actor: opts.appActor ?? mcpActor(server), onCreated: register(input),
               preview: tools.preview(name, input) ?? JSON.stringify(input, null, 2).slice(0, 4000),
@@ -297,6 +317,9 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
     const r = await tools.call(name, args, undefined, opts.appActor ?? mcpActor(server));
     return r.isError ? fail(r.text) : text(r.text);
   });
+
+  // Scoped clients use tools only. Page resources and skill prompts are separate read paths.
+  if (opts.commands) return server;
 
   // MARK: Skills als Prompts (BSD-221 Teil 3e): jeder eingeschaltete Skill aus dem Agent Brain, wie in der Mac-App
   // (docs/mcp.md „Prompts“). Name klein mit Bindestrichen; optionales Argument `input` wird angehängt.

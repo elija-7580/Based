@@ -326,3 +326,18 @@ Text in notes, shapes and text objects is Markdown (`# heading`, `**bold**`, `*i
 `- [ ] task`, `> quote`, code fences); write line breaks in a statement as `\n`.
 
 Everything an agent adds carries the marker bar; its connectors are dashed in the marker colour.
+
+## Command access for HTTP clients
+
+The main owner token can read the catalog with `GET /devices/mcp/commands`. To issue an app token with a fixed list, send
+`{"name":"Reader","commands":["list_pages","read_page"]}` to `POST /devices/mcp`. Older clients that omit the list
+retain the usual access under workspace and project rules. These rules and personal approvals still apply to listed tools.
+
+`GET /devices/mcp/:id/commands` shows the registered command names, group, write flag, approval mode, configured
+access (`enabled`) and account availability (`available`). Replace the list by sending `{"commands":["list_pages"]}`
+to `POST /devices/mcp/:id/commands`. An empty list disables all commands. Removing a permission cancels its pending
+requests. Authorization uses the authenticated device ID. A client cannot grant itself permissions.
+
+For restricted clients, `tools/list` shows only the available commands granted to that device. Calling through
+`run_tool` checks the inner name. These clients receive no separate page resources or skill prompts. Use
+`trash_page` to request moving a page to the trash. Permanent deletion requires a separate decision.

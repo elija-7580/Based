@@ -189,3 +189,9 @@ prüft der Server beide Verbindungen und den vorhandenen Faden. Der Verweis enth
 Bei `agentRun` der Art `request` aus HTTP-MCP kann das vorhandene optionale `approval.server` beziehungsweise
 `resume.server` die Kennung des Laufs im Serverjournal tragen. Freigabe reiht die Entscheidung zur einmaligen
 Ausführung am Server ein. Alte Datensätze bleiben unverändert.
+
+### 18.12.2026 · Lokale Rechte und Wiederanlauf
+
+Das optionale Serververzeichnis `mcp_commands` enthält pro MCP-Gerät eine Liste der zugelassenen Befehle. Ein fehlender Eintrag behält das bisherige Verhalten. Eine leere Liste sperrt alle Befehle. Es werden keine Token gespeichert.
+
+Im lokalen Mailcache ergänzen `mail_routine_pending` und `mail_triage` die Zustellung. Ein Lauf kann `trigger.mailAccountID`, `trigger.mailTriage` und `mailTaskID` tragen. Die Kennung neuer Mailereignisse bezieht sich auf Konto und Message-ID. Bestehende Läufe, Seiten und Importkennungen bleiben unverändert.
