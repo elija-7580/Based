@@ -387,7 +387,7 @@ export function createApp(opts: AppOptions): App {
         const offset = intParam(url, "offset", 0);
         const total = intParam(url, "total", offset + body.length);
         const status = await assets.write(hash, offset, total, body);
-        if (status.complete) log.info("asset stored", { bytes: status.received });
+        if (status.complete) { log.info("asset stored", { bytes: status.received }); ideas.onAsset(hash); }
         return json(status, status.complete ? 200 : 202);
       }),
     { bodyLimit: ASSET_CHUNK_LIMIT, access: "shared" },
@@ -428,7 +428,7 @@ export function createApp(opts: AppOptions): App {
   });
   if (contactsSync) { registerContactsSyncRoutes(router, contactsSync); contactsSync.start(); }
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
-  if (opts.whisper) registerTranscribeRoutes(router, opts.whisper, log);
+  const transcribe = opts.whisper ? registerTranscribeRoutes(router, opts.whisper, log) : undefined;
   // Bilder im Abruf: läuft nur, wenn ein Modell übergeben wird (noch keines im Katalog).
   const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => referencedAssets(sync.store), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
   const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
@@ -467,6 +467,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
+    assets, transcribe,
     defaultPlan: async () => {
       const providers = await providerStatus();
       const model = resolveServerModel(providers);

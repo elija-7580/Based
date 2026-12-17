@@ -38,7 +38,7 @@ export interface NotificationTarget {
 export interface NotificationData {
   captureID?: string;
   /** The idea page is a different receipt from a file copy or a transcript. */
-  captureIdea?: { status: "waiting" | "running" | "failed" | "filed"; reason?: string; runID?: string; pageID?: string };
+  captureIdea?: { stage?: "synced" | "transcribed"; status: "waiting" | "running" | "failed" | "filed"; reason?: string; runID?: string; pageID?: string };
   captureSuggestion?: { filename?: string; folder?: string };
   /** Display receipt only. The server never accepts this synced field as authority to copy a file. */
   captureFiling?: { status: "pending" | "copied" | "failed"; filename: string; folder: string; reason?: string };
