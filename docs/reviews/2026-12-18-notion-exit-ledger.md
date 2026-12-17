@@ -8,8 +8,8 @@
 | A1 | Kern integriert, Anzeigen offen | automation/model | #262 | Task B |
 | A2 | lokal geprüft und integriert | automation/mail | #263 | Echtes Konto beim Besitzer |
 | A3 | integriert, Rechteauswahl bei B | automation/mcp | #265 | Geräteauswahl bei B |
-| A4 | in Arbeit | automation/capture | – | Aufnahme und Ablage prüfen |
-| A5 | ausstehend | automation/agents | – | Agenten und Dauertest prüfen |
+| A4 | integriert, Mac und Eingang offen | automation/capture | #266 | Nativer Test und B |
+| A5 | in Arbeit | automation/agents | – | Agenten und Dauertest prüfen |
 | B1 | ausstehend | automation/import | – | Hybridimport prüfen |
 | B2 | ausstehend | – | – | Übergabe nach jedem Abruf prüfen |
 | B3 | ausstehend | automation/update | – | Update und Rückkehr prüfen |
@@ -85,10 +85,10 @@
 
 ## A4 · Ideen
 
-- [ ] Globales Mac-Kürzel, kleines Fenster für Text → Eingabe oder Aufnahme → Stopp. Zuerst lokal, offline und nach Neustart genau einmal übertragen.
-- [ ] Lokale Spracherkennung ohne fremden Audiodienst. Transkript an derselben Aufnahme. Sichtbare und änderbare Zielregel je Art, Abo, verknüpftes Original und Ergebnis.
-- [ ] Eingang mit Fortschritt und Ergebnislink an B übergeben. Bisher App suchen → öffnen → aufnehmen → selbst übertragen und ablegen, Ziel Kürzel → Text oder Aufnahme.
-- [ ] Offline, WAV, Neustart, Serverausfall, Wiederholung. Lokaler Server, MCP, Produktivbuild in beiden Browsern, Checkliste, unabhängige Prüfung und ts-fast. Echte Mac-Probe gesondert.
+- [x] Globales Mac-Kürzel, kleines Fenster für Text → Eingabe oder Aufnahme → Stopp. Zuerst lokal, offline und nach Neustart genau einmal übertragen.
+- [x] Lokale Spracherkennung ohne fremden Audiodienst. Transkript an derselben Aufnahme. Sichtbare und änderbare Zielregel je Art, Abo, verknüpftes Original und Ergebnis.
+- [x] Eingang mit Fortschritt und Ergebnislink an B übergeben. Bisher App suchen → öffnen → aufnehmen → selbst übertragen und ablegen, Ziel Kürzel → Text oder Aufnahme.
+- [x] Offline, WAV, Neustart, Serverausfall, Wiederholung. Lokaler Server, MCP, Produktivbuild in beiden Browsern, Checkliste, unabhängige Prüfung und ts-fast. Echte Mac-Probe gesondert.
 - Bestandsaufnahme. Das Meeting-Modul enthält bereits eine lokale Whisper-Schnittstelle. Für die automatische Verarbeitung wird dieselbe Warteschlange mit whisper.cpp und Whisper base (beide MIT) genutzt. Kein fremder Audiodienst, kein zweites Audioobjekt. Ein separates Sprachziel schaltet die Verarbeitung ein. Die bisherige Textregel erteilt keine neue Zustimmung. Das neue Fenster nutzt die bestehende, wiederholbare interne Erfassung und den regulären Sync.
 - Die Textregel bleibt unabhängig, ein zusätzliches Sprachziel aktiviert Whisper für WAV. Die Ausarbeitung verlinkt die Originalseite. Fehlt ein Teil des Uploads, wartet die Regel auf das Audio. Bei Modellinstallation wird erneut geprüft. Test mit echtem whisper.cpp v1.8.7, mehrsprachigem Whisper base (SHA-256 aus dem Based-Katalog bestätigt) und Beispiel samples/jfk.wav aus dem Upstream-Repository nach Serverneustart und doppelter Zustellung grün. 17 Bestandstests grün. Erster eigener roter Check war der Typ von stage. Auf e1914221 grün, nach Eingrenzung auf zwei Werte ebenfalls grün. Der lokale Aufbau mit pip schlug wegen eines veralteten Interpreterpfades fehl, python -m pip funktionierte.
 - Das globale Kürzel ⌘⌥⇧I öffnet ein eigenes Seitenfenster mit demselben lokalen Schreiber wie das Hauptfenster. ⌘⌥⇧M für bestehende Sprachnotizen bleibt erhalten. Textentwurf mit fester Kennung, Sprachaufnahme bis fünf Minuten, Kodierung vor Ort. Keine Bestätigung ohne dauerhaften Speicher und Eingangsbeleg. Erste Sichtprobe des Produktivbuilds in Chromium und WebKit erfolgreich. 540 Punkte Breite lösen die Telefonansicht aus. Auf 660 Punkte für die normale Mac-Größe der Bedienelemente geändert.
@@ -97,3 +97,12 @@
 - Unabhängige Prüfung zu a2c86e5e. Bearbeitung erzeugt eine neue Textkennung. Abgeschickte Daten warten vor der Dekodierung in IndexedDB bis zur lokalen Bestätigung. Beim nächsten Start nimmt das Hauptfenster unbestätigte Einträge desselben Geräteknotens wieder auf. Das Ende einer laufenden Aufnahme ohne Stopp bleibt eine Grenze. Die Wahl „Nur fertiger Text“ erläutert die bisherige Verarbeitung vorhandener Transkripte. Änderungen nur am Sprachziel lassen ausstehende Textarbeit bestehen. Vor dem Lesen des WAV prüft der Server das Modell. Das Docker-Modul wurde mit Zertifikatskette des Cloud-Proxys gebaut, nachdem der Abruf aus dem unkonfigurierten Basiscontainer am unbekannten Aussteller gescheitert war. Keine Abschaltung der Prüfung.
 - Rebase auf 9583d2ba nach #264. Im geteilten Tastenregister beide Anhänge erhalten. Keine neuen Anforderungen aus B. Auch im Docker-Container ohne Netzwerk wurde das Beispiel-WAV mit Whisper base verständlich erkannt. Die Auswahlliste im Ideenfenster in Chromium und WebKit hell und dunkel geprüft. Für die bisher wartende Textidee bei Wahl des Sprachziels einen Neustarttest ergänzt.
 - #266. Zweite unabhängige Prüfung auf f27ef570. Entwürfe jetzt pro lokalem Geräteknoten und nur bei passender Kennung bereinigen. Nach Absenden bleibt der Text bis zur Bestätigung unveränderlich. Beim Ändern der Textseite bleibt die unveränderte Sprachregel samt wartenden Aufnahmen erhalten. Ein Regelwechsel erhält die letzte bestätigte Verarbeitungsstufe. Zusätzlicher Browserfall für einen Neustart vor dem Schreiben und nach verlorenem Beleg, ohne erneuten Klick. Gezielte Serverprüfungen zuvor 19/19.
+- #266 als c30ab861 auf main. GitHub ts-fast auf 8ee05e0f grün. Lokaler Gesamtcheck mit vier Browserfällen grün. Typprüfung, Lint und gezielte Tests mit echtem Whisper auf dem letzten Commit erneut grün (19/19). Vorher App öffnen → aufnehmen → selbst transkribieren und ablegen, jetzt ⌘⌥⇧I → Text → Eingabe oder Aufnehmen → Stop. Checkliste: geprüft 96 Aufnahmen der Fensterzustände und Zielauswahl im Produktivbuild, behoben zu schmale Breite und Zwischenspeicherung, offen tatsächliche Mac-Hülle, Tastenkonflikte, Mikrofon und Eingang von B.
+
+## A5 · Agenten
+
+- [ ] Einen echten lokalen Docker-Durchlauf über 24 Stunden mit Skriptmodell und sieben Auslösern belegen. Zu jeder Eingabe genau ein Abschluss, über MCP erreichbar. Zeitraffer gesondert.
+- [ ] Gründe und sichere Wiederholung von Aufgaben und Routinen. Externe Wirkungen vor Wiederholung prüfen. Haken für Home und Eingang sowie GitHub-Abschluss mit Zustimmung an B.
+- [ ] Datenbankzeile mit Eigenschaften und Beziehungen lesen, Ergebnis in der Seite und nur in erlaubten Eigenschaften, Autor, Schreibgrenzen pro Agent mit sicherer Voreinstellung.
+- [ ] Protokoll mit Auslöser, Modell, Dauer und Ziel. Kalender und Zeilenauslöser mit nächstem und letztem Lauf sowie verpassten Terminen. Kein Board erforderlich.
+- [ ] GitHub nur mit Testdaten. Lokaler Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast. Bisher Protokoll suchen → Daten prüfen → neu auslösen, Ziel Grund sehen → sicher wiederholen.
