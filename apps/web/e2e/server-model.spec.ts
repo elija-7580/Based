@@ -49,32 +49,43 @@ test.afterAll(() => {
   if (dataDir) rmSync(dataDir, { recursive: true, force: true });
 });
 
-test("Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel", async ({ page }) => {
+test("Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel", async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(60_000);
-  await page.addInitScript(() => localStorage.setItem("based.ai.serverPlanAdopted", "1"));
-  await page.goto("/");
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
-  await page.getByLabel("Server URL").fill(serverURL);
-  await page.getByLabel("Token").fill(TOKEN);
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+  // WebKit only persists OPFS in a persistent browser profile.
+  const profile = await playwright[browserName].launchPersistentContext(join(dataDir, "profile"), { baseURL: baseURL! });
+  try {
+    const page = profile.pages()[0] ?? await profile.newPage();
+    await page.addInitScript(() => localStorage.setItem("based.ai.serverPlanAdopted", "1"));
+    await page.goto("/");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
+    await page.getByLabel("Server URL").fill(serverURL);
+    await page.getByLabel("Token").fill(TOKEN);
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
 
-  await page.keyboard.press("Escape");
-  for (const restart of [false, true]) {
-    if (restart) {
-      await page.reload();
-      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.keyboard.press("Escape");
+    for (const restart of [false, true]) {
+      if (restart) {
+        await page.reload();
+        await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      }
+      if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
+      const panel = page.getByTestId("chat-panel");
+      await expect(panel).toBeVisible();
+      await expect(panel.getByText("chatgpt/auto", { exact: true }).first()).toBeVisible();
+      await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
+      const count = restart ? 1 : 0;
+      await expect(panel.getByTestId("assistant-message")).toHaveCount(count);
+      await panel.getByLabel("Ask Based").fill("hello");
+      await panel.getByLabel("Ask Based").press("Enter");
+      const answer = panel.getByTestId("assistant-message").nth(count);
+      await expect(answer).toContainText("Hi there", { timeout: 30_000 });
+      await expect(answer).toHaveAttribute("data-done", "");
+      await expect(panel.getByRole("button", { name: "Send", exact: true })).toBeVisible();
     }
-    if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
-    const panel = page.getByTestId("chat-panel");
-    await expect(panel).toBeVisible();
-    await expect(panel.getByText("chatgpt/auto", { exact: true }).first()).toBeVisible();
-    await expect(panel.getByText(/Set up a model/)).toHaveCount(0);
-    const count = await panel.getByTestId("assistant-message").count();
-    await panel.getByLabel("Ask Based").fill("hello");
-    await panel.getByLabel("Ask Based").press("Enter");
-    await expect(panel.getByTestId("assistant-message").nth(count)).toContainText("Hi there", { timeout: 30_000 });
+  } finally {
+    await profile.close();
   }
 });
