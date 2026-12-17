@@ -168,6 +168,7 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   const dialog = page.getByTestId("idea-filing");
   await expect(dialog.getByRole("button", { name: "Regel aktivieren" })).toBeDisabled();
   await dialog.getByRole("button", { name: "whisper-base laden…" }).click();
+  await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
   expect(writes).toEqual([]);
   await dialog.getByRole("button", { name: "Download bestätigen" }).click();
   await expect(dialog).toContainText("Bereit für WAV");
@@ -185,4 +186,17 @@ test("Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den
   await expect(menu).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(trash).toBeFocused();
+  await trash.press("Shift+F10");
+  await menu.getByRole("menuitem", { name: "Pin to top" }).click();
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(page.locator(".rail-label")).toHaveCount(8);
+});
+
+test("Lange Seitennamen behalten ihre Endung", async ({ page }) => {
+  await page.evaluate("globalThis.__based.client.command({op:'seed',count:20,prefix:'Long'+'F'.repeat(200)})");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Search pages").pressSequentially("Long");
+  const end = page.locator(".qf-long").first().locator("span").last();
+  await expect(end).toHaveText(/\d+$/);
+  await expect(end).toBeInViewport({ ratio: 1 });
 });

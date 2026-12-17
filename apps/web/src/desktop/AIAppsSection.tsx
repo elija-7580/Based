@@ -257,7 +257,7 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
     if (!names) throw new Error("Load command access before creating a token.");
     const r = await serverCall<{ token: string }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
     load();
-    if (catalog) setNames(readable(catalog.commands));
+    if (catalog) setNames(prev => prev === names ? readable(catalog.commands) : prev);
     if (!r.token?.startsWith("bdm_")) throw new Error("The server did not issue an MCP-only token.");
     return serverSetup(c, target.url, r.token, command);
   };

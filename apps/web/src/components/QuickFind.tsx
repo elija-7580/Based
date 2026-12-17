@@ -73,7 +73,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   const { retry, attempt, failed, setFailed } = useRetry();
   const [sourceError, setSourceError] = useState(false);
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<{ key: string; hits: QuickFindHit[]; contacts?: Map<string, ObjectMentionRef> }>();
+  const [result, setResult] = useState<{ key: string; hits: QuickFindHit[]; resolving?: boolean; contacts?: Map<string, ObjectMentionRef> }>();
   const [took, setTook] = useState<number | undefined>();
   const [selected, setSelected] = useState<string>();
   const actionList = useRef<HTMLUListElement>(null);
@@ -116,7 +116,9 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
       if (!alive) return;
       if (!r) throw new Error("Missing search response");
       const ids = new Set(r.hits.filter(h => h.kind === "row").map(h => h.pageID));
-      const contacts = desktop && ids.size && !filters.inPage ? await contactRows(ids, since).catch(() => {
+      const resolve = desktop && ids.size > 0 && !filters.inPage;
+      if (resolve) setResult({ key: searchKey, hits: r.hits, resolving: true });
+      const contacts = resolve ? await contactRows(ids, since).catch(() => {
         if (alive) setSourceError(true);
         return undefined;
       }) : undefined;
@@ -183,7 +185,13 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
   const items: Item[] = [...commands.map((c) => ({ command: c })), ...pageItems, ...others.filter(o => !matched.has(o.link)).map((o) => ({ object: o })), ...jumps];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
-  const identity = (it: Item) => "object" in it ? it.object.link : "command" in it ? "command:" + it.command.id : "page:" + it.pageID;
+  const identity = (it: Item) => {
+    if ("command" in it) return "command:" + it.command.id;
+    if (!("object" in it)) return "page:" + it.pageID;
+    const ref = parseObjectLink(it.object.link);
+    return ref && (ref.type === "person" || ref.type === "company") ? "page:" + ref.id : it.object.link;
+  };
+  const resolving = (it?: Item) => !!(hits && result?.resolving && it && "kind" in it && it.kind === "row");
   const cur = selected ? Math.max(0, items.findIndex(it => identity(it) === selected)) : 0;
   const select = (i: number) => {
     pendingEnter.current = undefined;
@@ -207,6 +215,10 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
   const open = (i: number, how?: "tab" | "split") => {
     const it = items[i];
     if (!it) return;
+    if (resolving(it)) {
+      pendingEnter.current = { i, how };
+      return;
+    }
     opened.current = true;
     if ("command" in it) { onCommand?.(it.command.id); return; }
     const ref = refOfItem(it);
@@ -221,7 +233,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     const it = items[i];
     const ref = it && refOfItem(it);
     const el = list.current?.querySelector<HTMLElement>(`#${CSS.escape(`${listID}-${i}`)}`);
-    if (!objects || !it || !ref || !el) return false;
+    if (!objects || !it || !ref || !el || resolving(it)) return false;
     const entries = objectMenu(ref, el, objects);
     setActions({ title: "command" in it ? "" : "object" in it ? it.object.title : it.title, entries, at: entries.findIndex((e) => !("separator" in e)) });
     return true;
@@ -242,20 +254,20 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
     return { ...a, at };
   });
   const enter = (how?: "tab" | "split") => {
-    if ((!items.length && waiting) || (!items.length && enterWaits(cur, commands.length, current))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
+    if ((!items.length && waiting) || (!selected && enterWaits(cur, commands.length, current))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
     else open(cur, how);
   };
   // Die Treffer zur Eingabe sind da: ein wartendes Enter öffnet jetzt (gleiche Stelle in der neuen Liste).
   useEffect(() => {
     const p = pendingEnter.current;
-    if (p === undefined || !current || (!items.length && waiting)) return;
+    if (p === undefined || !current || resolving(items[p.i]) || (!items.length && waiting)) return;
     pendingEnter.current = undefined;
     const it = items[p.i];
     // In einen Tab oder daneben geht nur, was eine Route hat; sonst wie Enter.
     open(p.i, p.how && it && refOfItem(it) ? p.how : undefined);
-  }, [hits, searchKey, waiting, items.length]);
+  }, [hits, result?.resolving, searchKey, waiting, items.length]);
 
-  const routable = items[cur] && refOfItem(items[cur]!);
+  const routable = items[cur] && !resolving(items[cur]) && refOfItem(items[cur]!);
   const hint = (i: number, active = cur) => {
     if (!desktop) return null;
     const distance = actions ? actions.entries.slice(Math.min(i, active), Math.max(i, active)).filter(e => !("separator" in e)).length : Math.abs(i - active);
@@ -383,7 +395,7 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
               onPointerMove={e => { if (e.movementX || e.movementY) select(i); }} onClick={() => open(i)}>
               <span className="tile"><Icon name={OBJECT_ICON[parseObjectLink(h.object.link)?.type ?? ""] ?? "right"} size={18} /></span>
               <span className="grow" title={h.object.title}>
-                <strong><Highlight text={h.object.title} query={query} /></strong>
+                <ResultTitle text={h.object.title} query={query} desktop={desktop} />
                 {h.object.detail ? <span className="t-desc qf-path"> — <Highlight text={h.object.detail} query={query} /></span> : null}
               </span>
               <span className="t-desc qf-kind">{h.object.noun}</span>
@@ -402,11 +414,11 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
             >
               <span className="tile"><Icon name={h.task ? "check" : h.kind === "page" ? "page" : "database"} size={18} /></span>
               <span className="grow" title={h.title}>
-                <strong><Highlight text={h.title} query={query} /></strong>
+                <ResultTitle text={h.title} query={query} desktop={desktop} />
                 {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
                 {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} /></span> : null}
               </span>
-              {objects ? <span className="t-desc qf-kind">{h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
+              {objects ? <span className="t-desc qf-kind">{resolving(h) ? "Checking…" : h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
               {hint(i)}
             </li>
           ))}
@@ -435,6 +447,12 @@ function QuickFindContent({ desktop, client, titles, recent, currentPage, onOpen
       </div>
     </div>
   );
+}
+
+function ResultTitle({ text, query, desktop }: { text: string; query: string; desktop?: boolean }) {
+  if (!desktop || text.length <= 48) return <strong><Highlight text={text} query={query} /></strong>;
+  const end = Array.from(text).slice(-12).join("");
+  return <strong className="qf-long"><span><Highlight text={text.slice(0, -end.length)} query={query} /></span><span>{end}</span></strong>;
 }
 
 const jump = (id: string) => id === "meetings" ? "e" : NAV.find(n => n.id === id)?.jump;

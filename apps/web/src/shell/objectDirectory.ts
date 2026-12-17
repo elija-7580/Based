@@ -116,7 +116,7 @@ export function objectDirectory(open: (link: string) => void, since = 0): Object
           // Eigene Suche ab zwei Zeichen (große Mengen: Mail, ganze Lauf-Geschichte); sonst die Liste der Art
           if (s.search && q.length >= 2) return (await readDeadline(s.search(q))).map((e) => ({ e, type: s.type, score: Math.max(2, matchScore(e, q)) }));
           if (s.search && !s.list) return [];
-          return (await listOf(s, since)).map((e) => ({ e, type: s.type, score: matchScore(e, q) }));
+          return (await listOf(s, ["person", "company", "file", "folder"].includes(s.type) ? since : 0)).map((e) => ({ e, type: s.type, score: matchScore(e, q) }));
         } catch { unavailable?.(s.type); return []; }
       }));
       const hits = all.flat().filter((h) => h.score > 0);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { Filing } from "../capture/filing.js";
 import { transcribeModel, transcribeStatus, type TranscribeStatus } from "../meeting/whisper.js";
@@ -14,6 +14,15 @@ function VoiceModel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const controls = useRef<HTMLDivElement>(null);
+  const restore = useRef(false);
+  useLayoutEffect(() => {
+    if (restore.current) {
+      const area = controls.current;
+      (area?.querySelector("button") ?? area)?.focus();
+      restore.current = false;
+    }
+  }, [confirm, busy]);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
@@ -43,15 +52,15 @@ function VoiceModel() {
       await transcribeModel(server, base.installed ? "select" : "download", undefined, base.id);
       setState(undefined);
       setAttempt(n => n + 1);
-    } catch { setError(true); } finally { setBusy(false); setConfirm(false); }
+    } catch { setError(true); } finally { restore.current = true; setBusy(false); setConfirm(false); }
   };
-  return <Row label="Sprache auf dem verbundenen Server" hint={hint}>
+  return <div ref={controls} tabIndex={-1} role="group" aria-label="Sprachmodell"><Row label="Sprache auf dem verbundenen Server" hint={<span role="status">{hint}</span>}>
     {base && status?.engineInstalled && !status.ready && !status.model.downloading &&
       (confirm ? <>
-        <BasedButton label="Abbrechen" disabled={busy} onClick={() => setConfirm(false)} />
+        <BasedButton label="Abbrechen" disabled={busy} onClick={() => { restore.current = true; setConfirm(false); }} />
         <BasedButton label={base.installed ? "Auswahl bestätigen" : "Download bestätigen"} busy={busy} onClick={() => void update()} />
-      </> : <BasedButton label={base.installed ? "whisper-base wählen" : "whisper-base laden…"} onClick={() => setConfirm(true)} />)}
-  </Row>;
+      </> : <BasedButton label={base.installed ? "whisper-base wählen" : "whisper-base laden…"} onClick={() => { restore.current = true; setConfirm(true); }} />)}
+  </Row></div>;
 }
 
 export function IdeaFiling({ client }: { client: StoreClient }) {
