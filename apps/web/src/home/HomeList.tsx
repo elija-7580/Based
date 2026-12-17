@@ -42,7 +42,13 @@ export function HomeList({ list, nowMs, since, selected, onSelect, onOpen }: Pro
   const ref = useRef<HTMLDivElement>(null);
   // Auswahl per Tastatur bleibt im Blick, ohne dass die Liste bei jedem Klick springt
   useEffect(() => {
-    if (selected) ref.current?.querySelector(`#${CSS.escape(rowID(selected))}`)?.scrollIntoView({ block: "nearest" });
+    const host = ref.current;
+    if (!selected || !host) return;
+    const reveal = () => host.querySelector(`#${CSS.escape(rowID(selected))}`)?.scrollIntoView({ block: "nearest" });
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(host);
+    return () => observer.disconnect();
   }, [selected]);
   return (
     <div ref={ref} className="home-list" role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-label="Needs your attention" data-testid="home-list"

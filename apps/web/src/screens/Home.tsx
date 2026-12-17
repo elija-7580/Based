@@ -328,7 +328,11 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     // sofort aus der Liste (lokal zuerst), dann in der Datenbank abhaken; kennt sie keinen Erledigt-Wert, bleibt es dabei
     doneItems.add(it.key);
     act(async () => {
-      const marked = await client.completeDue(row);
+      const marked = await client.completeDue(row).catch((error: unknown) => {
+        doneItems.remove(it.key);
+        restore();
+        throw error;
+      });
       setDueRev((n) => n + 1);
       setToast({
         text: marked ? "Marked done" : "Done",
@@ -466,6 +470,8 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
+  const agenda = <HomeAgenda client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
+          onDay={(value) => { setFocusDay(value); setSelectedKey(undefined); }} />;
   const hints = [
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
     ...(request && !isRequest(request.runID) ? [{ keys: "A", label: "allow" }, { keys: "D", label: "deny" }] : []),
@@ -492,8 +498,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
           {!phone && list.items.length === 1 && list.items[0]?.key === MAIL_REVIEW &&
             <span className="t-meta" data-testid="home-empty">Nothing else pending</span>}
         </header>
-        <HomeAgenda client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
-          onDay={(value) => { setFocusDay(value); setSelectedKey(undefined); }} />
+        {phone && agenda}
         {loadError}
         {empty && loadError ? null : empty && !phone ? (
           <section className="home-empty" data-testid="home-empty">
@@ -517,6 +522,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
             <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
           </>
         )}
+        {!phone && agenda}
         {!selected ? (
               <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
                 <div className="home-notes-row">

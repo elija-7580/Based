@@ -130,6 +130,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await asking.click();
   const preview = page.getByTestId("home-preview");
   await expect(preview).toHaveAttribute("data-kind", "approval");
+  await expect(page.getByTestId("home-keys")).toContainText(/A\s*allow.*D\s*deny/);
   await expect(preview.getByTestId("approval-details")).toContainText("Sync engines compared");
   await expect(field(page)).toHaveCount(0);
   await preview.getByRole("button", { name: "Details" }).click();
