@@ -166,6 +166,8 @@ export interface StoreChange {
    * nicht mehr die Eltern aller Blöcke im Speicher halten). Fehlt, wenn keiner umgezogen ist.
    */
   moved?: RecordKeyString[];
+  /** Keys of newly inserted blocks in this transaction, including offline uploads. */
+  created?: ReadonlySet<RecordKeyString>;
 }
 
 export interface RemoteMergeResult {
@@ -1174,10 +1176,13 @@ export class WorkspaceStore {
       }
       const change: StoreChange = notified.length > 0 ? { keys, origin, notified, name } : { keys, origin, name };
       const moved: RecordKeyString[] = [];
+      let created: Set<RecordKeyString> | undefined;
       for (const [k, cur] of after) {
         const prev = before.get(k);
+        if (cur?.kind === "block" && !prev) (created ??= new Set()).add(k);
         if (cur?.kind === "block" && prev?.kind === "block" && cur.data.parent !== prev.data.parent) moved.push(k);
       }
+      if (created) change.created = created;
       if (moved.length > 0) change.moved = moved;
       for (const fn of this.observers) fn(change);
     }

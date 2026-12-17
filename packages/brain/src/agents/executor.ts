@@ -18,7 +18,7 @@ import { putMarkdownBlocks } from "../tools/base.js";
 import { AGENT_TYPE, fromMs, INBOX_PAGE_ID, listRecords, PROJECT_TYPE, putRecord, RUN_TYPE, SCHEDULE_TYPE, getRecord, updateRecord, MAIN_AGENT_ID, type AgentData, type ProjectData, type RunData, type ScheduleData } from "./records.js";
 import { PLAN_TYPE, type PlanNode } from "./graph.js";
 import { graphNodes, graphWaves, type PlannedAction, type ValidPlan } from "./plan.js";
-import { nextFire, parseSchedule } from "./schedule.js";
+import { deviceTimeZone, nextFire, parseSchedule } from "./schedule.js";
 import type { Decision, UndoEntry } from "./task.js";
 
 export class ExecutionError extends Error {
@@ -219,10 +219,11 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
           break;
         }
         case "schedule": {
-          const s = parseSchedule(a.when);
+          const timeZone = deviceTimeZone();
+          const s = parseSchedule(a.when, timeZone);
           if (!s) throw new ExecutionError(`Can't read the time “${a.when}”.`);
-          const next = nextFire(s, x.nowMs);
-          const data: ScheduleData = { v: 1, when: a.when, prompt: a.prompt ?? a.title, agentID: MAIN_AGENT_ID, enabled: true, taskID: x.taskID, ...(next !== undefined ? { nextAt: fromMs(next) } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) };
+          const next = nextFire(s, x.nowMs, timeZone);
+          const data: ScheduleData = { v: 1, ...(timeZone ? { timeZone } : {}), when: a.when, prompt: a.prompt ?? a.title, agentID: MAIN_AGENT_ID, enabled: true, taskID: x.taskID, ...(next !== undefined ? { nextAt: fromMs(next) } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) };
           putRecord(store, tx, SCHEDULE_TYPE, target, a.title, data);
           lines.push(`Scheduled “${a.title}” · ${a.when}`);
           break;

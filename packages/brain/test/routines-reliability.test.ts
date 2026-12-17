@@ -156,3 +156,45 @@ describe("Schleifen zwischen Routinen", () => {
     expect(s.agents.fireRoutine(routines[1]!.id, { kind: "event", event: "page.created", subjectID: "z", key: "kz" })!.data.status).toBe("queued");
   });
 });
+
+it("commits a due slot and the run together and honors a deleted event run", () => {
+  const s = open();
+  const clock = s.agents.createSchedule("Clock", "every 10m", "First");
+  s.set(s.now() + 11 * 60_000);
+  s.agents.updateSchedule(clock.id, { prompt: "Edited" });
+  expect(s.agents.schedules()[0]!.data.nextAt).toBe(clock.data.nextAt);
+  const changes: string[][] = [];
+  s.store.observe((c) => changes.push(c.keys));
+  const run = s.agents.fireDueSchedule(clock.id)!;
+  expect(changes).toHaveLength(1);
+  expect(changes[0]).toEqual(expect.arrayContaining(["block:" + run.id, "block:" + clock.id]));
+  const event = s.agents.createSchedule("Event", "", "Sort", { trigger: { kind: "event", event: "mail.received" } });
+  const cause = { kind: "event" as const, event: "mail.received", key: "mail:1" };
+  const first = s.agents.fireRoutine(event.id, cause)!;
+  s.store.transact("Delete", (tx) => tx.remove(`block:${first.id}`));
+  const reboot = open(s.persistence);
+  expect(reboot.agents.fireRoutine(event.id, cause)).toBeUndefined();
+});
+
+it("does not let a consumed overdue slot hide the next missed run", () => {
+  const s = open();
+  const clock = s.agents.createSchedule("Clock", "every 10m", "Check");
+  const slot = clock.data.nextAt!;
+  s.agents.createRun({ kind: "schedule", status: "done", title: "Clock", agentID: MAIN_AGENT_ID, scheduleID: clock.id }, scheduleRunID(clock.id, slot));
+  s.set(s.now() + 31 * 60_000);
+  const run = s.agents.fireDueSchedule(clock.id);
+  expect(run?.data.trigger).toMatchObject({ dueAt: slot + 600, missed: 1 });
+  expect(s.agents.fireDueSchedule(clock.id)).toBeUndefined();
+});
+
+it("recognises coalesced slots even when the device delivers its run before nextAt", () => {
+  const a = open(), b = open();
+  const clock = a.agents.createSchedule("Clock", "every 10m", "Check");
+  b.store.applyRemote(a.store.allRecords());
+  a.set(a.now() + 31 * 60_000);
+  b.set(a.now() - 12 * 60_000);
+  const run = a.agents.fireDueSchedule(clock.id)!;
+  b.store.applyRemote([{ kind: "block", data: structuredClone(a.store.blocks.get(run.id)!) }]);
+  expect(b.agents.fireDueSchedule(clock.id)).toBeUndefined();
+  expect(b.agents.schedules()[0]?.data.nextAt).toEqual(a.agents.schedules()[0]?.data.nextAt);
+});

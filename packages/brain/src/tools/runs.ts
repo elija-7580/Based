@@ -1,7 +1,7 @@
 // BSD-221 Teil 3a: Läufe (BSD-160-Records) und die Inbox für MCP – damit `based runs`, `based run <id>` und
 // `based inbox` gegen den TS-Server funktionieren. Nur lesen; das Format folgt dem, was die CLI erwartet
 // (`runSnapshot`: erste Zeile „- [Status] …“, Abschnitte „Result:“, „Sub-runs:“; „Sandbox: …“ falls vorhanden).
-import { AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
+import { causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
 import { isToolRequest } from "./requests.js";
@@ -47,6 +47,12 @@ export function getRunText(store: WorkspaceStore, id: string): string {
   out.push(`Kind: ${d.kind}`, `Agent: ${d.agentID}`, `Started: ${iso(d.startedAt) ?? "?"}`);
   if (d.endedAt !== undefined) out.push(`Ended: ${iso(d.endedAt)}`);
   if (d.endedAt !== undefined) out.push(`Duration: ${d.durationMs ?? Math.max(0, Math.round((d.endedAt - d.startedAt) * 1000))} ms`);
+  if (d.scheduleID) {
+    const cause = causeOf(d);
+    out.push(`Routine: ${d.scheduleID}`, `Trigger: ${cause?.event ?? cause?.kind ?? "schedule"}`);
+    if (typeof cause?.dueAt === "number") out.push(`Due: ${iso(cause.dueAt)}`);
+    if (typeof cause?.missed === "number") out.push(`Additional missed slots covered: ${cause.missed}`);
+  }
   if (d.taskRowID) {
     const via = d.assignee?.startsWith(COMMENT_ASSIGNEE) ? "comment" : d.assignee?.startsWith(WORKFLOW_ASSIGNEE) ? "workflow" : "assignment";
     out.push(`Task: ${d.taskRowID}`, `Trigger: ${via} ${d.assignee ?? d.agentID}`);
@@ -70,7 +76,7 @@ export function getRunText(store: WorkspaceStore, id: string): string {
 
 /** Was auf den Nutzer wartet: Läufe mit „Needs you“. */
 export function inboxText(store: WorkspaceStore): string {
-  const waiting = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.status === "needsYou").sort((a, b) => a.data.startedAt - b.data.startedAt);
+  const waiting = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.status === "needsYou" || (r.data.kind === "schedule" && (r.data.status === "failed" || (r.data.status === "cancelled" && r.data.result?.startsWith("Skipped:"))))).sort((a, b) => a.data.startedAt - b.data.startedAt);
   if (waiting.length === 0) return "Nothing needs you right now.";
   return [`${waiting.length} ${waiting.length === 1 ? "run needs" : "runs need"} you:`, ...waiting.map((r) => `${line(r)}${r.data.result ? `\n  ${r.data.result.split("\n")[0]}` : ""}`)].join("\n");
 }

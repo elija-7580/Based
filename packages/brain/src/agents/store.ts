@@ -142,6 +142,7 @@ export type Assignee = { agentID: string } | { squadID: string };
 
 /** Was eine Routine über Zeit und Auftrag hinaus tragen kann. */
 export interface RoutineOptions {
+  budgetEUR?: number;
   projectID?: string;
   enabled?: boolean;
   /** Ereignis statt Uhr; dann zählt `when` nicht. */
@@ -612,7 +613,7 @@ export class AgentStore {
     return getRecord<RunData>(this.store, RUN_TYPE, id);
   }
 
-  createRun(data: NewRun, id = makeRecordID()): Rec<RunData> {
+  private prepareRun(data: NewRun): RunData {
     const usage: RunData["usage"] = (data.usage as RunData["usage"] | undefined) ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
     // Routine eines eigenen Agenten: Rolle, Anweisungen und Modell gehen mit, wie bei „Assign task“.
     if (data.kind === "schedule" && data.agentID !== MAIN_AGENT_ID && data.system === undefined) {
@@ -622,6 +623,11 @@ export class AgentStore {
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
+    return run;
+  }
+
+  createRun(data: NewRun, id = makeRecordID()): Rec<RunData> {
+    const run = this.prepareRun(data);
     // Weitere Übergabe während eines laufenden Teilauftrags. Eine spätere Nachfrage gehört nicht mehr dazu.
     const parent = run.kind === "subagent" && run.parentID ? this.run(run.parentID) : undefined;
     const task = parent?.data.taskID && parent.data.status === "running" ? this.taskView(parent.data.taskID) : undefined;
@@ -959,6 +965,8 @@ export class AgentStore {
    * Regeln und Budget.
    */
   createSchedule(name: string, when: string, prompt: string, opts: RoutineOptions = {}): Rec<ScheduleData> {
+    if (opts.budgetEUR !== undefined) checkRoutineBudget(opts.budgetEUR);
+    if (opts.timeZone !== undefined && !isTimeZone(opts.timeZone)) throw new Error("Choose a valid IANA time zone.");
     const trigger = opts.trigger ? cleanTrigger(opts.trigger) : undefined;
     const tz = trigger ? undefined : zoneFor(opts.timeZone);
     const parsed = trigger ? undefined : parseSchedule(when, tz);
@@ -968,7 +976,7 @@ export class AgentStore {
     const condition = opts.condition?.trim().slice(0, ROUTINE_CONDITION_MAX);
     const id = makeRecordID();
     const data: ScheduleData = {
-      v: 1, when: trigger ? "" : when, prompt, agentID, enabled: opts.enabled ?? true,
+      v: 1, ...(opts.budgetEUR !== undefined ? { budgetEUR: opts.budgetEUR } : {}), when: trigger ? "" : when, prompt, agentID, enabled: opts.enabled ?? true,
       ...(next !== undefined ? { nextAt: fromMs(next) } : {}), ...(opts.projectID ? { projectID: opts.projectID } : {}),
       ...(trigger ? { trigger } : {}), ...(condition ? { condition } : {}), ...(tz ? { timeZone: tz } : {}),
     };
@@ -984,9 +992,11 @@ export class AgentStore {
   }
 
   /** `trigger: null` macht aus einer Ereignis-Routine wieder einen Zeitplan (dann braucht es `when`). */
-  updateSchedule(id: string, patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string }) {
+  updateSchedule(id: string, patch: { enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number }) {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     if (!s) throw new Error("This schedule no longer exists.");
+    if (patch.budgetEUR !== undefined) checkRoutineBudget(patch.budgetEUR);
+    if (patch.timeZone !== undefined && !isTimeZone(patch.timeZone)) throw new Error("Choose a valid IANA time zone.");
     const trigger = patch.trigger === null ? undefined : patch.trigger ? cleanTrigger(patch.trigger) : triggerOf(s.data);
     const when = trigger ? "" : patch.when ?? s.data.when;
     // Zeitzone nur festhalten, wenn sich die Uhrzeit ändert (kein Umschreiben bestehender Routinen, data-format.md)
@@ -1000,6 +1010,7 @@ export class AgentStore {
     if (patch.name !== undefined && !name) throw new Error("Give the routine a name.");
     this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, (d) => {
       if (patch.enabled !== undefined) d.enabled = patch.enabled;
+      if (patch.budgetEUR !== undefined) d.budgetEUR = patch.budgetEUR;
       if (patch.prompt !== undefined) d.prompt = patch.prompt;
       if (agentID !== undefined) d.agentID = agentID;
       if (patch.condition !== undefined) {
@@ -1015,9 +1026,9 @@ export class AgentStore {
       if (retime) {
         if (tz) d.timeZone = tz;
         else delete d.timeZone;
+        if (next !== undefined) d.nextAt = fromMs(next);
+        else delete d.nextAt;
       }
-      if (next !== undefined) d.nextAt = fromMs(next);
-      else delete d.nextAt;
     }, name), { undoable: false });
   }
 
@@ -1034,20 +1045,20 @@ export class AgentStore {
       return undefined;
     }
     const runs = this.runs();
-    const base = { kind: "schedule" as const, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}) };
+    const base = { kind: "schedule" as const, budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}) };
     // 12.12.2026: je Ereignis eine feste Lauf-ID – zwei Geräte, die dasselbe Ereignis sehen, legen denselben Record an.
     const runID = cause.kind !== "manual" && cause.key ? routineRunID(id, cause.key) : makeRecordID();
     if (cause.kind !== "manual") {
       if (!s.data.enabled) return undefined;
-      if (cause.key && (this.store.blocks.has(runID) || runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === cause.key))) return undefined;
+      if (cause.key && (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`) || runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === cause.key))) return undefined;
       if (runsLastHour(runs, id, nowMs) >= ROUTINE_MAX_RUNS_PER_HOUR) {
         if (loopGuardNoted(runs, id, nowMs)) return undefined;
-        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: this routine already ran ${ROUTINE_MAX_RUNS_PER_HOUR} times in the last hour. It starts again when that drops.` });
+        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: this routine already ran ${ROUTINE_MAX_RUNS_PER_HOUR} times in the last hour. It starts again when that drops.` }, runID);
       }
       // Routinen, die einander anstoßen: alle Ereignis-Läufe zusammen höchstens ROUTINE_MAX_EVENT_RUNS_PER_HOUR je Stunde
       if (cause.kind === "event" && eventRunsLastHour(runs, nowMs) >= ROUTINE_MAX_EVENT_RUNS_PER_HOUR) {
         if (loopGuardNoted(runs, id, nowMs)) return undefined;
-        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: routines started ${ROUTINE_MAX_EVENT_RUNS_PER_HOUR} runs from events in the last hour. They may be triggering each other.` });
+        return this.createRun({ ...base, status: "cancelled", loopGuard: true, trigger: cause, result: `Skipped: routines started ${ROUTINE_MAX_EVENT_RUNS_PER_HOUR} runs from events in the last hour. They may be triggering each other.` }, runID);
       }
     }
     // Agent gelöscht (z. B. auf einem anderen Gerät, noch nicht abgeglichen): nicht still als Hauptagent laufen
@@ -1055,10 +1066,27 @@ export class AgentStore {
       if (cause.kind === "manual") throw new Error("The agent of this routine no longer exists.");
       return this.createRun({ ...base, status: "cancelled", trigger: cause, result: "Skipped: the agent of this routine no longer exists." }, runID);
     }
-    const stop = cause.kind === "manual" ? undefined : scheduleBudgetStop(this.main(), runs, s.data.agentID, nowMs);
+    if (cause.event === "calendar.event" && cause.missedMeeting === true) {
+      return this.createRun({ ...base, status: "cancelled", trigger: cause, result: "Skipped: the meeting had already started when the server resumed." }, runID);
+    }
+    const stop = base.budgetEUR === 0 ? "routine budget is zero" : cause.kind === "manual" ? undefined : scheduleBudgetStop(this.main(), runs, s.data.agentID, nowMs);
     return this.createRun({
       ...base, status: stop ? "cancelled" : "queued", instructions: routineInstructions(s.data.prompt, s.data.condition, cause), trigger: cause,
       ...(stop ? { result: `Skipped: ${stop}` } : {}),
+    }, runID);
+  }
+
+  /** Surface repeated delivery errors under the same event ID without invoking an engine. */
+  failRoutineDelivery(id: string, cause: RunCause) {
+    const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
+    if (!s || !cause.key) return;
+    const runID = routineRunID(id, cause.key);
+    if (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`)) return;
+    this.createRun({
+      kind: "schedule", scheduleID: id, agentID: s.data.agentID, title: s.name, trigger: cause,
+      budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, ...(s.data.projectID ? { projectID: s.data.projectID } : {}),
+      instructions: routineInstructions(s.data.prompt, s.data.condition, cause),
+      status: "failed", result: "The server could not queue this event after three attempts. Check the routine and retry.",
     }, runID);
   }
 
@@ -1074,14 +1102,59 @@ export class AgentStore {
    */
   fireDueSchedule(id: string, nowMs = this.nowMs()): Rec<RunData> | undefined {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
-    const slot = s?.data.nextAt;
-    if (!s || slot === undefined || !this.claimSchedule(id, nowMs)) return undefined;
-    const runID = scheduleRunID(id, slot);
-    if (this.store.blocks.has(runID)) return undefined;
-    if (!this.agentExists(s.data.agentID)) {
-      return this.createRun({ kind: "schedule", status: "cancelled", agentID: s.data.agentID, title: s.name, scheduleID: s.id, trigger: { kind: "schedule" }, result: "Skipped: the agent of this routine no longer exists." }, runID);
+    let slot = s?.data.nextAt;
+    if (this.store.isReadOnly || !s?.data.enabled || slot === undefined || toMs(slot) > nowMs) return undefined;
+    let runID = scheduleRunID(id, slot);
+    // A device may have delivered a run before its updated schedule. Do not swallow later slots.
+    for (let i = 0; this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`); i++) {
+      const prior = this.run(runID);
+      const cause = prior && causeOf(prior.data);
+      const through = cause?.dueAt === slot && typeof cause.coveredThrough === "number" ? cause.coveredThrough : slot;
+      const covered = through >= slot && Number.isFinite(new Date(toMs(through)).getTime()) ? through : slot;
+      const step = this.advanceSchedule({ ...s.data, nextAt: slot }, toMs(covered));
+      if (step.next === undefined || step.next > nowMs || i >= 365) {
+        this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, step.apply), { undoable: false });
+        return undefined;
+      }
+      slot = fromMs(step.next);
+      runID = scheduleRunID(id, slot);
     }
-    return this.createRun(scheduledRun(s, this.main(), this.runs(), nowMs), runID);
+    const data: NewRun = this.agentExists(s.data.agentID)
+      ? scheduledRun(s, this.main(), this.runs(), nowMs)
+      : { kind: "schedule", status: "cancelled", agentID: s.data.agentID, title: s.name, scheduleID: id,
+        trigger: { kind: "schedule" }, result: "Skipped: the agent of this routine no longer exists." };
+    const advance = this.advanceSchedule({ ...s.data, nextAt: slot }, nowMs);
+    data.trigger = { kind: "schedule", dueAt: slot, ...(advance.missed ? { missed: advance.missed, coveredThrough: fromMs(nowMs) } : {}) };
+    const run = this.prepareRun(data);
+    this.store.transact("Schedule", (tx) => {
+      putRecord(this.store, tx, RUN_TYPE, runID, data.title, run);
+      updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, advance.apply);
+    }, { undoable: false });
+    return this.run(runID);
+  }
+
+  // Coalesce overdue slots into one run and report the count. Fixed intervals keep their original phase.
+  private advanceSchedule(data: ScheduleData, nowMs: number) {
+    const tz = isTimeZone(data.timeZone) ? data.timeZone : undefined;
+    const parsed = parseSchedule(data.when, tz);
+    const due = toMs(data.nextAt!);
+    let missed = 0, next: number | undefined;
+    if (parsed?.rule.kind === "every") {
+      missed = Math.floor((nowMs - due) / parsed.rule.ms);
+      next = due + (missed + 1) * parsed.rule.ms;
+    } else if (parsed) {
+      next = nextFire(parsed, due, tz);
+      while (next !== undefined && next <= nowMs && missed < 366) {
+        missed++;
+        next = nextFire(parsed, next, tz);
+      }
+      if (next !== undefined && next <= nowMs) next = nextFire(parsed, nowMs, tz);
+    }
+    return { next, missed, apply: (d: ScheduleData) => {
+      d.lastAt = fromMs(nowMs);
+      if (next !== undefined) d.nextAt = fromMs(next);
+      else delete d.nextAt;
+    } };
   }
 
   deleteSchedule(id: string) {
@@ -1095,14 +1168,8 @@ export class AgentStore {
   claimSchedule(id: string, nowMs = this.nowMs()): boolean {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     if (!s || !s.data.enabled || s.data.nextAt === undefined || toMs(s.data.nextAt) > nowMs) return false;
-    const tz = isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined;
-    const parsed = parseSchedule(s.data.when, tz);
-    const next = parsed ? nextFire(parsed, nowMs, tz) : undefined;
-    this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, (d) => {
-      d.lastAt = fromMs(nowMs);
-      if (next !== undefined) d.nextAt = fromMs(next);
-      else delete d.nextAt;
-    }), { undoable: false });
+    const advance = this.advanceSchedule(s.data, nowMs);
+    this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, advance.apply), { undoable: false });
     return true;
   }
 
@@ -1118,6 +1185,10 @@ export class AgentStore {
 }
 
 /** Zeitzone für eine neue Uhrzeit: die angegebene, sonst die des Geräts; ungültige fallen weg. */
+function checkRoutineBudget(eur: number) {
+  if (!Number.isFinite(eur) || eur < 0) throw new Error("Use a non-negative routine budget.");
+}
+
 const zoneFor = (tz: string | undefined): string | undefined => (isTimeZone(tz) ? tz : isTimeZone(deviceTimeZone()) ? deviceTimeZone() : undefined);
 
 /** Feste Lauf-ID für einen Termin eines Zeitplans (zwei Geräte → derselbe Record). */

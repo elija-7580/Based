@@ -312,6 +312,9 @@ export class AgentRunner {
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
           const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          // A delegated or project-scoped job must not silently confer the main agent's future rights.
+          if (verdict !== "deny" && (call.name === "update_schedule" || (call.name === "create_schedule" &&
+            (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow")))) return "ask";
           // Auch bei zwischenzeitlich gelockerten Regeln bleibt die Freigabe genau einmal gültig.
           if (verdict !== "deny" && preApproved?.server && call.name === preApproved.name) return "ask";
           return verdict;
@@ -500,9 +503,9 @@ export const runIsActive = (r: RunData) => !isRunFinished(r.status);
  * Termine holt `claimSchedule` höchstens einmal nach (es schiebt `nextAt` auf den nächsten künftigen Termin).
  */
 export function scheduledRun(s: Rec<ScheduleData>, main: AgentData, runs: readonly Rec<RunData>[], nowMs: number): NewRun {
-  const stop = scheduleBudgetStop(main, runs, s.data.agentID, nowMs);
+  const stop = (s.data.budgetEUR ?? main.perTaskEUR) === 0 ? "routine budget is zero" : scheduleBudgetStop(main, runs, s.data.agentID, nowMs);
   return {
-    kind: "schedule", status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: routineInstructions(s.data.prompt, s.data.condition, undefined), trigger: { kind: "schedule" },
+    kind: "schedule", budgetEUR: s.data.budgetEUR ?? main.perTaskEUR ?? 0.5, status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: routineInstructions(s.data.prompt, s.data.condition, undefined), trigger: { kind: "schedule" },
     ...(s.data.projectID ? { projectID: s.data.projectID } : {}), ...(s.data.taskID ? { taskID: s.data.taskID } : {}),
     ...(stop ? { result: `Skipped: ${stop}` } : {}),
   };
