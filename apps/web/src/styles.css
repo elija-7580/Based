@@ -1123,4 +1123,7 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
   .crumb-menu-item:is(:hover, :focus) .page-crumb-key { visibility: visible; }
   .crumb-menu-item { font-size: var(--type-ui-size); }
 }
-@media (pointer: fine) { [data-material] .menu.crumb-menu { background: var(--bg); } }
+/* WebKit kann die Unschärfe auslassen. Auch dann darf Text hinter einem Menü nicht mitlesbar sein. */
+@media (pointer: fine) {
+  html[data-material="glass"]:not([data-phone]) { --glass-fill: color-mix(in srgb, var(--surface-card) 94%, transparent); }
+}

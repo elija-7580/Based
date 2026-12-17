@@ -788,4 +788,3 @@ pre.bx2-file-preview { font-family: var(--font-mono); font-size: var(--type-data
   .bx2-slash .bx2-menu-hint { padding-left: var(--space-1); }
   .bx2-slash .bx2-menu-path { max-width: 33%; }
 }
-@media (pointer: fine) { [data-material] .bx2-menu.bx2-slash { background: var(--bg); } }

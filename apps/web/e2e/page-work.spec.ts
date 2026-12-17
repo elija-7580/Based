@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+async function expectLegibleMenu(menu: Locator) {
+  await expect(menu).toBeVisible();
+  const opacity = await menu.evaluate(el => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = getComputedStyle(el).backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    return ctx.getImageData(0, 0, 1, 1).data[3]! / 255;
+  });
+  expect(opacity).toBeGreaterThanOrEqual(0.90);
+}
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -49,7 +60,7 @@ test("Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mi
     const menu = page.getByTestId(id);
     await expect(menu.getByRole("option").nth(8)).toBeAttached();
     await page.setViewportSize({ width: 900, height: 600 });
-    await expect(menu).toHaveCSS("background-color", /^rgb\(/);
+    await expectLegibleMenu(menu);
     await expect(menu).toBeInViewport({ ratio: 1 });
     for (let i = 0; i < 8; i++) await key("ArrowDown");
     const selected = menu.getByRole("option", { selected: true });
@@ -91,7 +102,7 @@ test("Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vor
   const parent = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Atelier" });
   await parent.click();
   const menu = page.getByTestId("crumb-menu");
-  await expect(menu).toHaveCSS("background-color", /^rgb\(/);
+  await expectLegibleMenu(menu);
   await menu.getByRole("menuitem", { name: /more/ }).click();
   await expect(menu.getByRole("menuitem").nth(6)).toBeFocused();
   await page.keyboard.press("Escape");
