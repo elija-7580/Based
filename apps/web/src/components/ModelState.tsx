@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { BasedButton, BasedInlineStatus } from "@based/ui/astryx";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
+import { useModel } from "../ai/model.js";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 
 const settings = { name: "settings", page: "agents" } as const;
@@ -38,12 +39,16 @@ export function ModelNotice({ context, onSetup, testID }: NoticeProps) {
 
 // A scripted runtime can serve a request even without a configured provider.
 export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProps & { ready?: boolean; config?: AiConfig }) {
-  const { loaded } = useSyncExternalStore(config.subscribe, config.getState);
+  const model = useModel(config);
+  const { loaded } = config.getState();
   useEffect(() => {
     if (!loaded && !ready && !config.getState().loaded) void config.load();
   }, [config, loaded, ready]);
-  if (ready || !loaded) return null;
-  if (config.activeModel()) {
+  if (ready || !loaded || model.checking) return null;
+  if (config.serverModel() !== undefined) {
+    return model.ready ? null : <BasedInlineStatus testID={notice.testID} message={model.fix} />;
+  }
+  if (model.ready) {
     if (ready === undefined) return null;
     return <BasedInlineStatus testID={notice.testID} message="The selected model is unavailable here."
       action={<BasedButton label="Check model settings" variant="ghost" onClick={() => notice.onSetup(settings)} />} />;

@@ -8,6 +8,7 @@ import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List }
 import { useEffect, useRef } from "react";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
+import { MAIL_REVIEW } from "./today.js";
 import { objectAttr } from "../shell/objects.js";
 
 const KIND_ICON: Record<HomeItemKind, IconName> = {
@@ -53,19 +54,21 @@ export function HomeList({ list, nowMs, since, selected, onSelect, onOpen }: Pro
             <span className="home-group-count">{g.items.length}</span>
           </div>
           {g.items.map((it) => {
-            const time = homeItemTime(it, nowMs);
+            const mail = it.key === MAIL_REVIEW;
+            const time = mail ? "Review" : homeItemTime(it, nowMs);
             // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
             const failed = it.card?.state === "failed";
             const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
             const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
             return (
-              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID="home-row" title={it.title}
-                icon={<Icon name={failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
+              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected} className="home-row" testID={mail ? "home-review-replies" : "home-row"} title={it.title}
+                {...(mail ? { tabIndex: -1 as const } : {})}
+                icon={<Icon name={mail ? "mail" : failed ? "stop" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
                 description={fresh ? ["Since last visit", detail].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "danger" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
                 data={{ object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
-                onClick={() => onSelect(it.key)} onDoubleClick={() => onOpen(it)} />
+                onClick={() => mail ? onOpen(it) : onSelect(it.key)} onDoubleClick={() => { if (!mail) onOpen(it); }} />
             );
           })}
         </div>

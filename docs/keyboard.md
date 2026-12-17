@@ -40,3 +40,5 @@ Tasten an der Stelle gelten, an der man gerade ist.
 Bei Fokus in der ganzen Ansicht außerhalb von Texteingaben führt ⌥V zu den Ansichten. Mit ← und → wechseln, mit Enter die aktive Ansicht bearbeiten. ⌥F öffnet Filter, ⌥S Sortierung, ⌥G Gruppierung in gruppierbaren Ansichten, ⌥L die Suche und ⌥N eine neue Zeile. Außerhalb von Apple gilt Alt für ⌥.
 
 In der Tabelle öffnet ⌥C den Spaltentyp. ⇧ und Pfeile markieren Zellen. ⇧Leertaste wählt die betroffenen Zeilen oder hebt die Wahl auf. In einem mehrzeiligen Zellbereich füllt ⌘D (Strg+D) jede bearbeitbare, einfügbare Spalte mit ihrem obersten Wert aus. Leere Werte löschen den Inhalt darunter. ⌘Z nimmt das gemeinsam zurück. Ohne Zellbereich dupliziert ⌘D wie bisher.
+
+Auf Home öffnet Q „New idea“. Tippen und mit ⌘Enter oder Strg+Enter im Eingang speichern. H stellt den ausgewählten erledigbaren Eintrag auf Home in diesem Tab für eine Stunde zurück. Die Fälligkeit bleibt unverändert. Z holt ihn zurück, solange der Hinweis sichtbar ist. Auf einer Mailfreigabe öffnet Enter die Prüfung, ohne zu senden.

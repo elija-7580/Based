@@ -13,6 +13,7 @@ import { slots } from "../slots.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 import { clock } from "./hooks.js";
 import { ApprovalDetails } from "./ApprovalDetails.js";
+import { MAIL_REVIEW } from "./today.js";
 import { KIND_LABEL } from "./HomeList.js";
 import { TaskAnswer, TaskCard, type TaskCardHandlers } from "./TaskCard.js";
 
@@ -56,6 +57,7 @@ export interface PreviewHandlers {
   onClose: () => void;
   onOpen: (item: HomeItem) => void;
   onDone: (item: HomeItem) => void;
+  onSnooze?: ((item: HomeItem) => void) | undefined;
   reviewInInbox?: boolean;
   canRemember?: boolean;
   approvalInput?: unknown;
@@ -71,7 +73,8 @@ export interface PreviewHandlers {
 }
 
 export function HomePreview({ item, client, ...h }: { item: HomeItem; client: StoreClient } & PreviewHandlers) {
-  const openable = item.pageID !== undefined || item.runID !== undefined || h.notificationLinked;
+  const mail = item.key === MAIL_REVIEW;
+  const openable = mail || item.pageID !== undefined || item.runID !== undefined || h.notificationLinked;
   const n = item.needs;
   const subtitle = item.kind === "event" ? [eventTime(item), item.context].filter(Boolean).join(" · ")
     : item.kind === "due" && item.due?.undated ? `${item.context ?? ""} · no date`
@@ -80,14 +83,15 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   return (
     <section className="home-preview" data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
       <header className="home-preview-head">
-        <span className="home-preview-kind t-meta">{KIND_LABEL[item.kind]}</span>
+        <span className="home-preview-kind t-meta">{mail ? "Mail" : KIND_LABEL[item.kind]}</span>
         <span className="home-preview-tools">
           {item.canDone ? (
             <span className="home-preview-done">
               <BasedButton label={item.kind === "due" ? "Mark done" : "Done"} icon={<Icon name="check" size={16} />} keys="E" onClick={() => h.onDone(item)} />
             </span>
           ) : null}
-          {openable ? <BasedButton label={item.pageID ? "Open" : "Details"} variant="ghost" onClick={() => h.onOpen(item)} /> : null}
+          {item.canDone && h.onSnooze ? <BasedButton label="Snooze 1h" variant="ghost" keys="H" onClick={() => h.onSnooze?.(item)} /> : null}
+          {openable ? <BasedButton label={mail ? "Review replies" : item.pageID ? "Open" : "Details"} variant="ghost" onClick={() => h.onOpen(item)} /> : null}
           <BasedIconButton label="Close preview" tooltip="Close preview (Esc)" icon={<Icon name="close" size={20} />} onClick={h.onClose} testID="home-preview-close" />
         </span>
       </header>

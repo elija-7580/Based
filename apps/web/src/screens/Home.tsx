@@ -4,6 +4,10 @@
 // erledigt, Enter öffnet, Esc hebt die Auswahl auf. Rechts die Vorschau des gewählten Eintrags; ohne Auswahl steht
 // dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
 // der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
+import { CaptureDialog } from "../inbox/CaptureDialog.js";
+import { commandVisible } from "../shell/beta.js";
+import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
 import { flushSync } from "react-dom";
 import { isGuest } from "../shell/guest.js";
@@ -37,13 +41,14 @@ import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
 import "../home/command.css";
+import "../home/today.css";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
 import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedActionStrip, BasedButton, BasedLinkRow, BasedToast } from "@based/ui/astryx";
+import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { homeVisit, recentPages } from "../shell/storage.js";
 
@@ -75,7 +80,15 @@ function keysBlocked(e: KeyboardEvent): boolean {
 
 export const Home = guarded("Home", HomeContent);
 function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
-  const replies = useHomeMail(client, state.ready);
+  const media = useMemo(() => window.matchMedia(PHONE_LAYOUT_QUERY), []);
+  const phone = useSyncExternalStore(useCallback((notify) => {
+    media.addEventListener("change", notify);
+    return () => media.removeEventListener("change", notify);
+  }, [media]), () => media.matches);
+  const replies = useHomeMail(client, state.ready, phone);
+  const [capture, setCapture] = useState(false);
+  const canCapture = !phone && commandVisible("notifications") && state.ready && state.status.state !== "readonly";
+  const [snoozed, updateSnoozed] = useState(readSnoozed);
   const [historyStart, setHistoryStart] = useState<number>();
   const [since, setSince] = useState<number>();
   const [recentList, setRecentList] = useState(recentPages.get);
@@ -160,7 +173,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const [focusDay, setFocusDay] = useState<number>();
   // An open dashboard can cross midnight. A past filter must never hide today's agenda.
   const day = focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
-  const list = useMemo(() => agendaWindow(allItems, day), [allItems, day]);
+  const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now),
+    [allItems, phone, snap?.notifications, replies.count, snoozed, now]);
+  const list = useMemo(() => agendaWindow(today, day), [today, day]);
 
   // Erledigte Karte nach der Haltezeit pünktlich wegschicken
   const [, tick] = useState(0);
@@ -259,6 +274,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const notificationRoute = (it: HomeItem) => targetRoute(inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)))?.head.target);
   const eventBusy = useRef(false);
   const open = (it: HomeItem) => {
+    if (it.key === MAIL_REVIEW) { replies.review(); return; }
     if (it.event) {
       if (state.status.state === "readonly") {
         flushSync(() => setSelectedKey(it.key));
@@ -326,14 +342,24 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     });
   };
 
+  const snooze = (it: HomeItem) => {
+    if (phone || !it.canDone) return;
+    setSelectedKey(selectionAfterDone(list.items, it.key));
+    updateSnoozed(setSnoozed(it.key, Date.now() + 3_600_000));
+    setToast({ text: "Snoozed for 1 hour", undo: () => {
+      updateSnoozed(setSnoozed(it.key));
+      setSelectedKey(it.key);
+    } });
+  };
+
   // Ausgewählt heißt gelesen
   const unseenIDs = selected?.unseen ? selected.inboxIDs : undefined;
   useEffect(() => {
     if (unseenIDs?.length) void client.agents({ op: "inboxSeen", ids: unseenIDs }).catch(() => undefined);
   }, [client, unseenIDs?.join(",")]);
 
-  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast });
-  keys.current = { list, selectedKey, selected, open, done, approve, toast };
+  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, canCapture, phone });
+  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, canCapture, phone };
   const homeRef = useRef<HTMLDivElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -385,7 +411,17 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       // Pfeile und Enter gehören einem fokussierten Knopf; in der Liste oder ohne Fokus steuern sie die Auswahl
       const free = !t || t === document.body || !!t.closest("[role=listbox]");
       const move = e.key === "j" || (free && e.key === "ArrowDown") ? 1 : e.key === "k" || (free && e.key === "ArrowUp") ? -1 : 0;
-      if (move) {
+      if (e.key === "q" && k.canCapture && !e.repeat) {
+        e.preventDefault();
+        flushSync(() => setCapture(true));
+      } else if (e.key === "h" && !k.phone && k.selected?.canDone && !e.repeat) {
+        e.preventDefault();
+        k.snooze(k.selected);
+      } else if (e.key === "Enter" && t?.closest('[data-testid="home-review-replies"][role="option"]')) {
+        e.preventDefault();
+        const mail = k.list.items.find(it => it.key === MAIL_REVIEW);
+        if (mail) k.open(mail);
+      } else if (move) {
         const next = moveSelection(k.list.items, k.selectedKey, move);
         if (next === undefined) return;
         e.preventDefault();
@@ -399,7 +435,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       } else if (free && (e.key === "Home" || e.key === "End") && k.list.items.length) {
         e.preventDefault();
         setSelectedKey(k.list.items[e.key === "Home" ? 0 : k.list.items.length - 1]!.key);
-      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && (t === document.body || !!t?.closest(".home-list")) && !e.getModifierState("CapsLock") && k.selected?.needs?.kind === "approval") {
+      } else if ((e.key === "a" || e.key === "A" || e.key === "d") && (t === document.body || !!t?.closest(".home-list")) && !e.repeat && !e.getModifierState("CapsLock") && k.selected?.needs?.kind === "approval") {
         // Freigabe ohne Maus: A erlaubt, Shift+A immer, D lehnt ab
         e.preventDefault();
         k.approve(k.selected.needs, e.key === "d" ? "no" : e.key === "A" ? "always" : "allow");
@@ -430,6 +466,12 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
+  const hints = [
+    { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
+    ...(request && !isRequest(request.runID) ? [{ keys: "A", label: "allow" }, { keys: "D", label: "deny" }] : []),
+    ...(!selected || selected.canDone ? [{ keys: "E", label: "done" }, { keys: "H", label: "snooze 1h" }] : []),
+    ...(toast ? [{ keys: "Z", label: "undo" }] : []), { keys: "I", label: "ask" },
+  ];
   return (
     <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}>
      <div className="home-inner">
@@ -437,20 +479,30 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
         <header className="home-greet" aria-label="Greeting">
           <div className="home-title">
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
+            {canCapture && <BasedButton label="New idea" keys="Q" onClick={() => setCapture(true)} />}
             <HomeBriefExport waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />
           </div>
-          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : homeListSummary(allItems)}</span></>}</span>
+          <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null : <> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : homeListSummary(today)}</span></>}</span>
           {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
           {limited && <BasedButton variant="ghost" label="View completed work" onClick={() => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS))} />}
           {historyStart !== undefined && <FinishedHistory client={client} sinceMs={historyStart} onClose={() => setHistoryStart(undefined)}
             onOpen={item => { setHistoryStart(undefined); open(item); }} />}
           {replies.action}
+          {!phone && list.items.length === 1 && list.items[0]?.key === MAIL_REVIEW &&
+            <span className="t-meta" data-testid="home-empty">Nothing else pending</span>}
         </header>
         <HomeAgenda client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
           onDay={(value) => { setFocusDay(value); setSelectedKey(undefined); }} />
         {loadError}
-        {empty && loadError ? null : empty ? (
+        {empty && loadError ? null : empty && !phone ? (
+          <section className="home-empty" data-testid="home-empty">
+            <BasedEmpty title={day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : "No open decisions"}
+              description={day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your tasks, ideas and requests will appear here."}
+              action={day !== undefined ? { label: "Show all", onClick: () => setFocusDay(undefined) }
+                : { label: "Open inbox", onClick: () => onNavigate({ name: "notifications" }) }} />
+          </section>
+        ) : empty ? (
           <section className="home-empty" data-testid="home-empty" aria-label={day === undefined ? "Nothing here yet" : "Schedule"}>
             <strong className="t-section">{day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : replies.count ? "Nothing else pending" : "No open decisions"}</strong>
             <p className="t-desc">{day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your next appointment, tasks and agent requests will appear here."}</p>
@@ -462,7 +514,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
         ) : (
           <>
             <HomeList list={list} since={since} nowMs={now} selected={selected?.key} onSelect={setSelectedKey} onOpen={open} />
-            <span className="home-keys"><AreaKeys testID="home-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }]} /></span>
+            <span className="home-keys"><AreaKeys testID="home-keys" hints={phone ? [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "Z", label: "undo" }, { keys: "I", label: "ask" }] : hints} /></span>
           </>
         )}
         {!selected ? (
@@ -491,7 +543,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
       <aside className="home-side" aria-label={selected ? "Preview" : "Ask Based"}>
         {selected ? (
-          <HomePreview canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onApprove={approve}
+          <HomePreview canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
             onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
         ) : (
           <>
@@ -521,6 +573,10 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       </aside>
      </div>
 
+      {capture && <CaptureDialog quick client={client} onClose={id => {
+        setCapture(false);
+        if (id) { setFocusDay(undefined); setSelectedKey(undefined); }
+      }} />}
       <BasedToast open={!!toast} onClose={closeToast} testID="home-toast"
         action={toast ? <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo(); setToast(undefined); }} /> : undefined}>
         {toast?.text}

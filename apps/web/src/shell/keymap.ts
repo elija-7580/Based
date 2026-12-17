@@ -450,3 +450,8 @@ for (const [id, label, keys] of [
 ] as const) {
   (KEYMAP as KeyEntry[]).push({ id: "db." + id, label, keys, scope: "database", group: "Database table" });
 }
+
+(KEYMAP as KeyEntry[]).push(
+  { id: "home.idea", label: "Save an idea to Inbox", keys: "Q", scope: "area", area: "Home", group: "Home" },
+  { id: "home.snooze", label: "Snooze for one hour", keys: "H", scope: "area", area: "Home", group: "Home" },
+);
