@@ -1,61 +1,61 @@
-success 5b60cbfa184089f2a66bc5eadc1d156d6da90c7c
-  ✓  303 [chromium] › e2e/overflow.spec.ts:151:1 › 30 Tabs und eine breite Datenbank: nichts läuft über (11.3s)
-  ✓  306 [chromium] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (3.8s)
-  ✓  307 [chromium] › e2e/overflow.spec.ts:172:1 › Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Namen (3.1s)
-  ✓  308 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (light) (5.1s)
-  ✓  309 [chromium] › e2e/overflow.spec.ts:203:1 › Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig (2.8s)
-  ✓  310 [chromium] › e2e/people-database.spec.ts:29:3 › Eigene Personen-Datenbank verknüpfen (dark) (5.0s)
-  ✓  311 [chromium] › e2e/overflow.spec.ts:231:1 › Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen (7.3s)
-  ✓  312 [chromium] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.9s)
-  ✓  314 [chromium] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (3.3s)
-  ✓  313 [chromium] › e2e/overflow.spec.ts:263:1 › Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig (6.3s)
-  ✓  316 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (4.2s)
-  ✓  315 [chromium] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (5.6s)
-  -  318 [chromium] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“
-  ✓  317 [chromium] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (4.7s)
-  ✓  319 [chromium] › e2e/phase2.spec.ts:9:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (6.4s)
-(node:14172) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  321 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (light) (3.2s)
-  ✓  320 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · light (7.2s)
-  ✓  322 [chromium] › e2e/phone-contacts.spec.ts:41:3 › Kontakte aufs iPhone: QR-Code und Zugangsdaten (dark) (3.2s)
-  ✓  324 [chromium] › e2e/phone-contacts.spec.ts:77:1 › Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular (2.7s)
-  ✓  323 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · dark (7.5s)
-  ✓  325 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.6s)
-  ✓  327 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.7s)
-  ✓  328 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - light (2.8s)
-  ✓  326 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (7.3s)
-  ✓  329 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - dark (3.3s)
-  ✓  330 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (6.8s)
-  ✓  332 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (5.0s)
-  ✓  331 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (9.8s)
-  ✓  333 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.5s)
-  ✓  335 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (6.4s)
-  ✓  334 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 dark (9.2s)
-  ✓  336 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (6.8s)
-  ✓  337 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 light (9.7s)
-  ✓  338 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (5.6s)
-  ✓  340 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (5.9s)
-  ✓  339 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 dark (9.3s)
-  ✓  341 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.3s)
-  ✓  343 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (5.0s)
-  ✓  342 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 light (9.2s)
-  ✓  344 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (5.5s)
-  ✓  345 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 dark (9.5s)
-  ✓  346 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (5.5s)
-  ✓  348 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 light (5.8s)
-  ✓  347 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 light (9.8s)
-  ✓  349 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 light (6.0s)
-  ✓  351 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 light (5.6s)
-  ✓  350 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 dark (9.5s)
-  ✓  352 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 light (5.5s)
-  ✓  353 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 light (5.4s)
-  ✓  354 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 dark (5.3s)
-  ✓  355 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 dark (5.2s)
-  ✓  356 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 dark (5.1s)
-  ✓  357 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 dark (5.3s)
-  ✓  358 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 dark (5.2s)
-  ✓  359 [chromium] › e2e/phone-lookup.spec.ts:153:1 › Handy · lesbare Suche über Text bei doppelter Schriftgröße (2.7s)
+success f95cfd3b1e7aa5b82ecc5006bfa8a16315645b5c
+  ✓  324 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 390 × 844 · dark (5.9s)
+  ✓  326 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (light) (2.4s)
+  ✓  328 [chromium] › e2e/phone-contacts.spec.ts:92:3 › Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen (dark) (2.2s)
+  ✓  329 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - light (2.2s)
+  ✓  327 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · light (5.9s)
+  ✓  330 [chromium] › e2e/phone-contacts.spec.ts:132:51 › Kontakte auf dem Telefon › Suche per Tipp öffnen und zur Kontaktliste zurückkehren - dark (2.4s)
+  ✓  331 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 430 × 932 · dark (5.8s)
+  ✓  333 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · light (4.6s)
+  ✓  332 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (8.9s)
+  ✓  334 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 320 × 640 · dark (5.0s)
+  ✓  336 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · light (5.5s)
+  ✓  335 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 dark (8.6s)
+  ✓  337 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 360 × 740 · dark (6.3s)
+  ✓  338 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 light (8.5s)
+  ✓  339 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · light (4.9s)
+  ✓  341 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 568 × 320 · dark (5.2s)
+  ✓  340 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 dark (8.7s)
+  ✓  342 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · light (5.1s)
+  ✓  344 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 844 × 390 · dark (4.7s)
+  ✓  343 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 light (8.6s)
+  ✓  345 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · light (4.8s)
+  ✓  346 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 dark (8.8s)
+  ✓  347 [chromium] › e2e/phone-capture.spec.ts:57:5 › Inbox offline · 932 × 430 · dark (4.7s)
+  ✓  349 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 light (4.9s)
+  ✓  348 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 light (9.2s)
+  ✓  350 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 light (5.2s)
+  ✓  352 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 light (5.0s)
+  ✓  351 [chromium] › e2e/phone-joining.spec.ts:50:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 dark (9.0s)
+  ✓  353 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 light (4.9s)
+  ✓  354 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 light (4.7s)
+  ✓  355 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 dark (4.6s)
+  ✓  356 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 dark (4.5s)
+  ✓  357 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 dark (4.8s)
+  ✓  358 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 dark (4.7s)
+  ✓  359 [chromium] › e2e/phone-lookup.spec.ts:94:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 dark (4.7s)
+  ✓  360 [chromium] › e2e/phone-lookup.spec.ts:153:1 › Handy · lesbare Suche über Text bei doppelter Schriftgröße (2.2s)
 
+
+  1) [chromium] › e2e/graph-drag.spec.ts:14:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen 
+
+    Error: expect(received).toBeLessThan(expected)
+
+    Expected: < 0.01
+    Received:   0.01563793258115359
+
+      55 |   expect(Math.hypot(after.tip.x - target.x, after.tip.y - target.y)).toBeLessThan(1.5);
+      56 |   expect(Math.hypot(after.next.x - before.next.x, after.next.y - before.next.y)).toBeGreaterThan(5);
+    > 57 |   expect(Math.hypot(after.far.x - before.far.x, after.far.y - before.far.y)).toBeLessThan(0.01);
+         |                                                                              ^
+      58 |   // die Seite ohne Verbindung ebenso – außer der Knoten wurde in ihre Nähe gelegt (dann darf sie ausweichen)
+      59 |   const near = (p: { x: number; y: number }) => Math.hypot(before.lonely.x - p.x, before.lonely.y - p.y) < 130;
+      60 |   if (!near(before.tip) && !near(dropped)) expect(Math.hypot(after.lonely.x - before.lonely.x, after.lonely.y - before.lonely.y)).toBeLessThan(0.01);
+        at /home/runner/work/Based/Based/apps/web/e2e/graph-drag.spec.ts:57:78
+
+    Error Context: test-results/graph-drag-Knoten-ziehen-U-31ade-en-der-Knoten-bleibt-liegen-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/graph-drag.spec.ts:14:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen 
   5 skipped
-  354 passed (15.9m)
+  353 passed (13.4m)
