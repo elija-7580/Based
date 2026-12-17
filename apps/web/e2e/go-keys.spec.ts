@@ -214,6 +214,19 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("the Library link remains usable in a narrow People header without a page overflow menu", async ({ page }) => {
+  for (const width of [865, 390]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.goto("/#customers");
+    const bar = page.getByTestId("area-topbar");
+    await expect(bar.getByText("People", { exact: true })).toBeVisible();
+    const library = bar.getByRole("link", { name: "Library" });
+    await expect(library).toBeInViewport({ ratio: 1 });
+    await library.click();
+    await expect(page).toHaveURL(/#library$/);
+  }
+});
+
 test("the title cannot take input before the page replica is ready", async ({ page }) => {
   await ready(page);
   const id = await command(page, { op: "createPage", title: "Keys" });

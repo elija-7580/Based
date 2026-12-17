@@ -533,7 +533,8 @@ button.row:hover, a.row:hover { background: var(--bg); }
 /* Noch schmaler (640 px mit Icon-Leiste, 14.12.2026): Vorfahren-Icons fallen weg (erreichbar über „…“), damit die
    aktuelle Seite Platz für ihren Namen mit „…“ behält statt auf 0 px zu schrumpfen. */
 @container topbar (max-width: 36rem) {
-  .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
+  /* Nur Seiten haben ein „…“-Menü. Der Bereichspfad ist der einzige direkte Rückweg zur Bereichsstartseite. */
+  .page-topbar .crumb:has(> .crumb-link:not(.crumb-more)) { display: none; }
 }
 .history-buttons { display: flex; gap: 1px; margin-left: calc(-1 * var(--space-2)); }
 .breadcrumb { display: flex; gap: var(--space-2); min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -1005,7 +1006,7 @@ button.row:hover, a.row:hover { background: var(--bg); }
 .home-plain-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .home-plain-search { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* Ein Seitenkopf für alle Bereiche (shell/AreaTopbar.tsx, 13.12.2026): dieselbe Zeile wie über einer Seite. */
-.area-topbar a.crumb-link { text-decoration: none; font-size: var(--type-ui-size); }
+.area-topbar a.crumb-link { margin-inline-start: 0; text-decoration: none; font-size: var(--type-ui-size); }
 /* Der Pfad über einem Bereich ist kurz („Library / Pages“) – er kürzt nicht schon bei viel Platz zu „Libra…“. */
 .area-topbar .crumb { flex: none; }
 /* Die Fläche nimmt den Fokus nur auf, wenn das fokussierte Element verschwand (arrowNav, Review 3 H05). Sie ist kein
