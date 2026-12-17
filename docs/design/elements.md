@@ -348,3 +348,11 @@ Auf Seiten mit Rückverweisen aus Beiträgen zeigt „Connected“ unter den Sei
 | BasedEmpty | Bei neuen Leerzuständen genau ein nächster Schritt mit BasedButton. Bestehende zweite Aktionen bleiben bis zur Prüfung ihres Bereichs erhalten. |
 | BasedDialogFooter | Aktionen bleiben im Dialog erreichbar, Hauptaktion zuletzt. Bei Platzmangel umbrechen. |
 | BasedKeys und BasedHints | Eine flache Kappe pro Kombination, in der Fläche über AreaKeys. Auf Touch bleibt die Leiste verborgen. |
+
+### Ersetzte Varianten der Arbeitsfläche
+
+- PageView und AreaTopbar ersetzen ihre doppelten Verlaufsknöpfe und den aktuellen Pfadteil durch HistoryButtons und BasedPageHeader.
+- RowPeek ersetzt seine eigenen Drawer- und Dialograhmen durch BasedDetailOverlay. RowPeek und PageView verwenden für Titel und Eigenschaften BasedDetailPanel und RowProperties.
+- TableLayout verwendet BasedTableGrid, BasedTableRow und BasedTableCell für das bisher von Hand beschriftete Raster. Ein reines Lesebeispiel hat Tabellenrollen.
+- BasedEmpty ersetzt seinen eigenen Astryx-Knopf samt zweiter Implementierung der Tastenkappe durch BasedButton. Die beiden bestehenden Nebenaktionen in PlansView und CustomersScreen bleiben bis zur Bereichsprüfung erhalten.
+- BasedDialog verwendet für alle Aktionszeilen BasedDialogFooter. BasedHints und BasedKeys bleiben die gemeinsame Leiste und Tastenkappe. BasedListRow übernimmt nun auch Stand und Zuständigkeit.

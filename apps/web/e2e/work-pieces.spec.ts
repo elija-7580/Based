@@ -45,6 +45,7 @@ for (const density of ["compact", "comfortable"]) {
     })).toBeGreaterThanOrEqual(6);
     await grid.focus();
     await page.keyboard.press("Meta+ArrowDown");
+    await expect(grid.locator("[data-active]")).toHaveAttribute("aria-rowindex", "1002");
     await expect(grid.locator(".active")).toBeInViewport();
     await expect.poll(() => rows.evaluateAll(els => {
       const last = els.at(-1)!.getBoundingClientRect();
@@ -79,7 +80,7 @@ test("Geschützte Felder bleiben auf der ganzen Seite geschützt", async ({ page
   await expect(page.getByRole("button", { name: "Edit Note" })).toHaveCount(0);
 });
 
-test("Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß", async ({ page }) => {
+test("Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß", async ({ page, browserName }) => {
   await page.goto("/#prefs-kit");
   const kit = page.getByTestId("kit-work");
   const row = kit.locator(".based-row");
@@ -97,7 +98,16 @@ test("Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß", async ({
   await kit.getByRole("button", { name: "Rename" }).click();
   const footer = page.locator(".based-dialog-footer");
   await expect(footer.locator(".keycap")).toBeInViewport();
-  await page.keyboard.press("Meta+Enter");
+  const input = page.getByRole("dialog", { name: "Rename page" }).getByLabel("Page name");
+  await input.fill("Discard");
+  await footer.getByRole("button", { name: "Cancel" }).click();
+  await expect(row).toContainText("Lecture notes");
+  await kit.getByRole("button", { name: "Rename" }).click();
+  await expect(input).toHaveValue("Lecture notes");
+  await input.fill("Keep");
+  await page.keyboard.press(browserName === "webkit" ? "Meta+Enter" : "Control+Enter");
+  await expect(row).toContainText("Keep");
+  await expect(kit.locator("[aria-current=page]")).toHaveText("Keep");
   await expect(footer).toBeHidden();
   await expect(kit.getByRole("button", { name: "Rename" })).toBeFocused();
 });

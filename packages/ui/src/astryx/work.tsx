@@ -37,8 +37,8 @@ export function BasedDetailPanel({ title, fields, children }: {
   return <section className="based-detail">{title}{fields}{children}</section>;
 }
 
-export function BasedTableGrid(props: Omit<ComponentPropsWithRef<"div">, "role">) {
-  return <div {...props} role="grid" />;
+export function BasedTableGrid({ staticTable, ...props }: Omit<ComponentPropsWithRef<"div">, "role"> & { staticTable?: boolean }) {
+  return <div {...props} data-based-table="" role={staticTable ? "table" : "grid"} />;
 }
 
 type GridPart = Omit<ComponentPropsWithRef<"div">, "role" | "aria-selected"> & { selected?: boolean | undefined };
@@ -47,8 +47,8 @@ export function BasedTableRow({ selected, ...props }: GridPart) {
   return <div {...props} role="row" aria-selected={selected} />;
 }
 
-export function BasedTableCell({ selected, ...props }: GridPart) {
-  return <div {...props} role="gridcell" aria-selected={selected} />;
+export function BasedTableCell({ selected, staticTable, ...props }: GridPart & { staticTable?: boolean }) {
+  return <div {...props} role={staticTable ? "cell" : "gridcell"} aria-selected={selected} />;
 }
 
 export function BasedDialogFooter({ children }: { children: ReactNode }) {

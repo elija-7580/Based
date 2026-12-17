@@ -159,6 +159,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const parentID = page?.parent.startsWith("d:") ? page.parent.slice(2) : undefined;
   const parentDB = parentID ? store?.databases.get(parentID) : undefined;
   const Properties = slots.DatabaseView;
+  const [schemaAttempt, setSchemaAttempt] = useState(0);
   const [schemaError, setSchemaError] = useState(false);
   useEffect(() => {
     if (!parentID || parentDB || !Properties) return;
@@ -168,7 +169,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       if (live && !found) setSchemaError(true);
     }, () => { if (live) setSchemaError(true); });
     return () => { live = false; };
-  }, [client, pageID, parentID, parentDB, Properties]);
+  }, [client, pageID, parentID, parentDB, Properties, schemaAttempt]);
   const title = state.titles.get(pageID) ?? "";
   const outline = state.outline;
   const trashed = page?.trashedAt !== undefined;
@@ -431,7 +432,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             } fields={parentID && Properties && store && (
               parentDB ? <Properties key={pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
                 store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
-                : <p role="status" className="t-desc">{schemaError ? "Properties unavailable. Reopen the page to try again." : "Loading properties…"}</p>
+                : <p role="status" className="t-desc">{schemaError ? <>Properties unavailable. <BasedButton label="Try again" onClick={() => setSchemaAttempt(n => n + 1)} /></> : "Loading properties…"}</p>
             )} />
             {page ? (
               <div className="meta-line t-desc">

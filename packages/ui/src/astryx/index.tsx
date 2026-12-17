@@ -25,7 +25,7 @@ export { BasedListRow, type BasedListRowProps } from "./listrow.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedButton, type BasedButtonProps } from "./button.js";
 export { BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
-export { BasedKeys, kbdKeys } from "./keys.js";
+export { BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
 export { BasedPicker, type BasedPickerProps } from "./picker.js";

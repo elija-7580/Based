@@ -7,7 +7,7 @@
 // Seite: Zurück/Vor (⌘[ ⌘]) und der Pfad „Bereich / Ort“. Der Bereich darin führt zu seiner Startansicht.
 import { commandVisible } from "./beta.js";
 import { hiddenRoute } from "./hiddenRoute.js";
-import { BasedMenu, BasedIconButton, BasedPageHeader } from "@based/ui/astryx";
+import { BasedMenu, BasedIconButton, BasedPageHeader, visibleKeys } from "@based/ui/astryx";
 import { useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
 import { NAV } from "./sidebarNav.js";
@@ -67,8 +67,8 @@ export function SplitMenu({ route, ai, homePage, onSplit }: {
 export function HistoryButtons({ history }: { history: PaneHistory }) {
   return (
     <>
-        <BasedIconButton label="Back" tooltip="Back (⌘[)" disabled={!history.canBack} icon={<Icon name="back" size={18} />} onClick={() => history.back()} />
-        <BasedIconButton label="Forward" tooltip="Forward (⌘])" disabled={!history.canForward} icon={<Icon name="forward" size={18} />} onClick={() => history.forward()} />
+        <BasedIconButton label="Back" tooltip={`Back (${visibleKeys("Mod+[")})`} disabled={!history.canBack} icon={<Icon name="back" size={18} />} onClick={() => history.back()} />
+        <BasedIconButton label="Forward" tooltip={`Forward (${visibleKeys("Mod+]")})`} disabled={!history.canForward} icon={<Icon name="forward" size={18} />} onClick={() => history.forward()} />
     </>
   );
 }

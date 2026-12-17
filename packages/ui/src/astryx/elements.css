@@ -110,4 +110,7 @@
 }
 .row-peek-body > .based-detail { gap: inherit; }
 .page-head > .based-detail:has(.dbui-rowprops) { margin-bottom: var(--space-3); }
-.dbui-scroll:has(> .dbui-table) { --dbui-row: var(--size-element-md, var(--control-md)); }
+[data-based-table] { --based-row-height: var(--size-element-md, var(--control-md)); }
+[data-based-table][role="table"] > [role="row"] { min-height: var(--based-row-height); }
+.dbui-scroll:has(> [data-based-table]) { --dbui-row: var(--size-element-md, var(--control-md)); }
+.keycap { font-variant-emoji: text; }
