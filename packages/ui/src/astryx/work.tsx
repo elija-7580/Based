@@ -77,7 +77,7 @@ export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, naviga
 /** Variante des Menüs für / und @. Der Eingabefokus bleibt im Text, die Auswahl gehört dem Editor. */
 export function BasedMenuOption({ index, selected, onHover, onClick, title, link, children, className, id }: {
   index: number; selected: boolean; onHover: (i: number) => void; onClick: () => void;
-  id?: string; title: string; link?: string; children: ReactNode; className: string;
+  id?: string; title?: string; link?: string; children: ReactNode; className: string;
 }) {
   return <div role="option" aria-selected={selected} data-index={index} data-link={link} id={id} data-tip={title} className={className}
     onPointerMove={e => { if (!selected && (e.movementX || e.movementY)) onHover(index); }} onClick={onClick}>

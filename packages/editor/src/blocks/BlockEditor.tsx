@@ -3172,7 +3172,7 @@ function SlashMenu({ items, state, onChoose, onHover }: { items: SlashItem[]; st
         return (
           <div key={it.type + it.label}>
             {head ? <div className="bx2-menu-label">{head}</div> : null}
-            <BasedMenuOption selected={i === state.index} index={i} className="bx2-menu-item" title={it.label} onHover={onHover} onClick={() => onChoose(it)}>
+            <BasedMenuOption selected={i === state.index} index={i} className="bx2-menu-item" onHover={onHover} onClick={() => onChoose(it)}>
               <span className="bx2-menu-icon" aria-hidden="true"><BlockIcon name={it.icon} /></span>
               <span className="bx2-menu-text">{it.label}</span>
               {it.hint ? <span className="bx2-menu-hint">{it.hint}</span> : null}

@@ -58,6 +58,7 @@ test("Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mi
     await expect(selected.locator(".keycap")).toBeVisible();
     await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement).isContentEditable)).toBe(true);
     if (id === "slash-menu") {
+      await expect(selected).not.toHaveAttribute("data-tip");
       await key("Escape");
       await key("Enter");
       await page.setViewportSize({ width: 1280, height: 820 });
