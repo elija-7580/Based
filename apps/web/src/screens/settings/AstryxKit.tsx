@@ -65,6 +65,8 @@ export function AstryxKit() {
         <Card>
           <VStack gap={3}>
             <HStack gap={2} wrap="wrap" vAlign="center">
+              <BasedMenu label="Workspace menu, Studio" title="Studio" indicator={<Icon name="down" size={16} />} variant="ghost"
+                items={[{ label: "Add a device", onSelect: () => setPicked("Add a device") }, { label: "Settings", onSelect: () => setPicked("Settings") }]} />
               <BasedMenu
                 label="Page menu"
                 items={[

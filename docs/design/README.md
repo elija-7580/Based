@@ -197,3 +197,11 @@ feste `logo-base` (bleibt gelb, auch wenn eine andere Marker-Farbe gewählt ist)
 
 Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
 (`apps/website/scripts/build.mjs`); Hover gibt einen einzelnen „Anschlag“. Gehüpft wird nirgends mehr.
+
+### Ein Gerät hinzufügen · J9
+
+Der Name im Seitenkopf der Navigation war ohne Funktion. Die Kopplung lag in der Desktop-Probe auf
+1280 × 820 erst unterhalb des Fensters. Wie in Notion führt der Name des Arbeitsbereichs zu dessen
+Aktionen. „Add a device“ öffnet den vorhandenen Bereich für die Synchronisierung und bringt die
+Kopplung in Sicht. Die Suche nach derselben Aktion hat dasselbe Ziel. Wie bei Signal beginnt die
+Verbindung erst nach Wahl des gekoppelten Geräts und Freigabe. Einladen und Beitreten bleiben getrennt.

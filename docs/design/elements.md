@@ -229,3 +229,12 @@ Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Des
 The sidebar date grid, time slots and event blocks represent calendar data. Use the date grid for navigation and the time grid for selecting an interval. Event blocks open the same editor as the list and keyboard selection. The bottom edge adjusts the end time on writable local items. The toolbar, editor actions and filters use the shared controls. On narrow panes the task list overlays the calendar and the month shows counts. Opening a day reveals its appointments.
 
 On touchscreens the event editor uses labelled native date and time inputs. The picker stays in the device locale. On desktop the text fields keep the arrow-key controls for minute and quarter-hour adjustments. Both feed the same time-zone and duration logic.
+
+### Menü am Namen · J9
+
+- BasedMenu kann wie der Workspace-Wechsler in Notion den sichtbaren Namen und einen kleinen Pfeil
+  als Auslöser verwenden. Der volle Name bleibt zugänglich, lange Titel weichen der Nachbaraktion.
+  Name und Pfeil bilden ein Fokusziel. Das bestehende Menü übernimmt Escape und die Pfeiltasten.
+- Eine Aktion aus dem Menü und ein Treffer derselben Einstellung zeigen wie bei Linear denselben
+  Abschnitt. Der Sprung geht zur erlaubten Aktion oder zur fehlenden Voraussetzung. Die Einladung
+  erfordert eine bewusste Bestätigung. Keine zweite Kopplungsoberfläche.
