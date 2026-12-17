@@ -1103,6 +1103,6 @@ html:not([data-phone]) .rail-label { max-width: var(--rail-width); font-size: va
 .qf[data-desktop] .qf-key { align-items: center; gap: var(--space-half); }
 .qf[data-desktop] .keycap { font-variant-emoji: text; }
 html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
-.qf[data-desktop] .qf-long { display: inline-flex; max-width: 100%; vertical-align: bottom; }
+.qf[data-desktop] .qf-long { display: inline-flex; max-width: 100%; padding-inline-end: var(--space-half); line-height: var(--space-5); vertical-align: bottom; }
 .qf-long > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .qf-long > :last-child { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
