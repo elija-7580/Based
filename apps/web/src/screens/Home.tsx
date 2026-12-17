@@ -7,7 +7,7 @@
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { CaptureDialog } from "../inbox/CaptureDialog.js";
 import { commandVisible } from "../shell/beta.js";
-import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
+import { retryableRun, MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
 import { flushSync } from "react-dom";
 import { isGuest } from "../shell/guest.js";
@@ -362,8 +362,18 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
     if (unseenIDs?.length) void client.agents({ op: "inboxSeen", ids: unseenIDs }).catch(() => undefined);
   }, [client, unseenIDs?.join(",")]);
 
-  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, canCapture, phone });
-  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, canCapture, phone };
+  const [retrying, setRetrying] = useState<string>();
+  const retryID = !phone && state.status.state !== "readonly" && retryableRun(snap, selected?.runID) ? selected?.runID : undefined;
+  const retry = retryID ? () => {
+    if (retrying) return;
+    setRetrying(retryID);
+    act(async () => {
+      try { await client.agents({ op: "retryRun", id: retryID }); }
+      finally { setRetrying(undefined); }
+    });
+  } : undefined;
+  const keys = useRef({ list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone });
+  keys.current = { list, selectedKey, selected, open, done, approve, toast, snooze, retry, canCapture, phone };
   const homeRef = useRef<HTMLDivElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -418,6 +428,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       if (e.key === "q" && k.canCapture && !e.repeat) {
         e.preventDefault();
         flushSync(() => setCapture(true));
+      } else if (e.key === "r" && k.retry && free && !e.repeat) {
+        e.preventDefault();
+        k.retry();
       } else if (e.key === "h" && !k.phone && k.selected?.canDone && !e.repeat) {
         e.preventDefault();
         k.snooze(k.selected);
@@ -433,9 +446,9 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
       } else if (e.key === "e" && k.selected?.canDone) {
         e.preventDefault();
         k.done(k.selected);
-      } else if (e.key === "Enter" && free && k.selected) {
+      } else if (e.key === "Enter" && free && (k.selected || (!k.phone && t?.matches(".home-list") && k.list.items.length))) {
         e.preventDefault();
-        k.open(k.selected);
+        k.open(k.selected ?? k.list.items[0]!);
       } else if (free && (e.key === "Home" || e.key === "End") && k.list.items.length) {
         e.preventDefault();
         setSelectedKey(k.list.items[e.key === "Home" ? 0 : k.list.items.length - 1]!.key);
@@ -475,7 +488,8 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
   const hints = [
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
     ...(request && !isRequest(request.runID) ? [{ keys: "A", label: "allow" }, { keys: "D", label: "deny" }] : []),
-    ...(!selected || selected.canDone ? [{ keys: "E", label: "done" }, { keys: "H", label: "snooze 1h" }] : []),
+    ...(retry ? [{ keys: "R", label: "retry" }] : []),
+    ...(selected?.canDone ? [{ keys: "E", label: "done" }, { keys: "H", label: "snooze 1h" }] : []),
     ...(toast ? [{ keys: "Z", label: "undo" }] : []), { keys: "I", label: "ask" },
   ];
   return (
@@ -549,7 +563,7 @@ function HomeContent({ client, state, showDetails, onOpenPage, onNavigate, onNew
 
       <aside className="home-side" aria-label={selected ? "Preview" : "Ask Based"}>
         {selected ? (
-          <HomePreview canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+          <HomePreview onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
             onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName} />
         ) : (
           <>

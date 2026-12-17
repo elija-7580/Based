@@ -103,3 +103,25 @@ test("Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung", 
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(planner).not.toContainText("Server nicht erreichbar");
 });
+
+test("Grund in der Zeile, erneuter Versuch aus der Auswahl mit R", async ({ page }) => {
+  const list = await start(page);
+  const script = (step: { fail: string } | { hold: true }) => page.evaluate(step => {
+    const runtime = (globalThis as unknown as { __basedTasks: { useRules(n: number): void; useAgentScript(a: unknown[]): void } }).__basedTasks;
+    runtime.useRules(0);
+    runtime.useAgentScript([step]);
+  }, step);
+  await script({ fail: "Network interrupted" });
+  const input = page.getByLabel("Tell Based", { exact: true });
+  await input.fill("Research competitors for Publit");
+  await input.press("Enter");
+  const failed = list.locator('[data-failed]').filter({ hasText: "competitors" });
+  await expect(failed).toContainText("Network interrupted");
+  await script({ hold: true });
+  await list.focus();
+  await page.keyboard.press("End");
+  await expect(failed).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("home-keys")).toContainText("retry");
+  await page.keyboard.press("r");
+  await expect(list.locator('[data-kind="running"]').filter({ hasText: "competitors" })).toBeVisible();
+});

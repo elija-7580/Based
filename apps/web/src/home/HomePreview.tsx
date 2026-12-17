@@ -57,6 +57,8 @@ export interface PreviewHandlers {
   onClose: () => void;
   onOpen: (item: HomeItem) => void;
   onDone: (item: HomeItem) => void;
+  onRetry?: (() => void) | undefined;
+  retrying?: boolean;
   onSnooze?: ((item: HomeItem) => void) | undefined;
   reviewInInbox?: boolean;
   canRemember?: boolean;
@@ -85,6 +87,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       <header className="home-preview-head">
         <span className="home-preview-kind t-meta">{mail ? "Mail" : KIND_LABEL[item.kind]}</span>
         <span className="home-preview-tools">
+          {h.onRetry && <BasedButton label={h.retrying ? "Retrying…" : "Retry"} keys="R" disabled={!!h.retrying} onClick={h.onRetry} />}
           {item.canDone ? (
             <span className="home-preview-done">
               <BasedButton label={item.kind === "due" ? "Mark done" : "Done"} icon={<Icon name="check" size={16} />} keys="E" onClick={() => h.onDone(item)} />

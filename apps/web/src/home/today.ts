@@ -48,3 +48,11 @@ export function todayList(source: HomeList, notifications: AgentSnapshot["notifi
   const items = groups.flatMap(g => g.items);
   return { groups, items, waiting: needs.length + items.filter(item => item.group === "overdue").length };
 }
+
+// The runner accepts subagents, routines and steps in a started plan.
+export function retryableRun(snapshot: AgentSnapshot | undefined, id: string | undefined) {
+  const run = id && snapshot?.runs.find(r => r.id === id)?.data;
+  if (!run || (run.status !== "failed" && run.status !== "cancelled")) return false;
+  if (run.planID) return snapshot?.plans?.some(p => p.id === run.planID && p.data.status === "started") === true;
+  return run.kind === "subagent" || run.kind === "schedule";
+}

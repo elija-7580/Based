@@ -46,7 +46,7 @@ export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProp
   }, [config, loaded, ready]);
   if (ready || !loaded || model.checking) return null;
   if (config.serverModel() !== undefined) {
-    return model.ready ? null : <BasedInlineStatus testID={notice.testID} message={model.fix} />;
+    return model.ready ? null : <BasedInlineStatus testID={notice.testID} message={model.fix} action={null} />;
   }
   if (model.ready) {
     if (ready === undefined) return null;

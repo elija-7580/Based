@@ -455,3 +455,6 @@ for (const [id, label, keys] of [
   { id: "home.idea", label: "Save an idea to Inbox", keys: "Q", scope: "area", area: "Home", group: "Home" },
   { id: "home.snooze", label: "Snooze for one hour", keys: "H", scope: "area", area: "Home", group: "Home" },
 );
+(KEYMAP as KeyEntry[]).push(
+  { id: "home.retry", label: "Retry failed run", keys: "R", scope: "area", area: "Home", group: "Home" },
+);
