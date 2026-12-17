@@ -76,59 +76,66 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
-test("Virtual rows, native text, context menu and focus after closing the sheet", async ({ page }) => {
+test("Virtual rows, native text, context menu and focus after closing the sheet", async ({ playwright, browserName, baseURL }, info) => {
   test.setTimeout(60_000);
-  await page.setViewportSize({ width: 900, height: 600 });
-  await library(page);
-  const last = page.locator("button.lib-title").last();
-  await expect(last).toBeVisible();
-  const lastName = (await last.innerText()).trim();
-  await seed(page, 60);
-  const key = (v: string) => page.keyboard.press(v);
-  await key("End");
-  const title = page.locator(".lib-title:focus");
-  await expect(title).toBeInViewport();
-  await expect(title).toHaveText(lastName);
-  expect(await page.locator(".lib-list").evaluate(e => e.scrollTop)).toBeGreaterThan(0);
-  await key("Home");
-  await expect(title).toHaveText("Projects");
-  await key("x");
-  await key("j");
-  await key("j");
-  await key("Shift+x");
-  await expect(page.getByTestId("library-selected")).toContainText("3 selected");
-  await key("Escape");
-  await key("k");
-  await key("k");
-  await expect(title).toHaveText("Projects");
-  await key("ControlOrMeta+Shift+/");
-  await page.keyboard.type("Whiteboard");
-  await expect(page.locator('[data-key-id="whiteboard.pen"]')).toContainText("Pen");
-  await key("Escape");
-  await expect(title).toHaveText("Projects");
-  await key("Shift+F10");
-  await expect(page.getByRole("menu").first()).toBeVisible();
-  await key("Escape");
-  await expect(title).toHaveText("Projects");
-  const search = page.getByRole("searchbox", { name: "Search the library" });
-  await tabTo(page, search, true);
-  await page.keyboard.type("jkx");
-  await expect(search).toHaveValue("jkx");
-  await expect(page.getByTestId("library-selected")).toHaveCount(0);
-  await key("ControlOrMeta+Shift+/");
-  await page.keyboard.type("Graph");
-  await expect(page.locator('[data-key-id="graph.fit"]')).toBeVisible();
-  await key("Escape");
-  await expect(search).toBeFocused();
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
-  await expect(page.getByTestId("library")).toHaveAttribute("data-loaded", "");
-  await key("j");
-  await expect(title).toBeInViewport();
-  await key("Alt+Enter");
-  await expect(page.getByTestId("split")).toBeVisible();
-  await expect(page.locator(".panel[data-pane=left] > .area-keys .based-hints")).toHaveCount(1);
-  await expect(page.locator(".panel[data-pane=right] > .area-keys .based-hints")).toHaveCount(1);
+  // WebKit's ephemeral context loses its workspace on reload.
+  const context = await playwright[browserName].launchPersistentContext(info.outputPath("profile"), {
+    baseURL: baseURL!, viewport: { width: 900, height: 600 },
+  });
+  try {
+    const page = context.pages()[0] ?? await context.newPage();
+    await library(page);
+    const last = page.locator("button.lib-title").last();
+    await expect(last).toBeVisible();
+    const lastName = (await last.innerText()).trim();
+    await seed(page, 60);
+    const key = (v: string) => page.keyboard.press(v);
+    await key("End");
+    const title = page.locator(".lib-title:focus");
+    await expect(title).toBeInViewport();
+    await expect(title).toHaveText(lastName);
+    expect(await page.locator(".lib-list").evaluate(e => e.scrollTop)).toBeGreaterThan(0);
+    await key("Home");
+    await expect(title).toHaveText("Projects");
+    await key("x");
+    await key("j");
+    await key("j");
+    await key("Shift+x");
+    await expect(page.getByTestId("library-selected")).toContainText("3 selected");
+    await key("Escape");
+    await key("k");
+    await key("k");
+    await expect(title).toHaveText("Projects");
+    await key("ControlOrMeta+Shift+/");
+    await page.keyboard.type("Whiteboard");
+    await expect(page.locator('[data-key-id="whiteboard.pen"]')).toContainText("Pen");
+    await key("Escape");
+    await expect(title).toHaveText("Projects");
+    await key("Shift+F10");
+    await expect(page.getByRole("menu").first()).toBeVisible();
+    await key("Escape");
+    await expect(title).toHaveText("Projects");
+    const search = page.getByRole("searchbox", { name: "Search the library" });
+    await tabTo(page, search, true);
+    await page.keyboard.type("jkx");
+    await expect(search).toHaveValue("jkx");
+    await expect(page.getByTestId("library-selected")).toHaveCount(0);
+    await key("ControlOrMeta+Shift+/");
+    await page.keyboard.type("Graph");
+    await expect(page.locator('[data-key-id="graph.fit"]')).toBeVisible();
+    await key("Escape");
+    await expect(search).toBeFocused();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+    await expect(page.getByTestId("library")).toHaveAttribute("data-loaded", "");
+    await key("j");
+    await expect(title).toHaveText("Projects");
+    await expect(title).toBeInViewport();
+    await key("Alt+Enter");
+    await expect(page.getByTestId("split")).toBeVisible();
+    await expect(page.locator(".panel[data-pane=left] > .area-keys .based-hints")).toHaveCount(1);
+    await expect(page.locator(".panel[data-pane=right] > .area-keys .based-hints")).toHaveCount(1);
+  } finally { await context.close(); }
 });
 
 test("Whiteboard tool keys match the shortcut sheet and the canvas HUD", async ({ page }) => {
