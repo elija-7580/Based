@@ -4,12 +4,11 @@
 // Leerzustand (docs/design/elements.md, Abschnitt 4): der eine Baustein für „hier ist noch nichts“. Icon-Kachel,
 // ein Titel, ein Satz und höchstens zwei nächste Schritte; der erste kann sein Tastenkürzel als Tastenkappe zeigen.
 // Vorbild sind die Leerzustände von Linear und Things: Sie sagen, was hierher kommt, und bieten den Schritt gleich an.
-import { Button } from "@astryxdesign/core/Button";
+import { BasedButton } from "./button.js";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/Layout";
 import type { ReactNode } from "react";
-import { BasedKeys } from "./keys.js";
-import { buttonVariant, type BasedButtonVariant } from "./variants.js";
+import type { BasedButtonVariant } from "./variants.js";
 
 export interface BasedEmptyAction {
   label: string;
@@ -33,8 +32,7 @@ export interface BasedEmptyProps {
 
 export function BasedEmpty({ title, description, icon, action, secondary, testID }: BasedEmptyProps) {
   const button = (a: BasedEmptyAction, fallback: BasedButtonVariant) => (
-    <Button key={a.label} label={a.label} size="md" variant={buttonVariant(a.variant ?? fallback)} onClick={a.onClick}
-      {...(a.keys ? { children: <>{a.label}<span className="based-button-keys"><BasedKeys keys={a.keys} /></span></> } : {})} />
+    <BasedButton key={a.label} {...a} variant={a.variant ?? fallback} />
   );
   const actions = action ? (
     <HStack gap={2} vAlign="center">

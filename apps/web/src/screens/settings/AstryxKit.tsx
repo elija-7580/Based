@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedDetailPanel, BasedListRow, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedButton, BasedCheck, BasedChip, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon } from "../../icons.js";
 import { libraryHints } from "../../shell/listHints.js";
@@ -143,9 +143,24 @@ export function AstryxKit() {
             <ModelNotice context="assignment" onSetup={() => setPicked("Set up a model")} />
             {/* Leerzustand: Icon-Kachel, Titel, ein Satz, nächster Schritt mit Tastenkappe */}
             <BasedEmpty testID="kit-empty" icon={<Icon name="library" />} title="Nothing here yet" description="Pages, databases and rows you create show up here."
-              action={{ label: "New page", keys: "Mod+N", onClick: () => setPicked("New page") }} secondary={{ label: "Import", onClick: () => setPicked("Import") }} />
+              action={{ label: "New page", keys: "Mod+N", onClick: () => setPicked("New page") }} />
           </VStack>
         </Card>
+
+        <Heading level={2}>Work list</Heading>
+        <VStack gap={2} data-testid="kit-work">
+          <BasedPageHeader path="Library / " title="Reading" primary={{ label: "Rename", onClick: () => setDialog(true) }} />
+          <BasedToolbar label="Reading tools">
+            <BasedButton label="History" onClick={() => setSheet(true)} />
+          </BasedToolbar>
+          <BasedListRow title={name} owner="Ada" state="In review" meta="Today"
+            actions={<BasedButton label="Open" keys="Enter" variant="ghost" onClick={() => setSheet(true)} />} />
+          <BasedDetailPanel title={<Heading level={3}>{name}</Heading>} fields={
+            <BasedTableGrid aria-label="Reading properties">
+              <BasedTableRow className="based-tools"><BasedTableCell>Owner</BasedTableCell><BasedTableCell>Ada</BasedTableCell></BasedTableRow>
+            </BasedTableGrid>
+          } />
+        </VStack>
 
         {/* BSD-447: Wiedergabe für Video- und Audio-Blöcke (statt der Browser-Steuerleiste) */}
         <Heading level={2}>Media</Heading>
@@ -159,10 +174,10 @@ export function AstryxKit() {
         onClose={() => setDialog(false)}
         title="Rename page"
         subtitle="The link to this page stays the same."
-        form
+        form onSubmit={() => setDialog(false)}
         actions={<>
           <BasedButton label="Cancel" variant="ghost" onClick={() => setDialog(false)} />
-          <BasedButton label="Rename" variant="primary" onClick={() => setDialog(false)} />
+          <BasedButton label="Rename" keys="Mod+Enter" variant="primary" onClick={() => setDialog(false)} />
         </>}
       >
         <BasedField label="Page name" value={name} onChange={setName} />

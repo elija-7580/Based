@@ -8,7 +8,7 @@ import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
 import { isTaskTracker, plainText, viewsForBlock } from "@based/core";
 import { AreaKeys } from "./shell/AreaFootKeys.js";
-import { DatabaseView, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
+import { DatabaseView, DBContext, RowProperties, ShellSlots, useDatabaseContext, type FormRenderProps, type PeekOptions, type RowActions } from "@based/database-ui";
 import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
 const FormView = lazy(() => import("./database/FormView.js").then((m) => ({ default: m.FormView })));
@@ -36,7 +36,7 @@ function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
 
 const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading form" />}><FormView {...p} /></Suspense>;
 
-export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpenPage, asPage, scope, createRowRef }: DatabaseViewProps) {
+export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, scope, createRowRef }: DatabaseViewProps) {
   // Ganze Seite: Datenbankseite, oder eine Inline-Datenbank, die per „Open as full page“ als Seite offen ist (BSD-255).
   const fullPage = store.blocks.get(blockID)?.type === "databasePage" || asPage === true;
   // BSD-205: Wochenbeginn aus Einstellungen → Language & region (sonst aus der Sprache des Systems).
@@ -76,12 +76,12 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
   // BSD-666: Relationsziele führt die Replik nur mit den verknüpften Zeilen; der Picker fragt den Worker.
   const relations = useMemo(() => {
     const client = editorClient();
-    const pageID = store.blocks.get(blockID)?.type === "databasePage" ? blockID : store.containingPage(blockID) ?? blockID;
+    const pageID = rowID ?? (store.blocks.get(blockID)?.type === "databasePage" ? blockID : store.containingPage(blockID) ?? blockID);
     return client ? {
       candidates: (databaseID: string, query: string, limit: number, exclude: string[]) => client.relationCandidates(pageID, databaseID, query, limit, exclude),
       includeTarget: (databaseID: string) => client.relationTarget(pageID, databaseID),
     } : undefined;
-  }, [store, blockID]);
+  }, [store, blockID, rowID]);
   // BSD-216: bekannte Personen (Agent Brain „People“) für die Personen-Auswahl
   const people = useMemo(() => {
     const client = editorClient();
@@ -97,6 +97,12 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
     ?? viewsForBlock(store, blockID)[0] ?? [...store.views.values()].find((v) => v.databaseID === databaseID && v.widgetOf === undefined);
   const keyHints = fullPage && !tracker && !nested ? viewKeyHints(shownView?.type) : [];
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
+  if (rowID) {
+    return <ShellSlots.Provider value={{ files, people, assignees, relations }}>
+      <PageProperties store={store} databaseID={databaseID} rowID={rowID} readOnly={readOnly}
+        onOpenPage={onOpenPage} weekStart={weekStart} />
+    </ShellSlots.Provider>;
+  }
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
@@ -106,4 +112,11 @@ export function ShellDatabaseView({ store, blockID, databaseID, readOnly, onOpen
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}
     </>
   );
+}
+
+function PageProperties({ store, databaseID, rowID, readOnly, onOpenPage, weekStart }:
+  Pick<DatabaseViewProps, "store" | "databaseID" | "readOnly" | "onOpenPage"> &
+  { rowID: string; weekStart: number | undefined }) {
+  const ctx = useDatabaseContext(store, databaseID, { readOnly, onOpenPage, weekStart });
+  return ctx ? <DBContext.Provider value={ctx}><RowProperties rowID={rowID} /></DBContext.Provider> : null;
 }

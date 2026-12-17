@@ -47,10 +47,10 @@
    Fläche in Ruhe, überfahren `surface-raised`, gewählt `selected`; Aktionen nehmen beim Überfahren den Platz der Zeit
    ein, ohne die Zeile zu verbreitern (elements.md, Abschnitt 5). */
 .based-row { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-md); cursor: default; user-select: none; -webkit-user-select: none; scroll-margin: var(--space-6) 0 var(--space-2); }
-.based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--control-md); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
+.based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-element-md, var(--control-md)); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
 .based-row:hover { background: var(--surface-raised); }
 .based-row[aria-selected="true"] { background: var(--selected); }
-.based-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); height: calc(var(--control-md) - 2 * var(--space-2)); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
+.based-row[data-agent]::before { content: ""; position: absolute; left: 0; top: var(--space-2); height: calc(var(--size-element-md, var(--control-md)) - 2 * var(--space-2)); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--marker-strong); }
 .based-row-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: transparent; }
 .based-row[data-unread] .based-row-dot { background: var(--ink); }
 .based-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }
@@ -93,3 +93,21 @@
 /* Ein Menü am Titel teilt sich die verfügbare Breite mit den benachbarten Aktionen. */
 .based-menu-host { display: flex; flex: 1; min-width: 0; }
 .based-menu-title { display: flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 100%; }
+
+.based-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0; }
+.based-tools > .breadcrumb { flex: 1; }
+.based-row-info { flex: 0 1 auto; max-width: 22%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.based-dialog-footer { flex: none; padding-inline: var(--spacing-4); padding-block-start: var(--spacing-3); }
+.based-detail { display: flex; flex-direction: column; min-width: 0; gap: var(--space-4); }
+@media (pointer: fine) {
+  .page.page-database:has(.based-detail) { padding-top: var(--space-2); }
+  .page.page-database .page-head:has(.based-detail) { margin-bottom: 0; }
+  .page.page-database .dbui-head { padding-top: var(--space-1); }
+  .page.page-database .page-grid { row-gap: var(--space-1); }
+  .page.page-database .page-icon-row { margin-bottom: 0; }
+  .page.page-database .based-detail { gap: 0; }
+  .page.page-database .page-head > .meta-line { margin-top: 0; }
+}
+.row-peek-body > .based-detail { gap: inherit; }
+.page-head > .based-detail:has(.dbui-rowprops) { margin-bottom: var(--space-3); }
+.dbui-scroll:has(> .dbui-table) { --dbui-row: var(--size-element-md, var(--control-md)); }

@@ -3,7 +3,7 @@
 // und halten die Astryx-Props aus den Views heraus. Aussehen kommt allein aus dem Theme „Based Default“
 // (@based/design-tokens/astryx) – hier stehen keine Farben. Voraussetzung: die App liegt in `<Theme>`.
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Button } from "@astryxdesign/core/Button";
+import { BasedDialogFooter } from "./work.js";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -23,7 +23,8 @@ export { BasedNavRow, type BasedNavRowProps } from "./navrow.js";
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
-import { BasedKeys, visibleKeys } from "./keys.js";
+export { BasedButton, type BasedButtonProps } from "./button.js";
+export { BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
 export { BasedKeys, kbdKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
@@ -37,32 +38,6 @@ export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty
 export { BasedShowMore, useBasedShowMore, type BasedShowMoreState } from "./more.js";
 export { approvalKey, BasedApproval, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
 export { BasedToken, tokenColor, type BasedTokenColor, type BasedTokenProps } from "./token.js";
-
-export interface BasedButtonProps {
-  label: string;
-  /** „primary“ höchstens einmal pro Ansicht. Standard: secondary. */
-  variant?: BasedButtonVariant;
-  size?: "sm" | "md" | "lg";
-  type?: "button" | "submit";
-  disabled?: boolean;
-  /** Zeigt den Spinner und sperrt erneutes Auslösen. */
-  busy?: boolean;
-  icon?: ReactNode;
-  onClick?: () => void;
-  /** Genauerer Name für Screenreader, wenn das Label allein mehrdeutig ist (z. B. „Link“ in einer Liste). */
-  ariaLabel?: string;
-  /**
-   * Tastenkürzel der Aktion in Register-Schreibweise („N“, „Mod+Enter“): steht als Tastenkappe hinter dem Label.
-   * Für die Hauptaktion eines Screens und die Aktionen einer Vorschau – nicht für jede Zeile einer Liste.
-   */
-  keys?: string;
-}
-
-export function BasedButton({ label, variant, size = "md", type = "button", disabled = false, busy = false, icon, onClick, ariaLabel, keys }: BasedButtonProps) {
-  // Mit Kappe nimmt Astryx `label` als aria-label (Kinder ≠ label) – ein eigener Name muss deshalb dort hinein, sonst
-  // hieße jeder „Select“-Knopf einer Liste gleich („Select X“).
-  return <Button label={keys ? `${ariaLabel ?? label} ${visibleKeys(keys)}` : label} {...(keys ? { children: <>{label}{" "}<span className="based-button-keys"><BasedKeys keys={keys} /></span></> } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel && !keys ? { "aria-label": ariaLabel } : {})} />;
-}
 
 export interface BasedIconButtonProps {
   /** Name für Screenreader (Pflicht – der Knopf zeigt nur ein Icon). */
@@ -147,7 +122,7 @@ export function BasedDialog({ open, onClose, title, subtitle, children, actions,
       <VStack gap={4} style={{ paddingInline: "var(--spacing-4)", paddingBlock: "var(--spacing-1)", flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
         {children}
       </VStack>
-      {actions ? <HStack gap={2} hAlign="end" style={{ flex: "none", paddingInline: "var(--spacing-4)", paddingBlockStart: "var(--spacing-3)" }}>{actions}</HStack> : null}
+      {actions ? <BasedDialogFooter>{actions}</BasedDialogFooter> : null}
     </Dialog>
   );
 }
