@@ -5,6 +5,7 @@ import { unreadCount } from "@based/brain/inbox";
 import { BasedDialog, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
+import { PhoneCapture } from "./PhoneCapture.js";
 import { currentArea, phoneNavigation, type Area } from "./navigation.js";
 import type { History, Route } from "../shell/router.js";
 import "./phone.css";
@@ -62,7 +63,7 @@ export function PhoneBar({ history, route, titles, homePage, ai, advanced, notif
   }
 
   return (
-    <>
+    <footer className="phone-dock">
       <div className="phone-bar">
         <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
           {tabs.map(row)}
@@ -75,6 +76,7 @@ export function PhoneBar({ history, route, titles, homePage, ai, advanced, notif
           </div>
         ) : null}
       </div>
+      <PhoneCapture inbox={active === "notifications"} writable={!!onCreate} notifications={notifications} openPage={id => onNavigate({ name: "page", id })} />
       {open ? (
         <BasedDialog open title="More" onClose={() => setOpen(false)} testID="phone-menu">
           {!tabs.includes("search") ? <div className="phone-search">{row("search")}</div> : null}
@@ -95,6 +97,6 @@ export function PhoneBar({ history, route, titles, homePage, ai, advanced, notif
           ) : null}
         </BasedDialog>
       ) : null}
-    </>
+    </footer>
   );
 }

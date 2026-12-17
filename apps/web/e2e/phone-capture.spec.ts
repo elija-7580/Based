@@ -59,7 +59,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [844, 390], [
         await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
         await page.goto("/#home");
         const id = (name: string) => page.getByTestId("phone-" + name);
-        const dialog = page.getByRole("dialog");
+        const dialog = id("note");
         const action = (name: string) => dialog.getByRole("button", { name, exact: true });
         await expect(id("text")).toBeVisible();
         await expect.poll(() => page.evaluate(() => ["watch-1", "share-1"].map(id => localStorage.getItem("received-" + id)))).toEqual(["yes", "yes"]);

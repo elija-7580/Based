@@ -17,13 +17,13 @@ html[data-phone] {
 }
 .shell[data-phone] > .main { padding: 0; gap: 0; }
 .shell[data-phone] .panel { --area-start: var(--phone-gutter); border-radius: 0; box-shadow: none; }
-.shell[data-phone] .panel > .area-keys, html[data-phone-typing] .phone-bar { display: none; }
+.shell[data-phone] .panel > .area-keys, html[data-phone-typing] .phone-dock > :is(.phone-bar, .phone-capture, .phone-pending) { display: none; }
 html[data-phone] :is(button, a, [role="button"]) { touch-action: manipulation; }
 html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus {
   font-size: max(1rem, var(--type-body-size));
 }
 
-.phone-bar {
+.phone-dock {
   flex: none;
   align-self: center;
   width: min(100%, 30rem);
@@ -117,10 +117,10 @@ html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, texta
 }
 @media (max-width: 23rem) {
   .phone-group .nav-row { gap: var(--space-2); padding-inline: var(--space-1); }
-  .phone-bar { gap: var(--space-2); }
+  .phone-dock { gap: var(--space-1); }
 }
 @media (max-height: 32rem) and (orientation: landscape) {
-  .phone-bar { padding-block: var(--space-1) max(env(safe-area-inset-bottom), var(--space-1)); }
+  .phone-dock { padding-block: var(--space-1) max(env(safe-area-inset-bottom), var(--space-1)); }
   .phone-tabs .nav-row { flex-direction: row; min-height: var(--phone-hit); }
   .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
 }
@@ -295,4 +295,66 @@ html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
   max-inline-size: 35vw;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Keep the two capture actions beside Create, separate from the four destinations. */
+.phone-dock {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-inline: clamp(var(--space-half), 50% - 10rem, var(--phone-gutter));
+}
+.phone-bar, .phone-capture {
+  display: flex;
+  align-items: center;
+}
+.phone-bar { flex: 1; min-width: 0; gap: var(--space-2); }
+.phone-capture {
+  background: var(--chrome-bg);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-float);
+  outline: var(--line-width, thin) solid var(--line);
+}
+.phone-capture button {
+  width: var(--phone-hit);
+  height: var(--phone-hit);
+  border-radius: var(--radius-pill);
+}
+.phone-pending { order: -1; flex-basis: 100%; }
+.phone-pending .nav-row, .phone-note-row .nav-row {
+  min-height: var(--phone-hit);
+  height: auto;
+  padding-inline: var(--space-2);
+}
+.phone-note-row { display: flex; flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
+.phone-note-row .nav-row { flex: 1; min-width: 0; }
+.phone-note-row .nav-row-label { white-space: normal; }
+.phone-note-row small { width: 100%; color: var(--muted); }
+html[data-phone] dialog[data-testid="phone-note"] {
+  margin-block-start: auto;
+  margin-block-end: var(--touch-bottom);
+  background: var(--bg);
+}
+html[data-phone-typing] dialog[data-testid="phone-note"] {
+  margin-block-start: calc(var(--phone-pan, 0rem) + var(--touch-top));
+  margin-block-end: auto;
+}
+@media (max-width: 22rem) {
+  .phone-dock, .phone-bar { gap: var(--space-half); }
+  .phone-dock .phone-tabs { padding-inline: 0; }
+  .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
+}
+html[data-phone-typing] .phone-dock { padding: 0; }
+@media (orientation: landscape) {
+  html[data-phone-typing] dialog[data-testid="phone-note"]:has(textarea) > :first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-block: 0;
+  }
+  html[data-phone-typing] dialog[data-testid="phone-note"] .astryx-layout-header { grid-column: 1 / -1; }
+  html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, textarea) {
+    block-size: clamp(var(--phone-hit), var(--phone-viewport) - 8rem, var(--space-8));
+    resize: none;
+  }
+  html[data-phone-typing] dialog[data-testid="phone-note"] .astryx-stack:last-child { align-self: center; }
 }
