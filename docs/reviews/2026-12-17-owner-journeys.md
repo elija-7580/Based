@@ -12,7 +12,7 @@ Ausgangspunkt `69bfd231`, Vite-Produktionsbuild, Chromium mit frischem Testprofi
 | O06 | [J6 · Chat](../design/screens/owner-2026-12-17/j6-chat-1280-light.jpg) | N, Rechnung, Enter in Tasks. Zeile mit Assignee und verknüpfter Aufgabe. Chat ohne Modell hat unten ein Eingabefeld mit „Choose a model to start“, oben einen eigenen Setup-Hinweis. | Linear, Status bei der Aufgabe. **5 Modell und Aktionen**. Eigene Einrichtungstexte pro Ansicht. |
 | O07 | [J7 · Seite](../design/screens/owner-2026-12-17/j7-page-390-dark.jpg) | @Einkauf in einem Absatz findet die Seite. Im Chat ohne Modell konnte ich die gleiche Eingabe nicht abschließen. | [Notion Erwähnungen](https://www.notion.com/help/links-and-backlinks). **6 Objektverweise**. Vorschläge des Editors sind nicht automatisch in jedem Eingabefeld verfügbar. |
 | O08 | [J8 · Morgen](../design/screens/owner-2026-12-17/j8-home-1280-light.jpg) | J wählt Rechnung, die Vorschau bietet Mark done und Open. Die übrigen Ziele unter Recent und am rechten Rand gehören nicht zur selben Liste. | Linear Inbox, gleiche Tasten für Zeilen. **1 Fokus**. Unterschiedliche Listen und Schaltflächen. |
-| O09 | [J9 · Sync](../design/screens/owner-2026-12-17/j9-sync-390-dark.jpg) | ⌘, → Suche nach sync → Enter → Esc zurück zu Home. Im lokalen Browser zeigt die Seite URL und Token. Kein durchgespielter Beitritt. | Notion, eigener Einstellungsbereich. **7 Gerätekopplung**. Unterschiedliche Voraussetzungen im Browser und in der Desktop-Hülle. |
+| O09 | [J9 · Sync](../design/screens/owner-2026-12-17/j9-sync-390-dark.jpg) | ⌘, → Suche nach sync → Enter → Esc zurück zu Home. Im lokalen Browser zeigt die Seite leere Felder für URL und Token. In diesem ersten Durchgang kein Beitritt. | Notion, eigener Einstellungsbereich. **7 Gerätekopplung**. Unterschiedliche Voraussetzungen im Browser und in der Desktop-Hülle. |
 
 ## Abgleich mit den Audits vom 14.12.
 
@@ -28,11 +28,11 @@ O10 · [Spalten, Gruppierung, Ansichten und Zeilenseite](../design/screens/owner
 
 O11 · [Gruppierte Tabelle und Zeilenseite am Telefon](../design/screens/owner-2026-12-17/j1-wide-phones.jpg). Bei 390 und 430 stehen Name und ein Teil von Tags im Bild. Die Gruppe „No Tags“ liegt rechts außerhalb des sichtbaren Ausschnitts. Ein leer wirkender Streifen ist die Folge. **2 Navigation**. Wie in Notions kompakten Datenbankansichten sollte der Gruppenname beim horizontalen Scrollen sichtbar bleiben. Kein Eingriff in die Gruppierung im PR zur Erfassung.
 
-O12 · J2. Im direkten Treffer „Row 17“ fehlt am Seitenkopf der Bearbeitungszugang für Tags, den „Row 18“ über die Tabelle anbietet. Home verliert die Scrollposition beim Zurückgehen. Jeweils bei 390 und 430 in Hell und Dunkel von 62 auf 0. **2 Navigation** und **1 Fokus und Eingabe**. Vorbilder sind die vollständige Zeilenseite von Notion und das Weiterarbeiten in der Liste bei Linear.
+O12 · J2, [Zeilenseite](../design/screens/owner-2026-12-17/j2-props-390-light.jpg) und [Rückkehr](../design/screens/owner-2026-12-17/j2-return-430-dark.jpg). Im direkten Treffer „Row 17“ fehlt am Seitenkopf der Bearbeitungszugang für Tags, den „Row 18“ über die Tabelle anbietet. Home verliert die Scrollposition beim Zurückgehen. Jeweils bei 390 und 430 in Hell und Dunkel von 62 auf 0. **2 Navigation** und **1 Fokus und Eingabe**. Vorbilder sind die vollständige Zeilenseite von Notion und das Weiterarbeiten in der Liste bei Linear.
 
 ## Strukturabgleich J4
 
-Geprüfter Quellstand `ce94d40b` vor der Änderung. Die Zuordnung stammt aus `shell/sidebarNav.ts`, `shell/router.ts`, `shell/AreaTopbar.tsx`, `components/Sidebar.tsx`, `components/LibraryTabs.tsx` und `App.tsx`. A01–A21 sowie F01, F03, F04–F06 und F14 siehe Abgleich oben. Die Zeilen hier beschreiben die Struktur. Sie belegen für sich keine vollständige Bedienprüfung.
+Geprüfter Quellstand `ce94d40b` vor der Änderung. Die Zuordnung stammt aus `shell/sidebarNav.ts`, `shell/router.ts`, `shell/AreaTopbar.tsx`, `components/Sidebar.tsx`, `components/LibraryTabs.tsx` und `App.tsx`. A01–A21 siehe Abgleich oben. Die [zweite Prüfung](2026-12-14-ui-review-2.md) führt F01, F03, F04–F06 und F14 bereits als funktionierend. Kein neuer Fehler zu diesen IDs behauptet. Die Zeilen hier beschreiben die Struktur. Sie belegen für sich keine vollständige Bedienprüfung.
 
 | Ziel | Am Hauptstand erreichbar | Abweichung oder Grenze | Im Entwurf zu O04 |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Geprüfter Quellstand `ce94d40b` vor der Änderung. Die Zuordnung stammt aus `sh
 
 [Schiene mit Namen](../design/screens/owner-2026-12-17/j4-nav-900-light.jpg) · [Folgetasten](../design/screens/owner-2026-12-17/j4-where-900-dark.jpg) · [Pfad im Kopf](../design/screens/owner-2026-12-17/j4-people-1280-light.jpg).
 
-O13 · Vom Fokus im leeren Aufgabenraster zu Calendar. Am Hauptstand zuerst den Fokus aus dem Raster bewegen. Im Entwurf G D. Mit aktiver Zelle zuerst Esc. Eine G-Taste im Textfeld bleibt Text. Vorbild Linear. Ursache 1 und 2 wie O04.
+O13 · J4, [Tastenziele nach G](../design/screens/owner-2026-12-17/j4-where-900-dark.jpg). Vom Fokus im leeren Aufgabenraster zu Calendar. Am Hauptstand zuerst den Fokus aus dem Raster bewegen. Im Entwurf G D. Mit aktiver Zelle zuerst Esc. Eine G-Taste im Textfeld bleibt Text. Vorbild Linear. Ursache 1 und 2 wie O04.
 
 O14 · J5, [Datenbank bei 900 × 600](../design/screens/owner-2026-12-17/j5-dbkeys-900-light.jpg). Oberkante des Hinweises bei 601,19. Die Mindesthöhe der Tabelle und der gesonderte Fuß addieren sich. Superhuman reserviert Platz für die Befehle am unteren Rand. [Library](../design/screens/owner-2026-12-17/j5-library-900-light.jpg) benötigt vom Titel bei fünf Einträgen in allen zehn Vorher-Bildern sechs Tab bis zum ersten Namen. Linear und Superhuman bewegen die Auswahl mit J und K. **4 Hinweise** und **1 Fokus und Eingabe**.
 
@@ -62,3 +62,17 @@ O17 · J7, [Kommentar](../design/screens/owner-2026-12-17/j7-comment-900-light.j
 O18 · J8, [zuletzt geöffnete Seiten](../design/screens/owner-2026-12-17/j8-recent-390-light.jpg). Mit langen Titeln kann die zweite oder vierte fokussierte Schaltfläche außerhalb der sichtbaren Zeile bleiben. Vorbild Notion, direktes Öffnen der letzten Seite. Ursache 1.
 
 O19 · J9, [Einladung am Telefon](../design/screens/owner-2026-12-17/j9-scan-390-light.jpg). Suche nach „Add a device“, einmal Enter und im Entwurf läuft bereits die Uhr des Tickets. Eine Einstellung direkt zu finden wie in Linear soll den Knopf erreichbar machen und die Entscheidung über das Erstellen beim Benutzer lassen. Ursachen 1 und 7.
+
+## Nächste Prüfung je Weg
+
+Alle neun Wege sind offen. Nach jeweils drei fehlgeschlagenen Prüfungen blieb der Entwurf außerhalb von main. Die [Prüffolge](2026-12-17-astra-owner-ledger.md) enthält die einzelnen Versuche und die Rückmeldungen der unabhängigen Prüfer. Die [Archivstände](2026-12-17-owner-ready.md#nicht-geschafft) enthalten den jeweiligen letzten Versuch.
+
+1. J1 scheiterte im Datenbankkern. Auf einem ruhigen Rechner die 100.000-Zeilen-Probe ohne geänderte Schwelle wiederholen und erst bei stabiler Laufzeit den gesamten Weg mit Relation und Rollup prüfen.
+2. J2 verlor die Position. In WebKit die Rückkehr zu Home nach Eintreffen der Aufgaben messen und die erste eigene Scrollbewegung des Benutzers schützen.
+3. J3 scheiterte im Datenbankkern und beim Start in WebKit. Den letzten Sprachentwurf mit der Bestätigung aus #242 und Verlieren der Schreibberechtigung erneut prüfen.
+4. J4 verfehlte die Budgets für Abfrage und Löschen. Mit dem vollständigen Kernlauf auch den Beta-Reiter Meetings und die eindeutige Markierung jedes Unterziels prüfen.
+5. J5 verlor den Fokus und überdeckte die Tabelle. Nach Esc auf der leeren Personenliste das Fokusziel und im geteilten Fenster beide Kanten messen.
+6. J6 verfehlte die Löschzeit. Beim Wechsel des Reiters während des Speicherns einen zweiten Versand ausschließen. Danach die vier Auftragsquellen jeweils bis zum Ergebnis prüfen.
+7. J7 verfehlte den Mindestkontrast. Textfarbe des aktiven Knopfs in der Aufgabenvorschau prüfen, danach alle sieben Zieltypen samt Rückverweis und Neustart.
+8. J8 schnitt fokussierte Ziele ab. Im gemeinsamen Aktionsstreifen beide Ränder bei Tab und Umschalt+Tab messen, danach Enter im hellen WebKit-Kalender prüfen.
+9. J9 erzeugte beim Suchen ein Ticket. Vor jeder ausdrücklichen Freigabe null Einladungen prüfen und nach Abbruch die exakte Ausgangsposition kontrollieren.

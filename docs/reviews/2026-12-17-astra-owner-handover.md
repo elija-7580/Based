@@ -50,3 +50,12 @@ bitte Links bei der Suche nach @Agent ausnehmen. Gegenwärtig löst auch ein Tit
 vollständigen Rückblick nach einem Wochenende bitte die Arbeit seit einem übergebenen Zeitpunkt mit Folgecursor
 aus dem Store in `apps/web/src/worker/agents.ts` bereitstellen. Die UI kennzeichnet neue Ergebnisse erst einmal
 innerhalb des gelieferten Fensters. Fehlende Historie ist keine Aussage darüber, dass nichts passiert ist.
+
+## Abgleich am 17.12. mit 5e146682
+
+Die Abschnitte oben protokollieren den damaligen Bedarf. Alle UI-Entwürfe von Aufgabe 2 sind ohne Merge geschlossen. [Abschlussbericht](2026-12-17-owner-ready.md).
+
+- J3 ist serverseitig mit #242 beantwortet. Am Hinweis der Aufnahme nur `captureIdea.status === "filed"` zusammen mit einer gültigen, vom Original verschiedenen `pageID` als Ablage werten. Für die Zuordnung die stabile Aufnahme-ID und Quelle verwenden. Ohne fertiges Transkript bleibt das Original erhalten. Die Übernahme in den Sprachentwurf ist offen.
+- J6 und J7 haben Aufgaben und Laufbezug aus #233. Der Resolver aus #231 sowie die gemeinsame Zuweisung mit Quelle, das kontogebundene Delegieren aus Mail und die Auflösung über `/mail/v1/task-links` aus #245 sind auf diesem Hauptstand nicht enthalten. Die Anforderungen an die Rückverweise bei gespeicherten Beiträgen bleiben offen.
+- J8 braucht weiterhin die Abfrage über das bestehende Zeitfenster hinaus.
+- J9 ist serverseitig beantwortet. Die [Übergabe des Servers](2026-12-17-astra-agents-handover.md) nennt Start, Claim, Status, Freigabe, Abbruch und einmaliges Einlösen. Eine Einladung für 120 Sekunden, sechs Ziffern ausschließlich am Hauptgerät eingeben. Der offene Fehler liegt im Aufruf über Menü und Suche und im Rückfokus.
