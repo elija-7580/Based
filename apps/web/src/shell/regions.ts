@@ -28,14 +28,17 @@ function visible(el: Element): boolean {
 
 function target(doc: Document, id: RegionID): HTMLElement | undefined {
   const r = REGIONS.find((x) => x.id === id)!;
-  const root = doc.querySelector<HTMLElement>(r.root);
+  const root = (id === "page" && doc.querySelector<HTMLElement>(".panel[data-active]")) || doc.querySelector<HTMLElement>(r.root);
   if (!root || !visible(root)) return undefined;
   const skip = "skip" in r ? root.querySelector(r.skip) : null;
   for (const sel of r.prefer) {
     const hit = [...root.querySelectorAll<HTMLElement>(sel)].find((el) => visible(el) && !skip?.contains(el));
     if (hit) return hit;
   }
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].find((el) => visible(el) && !skip?.contains(el));
+  const item = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].find((el) => visible(el) && !skip?.contains(el));
+  // Until the page has loaded, its title is disabled and the editor may not
+  // exist yet. Esc and F6 can still focus the panel itself.
+  return item ?? (id === "page" && root.hasAttribute("tabindex") ? root : undefined);
 }
 
 function currentRegion(doc: Document): RegionID | undefined {

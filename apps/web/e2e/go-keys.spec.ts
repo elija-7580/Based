@@ -226,6 +226,9 @@ test("the title cannot take input before the page replica is ready", async ({ pa
   await page.goto("/#page-" + id);
   const title = page.getByLabel("Page title");
   await expect(title).toBeDisabled();
+  await page.getByRole("treeitem", { name: "Keys", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".panel"))).toBe(true);
   await page.evaluate(() => window.dispatchEvent(new Event("test-open-page")));
   await expect(title).toBeEditable();
   await title.click();
