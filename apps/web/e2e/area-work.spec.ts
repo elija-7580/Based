@@ -28,7 +28,9 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und √∂ffnet nach E die n√
   await expect(page.getByTestId("mail-reader")).toContainText(next);
   const feedback = page.getByTestId("mail-toast");
   await expect(feedback).toBeVisible();
-  expect((await feedback.boundingBox())!.y + (await feedback.boundingBox())!.height).toBeLessThan((await reader.boundingBox())!.y);
+  const toast = (await feedback.boundingBox())!;
+  expect(toast.y + toast.height).toBeLessThan((await reader.boundingBox())!.y);
+  expect(toast.x + toast.width).toBeLessThan((await page.getByTestId("mail-reader").boundingBox())!.x);
   await page.keyboard.press("Escape");
   await expect(list).toBeVisible();
   await expect(reader).toBeHidden();
