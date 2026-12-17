@@ -1,0 +1,11 @@
+# Übergabe Telefon
+
+## Task 1
+- P3 · Eingang. Die Transfer-ID aus saveCapture und captureFiling reichen für eine bestätigte Dateikopie. Für „inhaltlich abgelegt“ fehlt eine explizite Zielseiten-ID mit Abschlusszustand. Bitte im Scheduler und Worker bereitstellen. Ohne Beleg bleibt der Eintrag offen.
+- P4 · Home. Bitte angeben, bis zu welchem Zeitpunkt eine Freigabe zurückgenommen werden kann. Eine schon ausgeführte Aktion lässt sich über die Ansicht allein nicht zurückholen.
+- P8 · Sync. Die Abfolge start, claim, approve und redeem ist bekannt. Der sechsstellige Prüfcode setzt bereits ein Ticket voraus. Für Beitritt nur über einen Kurzcode fehlen Serverermittlung und Einlösung.
+
+## Task 2
+- P2/P4 · packages/database-ui/src/layouts/Table.tsx und apps/web/src/database/RowPeek.tsx. Bei variabler Touch-Zeilenhöhe müssen Virtualisierung und Trefferberechnung übereinstimmen. Gewünscht sind ein gemeinsamer Einstieg für Ansicht, Filter und Sortierung sowie ein Weg zum Öffnen ohne Titelfokus.
+- P5 · packages/editor/src/blocks. Bitte eine Schnittstelle für Blockaktionen mit erhaltener Auswahl bereitstellen.
+- P7 · apps/web/src/mail/MailScreen.tsx und die Detailansicht in apps/web/src/customers. Archivieren und Undo als Paar an die Telefonzeile geben, Rufnummer als Telefon- bzw. Nachrichtenlink anbieten.
