@@ -136,13 +136,25 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
             };
           });
         }
+        if (width === 360) {
+          await page.evaluate(() => {
+            const { client } = (window as unknown as { __based: { client: { assetPut: () => Promise<never> } } }).__based;
+            client.assetPut = async () => { throw new Error("Write interrupted"); };
+          });
+        }
         await action("Stop").tap();
+        await expect(page.locator("html")).toHaveAttribute("data-released", "");
+        if (width === 360) {
+          await expect(dialog).toContainText("Write interrupted");
+          await page.reload();
+          await expect(dialog).toContainText("recording was recovered");
+          await action("Retry").tap();
+        }
         if (width === 320) {
           await expect(dialog).toContainText("Missing acknowledgement");
           await page.keyboard.press("Escape");
           await action("Retry").tap();
         }
-        await expect(page.locator("html")).toHaveAttribute("data-released", "");
         await expect(dialog).toContainText("Waiting for filing");
         await action("Play").tap();
         await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
@@ -168,6 +180,8 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           await row.getByRole("button", { name: "Play", exact: true }).tap();
           await expect.poll(() => row.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
         }
+        await expect.poll(() => dialog.locator("audio").evaluateAll(nodes =>
+          nodes.filter(node => !(node as HTMLAudioElement).paused).length)).toBeLessThanOrEqual(1);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       } finally {
         await context.close();

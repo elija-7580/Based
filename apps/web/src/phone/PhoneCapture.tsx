@@ -8,6 +8,7 @@ import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { saveCapture } from "../inbox/capture.js";
 import { composerDraft } from "../shell/composerDraft.js";
+import { forgetVoice, recoverVoice, stageVoice } from "./recovery.js";
 import { filing, waiting } from "./filing.js";
 import { recordNote } from "./voiceNote.js";
 import type { StoreClient } from "../worker/client.js";
@@ -63,7 +64,12 @@ function Playback({ client, file }: { client: StoreClient; file: File | NonNulla
     finally { setLoading(false); }
   }
   return <>
-    <audio ref={player} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+    <audio ref={player} onPlaying={({ currentTarget }) => {
+      for (const audio of currentTarget.closest("dialog")?.querySelectorAll("audio") ?? []) {
+        if (audio !== currentTarget) audio.pause();
+      }
+      setPlaying(true);
+    }} onPause={() => setPlaying(false)} />
     <BasedButton variant="secondary" label={playing ? "Pause" : "Play"} busy={loading} onClick={toggle} />
     {failed ? <span role="alert">Can’t play this file here. Try again when it’s available.</span> : null}
   </>;
@@ -108,11 +114,24 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
     return page ? <BasedButton variant="secondary" label={label} onClick={() => open(page)} /> : <small>{label}</small>;
   };
 
+  useEffect(() => {
+    if (!client?.getState().ready || !writable || panel) return;
+    let cancelled = false;
+    void recoverVoice().then(note => {
+      if (cancelled || !note) return;
+      draft.current = note;
+      setError("An unsent recording was recovered. Retry to save it to Inbox.");
+      show("retry");
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [client, writable, panel, client?.getState().ready]);
+
   const save = useCallback(async (item: Note) => {
     if (!client || saving.current) return;
     draft.current = item;
     saving.current = true;
     show("saving");
+    const staged = item.file && await stageVoice(item);
     try {
       const { persistent, storageWarnings } = client.getState().status;
       if (!persistent || (item.file && storageWarnings?.some(w => w.includes("assets:")))) {
@@ -124,9 +143,11 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
       if (item.text) { unsent.acknowledge(JSON.stringify(item)); setNote(textDraft("")); }
+      if (staged) await forgetVoice(item);
       show("saved");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn’t save this note.");
+      const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
+      setError(item.file && !staged ? reason + " Only in memory. Download before leaving." : reason);
       show("retry");
     } finally { saving.current = false; }
   }, [client, unsent]);
@@ -187,6 +208,12 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
     draft.current = undefined;
     show(undefined);
   };
+  const discard = async () => {
+    if (draft.current?.text) edit("");
+    try { if (draft.current?.file) await forgetVoice(draft.current); }
+    catch { setError("Couldn’t remove the recovered file."); show("retry"); return; }
+    close();
+  };
   const busy = panel === "recording" || panel === "saving" || panel === "retry" || panel === "discard";
   const saved = panel === "saved" && draft.current
     ? notes.find(n => n.id === derivedID("capture-inbox-v1", "inbox", draft.current!.id))?.data : undefined;
@@ -202,21 +229,21 @@ export function PhoneCapture({ inbox, writable, notifications = [], openPage }: 
       <BasedIconButton label="Text note" testID="phone-text" icon={<Icon name="edit" size={22} />} onClick={() => show("text")} />
       <BasedIconButton label="Voice note" testID="phone-voice" icon={<Icon name="mic" size={22} />} onClick={start} />
     </section> : null}
-    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? "Text note" : panel === "queue" ? queueTitle : panel === "recording" || panel === "starting" ? "Voice note" : "Inbox"}
+    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status.persistent ? "Text note" : "Temporary note") : panel === "queue" ? queueTitle : panel === "recording" || panel === "starting" ? "Voice note" : "Inbox"}
       onClose={close} {...(panel === "text" ? { onSubmit: submit } : {})}
       actions={panel === "text" ? <BasedButton variant="primary" label="Save" disabled={!text.trim()} onClick={submit} />
         : panel === "recording" ? <BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={stop} />
         : panel === "starting" ? <BasedButton variant="secondary" label="Cancel" onClick={close} />
         : panel === "discard" ? <>
             <BasedButton variant="secondary" label="Keep" onClick={() => show("retry")} />
-            <BasedButton variant="danger" label="Discard" onClick={() => { if (draft.current?.text) edit(""); close(); }} />
+            <BasedButton variant="danger" label="Discard" onClick={discard} />
           </>
         : panel === "retry" ? <>
             <BasedButton variant="ghost" label="Discard…" onClick={() => show("discard")} />
             <BasedButton variant="primary" label="Retry" onClick={() => void save(draft.current!)} />
           </>
         : !busy ? <BasedButton variant="primary" label="Done" onClick={close} /> : null}>
-      {temporary ? <span role="alert">Temporary storage. Notes may disappear on reload.</span> : null}
+      {temporary && panel !== "text" ? <span role="alert">Temporary storage. Notes may disappear on reload.</span> : null}
       {panel === "text" ? <BasedTextArea label="Note" value={text} onChange={edit} autoFocus /> : null}
       {panel === "recording" ? <RecordingTime session={recording.current!} /> : null}
       {panel === "starting" ? <span role="status">Starting microphone…</span> : null}
