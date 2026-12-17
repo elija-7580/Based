@@ -53,6 +53,10 @@ export function getRunText(store: WorkspaceStore, id: string): string {
     if (typeof cause?.dueAt === "number") out.push(`Due: ${iso(cause.dueAt)}`);
     if (typeof cause?.missed === "number") out.push(`Additional missed slots covered: ${cause.missed}`);
   }
+  if (d.captureIdea) {
+    out.push("Trigger: capture.received", "Source page: " + d.captureIdea.sourceID);
+    if (d.captureIdea.pageID) out.push("Result page: " + d.captureIdea.pageID);
+  }
   if (d.taskID) out.push(`Request: ${d.taskID}`);
   if (d.taskRowID) {
     const via = d.assignee?.startsWith(COMMENT_ASSIGNEE) ? "comment" : d.assignee?.startsWith(WORKFLOW_ASSIGNEE) ? "workflow" : "assignment";

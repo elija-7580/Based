@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Läufe, Inbox, Hauptagent und Projekte (BSD-221 Teil 3). Die Texte folgen dem, was die CLI erwartet (`runs.ts`).
+import { derivedID } from "@based/core";
+import { saveQuickCapture } from "../inbox/capture.js";
+import { NOTIFICATION_TYPE, type NotificationData } from "../inbox/notifications.js";
 import { triggerOf, type RoutineTrigger } from "../agents/routines.js";
 import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, toMs, type AgentData, type ProjectStatus } from "../agents/records.js";
@@ -22,6 +25,29 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
   const { store } = ctx;
   const limit = (a: Record<string, unknown>) => (typeof a.limit === "number" ? a.limit : undefined);
   return [
+    {
+      group: "agents", write: true,
+      spec: { name: "capture_idea", description: "Keep a quick idea in Inbox. Reuse the same capture_id for offline replay. If enabled, the server elaborates it in the owner's chosen destination.",
+        inputSchema: obj({ capture_id: str("Stable capture ID, up to 160 characters"), text: str("Idea, up to 6000 characters") }, ["capture_id", "text"]) },
+      run: (a) => {
+        const id = needStr(a, "capture_id").trim(), text = needStr(a, "text").trim();
+        if (!id || id.length > 160 || !text || text.length > 6000) throw new ToolError("Supply a stable ID and a short idea.");
+        const pageID = saveQuickCapture(store, { source: "mcp", id, text, at: Date.now() });
+        return JSON.stringify({ source: "mcp", capture_id: id, pageID });
+      },
+    },
+    {
+      group: "agents", write: false,
+      spec: { name: "get_capture", description: "Read the original Inbox page and idea status, reason, run and filed page by capture ID.",
+        inputSchema: obj({ source: { type: "string", enum: ["mcp", "watch", "share", "inbox"] }, capture_id: str("Original capture ID") }, ["source", "capture_id"]) },
+      run: (a) => {
+        const source = needStr(a, "source"), id = needStr(a, "capture_id").trim();
+        const receiptID = derivedID("capture-inbox-v1", source, id);
+        const data = getRecord<NotificationData>(store, NOTIFICATION_TYPE, receiptID)?.data;
+        if (!data || data.kind !== "capture" || data.captureID !== id) throw new ToolError("Unknown capture.");
+        return JSON.stringify({ receiptID, pageID: data.target?.id, idea: data.captureIdea, file: data.captureFiling });
+      },
+    },
     {
       group: "agents", write: false,
       spec: {
