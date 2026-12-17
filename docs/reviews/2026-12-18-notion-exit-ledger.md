@@ -6,7 +6,7 @@
 | Ablauf | Stand | Branch | PR | Nächster Schritt |
 |---|---|---|---|---|
 | A1 | Kern integriert, Anzeigen offen | automation/model | #262 | Task B |
-| A2 | in Arbeit | automation/mail | – | IMAP und Wiederanlauf prüfen |
+| A2 | in Arbeit | automation/mail | #263 | CI |
 | A3 | ausstehend | automation/mcp | – | PR 245 und Rechte prüfen |
 | A4 | ausstehend | automation/capture | – | Aufnahme und Ablage prüfen |
 | A5 | ausstehend | automation/agents | – | Agenten und Dauertest prüfen |
@@ -52,11 +52,12 @@
 
 ## A2 · Mail
 
-- [ ] Pro Konto und Message-ID genau ein Lauf und ein Entwurf, auch bei anderer UID, Wiederverbindung, Neustart im Lauf und gleichzeitigem IDLE und Abruf.
-- [ ] Fenster entfernen oder explizit machen. Kein stiller Versand. Ohne Message-ID bisherige sichere Identität behalten.
-- [ ] Ohne offene App mit simuliertem Abo zusammenfassen, Aufgabe anlegen und Antwort entwerfen. Bisher Mail öffnen → lesen → Aufgabe anlegen → Entwurf schreiben, Ziel nur Entwurf prüfen.
+- [x] Pro Konto und Message-ID genau ein Lauf und ein Entwurf, auch bei anderer UID, Wiederverbindung, Neustart im Lauf und gleichzeitigem IDLE und Abruf.
+- [x] Fenster entfernen oder explizit machen. Kein stiller Versand. Ohne Message-ID bisherige sichere Identität behalten.
+- [x] Ohne offene App mit simuliertem Abo zusammenfassen, Aufgabe anlegen und Antwort entwerfen. Bisher Mail öffnen → lesen → Aufgabe anlegen → Entwurf schreiben, Ziel nur Entwurf prüfen.
 - [ ] Testtransport, Server, MCP, Produktivbuild in Chromium und WebKit, unabhängige Prüfung und ts-fast.
 - Zustellung aus dem eigenen Vorversuch 1852d351 (Based, AGPL-3.0-or-later) angepasst. Keine Versandregel übernommen. Der Cache speichert ausstehende Routinen im selben SQLite-Schreibvorgang wie die Mail. Ein Hash aus Konto und Message-ID bestimmt den Lauf, während die UID den Inhalt adressiert. Ohne Message-ID bleibt die lokale Kennung. Alle neuen Eingänge nach dem ersten Abgleich durchlaufen die Filter. Nur Benachrichtigungen bleiben auf 50 begrenzt. Regelmäßiger voller Abgleich auch bei IDLE. Erste 36 Tests grün.
 - Vier neue Serverfälle grün. Die ausdrücklich gewählte Routine mit Präfix `[mail:triage]` schreibt eine Aufgabe in Tasks und einen lokalen Antwortentwurf in Mail → Review replies. Die CLI entscheidet nur über Texte. Die Antwort wird unter der Laufkennung zwischengespeichert, so bleibt ein Abbruch zwischen Entwurf und Aufgabe wiederaufnehmbar. Doppelte UIDs, Verbindungsabbruch, gleichzeitiges IDLE und Abruf, unterbrochene Zustellung und abgelehnter Versand getestet. Keine SMTP-Aktion.
 - Produktionsbuild mit lokalem Server und Codex-Testprozess vor dem Öffnen der App. Chromium und WebKit sahen jeweils genau einen Entwurf. Nach unabhängiger Prüfung den Schutz der Quellmail bis zum Abschluss verlängert, UID-Wechsel nach der Modellantwort und Abruf von mehr als 50 Nachrichten am Stück ergänzt. IDLE und regelmäßiges Nachfragen bleiben gemeinsam aktiv, da die IMAP-Fähigkeitsliste noch keine laufende Überwachung garantiert. 94 Tests grün. Regulärer Stopp gibt nur nachweislich wiederaufnehmbare Mailarbeit zurück. Für fehlende Engine einen sichtbaren Wartegrund ergänzt.
 - Nach Rebase auf d59e92f6 alle sieben neuen Mailtests grün. Hinweise zu D1 in der Designübergabe entsprechen den drei bereits in #260 behobenen Fehlern. Keine weitere Anforderung.
+- #263. Erster lokaler Gesamtcheck rot in zwei Varianten von automation-soak.test.ts. Auf d59e92f6 alle drei Fälle grün. Geänderte Identität betrifft die Erwartung, die noch aus der UID abgeleitet wurde. Test gibt jetzt feste Message-IDs vor, prüft deren Hash und den zugehörigen lokalen Nachrichtenverweis getrennt. Alle 144 erwarteten Kennungen pro Durchgang, Status und MCP-Prüfungen bleiben erhalten. Jetzt 10/10 in beiden Tests.
