@@ -19,11 +19,11 @@ function setup() {
   const transport = new FakeMailTransport();
   const box = transport.mailbox(ME);
   let now = Date.now();
-  const start = async (answer: object = result) => {
+  const start = async (answer: object | null = result) => {
     const model = Object.assign(new ScriptedEngine({ script: [{ text: JSON.stringify(answer) }] }), { modelRef: "chatgpt/auto" });
     const app = await startApp({
       db, nowMillis: () => now, mail: { transport, now: () => now, pollMs: 25, retryMs: 10, inboxLimit: 10 }, scheduleEvery: 75,
-      agentEngine: () => () => model,
+      ...(answer ? { agentEngine: () => () => model } : {}),
     });
     apps.add(app);
     const agents = new AgentStore(app.sync.store, () => now);
@@ -108,4 +108,40 @@ it("does not turn a send instruction into an action", async () => {
   await until(() => agents.runs().some(r => r.data.status === "failed"));
   expect((await app.mail.reviewBatch(account.id)).rows).toEqual([]);
   expect(box.sent).toHaveLength(0);
+});
+
+it("filters a whole offline batch before trimming the cache or the notification buffer", async () => {
+  const { start, deliver } = setup();
+  await (await start()).stop();
+  await deliver();
+  for (let i = 0; i <= MAIL_EVENTS_PER_SYNC; i++) await deliver("bulk" + i, "Other");
+  const after = await start();
+  await after.verify();
+  expect(after.model.requests).toHaveLength(1);
+});
+
+it("resumes after inference when the provider replaced the UID while offline", async () => {
+  const { start, deliver, box } = setup();
+  const before = await start();
+  const draft = vi.spyOn(before.app.mail, "prepareReply").mockImplementation(() => new Promise<void>(() => {}));
+  await deliver();
+  await until(() => draft.mock.calls.length);
+  const run = before.agents.runs()[0]!;
+  await before.stop();
+  box.expunge("INBOX", 1);
+  await deliver();
+  for (let i = 0; i < 15; i++) await deliver("bulk" + i, "Other");
+  const after = await start();
+  expect(await after.verify()).toBe(run.id);
+  expect(after.model.requests).toHaveLength(0);
+});
+
+it("leaves a visible reason until a server engine is available", async () => {
+  const { start, deliver } = setup();
+  const before = await start(null);
+  await deliver();
+  await until(() => before.agents.runs()[0]?.data.result?.includes("Abo-Engine"));
+  await before.stop();
+  const after = await start();
+  await after.verify();
 });

@@ -88,9 +88,9 @@ export interface MailSession {
   createFolder(path: string): Promise<void>;
   /**
    * Auf Änderungen im Ordner warten (IDLE). `onChange` heißt nur „schau nach“. Gibt eine Funktion zum Beenden zurück.
-   * Nur bei bestätigtem IDLE entfällt der regelmäßige Abgleich des Posteingangs.
+   * Kann der Server kein IDLE, tut das hier nichts – der Dienst fragt ohnehin regelmäßig nach.
    */
-  watch(path: string, onChange: () => void, onIdle?: (active: boolean) => void): Promise<() => void>;
+  watch(path: string, onChange: () => void): Promise<() => void>;
   /** Die Verbindung ist weg (nicht von uns geschlossen). */
   onClose(listener: () => void): void;
   close(): Promise<void>;

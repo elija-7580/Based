@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mail: der Dienst hinter /mail/v1 – erfüllt `MailApi` aus @based/brain/mail. Je Konto hält ein Arbeiter eine
-// IMAP-Sitzung, gleicht Ordner und Köpfe in den Zwischenspeicher ab (`store.ts`), wartet auf neue Mail (IDLE, bei Ausfall
+// IMAP-Sitzung, gleicht Ordner und Köpfe in den Zwischenspeicher ab (`store.ts`), wartet auf neue Mail (IDLE, dazu
 // regelmäßiges Nachfragen) und meldet sie als `mail.received`. Inhalte werden erst geholt, wenn jemand eine Mail
 // öffnet. Aktionen ändern zuerst den Zwischenspeicher, dann den Server; scheitert der, wird zurückgestellt.
 // Ins Protokoll kommen nur Zähler und Fehlerarten – nie Adressen, Betreffs, Inhalte oder Passwörter.
@@ -37,7 +37,7 @@ export interface MailServiceOptions {
   transport: MailTransport;
   log: Logger;
   now?: (() => number) | undefined;
-  /** Abstand des Nachfragens im Posteingang (Standard 60 s) bei fehlendem IDLE. */
+  /** Abstand des Nachfragens im Posteingang (Standard 60 s) – auch wenn IDLE läuft. */
   pollMs?: number | undefined;
   /** Abstand des vollen Abgleichs aller Ordner (Standard 15 min). */
   resyncMs?: number | undefined;
@@ -133,7 +133,6 @@ class AccountWorker {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private stopWatch: (() => void) | undefined;
-  private idle = false;
   private lastFull = 0;
   private poking = false;
 
@@ -206,15 +205,11 @@ class AccountWorker {
       this.setState("connected", undefined, { syncedAt: this.host.now(), firstSyncDone: true });
       const inbox = this.host.store.folderByRole(this.id, "inbox");
       this.host.routines?.flush(this.id);
-      this.idle = false;
       if (inbox) {
-        const stop = await session.watch(inbox.path, () => this.poke(), (active) => {
-          if (this.session !== session) return;
-          this.idle = active;
-          this.schedulePoll();
-        });
+        const stop = await session.watch(inbox.path, () => this.poke());
         if (this.session !== session || this.stopped) { stop(); return; }
         this.stopWatch = stop;
+        this.poke(); // A delivery may have raced the first scan and IDLE registration.
       }
       this.schedulePoll();
     } catch (e) {
@@ -265,9 +260,9 @@ class AccountWorker {
     if (this.pollTimer) clearTimeout(this.pollTimer);
     const timer = setTimeout(() => {
       this.pollTimer = undefined;
-      const full = this.idle || this.host.now() - this.lastFull >= this.host.opts.resyncMs;
+      const full = this.host.now() - this.lastFull >= this.host.opts.resyncMs;
       void (full ? this.run((s) => this.fullSync(s)) : this.syncInbox()).catch(() => undefined).finally(() => this.schedulePoll());
-    }, this.idle ? this.host.opts.resyncMs : this.host.opts.pollMs);
+    }, this.host.opts.pollMs);
     timer.unref?.();
     this.pollTimer = timer;
   }
@@ -403,6 +398,7 @@ class AccountWorker {
           added.push(row);
         }
       });
+      if (folder.role === "inbox") this.host.routines?.release(this.id);
       store.trimFolder(this.id, path, limit);
       changed = true;
     }
@@ -428,7 +424,7 @@ class AccountWorker {
   private rowFor(account: AccountRow, folder: string, uidValidity: string, env: RemoteEnvelope): MessageRow {
     const { store } = this.host;
     const id = messageIdFor(account.id, folder, uidValidity, env.uid);
-    const messageId = env.messageId?.toLowerCase();
+    const messageId = env.messageId?.trim().toLowerCase();
     let threadId: string | undefined;
     if (!env.serverThreadId) {
       // Kennt der Zwischenspeicher die Mail, auf die geantwortet wird (oder eine frühere der Kette)? Dann deren Unterhaltung.

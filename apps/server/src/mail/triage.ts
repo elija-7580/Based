@@ -22,8 +22,8 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     const cause = causeOf(run.data);
     if (cause?.event !== "mail.received" || cause.mailTriage !== true || !cause.subjectID ||
       typeof cause.mailAccountID !== "string" || run.data.resume || run.data.approval) return;
-    return db.all("SELECT source, account_id, answer FROM mail_triage WHERE run=? AND source=? AND account_id=?",
-      [run.id, cause.subjectID, cause.mailAccountID])[0];
+    return db.all("SELECT source, account_id, answer FROM mail_triage WHERE run=? AND account_id=?",
+      [run.id, cause.mailAccountID])[0];
   }
   const engine: AgentRunnerOptions["engine"] = async req => {
     const run = req.runID ? agents.run(req.runID) : undefined;
@@ -33,7 +33,7 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
     const source = String(row.source), account = String(row.account_id);
     for (const name of ["mail_read", "mail_draft", "add_row"]) {
       const rule = await req.policy.rules?.({ name, id: name, arguments: { account, message: source } });
-      if (rule !== "allow" && (rule || req.policy.mode !== "free") || req.policy.mode === "plan")
+      if (req.policy.mode === "plan" || (rule !== "allow" && (rule || req.policy.mode !== "free")))
         throw new Error("Die Mailroutine braucht Leserechte, Entwurfsrechte und die Erlaubnis zum Anlegen einer Aufgabe.");
     }
     const model = await factory({ ...req, policy: { mode: "plan", rules: () => "deny", approve: async () => false } });

@@ -20,11 +20,20 @@ export class MailRoutines {
     const event = { messageId: row.id, key, accountID: account.id, account: account.email, subject: row.subject, from: { address: row.from.address, ...(row.from.name ? { name: row.from.name } : {}) }, snippet: row.snippet };
     for (const fire of this.scheduler.mailRules(event)) {
       if (fire.cause.mailTriage && fire.cause.key) {
-        this.db.run("INSERT OR IGNORE INTO mail_triage(run, source, account_id) VALUES (?, ?, ?)",
-          [routineRunID(fire.routineID, fire.cause.key), row.id, account.id]);
+        this.db.run(`INSERT INTO mail_triage(run, source, account_id, sender) VALUES (?, ?, ?, ?)
+          ON CONFLICT(run) DO UPDATE SET source=excluded.source
+          WHERE active=1 AND sender=excluded.sender AND NOT EXISTS (SELECT 1 FROM mail_messages m WHERE m.id=mail_triage.source)`,
+          [routineRunID(fire.routineID, fire.cause.key), row.id, account.id, row.from.address.toLowerCase()]);
       }
       this.db.run("INSERT OR IGNORE INTO mail_routine_pending(account_id, id, fire) VALUES (?, ?, ?)",
         [account.id, fire.routineID + "/" + key, JSON.stringify(fire)]);
+    }
+  }
+
+  release(account: string) {
+    for (const row of this.db.all("SELECT run FROM mail_triage WHERE account_id=? AND active=1", [account])) {
+      if (this.scheduler.mailFinished(String(row.run)))
+        this.db.run("UPDATE mail_triage SET active=0 WHERE run=?", [String(row.run)]);
     }
   }
 
