@@ -90,3 +90,7 @@ Worker auf `astra/agents-history`. Typ `FinishedPage` aus `@based/brain/home`. E
 ## Abschluss auf 75b4ef94
 
 G2, G3, G5, G6, G8, G9 und die beiden Worker-Schnittstellen aus [#253](https://github.com/elija-7580/Based/pull/253) und [#254](https://github.com/elija-7580/Based/pull/254) liegen auf `main`. G1, G4 und G7 bleiben offen. Die Abschnitte zu G1 und G7 oben beschreiben ausschließlich die Entwürfe. Keine Importe oder Aufrufe daraus übernehmen. Die Lastprobe von G9 prüft getrennte Mail-Eingänge, keine doppelten RFC-Message-IDs. [Stand, Einrichtung und Prüfungen](2026-12-17-agents-ready.md).
+
+### Claude-Abo im Browser
+
+Die drei Fälle in `apps/web/e2e/claude-plan.spec.ts` simulieren in `beforeAll` die Anmeldung mit einem für die CLI freigegebenen `ANTHROPIC_API_KEY`. Seit #233 muss `GET /coding/claude` bei so einer Sitzung `ready:false` liefern. Die Browserprüfung in [#254](https://github.com/elija-7580/Based/actions/runs/49975924549) sieht deshalb in beiden Browsern `needs-setup`. Bitte im isolierten Fake-Prozess nur die Anmeldesimulation durch `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` und einen rein synthetischen Wert für `CLAUDE_CODE_OAUTH_TOKEN` ersetzen. Sämtliche Status-, Layout-, Chat- und Übernahmeprüfungen beibehalten. Ein API-Schlüssel darf eine Abo-Sitzung auch künftig nicht freischalten.
