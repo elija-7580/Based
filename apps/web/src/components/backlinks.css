@@ -40,3 +40,4 @@
   .backlink-key { display: inline-flex; visibility: hidden; margin-inline-start: auto; }
   .backlink:is(:hover, :focus-visible) .backlink-key { visibility: visible; }
 }
+.backlinks [role="alert"] { display: block; margin-bottom: var(--space-2); }

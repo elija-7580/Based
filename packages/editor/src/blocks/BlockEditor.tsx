@@ -3114,6 +3114,15 @@ const TextField = memo(function TextField({ block }: { block: Block }) {
 
 // MARK: Menüs
 
+function revealSelection(el: HTMLElement) {
+  // Nur den Ausschnitt des Menüs bewegen. scrollIntoView scrollt auch die Schreibfläche.
+  const option = el.querySelector<HTMLElement>("[aria-selected=true]");
+  if (option) {
+    const box = option.getBoundingClientRect(), list = el.getBoundingClientRect();
+    el.scrollTop += Math.floor(Math.min(0, box.top - list.top)) || Math.ceil(Math.max(0, box.bottom - list.bottom));
+  }
+}
+
 interface SlashState { id: string; at: number; query: string; index: number; x: number; y: number; above?: number }
 
 /**
@@ -3140,18 +3149,14 @@ function useFitInWindow(ref: { current: HTMLElement | null }, x: number, y: numb
       const height = Math.min(r.height, above === undefined ? bottom - pad : up ? top - pad : below);
       if (height < r.height) el.style.maxHeight = `${Math.max(0, height)}px`;
       el.style.top = `${up ? top - height : Math.max(pad, Math.min(anchor, bottom - height))}px`;
-      // Nur den Ausschnitt des Menüs bewegen. scrollIntoView scrollt auch die Schreibfläche.
-      const option = el.querySelector<HTMLElement>("[aria-selected=true]");
-      if (option) {
-        const box = option.getBoundingClientRect(), list = el.getBoundingClientRect();
-        el.scrollTop += Math.floor(Math.min(0, box.top - list.top)) || Math.ceil(Math.max(0, box.bottom - list.bottom));
-      }
+      revealSelection(el);
     };
     const resize = () => { side.current = undefined; fit(); };
     fit();
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  }, [ref, x, y, count, above, index]);
+  }, [ref, x, y, count, above]);
+  useLayoutEffect(() => { if (ref.current) revealSelection(ref.current); }, [ref, index]);
 }
 
 function SlashMenu({ items, state, onChoose, onHover }: { items: SlashItem[]; state: SlashState; onChoose: (i: SlashItem) => void; onHover: (i: number) => void }) {

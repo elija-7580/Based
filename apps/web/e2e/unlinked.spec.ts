@@ -38,6 +38,7 @@ test("unverlinkte Erwähnung finden und verlinken", async ({ page }) => {
   const link = list.getByRole("button", { name: /^Link the mention/ });
   await link.click();
   await expect(page.getByTestId("backlinks").getByRole("alert")).toContainText("Could not link");
+  await expect(page.getByTestId("backlinks").getByRole("alert")).toHaveCSS("display", "block");
   await link.click();
   await expect(page.getByTestId("backlinks").locator(".backlinks-head").first()).toContainText("1 backlink");
   await expect(toggle).toHaveCount(0);

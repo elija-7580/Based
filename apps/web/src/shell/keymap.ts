@@ -462,6 +462,6 @@ for (let digit = 1; digit <= 9; digit++) {
   (KEYMAP as KeyEntry[]).push({ id: "find.result." + digit, label: "Open result " + digit, keys: "Ctrl+Shift+" + digit, scope: "area", area: "Quick Find", group: "Quick Find" });
 }
 (KEYMAP as KeyEntry[]).push(
-  { id: "page.backlinks", label: "Focus backlinks", keys: "Mod+Alt+B", scope: "area", area: "Page", group: "Writing" },
-  { id: "page.comment", label: "Comment on a task page", keys: "Mod+Alt+M", scope: "area", area: "Page", group: "Writing" },
+  { id: "page.backlinks", label: "Focus backlinks", keys: "Mod+Alt+B", scope: "editor", group: "Writing" },
+  { id: "page.comment", label: "Comment on a task page", keys: "Mod+Shift+M", scope: "editor", group: "Writing" },
 );

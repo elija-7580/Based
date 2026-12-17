@@ -45,17 +45,25 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
     void c.agents<ActivityItem[] | undefined>({ op: "taskActivity", rowID }).then(setItems, () => setItems(undefined));
   }, [c, rowID]);
   useEffect(load, [load, agents]);
-  const mention = useComposeMention(c, setDraft);
+  const edits = useRef(0);
+  const edit = useCallback((value: string) => { edits.current++; setDraft(value); }, []);
+  const mention = useComposeMention(c, edit);
   const target = useRef<HTMLLIElement>(null);
   const composer = useRef<HTMLFormElement>(null);
+  const composing = !!items && !readOnly;
   useEffect(() => {
+    const el = composer.current;
+    if (!el) return;
     const keepVisible = () => {
-      const el = composer.current;
-      if (el && el.contains(document.activeElement)) el.scrollIntoView({ block: "nearest" });
+      if (el.contains(document.activeElement)) el.scrollIntoView({ block: "nearest", behavior: "instant" });
     };
+    const observer = new ResizeObserver(keepVisible);
+    // Eigenschaften, frühere Kommentare und Fenster können unabhängig voneinander wachsen.
+    observer.observe(el.closest("article") ?? el.parentElement ?? el);
+    observer.observe(el.closest(".panel") ?? document.documentElement);
     window.addEventListener("resize", keepVisible);
-    return () => window.removeEventListener("resize", keepVisible);
-  }, []);
+    return () => { observer.disconnect(); window.removeEventListener("resize", keepVisible); };
+  }, [composing]);
   const found = !!focusPost && items?.some(item => item.id === focusPost);
   useEffect(() => {
     if (!found) return;
@@ -66,9 +74,10 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
   if (!c || items === null || items === undefined) return null;
   const post = (body: string, clear: boolean) => {
     if (!body.trim() || busy) return;
+    const submitted = edits.current;
     setBusy(true);
     setError(undefined);
-    c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear) setDraft(current => current === draft ? "" : current); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear && edits.current === submitted) setDraft(""); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
   const send = () => post(commentBody(draft), true);
   return (
@@ -103,7 +112,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
           <BasedToolbar className="task-activity-quick" label="Ask the main agent" testID="task-quick">
             {QUICK.map((q) => <BasedButton key={q.label} label={q.label} variant="ghost" disabled={busy} onClick={() => post(`@Main agent ${q.prompt}`, false)} />)}
           </BasedToolbar>
-          <BasedTextArea label="Comment" value={draft} onChange={setDraft} rows={2} placeholder="Write a comment… @Main agent to ask an agent" {...(error ? { error } : {})} />
+          <BasedTextArea label="Comment" value={draft} onChange={edit} rows={2} placeholder="Write a comment… @Main agent to ask an agent" {...(error ? { error } : {})} />
           <BasedButton label="Comment" variant="primary" keys="Mod+Enter" busy={busy} disabled={!draft.trim()} onClick={send} />
         </form>
       )}

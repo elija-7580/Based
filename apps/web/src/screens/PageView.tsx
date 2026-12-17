@@ -146,10 +146,12 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = article.current;
-      if (!el || e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.shiftKey || !e.altKey ||
+      if (!el || e.defaultPrevented || e.isComposing || !(e.metaKey || e.ctrlKey) || e.getModifierState("AltGraph") ||
         el.closest("[inert], [aria-hidden=true], .panel[data-pane]:not([data-active])") ||
         document.activeElement?.closest("[role=dialog], [role=menu], [role=listbox]")) return;
-      if (e.code === "KeyB" && jumpTo(".backlinks button") || e.code === "KeyM" && jumpTo(".task-activity-compose textarea")) e.preventDefault();
+      const links = e.altKey && !e.shiftKey && e.code === "KeyB" && (e.metaKey || e.key.toLowerCase() === "b");
+      const comment = !e.altKey && e.shiftKey && e.code === "KeyM";
+      if ((links && jumpTo(".backlinks button")) || (comment && jumpTo(".task-activity-compose textarea"))) e.preventDefault();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -419,7 +421,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
                 {!guest && !readOnly && page && <JobMenu key={pageID} type="page" id={pageID} client={client} />}
-                {parentID && !readOnly && <span className="page-comment-jump"><BasedButton variant="ghost" label="Comment" keys="Mod+Alt+M" onClick={() => jumpTo(".task-activity-compose textarea")} /></span>}
+                {parentID && !readOnly && <span className="page-comment-jump"><BasedButton variant="ghost" label="Comment" keys="Mod+Shift+M" onClick={() => jumpTo(".task-activity-compose textarea")} /></span>}
                 {iconPicker && !readOnly ? (
                   <>
                     <button type="button" className="btn ghost" onClick={() => iconFile.current?.click()}>Upload image</button>

@@ -1123,3 +1123,4 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
   .crumb-menu-item:is(:hover, :focus) .page-crumb-key { visibility: visible; }
   .crumb-menu-item { font-size: var(--type-ui-size); }
 }
+@media (pointer: fine) { [data-material] .menu.crumb-menu { background: var(--bg); } }

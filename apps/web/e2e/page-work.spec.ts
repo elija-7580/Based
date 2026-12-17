@@ -49,6 +49,7 @@ test("Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mi
     const menu = page.getByTestId(id);
     await expect(menu.getByRole("option").nth(8)).toBeAttached();
     await page.setViewportSize({ width: 900, height: 600 });
+    await expect(menu).toHaveCSS("background-color", /^rgb\(/);
     await expect(menu).toBeInViewport({ ratio: 1 });
     for (let i = 0; i < 8; i++) await key("ArrowDown");
     const selected = menu.getByRole("option", { selected: true });
@@ -83,6 +84,7 @@ test("Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vor
   const parent = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("button", { name: "Atelier" });
   await parent.click();
   const menu = page.getByTestId("crumb-menu");
+  await expect(menu).toHaveCSS("background-color", /^rgb\(/);
   await menu.getByRole("menuitem", { name: /more/ }).click();
   await expect(menu.getByRole("menuitem").nth(6)).toBeFocused();
   await page.keyboard.press("Escape");
@@ -104,15 +106,22 @@ test("Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf", 
   })()`);
   const field = page.getByTestId("task-activity").getByRole("textbox", { name: /^Comment/ });
   await expect(page.locator(".page-comment-jump button")).toBeInViewport({ ratio: 1 });
-  await page.keyboard.press("ControlOrMeta+Alt+m");
+  await page.keyboard.press("Control+Alt+m");
+  await expect(field).not.toBeFocused();
+  await page.keyboard.press("ControlOrMeta+Shift+m");
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 1 });
+  for (const [width, height] of [[1728, 1000], [1280, 820], [900, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(field).toBeInViewport({ ratio: 1 });
+  }
   await field.fill("Erster Beitrag");
   await field.press("ControlOrMeta+Enter");
-  await field.fill("Nächster Beitrag");
+  await field.fill("");
+  await field.fill("Erster Beitrag");
   await page.evaluate("globalThis.finishComment()");
   await expect(page.getByTestId("task-comment")).toContainText("Erster Beitrag");
-  await expect(field).toHaveValue("Nächster Beitrag");
+  await expect(field).toHaveValue("Erster Beitrag");
   await expect(field).toBeFocused();
 });
 
