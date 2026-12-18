@@ -118,9 +118,9 @@ update_server() {
   tmp=$(mktemp -d)
   git -C "$SRC" archive --format=tar.gz -o "$tmp/source.tar.gz" "$commit"
   tar -C "$SRC/apps/web/dist" -czf "$tmp/web.tar.gz" .
-  inc="/tmp/based-update-$commit"
+  inc=$(remote 'mktemp -d /tmp/based-update-XXXXXXXXXX')
+  [[ "$inc" =~ ^/tmp/based-update-[a-zA-Z0-9]+$ ]] || die "ungültiges temporäres Verzeichnis"
   say "lade nach $HOST hoch"
-  remote "rm -rf '$inc' && mkdir -m 700 '$inc'"
   scp -q -o BatchMode=yes "$tmp/source.tar.gz" "$tmp/web.tar.gz" "$HOST:$inc/"
   rm -rf "$tmp"
   say "aktualisiere den Server"
@@ -149,7 +149,15 @@ backup_mac_data() {
   local bk d
   bk="$STATE/backups/$(date +%F-%H%M%S)"
   mkdir -p "$bk"
-  for d in "${DATA_DIRS[@]}"; do if [ -d "$d" ]; then cp -cR "$d" "$bk/"; fi; done
+  # Both directories have the same bundle identifier. Preserve their distinct Library parents.
+  for d in "${DATA_DIRS[@]}"; do
+    if [ -d "$d" ]; then
+      local parent
+      parent=$(basename "$(dirname "$d")")
+      mkdir -p "$bk/$parent"
+      cp -cR "$d" "$bk/$parent/"
+    fi
+  done
   say "App-Daten gesichert: $bk"
   ls -1dt "$STATE"/backups/* | tail -n +$((KEEP + 1)) | while read -r old; do rm -rf -- "$old"; done
 }
@@ -163,25 +171,35 @@ start_app() {
 mac_commit() { sed -n 's/.*"commit":"\([^"]*\)".*/\1/p' "$STATE/mac.json" 2>/dev/null; }
 
 update_mac() {
-  local commit=$1 new v
+  local commit=$1 new v stage
   new=$(built_app)
   [ -d "$new" ] || die "keine gebaute App unter $new"
   say "prüfe die neue App"
   node "$SRC/apps/desktop/scripts/verify-app.mjs" "$new" --expect "$(uname -m)" > "$CACHE/verify.log" 2>&1 \
     || { tail -n 20 "$CACHE/verify.log" >&2; die "die neue App besteht die Prüfung nicht – nichts ersetzt"; }
+  stage=$(mktemp -d "/Applications/.based-update.XXXXXXXXXX")
+  if ! ditto "$new" "$stage/$APP_NAME.app"; then
+    rm -rf -- "$stage"
+    die "App konnte nicht kopiert werden, bisherige Installation unverändert"
+  fi
   quit_app
   backup_mac_data
   mkdir -p "$STATE/previous"
   rm -rf "$STATE/previous/$APP_NAME.app"
   if [ -d "$APP" ]; then mv "$APP" "$STATE/previous/$APP_NAME.app"; fi
-  ditto "$new" "$APP"
-  v=$(app_version)
-  if ! start_app; then
-    say "neue App startet nicht – setze die alte zurück"
-    rm -rf "$APP" && mv "$STATE/previous/$APP_NAME.app" "$APP" && open "$APP"
-    die "$APP_NAME $v startet nicht; die vorherige Version läuft wieder"
+  if ! mv "$stage/$APP_NAME.app" "$APP" || ! start_app; then
+    if [ -d "$STATE/previous/$APP_NAME.app" ]; then
+      say "Installation fehlgeschlagen – setze die alte App zurück"
+      if [ -e "$APP" ]; then mv "$APP" "$stage/failed.app"; fi
+      mv "$STATE/previous/$APP_NAME.app" "$APP"
+      start_app || die "auch die vorherige Version startet nicht, Sicherung unter $STATE/backups"
+      die "Installation fehlgeschlagen, die vorherige Version läuft wieder"
+    fi
+    die "App startet nicht, keine frühere Installation vorhanden"
   fi
-  printf '{"commit":"%s","version":"%s","time":"%s"}\n' "$commit" "$v" "$(date -Iseconds)" > "$STATE/mac.json"
+  rmdir "$stage"
+  v=$(app_version)
+  printf '{"commit":"%s","version":"%s","time":"%s"}\n' "$commit" "$v" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$STATE/mac.json"
   say "$APP_NAME $v läuft (${commit:0:8})"
 }
 
@@ -198,9 +216,10 @@ rollback_mac() {
 }
 
 status() {
-  git -C "$HERE" fetch --quiet origin 2>/dev/null || true
+  git -C "$HERE" fetch --quiet origin main || die "aktuelles main konnte nicht abgerufen werden"
   echo "main:     $(git -C "$HERE" rev-parse --short origin/main)  $(git -C "$HERE" log -1 --format=%s origin/main | cut -c1-70)"
-  echo "Mac-App:  $(app_version)  $(cat "$STATE/mac.json" 2>/dev/null)"
+  echo "Mac-App:  $(app_version)  $(cat "$STATE/mac.json" 2>/dev/null || true)"
+  echo "Lokal:    $(local_free_gb) GB frei"
   [ -n "$HOST" ] || return 0
   echo "Server ($HOST):"
   remote_script "$HERE/deploy/update-server" status --dir "$RDIR" | sed 's/^/  /'
@@ -214,17 +233,28 @@ shortcut() {
   say "angelegt: $f (Doppelklick startet das Update im Terminal)"
 }
 
+local_free_gb() {
+  df -Pk "$HOME" | awk 'END {print int($4/1048576)}'
+}
+
 run_update() {
-  local commit
+  local commit mac_needed=1
+  if [ "$CMD" != server ]; then
+    [ "$(uname -s)" = Darwin ] || die "die Mac-App kann nur auf macOS installiert werden"
+  fi
+  if [ "$CMD" != mac ]; then need_host; fi
+  [ "$(local_free_gb)" -ge 5 ] || die "mindestens 5 GB lokal für den Build freigeben"
   commit=$(prepare_source)
   say "Stand: ${commit:0:8} ($REF)  $(git -C "$SRC" log -1 --format=%s | cut -c1-70)"
-  if [ -z "$FORCE" ] && [ "$CMD" = mac ] && [ "$(mac_commit)" = "$commit" ]; then
-    say "$APP_NAME ist schon auf ${commit:0:8}"; return 0
+  if [ -z "$FORCE" ] && [ "$CMD" != server ] && [ -d "$APP" ] && [ "$(mac_commit)" = "$commit" ]; then
+    say "$APP_NAME ist schon auf ${commit:0:8}"
+    if [ "$CMD" = mac ]; then return 0; fi
+    mac_needed=0
   fi
   install_deps
-  if [ "$CMD" != server ]; then build_mac "$commit"; fi
+  if [ "$CMD" != server ] && [ "$mac_needed" = 1 ]; then build_mac "$commit"; fi
   if [ "$CMD" != mac ]; then build_web; update_server "$commit"; fi
-  if [ "$CMD" != server ]; then update_mac "$commit"; fi
+  if [ "$CMD" != server ] && [ "$mac_needed" = 1 ]; then update_mac "$commit"; fi
   notify "Update auf ${commit:0:8} fertig"
   say "fertig"
 }

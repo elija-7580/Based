@@ -16,7 +16,7 @@
 set -euo pipefail
 
 DIR=/opt/based-server
-MIN_FREE_GB=${BASED_UPDATE_MIN_FREE_GB:-4}   # das Image hat rund 6 GB, der Build braucht Platz
+MIN_FREE_GB=${BASED_UPDATE_MIN_FREE_GB:-5}   # das Image hat rund 6 GB, der Build braucht Platz
 RUN_FREE_MB=${BASED_UPDATE_RUN_FREE_MB:-1024}   # so viel muss nach dem Build frei bleiben, damit der Server laufen kann
 KEEP_BACKUPS=${BASED_UPDATE_KEEP_BACKUPS:-3}
 BACKUP_ROOT=${BASED_UPDATE_BACKUP_ROOT:-/root}
@@ -49,10 +49,22 @@ container_state() {
   [ -n "$cid" ] || { echo "läuft nicht"; return; }
   docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid"
 }
-image_repo() { local cid; cid=$(container_id); [ -n "$cid" ] && docker inspect -f '{{.Config.Image}}' "$cid" | sed 's/:.*$//'; }
+image_repo() {
+  local image
+  image=$(docker inspect -f '{{.Config.Image}}' "$(container_id)") || return 1
+  case "${image##*/}" in
+    *:latest) echo "${image%:latest}" ;;
+    *:*) die "für den Rückweg wird ein lokales Compose-Image mit Tag latest benötigt" ;;
+    *) echo "$image" ;;
+  esac
+}
 health_url() { local p; p=$(dc port based 8787 2>/dev/null | head -n1); echo "http://${p:-127.0.0.1:8787}"; }
-free_mb() { df -Pk "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /)" | awk 'NR==2 {print int($4/1024)}'; }
-free_gb() { echo $(( $(free_mb) / 1024 )); }
+free_mb() {
+  local root
+  root=$(docker info -f '{{.DockerRootDir}}') || return 1
+  df -Pk "$root" "$DIR" "$BACKUP_ROOT" | awk 'NR>1 && (NR==2 || $4<min) {min=$4} END {print int(min/1024)}'
+}
+free_gb() { local mb; mb=$(free_mb) || return 1; echo $((mb / 1024)); }
 data_dir() { docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$(container_id)"; }
 has_claude_token() { grep -q '^CLAUDE_CODE_OAUTH_TOKEN=.' "$DIR/.env" 2>/dev/null; }
 
@@ -74,7 +86,7 @@ verify_running() {
   wait_healthy || return 1
   url=$(health_url)
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST "$url/mcp" || true)
-  case "$code" in 401|400|200) ;; *) log "MCP antwortet nicht wie erwartet (HTTP $code)"; return 1 ;; esac
+  case "$code" in 401) ;; *) log "MCP antwortet nicht wie erwartet (HTTP $code)"; return 1 ;; esac
   if has_claude_token; then
     docker exec "$(container_id)" sh -c 'command -v claude >/dev/null && [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]' \
       || { log "Claude Code oder sein Token fehlt im Container"; return 1; }
@@ -103,7 +115,7 @@ backup_data() {
   for f in based.caldav.json based.caldav.key based.mail.key; do
     if [ -f "$d/$f" ]; then cp -p "$d/$f" "$BK/$f"; echo "$f" >> "$BK/files.txt"; fi
   done
-  cp -p "$DIR/.env" "$DIR/docker-compose.yml" "$BK/" 2>/dev/null || true
+  cp -p "$DIR/.env" "$DIR/docker-compose.yml" "$BK/" || die "Konfiguration nicht gesichert"
   deployed_commit > "$BK/commit"
   chmod -R go-rwx "$BK"
   log "Daten gesichert: $BK ($(tr '\n' ' ' < "$BK/files.txt"))"
@@ -129,12 +141,12 @@ check_env() {
 
 # Zurück auf altes Image und alte Quelle (nach fehlgeschlagener Prüfung oder per „rollback“).
 restore_previous() {
-  local repo=$1 old=$2
+  local repo=$1 old=$2 tag=${3:-prev}
   [ -d "$DIR/src.old-$old" ] || die "alte Quelle $DIR/src.old-$old fehlt – von Hand prüfen"
   docker tag "$repo:latest" "$repo:undo"
   rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
-  if docker image inspect "$repo:prev" >/dev/null 2>&1; then
-    docker tag "$repo:prev" "$repo:latest"
+  if docker image inspect "$repo:$tag" >/dev/null 2>&1; then
+    docker tag "$repo:$tag" "$repo:latest"
   else
     # Auf knapper Platte wird das vorherige Image nicht aufgehoben: dann den alten Stand neu bauen.
     log "kein vorheriges Image – baue den alten Stand $old neu"
@@ -152,14 +164,24 @@ restore_previous() {
   log "zurück auf $old, Server läuft"
 }
 
-install_web() {
+prepare_web() {
   [ -n "$WEB" ] || return 0
   [ -d "$DIR/web" ] || { log "kein $DIR/web – Web-App übersprungen"; return 0; }
   rm -rf "$DIR/web.new" && mkdir "$DIR/web.new"
-  tar -xzf "$WEB" -C "$DIR/web.new"
+  tar --no-same-owner -xzf "$WEB" -C "$DIR/web.new"
   [ -f "$DIR/web.new/index.html" ] || die "Web-App-Paket ohne index.html"
-  chown -R root:root "$DIR/web.new" && chmod -R a+rX "$DIR/web.new"
-  rm -rf "$DIR/web.old" && mv "$DIR/web" "$DIR/web.old" && mv "$DIR/web.new" "$DIR/web"
+  chown -R root:root "$DIR/web.new"
+  chmod -R a+rX "$DIR/web.new"
+}
+
+install_web() {
+  [ -n "$WEB" ] && [ -d "$DIR/web" ] || return 0
+  rm -rf "$DIR/web.old" || return 1
+  mv "$DIR/web" "$DIR/web.old" || return 1
+  if ! mv "$DIR/web.new" "$DIR/web"; then
+    mv "$DIR/web.old" "$DIR/web"
+    return 1
+  fi
   log "Web-App ersetzt (vorher: $DIR/web.old)"
 }
 
@@ -170,6 +192,7 @@ write_state() {
 
 ensure_space() {
   [ "$(free_gb)" -ge "$MIN_FREE_GB" ] && return 0
+  free_gb >/dev/null || die "freier Platz nicht bestimmbar"
   log "nur $(free_gb) GB frei – leere den Docker-Build-Cache"
   docker builder prune -af >/dev/null
   [ "$(free_gb)" -ge "$MIN_FREE_GB" ] || die "zu wenig Platz: $(free_gb) GB frei, mindestens $MIN_FREE_GB GB nötig"
@@ -183,7 +206,7 @@ build_and_start() {
   if ! dc build based > "$blog" 2>&1; then
     tail -n 20 "$blog" >&2
     rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
-    docker tag "$repo:prev" "$repo:latest"
+    docker tag "$repo:before-update" "$repo:latest"
     # Ein abgebrochener Build lässt Cache und halbe Schichten liegen; bei voller Platte leiden sonst andere Dienste.
     docker builder prune -af >/dev/null 2>&1 || true
     docker image prune -f --filter label=com.docker.compose.project="$(basename "$repo" -based)" >/dev/null 2>&1 || true
@@ -195,43 +218,56 @@ build_and_start() {
   local left; left=$(free_mb)
   if [ "$left" -lt "$RUN_FREE_MB" ]; then
     rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
-    docker tag "$repo:latest" "$repo:undo" && docker tag "$repo:prev" "$repo:latest" && docker rmi "$repo:undo" >/dev/null 2>&1 || true
+    docker tag "$repo:latest" "$repo:undo" && docker tag "$repo:before-update" "$repo:latest" && docker rmi "$repo:undo" >/dev/null 2>&1 || true
     die "nach dem Build nur $left MB frei – neues Image verworfen, der alte Server läuft unverändert weiter"
   fi
-  dc up -d based backup
-  if ! verify_running; then
+  if ! dc up -d --no-build based backup || ! verify_running || ! install_web; then
     log "Prüfung fehlgeschlagen – gehe zurück auf $old"
-    restore_previous "$repo" "$old"
-    log "Daten wurden nicht angefasst. Falls nötig, liegt die Sicherung in $BK"
+    restore_previous "$repo" "$old" before-update
+    log "Keine Daten zurückgespielt. Falls nötig, liegt die Sicherung in $BK"
     exit 1
   fi
 }
 
 cmd_update() {
-  [ -n "$COMMIT" ] && [ -f "$SOURCE" ] || die "update braucht --commit und --source"
+  [[ "$COMMIT" =~ ^[a-f0-9]{40}$ ]] && [ -f "$SOURCE" ] || die "update braucht --commit (volle Git-ID) und --source"
   exec 9> "$DIR/.update.lock"; flock -n 9 || die "es läuft schon ein Update"
   local old repo prev_id
   old=$(deployed_commit)
   log "Update $old → $COMMIT"
   if [ "$old" = "$COMMIT" ] && [ $FORCE = 0 ]; then
-    log "Server ist schon auf $COMMIT"; install_web; write_state "$old"; return 0
+    log "Server ist schon auf $COMMIT"
+    wait_healthy || die "Server antwortet nicht"
+    return 0
   fi
-  repo=$(image_repo) || true
+  repo=$(image_repo) || die "kein unterstütztes Image für based"
   [ -n "$repo" ] || die "Dienst based läuft nicht – erst von Hand starten (docker compose up -d)"
   ensure_space
   backup_data
+  ensure_space
 
   rm -rf "$DIR/src.new" && mkdir "$DIR/src.new"
-  tar -xzf "$SOURCE" -C "$DIR/src.new"
+  tar --no-same-owner -xzf "$SOURCE" -C "$DIR/src.new"
   echo "$COMMIT" > "$DIR/src.new/.deployed-commit"
   check_env
+  prepare_web
+  ensure_space
 
   prev_id=$(docker image inspect -f '{{.Id}}' "$repo:prev" 2>/dev/null || true)
-  docker tag "$repo:latest" "$repo:prev"
-  rm -rf "$DIR/src.old-$old" && mv "$DIR/src" "$DIR/src.old-$old" && mv "$DIR/src.new" "$DIR/src"
+  # Erst nach der Prüfung den bisherigen Rückweg ersetzen.
+  docker tag "$(docker inspect -f '{{.Image}}' "$(container_id)")" "$repo:before-update"
+  rm -rf "$DIR/src.old-$old"
+  mv "$DIR/src" "$DIR/src.old-$old"
+  if ! mv "$DIR/src.new" "$DIR/src"; then
+    mv "$DIR/src.old-$old" "$DIR/src"
+    die "neue Quelle konnte nicht installiert werden"
+  fi
   build_and_start "$repo" "$old"
 
-  install_web
+  docker tag "$repo:before-update" "$repo:prev"
+  docker rmi "$repo:before-update" >/dev/null
+  docker rmi "$repo:undo" >/dev/null 2>&1 || true
+  if [ -z "$WEB" ]; then rm -rf "$DIR/web.old"; fi
   # Aufräumen: ältere Quellen, fehlgeschlagene Stände, das vorletzte Image und bei Platzmangel den Build-Cache.
   find "$DIR" -maxdepth 1 -name 'src.old-*' ! -name "src.old-$old" -exec rm -rf {} +
   rm -rf "$DIR/src.failed"
@@ -259,7 +295,10 @@ cmd_rollback() {
   restore_previous "$repo" "$old"
   # Vorwärts geht es danach wieder mit „rollback“: der verlassene Stand wird zum neuen „vorherigen“.
   mv "$DIR/src.failed" "$DIR/src.old-$cur"
-  docker tag "$repo:undo" "$repo:prev" 2>/dev/null || log "kein vorwärts-Image mehr (Platz), vorwärts nur mit neuem Update"
+  if ! docker tag "$repo:undo" "$repo:prev" 2>/dev/null; then
+    docker rmi "$repo:prev" >/dev/null 2>&1 || true
+    log "kein vorwärts-Image mehr (Platz), nächster Wechsel baut aus der Quelle"
+  fi
   if [ -d "$DIR/web.old" ]; then mv "$DIR/web" "$DIR/web.tmp" && mv "$DIR/web.old" "$DIR/web" && mv "$DIR/web.tmp" "$DIR/web.old"; fi
   write_state "$cur"
   log "Daten bleiben, wie sie sind. Letzte Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-* 2>/dev/null | head -n1)"
@@ -269,7 +308,9 @@ cmd_status() {
   echo "Stand:     $(deployed_commit)"
   echo "Zustand:   $(container_state)"
   echo "Health:    $(curl -fsS --max-time 5 "$(health_url)/health" 2>/dev/null || echo 'keine Antwort')"
-  echo "Platz:     $(free_gb) GB frei"
+  local available
+  available=$(free_gb) || die "freier Platz nicht bestimmbar"
+  echo "Platz:     $available GB frei (mindestens $MIN_FREE_GB GB)"
   echo "Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-* 2>/dev/null | head -n1)"
   echo "Rückweg:   $(find "$DIR" -maxdepth 1 -name 'src.old-*' -printf '%f ' 2>/dev/null)"
 }
